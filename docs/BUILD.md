@@ -1,0 +1,68 @@
+# Building Keel
+
+How the rest is split so that many threads can work at once. Each row is one thread, owns the paths it names, and is finished when its requirements are marked complete in its claims file.
+
+## Order
+
+**Can start now, all at once**
+
+| Thread | Owns | Requirements | Needs from others |
+|---|---|---|---|
+| 1. Accounts and access | `crates/access`, `kernel/src/access.rs`, `rules/src/{access,trust}.rs`, sign-in | ACC, G8, G9, trust in ACC-14 | nothing |
+| 2. Interface | `web/src/{ui,shell}`, command menu, themes, phone, accessibility | NAV-1, NAV-7, NAV-9, QUAL-6 to QUAL-12 | nothing |
+| 3. Code hosting | `crates/code`, Git over HTTPS and SSH, file store | CODE | nothing |
+| 4. Tickets and planning | `crates/tickets`, `rules/src/{graph,lease}.rs`, documents | TKT, PLAN, LIFE-3, G3 to G5 | Waits through pull requests need thread 8. Take links as a trait until then |
+| 5. Workflows and runners | `crates/workflows`, `crates/runner`, `rules/src/{runs,budget}.rs` | WF, CI, LIFE-4, LIFE-5, LIFE-7, G10, G11, G14, G16 | Checkout needs thread 3. Start with steps that need no code |
+| 6. Chat | `crates/chat` | CHAT, LIFE-6, G12 | nothing |
+| 7. MCP, API, and command line | `crates/server`, `crates/cli`, reference documentation | MCP, G15, QUAL-13 | nothing |
+
+**Can start on rules and models now, and on the product when the named thread has landed its records**
+
+| Thread | Owns | Requirements | Waits for |
+|---|---|---|---|
+| 8. Pull requests | `crates/pulls` | PR, LIFE-1 | 3 |
+| 9. Evidence | `crates/evidence`, `rules/src/evidence.rs`, adapters, viewers | EV, G6, G7 | Screens wait for 8. Formats, strength, adapters, and players can start now |
+| 10. Merge queue | `crates/queue`, `rules/src/queue.rs` | MQ, LIFE-2, G1, G2 | 5 and 8. The rule and its simulation can start now |
+| 11. Agent factory | `crates/agents`, model providers, workflow canvas, ready-made workflows | FAC | 5. Definitions, budgets, and the canvas can start now |
+
+**After most areas have landed**
+
+| Thread | Owns | Requirements | Waits for |
+|---|---|---|---|
+| 12. Inbox, home, search, and trace | `crates/inbox`, `crates/search` | NAV-2 to NAV-6, NAV-8 | Events from 3 to 8 |
+| 13. Import, export, and administration | `crates/admin`, `crates/import` | ADM, NAV-10 | 3, 4, 6, 8 |
+| 14. Scale and operation | load tests, live updates, recovery, packaging | QUAL-1 to QUAL-5, ADM-9, ADM-10 | Measuring can start now. Final figures come last |
+| 15. Journeys and completeness | `web/e2e/journeys`, claims review | J1 to J10, section 9 | everything |
+
+The spec thread owns `spec/` throughout and serves the others in the order 4, 10, 5, 1, 9.
+
+The rules for the merge queue, leases through review (TKT-24), and run states are the ones most likely to change while the spec is being checked. Threads 4, 5, and 10 should put them in `crates/rules` first and build on them second.
+
+## Working together
+
+- **Shared files.** Adding an area is one line each in `Cargo.toml`, `crates/app/src/lib.rs`, and `web/src/areas.ts`. Conflicts there are resolved by keeping both lines.
+- **Changing the kernel** affects everyone. Make it a pull request of its own, small, and landed quickly.
+- **Needing something from another area:** define a trait in your crate for what you need, use a simple stand-in in tests, and connect it in `crates/app` when the other side lands.
+- **Land small and often.** An operation with its simulation is a good size. Unfinished screens stay out of `web/src/areas.ts`.
+- **PRODUCT.md has its own owner.** If the text and the code cannot both be right, say so there and do not settle it in code.
+
+## Adding an area
+
+1. Copy the shape of `crates/tickets`: records and events in `model.rs`, one type for each operation in `ops.rs`, a `register` function.
+2. Put rules that guarantees rest on in `crates/rules`, with Kani proofs.
+3. Add a model and a simulation in `crates/sim`.
+4. Run `cargo xtask generate`, then build the screen from `web/src/ui`, with a recording in `web/e2e`.
+5. Add `proof/claims/<area>.toml`.
+6. Land it with `scripts/land.sh`.
+
+## Checks and landing
+
+```sh
+scripts/check.sh            # everything
+scripts/check.sh rust web   # some of it
+scripts/land.sh 12          # bring in main, check the result, merge pull request 12
+```
+
+`land.sh` keeps the promise Keel's own queue makes: main only moves to contents that were tested exactly as they land. If main moves during the checks, it tests again. Use it for every merge, with no other route to main.
+
+Needs Rust 1.97, Node 22, Java 17, and Postgres 15 or later. Kani and the spec tools are downloaded at pinned versions.

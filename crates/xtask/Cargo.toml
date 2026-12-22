@@ -1,5 +1,5 @@
 [package]
-name = "keel-xtask"
+name = "xtask"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-keel-kernel.workspace = true
 keel-app.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+toml = "0.9"

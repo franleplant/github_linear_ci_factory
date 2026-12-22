@@ -33,10 +33,13 @@ pub(crate) struct State<'a> {
     accepted: RefCell<Layer>,
     pending: RefCell<Layer>,
     read: RefCell<BTreeMap<Vec<u8>, Option<Vec<u8>>>>,
-    /// Scans already made, by prefix, start and limit. The snapshot does not change, so commands
+    /// Scans already made. The snapshot does not change, so commands
     /// that share a commit share these too.
-    scanned: RefCell<BTreeMap<(Vec<u8>, Option<Vec<u8>>, usize), Pairs>>,
+    scanned: RefCell<BTreeMap<Asked, Pairs>>,
 }
+/// A scan's prefix, start and limit.
+type Asked = (Vec<u8>, Option<Vec<u8>>, usize);
+
 /// Scans ask for a multiple of this many, so that nearly equal ones can be shared.
 const BLOCK: usize = 64;
 

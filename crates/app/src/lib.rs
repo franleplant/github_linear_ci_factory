@@ -1,6 +1,6 @@
 //! The whole product as one registry. Adding an area is one line here and one in `Cargo.toml`.
 
-use keel_kernel::Registry;
+pub use keel_kernel::Registry;
 
 pub fn registry() -> Registry {
     let r = Registry::default();
