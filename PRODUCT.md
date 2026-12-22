@@ -1,6 +1,6 @@
-# Keel: product requirements
+# Plumbline: product requirements
 
-Keel is a working name. It is one product for building software with people and agents. It covers what teams use GitHub, Linear or Jira, CircleCI or GitHub Actions, Slack, and an agent factory for today.
+Plumbline is a working name. It is one product for building software with people and agents. It covers what teams use GitHub, Linear or Jira, CircleCI or GitHub Actions, Slack, and an agent factory for today.
 
 This document says what the product does and what its users can rely on. It does not choose an architecture, languages, or proof tools.
 
@@ -43,7 +43,7 @@ Agents now write code faster than people can read it. The tools around the code 
 
 **Agents are guests.** They reach each tool through a partial integration, with borrowed credentials and no shared memory of who is doing what. Two agents pick up the same task. Nobody can say what an agent was allowed to do or why it did it.
 
-Keel puts the request, the plan, the code, the checks, the evidence, the conversation, and the agents in one place, where each is linked to the others and where people and agents have the same abilities.
+Plumbline puts the request, the plan, the code, the checks, the evidence, the conversation, and the agents in one place, where each is linked to the others and where people and agents have the same abilities.
 
 ## 2. Principles
 
@@ -124,7 +124,7 @@ Each journey must work from start to finish in the shipped product, and each is 
 
 ## 6. Guarantees
 
-These are promises to users that hold at all times, including during failures, retries, and simultaneous actions. They are the statements about Keel itself that most need rigorous proof. If a requirement in section 7 appears to conflict with a guarantee, the guarantee wins.
+These are promises to users that hold at all times, including during failures, retries, and simultaneous actions. They are the statements about Plumbline itself that most need rigorous proof. If a requirement in section 7 appears to conflict with a guarantee, the guarantee wins.
 
 | ID | Guarantee |
 |---|---|
@@ -138,7 +138,7 @@ These are promises to users that hold at all times, including during failures, r
 | **G8** | No one, including an agent, sees or does something their permissions do not allow, through any route: screen, MCP, API, command line, search, notification, link preview, or agent run. |
 | **G9** | A run never has more authority than both its workflow and its accountable owner or sponsor have at the moment of each action. |
 | **G10** | For each accepted event, every matching workflow that was on when the event was accepted either starts exactly one run or records exactly one reason it did not, such as an overlap rule, a limit, or being switched off since. Replaying an event on purpose is a new start, linked to the first. |
-| **G11** | A step's effects inside Keel, such as creating a ticket or posting a message, happen once even if the step is retried. |
+| **G11** | A step's effects inside Plumbline, such as creating a ticket or posting a message, happen once even if the step is retried. |
 | **G12** | Once a message, comment, or edit is shown as sent, it is not lost. It goes away only if someone permitted deletes it or a retention setting removes it. All readers of a conversation see the same messages in the same order. |
 | **G13** | Every change to an object has an unalterable record, kept as long as the object, of who made it, on whose behalf, when, and through which route. |
 | **G14** | A secret is never given to a step that does not name it, or to a run that has executed or read untrusted content, whoever started it, unless that exact content was accepted as described in ACC-14. Where a secret's value, plain or in a common encoding, appears in logs, text artifacts, transcripts, or agent context, it is hidden. This does not cover a trusted step that deliberately disguises a secret it was given. |
@@ -161,7 +161,7 @@ Every requirement is required. There are no optional or later items. Identifiers
 - **ACC-8 Audit log.** Administrators can search and export a tamper-evident log of security-relevant and administrative actions, filtered by member, agent, object, and time.
 - **ACC-9 Signed-in devices.** People can see their signed-in devices and sign any of them out.
 - **ACC-10 Account recovery and removal.** A person can recover their account without support staff. A person can delete their account. Their contributions remain, shown under a neutral name.
-- **ACC-11 Acting for a person.** Anything done through an access token or connected client is shown as done by that client for that person, never as written by the person. It never satisfies a rule that requires a person. Such rules are met only by that person confirming in Keel with their own sign-in.
+- **ACC-11 Acting for a person.** Anything done through an access token or connected client is shown as done by that client for that person, never as written by the person. It never satisfies a rule that requires a person. Such rules are met only by that person confirming in Plumbline with their own sign-in.
 - **ACC-12 Limits on authority.** Every workflow has an accountable owner, who stands in as sponsor for steps without an agent. No one can grant what they do not have. An agent can never raise its own permissions, limits, or budget, change its own sponsor, or do any of these for an agent it started. Authority is checked when each action happens, so a run loses what its owner or sponsor loses.
 - **ACC-13 What each level allows.** Each level includes those to its left. The first two columns apply only to public repositories.
 
@@ -196,7 +196,7 @@ Every requirement is required. There are no optional or later items. Identifiers
 - **CODE-8 Branch policy.** Rules apply to branches by name or pattern: who can push, whether the merge queue is required, required checks, required evidence, required approvals, linear history, and signed commits. Rules can be tried in a report-only mode first. Policy can let named people bypass approvals, evidence, or queue order, with a reason that is recorded. Required checks cannot be bypassed. Removing one means changing the policy, which is itself recorded.
 - **CODE-9 Ownership.** Paths have owners, who can be people, teams, or agents. Owners are asked to review changes to their paths.
 - **CODE-10 Critical paths.** A repository can mark paths, symbols, or line ranges as critical, with a reason. Critical markings raise what policy demands and feed the evidence view (EV-12).
-- **CODE-11 Signatures.** Commits and tags show whether they are signed and by whom. Commits made by Keel are signed.
+- **CODE-11 Signatures.** Commits and tags show whether they are signed and by whom. Commits made by Plumbline are signed.
 - **CODE-12 Releases.** A release has a tag, notes, and downloadable files. Notes can be drafted from the merged pull requests and tickets. A release links to the evidence for everything in it.
 - **CODE-13 Secret detection.** Pushes containing recognizable credentials are blocked with an explanation. Someone with manage access can override with a reason. Existing history is scanned too.
 - **CODE-14 Dependencies.** Each repository shows its dependencies, their licenses, and known vulnerabilities, updated as advisories are published.
@@ -254,13 +254,13 @@ Evidence is the center of the product. This section describes the default view o
   - A claim is **supported** when its headline is above "asserted", it does not rest only on review by those who produced the change, and no evidence contradicts it (EV-5). Policy can demand more.
   - A result about a model, without current evidence tying the model to the code, is shown as "proved for the model only" or "checked for the model only". It does not set the headline.
   - Results that timed out, ended in error, were inconclusive, or were inconsistent (EV-11) never support a claim.
-- **EV-5 Contradiction.** If current evidence contradicts a claim, the claim is shown as failing, whatever else supports it. This applies to evidence Keel produced, and to other evidence once someone with write access accepts it. Until then, outside evidence against a claim is shown as a report to look at.
+- **EV-5 Contradiction.** If current evidence contradicts a claim, the claim is shown as failing, whatever else supports it. This applies to evidence Plumbline produced, and to other evidence once someone with write access accepts it. Until then, outside evidence against a claim is shown as a report to look at.
 - **EV-6 Model or code.** A proof or check about a model of the system says so. If other evidence ties the model to the code, such as running the code against the model, that link is shown. If nothing does, the view says the link is missing.
 - **EV-7 Assumptions.** Unproved steps, added axioms, disabled checks, and excluded cases are listed with the evidence that relies on them. A proof with an unproved step is not shown as proved.
 
 **Honesty**
 
-- **EV-8 Origin.** Evidence shows whether it was produced by a Keel run or uploaded from elsewhere. Uploaded evidence is shown as "reported", with the level its source states, and does not set the headline or support a claim unless policy names that source as accepted. Even then it stays labelled as reported. Authors cannot set the level of their own evidence. The level comes from the kind of check that ran and its result.
+- **EV-8 Origin.** Evidence shows whether it was produced by a Plumbline run or uploaded from elsewhere. Uploaded evidence is shown as "reported", with the level its source states, and does not set the headline or support a claim unless policy names that source as accepted. Even then it stays labelled as reported. Authors cannot set the level of their own evidence. The level comes from the kind of check that ran and its result.
 - **EV-9 Freshness.** New commits mark evidence as out of date, unless the check can show that its inputs did not change. Out-of-date evidence stays visible but does not count toward policy. The one exception is evidence carried into the merge queue under MQ-2, which counts if it was current on the pull request's own version when that entered the queue.
 - **EV-10 Weakened checks.** The view warns when a change removes or skips tests, loosens a stated property, adds an assumption, narrows limits, reduces generated cases, changes expected results, removes a critical marking, changes code owners, or edits the policy or workflow that judges it. Each warning shows the old and new versions. Policy can require a person to accept it.
 - **EV-11 Reproduce.** Every piece of evidence from a run can be produced again with one action, and shows the command and inputs needed to do so elsewhere. If a repeat gives a different result, both are shown and the evidence is marked as inconsistent. A pass within the retry limit of MQ-5 settles an earlier failure on the same contents. That evidence then counts as passing, neither inconsistent nor contradicting, and is labelled "passed after retry". Policy can refuse to count it.
@@ -300,8 +300,8 @@ Evidence is the center of the product. This section describes the default view o
 - **MQ-10 Control.** People and agents with manage access can pause the queue, freeze merging for a period, remove an entry, or merge an urgent fix ahead of the rest. All are recorded and announced on the queue page.
 - **MQ-11 Merge method.** Each branch sets how changes are combined: merge commit, squash, or rebase. What was tested has the same contents as what lands.
 - **MQ-12 Measures.** The queue reports time to merge, failure rate, causes of removal, retests, and compute cost over time.
-- **MQ-13 Recovery.** If Keel is interrupted, the queue resumes with nothing lost, merged twice, or merged untested.
-- **MQ-14 Changes while queued.** A new commit, a different target branch, a return to draft, or closing takes the pull request out of the queue, with the reason. This applies to changes made by people and agents, not to those Keel makes itself in order to land a stack. A change of policy applies to entries already queued. An entry that now needs a further check goes back to be tested, keeps its place, and is removed only if it fails or the new rule cannot be met in the queue.
+- **MQ-13 Recovery.** If Plumbline is interrupted, the queue resumes with nothing lost, merged twice, or merged untested.
+- **MQ-14 Changes while queued.** A new commit, a different target branch, a return to draft, or closing takes the pull request out of the queue, with the reason. This applies to changes made by people and agents, not to those Plumbline makes itself in order to land a stack. A change of policy applies to entries already queued. An entry that now needs a further check goes back to be tested, keeps its place, and is removed only if it fails or the new rule cannot be met in the queue.
 
 ### 7.6 Tickets (TKT)
 
@@ -381,13 +381,13 @@ Checks, deployments, and agent automations are all workflows. This section cover
 
 - **WF-1 Parts.** A workflow has triggers, optional conditions, steps, permissions, and limits. Steps can run in order, in parallel, or once for each item in a list, and can depend on each other.
 - **WF-2 Triggers.** A workflow can start from:
-  - any event in Keel, including pushes, pull request changes, reviews, comments, tickets, status changes, messages, reactions, mentions, decisions, runs finishing, queue events, evidence changes, releases, and deployments
+  - any event in Plumbline, including pushes, pull request changes, reviews, comments, tickets, status changes, messages, reactions, mentions, decisions, runs finishing, queue events, evidence changes, releases, and deployments
   - a schedule, in a named time zone
   - an incoming web request with verified origin
   - an event from a connected outside service (FAC-19)
   - a person or agent starting it by hand, with a form generated from its inputs
   - another workflow.
-- **WF-3 Steps.** Step kinds are: run a command, run an agent, ask for a decision, act in Keel, call an outside service, wait for a time or event, and run another workflow.
+- **WF-3 Steps.** Step kinds are: run a command, run an agent, ask for a decision, act in Plumbline, call an outside service, wait for a time or event, and run another workflow.
 - **WF-4 Three ways to edit, one workflow.** A workflow can be edited on a visual canvas, as text, or by describing changes in plain language. All three show the same workflow, and switching loses nothing, including comments.
 - **WF-5 Where it is kept.** A workflow can live in a repository, where changes go through a pull request, or in the organization, where changes are versioned and can need approval. Either way, earlier versions can be compared and restored. For a pull request, CODE-17 and CODE-18 decide which version runs. For every other event, the version on the default branch runs, unless the event concerns another branch that has its own.
 - **WF-6 Help while editing.** Mistakes are found before saving and explained where they occur. Fields suggest real values, such as existing channels, labels, and secrets.
@@ -397,10 +397,10 @@ Checks, deployments, and agent automations are all workflows. This section cover
 - **WF-10 Limits.** Every workflow has limits on time, cost, simultaneous runs, and runs per hour. Defaults apply when none are set. Every command has a time limit, so its largest cost is known.
 - **WF-11 Overlap.** The author chooses what happens when a new run starts while another is active for the same subject: wait, cancel the older, skip, or run both. A paused run counts as active. A pause has a time limit, after which the run is cancelled, so a forgotten one cannot block others forever. The limit does not run during an emergency stop. Runs held up by a paused run say so, and the workflow's owner is told.
 - **WF-12 Failure.** Steps can retry with increasing delays, continue on failure, or run a cleanup step. Failures notify the owner once per problem, not once per run. A call to an outside service that cannot be repeated safely is retried only if the author allows it, and an unknown outcome is shown as unknown.
-- **WF-13 Loops.** When workflows trigger each other in a loop, Keel stops the chain at a set depth and shows the full chain to the owner.
+- **WF-13 Loops.** When workflows trigger each other in a loop, Plumbline stops the chain at a set depth and shows the full chain to the owner.
 - **WF-14 Run page.** Every run has a live page showing what started it, each step's state, output, cost, artifacts, and what it produced. It uses the same layout for checks, deployments, and agents.
 - **WF-15 Control.** Runs can be cancelled, repeated entirely, or repeated from a failed step. Repeating makes a new run linked to the first, whose record does not change. Cancelling stops work promptly and still runs cleanup.
-- **WF-16 Survives interruption.** A run that is waiting or in progress continues after Keel restarts. Finished steps are not repeated.
+- **WF-16 Survives interruption.** A run that is waiting or in progress continues after Plumbline restarts. Finished steps are not repeated.
 - **WF-17 Secrets.** Secrets belong to an organization, team, repository, or deployment target. A workflow must name each one it uses. Values cannot be read back after saving, and each use is logged. A secret can be limited to named branches. The secrets of a deployment target are given only to deployments its policy has allowed. The setting for each secret says plainly that it trusts everyone who can change the code that runs with it, including scripts a step calls.
 - **WF-18 Reuse.** Workflows and steps can be shared as components with inputs, outputs, versions, and documentation. An organization has a catalog of its own and built-in components.
 - **WF-19 Why it did or did not start.** For any recent event, the owner can see which workflows considered it, and which condition stopped each one that did not run.
@@ -408,7 +408,7 @@ Checks, deployments, and agent automations are all workflows. This section cover
 
 ### 7.9 Continuous integration and delivery (CI)
 
-- **CI-1 Quick start.** For a new repository, Keel proposes working checks based on its contents. Accepting them takes one action.
+- **CI-1 Quick start.** For a new repository, Plumbline proposes working checks based on its contents. Accepting them takes one action.
 - **CI-2 Environments for work.** Commands run in a clean, isolated environment defined by an image, setup steps, and size. Environments are shared by checks, agents, and people who want to reproduce a run.
 - **CI-3 Matrices and splitting.** A step can run across combinations of versions and settings, with exclusions. Tests can be divided across machines by past duration.
 - **CI-4 Speed.** Dependencies and results can be cached. Checks whose inputs did not change can reuse a previous result, which is labelled as reused and links to the original.
@@ -434,8 +434,8 @@ Checks, deployments, and agent automations are all workflows. This section cover
 
 - **FAC-1 Define an agent.** An agent has instructions, a model, tools, permissions, an environment, memory, and limits. It can be created by describing it, by form, or as text, with the same equivalence as WF-4.
 - **FAC-2 Choice of model.** An organization can connect several model providers with its own keys, including a self-hosted model. Agents can name a fallback. Without a provider, everything except agent steps works, and agent steps say what is missing.
-- **FAC-3 Ability to work.** An agent can read and change code, run commands, use a browser and see the screen, use Keel through MCP, and use connected outside tools, each only if granted.
-- **FAC-4 Outside agents.** Agents that run elsewhere, such as in a developer's editor or terminal, can join through MCP, claim tickets, and produce evidence. They appear as members with a sponsor, and their work is distinguished from work run by Keel.
+- **FAC-3 Ability to work.** An agent can read and change code, run commands, use a browser and see the screen, use Plumbline through MCP, and use connected outside tools, each only if granted.
+- **FAC-4 Outside agents.** Agents that run elsewhere, such as in a developer's editor or terminal, can join through MCP, claim tickets, and produce evidence. They appear as members with a sponsor, and their work is distinguished from work run by Plumbline.
 - **FAC-5 Repository guidance.** Agents follow guidance files kept in the repository. The run shows which guidance was used.
 
 **Running and steering**
@@ -451,7 +451,7 @@ Checks, deployments, and agent automations are all workflows. This section cover
 
 **Safety**
 
-- **FAC-14 Untrusted content.** Text from outsiders, web pages, and outside tools is treated as information, not instruction. A run that has read untrusted content cannot use abilities its workflow does not list as allowed for that case. The run page shows where untrusted content entered. Connections that Keel uses on a run's behalf, such as the model provider and FAC-19, are not given to the run as secrets, and what an untrusted run may do through them follows this same list.
+- **FAC-14 Untrusted content.** Text from outsiders, web pages, and outside tools is treated as information, not instruction. A run that has read untrusted content cannot use abilities its workflow does not list as allowed for that case. The run page shows where untrusted content entered. Connections that Plumbline uses on a run's behalf, such as the model provider and FAC-19, are not given to the run as secrets, and what an untrusted run may do through them follows this same list.
 - **FAC-15 Containment.** Each run is isolated from others and can reach only allowed network addresses. Blocked attempts are shown on the run page.
 - **FAC-16 Budgets.** Budgets apply to a run, workflow, agent, team, and organization, by period. People are warned before a limit. Reaching it pauses work in a state that can be resumed.
 - **FAC-17 Emergency stop.** An administrator can stop all agent activity in an organization, team, or repository at once. Every agent run there pauses immediately, no cleanup runs, and no new one starts. Runs that were already cancelling pause too. While the stop is in force, a run can only be cancelled without cleanup, and the run lists what was not cleaned up. When the stop is lifted, each run can be continued or cancelled, one by one or together.
@@ -479,7 +479,7 @@ Checks, deployments, and agent automations are all workflows. This section cover
 - **FAC-21 Factory view.** One live page shows the flow of work across all workflows: what is waiting, running, blocked on a person, and done, with throughput, cost, and failures. Any item can be opened in place.
 - **FAC-22 Quality.** Each workflow and agent shows results over time: how often its work was merged, reverted, sent back, or abandoned, how much human time it took, and cost per merged change.
 - **FAC-23 Compare.** Two versions of an agent or workflow can be run on the same set of past tasks and compared on outcome, cost, and time. Results state how many tasks were used and do not claim a winner without enough of them.
-- **FAC-24 Improve.** Keel can propose changes to an agent or workflow based on its failures. A proposal includes the comparison from FAC-23 and is applied only after approval.
+- **FAC-24 Improve.** Plumbline can propose changes to an agent or workflow based on its failures. A proposal includes the comparison from FAC-23 and is applied only after approval.
 - **FAC-25 Unattended merging.** Policy can allow changes to merge with no person involved, limited by path, size, risk, evidence, and author. Changes with untrusted origin (ACC-14) are refused unless the policy explicitly allows them. The setting is off to begin with, shows its consequences when turned on, and can be tried in report-only mode against past pull requests.
 - **FAC-26 No borrowed authority.** A person cannot use an agent to do something they could not do themselves, unless the workflow explicitly offers that action to people like them. The run shows who asked.
 - **FAC-27 Results do not leak.** A run cannot put its results where they could be read by people who cannot read everything the run read. There are two exceptions: someone with manage access to the restricted source has allowed that workflow to publish to that place, or a person who can read the source approves the exact content. A refusal names the source only to people who can see it. This covers messages, tickets, pull requests, evidence, memory, and calls to outside services. It does not cover requests to model providers the organization has turned on (QUAL-14).
@@ -490,7 +490,7 @@ Checks, deployments, and agent automations are all workflows. This section cover
 - **CHAT-2 Messages.** Formatted text, code with highlighting, files, images, video, emoji including custom ones, reactions, editing, and deletion. Edits are marked. Messages can be scheduled and drafts are kept across devices.
 - **CHAT-3 Threads.** Any message can start a thread. People can follow threads, and reply in the channel as well.
 - **CHAT-4 Mentions and groups.** Mention a person, agent, team, channel, or custom group. Large mentions ask for confirmation.
-- **CHAT-5 Live objects.** A link to any Keel object shows a live preview with its current state and the main actions, such as approve or claim. Viewers without access see only that something private was linked.
+- **CHAT-5 Live objects.** A link to any Plumbline object shows a live preview with its current state and the main actions, such as approve or claim. Viewers without access see only that something private was linked.
 - **CHAT-6 One conversation per object.** The discussion on a ticket, pull request, or run can be followed in a channel as a thread. A reply in either place is the same message, seen in both. Reading it needs access to the object. A channel member without that sees only that a private conversation is linked. Giving them access is a separate, deliberate step.
 - **CHAT-7 Turn talk into work.** A message or thread can become a ticket, document, or decision. The result links back, and the thread shows its progress.
 - **CHAT-8 Agents in chat.** Mentioning an agent starts or continues its work, and it answers in the thread. It sees only what both it and the people in that conversation may see. A lengthy task shows one message that updates, not many.
@@ -518,7 +518,7 @@ Checks, deployments, and agent automations are all workflows. This section cover
 - **MCP-11 Follow changes.** A client can follow an object or query and be told when it changes, and can catch up after a break.
 - **MCP-12 Lengthy work.** Lengthy operations return at once with something to follow, report progress, and can be cancelled.
 - **MCP-13 Reading evidence.** Agents can read evidence in forms they can use: structured results, step descriptions and still frames from video, and failing cases as data.
-- **MCP-14 Current standard.** Keel supports the current published version of the MCP specification and the one before it, and works with common clients. Guides cover setup for the most used ones.
+- **MCP-14 Current standard.** Plumbline supports the current published version of the MCP specification and the one before it, and works with common clients. Guides cover setup for the most used ones.
 - **MCP-15 API.** A documented HTTP API offers the same abilities, with versions, stated limits, and at least twelve months' notice before a breaking change.
 - **MCP-16 Outgoing web requests.** Organizations can send events to outside addresses, signed, retried, and with a log from which deliveries can be repeated.
 - **MCP-17 Command line.** One command line program covers the same abilities, with readable output for people and structured output for programs. It works on Linux, macOS, and Windows.
@@ -530,7 +530,7 @@ Checks, deployments, and agent automations are all workflows. This section cover
 - **NAV-3 Inbox.** All notifications arrive in one inbox. Each says why the person got it. Items about one object are combined. Items can be cleared, put off, and handled from the keyboard. An item resolved elsewhere clears itself.
 - **NAV-4 Notification control.** People choose what reaches them by kind, source, and route: in the app, browser, email, or daily summary. Defaults favor requests from people and decisions over activity from bots.
 - **NAV-5 Search everything.** One search covers code, tickets, pull requests, messages, documents, runs, evidence, and people, with filters and only results the searcher may see. New content can be found within a minute.
-- **NAV-6 Ask.** A person can ask a question in plain language, such as "why did we change the retry limit?", and get an answer that links to its sources. If the sources do not answer it, Keel says so.
+- **NAV-6 Ask.** A person can ask a question in plain language, such as "why did we change the retry limit?", and get an answer that links to its sources. If the sources do not answer it, Plumbline says so.
 - **NAV-7 Command menu.** A keyboard menu reaches any page, object, or action.
 - **NAV-8 Trace.** From any object, one view shows its chain: request, ticket, runs, pull request, evidence, merge, release, and deployment.
 - **NAV-9 Links.** Every object, comment, evidence item, and log line has a permanent address. References typed as text become links.
@@ -568,11 +568,11 @@ Checks, deployments, and agent automations are all workflows. This section cover
 - **QUAL-11 Undo.** Destructive actions can be undone for a stated time, or say before confirming that they cannot.
 - **QUAL-12 Plain words.** The interface uses the terms in section 4 consistently. Messages say what happened, why, and what to do next.
 - **QUAL-13 Documentation.** Every area has a guide and a reference, available inside the product and to agents. Examples in the documentation are checked against the current version.
-- **QUAL-14 Privacy.** Keel does not use an organization's content to train models and sends it to a model provider only for a feature the organization turned on. Each provider and what it receives is listed.
+- **QUAL-14 Privacy.** Plumbline does not use an organization's content to train models and sends it to a model provider only for a feature the organization turned on. Each provider and what it receives is listed.
 
 ### 7.16 Lifecycles (LIFE)
 
-These tables are complete: a move that is not listed is refused. "System" means Keel acting on an event. Access levels are those in ACC-13.
+These tables are complete: a move that is not listed is refused. "System" means Plumbline acting on an event. Access levels are those in ACC-13.
 
 - **LIFE-1 Pull request.**
 
@@ -648,7 +648,7 @@ These tables are complete: a move that is not listed is refused. "System" means 
   | Pending | Skipped | Its condition is false, or something it needs did not succeed |
   | Running | Waiting, and back | It asked for a decision or is waiting on time or an event |
   | Running | Succeeded or failed | It ended, or reached its time limit |
-  | Running | Pending | It was interrupted by a pause or a restart of Keel, and is safe to repeat |
+  | Running | Pending | It was interrupted by a pause or a restart of Plumbline, and is safe to repeat |
   | Running | Unknown | An outside call was interrupted, including by a pause or cancellation, and its result cannot be learned |
   | Failed | Pending | A retry is allowed and remains |
   | Unknown | Pending | A retry is allowed by the author (WF-12) |
@@ -715,7 +715,7 @@ The product is complete when all of these are true on the main branch:
 4. **The parity page (MCP-2)** shows no gaps.
 5. **Failure is covered.** Guarantees are tested under interruption, lost connections, delays, repeated delivery, and simultaneous actions.
 6. **A stranger can use it.** Someone following only the public instructions can install the product and complete J1.
-7. **Keel can carry its own development.** Its repository, tickets, and workflows can be imported into it, and a real change to Keel can go through J1 there.
+7. **Plumbline can carry its own development.** Its repository, tickets, and workflows can be imported into it, and a real change to Plumbline can go through J1 there.
 
 Evidence for the product follows the same rules the product applies to its users: its strength is stated honestly, it is tied to an exact version, and weakening it is visible.
 
