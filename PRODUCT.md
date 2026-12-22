@@ -1,0 +1,559 @@
+# Keel: product requirements
+
+Keel is a working name. It is one product for building software with people and agents. It covers what teams use GitHub, Linear or Jira, CircleCI or GitHub Actions, Slack, and an agent factory for today.
+
+This document says what the product does and what its users can rely on. It does not choose an architecture, languages, or proof tools.
+
+## Contents
+
+1. [The problem](#1-the-problem)
+2. [Principles](#2-principles)
+3. [Who uses it](#3-who-uses-it)
+4. [Vocabulary](#4-vocabulary)
+5. [How it fits together: key journeys](#5-how-it-fits-together-key-journeys)
+6. [Guarantees](#6-guarantees)
+7. [Requirements by area](#7-requirements-by-area)
+   - [Accounts and permissions (ACC)](#71-accounts-and-permissions-acc)
+   - [Code hosting (CODE)](#72-code-hosting-code)
+   - [Pull requests (PR)](#73-pull-requests-pr)
+   - [Evidence (EV)](#74-evidence-ev)
+   - [Merge queue (MQ)](#75-merge-queue-mq)
+   - [Tickets (TKT)](#76-tickets-tkt)
+   - [Planning (PLAN)](#77-planning-plan)
+   - [Workflows (WF)](#78-workflows-wf)
+   - [Continuous integration and delivery (CI)](#79-continuous-integration-and-delivery-ci)
+   - [Agent factory (FAC)](#710-agent-factory-fac)
+   - [Chat (CHAT)](#711-chat-chat)
+   - [MCP, API, and command line (MCP)](#712-mcp-api-and-command-line-mcp)
+   - [Home, inbox, and search (NAV)](#713-home-inbox-and-search-nav)
+   - [Administration, import, and export (ADM)](#714-administration-import-and-export-adm)
+   - [Qualities of the whole product (QUAL)](#715-qualities-of-the-whole-product-qual)
+8. [Outside the product](#8-outside-the-product)
+9. [When the product is complete](#9-when-the-product-is-complete)
+10. [Changing this document](#10-changing-this-document)
+
+## 1. The problem
+
+Agents now write code faster than people can read it. The tools around the code were built for a different world, and they fail in three ways.
+
+**Review asks for the wrong thing.** A pull request opens on a list of changed lines. The reviewer has to work out from those lines whether the change does what was asked. As changes multiply, reviewers either become the bottleneck or approve without looking. What they need first is the reason to believe the change is right, and how strong that reason is.
+
+**Work is scattered.** The request is in chat, the plan is in a tracker, the code is in a host, the results are in a CI service, and the agent ran somewhere else. People carry context between them by hand. Agents lose it.
+
+**Agents are guests.** They reach each tool through a partial integration, with borrowed credentials and no shared memory of who is doing what. Two agents pick up the same task. Nobody can say what an agent was allowed to do or why it did it.
+
+Keel puts the request, the plan, the code, the checks, the evidence, the conversation, and the agents in one place, where each is linked to the others and where people and agents have the same abilities.
+
+## 2. Principles
+
+These settle arguments when a requirement is unclear.
+
+1. **Evidence first, code second.** The main view of a change answers "why should I believe this is right?". Code is always one step away and never hidden, but it is not the opening view.
+2. **Say exactly how strong the evidence is.** A proof, a bounded check, a test, a recording, and a claim are different things. The product never presents one as another.
+3. **People and agents are equals in ability, not in authority.** Anything a person can do on screen, an agent can do through MCP. What each may do is set by permissions.
+4. **One object, one conversation, one history.** A ticket, pull request, or run looks the same and has the same discussion wherever it appears.
+5. **Human attention is the scarce resource.** People are asked only for decisions that need them. Bots are quiet by default.
+6. **Automation is ordinary.** Checks, deployments, and agent runs are one kind of thing, a workflow, built and watched in one way.
+7. **Unattended work must be possible.** With the right policy, a change can go from request to merged with no person involved, and a person can later see precisely why it was allowed.
+
+## 3. Who uses it
+
+| User | What they come for |
+|---|---|
+| **Builder** | Turns intent into merged changes, writing code or directing agents. |
+| **Reviewer** | Decides whether a change should land, quickly and with justified confidence. |
+| **Planner** | Decides what matters, sequences it, and sees honest progress. |
+| **Factory operator** | Designs workflows and agents, watches cost and quality, and improves them. |
+| **Administrator** | Controls access, secrets, policy, and audit. |
+| **Agent** | Finds ready work, understands it, does it, proves it, and hands it over. |
+| **Outside contributor** | Reports a problem or proposes a change to a public repository without being trusted. |
+
+An agent is a full user in this document. "Anyone" includes agents unless a requirement says "person".
+
+## 4. Vocabulary
+
+| Term | Meaning |
+|---|---|
+| **Organization** | The top-level home for members, repositories, teams, channels, and policy. |
+| **Team** | A group of members with its own tickets, cycles, and channels. |
+| **Repository** | A Git repository with its settings and history. |
+| **Ticket** | A unit of work. It can depend on other tickets. |
+| **Project** | A set of tickets with a goal and a target date. |
+| **Pull request** | A proposed change to a branch, with its evidence and discussion. |
+| **Claim** | A statement about a change that can be true or false, such as "a retried payment is never charged twice". |
+| **Evidence** | A recorded result that supports or contradicts a claim. |
+| **Artifact** | A file produced by a run, such as a video, report, build, or proof log. |
+| **Workflow** | A saved automation: triggers, conditions, and steps. |
+| **Run** | One execution of a workflow. |
+| **Agent** | A named, configured non-human member that can carry out steps and hold conversations. |
+| **Sponsor** | The person or team accountable for an agent. |
+| **Decision** | A question put to a person with defined options, which work may be waiting on. |
+| **Lease** | A time-limited exclusive hold on a ticket. |
+| **Policy** | Rules that say what must be true before something is allowed, such as a merge or a deployment. |
+
+## 5. How it fits together: key journeys
+
+Each journey must work from start to finish in the shipped product, and each is demonstrated by a recording (see section 9).
+
+**J1. From a chat message to a merged change, unattended.** Someone reports a bug in a channel. A workflow turns the message into a ticket, checks for duplicates, and replies in the thread with a link. An agent claims the ticket, reproduces the bug on video, fixes it, records the fixed behavior, and opens a pull request. A different agent reviews it. Policy is satisfied, the merge queue tests it with everything ahead of it, and it merges. The ticket closes and the original thread gets the before and after recording. No person acted, and the pull request shows which rule allowed that.
+
+**J2. A reviewer decides in minutes.** A reviewer opens a pull request that changes 2,000 lines. The first screen shows what was asked, four claims with the strength of support for each, a before and after recording, and three critical pieces of code with the reason each was picked. One claim is only asserted. The reviewer asks for proof of it, the author agent supplies it, and the reviewer approves.
+
+**J3. A change that weakens its own checks is caught.** An agent makes a failing check pass by loosening the property it tests. The pull request opens with a warning that names the weakened check and shows the old and new statement. Policy requires a person to accept it.
+
+**J4. A swarm works through a plan.** A planner writes a goal. An agent breaks it into forty tickets with dependencies. Ten agents take ready tickets at once and none collide. One agent stops responding, its lease expires, and another continues from its notes. Follow-up work found along the way becomes new tickets linked to where they were found.
+
+**J5. Someone builds a workflow without documentation.** A person describes an automation in a sentence. The product drafts it. They adjust it on the canvas, test it against a real event from last week without causing side effects, see what it would have done and what it would have cost, and turn it on.
+
+**J6. A bad combination never lands.** Two pull requests each pass alone and fail together. The merge queue finds out before either reaches the main branch, removes the one responsible, explains why with the failing evidence, and merges the rest.
+
+**J7. An agent does everything a person can.** Using only MCP, an agent creates a repository, sets a policy, plans work, ships a change, builds a workflow, and answers a question in chat. A person watching the screen sees each step appear as it happens.
+
+**J8. A team moves in.** An administrator imports repositories, issues, pull requests, chat history, and pipelines from existing tools, and gets a report of exactly what did not carry over.
+
+**J9. An outsider contributes safely.** Someone without membership opens a pull request from a fork. Checks run with no access to secrets. Text in the pull request that tries to instruct an agent does not gain any ability the outsider lacks.
+
+**J10. An incident is investigated.** An alert arrives from an outside monitor. A workflow opens a ticket and a channel, an agent traces the likely cause to a merged pull request, and proposes a revert with evidence that the revert fixes the problem. A person approves, and the revert goes to the front of the queue.
+
+## 6. Guarantees
+
+These are promises to users that hold at all times, including during failures, retries, and simultaneous actions. They are the statements about Keel itself that most need rigorous proof. If a requirement in section 7 appears to conflict with a guarantee, the guarantee wins.
+
+| ID | Guarantee |
+|---|---|
+| **G1** | A protected branch only ever moves to a state whose exact contents passed every check its policy requires. No bypass can skip this. |
+| **G2** | A pull request merges at most once, and only if, at the moment of merging, every condition of the policy was met or was covered by a recorded bypass that the policy permits. |
+| **G3** | At most one holder has a valid lease on a ticket at any time. A holder whose lease expired cannot change the ticket as if they still held it. |
+| **G4** | A ticket is listed as ready only if nothing it depends on is unfinished, as defined in TKT-5 and TKT-6. When the last thing it depends on finishes, it becomes ready with no one acting. |
+| **G5** | The dependencies that decide readiness, both blocking and parent links, never form a cycle. |
+| **G6** | Evidence shown as current was produced from the exact version being viewed, or from inputs shown to be identical (EV-9, CI-4). Anything else is marked out of date. |
+| **G7** | The strength shown for evidence is never higher than what the check actually established. |
+| **G8** | No one, including an agent, sees or does something their permissions do not allow, through any route: screen, MCP, API, command line, search, notification, link preview, or agent run. |
+| **G9** | An agent run never has more authority than both its workflow and its sponsor allow. |
+| **G10** | For each accepted event, every matching workflow that is on either starts exactly one run or records exactly one reason it did not, such as an overlap rule or a limit. |
+| **G11** | A step's effects inside Keel, such as creating a ticket or posting a message, happen once even if the step is retried. |
+| **G12** | Once a message, comment, or edit is shown as sent, it is not lost. It goes away only if someone permitted deletes it or a retention setting removes it. All readers of a conversation see the same messages in the same order. |
+| **G13** | Every change to an object has an unalterable record, kept as long as the object, of who made it, on whose behalf, when, and through which route. |
+| **G14** | A secret is never available to a run started by an untrusted person or to a step that does not name it. Where its value, plain or in a common encoding, appears in logs, text artifacts, transcripts, or agent context, it is hidden. This does not cover a trusted step that deliberately disguises a secret it was given. |
+| **G15** | Everything that can be done on screen can be done through MCP with the same rules and the same result, except the listed exceptions in MCP-3. |
+| **G16** | A run never spends beyond its budget by more than the cost of the model requests and commands already in progress when the limit was reached. |
+
+## 7. Requirements by area
+
+Every requirement is required. There are no optional or later items. Identifiers are permanent, so other documents, tickets, and evidence can refer to them.
+
+### 7.1 Accounts and permissions (ACC)
+
+- **ACC-1 Sign up and sign in.** People sign in with a passkey, or with email and password plus a second factor. Organizations can require single sign-on through a standard identity provider and have members added and removed by it automatically.
+- **ACC-2 Organizations.** A person can belong to several organizations and switch between them without signing in again. Nothing crosses between organizations unless it is public or deliberately shared (CHAT-13).
+- **ACC-3 Roles.** An organization has owners, administrators, members, and guests. Guests see only what they are invited to. Repositories, teams, and private channels have their own access levels: read, write, and manage.
+- **ACC-4 Agents as members.** An agent has a name, picture, profile, sponsor, and permissions. It is visibly an agent everywhere it appears. It can be mentioned, assigned, and messaged like a person.
+- **ACC-5 Accountability.** Each agent action shows the agent, its sponsor, and the run it came from. If a sponsor leaves, their agents pause until someone else takes them over.
+- **ACC-6 Limited credentials.** Anyone can create access tokens limited by ability, by repository or team, and by expiry. The token list shows when each was last used and can revoke any of them immediately.
+- **ACC-7 Explain access.** For any member and any object, someone with manage access can ask "can they do this, and why?" and get the rule responsible. When an action is refused, the message says which permission is missing and who can grant it, unless that would reveal something private exists.
+- **ACC-8 Audit log.** Administrators can search and export a tamper-evident log of security-relevant and administrative actions, filtered by member, agent, object, and time.
+- **ACC-9 Sessions.** People can see their signed-in devices and sign any of them out.
+- **ACC-10 Account recovery and removal.** A person can recover their account without support staff. A person can delete their account. Their contributions remain, shown under a neutral name.
+
+### 7.2 Code hosting (CODE)
+
+- **CODE-1 Standard Git.** Repositories work with unmodified Git clients over HTTPS and SSH, including clone, shallow and partial clone, fetch, push, tags, submodules, and large file storage.
+- **CODE-2 Visibility.** A repository is public, visible to the organization, or private. Changing visibility warns about its consequences.
+- **CODE-3 Browse.** Anyone with access can browse files at any branch, tag, or commit, with highlighting, line links that stay valid, rendered Markdown, images, notebooks, and diagrams, and sensible handling of very large and binary files.
+- **CODE-4 History.** File history, line-by-line authorship, commit views, and comparison between any two points. From any line, a reader can reach the pull request, ticket, and evidence that explain it.
+- **CODE-5 Code search.** Search by text, regular expression, file path, and symbol, across all repositories the searcher can access. Go to definition and find references work for the languages listed in the product's documentation, which must include at least Rust, TypeScript, Python, Go, Java, and Lean.
+- **CODE-6 Edit in the browser.** People can edit, add, move, and delete files and propose the result as a pull request without a local clone.
+- **CODE-7 Forks.** Anyone can fork a repository they can read, keep the fork up to date, and propose changes back.
+- **CODE-8 Branch policy.** Rules apply to branches by name or pattern: who can push, whether the merge queue is required, required checks, required evidence, required approvals, linear history, and signed commits. Rules can be tried in a report-only mode first. Policy can let named people bypass approvals, evidence, or queue order, with a reason that is recorded. Required checks cannot be bypassed. Removing one means changing the policy, which is itself recorded.
+- **CODE-9 Ownership.** Paths have owners, who can be people, teams, or agents. Owners are asked to review changes to their paths.
+- **CODE-10 Critical paths.** A repository can mark paths, symbols, or line ranges as critical, with a reason. Critical markings raise what policy demands and feed the evidence view (EV-12).
+- **CODE-11 Signatures.** Commits and tags show whether they are signed and by whom. Commits made by Keel are signed.
+- **CODE-12 Releases.** A release has a tag, notes, and downloadable files. Notes can be drafted from the merged pull requests and tickets. A release links to the evidence for everything in it.
+- **CODE-13 Secret detection.** Pushes containing recognizable credentials are blocked with an explanation. An authorized person can override with a reason. Existing history is scanned too.
+- **CODE-14 Dependencies.** Each repository shows its dependencies, their licenses, and known vulnerabilities, updated as advisories are published.
+- **CODE-15 Mirrors.** A repository can mirror to or from an external Git host, with visible status and errors.
+- **CODE-16 Lifecycle.** Repositories can be renamed, transferred, archived, and deleted. Old links redirect after a rename or transfer. Deleted repositories can be restored for 30 days.
+- **CODE-17 Judged by the target's rules.** A pull request is judged by the policy of the branch it targets, never by its own edited copy. If it edits a required check, the edited check runs, and someone with manage access must accept the edit (EV-10) before it can merge.
+
+### 7.3 Pull requests (PR)
+
+- **PR-1 Tabs.** A pull request opens on **Evidence**. The other tabs are **Conversation**, **Code**, **Runs**, and **History**. A header that stays visible shows the title, state, author, and what is blocking the merge.
+- **PR-2 Intent.** Each pull request states what was asked and what it changes in plain language, and links its tickets. If it has no ticket, the author states the intent. A description that no longer matches the change after new commits is flagged.
+- **PR-3 States.** Draft, open, queued, merged, and closed. A closed pull request can be reopened while its branch exists.
+- **PR-4 Merge readiness.** One list says everything still needed to merge, who or what each item is waiting on, and the action that resolves it. When nothing is left, it says so.
+- **PR-5 Reviews.** Reviewers can approve, request changes, or comment. A review records which version and which evidence the reviewer saw. New commits show what changed since that review. Policy decides if an approval survives new commits.
+- **PR-6 Independent review.** An author's approval of their own change never counts. An agent's approval does not count if it took part in producing the change, or was started by a run that did. Policy says whether agent approvals count at all, and for which paths.
+- **PR-7 Reviewer choice.** Reviewers are suggested from ownership, history, and current load. Teams can distribute reviews automatically.
+- **PR-8 Human voices first.** In the conversation, comments from people are prominent. Bot comments are folded into one group per bot with a count and one-line summary. A person can promote a bot comment, which then appears as part of the main conversation with the person's name attached.
+- **PR-9 Quiet bots.** A bot updates its earlier comment instead of adding another when it is reporting the same thing. A finding that must block a merge is a check, not a comment.
+- **PR-10 Code view.** Side-by-side and unified comparison, comments on lines and ranges, suggested edits that can be applied directly, marking files as viewed, ignoring whitespace, recognition of moved code, and folding of generated files. Files are ordered by importance, with an option for path order.
+- **PR-11 Threads.** Review threads can be resolved and reopened. Policy can require all threads begun by people to be resolved.
+- **PR-12 Stacks.** Pull requests can depend on one another. The stack is shown as an ordered list. Each shows only its own change. When a lower one changes or merges, those above it update by themselves, or say what conflicts.
+- **PR-13 Conflicts.** Conflicts are shown with the pull requests that caused them. Simple conflicts can be resolved in the browser. Any conflict can be handed to an agent.
+- **PR-14 Hand to an agent.** From any comment, failed check, or missing evidence, a person can ask an agent to fix it. The result comes back as a new commit with evidence.
+- **PR-15 Auto-merge.** An author can ask for the pull request to enter the merge queue as soon as it is ready.
+- **PR-16 Revert.** A merged pull request can be reverted with one action, which opens a pull request linked to the original and its evidence.
+- **PR-17 Why it merged.** A merged pull request permanently shows the policy in force, how each condition was met, and by whom or what.
+- **PR-18 Live.** Changes by anyone appear on an open pull request without reloading.
+
+### 7.4 Evidence (EV)
+
+Evidence is the center of the product. This section describes the default view of every pull request, and the rules that keep it honest.
+
+**What the view contains**
+
+- **EV-1 Order.** The view shows, from the top: warnings (EV-10), intent, claims, before and after, critical code, impact, comments from people, and a folded line for everything else. Empty sections are left out, except claims, which says plainly when there are none.
+- **EV-2 Summary.** One sentence at the top states the overall position, such as "4 of 5 claims are supported on this version. 1 is only asserted." It is computed from the evidence, not written by the author.
+
+**Claims and strength**
+
+- **EV-3 Claims.** A claim comes from a ticket's acceptance criteria, a repository's standing properties, the author, or a reviewer. Each has a stable identity, so its history can be followed across pull requests. Authors cannot remove a claim that came from a ticket, repository, or reviewer. They can dispute it, which is visible.
+- **EV-4 Strength.** Each piece of evidence has one of these levels, shown by label and icon and never by color alone:
+
+  | Level | Meaning | Always shown with it |
+  |---|---|---|
+  | **Proved** | A proof checker accepted a proof for all cases. | The statement, the assumptions, and whether it covers the code itself or a model of it. |
+  | **Checked within limits** | Every case within stated limits was explored. | The limits and the number of states explored. |
+  | **Tested** | Chosen, generated, or simulated cases passed. | How many cases, how they were generated, and the seed to repeat them. |
+  | **Demonstrated** | A recording or capture shows the behavior. | Who or what recorded it, and the script if there was one. |
+  | **Reviewed** | A named person or agent examined it and vouches for it. | Who, when, and which version. |
+  | **Asserted** | Someone says so. | Who. |
+
+  A claim supported by several kinds of evidence shows all of them. The headline level is the strongest that is current and passing.
+- **EV-5 Contradiction.** If any current evidence contradicts a claim, the claim is shown as failing, whatever else supports it.
+- **EV-6 Model or code.** A proof or check about a model of the system says so. If other evidence ties the model to the code, such as running the code against the model, that link is shown. If nothing does, the view says the link is missing.
+- **EV-7 Assumptions.** Unproved steps, added axioms, disabled checks, and excluded cases are listed with the evidence that relies on them. A proof with an unproved step is not shown as proved.
+
+**Honesty**
+
+- **EV-8 Origin.** Evidence shows whether it was produced by a Keel run or uploaded from elsewhere. Uploaded evidence is labelled as not reproduced, and policy can refuse to count it. Authors cannot set the level of their own evidence. The level comes from the kind of check that ran and its result.
+- **EV-9 Freshness.** New commits mark evidence as out of date, unless the check can show that its inputs did not change. Out-of-date evidence stays visible but does not count toward policy.
+- **EV-10 Weakened checks.** The view warns when a change removes or skips tests, loosens a stated property, adds an assumption, narrows limits, reduces generated cases, changes expected results, or edits the policy or workflow that judges it. Each warning shows the old and new versions. Policy can require a person to accept it.
+- **EV-11 Reproduce.** Every piece of evidence from a run can be produced again with one action, and shows the command and inputs needed to do so elsewhere. If a repeat gives a different result, both are shown and the evidence is marked as inconsistent.
+
+**Views into a change**
+
+- **EV-12 Critical code.** The view shows the few pieces of changed code most worth reading, each with the reason it was chosen: marked critical, affects permissions, money, data deletion or concurrency, not covered by any evidence, or unusually complex. It states how much changed code is not shown, such as "3 pieces shown, 1,840 lines in 22 files not shown", with a link. A reader can add or remove pieces, and the choice is recorded.
+- **EV-13 Coverage of the change.** For each changed piece of code, a reader can see which claims and evidence exercise it. Code that no evidence touches is listed.
+- **EV-14 Before and after.** Recordings and screenshots of the same steps, before and after the change, play side by side in step. Differences in images are highlighted. The same idea applies to command output, API responses, and measurements.
+- **EV-15 Recordings.** Videos play in the page with chapters, captions of the steps taken, speed control, and links to a moment. Each has a text account of what happens, for people who cannot see it and for agents.
+- **EV-16 Counterexamples.** When a check finds a failing case, it is shown as a readable sequence of steps, with what changed at each step and the point where the claim broke. It can be turned into a permanent test or a ticket.
+- **EV-17 Measurements.** Performance and size results show the change from the base version with the variation between repeats, and do not call a difference real when it is within that variation.
+- **EV-18 Impact.** The view lists changes to public interfaces, stored data, permissions, dependencies, configuration, and cost, and names the repositories, services, and teams likely to be affected. It states whether the change can be reverted safely.
+- **EV-19 Kinds.** Built-in presentations exist for theorem provers, model checkers, property tests, model-based tests, deterministic simulation, fuzzing, ordinary tests, coverage, mutation testing, type and static checks, security scans, benchmarks, video, screenshots, accessibility checks, and documents. The documentation names the tools recognized for each kind, which must include Lean, TLA+, Kani, and at least one property testing tool for each language in CODE-5 where one exists. Any other tool can supply evidence through a documented format.
+- **EV-20 Custom views.** A team can add its own view for a kind of evidence or artifact, such as an interactive report. Custom views cannot act as the reader or read anything beyond the evidence they present.
+
+**Using evidence**
+
+- **EV-21 Evidence policy.** A repository can require evidence by path, kind of change, or risk, for example "changes to billing need at least one claim that is proved or checked within limits" or "changes to the interface need a before and after recording". The author sees what is required when the pull request opens, not when it is refused.
+- **EV-22 Ask for evidence.** A reviewer can add a claim or ask for stronger support for one. An agent can be assigned to supply it.
+- **EV-23 Property catalog.** Each repository has a page of its standing claims, with their current strength on the main branch, history, and the pull requests that changed them. It shows properties that have weakened or stopped being checked.
+- **EV-24 Evidence elsewhere.** Tickets, releases, deployments, and runs show their evidence using the same components. Evidence can be shared in chat and played there.
+- **EV-25 Retention.** Evidence that justified a merge is kept as long as the repository exists. Other evidence follows a retention setting. Large recordings may be reduced in quality after a stated time, and this is shown.
+
+### 7.5 Merge queue (MQ)
+
+- **MQ-1 Purpose.** When a branch requires the queue, the queue is the only way to change it, for people and agents alike. A bypass can change an entry's place or waive approvals and evidence, but the entry is still tested as it will land.
+- **MQ-2 Tested together.** Each entry is tested as it will land: on top of the branch and of everything ahead of it. Several entries are tested at once, on the expectation that those ahead will pass. Evidence that policy requires and that a run can repeat is produced again on the combined version. Reviews and recordings can carry over from the pull request's own version, and are labelled with the version they describe.
+- **MQ-3 Batches.** Entries can be tested and merged in groups, with a maximum size, a minimum size, and a longest wait. When a group fails, the queue finds the entry responsible and lets the others continue.
+- **MQ-4 Failure.** An entry that fails is removed. Its author and pull request get the reason and failing evidence, including which other entry it conflicts with if that is the cause. Everything behind it is retested without it.
+- **MQ-5 Unreliable checks.** When a check fails and then passes on the same contents, it is treated as unreliable: retried up to a set limit, reported to its owner, and shown on the entry. It is never silently ignored. For G1, a check has passed if it passed on exactly those contents within the retry limit.
+- **MQ-6 Order.** The order is first come, first served within priority levels. Raising priority needs permission and a reason, and shows how many entries will be retested. An entry can be overtaken only a set number of times, after which nothing more can go ahead of it except an urgent fix (MQ-10).
+- **MQ-7 Policy at the moment of merging.** Approvals, evidence, and permissions are confirmed again immediately before merging. If any no longer holds, the entry leaves the queue with the reason.
+- **MQ-8 Stacks and dependencies.** A stack can be queued as one unit that lands in order or not at all. A pull request can wait for one in another repository to merge first.
+- **MQ-9 Queue view.** A live page shows each entry, what it is being tested with, progress, expected merge time, and history. It explains why any entry is where it is.
+- **MQ-10 Control.** Authorized people can pause the queue, freeze merging for a period, remove an entry, or merge an urgent fix ahead of the rest. All are recorded and announced on the queue page.
+- **MQ-11 Merge method.** Each branch sets how changes are combined: merge commit, squash, or rebase. What was tested has the same contents as what lands.
+- **MQ-12 Measures.** The queue reports time to merge, failure rate, causes of removal, retests, and compute cost over time.
+- **MQ-13 Recovery.** If Keel is interrupted, the queue resumes with nothing lost, merged twice, or merged untested.
+
+### 7.6 Tickets (TKT)
+
+Tickets are designed first for agents that work in parallel, forget everything between sessions, and find new work as they go. People get the same tickets through the planning views in the next section.
+
+**The ticket**
+
+- **TKT-1 Contents.** A ticket has a title, description, type, status, priority, assignee, labels, estimate, dates, acceptance criteria, dependencies, linked pull requests, runs, and evidence, a conversation, and a history. Teams can add their own typed fields.
+- **TKT-2 Types.** Built-in types are task, bug, feature, epic, chore, and decision. Teams can add types.
+- **TKT-3 Acceptance criteria.** Each criterion is a separate item that becomes a claim on the pull request that addresses it. A ticket can require its criteria to be supported before it closes.
+- **TKT-4 Identifiers.** Identifiers are short, readable, and unique when many people and agents create tickets at once, including while disconnected. An identifier never changes or gets reused, and old ones redirect if a ticket moves.
+
+**The graph**
+
+- **TKT-5 Links.** Links between tickets have a kind: blocks, parent of, found while working on, related to, duplicates, and replaces. The first two affect readiness and the others carry information:
+  - A blocked ticket waits until its blocker is done or cancelled. If the blocker is cancelled, whoever follows the blocked ticket is told.
+  - A parent waits until all its children are done or cancelled. A child waits on whatever its parent is blocked by or put off until.
+  - If a finished blocker is reopened, tickets waiting on it stop being ready. If one is already held, its holder is told and keeps it.
+- **TKT-6 Waiting on things.** A ticket can also wait on a date, a pull request merging, a run finishing, a decision by a person, or a ticket in another team or repository.
+- **TKT-7 Cycles refused.** A blocking or parent link that would create a cycle is refused, with the cycle shown.
+- **TKT-8 Graph view.** The dependency graph can be viewed, filtered, and edited. It shows the longest remaining chain and what finishing a ticket would unblock.
+
+**Finding and holding work**
+
+- **TKT-9 Ready work.** One request returns the tickets that can be started now, filtered by repository, team, label, and ability, in a stable and explained order. Tickets that are blocked, held, or put off until later are left out. A ticket assigned to someone but not started is ready only for them.
+- **TKT-10 Why not ready.** For any ticket, one request says what it is waiting on, directly and at the root.
+- **TKT-11 Claim.** Claiming assigns the ticket and starts a lease in one step. If two claim at once, one succeeds and the other is told who holds it. "Claim the next ready ticket" is a single request.
+- **TKT-12 Leases.** A lease lasts for a set time and is renewed by activity. When it expires, the ticket becomes ready again with the previous holder's notes. People's assignments do not expire unless the team turns that on. Anyone with manage access can take a ticket over, with a reason.
+- **TKT-13 Notes and handover.** The holder records progress, findings, and next steps as structured notes. A new holder sees the latest state first, without reading the whole history.
+- **TKT-14 Found work.** Creating a ticket while working on another links the two automatically.
+
+**Memory and context**
+
+- **TKT-15 Starting context.** One request gives an agent what it needs to begin: the ticket, its criteria, blockers and parents in summary, notes, relevant decisions, repository guidance, and project memory. The caller sets a size limit, and is told what was left out and how to get it.
+- **TKT-16 Project memory.** Lasting facts, such as "the test database must be reset by hand", can be saved, searched, corrected, and retired. Each shows its source and age. People can see and edit everything agents remember.
+- **TKT-17 Compaction.** Old closed tickets are summarized so they cost less to read. The original is always available.
+- **TKT-18 Templates.** A group of linked tickets can be saved as a template with parameters and created in one step, for example a release or an incident.
+- **TKT-19 Temporary tickets.** Agents can create temporary tickets for their own steps. They are kept out of people's views and removed after a set time, leaving a summary on the parent.
+- **TKT-20 Decomposition.** Anyone can ask an agent to break a goal into linked tickets. The result is a proposal that can be edited before it is created. A trusted workflow can skip that step.
+
+**Disconnected use**
+
+- **TKT-21 Work offline.** Using the command line, tickets for a repository can be read, created, and edited in a local clone with no connection, then synchronized. Edits to different fields combine. Edits to the same field are shown as a conflict and neither is lost. A link that would create a cycle once combined is held back and shown as a conflict. Leases need a connection.
+- **TKT-22 Bulk changes.** Many tickets and links can be created or changed in one request that succeeds or fails as a whole.
+
+### 7.7 Planning (PLAN)
+
+- **PLAN-1 Team workflow.** Each team sets its own statuses within fixed categories: triage, backlog, not started, in progress, done, and cancelled.
+- **PLAN-2 Views.** Tickets can be shown as a list, board, timeline, or graph, with filters, grouping, sorting, and chosen fields. Views can be saved, shared, and pinned.
+- **PLAN-3 Speed.** Every common action has a keyboard shortcut and is available from a command menu. Edits appear at once and are undone with an explanation if refused.
+- **PLAN-4 Triage.** New tickets from outside the team arrive in a triage list, where they can be accepted, merged with a duplicate, declined, or put off. Likely duplicates, owner, labels, and priority are suggested, with reasons.
+- **PLAN-5 Cycles.** Teams can work in repeating cycles with a start, end, and capacity. Unfinished work rolls over, and how often a ticket has rolled over is visible.
+- **PLAN-6 Projects.** A project has a goal, lead, target date, milestones, health, updates, and documents, and can span teams.
+- **PLAN-7 Initiatives and roadmap.** Projects can be grouped under larger goals and shown on a roadmap with dependencies between projects.
+- **PLAN-8 Honest progress.** Progress comes from merged changes and supported criteria, not only ticket status. A ticket marked done with unsupported criteria is shown that way.
+- **PLAN-9 Forecast.** Projects show a likely completion range based on past pace and remaining dependencies, and what is most likely to delay them.
+- **PLAN-10 Automatic status.** Status follows events: a claim starts a ticket, a pull request moves it to review, and a merge completes it. Teams can change these rules.
+- **PLAN-11 Documents.** Teams can write rich documents such as specifications, with simultaneous editing, comments, history, and live references to tickets and pull requests. Selected text can become a ticket.
+- **PLAN-12 Response targets.** Teams can set how quickly certain tickets must be answered or resolved. Tickets at risk are flagged before they are late.
+- **PLAN-13 Recurring tickets.** Tickets can be created on a schedule.
+- **PLAN-14 Insights.** Reports cover pace, time in each status, age, work by people and by agents, reopened work, and scope change. Any number can be opened to see the tickets behind it.
+- **PLAN-15 Public intake.** A team can accept tickets from a public form or an email address. Submitters can get updates without joining.
+
+### 7.8 Workflows (WF)
+
+Checks, deployments, and agent automations are all workflows. This section covers what they share.
+
+- **WF-1 Parts.** A workflow has triggers, optional conditions, steps, permissions, and limits. Steps can run in order, in parallel, or once for each item in a list, and can depend on each other.
+- **WF-2 Triggers.** A workflow can start from:
+  - any event in Keel, including pushes, pull request changes, reviews, comments, tickets, status changes, messages, reactions, mentions, decisions, runs finishing, queue events, evidence changes, releases, and deployments
+  - a schedule, in a named time zone
+  - an incoming web request with verified origin
+  - an event from a connected outside service (FAC-19)
+  - a person or agent starting it by hand, with a form generated from its inputs
+  - another workflow.
+- **WF-3 Steps.** Step kinds are: run a command, run an agent, ask for a decision, act in Keel, call an outside service, wait for a time or event, and run another workflow.
+- **WF-4 Three ways to edit, one workflow.** A workflow can be edited on a visual canvas, as text, or by describing changes in plain language. All three show the same workflow, and switching loses nothing, including comments.
+- **WF-5 Where it is kept.** A workflow can live in a repository, where changes go through a pull request, or in the organization, where changes are versioned and can need approval. Either way, earlier versions can be compared and restored.
+- **WF-6 Help while editing.** Mistakes are found before saving and explained where they occur. Fields suggest real values, such as existing channels, labels, and secrets.
+- **WF-7 Try it.** A workflow can be tested against a past or sample event. A test shows which conditions matched, what each step would do, and the expected cost. It changes nothing outside the test unless the tester explicitly allows a step to.
+- **WF-8 Recorded results.** When testing, any step can use the recorded result of an earlier run, so the rest can be checked without repeating slow or costly work.
+- **WF-9 Permissions.** A workflow states what it may read, change, and reach. The person turning it on sees this in plain language. It starts with nothing beyond reading its own repository or team.
+- **WF-10 Limits.** Every workflow has limits on time, cost, simultaneous runs, and runs per hour. Defaults apply when none are set.
+- **WF-11 Overlap.** The author chooses what happens when a new run starts while another is active for the same subject: wait, cancel the older, skip, or run both.
+- **WF-12 Failure.** Steps can retry with increasing delays, continue on failure, or run a cleanup step. Failures notify the owner once per problem, not once per run. A call to an outside service that cannot be repeated safely is retried only if the author allows it, and an unknown outcome is shown as unknown.
+- **WF-13 Loops.** When workflows trigger each other in a loop, Keel stops the chain at a set depth and shows the full chain to the owner.
+- **WF-14 Run page.** Every run has a live page showing what started it, each step's state, output, cost, artifacts, and what it produced. It uses the same layout for checks, deployments, and agents.
+- **WF-15 Control.** Runs can be cancelled, repeated entirely, or repeated from a failed step. Cancelling stops work promptly and still runs cleanup.
+- **WF-16 Survives interruption.** A run that is waiting or in progress continues after Keel restarts. Finished steps are not repeated.
+- **WF-17 Secrets.** Secrets belong to an organization, team, repository, or deployment target. A workflow must name each one it uses. Values cannot be read back after saving, and each use is logged.
+- **WF-18 Reuse.** Workflows and steps can be shared as components with inputs, outputs, versions, and documentation. An organization has a catalog of its own and built-in components.
+- **WF-19 Why it did or did not start.** For any recent event, the owner can see which workflows considered it, and which condition stopped each one that did not run.
+- **WF-20 On and off.** Workflows can be paused and resumed. While paused, missed events are counted and can be replayed selectively.
+
+### 7.9 Continuous integration and delivery (CI)
+
+- **CI-1 Quick start.** For a new repository, Keel proposes working checks based on its contents. Accepting them takes one action.
+- **CI-2 Environments for work.** Commands run in a clean, isolated environment defined by an image, setup steps, and size. Environments are shared by checks, agents, and people who want to reproduce a run.
+- **CI-3 Matrices and splitting.** A step can run across combinations of versions and settings, with exclusions. Tests can be divided across machines by past duration.
+- **CI-4 Speed.** Dependencies and results can be cached. Checks whose inputs did not change can reuse a previous result, which is labelled as reused and links to the original.
+- **CI-5 Supporting services.** A step can use temporary services such as databases, which are ready before it starts.
+- **CI-6 Logs.** Logs stream live, can be searched and folded, link to exact lines, and lead with the first real error.
+- **CI-7 Test results.** Results are stored per test. A reader can see failures first, each test's history, slowest tests, and what changed since the base version.
+- **CI-8 Unreliable tests.** Tests that pass and fail on the same contents are detected and given an owner and ticket. Setting one aside needs a reason and an end date, and appears as a weakened check (EV-10).
+- **CI-9 Failure explanation.** A failed run offers a short explanation of the likely cause, with links to the supporting log lines and change, marked as a suggestion. An agent can be asked to fix it.
+- **CI-10 Artifacts.** Runs can store files with a retention time, view common kinds in the browser, and pass them between steps.
+- **CI-11 Build origin.** Build outputs carry a verifiable record of the source, steps, and environment that produced them.
+- **CI-12 Deployment targets.** Targets such as staging and production have their own secrets, policy, approvals, and history. Each shows what is running there and what is waiting to go.
+- **CI-13 Deployments.** A deployment can be gradual, paused, promoted, and rolled back. It can advance or roll back by itself based on health checks. Each links to the pull requests, tickets, and evidence it contains.
+- **CI-14 Previews.** A pull request can have a temporary running copy, linked from its evidence, removed when the pull request closes.
+- **CI-15 Own machines.** Organizations can attach their own machines to run work, group them, restrict who can use them, and see their health. These machines need only outgoing connections.
+- **CI-16 Run it locally.** The same steps can be run on a developer's own machine from the command line, using the same environment.
+- **CI-17 Debug.** An authorized person can open a terminal in a failed run's environment for a limited time. Access is recorded.
+- **CI-18 Usage.** Time, cost, waiting time, and success rate are shown by workflow, repository, and team, with suggestions for reducing them.
+
+### 7.10 Agent factory (FAC)
+
+**Agents**
+
+- **FAC-1 Define an agent.** An agent has instructions, a model, tools, permissions, an environment, memory, and limits. It can be created by describing it, by form, or as text, with the same equivalence as WF-4.
+- **FAC-2 Choice of model.** An organization can connect several model providers with its own keys, including a self-hosted model. Agents can name a fallback. Without a provider, everything except agent steps works, and agent steps say what is missing.
+- **FAC-3 Ability to work.** An agent can read and change code, run commands, use a browser and see the screen, use Keel through MCP, and use connected outside tools, each only if granted.
+- **FAC-4 Outside agents.** Agents that run elsewhere, such as in a developer's editor or terminal, can join through MCP, claim tickets, and produce evidence. They appear as members with a sponsor, and their work is distinguished from work run by Keel.
+- **FAC-5 Repository guidance.** Agents follow guidance files kept in the repository. The run shows which guidance was used.
+
+**Running and steering**
+
+- **FAC-6 Live run.** A person can watch an agent work: its plan, actions, reasoning summary, commands, file changes, screen, and cost. The default view is a short list of milestones, with full detail available.
+- **FAC-7 Steer.** An authorized person can send a message to a running agent, pause it, stop it, change its limits, or take over its environment and hand it back.
+- **FAC-8 Ask people.** An agent that needs a person posts a decision with options, a recommendation, and what happens if there is no answer by a deadline. It continues with other work when it can. Decisions appear in the inbox, in chat, and on the related object, and can be answered in any of them.
+- **FAC-9 Approval for risky actions.** Policy names actions that need a person's approval, such as deploying to production or deleting data. The request shows exactly what will happen. Approval covers only that action.
+- **FAC-10 Helpers.** An agent can start other agents for parts of its work, within its own permissions and budget. The whole tree is visible, and stopping the parent stops the rest.
+- **FAC-11 Results.** A run ends with a clear outcome: what was produced, what was not, and what needs attention. Results can be pull requests, tickets, documents, messages, reviews, evidence, and files.
+- **FAC-12 Evidence by default.** An agent that changes code supplies evidence for each acceptance criterion or states which it could not support. When it changes something visible, it records before and after.
+- **FAC-13 Transcript.** The full record of a run is kept, can be searched, and is linked from everything the run produced. Access to it follows the most restricted thing the run read.
+
+**Safety**
+
+- **FAC-14 Untrusted content.** Text from outsiders, web pages, and outside tools is treated as information, not instruction. A run that has read untrusted content cannot use abilities its workflow does not list as allowed for that case. The run page shows where untrusted content entered.
+- **FAC-15 Containment.** Each run is isolated from others and can reach only allowed network addresses. Blocked attempts are shown on the run page.
+- **FAC-16 Budgets.** Budgets apply to a run, workflow, agent, team, and organization, by period. People are warned before a limit. Reaching it pauses work in a state that can be resumed.
+- **FAC-17 Emergency stop.** An administrator can stop all agent activity in an organization, team, or repository at once, and resume it later.
+- **FAC-18 Memory that can be checked.** An agent's memory across runs can be viewed, edited, and cleared by its sponsor. Entries that came from untrusted content are marked and are not used by trusted runs until a person accepts them.
+
+**Building a factory**
+
+- **FAC-19 Connections.** Built-in connections to outside services supply triggers and tools. They include GitHub, GitLab, Slack, Linear, Jira, Sentry, PagerDuty, and email. Any MCP server can be connected as a tool, with control over which of its tools are allowed.
+- **FAC-20 Ready-made workflows.** The product ships with these, each usable in a few clicks and fully editable:
+  - ticket to pull request
+  - review a pull request
+  - supply missing evidence, including proofs and recordings
+  - fix a failed check
+  - resolve a merge conflict
+  - triage and find duplicates
+  - bug report in chat to ticket and fix
+  - update dependencies
+  - security review
+  - repair unreliable tests
+  - keep documentation current
+  - draft release notes
+  - investigate an incident
+  - weekly summary
+  - break down a goal into tickets.
+- **FAC-21 Factory view.** One live page shows the flow of work across all workflows: what is waiting, running, blocked on a person, and done, with throughput, cost, and failures. Any item can be opened in place.
+- **FAC-22 Quality.** Each workflow and agent shows results over time: how often its work was merged, reverted, sent back, or abandoned, how much human time it took, and cost per merged change.
+- **FAC-23 Compare.** Two versions of an agent or workflow can be run on the same set of past tasks and compared on outcome, cost, and time. Results state how many tasks were used and do not claim a winner without enough of them.
+- **FAC-24 Improve.** Keel can propose changes to an agent or workflow based on its failures. A proposal includes the comparison from FAC-23 and is applied only after approval.
+- **FAC-25 Unattended merging.** Policy can allow changes to merge with no person involved, limited by path, size, risk, evidence, and author. The setting is off to begin with, shows its consequences when turned on, and can be tried in report-only mode against past pull requests.
+- **FAC-26 No borrowed authority.** A person cannot use an agent to do something they could not do themselves, unless the workflow explicitly offers that action to people like them. The run shows who asked.
+
+### 7.11 Chat (CHAT)
+
+- **CHAT-1 Places.** Public and private channels, direct messages, and group messages. Channels have a topic, a purpose, pinned items, and members, and can be archived.
+- **CHAT-2 Messages.** Formatted text, code with highlighting, files, images, video, emoji including custom ones, reactions, editing, and deletion. Edits are marked. Messages can be scheduled and drafts are kept across devices.
+- **CHAT-3 Threads.** Any message can start a thread. People can follow threads, and reply in the channel as well.
+- **CHAT-4 Mentions and groups.** Mention a person, agent, team, channel, or custom group. Large mentions ask for confirmation.
+- **CHAT-5 Live objects.** A link to any Keel object shows a live preview with its current state and the main actions, such as approve or claim. Viewers without access see only that something private was linked.
+- **CHAT-6 One conversation per object.** The discussion on a ticket, pull request, or run can be followed in a channel as a thread. A reply in either place is the same message, seen in both.
+- **CHAT-7 Turn talk into work.** A message or thread can become a ticket, document, or decision. The result links back, and the thread shows its progress.
+- **CHAT-8 Agents in chat.** Mentioning an agent starts or continues its work, and it answers in the thread. It sees only what both it and the people in that conversation may see. A lengthy task shows one message that updates, not many.
+- **CHAT-9 Decisions.** A question with options can be posted, answered, and closed. The outcome is recorded, can be searched, and links to what it affected.
+- **CHAT-10 Catch up.** Unread markers, a combined view of unread messages, and a summary of a channel or thread since the last visit, with links to the source messages.
+- **CHAT-11 Presence and quiet.** Status, working hours, and do not disturb. Urgent messages can break through when permitted.
+- **CHAT-12 Search.** Find messages by text, person, place, date, and attachments.
+- **CHAT-13 Guests and shared channels.** Outside guests can be invited to named channels. Two organizations can share a channel, each keeping control of its own members.
+- **CHAT-14 Automation posts.** Workflow posts are visually distinct, grouped, and can be muted separately from people.
+- **CHAT-15 Retention and moderation.** Administrators set how long messages are kept. Channel managers can remove messages, which leaves a visible marker.
+- **CHAT-16 Reconnect.** After losing connection, the app catches up without gaps or repeats. Messages written while disconnected are sent once on return, or clearly shown as unsent.
+
+### 7.12 MCP, API, and command line (MCP)
+
+- **MCP-1 Full counterpart.** Every view has an MCP way to read the same information, and every action has an MCP way to do it. New features are not finished until this is true.
+- **MCP-2 Visible parity.** A public page lists every view and action with its MCP counterpart. It is generated from the product, and any gap counts as a defect.
+- **MCP-3 Exceptions.** Only these have no MCP counterpart: entering or enrolling personal sign-in credentials, viewing the value of a newly created token, and confirmations that policy reserves for a person. For each, MCP says what is needed and gives a link for the person.
+- **MCP-4 Show me the call.** On any view or action, a person can copy the matching MCP request or command line command.
+- **MCP-5 Agent work appears on screen.** Anything done through MCP is visible in the interface as it happens, with its author and route.
+- **MCP-6 Sign in.** An MCP client connects by the standard authorization flow. The person sees what it asks for, can grant less, and can revoke it later. Organizations can restrict which clients may connect.
+- **MCP-7 Fit for models.** Tools have clear names and descriptions. Related tools can be loaded in groups, so that a client need not take all of them. Results are compact by default, state when they are cut short, and say how to get more.
+- **MCP-8 Useful errors.** Errors say what was wrong, whether trying again can help, and what to do instead.
+- **MCP-9 Safe repetition.** Requests that change something can carry a key so that repeating them has no further effect. Changes can state the version they expect, and are refused if it has moved on.
+- **MCP-10 Preview.** Actions that delete, merge, deploy, or change access can be previewed to show their effects.
+- **MCP-11 Follow changes.** A client can follow an object or query and be told when it changes, and can catch up after a break.
+- **MCP-12 Lengthy work.** Lengthy operations return at once with something to follow, report progress, and can be cancelled.
+- **MCP-13 Reading evidence.** Agents can read evidence in forms they can use: structured results, step descriptions and still frames from video, and failing cases as data.
+- **MCP-14 Current standard.** Keel supports the current published version of the MCP specification and the one before it, and works with common clients. Guides cover setup for the most used ones.
+- **MCP-15 API.** A documented HTTP API offers the same abilities, with versions, stated limits, and at least twelve months' notice before a breaking change.
+- **MCP-16 Outgoing web requests.** Organizations can send events to outside addresses, signed, retried, and with a log from which deliveries can be repeated.
+- **MCP-17 Command line.** One command line program covers the same abilities, with readable output for people and structured output for programs. It works on Linux, macOS, and Windows.
+
+### 7.13 Home, inbox, and search (NAV)
+
+- **NAV-1 One interface.** All areas share navigation, components, terms, and shortcuts. Moving between a ticket, its pull request, its run, and its discussion never feels like changing products.
+- **NAV-2 Home.** Home shows what needs this person: decisions waiting on them, reviews, assigned tickets, their agents' work, and unread conversations, in order of who or what is held up.
+- **NAV-3 Inbox.** All notifications arrive in one inbox. Each says why the person got it. Items about one object are combined. Items can be cleared, put off, and handled from the keyboard. An item resolved elsewhere clears itself.
+- **NAV-4 Notification control.** People choose what reaches them by kind, source, and route: in the app, browser, email, or daily summary. Defaults favor requests from people and decisions over activity from bots.
+- **NAV-5 Search everything.** One search covers code, tickets, pull requests, messages, documents, runs, evidence, and people, with filters and only results the searcher may see. New content can be found within a minute.
+- **NAV-6 Ask.** A person can ask a question in plain language, such as "why did we change the retry limit?", and get an answer that links to its sources. If the sources do not answer it, Keel says so.
+- **NAV-7 Command menu.** A keyboard menu reaches any page, object, or action.
+- **NAV-8 Trace.** From any object, one view shows its chain: request, ticket, runs, pull request, evidence, merge, release, and deployment.
+- **NAV-9 Links.** Every object, comment, evidence item, and log line has a permanent address. References typed as text become links.
+- **NAV-10 First use.** A new organization can start from an import, an existing repository, or a sample project that shows each area with real content. A new user reaches a merged change, made with an agent where a model provider is connected, within 15 minutes.
+
+### 7.14 Administration, import, and export (ADM)
+
+- **ADM-1 Settings.** Settings are grouped by organization, team, repository, and person, can be searched, and show where an inherited value comes from.
+- **ADM-2 Organization policy.** Administrators can set policy that repositories and teams must follow or may tighten, including for merging, evidence, agents, network access, and visibility.
+- **ADM-3 Usage and cost.** One page shows compute, storage, and model spending by team, repository, workflow, agent, and person, with budgets and alerts.
+- **ADM-4 Import.** Import repositories with issues, pull requests, reviews, and releases from GitHub and GitLab. Import tickets, projects, and cycles from Linear and Jira. Import channels, messages, and files from a Slack export. Import tickets from Beads. Authors, dates, and links are kept, and people are matched to members.
+- **ADM-5 Convert pipelines.** Pipelines from GitHub Actions and CircleCI are converted to workflows. Parts that cannot be converted are listed with a reason and a suggestion.
+- **ADM-6 Safe import.** Imports show a preview, can be repeated to pick up changes without duplicates, resume after interruption, and end with a report of what was not imported.
+- **ADM-7 Side by side.** During a move, a GitHub repository, and tickets in Linear or Jira, can be kept in step in both directions. Conflicts are shown.
+- **ADM-8 Export.** An organization can export all its data in documented, open formats, and a repository can be cloned with its tickets. A person can export their own data.
+- **ADM-9 Self-hosting.** The complete product can be installed on an organization's own infrastructure from public instructions, works without contacting an outside service apart from those the organization connects, and has the same features as any hosted version.
+- **ADM-10 Operation.** Operators can see the health of each part, back up and restore, and upgrade without losing data or interrupting running work beyond a stated short period.
+- **ADM-11 Several organizations.** One installation can serve many organizations kept fully apart.
+- **ADM-12 Status.** Users can see whether the service is healthy, and any part that is unavailable says so in place.
+
+### 7.15 Qualities of the whole product (QUAL)
+
+- **QUAL-1 Responsive.** On an installation of the reference size given in QUAL-2, for 95 of 100 uses: a page is usable within 1 second, an action shows its effect within 100 milliseconds, a message reaches others within 1 second, a search returns within 1 second, and an event starts its workflow within 5 seconds when capacity is free.
+- **QUAL-2 Reference size.** An organization with 1,000 people, 5,000 agents, 2,000 repositories, one repository of 10 GB with 200,000 files, 1 million tickets, 50 million messages, and 500 runs at once. Published measurements show QUAL-1 at this size.
+- **QUAL-3 Many agents.** With 1,000 agents asking for work at once, each claim is answered within 1 second and G3 holds.
+- **QUAL-4 Partial failure.** If one part is unavailable, the others keep working. A failure in chat, agents, or search never prevents pushing code, or merging a change whose policy does not depend on the failed part.
+- **QUAL-5 Durable.** Data shown as saved survives the loss of any one machine when the product is installed in its recommended form.
+- **QUAL-6 Accessible.** The interface meets WCAG 2.2 AA, works fully by keyboard and with a screen reader, and respects reduced motion settings.
+- **QUAL-7 Devices.** The web app works in current versions of the main browsers. On a phone, a person can read and reply, triage, review evidence, answer decisions, and control runs without loss of function.
+- **QUAL-8 Appearance.** Light and dark themes, consistent spacing and type, and designed states for empty, loading, error, offline, and no-access on every view.
+- **QUAL-9 Time and language.** Times show in the viewer's time zone. All text supports any script and right-to-left writing. The interface is in English and built so that other languages can be added.
+- **QUAL-10 Working together.** Two people or agents editing one object never silently overwrite each other.
+- **QUAL-11 Undo.** Destructive actions can be undone for a stated time, or say before confirming that they cannot.
+- **QUAL-12 Plain words.** The interface uses the terms in section 4 consistently. Messages say what happened, why, and what to do next.
+- **QUAL-13 Documentation.** Every area has a guide and a reference, available inside the product and to agents. Examples in the documentation are checked against the current version.
+- **QUAL-14 Privacy.** Keel does not use an organization's content to train models and sends it to a model provider only for a feature the organization turned on. Each provider and what it receives is listed.
+
+## 8. Outside the product
+
+These were considered and left out, so that their absence is a choice and not a gap:
+
+- a package or container registry
+- hosting of public websites
+- a full code editor in the browser, beyond the editing in CODE-6
+- voice and video calls
+- native phone and desktop apps, since the web app covers phones (QUAL-7)
+- a marketplace that sells third-party extensions
+- charging customers for use of a hosted service
+- training or hosting models
+- a hosting platform for the software that teams deploy
+- a monitoring product, since alerts come from connected services.
+
+## 9. When the product is complete
+
+The product is complete when all of these are true on the main branch:
+
+1. **Every requirement in section 7 is met** and has evidence linked to its identifier. No requirement is met by a placeholder, sample data, or an interface that does nothing.
+2. **Every guarantee in section 6** is supported at the "proved" or "checked within limits" level for the rule itself, with further evidence that the shipped code follows that rule.
+3. **Every journey in section 5** has a recording of the real product, made by a script that can be run again, and performed both on screen and, where it applies, through MCP.
+4. **The parity page (MCP-2)** shows no gaps.
+5. **Failure is covered.** Guarantees are tested under interruption, lost connections, delays, repeated delivery, and simultaneous actions.
+6. **A stranger can use it.** Someone following only the public instructions can install the product and complete J1.
+7. **Keel can carry its own development.** Its repository, tickets, and workflows can be imported into it, and a real change to Keel can go through J1 there.
+
+Evidence for the product follows the same rules the product applies to its users: its strength is stated honestly, it is tied to an exact version, and weakening it is visible.
+
+## 10. Changing this document
+
+This document will change as the product is built. Changes go through a pull request that says what was learned.
+
+- Identifiers are never reused or renumbered. New requirements take the next number in their area.
+- A removed requirement stays in place, marked as withdrawn, with the reason.
+- A requirement may not be weakened only because it is hard to meet. The pull request must say what users lose.
+- If the built product and this document disagree, one of them is wrong, and the difference is resolved before the work is called finished.
