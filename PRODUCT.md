@@ -318,7 +318,7 @@ Tickets are designed first for agents that work in parallel, forget everything b
 
 - **TKT-5 Links.** Links between tickets have a kind: blocks, parent of, found while working on, related to, duplicates, and replaces. The first two affect readiness and the others carry information:
   - A blocked ticket waits until its blocker is done or cancelled. If the blocker is cancelled, whoever follows the blocked ticket is told.
-  - A parent waits until all its children are done or cancelled. A child inherits what its parents, at every level, are blocked by or put off until. It does not inherit a parent's wait on other children.
+  - A parent waits until all its children are done or cancelled. A child inherits what its parents, at every level, are blocked by, put off until, or told to wait on under TKT-6, including pull requests. It does not inherit a parent's wait on other children.
   - A ticket closed as a duplicate counts as finished when the ticket it duplicates does.
   - A ticket cannot be done while something it waits on is unfinished, apart from the override in PLAN-10.
   - If a finished blocker is reopened, tickets waiting on it stop being ready. If one is already held, its holder is told and keeps it.
