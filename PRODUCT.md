@@ -132,18 +132,18 @@ These are promises to users that hold at all times, including during failures, r
 | **G2** | A pull request merges at most once, and only if, at the moment of merging, every condition of the policy was met or was covered by a recorded bypass that the policy permits. |
 | **G3** | At most one holder has a valid lease on a ticket at any time. A holder whose lease expired cannot change the ticket as if they still held it. |
 | **G4** | A ticket is listed as ready exactly when it is in the not started category, unheld, not put off, and everything it depends on has finished, as defined in TKT-5 and TKT-6. It becomes ready with no one acting. |
-| **G5** | The waits that decide readiness never form a cycle. This covers blocking, parent, and duplicate links, waits a child inherits from its parents, and waits on a pull request that closes a ticket. Waits on dates, runs, and decisions are not part of it, and TKT-10 shows them. |
+| **G5** | The waits that decide readiness never form a cycle. This covers blocking, parent, and duplicate links, waits a child inherits from its parents, and waits on and between pull requests (TKT-7). Waits on dates, runs, and decisions are not part of it, and TKT-10 shows them. |
 | **G6** | Evidence shown as current was produced from the exact version being viewed, or from inputs shown to be identical (EV-9, CI-4). Anything else is marked out of date. |
 | **G7** | The strength shown for a claim is never higher than what the evidence established about that claim, for the product and not only for a model of it. Where no independent reviewer has accepted that the evidence matches the claim, that is shown with the strength. |
 | **G8** | No one, including an agent, sees or does something their permissions do not allow, through any route: screen, MCP, API, command line, search, notification, link preview, or agent run. |
 | **G9** | A run never has more authority than both its workflow and its accountable owner or sponsor have at the moment of each action. |
-| **G10** | For each accepted event, every matching workflow that is on either starts exactly one run or records exactly one reason it did not, such as an overlap rule or a limit. |
+| **G10** | For each accepted event, every matching workflow that was on when the event was accepted either starts exactly one run or records exactly one reason it did not, such as an overlap rule, a limit, or being switched off since. Replaying an event on purpose is a new start, linked to the first. |
 | **G11** | A step's effects inside Keel, such as creating a ticket or posting a message, happen once even if the step is retried. |
 | **G12** | Once a message, comment, or edit is shown as sent, it is not lost. It goes away only if someone permitted deletes it or a retention setting removes it. All readers of a conversation see the same messages in the same order. |
 | **G13** | Every change to an object has an unalterable record, kept as long as the object, of who made it, on whose behalf, when, and through which route. |
 | **G14** | A secret is never given to a step that does not name it, or to a run that has executed or read untrusted content, whoever started it, unless that exact content was accepted as described in ACC-14. Where a secret's value, plain or in a common encoding, appears in logs, text artifacts, transcripts, or agent context, it is hidden. This does not cover a trusted step that deliberately disguises a secret it was given. |
 | **G15** | Everything that can be done on screen can be done through MCP with the same rules and the same result, except the listed exceptions in MCP-3 and the record of which route was used. |
-| **G16** | A run never spends beyond its budget. The largest possible cost of each model request or command is set aside before it starts, and it does not start if the budget cannot cover it. |
+| **G16** | A run never spends beyond its budget. The largest possible cost of each model request or command is set aside before it starts, and it does not start if the budget cannot cover it. The cost of cleanup steps is set aside when the run starts. |
 
 ## 7. Requirements by area
 
@@ -211,7 +211,7 @@ Every requirement is required. There are no optional or later items. Identifiers
 - **PR-2 Intent.** Each pull request states what was asked and what it changes in plain language, and links its tickets. If it has no ticket, the author states the intent. A description that no longer matches the change after new commits is flagged.
 - **PR-3 States.** Draft, open, queued, merged, and closed. A closed pull request can be reopened while its branch exists.
 - **PR-4 Merge readiness.** One list says everything still needed to merge, who or what each item is waiting on, and the action that resolves it. When nothing is left, it says so.
-- **PR-5 Reviews.** Reviewers can approve, request changes, or comment. A review records which version and which evidence the reviewer saw. New commits show what changed since that review. Policy decides if an approval survives new commits.
+- **PR-5 Reviews.** Reviewers can approve, request changes, or comment. A review records which version and which evidence the reviewer saw. New commits show what changed since that review. Policy decides if an approval survives new commits. That setting is only about approvals. The same review used as evidence for a claim follows EV-9, and as acceptance of untrusted content covers only the exact content reviewed.
 - **PR-6 Independent review.** Anyone who contributed commits to a change cannot give an approval that counts. A person who asked for or sponsors the work can approve it, and the approval is labelled that way, so that policy can refuse to count it. Two agents with the same sponsor are independent only if policy says so. An agent's approval does not count if it took part in producing the change, or was started by a run that did. Policy says whether agent approvals count at all, and for which paths.
 - **PR-7 Reviewer choice.** Reviewers are suggested from ownership, history, and current load. Teams can distribute reviews automatically.
 - **PR-8 Human voices first.** In the conversation, comments from people are prominent. Bot comments, including those from agents and connected clients, are folded into one group per bot with a count and one-line summary. A review by an agent that blocks the merge is not folded, and appears in merge readiness (PR-4). A person can promote a bot comment, which then appears as part of the main conversation with the person's name attached.
@@ -263,7 +263,7 @@ Evidence is the center of the product. This section describes the default view o
 - **EV-8 Origin.** Evidence shows whether it was produced by a Keel run or uploaded from elsewhere. Uploaded evidence is shown as "reported", with the level its source states, and does not set the headline or support a claim unless policy names that source as accepted. Even then it stays labelled as reported. Authors cannot set the level of their own evidence. The level comes from the kind of check that ran and its result.
 - **EV-9 Freshness.** New commits mark evidence as out of date, unless the check can show that its inputs did not change. Out-of-date evidence stays visible but does not count toward policy. The one exception is evidence carried into the merge queue under MQ-2, which counts if it was current on the pull request's own version when that entered the queue.
 - **EV-10 Weakened checks.** The view warns when a change removes or skips tests, loosens a stated property, adds an assumption, narrows limits, reduces generated cases, changes expected results, removes a critical marking, changes code owners, or edits the policy or workflow that judges it. Each warning shows the old and new versions. Policy can require a person to accept it.
-- **EV-11 Reproduce.** Every piece of evidence from a run can be produced again with one action, and shows the command and inputs needed to do so elsewhere. If a repeat gives a different result, both are shown and the evidence is marked as inconsistent.
+- **EV-11 Reproduce.** Every piece of evidence from a run can be produced again with one action, and shows the command and inputs needed to do so elsewhere. If a repeat gives a different result, both are shown and the evidence is marked as inconsistent. A pass within the retry limit of MQ-5 settles an earlier failure on the same contents. That evidence then counts as passing, neither inconsistent nor contradicting, and is labelled "passed after retry". Policy can refuse to count it.
 
 **Views into a change**
 
@@ -292,16 +292,16 @@ Evidence is the center of the product. This section describes the default view o
 - **MQ-2 Tested together.** Each entry is tested as it will land: on top of the branch and of everything ahead of it. Several entries are tested at once, on the expectation that those ahead will pass. Evidence that policy requires and that a run can repeat is produced again on the combined version. Reviews and recordings can carry over from the pull request's own version, and are labelled with the version they describe. If required evidence can be neither repeated nor carried, the pull request cannot enter the queue, and is told why.
 - **MQ-3 Batches.** Entries can be tested and merged in groups, with a maximum size, a minimum size, and a longest wait. When a group fails, the queue finds the entry responsible and lets the others continue. The branch moves directly to the tested result of a group, never through a state that was not tested.
 - **MQ-4 Failure.** An entry that fails is removed. Its author and pull request get the reason and failing evidence, including which other entry it conflicts with if that is the cause. Everything behind it is retested without it.
-- **MQ-5 Unreliable checks.** When a check fails and then passes on the same contents, it is treated as unreliable: retried up to a set limit, reported to its owner, and shown on the entry. It is never silently ignored. For G1, a check has passed if it passed on exactly those contents within the retry limit.
+- **MQ-5 Unreliable checks.** When a check fails and then passes on the same contents, it is treated as unreliable: retried up to a set limit, reported to its owner, and shown on the entry. It is never silently ignored. For G1, a check has passed if it passed on exactly those contents within the retry limit. A retry cannot clear a failure that repeats from its recorded case or seed, so such a case is always run again as part of the retry.
 - **MQ-6 Order.** The order is first come, first served within priority levels. Raising priority needs permission and a reason, and shows how many entries will be retested. An entry can be overtaken only a set number of times, after which nothing more can go ahead of it except an urgent fix (MQ-10). An entry is therefore certain to be reached as long as urgent fixes, pauses, and freezes come to an end. The queue page shows how many times each has delayed it.
 - **MQ-7 Policy at the moment of merging.** Approvals, evidence, and permissions are confirmed again immediately before merging. If any no longer holds, the entry leaves the queue with the reason.
-- **MQ-8 Stacks and dependencies.** A stack can be queued as one unit. It is tested and lands as one group, in one move of the branch. If any part is removed, all of it is. A pull request can wait for one in another repository to merge first. Waits that would form a cycle are refused, with the cycle shown.
+- **MQ-8 Stacks and dependencies.** A stack can be queued as one unit. It is tested and lands as one group, in one move of the branch. If any part is removed, all of it is. A pull request can wait for one in another repository to merge first. Waits that would form a cycle are refused, as in TKT-7.
 - **MQ-9 Queue view.** A live page shows each entry, what it is being tested with, progress, expected merge time, and history. It explains why any entry is where it is.
 - **MQ-10 Control.** People and agents with manage access can pause the queue, freeze merging for a period, remove an entry, or merge an urgent fix ahead of the rest. All are recorded and announced on the queue page.
 - **MQ-11 Merge method.** Each branch sets how changes are combined: merge commit, squash, or rebase. What was tested has the same contents as what lands.
 - **MQ-12 Measures.** The queue reports time to merge, failure rate, causes of removal, retests, and compute cost over time.
 - **MQ-13 Recovery.** If Keel is interrupted, the queue resumes with nothing lost, merged twice, or merged untested.
-- **MQ-14 Changes while queued.** A new commit, a different target branch, a return to draft, or closing takes the pull request out of the queue, with the reason. This applies to changes made by people and agents, not to those Keel makes itself in order to land a stack. A change of policy applies to entries already queued.
+- **MQ-14 Changes while queued.** A new commit, a different target branch, a return to draft, or closing takes the pull request out of the queue, with the reason. This applies to changes made by people and agents, not to those Keel makes itself in order to land a stack. A change of policy applies to entries already queued. An entry that now needs a further check goes back to be tested, keeps its place, and is removed only if it fails or the new rule cannot be met in the queue.
 
 ### 7.6 Tickets (TKT)
 
@@ -320,9 +320,10 @@ Tickets are designed first for agents that work in parallel, forget everything b
   - A blocked ticket waits until its blocker is done or cancelled. If the blocker is cancelled, whoever follows the blocked ticket is told.
   - A parent waits until all its children are done or cancelled. A child inherits what its parents, at every level, are blocked by or put off until. It does not inherit a parent's wait on other children.
   - A ticket closed as a duplicate counts as finished when the ticket it duplicates does.
+  - A ticket cannot be done while something it waits on is unfinished, apart from the override in PLAN-10.
   - If a finished blocker is reopened, tickets waiting on it stop being ready. If one is already held, its holder is told and keeps it.
 - **TKT-6 Waiting on things.** A ticket can also wait on a date, a pull request merging, a run finishing, a decision by a person, or a ticket in another team or repository.
-- **TKT-7 Cycles refused.** A link that would create a cycle of waits is refused, with the cycle shown. Waiting on a pull request counts as waiting on the tickets it closes, so a ticket cannot wait on its own pull request. The test includes inherited waits, so a child cannot block its own parent, and a ticket cannot be blocked by a child of something it blocks.
+- **TKT-7 Cycles refused.** A link that would create a cycle of waits is refused, with the cycle shown. A ticket and the pull requests that close it count as one item in this test, along with any other tickets those pull requests close. The test covers waits between pull requests (MQ-8) as well as between tickets, including across repositories. Waits inside one item are ignored, except that a ticket cannot wait on its own pull request and pull requests cannot wait on each other in a circle. Marking a pull request as closing a ticket is refused in the same way if it would create a cycle. Pull requests from outsiders count only once someone with write access accepts the link. The test includes inherited waits, so a child cannot block its own parent, and a ticket cannot be blocked by a child of something it blocks.
 - **TKT-8 Graph view.** The dependency graph can be viewed, filtered, and edited. It shows the longest remaining chain and what finishing a ticket would unblock.
 
 **Finding and holding work**
@@ -348,7 +349,7 @@ Tickets are designed first for agents that work in parallel, forget everything b
 - **TKT-21 Work offline.** Using the command line, tickets for a repository can be read, created, and edited in a local clone with no connection, then synchronized. Edits to different fields combine. Edits to the same field are shown as a conflict and neither is lost. A link that would create a cycle once combined is held back and shown as a conflict. Leases need a connection.
 - **TKT-22 Bulk changes.** Many tickets and links can be created or changed in one request that succeeds or fails as a whole.
 - **TKT-23 What a lease protects.** Holding the lease is required to change a held ticket's status, write handover notes, or push to its working branch. The exceptions are automatic status changes (PLAN-10) and people or agents with manage access. Comments and edits to other fields stay open to anyone with write access. Once a lease has ended, these actions by the earlier holder are refused, naming the new holder if there is one. Refused work can be pushed to a new branch, so it is not lost.
-- **TKT-24 Leases and review.** The holder keeps the lease while the ticket is in review, so they can go on fixing the pull request. The lease's clock stops while the pull request waits only on others. It starts again, at full length, when the pull request **needs work**, meaning that something in PR-4 waits on its author, such as requested changes, a failed check, a conflict, missing evidence, or removal from the merge queue. If the lease then expires, the ticket is ready with the pull request and its branch attached, so the next holder continues it and does not start again.
+- **TKT-24 Leases and review.** The holder keeps the lease while the ticket is in review, so they can go on fixing the pull request. The lease's clock stops while the pull request waits only on others. It starts again, at full length, when the pull request **needs work**, meaning that something in PR-4 waits on its author, such as requested changes, a failed check, a conflict, missing evidence, or removal from the merge queue. If the lease then expires, the ticket is ready with the pull request and its branch attached, so the next holder continues it and does not start again. A ticket whose pull request has waited on others longer than the team's target (PLAN-12) is flagged to the team and to those it waits on.
 
 ### 7.7 Planning (PLAN)
 
@@ -361,7 +362,7 @@ Tickets are designed first for agents that work in parallel, forget everything b
 - **PLAN-7 Initiatives and roadmap.** Projects can be grouped under larger goals and shown on a roadmap with dependencies between projects.
 - **PLAN-8 Honest progress.** Progress comes from merged changes and supported criteria, not only ticket status. A ticket marked done with unsupported criteria is shown that way.
 - **PLAN-9 Forecast.** Projects show a likely completion range based on past pace and remaining dependencies, and what is most likely to delay them.
-- **PLAN-10 Automatic status.** Status follows events, as set out in LIFE-3. A merge completes a ticket when every pull request marked as closing it has merged and TKT-3 is met. Otherwise the ticket keeps its status and says what is missing. Reverting the change reopens it. A status set by hand stands until the next event. Teams can change which events move a ticket, but not the conditions in TKT-3.
+- **PLAN-10 Automatic status.** Status follows events, as set out in LIFE-3. A merge completes a ticket when every pull request marked as closing it has merged, TKT-3 is met, and everything the ticket waits on has finished. Otherwise the ticket keeps its status, says what is missing, and completes by itself once that is met. Someone with manage access can complete it anyway, with a reason that stays visible. Reverting the change reopens it. A status set by hand stands until the next event. Teams can change which events move a ticket, but not the conditions in TKT-3.
 - **PLAN-11 Documents.** Teams can write rich documents such as specifications, with simultaneous editing, comments, history, and live references to tickets and pull requests. Selected text can become a ticket.
 - **PLAN-12 Response targets.** Teams can set how quickly certain tickets must be answered or resolved. Tickets at risk are flagged before they are late.
 - **PLAN-13 Recurring tickets.** Tickets can be created on a schedule.
@@ -388,13 +389,13 @@ Checks, deployments, and agent automations are all workflows. This section cover
 - **WF-8 Recorded results.** When testing, any step can use the recorded result of an earlier run, so the rest can be checked without repeating slow or costly work.
 - **WF-9 Permissions.** A workflow states what it may read, change, and reach. The person turning it on sees this in plain language. It starts with nothing beyond reading its own repository or team.
 - **WF-10 Limits.** Every workflow has limits on time, cost, simultaneous runs, and runs per hour. Defaults apply when none are set. Every command has a time limit, so its largest cost is known.
-- **WF-11 Overlap.** The author chooses what happens when a new run starts while another is active for the same subject: wait, cancel the older, skip, or run both.
+- **WF-11 Overlap.** The author chooses what happens when a new run starts while another is active for the same subject: wait, cancel the older, skip, or run both. A paused run counts as active. A pause has a time limit, after which the run is cancelled, so a forgotten one cannot block others forever. The limit does not run during an emergency stop. Runs held up by a paused run say so, and the workflow's owner is told.
 - **WF-12 Failure.** Steps can retry with increasing delays, continue on failure, or run a cleanup step. Failures notify the owner once per problem, not once per run. A call to an outside service that cannot be repeated safely is retried only if the author allows it, and an unknown outcome is shown as unknown.
 - **WF-13 Loops.** When workflows trigger each other in a loop, Keel stops the chain at a set depth and shows the full chain to the owner.
 - **WF-14 Run page.** Every run has a live page showing what started it, each step's state, output, cost, artifacts, and what it produced. It uses the same layout for checks, deployments, and agents.
 - **WF-15 Control.** Runs can be cancelled, repeated entirely, or repeated from a failed step. Repeating makes a new run linked to the first, whose record does not change. Cancelling stops work promptly and still runs cleanup.
 - **WF-16 Survives interruption.** A run that is waiting or in progress continues after Keel restarts. Finished steps are not repeated.
-- **WF-17 Secrets.** Secrets belong to an organization, team, repository, or deployment target. A workflow must name each one it uses. Values cannot be read back after saving, and each use is logged. A secret can be limited to named branches. The secrets of a deployment target are given only to deployments its policy has allowed.
+- **WF-17 Secrets.** Secrets belong to an organization, team, repository, or deployment target. A workflow must name each one it uses. Values cannot be read back after saving, and each use is logged. A secret can be limited to named branches. The secrets of a deployment target are given only to deployments its policy has allowed. The setting for each secret says plainly that it trusts everyone who can change the code that runs with it, including scripts a step calls.
 - **WF-18 Reuse.** Workflows and steps can be shared as components with inputs, outputs, versions, and documentation. An organization has a catalog of its own and built-in components.
 - **WF-19 Why it did or did not start.** For any recent event, the owner can see which workflows considered it, and which condition stopped each one that did not run.
 - **WF-20 On and off.** Workflows can be paused and resumed. While paused, missed events are counted and can be replayed selectively.
@@ -447,7 +448,7 @@ Checks, deployments, and agent automations are all workflows. This section cover
 - **FAC-14 Untrusted content.** Text from outsiders, web pages, and outside tools is treated as information, not instruction. A run that has read untrusted content cannot use abilities its workflow does not list as allowed for that case. The run page shows where untrusted content entered. Connections that Keel uses on a run's behalf, such as the model provider and FAC-19, are not given to the run as secrets, and what an untrusted run may do through them follows this same list.
 - **FAC-15 Containment.** Each run is isolated from others and can reach only allowed network addresses. Blocked attempts are shown on the run page.
 - **FAC-16 Budgets.** Budgets apply to a run, workflow, agent, team, and organization, by period. People are warned before a limit. Reaching it pauses work in a state that can be resumed.
-- **FAC-17 Emergency stop.** An administrator can stop all agent activity in an organization, team, or repository at once. Every agent run there pauses immediately, no cleanup runs, and no new one starts. When the stop is lifted, each run can be continued or cancelled, one by one or together.
+- **FAC-17 Emergency stop.** An administrator can stop all agent activity in an organization, team, or repository at once. Every agent run there pauses immediately, no cleanup runs, and no new one starts. Runs that were already cancelling pause too. While the stop is in force, a run can only be cancelled without cleanup, and the run lists what was not cleaned up. When the stop is lifted, each run can be continued or cancelled, one by one or together.
 - **FAC-18 Memory that can be checked.** An agent's memory across runs can be viewed, edited, and cleared by its sponsor. Entries that came from untrusted content are marked and are not used by trusted runs until a person accepts them (ACC-14).
 
 **Building a factory**
@@ -475,6 +476,7 @@ Checks, deployments, and agent automations are all workflows. This section cover
 - **FAC-24 Improve.** Keel can propose changes to an agent or workflow based on its failures. A proposal includes the comparison from FAC-23 and is applied only after approval.
 - **FAC-25 Unattended merging.** Policy can allow changes to merge with no person involved, limited by path, size, risk, evidence, and author. Changes with untrusted origin (ACC-14) are refused unless the policy explicitly allows them. The setting is off to begin with, shows its consequences when turned on, and can be tried in report-only mode against past pull requests.
 - **FAC-26 No borrowed authority.** A person cannot use an agent to do something they could not do themselves, unless the workflow explicitly offers that action to people like them. The run shows who asked.
+- **FAC-27 Results do not leak.** A run cannot put its results where they could be read by people who cannot read everything the run read. There are two exceptions: someone with manage access to the restricted source has allowed that workflow to publish to that place, or a person who can read the source approves the exact content. A refusal says which source caused it. This covers messages, tickets, pull requests, evidence, and memory, and calls to outside services.
 
 ### 7.11 Chat (CHAT)
 
@@ -490,7 +492,7 @@ Checks, deployments, and agent automations are all workflows. This section cover
 - **CHAT-10 Catch up.** Unread markers, a combined view of unread messages, and a summary of a channel or thread since the last visit, with links to the source messages.
 - **CHAT-11 Presence and quiet.** Status, working hours, and do not disturb. Urgent messages can break through when permitted.
 - **CHAT-12 Search.** Find messages by text, person, place, date, and attachments.
-- **CHAT-13 Guests and shared channels.** Outside guests can be invited to named channels. Two organizations can share a channel, each keeping control of its own members.
+- **CHAT-13 Guests and shared channels.** Outside guests can be invited to named channels. Two organizations can share a channel, each keeping control of its own members. A shared channel has one retention period for everyone, the shorter of the two organizations', shown when the channel is shared and whenever it changes.
 - **CHAT-14 Automation posts.** Workflow posts are visually distinct, grouped, and can be muted separately from people.
 - **CHAT-15 Retention and moderation.** Administrators set how long messages are kept. Channel managers can remove messages, which leaves a visible marker.
 - **CHAT-16 Reconnect.** After losing connection, the app catches up without gaps or repeats. Messages written while disconnected are sent once on return, or clearly shown as unsent.
@@ -590,6 +592,7 @@ These tables are complete: a move that is not listed is refused. "System" means 
   | Testing | Waiting | Something ahead of it changed, so its result no longer applies, or its group failed and is being split |
   | Testing | Passed | All required checks passed on its combined version |
   | Passed | Waiting | Something ahead of it changed |
+  | Testing, passed | Waiting | Policy now requires a check that has not run on its combined version |
   | Passed | Merged | Everything ahead has merged, the queue is not paused or frozen, and policy is confirmed (MQ-7) |
   | Waiting, testing, passed | Removed | Required check failed or timed out, policy no longer met, MQ-14, or removed by its author or someone with write access |
 
@@ -607,12 +610,12 @@ These tables are complete: a move that is not listed is refused. "System" means 
   | Triage, backlog, not started | In review | A pull request that closes it is opened for review by someone with write access, who becomes the holder. One from an outsider is linked but moves nothing | Write, system |
   | In progress | In review | The holder opens a linked pull request for review, or hands back one that is already open | Holder, system |
   | In review | In progress | Every linked pull request returned to draft or closed unmerged. The holder keeps the lease and its clock restarts | System |
-  | Any unfinished | Done | A merge met PLAN-10. Any lease ends | System |
-  | In progress | Done | Finished without a pull request, and TKT-3 is met | Holder |
+  | Any unfinished | Done | PLAN-10 is met. Any lease ends | System |
+  | In progress | Done | Finished without a pull request, TKT-3 is met, and everything it waits on has finished | Holder |
   | Any unfinished | Cancelled or duplicate | Closed with a reason. Any lease ends | Holder, manage, or write if unheld |
   | Done, cancelled, duplicate | Not started | Reopened, or its change was reverted | Write, system |
 
-  Ready is not a status. It is worked out from G4. Any status can also be set by hand by someone with manage access, subject to TKT-3.
+  Ready is not a status. It is worked out from G4. Any status can also be set by hand by someone with manage access. Setting done while TKT-3 or a wait is unmet needs a reason, as in PLAN-10.
 - **LIFE-4 Run.**
 
   | From | To | What moves it |
@@ -622,8 +625,11 @@ These tables are complete: a move that is not listed is refused. "System" means 
   | Running | Waiting, and back | Every remaining step is waiting on a decision, time, or event |
   | Queued, running, waiting | Paused | Paused by a person, a budget limit, the emergency stop (FAC-17), or the loss of its sponsor or owner (ACC-5) |
   | Paused | Queued | Resumed, with the cause of the pause gone |
+  | Cancelling | Paused | Emergency stop |
+  | Paused | Cancelling | Cancelled by a person or by the limit in WF-11, or it was cancelling before the pause. Not during an emergency stop |
+  | Paused | Cancelled | Cancelled by a person during an emergency stop, with no cleanup |
   | Running | Succeeded or failed | All steps ended |
-  | Queued, running, waiting, paused | Cancelling | Stopped by a person or a newer run (WF-11) |
+  | Queued, running, waiting | Cancelling | Stopped by a person or a newer run (WF-11) |
   | Cancelling | Cancelled | Cleanup ended or reached its time limit |
 
   Succeeded, failed, and cancelled are final.
@@ -660,6 +666,7 @@ These tables are complete: a move that is not listed is refused. "System" means 
   | (new) | Waiting | Started | Workflow |
   | Waiting | Awaiting approval, or in progress if none is needed | The target is free | System |
   | Awaiting approval | In progress or rejected | Approved or refused | As the target's policy says |
+  | Awaiting approval | Waiting | An urgent deployment takes its place | Manage |
   | In progress | Paused, and back | Paused or resumed, by hand or by a health check | Manage, system |
   | In progress | Live | Fully rolled out and healthy | System |
   | In progress, paused, live | Rolling back | Health check failed, or asked for | Manage, system |
