@@ -4,7 +4,7 @@
 pub mod model;
 pub mod ops;
 
-use keel_kernel::Registry;
+use kernel::Registry;
 
 pub fn register(r: Registry) -> Registry {
     r.command::<ops::Create>()

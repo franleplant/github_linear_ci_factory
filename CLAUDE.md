@@ -1,6 +1,6 @@
 # Working in this repository
 
-Keel is one product for code, tickets, CI, chat, and agents. Read these before changing anything:
+Plumbline is one product for code, tickets, CI, chat, and agents. Read these before changing anything:
 
 - `PRODUCT.md`: what it does. Requirement ids are permanent. It has its own owner.
 - `ARCHITECTURE.md`: how it is built, and the rules the structure enforces.

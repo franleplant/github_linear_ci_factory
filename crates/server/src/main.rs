@@ -1,20 +1,20 @@
-use keel_kernel::log::sha256_hex;
-use keel_kernel::{Engine, Fault, Registry};
-use keel_server::{http, now};
-use keel_store_pg::PgStore;
+use kernel::log::sha256_hex;
+use kernel::{Engine, Fault, Registry};
+use server::{http, now};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
+use store_pg::PgStore;
 
 const HELP: &str = "\
-keel-server init --org NAME --owner NAME   Create an organization and print the owner's first access token.
-keel-server serve [--listen ADDRESS] [--web DIR]   Serve Keel. The address is 127.0.0.1:8080 if left out.
+server init --org NAME --owner NAME   Create an organization and print the owner's first access token.
+server serve [--listen ADDRESS] [--web DIR]   Serve Plumbline. The address is 127.0.0.1:8080 if left out.
 
-KEEL_DATABASE is the address of a Postgres 15 or later, such as postgres://keel@localhost/keel.";
+DATABASE_URL is the address of a Postgres 15 or later, such as postgres://plumbline@localhost/plumbline.";
 
 fn engine(registry: Registry) -> Result<Arc<Engine>, String> {
-    let url = std::env::var("KEEL_DATABASE").map_err(|_| format!("KEEL_DATABASE is not set.\n\n{HELP}"))?;
+    let url = std::env::var("DATABASE_URL").map_err(|_| format!("DATABASE_URL is not set.\n\n{HELP}"))?;
     let store = PgStore::open(&url).map_err(|e| format!("Cannot open the database: {e:?}"))?;
     Ok(Arc::new(Engine::new(registry, Arc::new(store))))
 }
@@ -24,8 +24,8 @@ fn init(org: &str, owner: &str) -> Result<(), String> {
     getrandom::fill(&mut random).map_err(|e| e.to_string())?;
     let secret: String = random.iter().map(|b| format!("{b:02x}")).collect();
     let (owner, hash) = (owner.to_owned(), sha256_hex(secret.as_bytes()));
-    let found = move |tx: &mut keel_kernel::Tx| Ok(keel_access::found(tx, &owner, &hash)?.id.into());
-    engine(keel_app::registry())?.system(org, "org.found", now(), found).map_err(|e| match e {
+    let found = move |tx: &mut kernel::Tx| Ok(access::found(tx, &owner, &hash)?.id.into());
+    engine(app::registry())?.system(org, "org.found", now(), found).map_err(|e| match e {
         Fault::Refused(r) => r.message,
         other => format!("{other:?}"),
     })?;
@@ -34,12 +34,12 @@ fn init(org: &str, owner: &str) -> Result<(), String> {
 }
 
 fn serve(listen: &str, web: Option<PathBuf>) -> Result<(), String> {
-    let app = http::router(engine(keel_app::registry())?, web.as_deref());
+    let app = http::router(engine(app::registry())?, web.as_deref());
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     runtime.block_on(async {
         let listener =
             tokio::net::TcpListener::bind(listen).await.map_err(|e| format!("Cannot listen on {listen}: {e}"))?;
-        println!("Keel is at http://{listen}");
+        println!("Plumbline is at http://{listen}");
         let stop = async {
             let _ = tokio::signal::ctrl_c().await;
         };

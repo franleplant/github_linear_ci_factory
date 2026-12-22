@@ -1,6 +1,6 @@
 # Proof strategy
 
-Keel's own evidence follows the rules Keel applies to its users: say exactly how strong it is, tie it to the code, and make weakening visible (PRODUCT.md, section 9).
+Plumbline's own evidence follows the rules Plumbline applies to its users: say exactly how strong it is, tie it to the code, and make weakening visible (PRODUCT.md, section 9).
 
 ## The ladder
 
@@ -72,4 +72,4 @@ It cannot tell whether a check shows what its claim says. That needs a reader, a
 {"ok":true,"state":{...}}   or   {"ok":false,"refused":"not_ready","state":{...}}
 ```
 
-A refusal leaves the state as it was, and `{"op":"reset"}` starts again. The simulation sends the same commands to Keel and to the oracle and compares both answers. TLA+ histories are exported as action lists under `spec/traces` and replayed the same way.
+A refusal leaves the state as it was, and `{"op":"reset"}` starts again. The simulation sends the same commands to Plumbline and to the oracle and compares both answers. TLA+ histories are exported as action lists under `spec/traces` and replayed the same way.

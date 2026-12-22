@@ -1,16 +1,16 @@
-# Keel
+# Plumbline
 
-One product for building software with people and agents: code hosting, tickets, CI, chat, and an agent factory. It is being built in the open. [PRODUCT.md](PRODUCT.md) says what it will do, and most of that is not here yet: `cargo xtask evidence` lists what is.
+One product for building software with people and agents: code hosting, tickets, CI, chat, and an agent factory. Plumbline is a working name. It is being built in the open. [PRODUCT.md](PRODUCT.md) says what it will do, and most of that is not here yet: `cargo xtask evidence` lists what is.
 
 ## Run it
 
 You need Rust 1.97, Node 22, and Postgres 15 or later.
 
 ```sh
-export KEEL_DATABASE=postgres://keel@localhost/keel
+export DATABASE_URL=postgres://plumbline@localhost/plumbline
 (cd web && npm ci && npm run build)
-cargo run --release -p keel-server -- init --org acme --owner "Your name"   # prints your access token
-cargo run --release -p keel-server -- serve --web web/dist
+cargo run --release -p server -- init --org acme --owner "Your name"   # prints your access token
+cargo run --release -p server -- serve --web web/dist
 ```
 
 Open http://127.0.0.1:8080 and sign in with the organization `acme` and the token. Connect an MCP client to `http://127.0.0.1:8080/mcp/acme` with the same token as a bearer token.

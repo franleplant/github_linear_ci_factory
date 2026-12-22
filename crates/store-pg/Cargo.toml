@@ -1,5 +1,5 @@
 [package]
-name = "keel-store-pg"
+name = "store-pg"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,11 +9,11 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-keel-kernel.workspace = true
+kernel.workspace = true
 serde_json.workspace = true
 postgres.workspace = true
 
 [dev-dependencies]
-keel-app.workspace = true
-keel-sim.workspace = true
+app.workspace = true
+sim.workspace = true
 serde_json.workspace = true

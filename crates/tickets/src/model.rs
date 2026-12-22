@@ -1,7 +1,7 @@
-use keel_kernel::record::index;
-use keel_kernel::{EventType, Fault, Level, Record, Scope, View};
-use keel_rules::graph::Links;
-use keel_rules::lease::{self, Lease};
+use kernel::record::index;
+use kernel::{EventType, Fault, Level, Record, Scope, View};
+use rules::graph::Links;
+use rules::lease::{self, Lease};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

@@ -1,4 +1,4 @@
-# Building Keel
+# Building Plumbline
 
 How the rest is split so that many threads can work at once. Each row is one thread, owns the paths it names, and is finished when its requirements are marked complete in its claims file.
 
@@ -63,6 +63,6 @@ scripts/check.sh rust web   # some of it
 scripts/land.sh 12          # bring in main, check the result, merge pull request 12
 ```
 
-`land.sh` keeps the promise Keel's own queue makes: main only moves to contents that were tested exactly as they land. If main moves during the checks, it tests again. Use it for every merge, with no other route to main.
+`land.sh` keeps the promise Plumbline's own queue makes: main only moves to contents that were tested exactly as they land. If main moves during the checks, it tests again. Use it for every merge, with no other route to main.
 
 Needs Rust 1.97, Node 22, Java 17, and Postgres 15 or later. Kani and the spec tools are downloaded at pinned versions.

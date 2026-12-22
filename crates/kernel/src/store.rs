@@ -1,5 +1,5 @@
 //! What the kernel needs from storage, small enough that a simulated one and Postgres can be held
-//! to the same contract (`keel-sim::contract`).
+//! to the same contract (`sim::contract`).
 
 use crate::log::LogRecord;
 use std::collections::BTreeMap;

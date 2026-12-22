@@ -1,4 +1,4 @@
-//! Keel over HTTP. Everything here is generated from the registry or carries bytes: a rule about
+//! Plumbline over HTTP. Everything here is generated from the registry or carries bytes: a rule about
 //! the product does not belong in this crate.
 
 // The one place that knows the real time and real randomness.

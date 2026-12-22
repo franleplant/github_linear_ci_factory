@@ -16,7 +16,7 @@ fn read(path: &Path) -> Result<String, String> {
 /// Writes files that come from the registry, or with `check` says which are out of date.
 fn generate(check: bool) -> Result<String, String> {
     let path = root().join("web/src/api/ops.gen.ts");
-    let new = typescript::client(&keel_app::registry())?;
+    let new = typescript::client(&app::registry())?;
     if read(&path).ok().as_ref() == Some(&new) {
         return Ok("Generated files are up to date.".into());
     }

@@ -8,7 +8,7 @@ use crate::access::Scope;
 use crate::op::{Fault, OnResult};
 use crate::record::{Record, index};
 use crate::tx::Tx;
-use keel_rules::lease::{self, Lease};
+use rules::lease::{self, Lease};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

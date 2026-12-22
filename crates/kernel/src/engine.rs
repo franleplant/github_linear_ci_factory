@@ -163,7 +163,7 @@ impl Engine {
             realm,
             Box::new(move |engine, state, head, log| {
                 let actor = Actor::member("", "system");
-                let run = |tx: &mut Tx| tx.as_system("work Keel does for itself", f);
+                let run = |tx: &mut Tx| tx.as_system("work Plumbline does for itself", f);
                 engine.commit(name, actor, now, state, head, log, false, run)
             }),
         )

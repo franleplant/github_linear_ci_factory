@@ -3,6 +3,24 @@
 version = 4
 
 [[package]]
+name = "access"
+version = "0.1.0"
+dependencies = [
+ "kernel",
+ "schemars",
+ "serde",
+]
+
+[[package]]
+name = "app"
+version = "0.1.0"
+dependencies = [
+ "access",
+ "kernel",
+ "tickets",
+]
+
+[[package]]
 name = "async-trait"
 version = "0.1.92"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -538,92 +556,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "keel-access"
+name = "kernel"
 version = "0.1.0"
 dependencies = [
- "keel-kernel",
- "schemars",
- "serde",
-]
-
-[[package]]
-name = "keel-app"
-version = "0.1.0"
-dependencies = [
- "keel-access",
- "keel-kernel",
- "keel-tickets",
-]
-
-[[package]]
-name = "keel-kernel"
-version = "0.1.0"
-dependencies = [
- "keel-rules",
  "proptest",
+ "rules",
  "schemars",
  "serde",
  "serde_json",
  "sha2 0.10.9",
-]
-
-[[package]]
-name = "keel-rules"
-version = "0.1.0"
-dependencies = [
- "proptest",
-]
-
-[[package]]
-name = "keel-server"
-version = "0.1.0"
-dependencies = [
- "axum",
- "getrandom 0.3.4",
- "keel-access",
- "keel-app",
- "keel-kernel",
- "keel-sim",
- "keel-store-pg",
- "serde",
- "serde_json",
- "tokio",
- "tokio-stream",
- "tower-http",
-]
-
-[[package]]
-name = "keel-sim"
-version = "0.1.0"
-dependencies = [
- "keel-access",
- "keel-app",
- "keel-kernel",
- "keel-tickets",
- "proptest",
- "serde_json",
-]
-
-[[package]]
-name = "keel-store-pg"
-version = "0.1.0"
-dependencies = [
- "keel-app",
- "keel-kernel",
- "keel-sim",
- "postgres",
- "serde_json",
-]
-
-[[package]]
-name = "keel-tickets"
-version = "0.1.0"
-dependencies = [
- "keel-kernel",
- "keel-rules",
- "schemars",
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -968,6 +909,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
+name = "rules"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
 name = "rustix"
 version = "1.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1122,6 +1070,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "server"
+version = "0.1.0"
+dependencies = [
+ "access",
+ "app",
+ "axum",
+ "getrandom 0.3.4",
+ "kernel",
+ "serde",
+ "serde_json",
+ "sim",
+ "store-pg",
+ "tokio",
+ "tokio-stream",
+ "tower-http",
+]
+
+[[package]]
 name = "sha2"
 version = "0.10.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1154,6 +1120,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim"
+version = "0.1.0"
+dependencies = [
+ "access",
+ "app",
+ "kernel",
+ "proptest",
+ "serde_json",
+]
+
+[[package]]
 name = "siphasher"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1179,6 +1156,17 @@ checksum = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "store-pg"
+version = "0.1.0"
+dependencies = [
+ "app",
+ "kernel",
+ "postgres",
+ "serde_json",
+ "sim",
 ]
 
 [[package]]
@@ -1220,6 +1208,17 @@ dependencies = [
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "tickets"
+version = "0.1.0"
+dependencies = [
+ "kernel",
+ "rules",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1651,7 +1650,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 name = "xtask"
 version = "0.1.0"
 dependencies = [
- "keel-app",
+ "app",
  "serde",
  "serde_json",
  "toml",

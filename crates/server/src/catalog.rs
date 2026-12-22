@@ -1,7 +1,7 @@
-//! What Keel can do, as data: for the web client, the command line, the parity page and the
+//! What Plumbline can do, as data: for the web client, the command line, the parity page and the
 //! reference (MCP-2, MCP-15).
 
-use keel_kernel::Registry;
+use kernel::Registry;
 use serde_json::{Value, json};
 
 pub fn catalog(r: &Registry) -> Value {

@@ -2,22 +2,22 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use keel_kernel::Engine;
-use keel_kernel::log::first_tampered;
-use keel_kernel::store::MemStore;
-use keel_kernel::{Actor, Level, Scope};
-use keel_sim::{tickets, world};
+use kernel::Engine;
+use kernel::log::first_tampered;
+use kernel::store::MemStore;
+use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
+use sim::{tickets, world};
 use std::sync::Arc;
 
-/// Set KEEL_SEED to replay one history, or KEEL_SEEDS to try more.
+/// Set SIM_SEED to replay one history, or SIM_SEEDS to try more.
 #[test]
 fn tickets_agree_with_the_model_through_failures() {
     let number = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<u64>().ok());
-    let (from, to) = match number("KEEL_SEED") {
+    let (from, to) = match number("SIM_SEED") {
         Some(s) => (s, s + 1),
-        None => (0, number("KEEL_SEEDS").unwrap_or(400)),
+        None => (0, number("SIM_SEEDS").unwrap_or(400)),
     };
     let mut total = tickets::Tally::default();
     // Each history has one thread and one seed. Different histories can run side by side.
@@ -54,12 +54,12 @@ fn tickets_agree_with_the_model_through_failures() {
 
 #[test]
 fn the_reference_store_keeps_its_own_contract() {
-    keel_sim::contract::check(&MemStore::default(), "r");
+    sim::contract::check(&MemStore::default(), "r");
 }
 
 #[test]
 fn any_change_to_history_shows() {
-    let engine = Engine::new(keel_app::registry(), Arc::new(MemStore::default()));
+    let engine = Engine::new(app::registry(), Arc::new(MemStore::default()));
     let w = world::found(&engine, "r");
     let boss = Actor::member(&w.owner, "api");
     for i in 0..5 {
@@ -84,7 +84,7 @@ fn any_change_to_history_shows() {
 #[test]
 fn an_outsider_cannot_tell_what_is_there() {
     let build = |secret: bool| {
-        let engine = Engine::new(keel_app::registry(), Arc::new(MemStore::default()));
+        let engine = Engine::new(app::registry(), Arc::new(MemStore::default()));
         let w = world::found(&engine, "r");
         let boss = Actor::member(&w.owner, "api");
         let ask = |op: &str, input, now| world::ask(&engine, "r", &boss, op, input, None, now).unwrap().output;
@@ -101,7 +101,7 @@ fn an_outsider_cannot_tell_what_is_there() {
     let (without, same_guest, _) = build(false);
     assert_eq!(guest, same_guest);
     let actor = Actor::member(&guest, "mcp");
-    for op in keel_app::registry().ops.values() {
+    for op in app::registry().ops.values() {
         {
             let input = |t: &str| {
                 json!({
@@ -131,7 +131,7 @@ proptest! {
     /// G9 through the real lookup: an agent is never above its sponsor, its own grant, or a limit.
     #[test]
     fn an_agent_is_never_above_its_sponsor_or_its_limits(own in level(), sponsor in level(), cap in level()) {
-        let engine = Engine::new(keel_app::registry(), Arc::new(MemStore::default()));
+        let engine = Engine::new(app::registry(), Arc::new(MemStore::default()));
         let w = world::found(&engine, "r");
         let boss = Actor::member(&w.owner, "api");
         let ask = |op: &str, input| world::ask(&engine, "r", &boss, op, input, None, 1).unwrap().output;
@@ -142,7 +142,7 @@ proptest! {
             ask("access.give", json!({ "place": "team:h", "to": { "member": who }, "level": l.1 }));
         }
         let mut actor = Actor::member(&agent, "run");
-        actor.caps.push(keel_kernel::Caps::only(cap.0));
+        actor.caps.push(kernel::Caps::only(cap.0));
         let (got, _) = engine.look("r", actor, 1, |v| v.level(&Scope::team("h"))).unwrap();
         prop_assert_eq!(got, own.0.min(sponsor.0).min(cap.0));
     }

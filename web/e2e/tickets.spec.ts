@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { Agent, signIn } from "./keel";
+import { Agent, signIn } from "./product";
 
 test("a person plans work, and an agent claims and finishes it over MCP while they watch", async ({ page, request }) => {
   await signIn(page);

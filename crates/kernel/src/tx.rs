@@ -8,7 +8,7 @@ use crate::op::{Fault, RefusalCode};
 use crate::outbox::Effect;
 use crate::record::{Record, primary, primary_prefix, secondary};
 use crate::store::{Pairs, Snapshot, StoreError};
-use keel_rules::access::Level;
+use rules::access::Level;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};

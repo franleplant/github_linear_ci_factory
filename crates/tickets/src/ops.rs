@@ -1,8 +1,8 @@
 use crate::model::*;
-use keel_kernel::tx::Page;
-use keel_kernel::*;
-use keel_rules::graph::{self, NewLink};
-use keel_rules::lease::{self, LeaseError};
+use kernel::tx::Page;
+use kernel::*;
+use rules::graph::{self, NewLink};
+use rules::lease::{self, LeaseError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;

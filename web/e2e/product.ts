@@ -2,8 +2,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { type APIRequestContext, type Page, expect } from "@playwright/test";
 
-export const org = process.env.KEEL_ORG ?? "acme";
-const owner = process.env.KEEL_TOKEN ?? "";
+export const org = process.env.E2E_ORG ?? "acme";
+const owner = process.env.E2E_TOKEN ?? "";
 
 export async function signIn(page: Page): Promise<void> {
   await page.goto("/");

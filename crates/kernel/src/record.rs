@@ -1,6 +1,6 @@
 use crate::access::Scope;
 use crate::key::{self, KeyPart};
-use keel_rules::access::Level;
+use rules::access::Level;
 use serde::{Serialize, de::DeserializeOwned};
 
 /// Something stored. Its place decides who can see it, and its indexes are kept in step by the

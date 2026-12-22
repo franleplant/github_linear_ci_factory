@@ -1,7 +1,7 @@
 //! A store that fails the way real ones do.
 
 use crate::rng::Rng;
-use keel_kernel::store::{Decide, Look, MemStore, Store, StoreError};
+use kernel::store::{Decide, Look, MemStore, Store, StoreError};
 use std::sync::Mutex;
 
 pub struct FaultyStore {

@@ -83,7 +83,7 @@ export interface Ops {
   caps?: Caps | null;
   /** Milliseconds since 1970. */
   expires?: number | null;
-  /** SHA-256, in lower-case hexadecimal, of a random secret of at least 32 bytes. Whoever makes the token keeps the secret; Keel never sees it. */
+  /** SHA-256, in lower-case hexadecimal, of a random secret of at least 32 bytes. Whoever makes the token keeps the secret; Plumbline never sees it. */
   hash: string;
   /** The member it signs in as: you, or an agent you sponsor. You, if left out. */
   member?: string | null;

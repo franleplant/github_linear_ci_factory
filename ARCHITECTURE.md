@@ -1,6 +1,6 @@
 # Architecture
 
-[PRODUCT.md](PRODUCT.md) says what Keel does. This says how it is built so that as much of it as possible can be proved, and [docs/PROOF.md](docs/PROOF.md) says how it is proved. [docs/BUILD.md](docs/BUILD.md) splits the work.
+[PRODUCT.md](PRODUCT.md) says what Plumbline does. This says how it is built so that as much of it as possible can be proved, and [docs/PROOF.md](docs/PROOF.md) says how it is proved. [docs/BUILD.md](docs/BUILD.md) splits the work.
 
 ## The idea
 
@@ -72,7 +72,7 @@ Running a container, calling a model, sending an email, and fetching a mirror ca
 3. The worker does it, passing the wish's identifier to services that recognise repeats.
 4. The worker returns the result, which is accepted once. A second result is ignored.
 
-If a worker dies, its hold ends and another starts. So the work happens at least once and its effect inside Keel exactly once (G11). An outside call that is not safe to repeat is marked so, and after an unclear failure becomes "unknown" and not a retry (WF-12).
+If a worker dies, its hold ends and another starts. So the work happens at least once and its effect inside Plumbline exactly once (G11). An outside call that is not safe to repeat is marked so, and after an unclear failure becomes "unknown" and not a retry (WF-12).
 
 Large bytes go to the file store first, under the hash of their contents, and the commit then refers to them. A crash in between leaves an unused file, never a missing one.
 
@@ -98,7 +98,7 @@ These are the decisions other parts rely on. Details belong to whoever builds th
 
 **Workflows, CI, and agents.** One engine. A run is a state machine in the log that follows LIFE-4 and LIFE-5, and each step is a wish in the outbox. Matching events to workflows happens inside the commit that produced the event, so each match gives one run or one recorded reason (G10). Before a model request or command starts, its largest cost is set aside in the log (G16).
 
-**Runners.** A separate program that connects outwards, takes steps, and runs each in its own container with only its allowed network addresses. Hosted and self-hosted runners are the same program (CI-15). The agent loop runs in the runner and uses Keel only through MCP, so an agent has no private route. Secrets are encrypted at rest and handed only to the step that names them.
+**Runners.** A separate program that connects outwards, takes steps, and runs each in its own container with only its allowed network addresses. Hosted and self-hosted runners are the same program (CI-15). The agent loop runs in the runner and uses Plumbline only through MCP, so an agent has no private route. Secrets are encrypted at rest and handed only to the step that names them.
 
 **Chat.** Messages are records, and their order is log order, so every reader sees the same one (G12). A client reconnects by asking for what came after its last position. A ticket's, pull request's, or run's discussion is a conversation record that chat and the object both show (CHAT-6). Documents that several people edit at once use a CRDT, with updates ordered by the log.
 

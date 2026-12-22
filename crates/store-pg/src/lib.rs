@@ -3,8 +3,8 @@
 //! `transact` locks the organization's row before it reads, so every server takes turns and no
 //! server needs to be the leader. A server that dies loses its connection, and with it the lock.
 
-use keel_kernel::log::LogRecord;
-use keel_kernel::store::{Decide, Look, Pairs, Snapshot, Store, StoreError};
+use kernel::log::LogRecord;
+use kernel::store::{Decide, Look, Pairs, Snapshot, Store, StoreError};
 use postgres::types::ToSql;
 use postgres::{Client, Config, IsolationLevel, NoTls, Statement, Transaction};
 use std::cell::RefCell;

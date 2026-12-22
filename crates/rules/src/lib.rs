@@ -1,4 +1,4 @@
-//! The rules behind Keel's guarantees, and nothing else.
+//! The rules behind Plumbline's guarantees, and nothing else.
 //!
 //! Every function here is total, does no input or output, and depends on no other crate. That is
 //! what lets one rule be proved in Lean, checked here by Kani, and called by the product without

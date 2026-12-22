@@ -1,17 +1,17 @@
 //! The same contract the simulated store passes, against a real Postgres, so that what the
-//! simulation shows carries over. `scripts/with-postgres.sh` starts one and sets KEEL_TEST_PG.
+//! simulation shows carries over. `scripts/with-postgres.sh` starts one and sets TEST_DATABASE.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods)]
 
-use keel_kernel::store::Store;
-use keel_kernel::{Actor, Engine, Request};
-use keel_store_pg::PgStore;
+use kernel::store::Store;
+use kernel::{Actor, Engine, Request};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::Instant;
+use store_pg::PgStore;
 
 fn url() -> String {
-    std::env::var("KEEL_TEST_PG").expect("run this through scripts/with-postgres.sh")
+    std::env::var("TEST_DATABASE").expect("run this through scripts/with-postgres.sh")
 }
 fn realm(name: &str) -> String {
     let nanos = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
@@ -20,14 +20,14 @@ fn realm(name: &str) -> String {
 
 #[test]
 fn keeps_the_store_contract() {
-    keel_sim::contract::check(&PgStore::open(&url()).unwrap(), &realm("contract"));
+    sim::contract::check(&PgStore::open(&url()).unwrap(), &realm("contract"));
 }
 
 #[test]
 fn history_cannot_be_rewritten() {
     let store = PgStore::open(&url()).unwrap();
     let name = realm("final");
-    keel_sim::world::found(&Engine::new(keel_app::registry(), Arc::new(store)), &name);
+    sim::world::found(&Engine::new(app::registry(), Arc::new(store)), &name);
     let mut c = postgres::Client::connect(&url(), postgres::NoTls).unwrap();
     assert!(c.execute("update log set record = '{}' where realm = $1", &[&name]).is_err());
     assert!(c.execute("delete from log where realm = $1", &[&name]).is_err());
@@ -39,11 +39,9 @@ fn a_thousand_agents_claim_at_once_and_none_collide() {
     const AGENTS: usize = 1000;
     let name = realm("swarm");
     let servers: Vec<Arc<Engine>> = (0..4)
-        .map(|_| {
-            Arc::new(Engine::new(keel_app::registry(), Arc::new(PgStore::open(&url()).unwrap()) as Arc<dyn Store>))
-        })
+        .map(|_| Arc::new(Engine::new(app::registry(), Arc::new(PgStore::open(&url()).unwrap()) as Arc<dyn Store>)))
         .collect();
-    let world = keel_sim::world::found(&servers[0], &name);
+    let world = sim::world::found(&servers[0], &name);
     let ask = |engine: &Engine, op: &str, input: Value| {
         let r = Request {
             actor: Actor::member(&world.owner, "api"),

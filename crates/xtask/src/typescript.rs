@@ -1,6 +1,6 @@
 //! The web client's types, from the same declarations the server runs on.
 
-use keel_app::Registry;
+use app::Registry;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use std::fmt::Write;

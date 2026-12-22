@@ -3,8 +3,8 @@
 use crate::op::Fault;
 use crate::record::{Record, index};
 use crate::tx::State;
-use keel_rules::access as rules;
-use keel_rules::access::Level;
+use rules::access as rule;
+use rules::access::Level;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -48,7 +48,7 @@ pub struct Member {
     pub kind: MemberKind,
     #[serde(with = "names::role")]
     #[schemars(with = "names::RoleName")]
-    pub role: rules::Role,
+    pub role: rule::Role,
     /// The person accountable for an agent. An agent without one can do nothing (ACC-5).
     pub sponsor: Option<String>,
     pub active: bool,
@@ -72,7 +72,7 @@ pub struct Place {
     pub name: String,
     #[serde(with = "names::visibility")]
     #[schemars(with = "names::VisibilityName")]
-    pub visibility: rules::Visibility,
+    pub visibility: rule::Visibility,
 }
 impl Record for Place {
     const TABLE: &'static str = "place";
@@ -231,15 +231,15 @@ fn own_level(state: &State, member: &str, scope: &Scope) -> Result<Level, Fault>
     let found: Option<Member> = state.get(&member.to_owned())?;
     let role = match &found {
         Some(m) if m.active => m.role,
-        _ => rules::Role::Outsider,
+        _ => rule::Role::Outsider,
     };
-    let visibility = if *scope == Scope::member(member) && role != rules::Role::Outsider {
+    let visibility = if *scope == Scope::member(member) && role != rule::Role::Outsider {
         return Ok(Level::Manage);
     } else if *scope == Scope::org() {
-        rules::Visibility::Organization
+        rule::Visibility::Organization
     } else {
         // A place nobody described is sealed: forgetting to create it fails closed.
-        state.get::<Place>(&scope.0)?.map_or(rules::Visibility::Sealed, |p| p.visibility)
+        state.get::<Place>(&scope.0)?.map_or(rule::Visibility::Sealed, |p| p.visibility)
     };
     let mut granted = Level::None;
     let mut subjects = vec![Subject::Member(member.to_owned())];
@@ -251,7 +251,7 @@ fn own_level(state: &State, member: &str, scope: &Scope) -> Result<Level, Fault>
             granted = granted.max(g.level);
         }
     }
-    Ok(rules::own_level(role, visibility, granted))
+    Ok(rule::own_level(role, visibility, granted))
 }
 
 /// What `actor` may do in `scope`: their own standing, narrowed by their sponsor, whoever asked,
@@ -271,12 +271,12 @@ pub(crate) fn level(state: &State, actor: &Actor, scope: &Scope) -> Result<Level
     for sponsor in people {
         limits.push(own_level(state, &sponsor, scope)?);
     }
-    Ok(rules::narrowed(own, &limits))
+    Ok(rule::narrowed(own, &limits))
 }
 
 /// How the rule types, which know nothing of JSON, are written down.
 pub mod names {
-    use super::rules;
+    use super::rule;
     use schemars::JsonSchema;
     use serde::{Deserialize, Serialize};
 
@@ -302,9 +302,9 @@ pub mod names {
             }
         };
     }
-    mirror!(LevelName, level, rules::Level, None, Read, Write, Manage);
-    mirror!(RoleName, role, rules::Role, Owner, Admin, Member, Guest, Outsider);
-    mirror!(VisibilityName, visibility, rules::Visibility, Public, Organization, Private, Sealed);
+    mirror!(LevelName, level, rule::Level, None, Read, Write, Manage);
+    mirror!(RoleName, role, rule::Role, Owner, Admin, Member, Guest, Outsider);
+    mirror!(VisibilityName, visibility, rule::Visibility, Public, Organization, Private, Sealed);
 
     pub mod level_map {
         use super::super::{BTreeMap, Level, Scope};

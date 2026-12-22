@@ -9,13 +9,13 @@ rust-version = "1.97"
 publish = false
 
 [workspace.dependencies]
-keel-rules = { path = "crates/rules" }
-keel-kernel = { path = "crates/kernel" }
-keel-tickets = { path = "crates/tickets" }
-keel-access = { path = "crates/access" }
-keel-store-pg = { path = "crates/store-pg" }
-keel-app = { path = "crates/app" }
-keel-sim = { path = "crates/sim" }
+rules = { path = "crates/rules" }
+kernel = { path = "crates/kernel" }
+tickets = { path = "crates/tickets" }
+access = { path = "crates/access" }
+store-pg = { path = "crates/store-pg" }
+app = { path = "crates/app" }
+sim = { path = "crates/sim" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 schemars = "1"

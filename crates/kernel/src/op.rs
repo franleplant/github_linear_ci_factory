@@ -63,7 +63,7 @@ impl Fault {
         Self::refuse(RefusalCode::Conflict, message)
     }
     pub fn needs_person() -> Self {
-        Self::refuse(RefusalCode::NeedsPerson, "A person has to confirm this in Keel with their own sign-in.")
+        Self::refuse(RefusalCode::NeedsPerson, "A person has to confirm this in Plumbline with their own sign-in.")
     }
     pub fn with(mut self, facts: impl Serialize) -> Self {
         if let Fault::Refused(r) = &mut self {

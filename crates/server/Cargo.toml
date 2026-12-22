@@ -1,5 +1,5 @@
 [package]
-name = "keel-server"
+name = "server"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,10 +9,10 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-keel-kernel.workspace = true
-keel-app.workspace = true
-keel-access.workspace = true
-keel-store-pg.workspace = true
+kernel.workspace = true
+app.workspace = true
+access.workspace = true
+store-pg.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 axum.workspace = true
@@ -22,4 +22,4 @@ tower-http.workspace = true
 getrandom.workspace = true
 
 [dev-dependencies]
-keel-sim.workspace = true
+sim.workspace = true

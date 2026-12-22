@@ -3,11 +3,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use keel_kernel::store::MemStore;
-use keel_kernel::{Actor, Engine, Fault};
-use keel_server::mcp::{self, Caller};
-use keel_sim::world;
+use kernel::store::MemStore;
+use kernel::{Actor, Engine, Fault};
 use serde_json::{Value, json};
+use server::mcp::{self, Caller};
+use sim::world;
 use std::sync::Arc;
 
 const NEW: &str = "2026-07-28";
@@ -18,7 +18,7 @@ struct Side {
 }
 impl Side {
     fn new() -> Self {
-        let engine = Engine::new(keel_app::registry(), Arc::new(MemStore::default()));
+        let engine = Engine::new(app::registry(), Arc::new(MemStore::default()));
         let owner = world::found(&engine, "r").owner;
         Side { engine, owner }
     }

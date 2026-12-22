@@ -1,8 +1,8 @@
 //! G4, G5: against random graphs, a link is refused exactly when it would leave work that can
 //! never be started.
 
-use keel_rules::graph::{Links, NewLink, cycle, waiting_on};
 use proptest::prelude::*;
+use rules::graph::{Links, NewLink, cycle, waiting_on};
 use std::collections::BTreeSet;
 use std::convert::Infallible;
 

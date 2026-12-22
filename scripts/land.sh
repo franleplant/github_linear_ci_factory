@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Lands a pull request: scripts/land.sh NUMBER, from its branch with everything committed.
 #
-# The rule is the one Keel's own merge queue keeps: main only moves to contents that were tested
+# The rule is the one Plumbline's own merge queue keeps: main only moves to contents that were tested
 # exactly as they land. So this brings main in, runs every check on the result, and merges only if
 # neither main nor the branch moved in the meantime.
 set -euo pipefail

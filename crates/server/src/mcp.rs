@@ -2,7 +2,7 @@
 //! registry is a tool. Nothing is remembered between requests, so any server can answer any of
 //! them.
 
-use keel_kernel::{Actor, Engine, Fault, Registry, Request};
+use kernel::{Actor, Engine, Fault, Registry, Request};
 use serde_json::{Value, json};
 
 pub const VERSIONS: [&str; 2] = ["2026-07-28", "2025-11-25"];
@@ -76,7 +76,7 @@ pub fn answer(c: &Caller, message: &Value) -> Option<Value> {
         let data = json!({ "supported": VERSIONS, "requested": v });
         return Some(error(id, -32022, "Unsupported protocol version", data));
     }
-    let server = json!({ "name": "keel", "title": "Keel", "version": env!("CARGO_PKG_VERSION") });
+    let server = json!({ "name": "plumbline", "title": "Plumbline", "version": env!("CARGO_PKG_VERSION") });
     let abilities = json!({ "tools": {} });
     let mut result = match message["method"].as_str().unwrap_or_default() {
         // The older version opens with this.
@@ -126,8 +126,8 @@ fn call(c: &Caller, op: &'static str, mut input: Value) -> Result<Value, String>
         Ok(r) if preview => (json!({ "preview": true, "would_answer": r.output, "events": r.events }), false),
         Ok(r) => (r.output, false),
         Err(Fault::Refused(r)) => (json!(r), true),
-        Err(Fault::Store(_)) => return Err("Keel cannot reach its storage. Try again with the same key.".into()),
-        Err(Fault::Broken(_)) => return Err("Something is wrong inside Keel. Trying again will not help.".into()),
+        Err(Fault::Store(_)) => return Err("Plumbline cannot reach its storage. Try again with the same key.".into()),
+        Err(Fault::Broken(_)) => return Err("Something is wrong inside Plumbline. Trying again will not help.".into()),
     };
     let mut result = json!({ "content": [{ "type": "text", "text": output.to_string() }], "isError": failed });
     // A preview and a refusal do not have the shape the tool promises.

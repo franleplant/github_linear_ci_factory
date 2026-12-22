@@ -1,4 +1,4 @@
--- Keel's whole storage. What the pairs mean is up to the kernel; Postgres provides durability,
+-- Plumbline's whole storage. What the pairs mean is up to the kernel; Postgres provides durability,
 -- replication, backup, and one lock per organization.
 create table if not exists realm (
   id text primary key
@@ -15,10 +15,10 @@ create table if not exists log (
   record jsonb not null,
   primary key (realm, seq)
 );
--- History is never rewritten, not even by a mistake in Keel (G13).
-create or replace function keel_log_is_final() returns trigger language plpgsql as $$
+-- History is never rewritten, not even by a mistake in Plumbline (G13).
+create or replace function log_is_final() returns trigger language plpgsql as $$
 begin
   raise exception 'log records cannot be changed or removed';
 end $$;
 create or replace trigger log_is_final before update or delete or truncate on log
-  for each statement execute function keel_log_is_final();
+  for each statement execute function log_is_final();

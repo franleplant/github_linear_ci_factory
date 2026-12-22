@@ -14,7 +14,7 @@ export class Refused extends Error {
   }
 }
 
-const OFFLINE: Refusal = { code: "offline", message: "Keel cannot be reached. It will be tried again." };
+const OFFLINE: Refusal = { code: "offline", message: "Plumbline cannot be reached. It will be tried again." };
 
 async function send(path: string, body: unknown, headers: Record<string, string> = {}): Promise<unknown> {
   let response: Response;

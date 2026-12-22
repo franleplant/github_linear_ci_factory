@@ -1,9 +1,9 @@
-//! Members, teams, access and tokens (ACC). What decides access is in `keel-kernel::access`; this
+//! Members, teams, access and tokens (ACC). What decides access is in `kernel::access`; this
 //! is how people and agents change it.
 
-use keel_kernel::access::{Place, TeamMember, names};
-use keel_kernel::tx::Page;
-use keel_kernel::*;
+use kernel::access::{Place, TeamMember, names};
+use kernel::tx::Page;
+use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -276,7 +276,7 @@ pub struct AddToken;
 pub struct AddTokenIn {
     pub name: String,
     /// SHA-256, in lower-case hexadecimal, of a random secret of at least 32 bytes. Whoever makes
-    /// the token keeps the secret; Keel never sees it.
+    /// the token keeps the secret; Plumbline never sees it.
     pub hash: String,
     /// The member it signs in as: you, or an agent you sponsor. You, if left out.
     #[serde(default)]

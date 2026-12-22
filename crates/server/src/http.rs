@@ -1,7 +1,7 @@
 //! Routes:
 //!
 //! - `POST /api/{org}/{operation}`: any operation. The body is its input. `Idempotency-Key`,
-//!   `Keel-Expect: subject@version` and `Keel-Preview: true` say how.
+//!   `Expect-Version: subject@version` and `Preview: true` say how.
 //! - `GET /api/{org}/follow?after=n`: what happens after log position `n`, or from now on, as server-sent events.
 //! - `POST /mcp/{org}?areas=a,b`: Model Context Protocol.
 //! - `GET /api/catalog`: every operation and event.
@@ -15,8 +15,8 @@ use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use keel_kernel::op::RefusalCode;
-use keel_kernel::{Actor, Engine, Fault, Request};
+use kernel::op::RefusalCode;
+use kernel::{Actor, Engine, Fault, Request};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::convert::Infallible;
@@ -27,7 +27,7 @@ use tokio_stream::wrappers::ReceiverStream;
 use tower_http::services::{ServeDir, ServeFile};
 
 type Shared = Arc<Engine>;
-const COOKIE: &str = "keel";
+const COOKIE: &str = "session";
 
 pub fn router(engine: Shared, web: Option<&FilePath>) -> Router {
     let r = Router::new()
@@ -63,14 +63,14 @@ fn fault(f: Fault) -> Response {
             eprintln!("storage: {e:?}");
             (
                 StatusCode::SERVICE_UNAVAILABLE,
-                json!({ "code": "unavailable", "message": "Keel cannot reach its storage. Try again with the same key." }),
+                json!({ "code": "unavailable", "message": "Plumbline cannot reach its storage. Try again with the same key." }),
             )
         }
         Fault::Broken(e) => {
             eprintln!("defect: {e}");
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                json!({ "code": "broken", "message": "Something is wrong inside Keel. Trying again will not help." }),
+                json!({ "code": "broken", "message": "Something is wrong inside Plumbline. Trying again will not help." }),
             )
         }
     };
@@ -108,10 +108,10 @@ async fn run(
     h: HeaderMap,
     Json(input): Json<Value>,
 ) -> Response {
-    let expect = match text(&h, "keel-expect")
+    let expect = match text(&h, "expect-version")
         .map(|v| v.rsplit_once('@').and_then(|(s, n)| Some((s.to_owned(), n.parse().ok()?))))
     {
-        Some(None) => return fault(Fault::invalid("Keel-Expect is written subject@version.")),
+        Some(None) => return fault(Fault::invalid("Expect-Version is written subject@version.")),
         given => given.flatten(),
     };
     let actor = match who(&e, &org, &h, "api").await {
@@ -124,7 +124,7 @@ async fn run(
         input,
         key: text(&h, "idempotency-key").map(Into::into),
         expect,
-        preview: text(&h, "keel-preview") == Some("true"),
+        preview: text(&h, "preview") == Some("true"),
     };
     match work(move || e.run(&org, request, now())).await {
         Ok(r) => Json(json!({ "seq": r.seq, "output": r.output, "events": r.events, "repeated": r.repeated }))

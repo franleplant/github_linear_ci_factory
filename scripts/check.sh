@@ -7,9 +7,9 @@ cd "$(dirname "$0")/.."
 rust() {
   cargo fmt --all --check
   cargo clippy -q --workspace --all-targets -- -D warnings
-  cargo test -q --workspace --exclude keel-store-pg
+  cargo test -q --workspace --exclude store-pg
 }
-postgres() { scripts/with-postgres.sh cargo test -q --release -p keel-store-pg -- --nocapture; }
+postgres() { scripts/with-postgres.sh cargo test -q --release -p store-pg -- --nocapture; }
 kani() {
   local version=0.69.0
   if [ "$(cargo kani --version 2>/dev/null)" != "cargo-kani $version" ]; then

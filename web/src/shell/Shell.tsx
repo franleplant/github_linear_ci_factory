@@ -20,7 +20,7 @@ function SignIn() {
   return (
     <div className="gate">
       <form onSubmit={(e) => void submit(e)}>
-        <h1>Sign in to Keel</h1>
+        <h1>Sign in to Plumbline</h1>
         <label className="field">
           <span>Organization</span>
           <input name="org" required autoComplete="organization" defaultValue={org()} />
@@ -104,7 +104,7 @@ function SignedIn(p: { name: string }) {
     <div className="shell">
       <aside className="side">
         <header>
-          Keel <span className="muted small">{org()}</span>
+          Plumbline <span className="muted small">{org()}</span>
         </header>
         <nav aria-label="Areas">
           {areas.map((a) => (

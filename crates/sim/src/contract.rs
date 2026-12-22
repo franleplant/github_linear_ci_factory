@@ -2,9 +2,9 @@
 //! this too.
 
 use crate::rng::Rng;
-use keel_kernel::Actor;
-use keel_kernel::log::LogRecord;
-use keel_kernel::store::{Commit, MemStore, Snapshot, Store, StoreError};
+use kernel::Actor;
+use kernel::log::LogRecord;
+use kernel::store::{Commit, MemStore, Snapshot, Store, StoreError};
 
 fn bytes(rng: &mut Rng) -> Vec<u8> {
     // Few distinct values, with the awkward ones likely, so that keys collide and nest.
