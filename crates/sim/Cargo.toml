@@ -1,0 +1,17 @@
+[package]
+name = "keel-sim"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+keel-kernel.workspace = true
+keel-app.workspace = true
+keel-tickets.workspace = true
+keel-access.workspace = true
+serde_json.workspace = true
+proptest.workspace = true

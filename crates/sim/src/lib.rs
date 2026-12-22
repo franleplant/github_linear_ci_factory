@@ -1,0 +1,11 @@
+//! Deterministic simulation: the shipped kernel and areas, with time, storage failures, crashes
+//! and the order of events all chosen by one seed, so any failure can be replayed exactly.
+
+// This crate is a test tool: stopping loudly is what it is for.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+pub mod contract;
+pub mod faults;
+pub mod rng;
+pub mod tickets;
+pub mod world;

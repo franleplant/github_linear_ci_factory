@@ -1,0 +1,206 @@
+//! Operations: every view and every action, declared once.
+//!
+//! The web client, the MCP tools, the HTTP API, the command line and the parity page are all
+//! generated from the [`Registry`], so a feature that exists for one exists for all (G15, MCP-1).
+
+use crate::event::{Event, EventType};
+use crate::store::StoreError;
+use crate::tx::{Tx, View};
+use schemars::{JsonSchema, Schema, schema_for};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::Value;
+use std::collections::BTreeMap;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RefusalCode {
+    /// It does not exist, or the caller may not know that it does.
+    NotFound,
+    Forbidden,
+    Invalid,
+    /// The object is not in a state that allows this.
+    Conflict,
+    /// The object changed since the version the caller expected.
+    Stale,
+    /// The repeat key was already used for something else.
+    KeyReused,
+    /// The caller is not signed in.
+    SignIn,
+    /// A person has to confirm this themselves.
+    NeedsPerson,
+}
+
+/// Why something was not done, in words the person or agent asking can act on (MCP-8).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Refusal {
+    pub code: RefusalCode,
+    /// What is wrong and what to do instead.
+    pub message: String,
+    /// Facts behind the message, such as who holds the ticket.
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub detail: Value,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Fault {
+    Refused(Refusal),
+    Store(StoreError),
+    /// Stored data could not be read, or an area broke a kernel rule. Always a defect.
+    Broken(String),
+}
+
+impl Fault {
+    pub fn refuse(code: RefusalCode, message: impl Into<String>) -> Self {
+        Fault::Refused(Refusal { code, message: message.into(), detail: Value::Null })
+    }
+    pub fn not_found(what: &str) -> Self {
+        Self::refuse(RefusalCode::NotFound, format!("There is no {what} here, or you do not have access to it."))
+    }
+    pub fn invalid(message: impl Into<String>) -> Self {
+        Self::refuse(RefusalCode::Invalid, message)
+    }
+    pub fn conflict(message: impl Into<String>) -> Self {
+        Self::refuse(RefusalCode::Conflict, message)
+    }
+    pub fn needs_person() -> Self {
+        Self::refuse(RefusalCode::NeedsPerson, "A person has to confirm this in Keel with their own sign-in.")
+    }
+    pub fn with(mut self, facts: impl Serialize) -> Self {
+        if let Fault::Refused(r) = &mut self {
+            r.detail = serde_json::to_value(facts).unwrap_or_default();
+        }
+        self
+    }
+}
+impl From<StoreError> for Fault {
+    fn from(e: StoreError) -> Self {
+        Fault::Store(e)
+    }
+}
+impl From<serde_json::Error> for Fault {
+    fn from(e: serde_json::Error) -> Self {
+        Fault::Broken(e.to_string())
+    }
+}
+
+pub trait Operation: 'static {
+    /// `area.verb`, such as `tickets.claim`. Permanent once released.
+    const NAME: &'static str;
+    /// What the button or view is called.
+    const TITLE: &'static str;
+    /// One or two sentences for a model choosing a tool and a person reading the reference.
+    const ABOUT: &'static str;
+    /// Deletes, merges, deploys or changes access: clients offer a preview first (MCP-10).
+    const DESTRUCTIVE: bool = false;
+    /// Only a person confirming with their own sign-in can do it (ACC-11, MCP-3). Over MCP the
+    /// refusal carries a link for them. For a rule that depends on the object or on policy, check
+    /// `actor().in_person` in `run` and refuse with [`Fault::needs_person`].
+    const NEEDS_PERSON: bool = false;
+    type In: DeserializeOwned + Serialize + JsonSchema;
+    type Out: Serialize + DeserializeOwned + JsonSchema;
+}
+
+/// Changes something.
+pub trait Command: Operation {
+    fn run(tx: &mut Tx, input: Self::In) -> Result<Self::Out, Fault>;
+}
+
+/// Reads something.
+pub trait Query: Operation {
+    fn run(view: &View, input: Self::In) -> Result<Self::Out, Fault>;
+}
+
+type RunCommand = fn(&mut Tx, Value) -> Result<Value, Fault>;
+type RunQuery = fn(&View, Value) -> Result<Value, Fault>;
+
+#[derive(Clone, Copy)]
+pub enum Run {
+    Command(RunCommand),
+    Query(RunQuery),
+}
+
+#[derive(Clone)]
+pub struct OpInfo {
+    pub name: &'static str,
+    pub title: &'static str,
+    pub about: &'static str,
+    pub destructive: bool,
+    pub needs_person: bool,
+    pub input: Schema,
+    pub output: Schema,
+    pub run: Run,
+}
+impl OpInfo {
+    pub fn is_query(&self) -> bool {
+        matches!(self.run, Run::Query(_))
+    }
+}
+
+#[derive(Clone)]
+pub struct EventInfo {
+    pub kind: &'static str,
+    pub about: &'static str,
+    pub data: Schema,
+}
+
+/// How one area responds to another's events, inside the same commit.
+pub type Reaction = fn(&mut Tx, &Event) -> Result<(), Fault>;
+/// What to do with the result of work done outside the log. See [`crate::outbox`].
+pub type OnResult = fn(&mut Tx, payload: &Value, result: &Value) -> Result<(), Fault>;
+
+#[derive(Clone, Default)]
+pub struct Registry {
+    pub ops: BTreeMap<&'static str, OpInfo>,
+    pub events: BTreeMap<&'static str, EventInfo>,
+    pub reactions: Vec<Reaction>,
+    pub effects: BTreeMap<&'static str, OnResult>,
+    /// Two things registered under one name. Checked by a test over the whole product.
+    pub duplicates: Vec<&'static str>,
+}
+
+fn input<T: DeserializeOwned>(v: Value) -> Result<T, Fault> {
+    let v = if v.is_null() { Value::Object(Default::default()) } else { v };
+    serde_json::from_value(v).map_err(|e| Fault::invalid(format!("The input is not right: {e}.")))
+}
+
+impl Registry {
+    pub fn command<C: Command>(self) -> Self {
+        self.op::<C>(Run::Command(|tx, v| Ok(serde_json::to_value(C::run(tx, input(v)?)?)?)))
+    }
+    pub fn query<Q: Query>(self) -> Self {
+        self.op::<Q>(Run::Query(|view, v| Ok(serde_json::to_value(Q::run(view, input(v)?)?)?)))
+    }
+    fn op<O: Operation>(mut self, run: Run) -> Self {
+        let info = OpInfo {
+            name: O::NAME,
+            title: O::TITLE,
+            about: O::ABOUT,
+            destructive: O::DESTRUCTIVE,
+            needs_person: O::NEEDS_PERSON,
+            input: schema_for!(O::In),
+            output: schema_for!(O::Out),
+            run,
+        };
+        if self.ops.insert(O::NAME, info).is_some() {
+            self.duplicates.push(O::NAME);
+        }
+        self
+    }
+    pub fn event<E: EventType>(mut self) -> Self {
+        let info = EventInfo { kind: E::KIND, about: E::ABOUT, data: schema_for!(E) };
+        if self.events.insert(E::KIND, info).is_some() {
+            self.duplicates.push(E::KIND);
+        }
+        self
+    }
+    pub fn reaction(mut self, r: Reaction) -> Self {
+        self.reactions.push(r);
+        self
+    }
+    pub fn effect(mut self, kind: &'static str, on_result: OnResult) -> Self {
+        if self.effects.insert(kind, on_result).is_some() {
+            self.duplicates.push(kind);
+        }
+        self
+    }
+}

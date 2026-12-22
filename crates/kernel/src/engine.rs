@@ -1,0 +1,379 @@
+//! Runs operations against a store.
+
+use crate::access::{Actor, Token};
+use crate::event::Event;
+use crate::key::encode;
+use crate::log::{LogRecord, sha256_hex};
+use crate::op::{Fault, OpInfo, RefusalCode, Registry, Run};
+use crate::outbox::{self, Effect};
+use crate::store::{Commit, Store, StoreError};
+use crate::tx::{State, Tx, View};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{BTreeMap, VecDeque};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+#[derive(Clone, Debug)]
+pub struct Request {
+    pub actor: Actor,
+    pub op: String,
+    pub input: Value,
+    /// Repeating a request with the same key returns the first answer and changes nothing (MCP-9).
+    pub key: Option<String>,
+    /// Refuse if this object has changed since this position (MCP-9, QUAL-10).
+    pub expect: Option<(String, u64)>,
+    /// Say what would happen, and change nothing (MCP-10, WF-7).
+    pub preview: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reply {
+    /// The log position this answer is about. Following from here misses nothing (CHAT-16).
+    pub seq: u64,
+    pub output: Value,
+    pub events: Vec<Event>,
+    /// This request was already carried out, and this is what it answered then.
+    pub repeated: bool,
+}
+
+/// Where the log ends. Kept with the state, so it moves in the same commit.
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct Head {
+    seq: u64,
+    hash: String,
+    /// The latest time any command ran at, so time never goes backwards.
+    clock: u64,
+    #[serde(skip)]
+    realm: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Done {
+    seq: u64,
+    asked: String,
+    output: Value,
+    events: Vec<Event>,
+}
+
+/// How many commands may share one commit.
+const BATCH: usize = 64;
+/// How far reactions may set off further reactions.
+const DEPTH: usize = 8;
+
+type Answer = Result<Reply, Fault>;
+type Work = Box<dyn FnOnce(&Engine, &State, &mut Head, &mut Vec<LogRecord>) -> Answer + Send>;
+
+/// What someone waiting in line is told.
+enum Turn {
+    Answer(Answer),
+    /// Nobody is working any more, so do the work for everyone waiting, yourself included.
+    Lead,
+}
+type Job = (Sender<Turn>, Work);
+
+/// Commands to one organization, waiting for their turn.
+#[derive(Default)]
+struct Line {
+    waiting: VecDeque<Job>,
+    /// Someone is working, or has been told to.
+    busy: bool,
+}
+
+pub struct Engine {
+    registry: Registry,
+    store: Arc<dyn Store>,
+    lines: Mutex<BTreeMap<String, Arc<Mutex<Line>>>>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+fn head(state: &State) -> Result<Head, Fault> {
+    Ok(state.get_raw(&encode("head"))?.map(|b| serde_json::from_slice(&b)).transpose()?.unwrap_or_default())
+}
+
+impl Engine {
+    pub fn new(registry: Registry, store: Arc<dyn Store>) -> Self {
+        Engine { registry, store, lines: Mutex::default() }
+    }
+    pub fn registry(&self) -> &Registry {
+        &self.registry
+    }
+
+    /// Carries out one operation. `now` comes from the caller, in milliseconds since 1970.
+    pub fn run(&self, realm: &str, request: Request, now: u64) -> Answer {
+        let op = self
+            .registry
+            .ops
+            .get(request.op.as_str())
+            .cloned()
+            .ok_or_else(|| Fault::invalid(format!("There is no operation called {}.", request.op)))?;
+        match op.run {
+            Run::Query(f) => self
+                .look(realm, request.actor, now, |view| f(view, request.input.clone()))
+                .map(|(output, seq)| Reply { seq, output, events: Vec::new(), repeated: false }),
+            Run::Command(f) => self.line_up(
+                realm,
+                Box::new(move |engine, state, head, log| engine.command(&op, f, request, now, state, head, log)),
+            ),
+        }
+    }
+
+    /// Reads as `actor`. Returns the log position that was read.
+    pub fn look<T>(
+        &self,
+        realm: &str,
+        actor: Actor,
+        now: u64,
+        mut f: impl FnMut(&View) -> Result<T, Fault>,
+    ) -> Result<(T, u64), Fault> {
+        let mut result = Err(Fault::Broken("the store did not read".into()));
+        self.store.read(realm, &mut |snapshot| {
+            let state = State::new(snapshot);
+            result = head(&state).and_then(|h| Ok((f(&View::new(&state, actor.clone(), now.max(h.clock)))?, h.seq)));
+            Ok(())
+        })?;
+        result
+    }
+
+    /// The member and limits behind an access token, if it is good (ACC-6).
+    pub fn sign_in(&self, realm: &str, secret: &str, route: &str, now: u64) -> Result<Actor, Fault> {
+        let hash = sha256_hex(secret.as_bytes());
+        let (token, _) = self.look(realm, Actor::nobody(route), now, |v| v.state.get::<Token>(&hash))?;
+        match token.filter(|t| t.expires.is_none_or(|e| now < e)) {
+            Some(t) => Ok(Actor { caps: t.caps, ..Actor::member(&t.member, route) }),
+            None => Err(Fault::refuse(
+                RefusalCode::SignIn,
+                "This access token is not valid. It may have expired or been revoked.",
+            )),
+        }
+    }
+
+    /// Runs `f` as the system, outside any operation: setting up an organization, for example.
+    pub fn system(
+        &self,
+        realm: &str,
+        name: &'static str,
+        now: u64,
+        f: impl FnOnce(&mut Tx) -> Result<Value, Fault> + Send + 'static,
+    ) -> Answer {
+        self.line_up(
+            realm,
+            Box::new(move |engine, state, head, log| {
+                let actor = Actor::member("", "system");
+                let run = |tx: &mut Tx| tx.as_system("work Keel does for itself", f);
+                engine.commit(name, actor, now, state, head, log, false, run)
+            }),
+        )
+    }
+
+    /// The next piece of work of this kind for a worker to do, held for `duration` milliseconds.
+    pub fn take_effect(
+        &self,
+        realm: &str,
+        kind: &str,
+        worker: &str,
+        duration: u64,
+        now: u64,
+    ) -> Result<Option<Effect>, Fault> {
+        let (kind, worker) = (kind.to_owned(), worker.to_owned());
+        let r = self.system(realm, "effects.take", now, move |tx| {
+            Ok(serde_json::to_value(outbox::take(tx, &kind, &worker, duration)?)?)
+        })?;
+        Ok(serde_json::from_value(r.output)?)
+    }
+    /// Brings back the result. False if it was already brought back.
+    pub fn finish_effect(&self, realm: &str, effect: &Effect, result: Value, now: u64) -> Result<bool, Fault> {
+        let on = *self
+            .registry
+            .effects
+            .get(effect.kind.as_str())
+            .ok_or_else(|| Fault::Broken(format!("effect {} is not in the registry", effect.kind)))?;
+        let id = effect.id.clone();
+        let r =
+            self.system(realm, "effects.finish", now, move |tx| Ok(outbox::finish(tx, &id, &result, on)?.into()))?;
+        Ok(r.output == Value::Bool(true))
+    }
+
+    /// Waits for a turn. Whoever finds nobody working does the work for everyone waiting, so many
+    /// simultaneous commands share one commit (QUAL-3).
+    fn line_up(&self, realm: &str, work: Work) -> Answer {
+        let line = Arc::clone(lock(&self.lines).entry(realm.to_owned()).or_default());
+        let (tell, told) = channel();
+        {
+            let mut l = lock(&line);
+            l.waiting.push_back((tell.clone(), work));
+            if !l.busy {
+                l.busy = true;
+                let _ = tell.send(Turn::Lead);
+            }
+        }
+        // While this one waits it holds a sender itself, so the channel cannot close.
+        while let Ok(turn) = told.recv() {
+            match turn {
+                Turn::Answer(answer) => return answer,
+                Turn::Lead => {
+                    let batch: Vec<Job> = {
+                        let mut l = lock(&line);
+                        let n = l.waiting.len().min(BATCH);
+                        l.waiting.drain(..n).collect()
+                    };
+                    for (to, answer) in self.batch(realm, batch) {
+                        let _ = to.send(Turn::Answer(answer));
+                    }
+                    let mut l = lock(&line);
+                    match l.waiting.front() {
+                        Some((next, _)) => {
+                            let _ = next.send(Turn::Lead);
+                        }
+                        None => l.busy = false,
+                    }
+                }
+            }
+        }
+        drop(tell);
+        Err(Fault::Broken("the line closed".into()))
+    }
+
+    fn batch(&self, realm: &str, batch: Vec<Job>) -> Vec<(Sender<Turn>, Answer)> {
+        let everyone: Vec<Sender<Turn>> = batch.iter().map(|(to, _)| to.clone()).collect();
+        let mut batch = Some(batch);
+        let mut answers = Vec::new();
+        let done = self.store.transact(realm, &mut |snapshot| {
+            let state = State::new(snapshot);
+            let mut head = match head(&state) {
+                Ok(h) => Head { realm: realm.to_owned(), ..h },
+                Err(Fault::Store(e)) => return Err(e),
+                Err(other) => return Err(StoreError::Unavailable(format!("{other:?}"))),
+            };
+            let mut records = Vec::new();
+            for (to, job) in batch.take().unwrap_or_default() {
+                // A defect in one command must not take the others with it.
+                let answer = catch_unwind(AssertUnwindSafe(|| job(self, &state, &mut head, &mut records)))
+                    .unwrap_or_else(|_| Err(Fault::Broken("the operation stopped unexpectedly".into())));
+                state.discard();
+                answers.push((to, answer));
+            }
+            if records.is_empty() {
+                return Ok(None);
+            }
+            Ok(Some(Commit { records, writes: state.into_writes() }))
+        });
+        match done {
+            Ok(()) => answers,
+            Err(e) => everyone.into_iter().map(|to| (to, Err(Fault::Store(e.clone())))).collect(),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn command(
+        &self,
+        op: &OpInfo,
+        f: fn(&mut Tx, Value) -> Result<Value, Fault>,
+        request: Request,
+        now: u64,
+        state: &State,
+        head: &mut Head,
+        log: &mut Vec<LogRecord>,
+    ) -> Answer {
+        let Request { actor, input, key, expect, preview, .. } = request;
+        if op.needs_person && !actor.in_person {
+            return Err(Fault::needs_person());
+        }
+        let asked = sha256_hex(&serde_json::to_vec(&(op.name, &input))?);
+        let done_key = key.map(|k| encode(&("done", &actor.member, k)));
+        if let Some(done) = done_key.as_ref().map(|k| state.get_raw(k)).transpose()?.flatten() {
+            let done: Done = serde_json::from_slice(&done)?;
+            return if done.asked == asked {
+                Ok(Reply { seq: done.seq, output: done.output, events: done.events, repeated: true })
+            } else {
+                Err(Fault::refuse(
+                    RefusalCode::KeyReused,
+                    "This key was already used for a different request. Use a new one.",
+                ))
+            };
+        }
+        self.commit(op.name, actor, now, state, head, log, preview, |tx| {
+            if let Some((subject, version)) = expect {
+                let at = tx.version(&subject)?;
+                if at != version {
+                    return Err(Fault::refuse(
+                        RefusalCode::Stale,
+                        "This changed since you last read it. Read it again, then decide.",
+                    )
+                    .with(serde_json::json!({ "subject": subject, "version": at })));
+                }
+            }
+            let output = f(tx, input)?;
+            Ok(output)
+        })
+        .and_then(|reply| {
+            if let (Some(k), false) = (done_key, preview) {
+                let done = Done { seq: reply.seq, asked, output: reply.output.clone(), events: reply.events.clone() };
+                state.put_raw(k, Some(serde_json::to_vec(&done)?));
+                state.accept();
+            }
+            Ok(reply)
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn commit(
+        &self,
+        op: &str,
+        actor: Actor,
+        now: u64,
+        state: &State,
+        head: &mut Head,
+        log: &mut Vec<LogRecord>,
+        preview: bool,
+        f: impl FnOnce(&mut Tx) -> Result<Value, Fault>,
+    ) -> Answer {
+        let next =
+            Head { seq: head.seq + 1, hash: String::new(), clock: now.max(head.clock), realm: head.realm.clone() };
+        let known = |kind: &str| self.registry.events.contains_key(kind);
+        let view = View::new(state, actor.clone(), next.clock);
+        let mut tx = Tx::new(view, &next.realm, next.seq, &known);
+        let output = f(&mut tx)?;
+        let mut from = 0;
+        for depth in 0.. {
+            let new = tx.events[from..].to_vec();
+            if new.is_empty() {
+                break;
+            }
+            if depth == DEPTH {
+                return Err(Fault::Broken(format!("{op}: reactions did not settle")));
+            }
+            from = tx.events.len();
+            for e in &new {
+                for react in &self.registry.reactions {
+                    tx.as_system("a consequence of an allowed action", |tx| react(tx, e))?;
+                }
+            }
+        }
+        let events = tx.events;
+        let seq = next.seq;
+        if preview {
+            state.discard();
+            return Ok(Reply { seq: head.seq, output, events, repeated: false });
+        }
+        let mut record = LogRecord {
+            realm: next.realm.clone(),
+            seq,
+            previous: head.hash.clone(),
+            at: next.clock,
+            actor,
+            op: op.to_owned(),
+            events: events.clone(),
+            hash: String::new(),
+        };
+        record.hash = record.compute_hash()?;
+        *head = Head { hash: record.hash.clone(), ..next };
+        state.put_raw(encode("head"), Some(serde_json::to_vec(&*head)?));
+        state.accept();
+        log.push(record);
+        Ok(Reply { seq, output, events, repeated: false })
+    }
+}

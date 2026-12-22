@@ -1,0 +1,14 @@
+# Decisions must be repeatable, so time, randomness and unordered maps are kept out of the
+# product crates. The server and tools, which are allowed them, opt out in their own crate root.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+disallowed-methods = [
+  { path = "std::time::SystemTime::now", reason = "time is an input: use tx.now()" },
+  { path = "std::time::Instant::now", reason = "time is an input: use tx.now()" },
+  { path = "std::thread::spawn", reason = "product code is single threaded" },
+]
+disallowed-types = [
+  { path = "std::collections::HashMap", reason = "iteration order is random: use BTreeMap" },
+  { path = "std::collections::HashSet", reason = "iteration order is random: use BTreeSet" },
+]

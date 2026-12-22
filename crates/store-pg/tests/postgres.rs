@@ -1,0 +1,81 @@
+//! The same contract the simulated store passes, against a real Postgres, so that what the
+//! simulation shows carries over. `scripts/with-postgres.sh` starts one and sets KEEL_TEST_PG.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods)]
+
+use keel_kernel::store::Store;
+use keel_kernel::{Actor, Engine, Request};
+use keel_store_pg::PgStore;
+use serde_json::{Value, json};
+use std::sync::Arc;
+use std::time::Instant;
+
+fn url() -> String {
+    std::env::var("KEEL_TEST_PG").expect("run this through scripts/with-postgres.sh")
+}
+fn realm(name: &str) -> String {
+    let nanos = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
+    format!("{name}-{nanos}")
+}
+
+#[test]
+fn keeps_the_store_contract() {
+    keel_sim::contract::check(&PgStore::open(&url()).unwrap(), &realm("contract"));
+}
+
+#[test]
+fn history_cannot_be_rewritten() {
+    let store = PgStore::open(&url()).unwrap();
+    let name = realm("final");
+    keel_sim::world::found(&Engine::new(keel_app::registry(), Arc::new(store)), &name);
+    let mut c = postgres::Client::connect(&url(), postgres::NoTls).unwrap();
+    assert!(c.execute("update log set record = '{}' where realm = $1", &[&name]).is_err());
+    assert!(c.execute("delete from log where realm = $1", &[&name]).is_err());
+}
+
+/// G3 and QUAL-3 with real threads: four servers, 1,000 agents asking at once, one ticket each.
+#[test]
+fn a_thousand_agents_claim_at_once_and_none_collide() {
+    const AGENTS: usize = 1000;
+    let name = realm("swarm");
+    let servers: Vec<Arc<Engine>> = (0..4)
+        .map(|_| {
+            Arc::new(Engine::new(keel_app::registry(), Arc::new(PgStore::open(&url()).unwrap()) as Arc<dyn Store>))
+        })
+        .collect();
+    let world = keel_sim::world::found(&servers[0], &name);
+    let ask = |engine: &Engine, op: &str, input: Value| {
+        let r = Request {
+            actor: Actor::member(&world.owner, "api"),
+            op: op.into(),
+            input,
+            key: None,
+            expect: None,
+            preview: false,
+        };
+        engine.run(&name, r, 1000).unwrap().output
+    };
+    for i in 0..AGENTS {
+        ask(&servers[0], "tickets.create", json!({ "team": world.team, "title": format!("Work {i}") }));
+    }
+    let answers: Vec<(String, u128)> = std::thread::scope(|s| {
+        let asking: Vec<_> = (0..AGENTS)
+            .map(|i| {
+                let (engine, team, ask) = (&servers[i % servers.len()], &world.team, &ask);
+                s.spawn(move || {
+                    let start = Instant::now();
+                    let got = ask(engine, "tickets.claim_next", json!({ "team": team }));
+                    (got["ticket"]["id"].as_str().unwrap().to_owned(), start.elapsed().as_millis())
+                })
+            })
+            .collect();
+        asking.into_iter().map(|t| t.join().unwrap()).collect()
+    });
+    let mut ids: Vec<&String> = answers.iter().map(|a| &a.0).collect();
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), AGENTS, "a ticket was given to two agents");
+    let mut times: Vec<u128> = answers.iter().map(|a| a.1).collect();
+    times.sort_unstable();
+    println!("claims answered: half within {} ms, all within {} ms", times[AGENTS / 2], times[AGENTS - 1]);
+}

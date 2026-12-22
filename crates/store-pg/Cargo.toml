@@ -1,0 +1,19 @@
+[package]
+name = "keel-store-pg"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+keel-kernel.workspace = true
+serde_json.workspace = true
+postgres.workspace = true
+
+[dev-dependencies]
+keel-app.workspace = true
+keel-sim.workspace = true
+serde_json.workspace = true
