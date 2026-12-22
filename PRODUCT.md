@@ -327,7 +327,7 @@ Tickets are designed first for agents that work in parallel, forget everything b
   - A ticket waits on its blockers, its children, what it inherits from its parents, and the ticket it duplicates.
   - A ticket waits on every pull request that closes it, and on any it was told to wait on.
   - A pull request waits on the pull requests it was told to wait on (MQ-8), including those below it in a stack.
-  - A pull request waits on whatever the tickets it closes wait on, leaving out tickets it closes itself.
+  - A pull request waits on the tickets that the tickets it closes wait on, leaving out those it closes itself, and on the pull requests those tickets were told to wait on. It does not wait on other pull requests that close the same tickets.
 
   A ticket cannot be told to wait on a pull request that closes it. Links of finished tickets and pull requests still count, so reopening one never makes a circle. Pull requests from outsiders count only once someone with write access accepts the link. The rule is kept simple on purpose, and may refuse a rare arrangement that could have finished.
 - **TKT-8 Graph view.** The dependency graph can be viewed, filtered, and edited. It shows the longest remaining chain and what finishing a ticket would unblock.
@@ -632,10 +632,11 @@ These tables are complete: a move that is not listed is refused. "System" means 
   | Queued, running, waiting | Paused | Paused by a person, a budget limit, the emergency stop (FAC-17), or the loss of its sponsor or owner (ACC-5) |
   | Paused | Queued | Resumed, with the cause of the pause gone |
   | Cancelling | Paused | Emergency stop |
-  | Paused | Cancelling | Cancelled by a person or by the limit in WF-11, or it was cancelling before the pause. Not during an emergency stop |
+  | Queued or paused, with a step started | Cancelling | Stopped by a person, a newer run, or the limit in WF-11, or it was cancelling before the pause. Not during an emergency stop |
   | Paused | Cancelled | Cancelled by a person during an emergency stop, with no cleanup |
   | Running | Succeeded or failed | All steps ended |
-  | Queued, running, waiting | Cancelling | Stopped by a person or a newer run (WF-11) |
+  | Queued or paused, with no step started | Cancelled | Stopped by a person, a newer run, or the limit in WF-11. There is nothing to clean up |
+  | Running, waiting | Cancelling | Stopped by a person or a newer run (WF-11) |
   | Cancelling | Cancelled | Cleanup ended or reached its time limit |
 
   Succeeded, failed, and cancelled are final.
