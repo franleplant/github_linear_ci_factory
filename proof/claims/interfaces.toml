@@ -1,0 +1,55 @@
+# Claims about MCP, the API, and the command line. The format is in docs/PROOF.md.
+
+[[claim]]
+supports = ["G15", "MCP-1"]
+claim = "Every operation is an MCP tool, under a name and schema that common clients accept."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/parity.rs"
+check = "every_operation_is_a_tool"
+limits = "Operations are all the web app can use: only one file may talk to the server, the page may contact no other server, and every other route is on the published list with what an agent uses in its place. Whether that list tells the truth needs a reader."
+
+[[claim]]
+supports = ["G15", "G8", "MCP-1"]
+claim = "The same requests give the same answers, refusals, and history over the API, the browser's sign-in, and both versions of MCP."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/parity.rs"
+check = "every_route_gives_the_same_results"
+limits = "48 seeds of 80 random requests to any registered operation, by an owner, an agent, and a guest. Some operations are only ever refused, because random inputs do not reach a success."
+
+[[claim]]
+supports = ["G15"]
+claim = "No input built from a few values for each field tells the routes apart, for any operation."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/server/tests/parity.rs"
+check = "no_input_within_limits_tells_the_routes_apart"
+limits = "Three texts, two numbers, and every choice, for each field, by an owner and a guest, in one state with one ticket. 10,248 requests today. An operation with more than 1,500 such inputs is sampled, and the check prints its name."
+
+[[claim]]
+supports = ["MCP-9", "MCP-10"]
+claim = "For any change, a preview changes nothing and says what then happens, and a repeat with the same key changes nothing more."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/parity.rs"
+check = "a_preview_changes_nothing_and_a_repeat_changes_nothing_more"
+limits = "1,500 random requests, one at a time. Repeats at the same moment and after failures are covered by the ticket simulation."
+
+[[claim]]
+supports = ["MCP-10"]
+claim = "Operations that delete, merge, deploy, or change access are marked, so clients offer a preview first."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/parity.rs"
+check = "actions_with_consequences_say_so"
+limits = "Goes by the words in an operation's name."
+
+[[claim]]
+supports = ["MCP-14"]
+claim = "Both supported protocol versions are answered and others are refused."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/parity.rs"
+check = "both_supported_versions_work_and_others_are_refused"
+limits = "Not yet tried with the common clients."

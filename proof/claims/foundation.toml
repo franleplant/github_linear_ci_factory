@@ -64,42 +64,6 @@ check = "history_cannot_be_rewritten"
 limits = "Someone who administers the database can remove the trigger. The hash chain is what shows it."
 
 [[claim]]
-supports = ["G15", "MCP-1"]
-claim = "Every operation is an MCP tool."
-level = "tested"
-covers = "code"
-file = "crates/server/tests/parity.rs"
-check = "every_operation_is_a_tool"
-limits = "Operations are all the web app can use, because one file talks to the server and check.sh enforces that."
-
-[[claim]]
-supports = ["G15"]
-claim = "The same requests give the same results and refusals over MCP and the API."
-level = "tested"
-covers = "code"
-file = "crates/server/tests/parity.rs"
-check = "mcp_and_the_api_give_the_same_results"
-limits = "13 fixed requests."
-
-[[claim]]
-supports = ["MCP-10"]
-claim = "A preview changes nothing."
-level = "tested"
-covers = "code"
-file = "crates/server/tests/parity.rs"
-check = "a_preview_changes_nothing_and_a_repeat_changes_nothing_more"
-limits = "One operation. The kernel does it for all of them in one place."
-
-[[claim]]
-supports = ["MCP-14"]
-claim = "Both supported protocol versions are answered and others are refused."
-level = "tested"
-covers = "code"
-file = "crates/server/tests/parity.rs"
-check = "both_supported_versions_work_and_others_are_refused"
-limits = "Not yet tried with the common clients."
-
-[[claim]]
 supports = ["QUAL-5"]
 claim = "Postgres behaves as the simulated store does, so simulation results carry over."
 level = "tested"

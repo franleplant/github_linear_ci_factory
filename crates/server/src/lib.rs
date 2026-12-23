@@ -8,6 +8,9 @@ pub mod catalog;
 pub mod http;
 pub mod mcp;
 
+/// Where the server gets the time from. Tests give it their own.
+pub type Clock = std::sync::Arc<dyn Fn() -> u64 + Send + Sync>;
+
 /// Milliseconds since 1970.
 pub fn now() -> u64 {
     std::time::SystemTime::now()

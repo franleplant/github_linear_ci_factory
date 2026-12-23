@@ -1,0 +1,183 @@
+//! One organization behind the real routes, and the same request sent by each of them.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, dead_code)]
+
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::http::{Request, StatusCode};
+use kernel::Engine;
+use kernel::log::{LogRecord, sha256_hex};
+use kernel::store::{MemStore, Store};
+use serde_json::{Value, json};
+use server::http;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use tower::ServiceExt;
+
+pub const NEW: &str = "2026-07-28";
+pub const OLD: &str = "2025-11-25";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Way {
+    Api,
+    Web,
+    Mcp,
+    OlderMcp,
+}
+pub const WAYS: [Way; 4] = [Way::Api, Way::Web, Way::Mcp, Way::OlderMcp];
+
+/// How a change is to be made.
+#[derive(Clone, Default, Debug)]
+pub struct How {
+    pub key: Option<String>,
+    pub expect: Option<(String, u64)>,
+    pub preview: bool,
+}
+
+pub struct Side {
+    pub engine: Arc<Engine>,
+    pub store: Arc<MemStore>,
+    pub router: Router,
+    pub clock: Arc<AtomicU64>,
+}
+
+/// The secret of a member's token, by name.
+pub fn secret(name: &str) -> String {
+    format!("secret-of-{name}")
+}
+
+impl Side {
+    /// `owner`, `guest` and `agent` each have a token, and there is a team called core.
+    pub async fn new() -> Self {
+        let store = Arc::new(MemStore::default());
+        let engine = Arc::new(Engine::new(app::registry(), store.clone()));
+        let clock = Arc::new(AtomicU64::new(1000));
+        let time = clock.clone();
+        let router = http::router(engine.clone(), Arc::new(move || time.load(Ordering::SeqCst)), None);
+        let hash = sha256_hex(secret("owner").as_bytes());
+        engine.system("r", "org.found", 1000, move |tx| Ok(access::found(tx, "Owner", &hash)?.id.into())).unwrap();
+        let s = Side { engine, store, router, clock };
+        s.must("access.create_team", json!({ "name": "Core", "handle": "core" })).await;
+        for (name, kind, role) in [("guest", "person", "guest"), ("agent", "agent", "member")] {
+            let m = s.must("access.add_member", json!({ "name": name, "kind": kind, "role": role })).await;
+            let hash = sha256_hex(secret(name).as_bytes());
+            s.engine
+                .system("r", "test.token", 1000, move |tx| {
+                    tx.put(&kernel::Token {
+                        hash,
+                        member: m["id"].as_str().unwrap().into(),
+                        name: "test".into(),
+                        caps: vec![],
+                        expires: None,
+                    })?;
+                    Ok(Value::Null)
+                })
+                .unwrap();
+        }
+        s
+    }
+    async fn must(&self, op: &str, input: Value) -> Value {
+        self.ask(Way::Api, "owner", op, &input, &How::default()).await.unwrap()
+    }
+
+    pub async fn send(&self, request: Request<Body>) -> (StatusCode, Value) {
+        let r = self.router.clone().oneshot(request).await.unwrap();
+        let status = r.status();
+        let bytes = to_bytes(r.into_body(), usize::MAX).await.unwrap();
+        (status, serde_json::from_slice(&bytes).unwrap_or_else(|_| String::from_utf8_lossy(&bytes).into()))
+    }
+
+    pub async fn mcp(&self, who: &str, version: &str, method: &str, mut params: Value) -> Value {
+        if version == NEW {
+            params["_meta"] = json!({
+                "io.modelcontextprotocol/protocolVersion": version,
+                "io.modelcontextprotocol/clientCapabilities": {},
+            });
+        }
+        let mut r = Request::post("/mcp/r")
+            .header("content-type", "application/json")
+            .header("accept", "application/json, text/event-stream")
+            .header("mcp-protocol-version", version)
+            .header("mcp-method", method)
+            .header("authorization", format!("Bearer {}", secret(who)));
+        if let Some(name) = params["name"].as_str() {
+            r = r.header("mcp-name", name);
+        }
+        let body = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params });
+        self.send(r.body(Body::from(body.to_string())).unwrap()).await.1
+    }
+
+    /// Asks for one operation. A refusal is what the client was told.
+    pub async fn ask(&self, way: Way, who: &str, op: &str, input: &Value, how: &How) -> Result<Value, Value> {
+        match way {
+            Way::Api | Way::Web => {
+                let mut r = Request::post(format!("/api/v1/r/{op}")).header("content-type", "application/json").header(
+                    if way == Way::Api { "authorization" } else { "cookie" },
+                    if way == Way::Api {
+                        format!("Bearer {}", secret(who))
+                    } else {
+                        format!("session=r.{}", secret(who))
+                    },
+                );
+                if let Some(k) = &how.key {
+                    r = r.header("idempotency-key", k);
+                }
+                if let Some((s, n)) = &how.expect {
+                    r = r.header("expect-version", format!("{s}@{n}"));
+                }
+                if how.preview {
+                    r = r.header("preview", "true");
+                }
+                let (status, body) = self.send(r.body(Body::from(input.to_string())).unwrap()).await;
+                if status.is_success() { Ok(body["output"].clone()) } else { Err(body) }
+            }
+            Way::Mcp | Way::OlderMcp => {
+                let mut arguments = input.clone();
+                let mut request = json!({});
+                if let Some(k) = &how.key {
+                    request["key"] = json!(k);
+                }
+                if let Some((s, n)) = &how.expect {
+                    request["expect"] = json!({ "subject": s, "version": n });
+                }
+                if how.preview {
+                    request["preview"] = json!(true);
+                }
+                if request != json!({}) {
+                    arguments["_request"] = request;
+                }
+                let version = if way == Way::Mcp { NEW } else { OLD };
+                let name = server::mcp::tool_name(op);
+                let answer =
+                    self.mcp(who, version, "tools/call", json!({ "name": name, "arguments": arguments })).await;
+                let result = &answer["result"];
+                assert!(result.is_object(), "{op}: {answer}");
+                let text: Value = serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
+                if result["isError"] == true {
+                    Err(text)
+                } else if how.preview {
+                    Ok(text["would_answer"].clone())
+                } else {
+                    Ok(result["structuredContent"].clone())
+                }
+            }
+        }
+    }
+
+    /// Everything that happened, without what may differ: the route, and the seals over it.
+    pub fn history(&self) -> Vec<LogRecord> {
+        let mut out = Vec::new();
+        self.store
+            .read("r", &mut |s| {
+                out = s.log(0, usize::MAX)?;
+                Ok(())
+            })
+            .unwrap();
+        for r in &mut out {
+            r.actor.route.clear();
+            r.hash.clear();
+            r.previous.clear();
+        }
+        out
+    }
+}

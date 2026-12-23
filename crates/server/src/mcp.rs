@@ -23,6 +23,45 @@ fn error(id: &Value, code: i64, message: &str, data: Value) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": e })
 }
 
+const VERSION: &str = "io.modelcontextprotocol/protocolVersion";
+
+/// The newer version repeats parts of the message in headers, for programs in between. A
+/// mismatch is refused, as is a version we do not speak.
+pub fn headers_agree<'a>(message: &Value, header: impl Fn(&str) -> Option<&'a str>) -> Result<(), Value> {
+    let (id, params) = (&message["id"], &message["params"]);
+    let named = params["name"].as_str().or(params["uri"].as_str());
+    let said = params["_meta"][VERSION].as_str();
+    if let Some(v) = header("mcp-protocol-version").or(said).filter(|v| !VERSIONS.contains(v)) {
+        let data = json!({ "supported": VERSIONS, "requested": v });
+        return Err(error(id, -32022, "Unsupported protocol version", data));
+    }
+    let newer = said == Some(VERSIONS[0]);
+    for (name, said, needed) in [
+        ("mcp-protocol-version", said, newer),
+        ("mcp-method", message["method"].as_str(), newer),
+        ("mcp-name", named, newer && named.is_some()),
+    ] {
+        let sent = header(name).map(plain);
+        let wrong = match (&sent, said) {
+            (None, _) => needed,
+            // The older version names itself only in the header.
+            (Some(_), None) if name == "mcp-protocol-version" => false,
+            (Some(h), said) => said != Some(h.as_str()),
+        };
+        if wrong {
+            return Err(error(id, -32020, &format!("The {name} header does not match the message."), Value::Null));
+        }
+    }
+    Ok(())
+}
+/// A header value, which is written `=?base64?…?=` when it is not plain ASCII.
+fn plain(v: &str) -> String {
+    use base64::Engine as _;
+    let inner = v.strip_prefix("=?base64?").and_then(|v| v.strip_suffix("?="));
+    let read = inner.and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok());
+    read.and_then(|b| String::from_utf8(b).ok()).unwrap_or_else(|| v.to_owned())
+}
+
 /// The tools of the chosen areas, or all of them (MCP-7).
 fn tools(r: &Registry, areas: &[String]) -> Vec<Value> {
     let chosen = |op: &str| areas.is_empty() || areas.iter().any(|a| op.split('.').next() == Some(a));
@@ -71,11 +110,7 @@ pub struct Caller<'a> {
 pub fn answer(c: &Caller, message: &Value) -> Option<Value> {
     let id = message.get("id").filter(|i| !i.is_null())?;
     let params = &message["params"];
-    let version = params["_meta"]["io.modelcontextprotocol/protocolVersion"].as_str();
-    if let Some(v) = version.filter(|v| !VERSIONS.contains(v)) {
-        let data = json!({ "supported": VERSIONS, "requested": v });
-        return Some(error(id, -32022, "Unsupported protocol version", data));
-    }
+    let version = params["_meta"][VERSION].as_str();
     let server = json!({ "name": "plumbline", "title": "Plumbline", "version": env!("CARGO_PKG_VERSION") });
     let abilities = json!({ "tools": {} });
     let mut result = match message["method"].as_str().unwrap_or_default() {
@@ -125,7 +160,7 @@ fn call(c: &Caller, op: &'static str, mut input: Value) -> Result<Value, String>
     let (output, failed) = match c.engine.run(c.realm, request, c.now) {
         Ok(r) if preview => (json!({ "preview": true, "would_answer": r.output, "events": r.events }), false),
         Ok(r) => (r.output, false),
-        Err(Fault::Refused(r)) => (json!(r), true),
+        Err(Fault::Refused(r)) => (crate::http::refused(&r), true),
         Err(Fault::Store(_)) => return Err("Plumbline cannot reach its storage. Try again with the same key.".into()),
         Err(Fault::Broken(_)) => return Err("Something is wrong inside Plumbline. Trying again will not help.".into()),
     };

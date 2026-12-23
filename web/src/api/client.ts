@@ -4,7 +4,7 @@ import { type QueryKey, useMutation, useQuery, useQueryClient } from "@tanstack/
 import { useEffect, useState } from "react";
 import { type OpName, type Ops, ops } from "./ops.gen";
 
-export type Refusal = { code: string; message: string; detail?: unknown };
+export type Refusal = { code: string; message: string; try_again?: string; detail?: unknown };
 
 export class Refused extends Error {
   readonly refusal: Refusal;
@@ -36,7 +36,7 @@ async function send(path: string, body: unknown, headers: Record<string, string>
 }
 
 export async function call<O extends OpName>(org: string, op: O, input: Ops[O]["input"], key?: string): Promise<Ops[O]["output"]> {
-  const answer = await send(`/api/${org}/${op}`, input, key ? { "idempotency-key": key } : {});
+  const answer = await send(`/api/v1/${org}/${op}`, input, key ? { "idempotency-key": key } : {});
   return (answer as { output: Ops[O]["output"] }).output;
 }
 
@@ -84,7 +84,7 @@ export function useLive(): boolean {
       timer = setTimeout(() => void client.invalidateQueries(), 30);
     };
     // The server starts from the end of the log, and resumes from the last event after a break.
-    const source = new EventSource(`/api/${org()}/follow`);
+    const source = new EventSource(`/api/v1/${org()}/follow`);
     source.onmessage = refresh;
     source.onopen = () => {
       setLive(true);

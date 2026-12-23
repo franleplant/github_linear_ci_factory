@@ -34,7 +34,7 @@ fn init(org: &str, owner: &str) -> Result<(), String> {
 }
 
 fn serve(listen: &str, web: Option<PathBuf>) -> Result<(), String> {
-    let app = http::router(engine(app::registry())?, web.as_deref());
+    let app = http::router(engine(app::registry())?, Arc::new(now), web.as_deref());
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     runtime.block_on(async {
         let listener =

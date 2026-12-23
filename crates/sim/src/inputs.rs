@@ -1,0 +1,172 @@
+//! Inputs for any operation, made from its schema. Checks that run over the whole registry use
+//! these, so an operation added tomorrow is covered without anyone writing a case for it.
+
+use crate::rng::Rng;
+use serde_json::{Map, Value, json};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Text that has been seen in answers, by the name of the field it was in, so that inputs can
+/// name things that exist.
+#[derive(Clone, Default)]
+pub struct Seen(BTreeMap<String, BTreeSet<String>>);
+
+impl Seen {
+    pub fn add(&mut self, field: &str, text: &str) {
+        self.0.entry(field.into()).or_default().insert(text.into());
+    }
+    /// Remembers every short text in an answer.
+    pub fn learn(&mut self, answer: &Value) {
+        match answer {
+            Value::Object(o) => {
+                for (k, v) in o {
+                    match v {
+                        Value::String(s) if s.len() <= 80 => self.add(k, s),
+                        other => self.learn(other),
+                    }
+                }
+            }
+            Value::Array(a) => a.iter().for_each(|v| self.learn(v)),
+            _ => {}
+        }
+    }
+    fn pick(&self, rng: &mut Rng, field: &str) -> Option<String> {
+        let of = self.0.get(field).filter(|s| !s.is_empty())?;
+        of.iter().nth(rng.below(of.len())).cloned()
+    }
+}
+
+fn text(rng: &mut Rng, seen: &Seen, field: &str) -> String {
+    let found = match rng.below(10) {
+        0..=3 => seen.pick(rng, field).or_else(|| seen.pick(rng, "id")),
+        4..=7 => seen.pick(rng, "id").or_else(|| seen.pick(rng, field)),
+        _ => None,
+    };
+    found.unwrap_or_else(|| {
+        let odd = ["", "x", "core", "team:core", " padded ", "Zoë ☕ \"quoted\"\nline", "../../etc", "\u{0}", "0"];
+        odd[rng.below(odd.len())].to_owned()
+    })
+}
+
+/// Something the schema allows, most of the time. `field` is the name it will be given under.
+pub fn make(rng: &mut Rng, seen: &Seen, root: &Value, schema: &Value, field: &str) -> Value {
+    if let Some(name) = schema["$ref"].as_str().and_then(|r| r.rsplit('/').next()) {
+        return make(rng, seen, root, &root["$defs"][name], field);
+    }
+    if let Some(c) = schema.get("const") {
+        return c.clone();
+    }
+    if let Some(of) = schema["enum"].as_array().filter(|e| !e.is_empty()) {
+        return of[rng.below(of.len())].clone();
+    }
+    for any in ["oneOf", "anyOf"] {
+        if let Some(of) = schema[any].as_array().filter(|a| !a.is_empty()) {
+            let one = &of[rng.below(of.len())];
+            return make(rng, seen, root, one, field);
+        }
+    }
+    let kind = match &schema["type"] {
+        Value::Array(kinds) => kinds[rng.below(kinds.len())].as_str(),
+        one => one.as_str(),
+    };
+    match kind {
+        Some("string") => text(rng, seen, field).into(),
+        Some("integer") => json!([0, 1, 2, 5, 100, 1_000_000][rng.below(6)]),
+        Some("number") => json!([0.0, 0.5, 1.0, 1e9][rng.below(4)]),
+        Some("boolean") => rng.one_in(2).into(),
+        Some("array") => (0..rng.below(3)).map(|_| make(rng, seen, root, &schema["items"], field)).collect(),
+        Some("null") => Value::Null,
+        _ => object(rng, seen, root, schema),
+    }
+}
+
+fn object(rng: &mut Rng, seen: &Seen, root: &Value, schema: &Value) -> Value {
+    let mut out = Map::new();
+    let required: BTreeSet<&str> =
+        schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    for (name, s) in schema["properties"].as_object().into_iter().flatten() {
+        // Now and then something required is missing, which has to be refused everywhere alike.
+        let given = if required.contains(name.as_str()) { !rng.one_in(40) } else { rng.one_in(3) };
+        if given {
+            out.insert(name.clone(), make(rng, seen, root, s, name));
+        }
+    }
+    if schema["additionalProperties"].is_object() {
+        for _ in 0..rng.below(3) {
+            let key = text(rng, seen, "scope");
+            out.insert(key, make(rng, seen, root, &schema["additionalProperties"], ""));
+        }
+    }
+    out.into()
+}
+
+/// Every input that can be built from a few values for each field, and whether that is all of
+/// them. For checks that go through every case within a limit.
+pub fn every(root: &Value, texts: &[&str], limit: usize) -> (Vec<Value>, bool) {
+    let mut whole = true;
+    let all = values(root, root, texts, limit, &mut whole);
+    (all, whole)
+}
+
+fn values(root: &Value, schema: &Value, texts: &[&str], limit: usize, whole: &mut bool) -> Vec<Value> {
+    if let Some(name) = schema["$ref"].as_str().and_then(|r| r.rsplit('/').next()) {
+        return values(root, &root["$defs"][name], texts, limit, whole);
+    }
+    if let Some(c) = schema.get("const") {
+        return vec![c.clone()];
+    }
+    if let Some(of) = schema["enum"].as_array() {
+        return of.clone();
+    }
+    for any in ["oneOf", "anyOf"] {
+        if let Some(of) = schema[any].as_array() {
+            return of.iter().flat_map(|s| values(root, s, texts, limit, whole)).collect();
+        }
+    }
+    let kinds: Vec<&str> = match &schema["type"] {
+        Value::Array(kinds) => kinds.iter().filter_map(Value::as_str).collect(),
+        one => vec![one.as_str().unwrap_or("object")],
+    };
+    let mut out = Vec::new();
+    for kind in kinds {
+        match kind {
+            "string" => out.extend(texts.iter().map(|t| json!(t))),
+            "integer" | "number" => out.extend([json!(0), json!(1)]),
+            "boolean" => out.extend([json!(false), json!(true)]),
+            // Left out instead, which means the same.
+            "null" => {}
+            "array" => {
+                out.push(json!([]));
+                out.extend(values(root, &schema["items"], texts, limit, whole).into_iter().map(|v| json!([v])));
+            }
+            _ => out.extend(objects(root, schema, texts, limit, whole)),
+        }
+    }
+    out
+}
+
+fn objects(root: &Value, schema: &Value, texts: &[&str], limit: usize, whole: &mut bool) -> Vec<Value> {
+    let mut out = vec![Map::new()];
+    let required = schema["required"].as_array().cloned().unwrap_or_default();
+    for (name, s) in schema["properties"].as_object().into_iter().flatten() {
+        let choices = values(root, s, texts, limit, whole);
+        let mut next = Vec::new();
+        for so_far in out {
+            if !required.iter().any(|r| r == name) {
+                next.push(so_far.clone());
+            }
+            for c in &choices {
+                let mut one = so_far.clone();
+                one.insert(name.clone(), c.clone());
+                next.push(one);
+            }
+        }
+        if next.len() > limit {
+            *whole = false;
+            // Spread what is kept over the whole, and not only its beginning.
+            let step = next.len().div_ceil(limit);
+            next = next.into_iter().step_by(step).collect();
+        }
+        out = next;
+    }
+    out.into_iter().map(Value::from).collect()
+}

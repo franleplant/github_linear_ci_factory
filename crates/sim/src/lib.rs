@@ -6,6 +6,7 @@
 
 pub mod contract;
 pub mod faults;
+pub mod inputs;
 pub mod rng;
 pub mod tickets;
 pub mod world;
