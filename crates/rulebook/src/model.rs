@@ -97,7 +97,7 @@ pub struct Proposal {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "RuleProposalClosed")]
 pub struct Closed {
-    pub by: String,
+    pub by: Author,
     pub at: u64,
     pub reason: String,
 }

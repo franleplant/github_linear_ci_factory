@@ -435,6 +435,27 @@ fn home_puts_whoever_is_held_up_first_and_forgets_what_is_done() {
 }
 
 #[test]
+fn whoever_answers_for_many_agents_sees_those_at_work_and_how_many_more_there_are() {
+    let o = Org::new();
+    let agents: Vec<Actor> = (0..60).map(|i| o.add(&format!("Agent {i}"), "agent")).collect();
+    // Whichever way the ids are sorted, one of them comes late.
+    let first = agents.iter().min_by_key(|a| a.member.clone()).unwrap();
+    let last = agents.iter().max_by_key(|a| a.member.clone()).unwrap();
+    for (i, a) in [first, last].into_iter().enumerate() {
+        o.give("team:core", a, "write");
+        let input = json!({ "team": "core", "title": format!("Task {i}") });
+        let ticket = o.ok(&o.boss, "tickets.create", input)["id"].clone();
+        o.ok(a, "tickets.claim", json!({ "ticket": ticket }));
+    }
+    let home = o.ok(&o.boss, "home.show", json!({}));
+    let shown = home["agents"].as_array().unwrap();
+    assert_eq!((shown.len(), &home["more_agents"]), (50, &json!(10)));
+    let busy: Vec<_> = shown.iter().filter(|a| a["work"] != json!([])).map(|a| a["agent"].as_str().unwrap()).collect();
+    assert_eq!(busy, [first.member.as_str(), last.member.as_str()]);
+    assert_eq!((&shown[0]["agent"], &shown[1]["agent"]), (&json!(first.member), &json!(last.member)));
+}
+
+#[test]
 fn what_landed_since_the_last_visit_is_shown_until_the_next() {
     let o = Org::new();
     // Only those who were given access can see it.

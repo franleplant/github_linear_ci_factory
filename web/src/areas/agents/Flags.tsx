@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FlagKind, FlagOut, FlagPolicy, Seen } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
-import { Act, CheckField, Facts, FormButton, Loaded, Notice, Page, Reference, Row, Rows, Said, Section, SelectField, StatusMark, TextField, Time, Who } from "../../ui";
+import { Act, By, CheckField, Facts, FormButton, Loaded, Notice, Page, Reference, Row, Rows, Said, Section, SelectField, StatusMark, TextField, Time, Who } from "../../ui";
 import { AreaPage } from "./Agents";
 import { flagNames, toolName } from "./tools";
 
@@ -180,7 +180,7 @@ function Watched() {
               </p>
               {last && (
                 <div className="small muted">
-                  {t("Changed last by")} <Who id={last.by} /> <Time at={last.at} />
+                  {t("Changed last by")} <By of={last.by} /> <Time at={last.at} />
                   <Said text={last.reason} />
                 </div>
               )}
@@ -283,7 +283,7 @@ function One(p: { flag: FlagOut }) {
               <li key={i}>
                 <Time at={d.at} />
                 <div>
-                  <Who id={d.by} /> <strong>{d.harmless ? t("Harmless") : t("A problem")}</strong>
+                  <By of={d.by} /> <strong>{d.harmless ? t("Harmless") : t("A problem")}</strong>
                   <Said text={d.reason} />
                 </div>
               </li>

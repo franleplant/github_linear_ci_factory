@@ -98,7 +98,7 @@ It answers:
 | `key` | text | The public key itself. |
 | `names` | list of text | How signatures refer to it. |
 | `added_at` | number | Milliseconds since 1970, as is the other. |
-| `added_by` | text |  |
+| `added_by` | {member, client, run} |  |
 | `removed_at` | number | Optional. Absent while it counts. |
 | `last_used` | number | Optional. When someone last connected to Git with it, to within an hour. |
 | `caps` | list of {elsewhere, places, operations} | Optional. What connecting with it is limited to: the same as the access token it was added with. |
@@ -1315,7 +1315,7 @@ It answers:
 | `known` | number | How many branches and tags are in step. |
 | `tried_at` | number | Optional. Milliseconds since 1970, as are the other times. |
 | `good_at` | number | Optional. |
-| `set_by` | text |  |
+| `set_by` | {member, client, run} |  |
 | `problem` | text | Optional. What went wrong, and what to do. For those who can write. |
 | `url` | text | Optional. The whole address, for those who manage the repository. |
 | `user` | text | Optional. |
@@ -1522,7 +1522,7 @@ It answers:
 | `key` | text | The public key itself. |
 | `names` | list of text | How signatures refer to it. |
 | `added_at` | number | Milliseconds since 1970, as is the other. |
-| `added_by` | text |  |
+| `added_by` | {member, client, run} |  |
 | `removed_at` | number | Optional. Absent while it counts. |
 | `last_used` | number | Optional. When someone last connected to Git with it, to within an hour. |
 | `caps` | list of {elsewhere, places, operations} | Optional. What connecting with it is limited to: the same as the access token it was added with. |
@@ -1817,7 +1817,7 @@ It answers:
 | `known` | number | How many branches and tags are in step. |
 | `tried_at` | number | Optional. Milliseconds since 1970, as are the other times. |
 | `good_at` | number | Optional. |
-| `set_by` | text |  |
+| `set_by` | {member, client, run} |  |
 | `problem` | text | Optional. What went wrong, and what to do. For those who can write. |
 | `url` | text | Optional. The whole address, for those who manage the repository. |
 | `user` | text | Optional. |
@@ -1872,7 +1872,7 @@ It answers:
 | `allow_rewrite` | yes or no | Optional. Let a push take commits off the branch. |
 | `allow_delete` | yes or no | Optional. |
 | `bypass` | list of {member}\|{team} | Optional. Who may merge without the approvals or evidence, or ahead of others in the queue, giving a reason. Nobody can merge without the checks. |
-| `set_by` | text |  |
+| `set_by` | {member, client, run} |  |
 | `set_at` | number | Milliseconds since 1970. |
 | `removed` | yes or no | Optional. This version ended the rule. |
 

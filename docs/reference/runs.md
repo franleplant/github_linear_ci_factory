@@ -306,7 +306,7 @@ It answers:
 | `contents` | {repo, commit} | Optional. |
 | `run` | text | The run that keeps it open. |
 | `port` | number | Where the step serves, for a preview. |
-| `opened_by` | text |  |
+| `opened_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number |  |
 | `started_seq` | number | When it was last started. Of the same, the one that was started last stays. |

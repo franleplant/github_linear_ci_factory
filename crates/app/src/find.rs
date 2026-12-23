@@ -172,7 +172,7 @@ fn decision(d: Decision) -> Thing {
         title: text::excerpt(&d.question, TITLE),
         place: d.place,
         text: lines([d.question, d.comment].into_iter().chain(options)),
-        who: [d.asked_by].into_iter().chain(d.ask).chain(d.closed_by).collect(),
+        who: [d.asked_by.member].into_iter().chain(d.ask).chain(d.closed_by.map(|c| c.member)).collect(),
         open: Some(d.state == Outcome::Open),
         at: d.closed_at.unwrap_or(d.asked_at),
     }
