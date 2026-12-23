@@ -177,4 +177,35 @@ test("what a program did for a person says so, and what the person did does not"
   await expect(line("edited the")).toContainText("Through Stock script");
   await expect(line("added it")).toContainText("Ida Holm");
   await expect(line("added it")).not.toContainText("Through");
+  const added = page.locator("dl > *").filter({ hasText: "Added by" });
+  await expect(added).toContainText("Ida Holm");
+  await expect(added).not.toContainText("Through");
+
+  // What it writes, too.
+  const program = async (op: string, data: object) => {
+    const r = await request.post(`/api/quiet-works/${op}`, { headers: { authorization: `Bearer ${secret}` }, data });
+    expect(r.ok(), await r.text()).toBe(true);
+    return (await r.json()).output;
+  };
+  const { hold } = await program("tickets.claim", { ticket });
+  await program("tickets.note", { ticket, epoch: hold.epoch, progress: "Asked two shops." });
+  await expect(page.locator("section").filter({ has: page.getByText("Asked two shops.") })).toContainText("Through Stock script");
+  const made = await program("tickets.create", { team: "core", title: "Order ink", unrelated: true });
+  await page.goto(`/quiet-works/at/ticket:${made.id}`);
+  await expect(added).toContainText("Through Stock script");
+
+  // An agent never stands alone: who answers for it is beside its name.
+  const bot = await page.request.post("/api/quiet-works/access.add_member", { data: { name: "Milo", kind: "agent" } });
+  const { id } = (await bot.json()).output;
+  const give = { place: "team:core", to: { member: id }, level: "write" };
+  expect((await page.request.post("/api/quiet-works/access.give", { data: give })).ok()).toBe(true);
+  const key = randomBytes(32).toString("hex");
+  const its = { name: "Milo", member: id, hash: createHash("sha256").update(key).digest("hex") };
+  const token = await page.request.post("/api/quiet-works/access.add_token", { data: its });
+  expect(token.ok(), await token.text()).toBe(true);
+  const work = await request.post("/api/quiet-works/tickets.create", { headers: { authorization: `Bearer ${key}` }, data: { team: "core", title: "Sort shelves", unrelated: true } });
+  await page.goto(`/quiet-works/at/ticket:${(await work.json()).output.id}`);
+  await expect(added).toContainText("Agent for Ida Holm");
+  await expect(added).not.toContainText("Through");
+  await page.screenshot({ path: "../evidence-out/members-behind.png" });
 });

@@ -829,7 +829,7 @@ fn agents_told_the_truth(
         let (run, id) = (words.next().unwrap(), words.next().unwrap());
         *did.entry(id).or_default() += 1;
         assert!(t.created_seq <= stopped[run], "seed {seed}: {} was made after its run stopped", t.title);
-        assert_ne!(t.created_by, sim.boss.member, "seed {seed}: an agent acts as itself");
+        assert_ne!(t.created_by.member, sim.boss.member, "seed {seed}: an agent acts as itself");
     }
     assert!(did.values().all(|n| *n == 1), "seed {seed}: done twice: {did:?}");
     let price =

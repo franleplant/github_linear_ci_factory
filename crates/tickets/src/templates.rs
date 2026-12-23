@@ -30,7 +30,7 @@ pub struct Template {
     pub about: String,
     pub parameters: Vec<Parameter>,
     pub changes: Vec<Change>,
-    pub changed_by: String,
+    pub changed_by: Author,
     pub changed_at: u64,
     pub origin: Origin,
 }
@@ -146,7 +146,7 @@ fn save(tx: &mut Tx, i: SaveIn) -> Result<Template, Fault> {
         about: i.about,
         parameters: i.parameters,
         changes: i.changes,
-        changed_by: tx.actor().member.clone(),
+        changed_by: tx.actor().author(),
         changed_at: tx.now(),
         origin,
     };
