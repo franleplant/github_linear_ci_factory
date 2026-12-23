@@ -189,10 +189,10 @@ test("someone who was away sees what matters first, and is not disturbed while o
   });
   await open(page, "chat");
   await expect(page.getByRole("heading", { name: "Unread" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /release-9, \d+ new messages/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /release-9 \d+ new messages/ })).toBeVisible();
   await say(page, "Everything unread is in one place, by conversation.");
   await page.screenshot({ path: "../evidence-out/chat-unread.png" });
-  await page.getByRole("link", { name: /release-9, \d+ new messages/ }).click();
+  await page.getByRole("link", { name: /release-9 \d+ new messages/ }).click();
   await expect(page.locator(".new")).toBeVisible();
   await say(page, "In the channel, a line marks where Sam stopped reading.");
   await page.getByRole("link", { name: "Catch up" }).click();

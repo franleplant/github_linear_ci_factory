@@ -32,7 +32,7 @@ function Line(p: { line: ChannelLine }) {
           </span>
         )
       )}
-      {l.unread > 0 && <span className="unseen">{plural(l.unread, { one: ", {n} new message", other: ", {n} new messages" })}</span>}
+      {l.unread > 0 && <span className="unseen">{plural(l.unread, { one: "{n} new message", other: "{n} new messages" })}</span>}
     </NavLink>
   );
 }
