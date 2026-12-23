@@ -236,7 +236,7 @@ function OfService(p: { x: WorkflowTrigger; onChange: (more: Partial<WorkflowTri
 function EventChoice(p: { value: string; events: Option[]; onChange: (event: string) => void; problem?: string | undefined }) {
   const about = p.events.find((e) => e.value === p.value)?.note;
   return (
-    <div className="chosen">
+    <div className="agents-chosen">
       {p.value && (
         <p>
           <span className="mono">{p.value}</span> {about && <span className="small muted">{about}</span>}
@@ -509,7 +509,7 @@ function Action(p: { act: ActStep; problem: (field: string) => string | undefine
   const chosen = options.find((o) => o.value === p.act.op);
   return (
     <>
-      <div className="chosen">
+      <div className="agents-chosen">
         {p.act.op && <p>{chosen?.name ?? <span className="mono">{p.act.op}</span>}</p>}
         <Picker label={p.act.op ? t("Choose another action") : t("What to do")} options={options} onPick={(op) => p.onChange({ op: op as OpName, input: {} })} />
         {p.problem("act.op") && <p className="refusal">{p.problem("act.op")}</p>}

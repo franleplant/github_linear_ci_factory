@@ -253,7 +253,7 @@ function Pictures(p: { scene: BeforeAfter }) {
   return (
     <div className="pictures">
       {!alone && (
-        <div className="choices">
+        <div className="evidence-choices">
           <button type="button" className="button quiet" aria-pressed={!over} onClick={() => setOver(false)}>
             {t("Side by side")}
           </button>

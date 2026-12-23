@@ -15,7 +15,7 @@ function Milestones(p: { work: AgentWork; working: boolean }) {
   const at = p.work.plan.findIndex((m) => !m.done);
   if (p.work.plan.length === 0) return p.working ? <p className="muted">{t("It has not said yet what it is going to do.")}</p> : null;
   return (
-    <ol className="milestones" aria-label={t("Its plan")}>
+    <ol className="agents-milestones" aria-label={t("Its plan")}>
       {p.work.plan.map((m, i) => (
         <li key={i} aria-current={p.working && i === at ? "step" : undefined}>
           {m.done ? (
@@ -120,7 +120,7 @@ function Details(p: { use: { name: string; input: unknown } }) {
   if (p.use.name === "run" && typeof command === "string") return <pre dir="ltr" className="command">{command}</pre>;
   if (p.use.name === "edit" && typeof old === "string" && typeof next === "string")
     return (
-      <div className="change" dir="ltr">
+      <div className="agents-change" dir="ltr">
         <pre className="went" aria-label={t("Before")}>{old}</pre>
         <pre className="came" aria-label={t("After")}>{next}</pre>
       </div>
@@ -157,7 +157,7 @@ function Line(p: { entry: TranscriptEntry }) {
               <Said text={b.thought} />
             </div>
           ) : (
-            <div key={i} className="asked">
+            <div key={i} className="agents-asked">
               <Wrench aria-hidden="true" />
               <span>{didWhat(b.use)}</span>
               <Details use={b.use} />
@@ -304,7 +304,7 @@ export function AgentStep(p: Which) {
               facts={[
                 [
                   t("Cost"),
-                  <span key="cost" className="share">
+                  <span key="cost" className="agents-share">
                     {t("{cost} of at most {limit}", { cost: dollars(work.cost), limit: dollars(work.limit) })}
                     <progress value={share} max={1} aria-label={t("Part of its limit used")} />
                   </span>,
