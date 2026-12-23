@@ -1158,7 +1158,7 @@ fn a_policy_merges_only_what_it_covers_and_says_why() {
     turn("on");
     assert_eq!(o.state(before), "merged");
     let landed = o.get(before)["pull"]["landed"].clone();
-    let by = json!({ "unattended": { "policy": id, "version": 2, "set_by": o.boss.member } });
+    let by = json!({ "unattended": { "policy": id, "version": 2, "set_by": { "member": o.boss.member } } });
     assert!(landed["met"].as_array().unwrap().iter().any(|m| m["what"] == by), "{landed}");
     assert_eq!(landed["automatic"], true);
 

@@ -87,7 +87,7 @@ impl Command for Invite {
             role,
             place: i.place,
             level,
-            by: tx.actor().member.clone(),
+            by: tx.actor().author(),
             expires: tx.now() + days * DAY,
         };
         tx.put(&v)?;
@@ -152,10 +152,10 @@ pub fn accept(tx: &mut Tx, j: &Joining) -> Result<Member, Fault> {
         (None, None) => None,
     };
     let v = found.filter(|v| v.expires > tx.now()).ok_or_else(gone)?;
-    let by = Actor::member(&v.by, "system");
+    let by = Actor::member(&v.by.member, "system");
     let still = tx.explain(&by, &v.scope())?.standing.level >= Level::Manage;
     let owner_still = !matches!(v.role, Role::Owner | Role::Admin)
-        || tx.get::<Member>(&v.by)?.is_some_and(|m| m.active && m.role == Role::Owner);
+        || tx.get::<Member>(&v.by.member)?.is_some_and(|m| m.active && m.role == Role::Owner);
     if !still || !owner_still {
         return Err(Fault::conflict("Whoever invited you can no longer do so. Ask for a new invitation."));
     }

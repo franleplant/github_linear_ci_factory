@@ -89,7 +89,7 @@ fn decisions(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             what: what.into(),
             said: None,
             work: open(v, tickets)?.len() as u64,
-            holds_up: Some(d.asked_by).into_iter().filter(|m| m != me).collect(),
+            holds_up: Some(d.asked_by.member).into_iter().filter(|m| m != me).collect(),
             urgent: day.is_some_and(|day| day <= dates::of(v.now())),
             due: day.map(dates::text),
             since: d.asked_at,

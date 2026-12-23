@@ -26,7 +26,7 @@ It answers:
 |---|---|---|
 | `name` | text | Written between colons, as in `:shipit:`. |
 | `image` | text | The picture as a data address: `data:image/png;base64,…`. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 
 ```sh
 plumbline chat add-emoji shipit iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==
@@ -80,7 +80,7 @@ It answers:
 | `name` | text | Empty for direct messages, which are called after who is in them. |
 | `purpose` | text | What it is for. |
 | `topic` | text | What is going on now. |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `archived` | yes or no | Nothing can be added while it is archived. |
 | `keep_days` | number | Optional. Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. |
@@ -297,7 +297,7 @@ It answers:
 | `name` | text | Empty for direct messages, which are called after who is in them. |
 | `purpose` | text | What it is for. |
 | `topic` | text | What is going on now. |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `archived` | yes or no | Nothing can be added while it is archived. |
 | `keep_days` | number | Optional. Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. |
@@ -461,7 +461,7 @@ It answers:
 | `name` | text | Empty for direct messages, which are called after who is in them. |
 | `purpose` | text | What it is for. |
 | `topic` | text | What is going on now. |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `archived` | yes or no | Nothing can be added while it is archived. |
 | `keep_days` | number | Optional. Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. |
@@ -607,7 +607,7 @@ It answers:
 | `name` | text | Empty for direct messages, which are called after who is in them. |
 | `purpose` | text | What it is for. |
 | `topic` | text | What is going on now. |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `archived` | yes or no | Nothing can be added while it is archived. |
 | `keep_days` | number | Optional. Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. |
@@ -901,7 +901,7 @@ It answers:
 | `name` | text | Empty for direct messages, which are called after who is in them. |
 | `purpose` | text | What it is for. |
 | `topic` | text | What is going on now. |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `archived` | yes or no | Nothing can be added while it is archived. |
 | `keep_days` | number | Optional. Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. |
@@ -1221,7 +1221,7 @@ It answers:
 | `handle` | text | What to write after the @. |
 | `name` | text |  |
 | `members` | list of text |  |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 
 ```sh
 plumbline chat save-group designers Designers $KIM

@@ -4,7 +4,7 @@ import { useParams } from "react-router";
 import { titleOf, useRead } from "../../api/client";
 import type { OpName, Work as Lengthy } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Act, Facts, Loaded, type Mark, More, Notice, ObjectPage, Reference, Row, Rows, Side, StatusMark, Time, type Tone, Who } from "../../ui";
+import { type Mark, type Tone, Act, By, Facts, Loaded, More, Notice, ObjectPage, Reference, Row, Rows, Side, StatusMark, Time } from "../../ui";
 
 const states: Record<Lengthy["state"], { mark: Mark; tone?: Tone; name: string }> = {
   going: { mark: "half", tone: "active", name: t("Going on") },
@@ -84,7 +84,7 @@ export function OneWork() {
               <Facts
                 facts={[
                   [t("Works on"), <Reference key="on" subject={w.subject} plain />],
-                  [t("Started by"), <Who key="by" id={w.by} />],
+                  [t("Started by"), <By key="by" of={{ member: w.by, client: w.client ?? null, run: w.run ?? null }} />],
                   [t("Started"), <Time key="at" at={w.started} />],
                   ...(w.ended ? [[t("Ended"), <Time key="end" at={w.ended} />] as [string, React.ReactNode]] : []),
                 ]}
