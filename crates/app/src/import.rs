@@ -1,14 +1,16 @@
 //! What imported items become in each area.
 
 use crate::objects::Product;
-use ::import::item::{Data, Item, Link, Stage, What};
+use ::import::item::{Course, Data, Item, Link, Stage, What};
 use ::import::write::Into;
 use ::import::{Target, Targets};
 use kernel::*;
 use serde_json::{Value, json};
+use tickets::arrive::plans::{self, ArrivingCycle, ArrivingProject};
 use tickets::arrive::{self, Arriving, Beginning};
 use tickets::model::{Category, Relation, RelationKind, Ticket};
 use tickets::ops::{LinkIn, LinkKind, link, unlink};
+use tickets::projects::{self, Project, ProjectState};
 
 pub fn targets() -> Targets {
     Targets(Box::new(Areas))
@@ -24,6 +26,15 @@ fn stage(s: Stage) -> Category {
         Stage::InReview => Category::InReview,
         Stage::Done => Category::Done,
         Stage::Cancelled => Category::Cancelled,
+    }
+}
+fn course(c: Course) -> ProjectState {
+    match c {
+        Course::Planned => ProjectState::Planned,
+        Course::Active => ProjectState::Active,
+        Course::Paused => ProjectState::Paused,
+        Course::Done => ProjectState::Done,
+        Course::Cancelled => ProjectState::Cancelled,
     }
 }
 fn kind(l: Link) -> LinkKind {
@@ -71,10 +82,39 @@ fn is_there(v: &View, l: &LinkIn) -> Result<bool, Fault> {
 
 impl Target for Areas {
     fn map(&self, tx: &mut Tx, to: &Into, item: &Item) -> Result<Value, Fault> {
+        // Tickets of a plan that did not come along are in none.
+        let planned = |tx: &Tx, key: &Option<String>| {
+            Ok::<_, Fault>(key.as_ref().map(|k| to.subject(tx, k)).transpose()?.flatten().map(|s| id(&s).to_owned()))
+        };
         match &item.data {
+            Data::Project(p) => {
+                let lead = p.lead.as_ref().map(|l| to.matched(tx, l)).transpose()?.flatten();
+                let one = |m: &::import::item::Milestone| projects::Milestone {
+                    id: plans::milestone(&m.key),
+                    name: m.name.clone(),
+                    date: m.date.clone(),
+                };
+                Ok(serde_json::to_value(ArrivingProject {
+                    by: writer(tx, to, item)?,
+                    name: p.name.clone(),
+                    goal: to.text(tx, item, &p.goal)?,
+                    state: course(p.course),
+                    lead,
+                    start: p.start.clone(),
+                    target: p.target.clone(),
+                    milestones: p.milestones.iter().map(one).collect(),
+                })?)
+            }
+            Data::Cycle(c) => Ok(serde_json::to_value(ArrivingCycle {
+                number: c.number,
+                first_day: c.start.clone(),
+                last_day: c.end.clone(),
+            })?),
             Data::Ticket(t) => {
                 let t = (**t).clone();
                 let assignee = t.assignee.as_ref().map(|p| to.matched(tx, p)).transpose()?.flatten();
+                let project = planned(tx, &t.project)?;
+                let cycle = planned(tx, &t.cycle)?;
                 let criteria = t.criteria.iter().map(|c| to.text(tx, item, c)).collect::<Result<_, _>>()?;
                 Ok(serde_json::to_value(Arriving {
                     by: writer(tx, to, item)?,
@@ -91,16 +131,23 @@ impl Target for Areas {
                     start: t.start,
                     due: t.due,
                     put_off: t.put_off,
-                    project: None,
-                    milestone: None,
-                    cycle: None,
+                    milestone: t.milestone.filter(|_| project.is_some()).map(|m| plans::milestone(&m)),
+                    project,
+                    cycle,
                     reason: t.reason,
                     closed_at: t.closed_at,
                 })?)
             }
-            Data::Comment { on, text } => {
+            Data::Comment { on, under, text } => {
                 let on = to.subject(tx, on)?;
-                let conversation = on.ok_or_else(|| Fault::conflict("What it was written on was not imported."))?;
+                let on = on.ok_or_else(|| Fault::conflict("What it was written on was not imported."))?;
+                let under = under.as_ref().map(|u| to.subject(tx, u)).transpose()?.flatten();
+                let answered = under.map(|u| chat::spot::message_by_id(tx, id(&u))).transpose()?.flatten();
+                // An answer to an answer is in the same thread.
+                let conversation = answered.map_or(on, |m| match m.conversation.starts_with("thread:") {
+                    true => m.conversation,
+                    false => format!("thread:{}", m.id),
+                });
                 let (text, by) = (to.text(tx, item, text)?, writer(tx, to, item)?);
                 Ok(serde_json::to_value(chat::arrive::Arriving { conversation, text, by })?)
             }
@@ -122,6 +169,8 @@ impl Target for Areas {
 
     fn now(&self, v: &View, what: What, subject: &str) -> Result<Option<Value>, Fault> {
         Ok(match what {
+            What::Project => plans::project(v, id(subject))?.map(serde_json::to_value).transpose()?,
+            What::Cycle => plans::cycle(v, id(subject))?.map(serde_json::to_value).transpose()?,
             What::Ticket => arrive::now(v, id(subject))?.map(serde_json::to_value).transpose()?,
             What::Comment => chat::arrive::now(v, id(subject))?.map(serde_json::to_value).transpose()?,
             What::Link => {
@@ -132,17 +181,35 @@ impl Target for Areas {
         })
     }
 
-    fn save(&self, tx: &mut Tx, to: &Into, item: &Item, old: Option<&str>, new: Value) -> Result<String, Fault> {
+    fn save(
+        &self,
+        tx: &mut Tx,
+        to: &Into,
+        what: What,
+        at: u64,
+        old: Option<&str>,
+        new: Value,
+    ) -> Result<String, Fault> {
         let import = to.import.id.clone();
-        // A ticket and a comment have been checked to come from outside by whoever calls this.
-        match new.get("conversation").is_some() {
-            true => {
+        match what {
+            What::Project => {
+                let a: ArrivingProject = serde_json::from_value(new)?;
+                let by = to.author(tx, &a.by)?;
+                let at = if at == 0 { tx.now() } else { at };
+                let b = Beginning { import, team: to.import.team.clone(), by, at };
+                Ok(format!("project:{}", plans::save_project(tx, old.map(id), &b, a)?))
+            }
+            What::Cycle => {
+                let a: ArrivingCycle = serde_json::from_value(new)?;
+                Ok(format!("cycle:{}", plans::save_cycle(tx, old.map(id), &to.import.team, &a)?))
+            }
+            What::Comment => {
                 let a: chat::arrive::Arriving = serde_json::from_value(new)?;
                 let by = to.author(tx, &a.by)?;
-                let id = chat::arrive::save::<Product>(tx, old.map(id), &import, by, item.at, a)?;
+                let id = chat::arrive::save::<Product>(tx, old.map(id), &import, by, at, a)?;
                 Ok(format!("message:{id}"))
             }
-            false if new.get("other").is_some() => {
+            What::Link => {
                 let l: LinkIn = serde_json::from_value(new)?;
                 let subject = format!("link:{} {} {}", l.ticket, json!(l.kind).as_str().unwrap_or_default(), l.other);
                 if let Some(old) = old.filter(|o| *o != subject) {
@@ -159,10 +226,10 @@ impl Target for Areas {
                 }
                 Ok(subject)
             }
-            false => {
+            What::Ticket => {
                 let a: Arriving = serde_json::from_value(new)?;
                 let by = to.author(tx, &a.by)?;
-                let b = Beginning { import, team: to.import.team.clone(), by, at: item.at };
+                let b = Beginning { import, team: to.import.team.clone(), by, at };
                 Ok(format!("ticket:{}", arrive::save(tx, old.map(id), &b, a)?))
             }
         }
@@ -186,9 +253,10 @@ impl Target for Areas {
     fn content(&self, v: &View, what: What, subject: &str) -> Result<Option<(Scope, Origin)>, Fault> {
         let id = id(subject).to_owned();
         Ok(match what {
+            What::Project => v.get::<Project>(&id)?.map(|p| (p.scope(), p.origin)),
             What::Ticket => v.get::<Ticket>(&id)?.map(|t| (t.scope(), t.origin)),
             What::Comment => chat::spot::message_by_id(v, &id)?.map(|m| (m.place, m.origin)),
-            What::Link => None,
+            What::Cycle | What::Link => None,
         })
     }
 

@@ -2015,6 +2015,7 @@ dependencies = [
 name = "import"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "files",
  "jiff",
  "kernel",
@@ -2022,6 +2023,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "workflows",
 ]
 
 [[package]]
@@ -3903,6 +3905,7 @@ dependencies = [
  "find",
  "hmac 0.12.1",
  "identity",
+ "import",
  "inbox",
  "kernel",
  "objects",

@@ -14,12 +14,16 @@ pub fn place() -> Scope {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Service {
+    Linear,
+    Jira,
     Beads,
 }
 impl Service {
-    pub const ALL: [Service; 1] = [Service::Beads];
+    pub const ALL: [Service; 3] = [Service::Linear, Service::Jira, Service::Beads];
     pub fn name(self) -> &'static str {
         match self {
+            Service::Linear => "Linear",
+            Service::Jira => "Jira",
             Service::Beads => "Beads",
         }
     }
@@ -66,6 +70,12 @@ pub struct Import {
     pub team: String,
     /// SHA-256 of the file it reads.
     pub file: Option<String>,
+    /// Where the service is, for one that is read over the network.
+    pub address: Option<String>,
+    /// The account that the key for it belongs to.
+    pub user: Option<String>,
+    /// Only these teams or projects there. Everything the key can read, if there are none.
+    pub within: Vec<String>,
     pub state: State,
     /// How often it was read. Repeating it begins the next round.
     pub round: u32,
@@ -150,12 +160,54 @@ impl Record for Chunk {
     }
 }
 
+/// What opens the service. Kept apart, where nobody can read, and sealed.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Key {
+    pub import: String,
+    pub sealed: String,
+}
+impl Record for Key {
+    const TABLE: &'static str = "import_key";
+    type Key = String;
+    fn key(&self) -> String {
+        self.import.clone()
+    }
+    fn scope(&self) -> Scope {
+        Scope("import_keys".into())
+    }
+}
+/// What the key is bound to. With the address in it, it cannot be sent anywhere else.
+pub fn bound(i: &Import) -> String {
+    format!("import {} {}", i.id, i.address.as_deref().unwrap_or_default())
+}
+
+/// Something that an item is or was called.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Called {
+    pub import: String,
+    pub name: String,
+    pub key: String,
+}
+impl Record for Called {
+    const TABLE: &'static str = "import_name";
+    const WRITE: Level = Level::Manage;
+    type Key = (String, String);
+    fn key(&self) -> Self::Key {
+        (self.import.clone(), self.name.clone())
+    }
+    fn scope(&self) -> Scope {
+        place()
+    }
+}
+
 /// What an item became.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Arrived {
     pub import: String,
     pub key: String,
     pub what: What,
+    /// What people know it by there.
+    pub label: String,
     pub subject: String,
     pub url: Option<String>,
     pub by: Option<String>,
@@ -265,6 +317,8 @@ impl Record for Line {
 pub struct Conflict {
     pub import: String,
     pub key: String,
+    /// What people know it by there.
+    pub label: String,
     pub field: String,
     pub subject: String,
     pub ours: Value,

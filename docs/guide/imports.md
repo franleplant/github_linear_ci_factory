@@ -33,6 +33,16 @@ plumbline imports items $IMPORT
 plumbline imports missed $IMPORT
 ```
 
+## Linear and Jira
+
+These are read over the network with a key that you make there. It only has to read. Plumbline seals it, sends it to nobody else, and never shows it again.
+
+For Linear, make a personal key under Settings, Security and access, and run `plumbline imports start linear core --key KEY --within ENG`. For Jira in the cloud, make an API token at id.atlassian.com, and run `plumbline imports start jira core --address https://shop.atlassian.net --user you@shop.example --key TOKEN --within SHOP`. Without `--within`, everything the key can read comes along.
+
+Projects come with their milestones, which are the versions of a project in Jira. Cycles come from cycles in Linear and from sprints in Jira. Cycles of a team here follow each other, so import into a team that plans none of its own, and one team at a time. A sprint that overlaps with another is listed as not imported, and its tickets are in no cycle.
+
+Files stay in the other service for now, and are listed as not imported.
+
 ## Who is who
 
 People are matched to members by email address. Match others yourself, or leave them: someone who is not a member still shows as the author of what they wrote, and gets no access.

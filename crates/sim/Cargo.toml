@@ -35,5 +35,6 @@ schemars.workspace = true
 proptest.workspace = true
 
 [dev-dependencies]
+import.workspace = true
 hmac.workspace = true
 sha2.workspace = true

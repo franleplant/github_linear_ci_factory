@@ -4,18 +4,27 @@
 use crate::Targets;
 use crate::item::{Batch, Item, Missed, What};
 use crate::model::*;
+use crate::services::{Out, Trouble, beads, jira, linear};
 use crate::write::matched;
 use files::store::Files;
 use kernel::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use workflows::outside::Outside;
+use workflows::vault::Vault;
 
 pub const READ: &str = "imports.read";
 /// For one part, before another server tries.
-const HOLD: u64 = 5 * 60_000;
+const HOLD: u64 = 3 * 60_000;
+/// How often a service that does not answer is asked again, which goes on for an hour.
+const TRIES: u64 = 20;
 /// Items kept together.
 const CHUNK: usize = 200;
+/// In place of where to go on: everything is read, and has to be put in order.
+const ORDER: &str = "in order";
+/// Links are in none.
+const ORDERED: [u8; 3] = [What::Cycle.phase(), What::Ticket.phase(), What::Comment.phase()];
 
 #[derive(Serialize, Deserialize)]
 struct Asked {
@@ -49,21 +58,49 @@ pub fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
     let i = engine.look(realm, Actor::nobody("system"), now, look)?.0;
     let result = match i.filter(|i| i.state == State::Reading && i.round == a.round) {
         None => Value::Null,
-        Some(i) => match batch(engine, &i, a.after.as_deref())? {
+        Some(i) if a.after.as_deref() == Some(ORDER) => serde_json::to_value(order(engine, realm, &i, now)?)?,
+        Some(i) => match batch(engine, realm, &i, a.after.as_deref(), now)? {
             Ok(b) => serde_json::to_value(keep(engine, b, now)?)?,
-            Err(why) => json!({ "failed": why }),
+            // The hold on this part runs out, and then it is tried again.
+            Err(Trouble::Later(_)) if e.attempts < TRIES => return Ok(true),
+            Err(Trouble::Later(why)) => {
+                json!({ "failed": format!("{why} Plumbline tried for an hour. Repeat the import later.") })
+            }
+            Err(Trouble::Never(why)) => json!({ "failed": why }),
         },
     };
     engine.finish_effect(realm, &e, result, now).map(|_| true)
 }
 
 /// The outer error is worth another try, the inner one is for whoever started the import.
-fn batch(engine: &Engine, i: &Import, after: Option<&str>) -> Result<Result<Batch, String>, Fault> {
+fn batch(
+    engine: &Engine,
+    realm: &str,
+    i: &Import,
+    after: Option<&str>,
+    now: u64,
+) -> Result<Result<Batch, Trouble>, Fault> {
+    let look = |v: &View| {
+        v.as_system("the key is only sent to the service", |v| {
+            let k = v.get::<Key>(&i.id)?;
+            k.map(|k| v.service::<Vault>()?.open(&bound(i), &k.sealed)).transpose()
+        })
+    };
+    let out = || {
+        Ok::<_, Fault>(Out {
+            network: &*engine.service::<Outside>()?.0,
+            address: i.address.clone().unwrap_or_default(),
+            key: engine.look(realm, Actor::nobody("system"), now, look)?.0.unwrap_or_default(),
+            user: i.user.clone().unwrap_or_default(),
+        })
+    };
     match i.from {
+        Service::Linear => Ok(linear::read(&out()?, &i.within, after)),
+        Service::Jira => Ok(jira::read(&out()?, &i.within, after)),
         Service::Beads => {
             let hash = i.file.as_ref().ok_or_else(|| Fault::Broken("an import from a file without one".into()))?;
             let bytes = engine.service::<Files>()?.read(hash)?;
-            Ok(crate::beads::read(&String::from_utf8_lossy(&bytes), after))
+            Ok(beads::read(&String::from_utf8_lossy(&bytes), after).map_err(Trouble::Never))
         }
     }
 }
@@ -82,10 +119,7 @@ fn keep(engine: &Engine, b: Batch, now: u64) -> Result<Found, Fault> {
     }
     let mut chunks = Vec::new();
     for (phase, items) in phases {
-        for some in items.chunks(CHUNK) {
-            let kept = files.put(&mut serde_json::to_vec(some)?.as_slice())?;
-            chunks.push((phase, kept.hash, some.len() as u32));
-        }
+        chunks.extend(put(files, phase, &items)?);
     }
     let target = &engine.service::<Targets>()?.0;
     let look = |v: &View| {
@@ -101,6 +135,34 @@ fn keep(engine: &Engine, b: Batch, now: u64) -> Result<Found, Fault> {
     Ok(Found { chunks, counts, keys, people, missed: b.missed, next: b.next })
 }
 
+fn put(files: &Files, phase: u8, items: &[Item]) -> Result<Vec<(u8, String, u32)>, Fault> {
+    let one = |some: &[Item]| {
+        let kept = files.put(&mut serde_json::to_vec(some)?.as_slice())?;
+        Ok((phase, kept.hash, some.len() as u32))
+    };
+    items.chunks(CHUNK).map(one).collect()
+}
+/// Services give what is there in an order of their own. Conversations have to begin at the start,
+/// and an answer comes after what it answers.
+fn order(engine: &Engine, realm: &str, i: &Import, now: u64) -> Result<Found, Fault> {
+    let files = engine.service::<Files>()?;
+    let mut chunks = Vec::new();
+    for phase in ORDERED {
+        let look = |v: &View| {
+            v.as_system("the worker shows it to nobody", |v| {
+                Ok(v.list::<Chunk>(&(&i.id, u64::from(phase)), None, usize::MAX)?.items)
+            })
+        };
+        let mut all: Vec<Item> = Vec::new();
+        for c in engine.look(realm, Actor::nobody("system"), now, look)?.0 {
+            all.extend(serde_json::from_slice::<Vec<Item>>(&files.read(&c.hash)?)?);
+        }
+        all.sort_by(|a, b| (a.at, &a.key).cmp(&(b.at, &b.key)));
+        chunks.extend(put(files, phase, &all)?);
+    }
+    Ok(Found { chunks, counts: BTreeMap::new(), keys: vec![], people: vec![], missed: vec![], next: None })
+}
+
 pub fn on_read(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), Fault> {
     let a: Asked = serde_json::from_value(payload.clone())?;
     let Some(mut i) = tx.get::<Import>(&a.import)? else { return Ok(()) };
@@ -112,6 +174,14 @@ pub fn on_read(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), Fault
         return enter(tx, &mut i, State::Failed);
     }
     let f: Found = serde_json::from_value(result.clone())?;
+    let ordered = a.after.as_deref() == Some(ORDER);
+    if ordered {
+        for phase in ORDERED {
+            for c in tx.list::<Chunk>(&(&i.id, u64::from(phase)), None, usize::MAX)?.items {
+                tx.remove(&c)?;
+            }
+        }
+    }
     for (n, (phase, hash, items)) in f.chunks.into_iter().enumerate() {
         // A part has far fewer chunks than this.
         let n = a.part * 10_000 + n as u32;
@@ -135,9 +205,9 @@ pub fn on_read(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), Fault
             i.elsewhere = Some(Elsewhere { import: other.import, count });
         }
     }
-    if f.next.is_some() {
+    if !ordered {
         tx.put(&i)?;
-        return ask(tx, &i, a.part + 1, f.next);
+        return ask(tx, &i, a.part + 1, f.next.or(Some(ORDER.into())));
     }
     if i.total == 0 && i.round == 1 {
         i.problem = Some("There is nothing in it that can be imported.".into());

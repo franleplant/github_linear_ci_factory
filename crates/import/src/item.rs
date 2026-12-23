@@ -7,14 +7,17 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "snake_case")]
 #[schemars(rename = "ImportedWhat")]
 pub enum What {
+    Project,
+    Cycle,
     Ticket,
     Comment,
     Link,
 }
 impl What {
     /// What has to be there before it. Lower ones are written first.
-    pub fn phase(self) -> u8 {
+    pub const fn phase(self) -> u8 {
         match self {
+            What::Project | What::Cycle => 0,
             What::Ticket => 1,
             What::Comment => 2,
             What::Link => 3,
@@ -27,6 +30,9 @@ impl What {
 pub struct Item {
     /// Never changes there and is different for everything in one import, such as `bd-12`.
     pub key: String,
+    /// What people call it there, which can change: the name it has now, and then earlier ones.
+    #[serde(default)]
+    pub names: Vec<String>,
     /// Where to look at it, if it has an address.
     #[serde(default)]
     pub url: Option<String>,
@@ -35,7 +41,7 @@ pub struct Item {
     pub by: Option<String>,
     /// When they did. Milliseconds since 1970.
     pub at: u64,
-    /// What its text calls other items, and which those are. The text then links to them here.
+    /// What its text calls other items, and their key or name. The text then links to them here.
     #[serde(default)]
     pub mentions: Vec<(String, String)>,
     pub data: Data,
@@ -43,16 +49,24 @@ pub struct Item {
 impl Item {
     pub fn what(&self) -> What {
         match self.data {
+            Data::Project(_) => What::Project,
+            Data::Cycle(_) => What::Cycle,
             Data::Ticket(_) => What::Ticket,
             Data::Comment { .. } => What::Comment,
             Data::Link { .. } => What::Link,
         }
     }
+    /// What people know it by.
+    pub fn label(&self) -> String {
+        self.names.first().unwrap_or(&self.key).clone()
+    }
     /// What to call it in a list.
     pub fn title(&self) -> String {
         let t = match &self.data {
             Data::Ticket(t) => t.title.clone(),
-            Data::Comment { on, text } => format!("{on}: {text}"),
+            Data::Project(p) => p.name.clone(),
+            Data::Cycle(c) => format!("{}, {} to {}", self.label(), c.start, c.end),
+            Data::Comment { text, .. } => text.clone(),
             Data::Link { from, to, kind } => format!("{from} {} {to}", kind.words()),
         };
         let line = t.lines().next().unwrap_or_default();
@@ -63,10 +77,15 @@ impl Item {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Data {
+    Project(Project),
+    Cycle(Cycle),
     Ticket(Box<Ticket>),
     Comment {
         /// The ticket.
         on: String,
+        /// The comment it answers.
+        #[serde(default)]
+        under: Option<String>,
         text: String,
     },
     Link {
@@ -74,6 +93,44 @@ pub enum Data {
         to: String,
         kind: Link,
     },
+}
+
+/// How a project is doing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Course {
+    #[default]
+    Planned,
+    Active,
+    Paused,
+    Done,
+    Cancelled,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Project {
+    pub name: String,
+    pub goal: String,
+    pub course: Course,
+    pub lead: Option<String>,
+    /// `2026-12-24`.
+    pub start: Option<String>,
+    pub target: Option<String>,
+    pub milestones: Vec<Milestone>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Milestone {
+    pub key: String,
+    pub name: String,
+    pub date: Option<String>,
+}
+/// Weeks that a team plans together. A service gives them oldest first.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Cycle {
+    /// 0 for the one after the last.
+    pub number: u32,
+    /// The first and the last day.
+    pub start: String,
+    pub end: String,
 }
 
 /// How far along a ticket is.
@@ -109,6 +166,10 @@ pub struct Ticket {
     pub start: Option<String>,
     pub due: Option<String>,
     pub put_off: Option<u64>,
+    pub project: Option<String>,
+    /// The key of a milestone of the project.
+    pub milestone: Option<String>,
+    pub cycle: Option<String>,
     pub reason: Option<String>,
     pub closed_at: Option<u64>,
 }

@@ -14,6 +14,9 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+#[path = "imports/services.rs"]
+mod services;
+
 struct Org {
     engine: Engine,
     boss: Actor,
@@ -27,7 +30,9 @@ fn list(v: &Value) -> &Vec<Value> {
 }
 impl Org {
     fn on(store: Arc<dyn Store>) -> Self {
-        let engine = app::engine(store, Files::memory());
+        Org::with(app::engine(store, Files::memory()))
+    }
+    fn with(engine: Engine) -> Self {
         let boss = Actor { in_person: true, ..Actor::member(&world::found(&engine, "r").owner, "web") };
         // Later than anything that is imported.
         Org { engine, boss, now: Cell::new(1_800_000_000_000) }

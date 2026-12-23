@@ -56,7 +56,12 @@ impl Into {
     }
     /// What an item of this import became.
     pub fn subject(&self, v: &View, key: &str) -> Result<Option<String>, Fault> {
-        Ok(v.get::<Arrived>(&(self.import.id.clone(), key.to_owned()))?.map(|a| a.subject))
+        let found = |key: String| v.get::<Arrived>(&(self.import.id.clone(), key));
+        if let Some(a) = found(key.to_owned())? {
+            return Ok(Some(a.subject));
+        }
+        let called = v.get::<Called>(&(self.import.id.clone(), key.to_owned()))?;
+        Ok(called.map(|c| found(c.key)).transpose()?.flatten().map(|a| a.subject))
     }
     /// Text of an item, with links to what it mentions.
     pub fn text(&self, v: &View, item: &Item, text: &str) -> Result<String, Fault> {
@@ -198,7 +203,7 @@ fn step(tx: &mut Tx, n: &Next, few: usize, left: Option<&(usize, String)>) -> Re
             Err(_) if !first => {}
             Err(why) => {
                 count.left_out += 1;
-                let key = item.key.clone();
+                let key = item.label();
                 miss(tx, &mut i, Missed { key, part: None, why, instead: None })?;
             }
         }
@@ -241,15 +246,23 @@ fn one(tx: &mut Tx, to: &Into, item: &Item) -> Result<Became, Fault> {
     let theirs = fields(target.map(tx, to, item)?)?;
     let old = tx.get::<Arrived>(&(id.clone(), item.key.clone()))?;
     let what = item.what();
+    for name in &item.names {
+        let c = Called { import: id.clone(), name: name.clone(), key: item.key.clone() };
+        // Names are for finding what a text means, and in a text a comment has none.
+        if what == What::Ticket && tx.get::<Called>(&c.key())?.as_ref() != Some(&c) {
+            tx.put(&c)?;
+        }
+    }
     let Some(mut a) = old else {
         let around = Around::before(tx, to, item)?;
-        let subject = target.save(tx, to, item, None, Value::Object(theirs.clone()))?;
+        let subject = target.save(tx, to, what, item.at, None, Value::Object(theirs.clone()))?;
         around.after(tx)?;
         let ours = target.now(tx, what, &subject)?.unwrap_or_default();
         tx.put(&Arrived {
             import: id.clone(),
             key: item.key.clone(),
             what,
+            label: item.label(),
             hash: target.content(tx, what, &subject)?.map(|c| c.1.hash),
             subject,
             url: item.url.clone(),
@@ -263,6 +276,7 @@ fn one(tx: &mut Tx, to: &Into, item: &Item) -> Result<Became, Fault> {
     };
     a.round = to.import.round;
     a.url.clone_from(&item.url);
+    a.label = item.label();
     let Some(now) = target.now(tx, what, &a.subject)? else {
         // Someone took it away here, which an import does not undo.
         tx.put(&a)?;
@@ -282,6 +296,7 @@ fn one(tx: &mut Tx, to: &Into, item: &Item) -> Result<Became, Fault> {
                 let c = Conflict {
                     import: key.0,
                     key: key.1,
+                    label: item.label(),
                     field: key.2,
                     subject: a.subject.clone(),
                     ours: our.clone(),
@@ -309,14 +324,13 @@ fn one(tx: &mut Tx, to: &Into, item: &Item) -> Result<Became, Fault> {
         tx.put(&a)?;
         return Ok(Became::Same);
     }
-    write(tx, to, item, &mut a, now, new)?;
+    write(tx, to, &mut a, now, new)?;
     Ok(Became::Changed)
 }
 /// Saves `new` over `now`, and remembers what came of it.
 fn write(
     tx: &mut Tx,
     to: &Into,
-    item: &Item,
     a: &mut Arrived,
     now: Map<String, Value>,
     new: Map<String, Value>,
@@ -324,7 +338,7 @@ fn write(
     let target = &tx.service::<Targets>()?.0;
     let same_text = target.content(tx, a.what, &a.subject)?.map(|c| c.1.hash) == a.hash;
     // A link that becomes another kind is another one.
-    a.subject = target.save(tx, to, item, Some(&a.subject), Value::Object(new.clone()))?;
+    a.subject = target.save(tx, to, a.what, a.at, Some(&a.subject), Value::Object(new.clone()))?;
     let after = target.now(tx, a.what, &a.subject)?.unwrap_or_default();
     for (field, v) in new {
         // What was taken, and what changed because of it. What someone wrote here stays theirs.
@@ -384,7 +398,7 @@ fn gone(tx: &mut Tx, mut i: Import) -> Result<Value, Fault> {
         a.round = i.round;
         tx.put(&a)?;
         let m = Missed {
-            key: a.key,
+            key: a.label,
             part: None,
             why: "It was imported before and is no longer there. It stays here.".into(),
             instead: Some("Close or delete it here if it is not needed.".into()),
@@ -408,10 +422,7 @@ pub fn decide(tx: &mut Tx, i: Import, c: Conflict, take: bool) -> Result<(), Fau
     if take {
         let mut new = now.clone();
         new.insert(c.field.clone(), c.theirs.clone());
-        // Only who wrote it and when is read from it.
-        let data = crate::item::Data::Comment { on: String::new(), text: String::new() };
-        let item = Item { key: a.key.clone(), url: a.url.clone(), by: a.by.clone(), at: a.at, mentions: vec![], data };
-        tx.from_outside(|tx| write(tx, &Into { import: i }, &item, &mut a, now, new))?;
+        tx.from_outside(|tx| write(tx, &Into { import: i }, &mut a, now, new))?;
     } else {
         tx.put(&a)?;
     }

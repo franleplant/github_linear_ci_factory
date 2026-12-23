@@ -3,7 +3,7 @@ import { Paperclip, Pause, Play, Plus, RefreshCw } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { Refused, upload, useRead } from "../../api/client";
-import type { Import, ImportedPerson, ImportedWhat, OpName, Ops } from "../../api/ops.gen";
+import type { Import, ImportAsks, ImportSource, ImportedPerson, ImportedWhat, OpName, Ops } from "../../api/ops.gen";
 import { plural, t } from "../../text";
 import {
   Act,
@@ -31,7 +31,7 @@ import {
 import { ImportState } from "./state";
 import "./imports.css";
 
-const whats: Record<ImportedWhat, string> = { ticket: t("Tickets"), comment: t("Comments"), link: t("Links between tickets") };
+const whats: Record<ImportedWhat, string> = { project: t("Projects"), cycle: t("Cycles"), ticket: t("Tickets"), comment: t("Comments"), link: t("Links between tickets") };
 const busy = (i: Pick<Import, "state">): boolean => i.state === "reading" || i.state === "writing";
 
 /** One file, sent as soon as it is chosen. The form gets its identifier. */
@@ -67,6 +67,24 @@ function FileField(p: { label: string; hint?: string; accept: string[] }) {
   );
 }
 
+const given = (form: FormData, name: string): string | null => String(form.get(name) ?? "").trim() || null;
+
+/** One thing that a service needs before it can be read. */
+function Asked(p: { what: ImportAsks; of: ImportSource }) {
+  switch (p.what) {
+    case "file":
+      return <FileField label={t("File")} hint={t(p.of.how)} accept={p.of.files} />;
+    case "address":
+      return <TextField name="address" label={t("Address")} placeholder="https://shop.atlassian.net" required />;
+    case "user":
+      return <TextField name="user" label={t("Email address of the account there")} type="email" required />;
+    case "key":
+      return <TextField name="key" label={t("Key")} hint={t(p.of.how)} type="password" autoComplete="off" required />;
+    case "within":
+      return <TextField name="within" label={t("Only these")} hint={t(p.of.within)} />;
+  }
+}
+
 function NewImport() {
   const go = useNavigate();
   const teams = useRead("access.teams", {});
@@ -83,16 +101,20 @@ function NewImport() {
       input={(form) => ({
         from: String(form.get("from")) as Ops["imports.start"]["input"]["from"],
         team: String(form.get("team")),
-        file: String(form.get("file") ?? "") || null,
-        name: String(form.get("name") ?? "").trim() || null,
+        file: given(form, "file"),
+        address: given(form, "address"),
+        user: given(form, "user"),
+        key: given(form, "key"),
+        within: (given(form, "within") ?? "").split(/[\s,]+/).filter(Boolean),
+        name: given(form, "name"),
       })}
       onDone={(i) => void go(`/imports/${i.id}`)}
     >
       <p className="muted">{t("This only reads. You see what it found before anything is written.")}</p>
       <SelectField name="from" label={t("From")} options={all.map((s) => ({ value: s.from, name: s.name }))} onChange={setChosen} />
-      {source && source.files.length > 0 && <FileField key={source.from} label={t("File")} hint={t(source.how)} accept={source.files} />}
+      {source?.asks.map((a) => <Asked key={`${source.from} ${a}`} what={a} of={source} />)}
       <SelectField name="team" label={t("Into the team")} options={teams.data?.items.map((x) => ({ value: x.scope.replace("team:", ""), name: x.name })) ?? []} />
-      <TextField name="name" label={t("Name")} hint={t("The name of the file, if you leave this empty.")} maxLength={200} />
+      <TextField name="name" label={t("Name")} hint={t("The name of the file or the service, if you leave this empty.")} maxLength={200} />
     </FormButton>
   );
 }
@@ -259,7 +281,7 @@ function Detail(p: { of: Import; tab: string }) {
         {(c) => (
           <li key={`${c.key} ${c.field}`} className="import-missed">
             <span>
-              <Reference subject={c.subject} /> <span className="muted">{c.field}</span>
+              <Reference subject={c.subject} /> <span className="mono muted">{c.label}</span> <span className="muted">{c.field}</span>
             </span>
             <blockquote dir="auto">{plain(c.ours)}</blockquote>
             <blockquote dir="auto">{plain(c.theirs)}</blockquote>
@@ -305,10 +327,14 @@ function Actions(p: { of: Import }) {
           icon={<RefreshCw aria-hidden="true" />}
           label={t("Repeat")}
           submit={t("Read again")}
-          input={(form) => ({ ...input, file: String(form.get("file") ?? "") || null })}
+          input={(form) => ({ ...input, file: given(form, "file"), key: given(form, "key") })}
         >
           <p className="muted">{t("Brings in what is new or changed there. Nothing is added twice, and what was changed here stays.")}</p>
-          <FileField label={t("New export")} hint={t("Without one, the last file is read again.")} accept={[".jsonl"]} />
+          {i.address ? (
+            <TextField name="key" label={t("New key")} hint={t("Without one, the last key is used again.")} type="password" autoComplete="off" />
+          ) : (
+            <FileField label={t("New export")} hint={t("Without one, the last file is read again.")} accept={[".jsonl"]} />
+          )}
         </FormButton>
       )}
     </>

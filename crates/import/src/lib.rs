@@ -12,11 +12,11 @@
 //! This crate knows no other area. How an item becomes a ticket or a message is a [`Target`], which
 //! the `app` crate gives.
 
-mod beads;
 pub mod item;
 pub mod model;
 pub mod ops;
 pub mod read;
+pub mod services;
 pub mod write;
 
 use item::{Item, What};
@@ -43,7 +43,16 @@ pub trait Target: Send + Sync {
     /// What was made of an item before, in the same fields. Nothing if it is gone.
     fn now(&self, v: &View, what: What, subject: &str) -> Result<Option<Value>, Fault>;
     /// Makes it, or changes what was made before. Gives what it is called here, such as `ticket:k3f9`.
-    fn save(&self, tx: &mut Tx, to: &write::Into, item: &Item, old: Option<&str>, new: Value) -> Result<String, Fault>;
+    /// `at` is when it began there.
+    fn save(
+        &self,
+        tx: &mut Tx,
+        to: &write::Into,
+        what: What,
+        at: u64,
+        old: Option<&str>,
+        new: Value,
+    ) -> Result<String, Fault>;
     /// Takes away what was made of an item that is no longer there. False if it stays.
     fn remove(&self, tx: &mut Tx, what: What, subject: &str) -> Result<bool, Fault>;
     /// The place and the exact content of what was made, if it holds any that needs accepting.
