@@ -274,11 +274,19 @@ pub fn check_minutes(m: u64) -> Result<(), Fault> {
 pub struct WhichTeam {
     pub team: String,
 }
-operation!(GetFlow: WhichTeam => Flow, "teams.workflow", "Team workflow", "How a team works: its statuses, types and fields, how long holds last, and what happens by itself.");
+/// How a team works, and the version to quote when changing it.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct FlowNow {
+    #[serde(flatten)]
+    pub flow: Flow,
+    pub version: u64,
+}
+operation!(GetFlow: WhichTeam => FlowNow, "teams.workflow", "Team workflow", "How a team works: its statuses, types and fields, how long holds last, and what happens by itself.");
 impl Query for GetFlow {
-    fn run(v: &View, i: WhichTeam) -> Result<Flow, Fault> {
+    fn run(v: &View, i: WhichTeam) -> Result<FlowNow, Fault> {
         v.require(&Scope::team(&i.team), Level::Read)?;
-        Flow::of(v, &i.team)
+        let flow = Flow::of(v, &i.team)?;
+        Ok(FlowNow { version: v.version(&format!("team:{}", flow.team))?, flow })
     }
 }
 operation!(SetFlow: Flow => Flow, "teams.set_workflow", "Change team workflow", "Replaces how a team works. Read it first, change what you want, and send all of it back.");
@@ -286,7 +294,11 @@ impl Command for SetFlow {
     fn run(tx: &mut Tx, flow: Flow) -> Result<Flow, Fault> {
         tx.require(&Scope::team(&flow.team), Level::Manage)?;
         flow.check()?;
+        let cycles = Flow::of(tx, &flow.team)?.cycles;
         tx.put(&flow)?;
+        if flow.cycles != cycles {
+            crate::cycles::lay_out(tx, &flow)?;
+        }
         crate::compact::due(tx, &flow.team, tx.now())?;
         tx.emit(&flow.scope(), &format!("team:{}", flow.team), &said::FlowChanged { team: flow.team.clone() })?;
         Ok(flow)

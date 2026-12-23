@@ -34,6 +34,9 @@ function Labelled(p: { label: string; hint?: string | undefined; id: string; req
   );
 }
 
+/** With a last day, browsers take four digits for a year instead of six. */
+const LAST_DAY = "9999-12-31";
+
 /** One line of text, or several with `rows`. */
 export function TextField(
   p: FieldProps & { defaultValue?: string; rows?: number; maxLength?: number; type?: "text" | "password" | "email" | "url" | "number" | "date"; autoComplete?: string; mono?: boolean; pattern?: string; placeholder?: string },
@@ -55,7 +58,7 @@ export function TextField(
   };
   return (
     <Labelled label={p.label} hint={p.hint} id={id} required={p.required}>
-      {p.rows ? <textarea {...shared} rows={p.rows} /> : <input {...shared} type={p.type ?? "text"} pattern={p.pattern} />}
+      {p.rows ? <textarea {...shared} rows={p.rows} /> : <input {...shared} type={p.type ?? "text"} pattern={p.pattern} max={p.type === "date" ? LAST_DAY : undefined} />}
     </Labelled>
   );
 }
@@ -97,9 +100,22 @@ export function CheckField(p: { name: string; label: string; hint?: string; defa
 export function Picker(p: { label: string; options: Option[]; name?: string; onPick?: (value: string) => void; placeholder?: string; busy?: boolean; required?: boolean }) {
   // A new, empty one after each pick, with the focus still in it.
   const [round, setRound] = useState(0);
+  // A list closes when the page scrolls. The browser also scrolls to a field that gets the focus,
+  // and on a slow machine that arrives after a key opened the list. That scroll closes nothing.
+  const opened = useRef(0);
+  useEffect(() => {
+    const scrolled = (e: Event) => {
+      if (performance.now() - opened.current < 400) e.stopImmediatePropagation();
+    };
+    addEventListener("scroll", scrolled, true);
+    return () => removeEventListener("scroll", scrolled, true);
+  }, []);
   return (
     <ComboBox
       key={round}
+      onOpenChange={(open) => {
+        if (open) opened.current = performance.now();
+      }}
       className="field picker"
       aria-label={p.label}
       allowsEmptyCollection
