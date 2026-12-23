@@ -65,6 +65,31 @@ export function ProposedRule(p: { of: ProposalOut }) {
   );
 }
 
+/** How many rules there are and what about them waits for a person, in one line. */
+export function RulesInShort() {
+  const x = useRead("rules.list", {}).data;
+  const waiting = useRead("approvals.list", { waiting: true }).data?.items.length ?? 0;
+  if (!x) return null;
+  const confirm = x.rules.filter((r) => r.to_confirm).length;
+  const parts = [
+    { to: "/agents/rules", says: plural(x.rules.length, { one: "{n} rule", other: "{n} rules" }), waits: false },
+    { to: "/agents/rules", says: plural(x.proposed.length, { one: "{n} proposed", other: "{n} proposed" }), waits: x.proposed.length > 0 },
+    { to: "/agents/rules", says: plural(confirm, { one: "{n} to confirm", other: "{n} to confirm" }), waits: confirm > 0, only: true },
+    { to: "/agents/approvals", says: plural(waiting, { one: "{n} action waits for approval", other: "{n} actions wait for approval" }), waits: waiting > 0, only: true },
+  ].filter((one) => one.waits || !one.only);
+  return (
+    <Section title={t("Rules")}>
+      <ul className="rules-short">
+        {parts.map((one) => (
+          <li key={one.says}>
+            <Link to={one.to}>{one.waits ? <StatusMark mark="paused" tone="wait">{one.says}</StatusMark> : one.says}</Link>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
 function RuleRow(p: { of: RuleOut }) {
   const x = p.of;
   const last = x.steps.at(-1);

@@ -50,6 +50,21 @@ function ExchangeRow(p: { of: Exchange }) {
   );
 }
 
+/** The latest of it, on the first page of the area. Nothing is shown while there is none. */
+export function LatestBetween() {
+  const x = useRead("exchanges.list", {}).data;
+  if (!x || x.items.length === 0) return null;
+  return (
+    <Section title={t("What agents told each other")} actions={<Link to="/agents/between">{t("All of it")}</Link>}>
+      <Rows label={t("What agents told each other")}>
+        {x.items.slice(0, 4).map((one) => (
+          <ExchangeRow key={one.id} of={one} />
+        ))}
+      </Rows>
+    </Section>
+  );
+}
+
 export function BetweenList() {
   const read = useRead("exchanges.list", {});
   return (

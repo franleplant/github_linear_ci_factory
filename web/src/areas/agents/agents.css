@@ -211,3 +211,13 @@
 .approval-would { padding-inline-start: 20px; }
 .approval-input > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: var(--s3); padding-block: var(--s1); border-block-end: 1px solid var(--line); }
 .approval-input dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* What about the rules waits for a person, in one line. */
+.rules-short {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

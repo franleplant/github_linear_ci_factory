@@ -19,14 +19,14 @@ import "./agents.css";
 /** What the pages of this area have in common. */
 export function AreaPage(p: { at: string; actions?: ReactNode; children: ReactNode }) {
   const tabs = [
-    { to: "/agents", name: t("Flow of work") },
+    { to: "/agents", name: t("Overview") },
     { to: "/agents/all", name: t("Agents") },
     { to: "/agents/flags", name: t("Odd behavior") },
     { to: "/agents/between", name: t("Between agents") },
     { to: "/agents/rules", name: t("Rules") },
-    { to: "/agents/ready", name: t("Ready-made") },
-    { to: "/agents/connections", name: t("Connections") },
-    { to: "/agents/models", name: t("Models") },
+    { to: "/agents/ready", name: t("Ready-made"), rare: true },
+    { to: "/agents/connections", name: t("Connections"), rare: true },
+    { to: "/agents/models", name: t("Models"), rare: true },
   ];
   return (
     <Page title={t("Agents")} wide actions={p.actions} tabs={<Tabs label={t("Which part")} at={p.at} tabs={tabs} />}>
