@@ -16,7 +16,7 @@ export function RunRows(p: { runs: Run[]; label: string; place?: boolean }) {
           key={r.id}
           to={`/workflows/run/${r.id}`}
           title={r.name}
-          lead={<RunMark run={r} />}
+          lead={<span className="workflows-lead"><RunMark run={r} /></span>}
           meta={
             <span className="run-meta">
               <span>

@@ -92,7 +92,7 @@ function OneTarget(p: { now: TargetNow; place: boolean }) {
             </span>
           )}
         </h2>
-        <span className="fact-actions">
+        <span className="workflows-fact-actions">
           {target.url && (
             <a className="button quiet" href={target.url} target="_blank" rel="noreferrer">
               <ExternalLink aria-hidden="true" />
@@ -239,7 +239,7 @@ function Approvals(p: { detail: Detail }) {
       )}
       {d.state === "approval" &&
         (can_approve ? (
-          <div className="fact-actions">
+          <div className="workflows-fact-actions">
             {decide(true)}
             {decide(false)}
           </div>

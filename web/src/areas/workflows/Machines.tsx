@@ -73,7 +73,7 @@ export function Machines() {
               <Row
                 key={m.id}
                 title={m.name}
-                lead={answering ? (
+                lead={<span className="workflows-lead">{answering ? (
                   <StatusMark mark={doing.length ? "half" : "done"} tone={doing.length ? "active" : "good"}>
                     {doing.length ? t("Working") : t("Ready")}
                   </StatusMark>
@@ -81,7 +81,7 @@ export function Machines() {
                   <StatusMark mark={m.seen_at ? "failed" : "dashed"} tone={m.seen_at ? "bad" : "wait"}>
                     {m.seen_at ? t("Not answering") : t("Never started")}
                   </StatusMark>
-                )}
+                )}</span>}
                 meta={<span className="run-meta">
                   {doing.slice(0, 2).map((s) => (
                     <Reference key={`${s.run}-${s.at}-${s.item}`} subject={`run:${s.run}`} plain />

@@ -121,7 +121,7 @@ export function TestResults(p: { run: string; workflow: string; parts: StepRun[]
   return (
     <Section title={t("Tests")}>
       <div className="test-summary">
-        <span className="share" aria-hidden="true">
+        <span className="workflows-share" aria-hidden="true">
           <i data-tone="bad" style={part(r.failed)} />
           <i data-tone="good" style={part(r.passed)} />
           <i style={part(r.skipped)} />
@@ -146,7 +146,7 @@ export function TestResults(p: { run: string; workflow: string; parts: StepRun[]
       </div>
       <div className="test-tools">
         <input type="search" aria-label={t("Find a test")} placeholder={t("Find a test")} value={words} onChange={(e) => setWords(e.target.value)} />
-        <fieldset className="choice">
+        <fieldset className="workflows-choice">
           <legend className="unseen">{t("Order")}</legend>
           {[false, true].map((s) => (
             <button key={String(s)} type="button" aria-pressed={slowest === s} onClick={() => setSlowest(s)}>
@@ -169,7 +169,7 @@ export function TestResults(p: { run: string; workflow: string; parts: StepRun[]
       {r.gone.length > 0 && (
         <details>
           <summary>{plural(r.gone.length, { one: "{n} test is no longer there", other: "{n} tests are no longer there" })}</summary>
-          <ul className="plain mono small">
+          <ul className="workflows-plain mono small">
             {r.gone.map((x) => (
               <li key={x}>{x}</li>
             ))}
@@ -219,7 +219,7 @@ function Unreliable(p: { test: UnreliableTest; place: boolean }) {
           <span className="muted">{t("While it is set aside, the check that has it counts as weakened.")}</span>
         </p>
       )}
-      <div className="fact-actions">
+      <div className="workflows-fact-actions">
         <FormButton
           op="tests.assign"
           input={(form) => ({ ...which, owner: String(form.get("owner") || owner), ticket: String(form.get("ticket") || "").replace(/^#/, "") || null })}
@@ -256,7 +256,7 @@ export function UnreliableTests(): ReactNode {
       }
     >
       {(r) => (
-        <ul className="plain">
+        <ul className="workflows-plain">
           {r.items.map((x) => (
             <Unreliable key={`${x.workflow}/${x.step}/${x.test}`} test={x} place={!place} />
           ))}

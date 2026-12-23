@@ -52,7 +52,7 @@ export function VersionChecks() {
           <>
             <Rows label={t("Checks")}>
               {r.checks.map((c) => (
-                <Row key={`${c.name} ${c.reported_by}`} {...(c.run ? { to: `/workflows/run/${c.run}` } : {})} title={c.name} lead={<CheckMark state={c.state} />} meta={meta(c)} />
+                <Row key={`${c.name} ${c.reported_by}`} {...(c.run ? { to: `/workflows/run/${c.run}` } : {})} title={c.name} lead={<span className="workflows-lead"><CheckMark state={c.state} /></span>} meta={meta(c)} />
               ))}
             </Rows>
             {r.checks.some((c) => c.reported_by) && (

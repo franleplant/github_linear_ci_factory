@@ -97,11 +97,11 @@ function All() {
               key={w.id}
               to={`/workflows/w/${w.id}`}
               title={w.name}
-              lead={<WorkflowMark status={w.status} />}
+              lead={<span className="workflows-lead"><WorkflowMark status={w.status} /></span>}
               meta={
                 <span className="run-meta">
                   {w.about && (
-                    <span className="about" dir="auto">
+                    <span className="workflows-about" dir="auto">
                       {w.about}
                     </span>
                   )}

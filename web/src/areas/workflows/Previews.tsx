@@ -25,7 +25,7 @@ export function OpenTerminal(p: { step: StepRun }) {
   const go = useNavigate();
   const { run, at, item } = p.step;
   return (
-    <div className="fact-actions">
+    <div className="workflows-fact-actions">
       <FormButton
         op="runs.open_terminal"
         icon={<SquareTerminal aria-hidden="true" />}
@@ -70,7 +70,7 @@ export function Previews() {
               key={d.id}
               to={`/workflows/preview/${d.id}`}
               title={d.name}
-              lead={<DoorMark door={d} />}
+              lead={<span className="workflows-lead"><DoorMark door={d} /></span>}
               meta={
                 <span className="run-meta">
                   {d.kind === "terminal" && <Tag>{t("Terminal")}</Tag>}

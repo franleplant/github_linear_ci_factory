@@ -39,7 +39,7 @@ function Why(p: { run: Run }) {
   if (!why || why.causes.length === 0) return null;
   return (
     <Section title={t("Why it probably failed")} actions={<Tag>{t("A suggestion")}</Tag>}>
-      <ul className="causes">
+      <ul className="workflows-causes">
         {why.causes.map((c) => (
           <li key={`${c.at}-${c.item}`}>
             <strong>
@@ -55,7 +55,7 @@ function Why(p: { run: Run }) {
             </strong>
             <p>{fromServer(c.text)}</p>
             {c.lines.length > 0 && (
-              <pre className="quoted">
+              <pre className="workflows-quoted">
                 {c.lines.map((l) => (
                   <a key={l.n} href={`#${lineAddress(c, l.n)}`}>
                     <span className="log-number">{l.n}</span>
@@ -119,7 +119,7 @@ function AskAgent(p: { run: Run }) {
 const VIEWED = /^(image|video|audio)\//;
 function Files(p: { files: Artifact[] }) {
   return (
-    <ul className="files">
+    <ul className="workflows-files">
       {p.files.map((f) => (
         <li key={`${f.step}/${f.item}/${f.attempt}/${f.name}`}>
           <a href={fileUrl(f.file)} target="_blank" rel="noreferrer">
@@ -184,13 +184,13 @@ function Inside(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[] 
       {s.door && <Reference subject={`preview:${s.door}`} />}
       {s.kind === "command" && !s.items && !s.would && s.attempt > 0 && over(p.run.state) && !p.run.deploys && !p.run.behind && <OpenTerminal step={s} />}
       {s.state === "unknown" && (
-        <div className="fact-actions">
+        <div className="workflows-fact-actions">
           <Act op="runs.record_step" input={{ run: s.run, at: s.at, item: s.item, done: true }} label={t("It was done")} />
           <Act op="runs.record_step" input={{ run: s.run, at: s.at, item: s.item, done: false }} label={t("It was not done")} />
         </div>
       )}
       {logs && s.attempt > 1 && (
-        <fieldset className="choice">
+        <fieldset className="workflows-choice">
           <legend className="unseen">{t("Attempt")}</legend>
           {Array.from({ length: s.attempt }, (_, i) => i + 1).map((n) => (
             <button key={n} type="button" aria-pressed={n === shown} onClick={() => setAttempt(n)}>
@@ -225,7 +225,7 @@ function Step(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[]; f
   const id = `step-${s.at}-${s.item}`;
   const item = s.item > 0;
   return (
-    <li className="step" id={id} data-state={s.state} data-item={item}>
+    <li className="workflows-step" id={id} data-state={s.state} data-item={item}>
       <button type="button" className="step-line" aria-expanded={p.open} aria-controls={`${id}-inside`} onClick={p.onToggle}>
         <ChevronRight aria-hidden="true" className="flip chevron" />
         <span className="step-name" dir="auto">
@@ -276,13 +276,13 @@ function Steps(p: { detail: Detail; files: Artifact[] }) {
   );
   return (
     <Section title={t("Steps")}>
-      <ol className="steps">
+      <ol className="workflows-steps">
         {steps
           .filter((s) => s.item === 0)
           .sort((a, b) => a.at - b.at)
           .map((s) => {
             const items = steps.filter((x) => x.at === s.at && x.item > 0).sort((a, b) => a.item - b.item);
-            return one(s, items.length > 0 && <ol className="steps">{items.map((x) => one(x))}</ol>);
+            return one(s, items.length > 0 && <ol className="workflows-steps">{items.map((x) => one(x))}</ol>);
           })}
       </ol>
     </Section>
@@ -393,7 +393,7 @@ export function OneRun() {
             )}
             {d.led_by.length > 1 && (
               <nav aria-label={t("What led here")}>
-                <ol className="chain">
+                <ol className="workflows-chain">
                   {d.led_by.map((r) => (
                     <li key={r.run}>
                       <PlainLink to={`/workflows/run/${r.run}`}>
@@ -430,7 +430,7 @@ export function Money(p: { money: NonNullable<Detail["money"]> }) {
   const share = (n: number) => ({ inlineSize: `${limit > 0 ? Math.min(100, (100 * n) / limit) : 0}%` });
   return (
     <div className="money">
-      <span className="share" aria-hidden="true">
+      <span className="workflows-share" aria-hidden="true">
         <i data-tone={spent + aside >= limit ? "bad" : "text"} style={share(spent)} />
         <i style={share(aside)} />
       </span>

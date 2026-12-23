@@ -374,7 +374,7 @@ test("a workflow is tested with something that happened, before it does anything
   await look(page);
   await page.getByRole("button", { name: "Test workflow" }).click();
   await expect(page.getByText("This was a test. Nothing outside of it changed.")).toBeVisible();
-  const steps = page.getByRole("region", { name: "Steps" }).or(page.locator(".steps").first()).first();
+  const steps = page.getByRole("region", { name: "Steps" }).or(page.locator(".workflows-steps").first()).first();
   await expect(steps.getByText("Not done").first()).toBeVisible();
   await say(page, "Each step shows what it would do, with the values of that ticket filled in.");
   await expect(page.getByText("Look again at ticket:").first()).toBeVisible();

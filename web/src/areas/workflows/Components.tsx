@@ -45,7 +45,7 @@ export function Catalog() {
                   lead={<Blocks className="muted" aria-hidden="true" />}
                   meta={
                     <span className="run-meta">
-                      <span className="about" dir="auto">
+                      <span className="workflows-about" dir="auto">
                         {c.about}
                       </span>
                       {c.place ? <PlaceName scope={c.place} /> : <Tag>{t("Built in")}</Tag>}
@@ -66,7 +66,7 @@ const kinds: Record<NonNullable<WorkflowInput["kind"]>, string> = { text: t("Tex
 function Asks(p: { inputs: WorkflowInput[] }) {
   if (p.inputs.length === 0) return <p className="muted">{t("It asks for nothing.")}</p>;
   return (
-    <dl className="asks">
+    <dl className="workflows-asks">
       {p.inputs.map((i) => {
         const must = i.default === undefined || i.default === null;
         return (

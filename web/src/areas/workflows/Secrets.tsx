@@ -33,7 +33,7 @@ function One(p: { secret: Secret; place: boolean }) {
           {s.used_at && <Time at={s.used_at} />}
         </span>
       </div>
-      <span className="fact-actions">
+      <span className="workflows-fact-actions">
         {/* Nothing can be overwritten unseen, because nobody sees the value before. */}
         <FormButton op="secrets.set" editing={undefined} label={t("Replace value")} input={(form) => ({ ...which, value: String(form.get("value")), branches: s.branches, only_for: s.only_for })}>
           <TextField name="value" label={t("New value")} type="password" autoComplete="new-password" required autoFocus />

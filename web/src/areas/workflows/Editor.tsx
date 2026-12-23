@@ -172,5 +172,5 @@ export function Editor(p: { text: string; place: string; label: string; onChange
     });
     v.dispatch(setDiagnostics(v.state, found));
   }, [p.problems, writes]);
-  return <div className="editor mono" ref={box} data-writes={writes} />;
+  return <div className="workflows-editor mono" ref={box} data-writes={writes} />;
 }

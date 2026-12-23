@@ -52,7 +52,7 @@ function Problems(p: { problems: WorkflowProblem[] | undefined }) {
       </StatusMark>
     );
   return (
-    <div role="status" className="problems">
+    <div role="status" className="workflows-problems">
       <StatusMark mark="failed" tone="bad">
         {plural(p.problems.length, { one: "{n} mistake", other: "{n} mistakes" })}
       </StatusMark>
@@ -230,7 +230,7 @@ function Versions(p: { detail: Detail }) {
   return (
     <Loaded read={lines}>
       {() => (
-        <div className="versions">
+        <div className="workflows-versions">
           <ol aria-label={t("Versions")}>
             {all.map((v) => (
               <li key={v.number}>
@@ -324,7 +324,7 @@ function Considered(p: { workflow: string; missed: number }) {
   return (
     <>
       {p.missed > 0 && (
-        <fieldset className="choice">
+        <fieldset className="workflows-choice">
           <legend className="unseen">{t("Which events")}</legend>
           {[false, true].map((m) => (
             <button key={String(m)} type="button" aria-pressed={missed === m} onClick={() => setMissed(m)}>

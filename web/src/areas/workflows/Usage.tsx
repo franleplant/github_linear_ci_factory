@@ -24,14 +24,14 @@ function Days(p: { days: UsageOfDay[]; span: number }) {
   // The days are UTC days, so noon is on the same date nearly everywhere.
   const date = (d: number) => shortDate(d + DAY / 2);
   return (
-    <figure className="days">
+    <figure className="workflows-days">
       <figcaption>
         <span className="small muted">
           {at === undefined
             ? plural(most, { one: "Runs on each day, {n} at most", other: "Runs on each day, {n} at most" })
             : `${date(at)}: ${plural(shown?.runs ?? 0, { one: "{n} run", other: "{n} runs" })}, ${t("{n} failed", { n: shown?.failed ?? 0 })}, ${dollars(shown?.cost ?? 0)}`}
         </span>
-        <span className="legend small">
+        <span className="workflows-legend small">
           <span>
             <i data-tone="bad" />
             {t("Failed")}
@@ -113,7 +113,7 @@ export function Usage() {
     >
       {(u) => (
         <>
-          <fieldset className="choice">
+          <fieldset className="workflows-choice">
             <legend className="unseen">{t("How far back")}</legend>
             {spans.map((n) => (
               <button key={n} type="button" aria-pressed={n === days} onClick={() => setDays(n)}>
@@ -140,7 +140,7 @@ export function Usage() {
           <Days days={u.by_day} span={days} />
           {u.suggestions.length > 0 && (
             <Section title={t("What would make it less")}>
-              <ul className="causes">
+              <ul className="workflows-causes">
                 {u.suggestions.map((s) => (
                   <li key={s.workflow + s.text}>
                     <strong>

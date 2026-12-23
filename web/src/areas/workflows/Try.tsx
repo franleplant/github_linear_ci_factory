@@ -200,7 +200,7 @@ function TryForm(p: { detail: Detail; definition: Definition; text: string | und
           </p>
         ) : (
           <>
-            <fieldset className="choice">
+            <fieldset className="workflows-choice">
               <legend className="unseen">{t("What starts it")}</legend>
               {(Object.keys(sources) as Source[])
                 .filter((s) => (s === "past" ? listens : s === "hand" ? byHand : true))
@@ -229,7 +229,7 @@ function TryForm(p: { detail: Detail; definition: Definition; text: string | und
           ))}
         </ol>
       </Section>
-      <div className="fact-actions">
+      <div className="workflows-fact-actions">
         <button type="submit" className="button" aria-busy={send.isPending}>
           <FlaskConical aria-hidden="true" />
           {t("Test workflow")}
@@ -312,7 +312,7 @@ export function Conditions(p: { run: Run; definition: Definition }) {
             {t("Yes")}
           </StatusMark>
         )}
-        <ul className="conditions">
+        <ul className="workflows-conditions">
           {trial.conditions.map((c) => {
             const on = c.trigger === undefined || c.trigger === null ? undefined : p.definition.on?.[c.trigger];
             return (
