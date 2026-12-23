@@ -154,6 +154,27 @@ What the agents say of their own work can be wrong. A person who has read both c
 plumbline agents judge $COMPARISON $RUN --better second   # refused
 ```
 
+## Improve one from what went wrong
+
+A model reads the latest tasks that failed, were done only in part, or whose changes were sent back, and proposes a change to the agent. You read it, have it do past tasks beside the version in force, and decide.
+
+```sh
+plumbline agents improve $TRIAGE   # refused
+```
+
+There is nothing to learn from yet in this example. Otherwise you get a draft. Compare it, and look at the result:
+
+```sh
+plumbline agents get-draft k3f9a   # refused
+plumbline agents compare $TRIAGE --first 2 --draft k3f9a   # refused
+```
+
+Only a person can put it in force, on the page of the comparison, and only once every task of it is over:
+
+```sh
+plumbline agents apply-improvement k3f9a   # refused
+```
+
 ## Stop all of them at once
 
 If agents do something they should not, stop them first and find out why afterwards. Every run with an agent in that place pauses where it is, and no new one starts. Nothing is thrown away.

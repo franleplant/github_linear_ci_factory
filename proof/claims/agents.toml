@@ -727,3 +727,12 @@ covers = "code"
 file = "crates/sim/tests/rulebook.rs"
 check = "a_pull_request_says_which_rule_asks_for_a_check"
 limits = "One rule and one check. If two rules ask for exactly the same, only the first is named."
+
+[[claim]]
+supports = ["FAC-24"]
+claim = "A model proposes a change to an agent from its tasks that went wrong. The proposal does past tasks beside the version in force, and only a person who may change the agent puts exactly that text in force, once, after the comparison is over."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_improvement_is_proposed_from_failures_compared_and_applied_only_by_a_person"
+limits = "A scripted model and three tasks. Whether a real model proposes something useful is what the comparison is for. Changes to workflows are not proposed yet."

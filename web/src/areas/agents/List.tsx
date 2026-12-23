@@ -9,6 +9,7 @@ import { Avatar, By, Facts, FormButton, Loaded, Notice, ObjectPage, Row, Rows, S
 import { AreaPage } from "./Agents";
 import { Comparisons } from "./Compare";
 import { effortNames, levelNames } from "./Editor";
+import { Improve } from "./Improve";
 import { Memory } from "./Memory";
 import { Quality } from "./Quality";
 import { toolName } from "./tools";
@@ -266,6 +267,7 @@ export function OneAgent() {
                 <May d={d} />
                 <Added page={x} />
                 <Quality agent={id} />
+                {x.can_change && !x.paused && <Improve agent={id} />}
                 <Comparisons agent={id} versions={versions.map((v) => v.number)} />
                 <Memory agent={id} name={x.member.name} on={d.memory ?? false} />
                 {x.text && (

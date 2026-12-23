@@ -1525,3 +1525,71 @@ fn an_agent_that_an_agent_added_is_held_to_it_until_a_person_takes_it_over() {
     // The other still depends on the one that was taken over.
     assert_eq!(tree(&ana, &last)["by"], json!([made]));
 }
+
+/// FAC-24: a model proposes a change from what went wrong, which does past tasks beside the version in
+/// force, and only a person puts exactly that in force.
+#[test]
+fn an_improvement_is_proposed_from_failures_compared_and_applied_only_by_a_person() {
+    let o = Org::new().with_a_model();
+    let ana = o.person("Ana", Some("write"));
+    let text = |how: &str| format!("name = 'Helper'\ninstructions = '{how}'\n{TOOLS}");
+    let saved = o.ok(&o.owner, "agents.save", json!({ "text": text("Be brief.") }));
+    let agent = saved["agent"]["id"].as_str().unwrap().to_owned();
+    o.workflow("", "");
+    let improve = json!({ "agent": agent });
+    o.says(vec![finish()]);
+    o.run();
+    assert!(o.no(&o.owner, "agents.improve", improve.clone()).contains("Nothing went wrong"));
+    let failed = json!({ "outcome": "failed", "summary": "Nobody said which team.", "not_done": ["Sorting it"] });
+    for _ in 0..2 {
+        o.says(vec![vec![("finish", failed.clone())]]);
+        o.run();
+    }
+    assert!(o.no(&ana, "agents.improve", improve.clone()).contains("answers for this agent"));
+
+    // The model is told what went wrong, and not what went well.
+    let better = text("Ask which team it is for.");
+    let propose = |t: &str| vec![("propose", json!({ "text": t, "about": "It asks first now." }))];
+    o.says(vec![propose(&better)]);
+    let d = o.ok(&o.owner, "agents.improve", improve);
+    o.settle();
+    let d = o.ok(&o.owner, "agents.get_draft", json!({ "draft": d["id"] }));
+    assert_eq!((&d["state"], &d["improves"]["version"]), (&json!("ready"), &json!(1)), "{d}");
+    assert_eq!(d["improves"]["runs"].as_array().unwrap().len(), 2, "{d}");
+    let Turn::Told(asked) = o.script.heard.lock().unwrap().last().unwrap().turns[0].clone() else { panic!() };
+    assert_eq!(asked.matches("Nobody said which team.").count(), 2, "{asked}");
+    assert!(asked.contains("Not done: Sorting it") && asked.contains("Be brief."), "{asked}");
+    let now = || o.ok(&o.owner, "agents.get", json!({ "agent": agent }))["agent"].clone();
+    assert_eq!(now()["version"], 1);
+
+    // It does past tasks as proposed, although no such version is saved.
+    o.script.answers(|ask| {
+        let how = if ask.system.contains("Ask which team") { "done" } else { "partly" };
+        vec![("finish", json!({ "outcome": how, "summary": "So it went." }))]
+    });
+    let input = json!({ "agent": agent, "first": 1, "draft": d["id"] });
+    assert!(o.at(10, &ana, "agents.compare", input.clone()).is_err());
+    let c = o.ok(&o.owner, "agents.compare", input)["id"].clone();
+    let which = json!({ "comparison": c });
+    let apply = |who: &Actor| world::ask(&o.engine, "r", who, "agents.apply_improvement", which.clone(), None, 10);
+    let owner = Actor { in_person: true, ..Actor::member(&o.owner, "web") };
+    assert!(apply(&owner).is_err(), "applied before it was compared");
+    o.settle();
+    let x = o.ok(&o.owner, "agents.comparison", which.clone());
+    assert_eq!((&x["outcome"]["second"], &x["open"], &x["can_apply"]), (&json!(3), &json!(0), &json!(true)), "{x}");
+    assert_eq!(x["proposed"]["about"], "It asks first now.");
+    assert_eq!(o.ok(&ana, "agents.comparison", which.clone())["can_apply"], false);
+    // Someone who could not read those runs does not see what was learned from them.
+    let zoe = o.person("Zoe", None);
+    o.ok(&o.owner, "access.give", json!({ "place": "team:core", "to": { "member": zoe }, "level": "none" }));
+    let seen = o.ok(&zoe, "agents.comparison", which.clone());
+    assert!(seen["hidden"] == 0 || seen["proposed"].is_null(), "{seen}");
+
+    // Not by an agent or a program, and once.
+    assert!(apply(&Actor { in_person: false, ..Actor::member(&agent, "mcp") }).is_err());
+    assert!(apply(&Actor { in_person: true, ..Actor::member(&ana, "web") }).is_err());
+    assert_eq!(now()["version"], 1);
+    apply(&owner).unwrap();
+    assert_eq!((&now()["version"], &now()["definition"]["instructions"]), (&json!(2), &json!("Ask which team it is for.")));
+    assert!(apply(&owner).is_err(), "applied twice");
+}

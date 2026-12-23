@@ -221,3 +221,18 @@
   padding: 0;
   list-style: none;
 }
+
+/* Lines of an agent's text that go and come. */
+.agent-changed > * {
+  display: block;
+  text-decoration: none;
+}
+.agent-changed > del::before {
+  content: "- ";
+}
+.agent-changed > ins::before {
+  content: "+ ";
+}
+.agent-changed > del {
+  color: var(--muted);
+}

@@ -9,6 +9,7 @@ import { NewWorkflow, OneWorkflow } from "./Builder";
 import { FlagList, OneFlag } from "./Flags";
 import { Flow } from "./Flow";
 import { AgentList, OneAgent } from "./List";
+import { Improvement } from "./Improve";
 import { Models } from "./Models";
 import { OneComparison } from "./Compare";
 import { Connections, OneConnection } from "./Connections";
@@ -53,6 +54,7 @@ export function Agents() {
       <Route path="rule/:id" element={<OneRule />} />
       <Route path="approvals" element={<Approvals />} />
       <Route path="approval/:id" element={<OneApproval />} />
+      <Route path="improve/:draft" element={<Improvement />} />
       <Route path="compare/:id" element={<OneComparison />} />
       <Route path="w/new" element={<NewWorkflow />} />
       <Route path="w/:id" element={<OneWorkflow />} />
