@@ -172,6 +172,15 @@ check = "what_is_known_is_never_out_of_date"
 limits = "300 random histories of 400 steps, with two servers, readers of older versions, lost replies and little room, compared with every version there was. That Postgres gives each version its own number is tried by the store contract with three servers."
 
 [[claim]]
+supports = ["QUAL-1", "QUAL-3"]
+claim = "When the connection breaks during a commit, what a server remembers still agrees with the database, and asking again does the change once."
+level = "tested"
+covers = "code"
+file = "crates/store-pg/tests/postgres.rs"
+check = "a_commit_with_an_unknown_end_is_never_remembered_wrongly"
+limits = "40 broken commits, half of which Postgres carried out. Always the same kind of change, with one other server."
+
+[[claim]]
 supports = ["ADM-10"]
 claim = "A backup made while people work restores to exactly one moment, with every file its records name."
 level = "tested"
@@ -187,7 +196,7 @@ level = "tested"
 covers = "code"
 file = "crates/store-pg/tests/operation.rs"
 check = "a_damaged_backup_and_a_used_database_are_refused"
-limits = "One example of each kind of damage. Every part has a hash, so others are noticed the same way."
+limits = "One example of each kind of damage, and one missing file. Every part has a hash, so others are noticed the same way."
 
 [[claim]]
 supports = ["ADM-10"]
