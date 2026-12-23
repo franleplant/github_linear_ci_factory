@@ -204,6 +204,9 @@ pub struct Message {
     pub text: String,
     /// It was written by an agent, a workflow or a connected program, not by a person on screen.
     pub automatic: bool,
+    /// A step of a workflow posted it, in the name of whoever owns the workflow.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub workflow: bool,
     /// How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route: Option<String>,
