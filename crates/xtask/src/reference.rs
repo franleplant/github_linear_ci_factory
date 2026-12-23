@@ -203,8 +203,20 @@ pub fn commands(r: &Registry) -> String {
         let schema = Value::from(op.input.clone());
         for _ in 0..40 {
             let input = sim::inputs::make(&mut rng, &seen, &schema, &schema, "");
+            // A browser puts names that are numbers first, so only their order would differ.
+            if numbered(&input) {
+                continue;
+            }
             out.push(serde_json::json!({ "op": op.name, "input": input, "command": command::line(op.name, &schema, &input) }));
         }
     }
     Value::from(out).to_string()
+}
+
+fn numbered(v: &Value) -> bool {
+    match v {
+        Value::Object(o) => o.iter().any(|(k, v)| k.parse::<u32>().is_ok() || numbered(v)),
+        Value::Array(a) => a.iter().any(numbered),
+        _ => false,
+    }
 }
