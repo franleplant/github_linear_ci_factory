@@ -97,7 +97,8 @@ level = "tested"
 covers = "code"
 file = "crates/kernel/tests/kernel.rs"
 check = "a_change_based_on_an_old_version_is_refused"
-limits = "Only when the client says which version it read. The web app does not yet."
+completes = true
+limits = "Only when the client says which version it read. On screen, not every form does."
 
 [[claim]]
 supports = ["WF-16"]
@@ -116,6 +117,42 @@ covers = "code"
 file = "crates/kernel/tests/kernel.rs"
 check = "a_command_within_something_larger_shares_its_commit"
 limits = "Four fixed cases."
+
+[[claim]]
+supports = ["QUAL-1", "MCP-11"]
+claim = "Everyone who follows an organization is told everything they can see, once and in order, whichever server they are connected to."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/follow.rs"
+check = "everyone_is_told_everything_they_can_see_once_and_in_order"
+limits = "24 followers on two servers, one round of 400 changes made at once, with a store in memory. Compared with the log for those whose access did not change."
+
+[[claim]]
+supports = ["QUAL-1"]
+claim = "While nothing happens, open pages cost no reads, and one read tells all of them when something does."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/follow.rs"
+check = "while_nothing_happens_nobody_asks"
+limits = "300 followers of one organization on one server. A look every 5 seconds remains, in case a notice was lost, and each checks every 15 seconds that it is still signed in, which this does not count. What pages then read again is not measured here."
+
+[[claim]]
+supports = ["FAC-13"]
+claim = "What an agent's run is told while it follows what happens counts as read by it."
+level = "tested"
+covers = "code"
+file = "crates/kernel/tests/kernel.rs"
+check = "what_a_run_is_told_counts_as_read"
+limits = "One run, one event, for everyone in the organization to see."
+
+[[claim]]
+supports = ["ACC-6"]
+claim = "Following ends soon after the token it was opened with is gone."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/follow.rs"
+check = "what_someone_cannot_see_is_not_told_and_a_revoked_token_ends_it"
+limits = "One token, noticed because something about access happened in the organization. Without that, or after signing out on another device, it takes up to 15 seconds."
 
 [[claim]]
 supports = ["QUAL-5"]
@@ -197,3 +234,39 @@ covers = "code"
 file = "crates/kernel/tests/kernel.rs"
 check = "many_servers_hear_each_event_once"
 limits = "Four threads and 160 events on a store in memory, which keeps commits apart as Postgres does."
+
+[[claim]]
+supports = ["QUAL-1", "PR-18"]
+claim = "Whenever a command changes the answer to an open question, the server notices, because the command wrote something that the answer was read from."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/watch.rs"
+check = "an_answer_changes_only_when_something_it_read_was_written"
+limits = "30 random histories of 1,500 steps with every question and command that random input gets through, on a store in memory. Time stands still, so an answer that changes only because time passes is not covered: a page shows that itself or asks again. Answers from outside the log, such as a search index, are not covered."
+
+[[claim]]
+supports = ["QUAL-1", "G8"]
+claim = "After any changes, also of what people may see, every open page ends up with what a fresh read gives."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/follow.rs"
+check = "open_pages_end_up_with_what_a_fresh_read_gives"
+limits = "Two servers in one process and a few kinds of pages. The browser's side is tried by the browser scripts, which have two people change the same things."
+
+[[claim]]
+supports = ["QUAL-1"]
+claim = "A change costs work only for the open pages that show it."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/follow.rs"
+check = "a_change_costs_work_only_for_pages_that_show_it"
+limits = "200 pages with one ticket each, one of which changes. A page with a list is worked out again whenever something in the part of the list it read changes."
+
+[[claim]]
+supports = ["ACC-6", "G8"]
+claim = "Knowing the name of someone's open page gives no more than one's own token allows."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/follow.rs"
+check = "a_limited_token_gets_nothing_through_the_page_of_its_member"
+limits = "One token of the same member that may see nothing, and one question."
