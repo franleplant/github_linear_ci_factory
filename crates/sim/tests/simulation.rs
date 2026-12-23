@@ -9,7 +9,7 @@ use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
 use sim::{
-    approvals,
+    added, approvals,
     access, code, deployments, doors, evidence, exchanges, find, inbox, leaks, memories, pulls, queue, rulebook, runs,
     tickets, trust, world,
 };
@@ -194,6 +194,24 @@ fn only_rules_that_a_person_agreed_to_count() {
             ("agreed to with an older text", sum(|t| t.other_text)),
             ("written for an older rule", sum(|t| t.other_rule)),
             ("ended", sum(|t| t.ended)),
+        ] {
+            assert!(n > 20, "only {n} were {what}");
+        }
+    }
+}
+
+/// CODE-18: an agent does no more than every agent that added it, directly or through others, may do now
+/// and could do then, until a person takes it over.
+#[test]
+fn an_agent_does_no_more_than_whoever_added_it() {
+    let (done, enough) = histories(200, |seed| added::run(seed, 40));
+    let sum = |f: fn(&added::Tally) -> usize| done.iter().map(f).sum::<usize>();
+    println!("{} added by agents, {} held back", sum(|t| t.added), sum(|t| t.held_back));
+    if enough {
+        for (what, n) in [
+            ("added through others", sum(|t| t.deep)),
+            ("held back", sum(|t| t.held_back)),
+            ("taken over", sum(|t| t.taken_over)),
         ] {
             assert!(n > 20, "only {n} were {what}");
         }

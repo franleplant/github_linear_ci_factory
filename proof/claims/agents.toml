@@ -709,3 +709,12 @@ covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "an_agent_that_an_agent_added_is_held_to_it_until_a_person_takes_it_over"
 limits = "One chain of three agents with a scripted model. What an agent adds in a place that is made later is held back until a person takes it over. An agent that a person changes is not limited to what that person could do, because it already never does more than its sponsor."
+
+[[claim]]
+supports = ["CODE-18", "ACC-12"]
+claim = "However agents add each other, and however a person changes, removes and takes over any of them, each does exactly what a separately written model allows: no more than all that count for it may do now and could do when they added it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "an_agent_does_no_more_than_whoever_added_it"
+limits = "200 random histories of 40 steps with up to eight agents, one team and one operation, with a store that fails. Agents that change an agent somebody else added are tested by one example only."
