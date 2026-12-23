@@ -1,9 +1,11 @@
 import { useQueries } from "@tanstack/react-query";
-import { Search } from "lucide-react";
+import { MessageCircleQuestion, Search } from "lucide-react";
 import { type ReactNode, useDeferredValue, useEffect, useId, useState } from "react";
 import { useNavigate } from "react-router";
+import { useRead } from "../api/client";
+import { useAsking } from "../areas/search/Answer";
 import { t } from "../text";
-import { Dialog, Keys } from "../ui";
+import { Dialog, Keys, RefusalText } from "../ui";
 import { useCommands } from "../ui/commands";
 import { useKinds } from "../ui/things";
 
@@ -12,7 +14,7 @@ type Line = { id: string; group: string; name: string; icon?: ReactNode; keys?: 
 /** Every word has to appear, in any order. */
 const fits = (name: string, words: string[]): boolean => words.every((w) => name.toLowerCase().includes(w));
 
-/** Reaches any page, action and object (NAV-7). */
+/** The one box to ask or tell (NAV-12): reaches any page, action and object (NAV-7), and answers questions (NAV-6). */
 export function CommandMenu(p: { open: boolean; onClose: () => void }) {
   return (
     <Dialog open={p.open} label={t("Command menu")} onClose={p.onClose} bare>
@@ -29,6 +31,10 @@ function Inside(p: { onClose: () => void }) {
   const [text, setText] = useState("");
   const [at, setAt] = useState(0);
   const wanted = useDeferredValue(text.trim());
+  const asking = useAsking();
+  const model = useRead("search.questions", {}).data?.ready;
+  // One word is something to look for, and not a question.
+  const question = text.trim().includes(" ") ? text.trim() : "";
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
 
   const answers = useQueries({
@@ -58,6 +64,14 @@ function Inside(p: { onClose: () => void }) {
     const name = f.subject.slice(kind.kind.length + 1);
     lines.push({ id: f.subject, group: t("Found"), name: f.title, icon: <kind.icon aria-hidden="true" />, end: f.status, run: () => void go(kind.to(name)) });
   }
+  if (question && model)
+    lines.push({
+      id: "ask",
+      group: t("Ask"),
+      name: t("Ask “{text}”", { text: question }),
+      icon: <MessageCircleQuestion aria-hidden="true" />,
+      run: () => undefined,
+    });
   if (wanted)
     lines.push({
       id: "search",
@@ -73,6 +87,8 @@ function Inside(p: { onClose: () => void }) {
 
   const run = (line: Line | undefined) => {
     if (!line) return;
+    // It stays open until the question has arrived, so that a refusal is seen.
+    if (line.id === "ask") return asking.ask(question, { then: p.onClose });
     p.onClose();
     // After the menu has given back the focus, so that what opens next can take it.
     setTimeout(line.run, 0);
@@ -87,8 +103,8 @@ function Inside(p: { onClose: () => void }) {
           aria-expanded="true"
           aria-controls={`${id}-list`}
           aria-activedescendant={lines.length ? `${id}-${chosen}` : undefined}
-          aria-label={t("Find a page, action or object")}
-          placeholder={t("Find a page, action or object")}
+          aria-label={t("Find, do or ask")}
+          placeholder={t("Find, do or ask")}
           value={text}
           dir="auto"
           onChange={(e) => {
@@ -130,6 +146,8 @@ function Inside(p: { onClose: () => void }) {
           </div>
         ))}
       </div>
+      <RefusalText error={asking.error} />
+      {question && model === false && <p className="muted small asking-off">{t("Questions are answered once an administrator has connected a model.")}</p>}
       {lines.length === 0 && (
         <p className="nothing" role="status">
           {searching ? t("Looking") : t("Nothing matches. Try fewer or other words.")}

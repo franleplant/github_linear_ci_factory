@@ -44,7 +44,7 @@ test("a person works from the keyboard, text links itself to the work it names, 
 
   await say(page, "Control and K finds any page, action, or piece of work.");
   await page.keyboard.press("Control+k");
-  await page.getByRole("combobox", { name: "Find a page, action or object" }).fill("timed out");
+  await page.getByRole("combobox", { name: "Find, do or ask" }).fill("timed out");
   await expect(page.getByRole("option", { name: /Retry a payment/ }).first()).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Retry a payment that timed out" })).toBeVisible();
@@ -84,7 +84,7 @@ test("what a page offers to an agent works as copied", async ({ page, request })
   await expect(page.getByRole("heading", { name: "Read by an agent" })).toBeVisible();
   const copy = async (name: string) => {
     await page.keyboard.press("Control+k");
-    await page.getByRole("combobox", { name: "Find a page, action or object" }).fill("for an agent");
+    await page.getByRole("combobox", { name: "Find, do or ask" }).fill("for an agent");
     await page.keyboard.press("Enter");
     await page.getByRole("button", { name, exact: true }).click();
     const text = await page.evaluate(() => navigator.clipboard.readText());

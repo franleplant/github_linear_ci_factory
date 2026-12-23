@@ -11,11 +11,19 @@ import "./search.css";
 
 type AnswerOut = Ops["search.answer"]["output"];
 
-/** Asks what was typed, and goes to the answer. */
-export function useAsking(): { ask: (question: string) => void; busy: boolean; error: Refused | null } {
+/** Asks what was typed, and goes to the answer. `then` is called once the question has arrived. */
+export function useAsking(): { ask: (question: string, more?: { then?: () => void }) => void; busy: boolean; error: Refused | null } {
   const act = useAct("search.ask");
   const go = useNavigate();
-  return { ask: (question) => act.mutate({ question }, { onSuccess: (a) => void go(`/search/ask/${a.id}`) }), busy: act.isPending, error: act.error };
+  const ask = (question: string, more?: { then?: () => void }) => {
+    if (act.isPending) return;
+    const onSuccess = (a: { id: string }) => {
+      more?.then?.();
+      void go(`/search/ask/${a.id}`);
+    };
+    act.mutate({ question }, { onSuccess });
+  };
+  return { ask, busy: act.isPending, error: act.error };
 }
 
 function Told(p: { of: AnswerOut }) {
