@@ -102,6 +102,14 @@ export function relative(at: number, now = Date.now()): string {
   return format.format(0, "second");
 }
 
+/** How long ago in a column of times: 6m, 3h, 2d. After four weeks, the date. */
+export function age(at: number, now = Date.now()): string {
+  const apart = Math.max(0, now - at);
+  if (apart >= 28 * 86_400_000) return shortDate(at, now);
+  for (const [unit, size] of UNITS) if (apart >= size) return new Intl.NumberFormat(locale(), { style: "unit", unit, unitDisplay: "narrow" }).format(Math.trunc(apart / size));
+  return t("now");
+}
+
 /** A length of time, in its two largest units: 1 h 20 min. */
 export function duration(ms: number): string {
   const s = Math.round(ms / 1000);

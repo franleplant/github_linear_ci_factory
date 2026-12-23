@@ -90,7 +90,7 @@ export function lookOf(q: URLSearchParams, team: string): Look {
 }
 
 /** What a group has in common, in words. */
-function GroupName(p: { by: GroupBy | null | undefined; value: string | null | undefined; flow: Flow | undefined }) {
+export function GroupName(p: { by: GroupBy | null | undefined; value: string | null | undefined; flow: Flow | undefined }) {
   const { by, value, flow } = p;
   if (value == null) {
     const none: Record<string, string> = { assignee: t("Nobody"), label: t("No label"), project: t("No project"), cycle: t("No cycle"), parent: t("Not a part of anything") };
@@ -302,7 +302,7 @@ function Tickets(p: { look: Look; flow: Flow | undefined }) {
                     </h2>
                     <span className="muted small tabular">{plural(g.count, { one: "{n} ticket", other: "{n} tickets" })}</span>
                   </header>
-                  <TicketRows label={t("Tickets")} tickets={g.tickets} fields={fields} />
+                  <TicketRows label={t("Tickets")} tickets={g.tickets} fields={fields} plain={look.group === "status"} />
                 </section>
               ) : (
                 <TicketRows key="all" label={t("Tickets")} tickets={g.tickets} fields={fields} />

@@ -55,7 +55,13 @@ test("every view can be used with the keyboard alone, and shows where it is", as
     await settle(page);
     const wanted = await page.evaluate(() => {
       const all = [...document.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, summary, [tabindex='0']")];
-      const seen = all.filter((e) => e.checkVisibility() && !e.matches(":disabled, [tabindex='-1']") && !e.closest("[inert], [aria-hidden=true]"));
+      // The options of one choice are one stop, the chosen one or else the first, and the arrows go through the others.
+      const other = (e: HTMLElement) => {
+        if (!(e instanceof HTMLInputElement) || e.type !== "radio" || !e.name) return false;
+        const group = all.filter((x): x is HTMLInputElement => x instanceof HTMLInputElement && x.type === "radio" && x.name === e.name && x.form === e.form);
+        return e !== (group.find((x) => x.checked) ?? group[0]);
+      };
+      const seen = all.filter((e) => e.checkVisibility() && !e.matches(":disabled, [tabindex='-1']") && !e.closest("[inert], [aria-hidden=true]") && !other(e));
       seen.forEach((e, i) => {
         e.dataset.stop = String(i);
       });

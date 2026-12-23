@@ -199,6 +199,10 @@ impl Query for Start {
             for a in v.list::<Await>(&(id, OutsideKind::Decision.name()), None, 50)?.items {
                 decisions.insert(a.id);
             }
+            let kind = OutsideKind::Decision.name();
+            for d in v.by::<Outside>("about", &(format!("ticket:{id}"), kind), None, 50)?.items {
+                decisions.insert(d.id);
+            }
         }
         for id in decisions {
             if let Some(d) = v.get::<Outside>(&(OutsideKind::Decision.name().into(), id.clone()))? {

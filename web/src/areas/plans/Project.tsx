@@ -62,7 +62,9 @@ function why(cause: DelayCause): string {
 }
 
 function Outlook(p: { detail: Detail }) {
-  const { forecast, delays, likely_late, project } = p.detail;
+  const { forecast, delays, likely_late, project, progress } = p.detail;
+  // With nothing to do, any day would be a guess.
+  if (progress.tickets === 0 && delays.length === 0) return null;
   return (
     <Section title={t("When it is likely to be done")}>
       {forecast ? (
