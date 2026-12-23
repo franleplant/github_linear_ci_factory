@@ -1,7 +1,7 @@
 use files::store::Files;
 use kernel::log::sha256_hex;
 use kernel::{Engine, Fault};
-use server::{http, now};
+use server::{http, now, upkeep};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -39,7 +39,9 @@ fn init(org: &str, owner: &str, files: &str) -> Result<(), String> {
 }
 
 fn serve(listen: &str, web: Option<PathBuf>, files: &str) -> Result<(), String> {
-    let app = http::router(engine(files)?, web.as_deref());
+    let engine = engine(files)?;
+    upkeep::start(&engine);
+    let app = http::router(engine, web.as_deref());
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     runtime.block_on(async {
         let listener =

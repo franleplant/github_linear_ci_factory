@@ -7,7 +7,7 @@
 use crate::access::Scope;
 use crate::op::{Fault, OnResult};
 use crate::record::{Record, index};
-use crate::tx::Tx;
+use crate::tx::{Tx, View};
 use rules::lease::{self, Lease};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -46,11 +46,16 @@ fn hold(e: &Effect) -> Option<Lease<String>> {
     (e.attempts > 0).then(|| Lease { holder: e.worker.clone(), epoch: e.attempts, until: e.until })
 }
 
+fn first(v: &View, kind: &str) -> Result<Option<Effect>, Fault> {
+    let first = v.by::<Effect>("next", &(kind,), None, 1)?.items.into_iter().next();
+    Ok(first.filter(|e| e.due.max(e.until) <= v.now()))
+}
+pub(crate) fn is_due(v: &View, kind: &str) -> Result<bool, Fault> {
+    Ok(first(v, kind)?.is_some())
+}
+
 pub(crate) fn take(tx: &mut Tx, kind: &str, worker: &str, duration: u64) -> Result<Option<Effect>, Fault> {
-    let first = tx.by::<Effect>("next", &(kind,), None, 1)?.items.into_iter().next();
-    let Some(mut e) = first.filter(|e| e.due.max(e.until) <= tx.now()) else {
-        return Ok(None);
-    };
+    let Some(mut e) = first(tx, kind)? else { return Ok(None) };
     let Ok(l) = lease::claim(&hold(&e), e.attempts, worker.to_owned(), tx.now(), duration) else {
         return Ok(None);
     };
