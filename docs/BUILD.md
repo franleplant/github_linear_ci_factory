@@ -86,15 +86,18 @@ scripts/record.sh e2e/tickets.spec.ts   # the ones tagged @film, at a human pace
 ```sh
 scripts/check.sh            # everything
 scripts/check.sh rust web   # some of it
-scripts/land.sh 12          # bring in main, check the result, merge pull request 12
+scripts/land.sh 12          # line up, check, and merge pull request 12
 ```
 
 `land.sh` keeps the promise Plumbline's own queue makes: main only moves to contents that were tested exactly as they land. Use it for every merge, with no other route to main.
 
-- **Pull requests take turns.** `land.sh` checks yours on top of main, lines up behind the ones already waiting, and then checks the final result while main stands still. It says who it is waiting for. Let it wait, and do not start it again.
-- **It keeps its place in a hidden last line of the pull request's description.** Do not edit the description while it runs. If the script dies, the place is free again after five minutes.
+- **Pull requests wait in a line and are tested together.** Yours is tested on top of main and everything ahead of it, on your machine, while the others test theirs. When those ahead land as expected, yours goes straight in.
+- **Only the one at fault drops out.** When your checks fail with others ahead, the failed ones run again without them. If they fail again, it is yours to fix. If they pass, yours keeps its place and is tested again once something ahead lands or leaves.
+- **Leave the checkout alone while it runs.** It checks out what is being tested, and puts your branch back at the end. To work on something else meanwhile, use another worktree.
+- **Its place in line is a hidden last line of the pull request's description.** Do not edit the description while it runs. If the script dies, the place is free again after five minutes.
+- **Run the checks for what you changed first.** One that fails in line makes those behind it test again.
 - **A check is not repeated on files it already passed on.** `kani` and the models and proofs in `spec` are slow and read few files, listed in `reads` in `scripts/check.sh`. If you make one of them read something else, add it there, or a change to it could land unchecked.
-- **`postgres` and `e2e` run alone**, because they measure time. The rest run side by side.
+- **`postgres` and `e2e` run alone**, because they wait for real time to pass. The rest run side by side. `speed` measures 1,000 claims on main after landing and never stops a merge.
 
 The scripts enter one pinned environment by themselves when Nix is installed, and CI runs the same one. For a shell in it, run `nix develop`. The first time takes about a minute.
 
