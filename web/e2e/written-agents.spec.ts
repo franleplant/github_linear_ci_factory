@@ -95,7 +95,8 @@ test("a person says what they want, and gets an agent and a workflow to look at 
     await expect(page.getByRole("button", { name: "Turn on" })).toBeVisible();
     await say(page, "And it does nothing until Sam turns it on.");
 
-    await page.getByRole("link", { name: "Steps", exact: true }).click();
+    const made = (await owner.use("workflows_list", {})).items.find((w: { name: string }) => w.name === "Weekly news");
+    await open(page, `workflows/w/${made?.id}/text`);
     await page.getByText("Say it in your own words").click();
     await describe.getByLabel("Say what should change").fill("Start on Mondays instead.");
     await pick();
