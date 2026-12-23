@@ -1212,7 +1212,7 @@ task = "Change it."
     assert!(branch.contains("fix"), "{branch}");
     // The run shows which guidance it followed (FAC-5).
     let work = s.must("agents.work", json!({ "run": id, "at": 0 }));
-    assert_eq!(work["guidance"][0]["path"], "AGENTS.md", "{work}");
+    assert_eq!(work["work"]["guidance"][0]["path"], "AGENTS.md", "{work}");
     let files = s.must("runs.files", json!({ "run": id })).to_string();
     assert!(files.contains("out/new.txt"), "{files}");
 }

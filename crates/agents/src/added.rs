@@ -10,7 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use workflows::engine;
-use workflows::model::{PauseCause, Run};
+use workflows::model::{PauseCause, Run, Workflow};
 
 pub(crate) fn register(r: Registry) -> Registry {
     r.command::<TakeOver>().event::<TakenOver>().event::<ByAgent>().reaction(on_event)
@@ -146,8 +146,11 @@ fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         if r.pause.is_some() && !ours {
             continue;
         }
-        let mut works = false;
-        let mut held = false;
+        // What was given to an agent runs in a workflow of its own.
+        let owner = tx.get::<Workflow>(&r.workflow)?.map(|w| tx.get::<Member>(&w.owner)).transpose()?.flatten();
+        let owner = owner.filter(|m| m.active && m.is_agent());
+        let mut works = owner.is_some();
+        let mut held = owner.map(|m| tx.is_paused(&m)).transpose()?.unwrap_or(false);
         for s in tx.list::<Session>(&(&r.id,), None, usize::MAX)?.items {
             if work::is_live(tx, &s)? {
                 works = true;

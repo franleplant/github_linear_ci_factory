@@ -11,7 +11,7 @@ use crate::event;
 use crate::flags;
 use crate::hands::{self, Guide};
 use crate::memory;
-use crate::ops::{self, Agent};
+use crate::ops::Agent;
 use crate::owed;
 use crate::own;
 use crate::people;
@@ -209,7 +209,7 @@ impl Session {
     /// What the agent is while it does this: the version in force, or the one that is rehearsed.
     pub(crate) fn definition(&self, v: &View) -> Result<Option<Definition>, Fault> {
         if self.rehearses {
-            return Ok(ops::at_version(v, &self.agent, self.version)?.map(|a| a.definition));
+            return Ok(compare::rehearsed(v, &self.run)?.map(|a| a.definition));
         }
         Ok(v.get::<Agent>(&self.agent)?.map(|a| a.definition))
     }

@@ -299,13 +299,16 @@ fn create(tx: &mut Tx, me: &Member, d: &Definition, sponsor: Option<Subject>) ->
     Ok(m)
 }
 /// Gives the agent access to the places it asks for where the actor manages them, and takes it
-/// back from places it no longer asks for.
+/// back from places it no longer asks for. An agent never gives more to one that it created, so that
+/// waits for a person (ACC-12).
 fn give(tx: &mut Tx, m: &Member, old: Option<&Definition>, new: &Definition) -> Result<Vec<Scope>, Fault> {
     let mut wanted = new.places();
     let before = old.map(Definition::places).unwrap_or_default();
     for p in before.keys() {
         wanted.entry(p.clone()).or_insert(Level::None);
     }
+    let by = tx.actor().member.clone();
+    let own = m.created_by.as_ref() == Some(&by) && tx.get::<Member>(&by)?.is_some_and(|b| b.is_agent());
     let mut waits_for = Vec::new();
     for (place, level) in wanted {
         if place == Scope::org() {
@@ -320,7 +323,7 @@ fn give(tx: &mut Tx, m: &Member, old: Option<&Definition>, new: &Definition) -> 
         if given == level || (given > level && before.get(&place) != Some(&given)) {
             continue;
         }
-        if tx.level(&place)? >= Level::Manage {
+        if tx.level(&place)? >= Level::Manage && !(own && level > given) {
             let why = Some("Its definition asks for less now.".to_owned());
             let i = ::access::teams::GiveAccessIn { place, to: grant, level: level.into(), why };
             ::access::teams::GiveAccess::run(tx, i)?;

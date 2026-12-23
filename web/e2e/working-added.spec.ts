@@ -3,9 +3,9 @@ import { Agent, open, signIn } from "./product";
 
 test("a person sees that an agent added another, that it pauses with it, and takes it over", { tag: "@film" }, async ({ page, request }) => {
   const owner = Agent.owner(request);
-  await owner.use("access_create_team", { handle: "archive", name: "Archive" });
-  const maker = await Agent.join(request, "Archivist", "archive");
-  const text = 'name = "Shelver"\nabout = "Sorts old tickets"\ninstructions = "Sort old tickets by year."\ntools = ["tickets.*"]\nmay = { write = ["team:archive"] }';
+  await owner.use("access_create_team", { handle: "shelves", name: "Shelves" });
+  const maker = await Agent.join(request, "Archivist", "shelves");
+  const text = 'name = "Shelver"\nabout = "Sorts old tickets"\ninstructions = "Sort old tickets by year."\ntools = ["tickets.*"]\nmay = { write = ["team:shelves"] }';
   const { agent } = await maker.use("agents_save", { text });
 
   await signIn(page);

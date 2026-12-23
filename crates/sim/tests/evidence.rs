@@ -1082,7 +1082,7 @@ fn what_a_change_still_has_to_show_is_known() {
 
     // Someone who only comments cannot answer for the change, and a reason is needed.
     let say = |claim: Value, why: &str| json!({ "on": "pull:1", "claim": claim, "why": why });
-    let zoe = l.member("Zoe", "person", "comment");
+    let zoe = l.member("Zoe", "person", "read");
     assert!(l.ask(&zoe, "evidence.not_shown", say(json!(ids[1]), "No.")).is_err());
     assert!(refused(l.ask(&ada, "evidence.not_shown", say(json!(ids[1]), " "))).contains("Say why"));
     l.ask(&ada, "evidence.not_shown", say(json!(ids[1]), "There is no benchmark yet.")).unwrap();

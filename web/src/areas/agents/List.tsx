@@ -3,7 +3,7 @@ import { Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
-import type { AgentDefinition, AgentPage, Member, Scope } from "../../api/ops.gen";
+import type { AgentDefinition, Member, Ops, Scope } from "../../api/ops.gen";
 import { t } from "../../text";
 import { Avatar, By, Facts, FormButton, Loaded, Notice, ObjectPage, Row, Rows, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Time, Who, useNames, usePlaces } from "../../ui";
 import { AreaPage } from "./Agents";
@@ -13,6 +13,8 @@ import { Improve } from "./Improve";
 import { Memory } from "./Memory";
 import { Quality } from "./Quality";
 import { toolName } from "./tools";
+
+type AgentPage = Ops["agents.get"]["output"];
 
 function Sponsor(p: { member: Member }) {
   const s = p.member.sponsor;
@@ -63,7 +65,7 @@ export function AgentList() {
                   meta={a.about ? <span dir="auto">{a.about}</span> : (a.member.sponsor && "member" in a.member.sponsor ? t("Answered for by {name}", { name: name(a.member.sponsor.member) }) : undefined)}
                   status={
                     a.paused ? (
-                      <StatusMark mark="paused" tone="wait">{x.tree.held_by ? t("Paused") : t("Paused, nobody answers for it")}</StatusMark>
+                      <StatusMark mark="paused" tone="wait">{t("Paused")}</StatusMark>
                     ) : (
                       a.outside && <span className="muted small">{t("Works elsewhere")}</span>
                     )
@@ -203,7 +205,7 @@ export function OneAgent() {
             subject={`agent:${id}`}
             title={x.member.name}
             crumbs={[{ name: t("Agents"), to: "/agents/all" }]}
-            status={x.paused ? <StatusMark mark="paused" tone="wait">{t("Paused, nobody answers for it")}</StatusMark> : <StatusMark mark="done" tone="good">{t("Ready to work")}</StatusMark>}
+            status={x.paused ? <StatusMark mark="paused" tone="wait">{x.tree.held_by ? t("Paused") : t("Paused, nobody answers for it")}</StatusMark> : <StatusMark mark="done" tone="good">{t("Ready to work")}</StatusMark>}
             facts={!d && <Tag>{t("Works elsewhere")}</Tag>}
             actions={
               d && (

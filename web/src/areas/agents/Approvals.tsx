@@ -3,11 +3,12 @@
 import { Suspense } from "react";
 import { Link, useParams } from "react-router";
 import { useRead } from "../../api/client";
-import type { ApprovalOut, ApprovalPolicies, ApprovalPolicy, ApprovalState } from "../../api/ops.gen";
+import type { ApprovalOut, ApprovalPolicy, ApprovalState, Ops } from "../../api/ops.gen";
 import { fromServer, plural, rich, t } from "../../text";
 import { By, Facts, FormButton, Loaded, Page, Reference, Row, Rows, Said, Section, SelectField, StatusMark, TextField, Time, Who, useAreas } from "../../ui";
 import { areaName, toolName } from "./tools";
 
+type ApprovalPolicies = Ops["approvals.policies"]["output"];
 const crumbs = [{ name: t("Agents"), to: "/agents/all" }, { name: t("Rules"), to: "/agents/rules" }];
 
 function StateMark(p: { state: ApprovalState }) {
@@ -28,7 +29,7 @@ function StateMark(p: { state: ApprovalState }) {
 /** Where a rule holds, by name. */
 function usePlaces(): Map<string, string> {
   const teams = useRead("access.teams", {}).data?.items ?? [];
-  const repos = useRead("code.list", {}).data?.items ?? [];
+  const repos = useRead("code.repositories", {}).data?.items ?? [];
   return new Map([["org", t("Everywhere")], ...teams.map((x): [string, string] => [x.scope, x.name]), ...repos.map((x): [string, string] => [`repo:${x.id}`, x.name])]);
 }
 
@@ -70,7 +71,7 @@ function PolicyForm(p: { all: ApprovalPolicies; of?: ApprovalPolicy; places: Map
       op="approvals.set_policy"
       label={p.of ? t("Change") : t("Name actions")}
       submit={t("Save")}
-      {...(p.of ? { editing: `rule:approval_policy:${p.of.place}` } : {})}
+      editing={p.of && `rule:approval_policy:${p.of.place}`}
       input={(form) => ({ place: p.of?.place ?? String(form.get("place")), operations: form.getAll("operation").map(String), reason: String(form.get("reason")) })}
     >
       {!p.of && <SelectField name="place" label={t("Where")} options={free.map(([value, name]) => ({ value, name }))} />}

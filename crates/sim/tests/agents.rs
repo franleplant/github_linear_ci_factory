@@ -1512,10 +1512,19 @@ fn an_agent_that_an_agent_added_is_held_to_it_until_a_person_takes_it_over() {
     let save = |who: &str, i: Value| o.ok(who, "agents.save", i)["agent"]["id"].as_str().unwrap().to_owned();
     let lead = "name = 'Top'\ninstructions = 'Lead.'\nlimits = { dollars_a_month = 5 }";
     save(&o.owner, json!({ "agent": top, "text": lead }));
-    let made = save(&top, json!({ "text": text("") }));
+    // It cannot give access to what it makes, however much it manages. A person does.
+    let made = o.ok(&top, "agents.save", json!({ "text": text("") }));
+    assert_eq!(made["waits_for"], json!(["team:core"]));
+    let made = made["agent"]["id"].as_str().unwrap().to_owned();
+    let give = |agent: &str| {
+        let i = json!({ "place": "team:core", "to": { "member": agent }, "level": "write" });
+        o.ok(&o.owner, "access.give", i);
+    };
+    give(&made);
     // One more below it, so that everything has to go through both.
     o.ok(&o.owner, "access.set_role", json!({ "member": made, "role": "admin" }));
     let last = save(&made, json!({ "text": text("").replace("Maker", "Last") }));
+    give(&last);
     let tree = |who: &str, id: &str| o.ok(who, "agents.get", json!({ "agent": id }))["tree"].clone();
     assert_eq!((&tree(&ana, &made)["by"], &tree(&ana, &top)["agents"]), (&json!([top]), &json!([made])));
     assert_eq!(tree(&ana, &last)["by"], json!([made]));
@@ -1523,23 +1532,24 @@ fn an_agent_that_an_agent_added_is_held_to_it_until_a_person_takes_it_over() {
         (&tree(&ana, &made)["can_take_over"], &tree(&o.owner, &made)["can_take_over"]),
         (&json!(false), &json!(true))
     );
-    // What it answers for hears of it.
+    // Who answers for it hears of it.
+    o.settle();
     let inbox = o.ok(&o.owner, "inbox.list", json!({})).to_string();
     assert!(inbox.contains("An agent added this agent, and you answer for it."), "{inbox}");
 
     // It can do no more than the first one may now.
     let make = |t: &str| json!({ "team": "core", "title": t });
-    o.ok(&last, "tickets.create", make("As the last"));
+    let ticket = json!({ "ticket": o.ok(&last, "tickets.create", make("As the last"))["id"] });
     o.ok(&o.owner, "access.set_role", json!({ "member": top, "role": "member" }));
-    assert!(o.no(&last, "tickets.create", make("No")).contains("added or changed this agent"));
+    assert!(o.no(&last, "tickets.claim", ticket.clone()).contains("added or changed this agent"));
     o.ok(&o.owner, "access.set_role", json!({ "member": top, "role": "admin" }));
-    o.ok(&last, "tickets.create", make("Again"));
+    o.ok(&last, "tickets.claim", ticket);
 
     // What it spends counts against the first one as well.
     let give = json!({ "agent": last, "task": "Make two.", "place": "team:core" });
     let spent = || {
         let b = o.ok(&o.owner, "budgets.get", json!({ "budget": format!("agent:{top}") }));
-        b["money"]["spent"].as_u64().unwrap_or_else(|| panic!("{b}"))
+        b["budget"]["spent"].as_u64().unwrap_or_else(|| panic!("{b}"))
     };
     assert_eq!(spent(), 0);
     o.script.says_as("Last", vec![vec![create("One")], vec![create("Two")], finish()]);
@@ -1560,10 +1570,11 @@ fn an_agent_that_an_agent_added_is_held_to_it_until_a_person_takes_it_over() {
 
     // A person who manages the organization takes one over, exactly as they read it.
     let over = |version: u64| json!({ "agent": made, "version": version });
-    o.no(&ana, "agents.take_over", over(1));
+    assert!(o.as_person(&ana, "agents.take_over", over(1)).is_err());
     o.no(&last, "agents.take_over", json!({ "agent": last, "version": 1 }));
-    assert!(o.no(&o.owner, "agents.take_over", over(7)).contains("which version"));
-    o.ok(&o.owner, "agents.take_over", over(1));
+    let why = o.as_person(&o.owner, "agents.take_over", over(7)).unwrap_err();
+    assert!(why.contains("which version"), "{why}");
+    o.as_person(&o.owner, "agents.take_over", over(1)).unwrap();
     o.settle();
     assert_eq!(state()["state"], "succeeded", "{}", state());
     assert!(o.titles().contains(&"Two".into()) && !o.titles().contains(&"No".into()));
@@ -1686,7 +1697,7 @@ fn an_agent_shows_each_criterion_or_says_that_it_could_not() {
     assert!(!told[1].contains(&claim(0)) && told[1].contains(&claim(1)) && !told[1].contains("How it looks"));
     // It said nothing about the second one, so Plumbline does.
     let work = o.ok(&o.owner, "agents.work", input);
-    assert_eq!(work["outcome"]["unproven"], json!([{ "on": "pull:1", "claim": claim(1) }]));
+    assert_eq!(work["work"]["outcome"]["unproven"], json!([{ "on": "pull:1", "claim": claim(1) }]), "{work}");
     let page = o.ok(&o.owner, "evidence.view", json!({ "on": "pull:1" }));
     let said: Vec<bool> = page["claims"].as_array().unwrap().iter().map(|c| c["not_shown"].is_object()).collect();
     assert_eq!(said.iter().filter(|s| **s).count(), 1, "{page}");

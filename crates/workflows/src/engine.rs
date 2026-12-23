@@ -75,10 +75,14 @@ pub fn version(v: &View, workflow: &str, number: u64) -> Result<Version, Fault> 
 pub fn stopped(v: &View, place: &Scope) -> Result<bool, Fault> {
     Ok(v.get::<Stop>(&place.0)?.is_some() || v.get::<Stop>(&Scope::org().0)?.is_some())
 }
-/// Whether someone is accountable for what `owner` owns: they are a member, and an agent has a sponsor.
-fn owner_is_here(v: &View, owner: &str) -> Result<bool, Fault> {
-    let Some(m) = v.get::<Member>(&owner.to_owned())?.filter(|m| m.active) else { return Ok(false) };
-    Ok(!v.is_paused(&m)?)
+/// Why what `owner` owns cannot go on: they are not a member, an agent has no sponsor, or an agent that
+/// added it is paused or gone.
+fn owner_is_missing(v: &View, owner: &str) -> Result<Option<PauseCause>, Fault> {
+    let Some(m) = v.get::<Member>(&owner.to_owned())?.filter(|m| m.active) else { return Ok(Some(PauseCause::Owner)) };
+    if !v.is_paused(&m)? {
+        return Ok(None);
+    }
+    Ok(Some(if v.held_by(&m)?.is_some() { PauseCause::Author } else { PauseCause::Owner }))
 }
 /// Pauses what is under way for whoever is no longer here (ACC-5). It loses their access by itself,
 /// but a command on a machine asks for none and would go on.
@@ -88,8 +92,11 @@ pub fn on_leaving(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     }
     for r in tx.by::<Run>("open", &(), None, usize::MAX)?.items {
         let Some(w) = tx.get::<Workflow>(&r.workflow)? else { continue };
-        if r.state != RunState::Queued && !owner_is_here(tx, &w.owner)? {
-            pause(tx, &r.id, PauseCause::Owner, None)?;
+        if r.state == RunState::Queued {
+            continue;
+        }
+        if let Some(cause) = owner_is_missing(tx, &w.owner)? {
+            pause(tx, &r.id, cause, None)?;
         }
     }
     Ok(())
@@ -614,10 +621,12 @@ pub fn resume(tx: &mut Tx, run: &str) -> Result<Result<(), String>, Fault> {
     if doing.emergency(tx)? {
         return Ok(Err("All agent activity here is stopped. Lift the emergency stop first.".into()));
     }
-    if !owner_is_here(tx, &doing.workflow.owner)? {
-        return Ok(
-            Err("The owner of this workflow has left. Someone who manages it has to take it over first.".into()),
-        );
+    if let Some(cause) = owner_is_missing(tx, &doing.workflow.owner)? {
+        return Ok(Err(if cause == PauseCause::Author {
+            "An agent that added or changed the agent of this run is paused or gone. A person who manages agents has to take the agent over first.".into()
+        } else {
+            "The owner of this workflow has left. Someone who manages it has to take it over first.".into()
+        }));
     }
     for (workflow, number) in doing.under() {
         if authors::away(tx, &workflow, number)?.is_some() {
@@ -1271,8 +1280,8 @@ impl Doing {
         if self.would(tx, RunMove::Start)?.is_none() {
             return Ok(());
         }
-        if !owner_is_here(tx, &self.workflow.owner)? {
-            self.pause(tx, PauseCause::Owner, None)?;
+        if let Some(cause) = owner_is_missing(tx, &self.workflow.owner)? {
+            self.pause(tx, cause, None)?;
             return Ok(());
         }
         // Cleanup is paid for before anything can need it (G16).
@@ -1309,7 +1318,7 @@ impl Doing {
             PauseCause::Emergency => "Paused, because all agent activity here was stopped.",
             PauseCause::Owner => "Paused, because the owner of the workflow has left.",
             PauseCause::Parent => "Paused together with the run that started it.",
-            PauseCause::Author => "Paused, because an agent that added or changed the workflow is paused or gone.",
+            PauseCause::Author => "Paused, because an agent that added or changed what runs here is paused or gone.",
         }
         .into();
         for i in 0..self.steps.len() {
