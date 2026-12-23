@@ -1654,7 +1654,7 @@ export type Device = {
 /** Which side decides. */
 export type Direction = "from" | "to";
 /** Why an approval does not count. */
-export type Discounted = "no_write" | "contributed" | "took_part" | "agent" | "same_sponsor" | "asked" | "outdated";
+export type Discounted = "no_write" | "contributed" | "took_part" | "related" | "agent" | "same_sponsor" | "asked" | "outdated";
 export type DismissedAs = {
   by: Author;
   at: number;
@@ -2968,6 +2968,8 @@ export type Member = {
   sponsor?: Subject | null;
   /** The agent or person that created this agent. An agent cannot raise one it created (ACC-12). */
   created_by?: string | null;
+  /** Other agents that changed what this agent is. They stay here when someone changes it again. */
+  changed_by?: (string)[];
   /** The person's account, which is how they sign in. Agents have none. */
   account?: string | null;
   /** False once they left or were removed. They stay on record, because what they did does. */
@@ -4481,7 +4483,7 @@ export type ReviewAsked = {
 /** Which approvals count, and what else has to be settled in review (PR-5, PR-6, PR-11). */
 export type ReviewRules = {
   agents?: AgentApprovals;
-  /** Agents with the same sponsor count as independent of each other and of their sponsor. */
+  /** Agents with the same sponsor count as independent of each other and of their sponsor. Agents are never independent of one that added or changed them, or of others it did that to. */
   same_sponsor?: boolean;
   /** Approvals by those who asked for the work or sponsor it do not count. */
   not_by_askers?: boolean;
@@ -6206,6 +6208,8 @@ export interface Ops {
   sponsor?: Subject | null;
   /** The agent or person that created this agent. An agent cannot raise one it created (ACC-12). */
   created_by?: string | null;
+  /** Other agents that changed what this agent is. They stay here when someone changes it again. */
+  changed_by?: (string)[];
   /** The person's account, which is how they sign in. Agents have none. */
   account?: string | null;
   /** False once they left or were removed. They stay on record, because what they did does. */
@@ -6384,6 +6388,8 @@ export interface Ops {
   sponsor?: Subject | null;
   /** The agent or person that created this agent. An agent cannot raise one it created (ACC-12). */
   created_by?: string | null;
+  /** Other agents that changed what this agent is. They stay here when someone changes it again. */
+  changed_by?: (string)[];
   /** The person's account, which is how they sign in. Agents have none. */
   account?: string | null;
   /** False once they left or were removed. They stay on record, because what they did does. */
@@ -6484,6 +6490,8 @@ export interface Ops {
   sponsor?: Subject | null;
   /** The agent or person that created this agent. An agent cannot raise one it created (ACC-12). */
   created_by?: string | null;
+  /** Other agents that changed what this agent is. They stay here when someone changes it again. */
+  changed_by?: (string)[];
   /** The person's account, which is how they sign in. Agents have none. */
   account?: string | null;
   /** False once they left or were removed. They stay on record, because what they did does. */
@@ -6509,6 +6517,8 @@ export interface Ops {
   sponsor?: Subject | null;
   /** The agent or person that created this agent. An agent cannot raise one it created (ACC-12). */
   created_by?: string | null;
+  /** Other agents that changed what this agent is. They stay here when someone changes it again. */
+  changed_by?: (string)[];
   /** The person's account, which is how they sign in. Agents have none. */
   account?: string | null;
   /** False once they left or were removed. They stay on record, because what they did does. */
@@ -6546,6 +6556,8 @@ export interface Ops {
   sponsor?: Subject | null;
   /** The agent or person that created this agent. An agent cannot raise one it created (ACC-12). */
   created_by?: string | null;
+  /** Other agents that changed what this agent is. They stay here when someone changes it again. */
+  changed_by?: (string)[];
   /** The person's account, which is how they sign in. Agents have none. */
   account?: string | null;
   /** False once they left or were removed. They stay on record, because what they did does. */

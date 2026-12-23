@@ -232,9 +232,12 @@ impl Command for Save {
             }
             None => (create(tx, &me, &d, i.sponsor)?, None),
         };
-        if m.name != d.name.trim() || i.agent.is_none() {
-            let m = Member { name: d.name.trim().to_owned(), ..m.clone() };
-            tx.as_system("whether they may was decided above", |tx| tx.put(&m))?;
+        let mut now = Member { name: d.name.trim().to_owned(), ..m.clone() };
+        if me.is_agent() && i.agent.is_some() {
+            now.changed_by.insert(me.id.clone());
+        }
+        if now != m || i.agent.is_none() {
+            tx.as_system("whether they may was decided above", |tx| tx.put(&now))?;
         }
         let waits_for = give(tx, &m, old.as_ref().map(|a| &a.definition), &d)?;
         budget(tx, &m.id, old.as_ref().map(|a| &a.definition), &d)?;
