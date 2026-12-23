@@ -171,9 +171,36 @@ pub fn holds_up(write: bool, latest: bool, set_aside: bool, answered: bool) -> H
     }
 }
 
+/// Who may set a review aside (PR-4, FAC-28): its reviewer, and those who manage the repository. What
+/// an agent holds up can be let go by anyone whose own approval of the change would count too.
+pub fn may_set_aside(own: bool, manages: bool, held_by_agent: bool, approval: Result<(), Discounted>) -> bool {
+    own || manages || (held_by_agent && approval.is_ok())
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    /// Nobody who worked on a change gets rid of someone else's review by being allowed to approve,
+    /// and a person's review is never set aside that way.
+    #[kani::proof]
+    fn who_worked_on_it_cannot_set_a_review_aside() {
+        let bit = || kani::any::<bool>();
+        let p = Policy { agents: bit(), same_sponsor: bit(), not_by_askers: bit(), keep: bit() };
+        let a = Approval {
+            write: bit(),
+            agent: bit(),
+            contributed: bit(),
+            took_part: bit(),
+            same_sponsor: bit(),
+            asked: bit(),
+            current: bit(),
+        };
+        let held_by_agent = bit();
+        if may_set_aside(false, false, held_by_agent, counts(p, a)) {
+            assert!(held_by_agent && a.write && !a.contributed && !a.took_part);
+        }
+    }
 
     fn state() -> State {
         match kani::any::<u8>() % 5 {

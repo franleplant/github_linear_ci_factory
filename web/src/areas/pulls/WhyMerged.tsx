@@ -1,0 +1,77 @@
+// How a merged pull request came to merge, kept for good (PR-17).
+import { Link } from "react-router";
+import { useRead } from "../../api/client";
+import type { MergeCondition } from "../../api/ops.gen";
+import { plural, rich, t } from "../../text";
+import { By, Reference, Section, StatusMark, Tag, Time, Who } from "../../ui";
+import type { Detail } from "./types";
+
+function Condition(p: { what: MergeCondition }) {
+  const { what } = p;
+  if (what === "queue") return t("The merge queue tested it together with what was ahead of it");
+  if ("checks" in what)
+    return (
+      <>
+        {t("These checks passed on exactly the files that merged:")}{" "}
+        {what.checks.passed.map((c) => (
+          <span key={c.check}>
+            <span className="mono">{c.check}</span> <Reference subject={`run:${c.run}`} plain />{" "}
+          </span>
+        ))}
+      </>
+    );
+  if ("approvals" in what)
+    return (
+      <>
+        {plural(what.approvals.asked, { one: "{n} approval was needed. Given by", other: "{n} approvals were needed. Given by" })}{" "}
+        {what.approvals.given.map((g) => (
+          <span key={g.review}>
+            <By of={g.by} /> {g.asked_for_it && <Tag tone="wait">{t("Asked for this work")}</Tag>}{" "}
+          </span>
+        ))}
+      </>
+    );
+  if ("evidence" in what) return plural(what.evidence.shown.length, { one: "The evidence it needed was there: {n} item", other: "The evidence it needed was there: {n} items" });
+  if ("rules_accepted" in what) return <>{rich("{who} accepted what it changes about how changes are judged", { who: <By of={what.rules_accepted.by} /> })}</>;
+  return <>{rich("{who} accepted its content, which came from outside", { who: <Who id={what.content_accepted.by} /> })}</>;
+}
+
+export function WhyMerged(p: { detail: Detail }) {
+  const { landed, repo, into } = p.detail.pull;
+  const name = useRead("code.repository", { repo }, landed != null).data?.name;
+  if (!landed) return null;
+  const by = <By of={landed.by} />;
+  return (
+    <Section title={t("Why it merged")}>
+      <p className="sentence">
+        {landed.automatic
+          ? rich("It merged into {branch} by itself once nothing was missing, as {who} had asked", { branch: <span className="mono">{into}</span>, who: by })
+          : rich("{who} merged it into {branch}", { branch: <span className="mono">{into}</span>, who: by })}{" "}
+        <Time at={landed.at} />{" "}
+        {name && (
+          <Link className="mono" to={`/code/${encodeURIComponent(name)}/commit/${landed.commit}`}>
+            {landed.commit.slice(0, 9)}
+          </Link>
+        )}
+      </p>
+      {landed.bypass && (
+        <p>
+          <StatusMark mark="warn" tone="wait">
+            {rich("{who} let it through without everything that was asked for: {reason}", { who: <By of={landed.bypass.by} />, reason: <bdi key="r">{landed.bypass.reason}</bdi> })}
+          </StatusMark>
+        </p>
+      )}
+      <ul className="conditions">
+        {landed.met.map((m, i) => (
+          <li key={i}>
+            <StatusMark mark={m.waived ? "warn" : "done"} tone={m.waived ? "wait" : "good"}>
+              {m.waived && <strong>{t("Waived.")} </strong>}
+              <Condition what={m.what} />
+            </StatusMark>
+          </li>
+        ))}
+        {landed.met.length === 0 && <li className="muted">{t("No rule asked for anything on this branch.")}</li>}
+      </ul>
+    </Section>
+  );
+}

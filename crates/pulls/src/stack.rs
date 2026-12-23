@@ -13,7 +13,7 @@ use code::model::HEADS;
 use code::packs::fault;
 use kernel::*;
 use objects::merge::{self, With};
-use objects::{Commit, Object, Oid, Source, walk};
+use objects::{Object, Oid, Source, walk};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -62,14 +62,7 @@ fn take_in(tx: &mut Tx, p: &Pull, base: Option<Oid>, onto: Oid) -> Result<Taken,
         return Ok(Taken::Conflicts(m.conflicts.into_iter().map(|c| c.path).collect()));
     }
     let who = change::person(tx, "")?;
-    let c = Object::from_commit(&Commit {
-        tree: m.tree,
-        parents: vec![p.head, onto],
-        author: who.clone(),
-        committer: who,
-        signature: None,
-        message: format!("Take in {}\n", p.into),
-    });
+    let c = change::commit(tx, m.tree, vec![p.head, onto], who, &format!("Take in {}", p.into))?;
     let to = c.id();
     let mut made = m.made;
     made.push(c);
