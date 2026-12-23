@@ -23,7 +23,8 @@ use tickets::documents::{Doc, DocEdit};
 use tickets::model::Ticket;
 use tickets::projects::Project;
 use tickets::remarks::DocComment;
-use workflows::model::{Run, RunState, Workflow};
+use workflows::deploy::{self, Deployment};
+use workflows::model::{DeploymentState, Run, RunState, Workflow};
 
 pub fn sources() -> Sources {
     Sources { hear, title, around, paths }
@@ -48,6 +49,7 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
             v.get::<Proposal>(&id)?.map(|p| rulebook::proposal_out(v, p)).transpose()?.map(|p| p.reads.title)
         }
         "member" => v.get::<Member>(&id)?.map(|m| m.name),
+        "deployment" => v.get::<Deployment>(&id)?.map(|d| format!("{} to {}", d.name, d.target)),
         "repo" => {
             let (id, path) = id.split_once('#').map_or((id.as_str(), None), |(r, p)| (r, Some(p)));
             let repo = v.get::<::code::Repo>(&id.to_owned())?;
@@ -92,6 +94,7 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "decision" => decision(tx, h),
         "rule" => rule(tx, h),
         "run" | "workflow" | "test" | "queue" | "agent" | "flag" => automation(tx, h),
+        "deployment" => deployment(tx, h),
         _ => Ok(()),
     }
 }
@@ -310,6 +313,45 @@ fn decision(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         _ => return Ok(()),
     };
     tell(tx, h, &d.asked_by, Why::Yours, &notice(h, Kind::Outcome, what))
+}
+
+/// Whoever can approve a deployment is asked, and whoever started it hears if it needs them.
+fn deployment(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    use DeploymentState as S;
+    let e = &h.event;
+    let Some(d) = tx.get::<Deployment>(&text(h, "deployment"))? else { return Ok(()) };
+    if e.kind != "deployment.moved" {
+        return Ok(());
+    }
+    // As it was then, and only if it still is.
+    if e.data["state"] != serde_json::to_value(d.state)? {
+        return Ok(());
+    }
+    if d.state == S::Approval {
+        let n = asks(h, Kind::Decision, "This deployment waits for someone to approve it.", "approve");
+        let (named, not) = deploy::approvers(tx, &d)?;
+        let (all, why) = match named.is_empty() {
+            true => (managers(tx, &d.place)?, Why::Manages),
+            false => (named.into_iter().collect(), Why::Asked),
+        };
+        for m in all.iter().filter(|m| Some(*m) != not.as_ref()) {
+            tell(tx, h, m, why.clone(), &n)?;
+        }
+        return Ok(());
+    }
+    settled(tx, &e.subject, None, |w| w == "approve")?;
+    let what = match d.state {
+        S::Failed => "The deployment you started failed.",
+        S::Paused => "The deployment you started is paused, and goes on only when someone says so.",
+        S::RolledBack => "The deployment you started was rolled back.",
+        S::Rejected => "The deployment you started was refused.",
+        S::Live => return news(tx, h, &e.subject, &e.scope, "This deployment is live."),
+        _ => return Ok(()),
+    };
+    if d.asked_by.member.is_empty() {
+        return news(tx, h, &e.subject, &e.scope, what);
+    }
+    tell(tx, h, &d.asked_by.member, Why::Yours, &notice(h, Kind::Outcome, what))
 }
 
 /// Someone who goes on writing is news once in this time.

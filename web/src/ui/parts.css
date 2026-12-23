@@ -170,6 +170,7 @@ a.row-main:focus-visible { outline: none; }
 /* Beside the title, and so still there when the line above it has scrolled away. */
 .object[data-sticky="true"] > header > .actions { margin-block-start: 26px; }
 html:has(.object[data-sticky="true"]) { scroll-padding-block: 165px 40px; }
+.slim { display: none; }
 .object[data-wide="true"] { max-inline-size: none; }
 .object .columns[data-alone="true"] { grid-template-columns: minmax(0, 1fr); }
 .object .columns[data-alone="true"] > .main { padding-inline-start: 0; border: 0; }
@@ -244,7 +245,7 @@ a.code-number:hover, button.code-number:hover { color: var(--text); }
 .anchored { position: relative; scroll-margin-block: 80px; border-radius: var(--radius); }
 .anchored[data-here="true"] { background: var(--chalk-soft); box-shadow: 0 0 0 var(--s2) var(--chalk-soft); }
 .anchor { position: absolute; inset-block-start: 0; inset-inline-end: 0; opacity: 0; }
-.anchored:hover .anchor, .anchor:focus-visible { opacity: 1; }
+.anchored:hover > .anchor, .anchor:focus-visible { opacity: 1; }
 @media (hover: none) { .anchor { opacity: 1; } }
 /* Keys mean nothing without a keyboard. */
 @media (hover: none), (max-width: 720px) { .button .keys { display: none; } }
@@ -269,7 +270,11 @@ img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit
 
 @media (max-width: 720px), (max-height: 500px) {
   .object[data-sticky="true"] > header { position: static; }
-  html:has(.object[data-sticky="true"]) { scroll-padding-block: 80px; }
+  /* The header would cover too much. Its title, state and what is missing stay, and take no room of their own. */
+  .slim { display: block; position: sticky; z-index: 5; inset-block-start: 0; block-size: 0; margin-block-end: calc(-1 * var(--s4)); margin-inline: calc(-1 * var(--s4)); }
+  .slim > div { padding: var(--s2) var(--s4); border-block-end: 1px solid var(--line); background: var(--bg); }
+  .slim p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  html:has(.object[data-sticky="true"]) { scroll-padding-block: 100px 80px; }
 }
 @media (max-width: 720px) {
   .page { gap: var(--s4); padding: var(--s4) var(--s4) var(--s6); }
