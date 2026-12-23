@@ -1,6 +1,7 @@
 import { expect, look, say, test } from "./film";
 import { type Line, Mind } from "./mind";
 import { Agent, open, org, signIn } from "./product";
+import { fits } from "./views";
 
 const filming = process.env.RECORD === "1";
 /** What the stand-in model says, one answer after another. */
@@ -134,10 +135,12 @@ test("work on every line reads well in the dark and on a phone", async ({ page }
   await signIn(page);
   await open(page, "agents");
   await expect(page.locator(".lane").first()).toBeVisible();
+  await fits(page, "the agents");
   await page.screenshot({ path: "../evidence-out/flow.png", fullPage: true });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.screenshot({ path: "../evidence-out/flow-dark.png", fullPage: true });
   await page.setViewportSize({ width: 390, height: 800 });
+  await fits(page, "the agents on a phone");
   await page.screenshot({ path: "../evidence-out/flow-phone.png", fullPage: true });
   await page.goto(`/${org}/agents/new`);
   await expect(page.getByLabel("Name", { exact: true })).toBeVisible();

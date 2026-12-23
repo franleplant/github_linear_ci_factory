@@ -28,7 +28,7 @@
 .stages > div[data-empty="true"]::before { background: var(--bg); border: 1px solid var(--edge); }
 .stages h3 { font-weight: 500; }
 .stages ul { list-style: none; padding: 0; margin-block-start: var(--s2); display: grid; gap: var(--s3); }
-.work { display: grid; gap: 2px; justify-items: start; min-inline-size: 0; }
+.work { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; justify-items: start; min-inline-size: 0; }
 .work > * { max-inline-size: 100%; }
 .work-open { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); min-block-size: 24px; text-decoration: none; }
 .work-open:hover { text-decoration: underline; }
