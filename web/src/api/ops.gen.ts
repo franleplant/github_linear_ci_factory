@@ -10758,6 +10758,8 @@ export interface Ops {
   more: number;
   /** What your agents are doing, those that are stuck first. */
   agents: (AgentNow)[];
+  /** How many more agents you answer for. Those shown are the ones that do something, as far as there are any. */
+  more_agents: number;
   /** What landed since your last visit and concerns you, the latest first: your work, your agents' work, and what you follow. */
   landed: (LandedThing)[];
   /** There may be more than is shown. */
