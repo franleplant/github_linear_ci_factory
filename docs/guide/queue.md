@@ -4,7 +4,7 @@ A merge queue merges changes one after another, each tested exactly as it will l
 
 ## Give a branch a queue
 
-A rule of the repository does it. Name the checks that have to pass.
+A rule of the repository does it, which a person sets or agrees to. Name the checks that have to pass.
 
 ```sh
 plumbline code create web --visibility private
@@ -12,7 +12,8 @@ git clone $SERVER/git/acme/web
 cd web
 git commit --allow-empty -m "Begin"
 git push origin HEAD:main
-plumbline code set-rule web '{"pattern": "main", "queue": true, "checks": ["test"]}'
+plumbline rules propose code.set_rule '{"repo": "web", "rule": {"pattern": "main", "queue": true, "checks": ["test"]}}' "Changes used to break each other"
+# A person agrees to it in Plumbline, under Agents, Rules.
 plumbline queue list
 ```
 

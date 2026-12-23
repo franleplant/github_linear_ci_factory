@@ -9,7 +9,8 @@ use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
 use sim::{
-    access, code, deployments, doors, evidence, find, inbox, leaks, memories, pulls, queue, runs, tickets, trust, world,
+    access, code, deployments, doors, evidence, find, inbox, leaks, memories, pulls, queue, rulebook, runs, tickets,
+    trust, world,
 };
 use std::sync::Arc;
 
@@ -175,6 +176,26 @@ fn results_do_not_leak_through_failures() {
             total.unknown,
         ];
         assert!(least.iter().all(|n| *n > 100), "{total:?}");
+    }
+}
+
+/// FAC-28: only what a person who manages the repository agreed to counts, word for word, whoever
+/// proposes, changes, declines and agrees meanwhile.
+#[test]
+fn only_rules_that_a_person_agreed_to_count() {
+    let (done, enough) = histories(200, |seed| rulebook::run(seed, 60));
+    let sum = |f: fn(&rulebook::Tally) -> usize| done.iter().map(f).sum::<usize>();
+    println!("{} proposed, {} agreed to", sum(|t| t.proposed), sum(|t| t.agreed));
+    if enough {
+        for (what, n) in [
+            ("agreed to", sum(|t| t.agreed)),
+            ("tried by a program", sum(|t| t.not_a_person)),
+            ("agreed to with an older text", sum(|t| t.other_text)),
+            ("written for an older rule", sum(|t| t.other_rule)),
+            ("ended", sum(|t| t.ended)),
+        ] {
+            assert!(n > 20, "only {n} were {what}");
+        }
     }
 }
 
@@ -363,7 +384,7 @@ fn an_outsider_cannot_tell_what_is_there() {
         let files = Files::memory();
         let engine = app::engine(Arc::new(MemStore::default()), files.clone()).with(vault);
         let w = world::found(&engine, "r");
-        let boss = Actor::member(&w.owner, "api");
+        let boss = Actor { in_person: true, ..Actor::member(&w.owner, "api") };
         let ask = |op: &str, input, now| world::ask(&engine, "r", &boss, op, input, None, now).unwrap().output;
         let guest = ask("access.add_member", json!({ "name": "G", "kind": "person", "role": "guest" }), 1)["id"]
             .as_str()
@@ -389,7 +410,7 @@ fn an_outsider_cannot_tell_what_is_there() {
             let head = push("topic", &[first], "2");
             ask("pulls.create", json!({ "repo": repo, "branch": "topic", "title": "P", "description": "D" }), 1);
             let rule = json!({ "pattern": "main", "queue": true, "checks": ["test"] });
-            ask("code.set_rule", json!({ "repo": repo, "rule": rule }), 1);
+            ask("code.set_rule", json!({ "repo": repo, "rule": rule, "reason": "We agreed on it." }), 1);
             entry = ask("queue.add", json!({ "pull": 1, "head": head }), 1)["entry"]["id"].as_str().unwrap().to_owned();
         }
         let t = ask("tickets.create", json!({ "team": team, "title": "Secret" }), 1)["id"].as_str().unwrap().to_owned();

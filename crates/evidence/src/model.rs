@@ -23,6 +23,18 @@ pub enum Strength {
     CheckedWithinLimits,
     Proved,
 }
+impl Strength {
+    pub fn word(self) -> &'static str {
+        match self {
+            Strength::Proved => "Proved",
+            Strength::CheckedWithinLimits => "Checked within limits",
+            Strength::Tested => "Tested",
+            Strength::Demonstrated => "Demonstrated",
+            Strength::Reviewed => "Reviewed",
+            Strength::Asserted => "Asserted",
+        }
+    }
+}
 impl From<rule::Level> for Strength {
     fn from(l: rule::Level) -> Self {
         match l {
@@ -250,6 +262,15 @@ pub struct Wanted {
     /// Who is to supply it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assignee: Option<String>,
+    /// The change it is asked for on. Without one it is asked for on the main branch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<String>,
+    /// The run in which the agent that was asked works on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
+    /// Why the agent that was asked did not start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_started: Option<String>,
 }
 
 /// What happened to a claim in one repository. Kept apart from the claim, because the claims of a
@@ -610,6 +631,9 @@ events! {
     ClaimWithdrawn "claim.withdrawn" "A claim no longer counts, or counts again." (AUDITED) { repo: String, claim: String, withdrawn: bool }
     EvidenceWanted "claim.evidence_wanted" "Someone asked for stronger evidence for a claim." {
         repo: String, claim: String, at_least: Strength, assignee: Option<String>, on: Option<String>,
+    }
+    EvidenceSettled "claim.evidence_settled" "Stronger evidence that someone asked for is there, or is not asked for any more." {
+        repo: String, claim: String, on: Option<String>, supplied: bool,
     }
     MatchProposed "claim.match_proposed" "Someone says that a check is evidence for a claim." { repo: String, claim: String }
     MatchAccepted "claim.match_accepted" "A reviewer accepted that a check matches a claim." { repo: String, claim: String }
