@@ -1,0 +1,41 @@
+# Only for a trial, never lands.
+name: try
+on: pull_request
+permissions:
+  contents: read
+  checks: write
+concurrency:
+  group: try
+  queue: max
+jobs:
+  part:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        what: ["true", "false", "sleep 300"]
+    outputs:
+      s0: ${{ steps.done.outputs.s0 }}
+      s1: ${{ steps.done.outputs.s1 }}
+      s2: ${{ steps.done.outputs.s2 }}
+    steps:
+      - run: ${{ matrix.what }}
+        timeout-minutes: 1
+      - id: done
+        run: echo "s${{ strategy.job-index }}=passed" >> "$GITHUB_OUTPUT"
+  verdict:
+    needs: part
+    if: always()
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          SAYS: ${{ toJSON(needs) }}
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          echo "$SAYS"
+          gh api "repos/$GITHUB_REPOSITORY/check-runs" -f name=landing -f head_sha="$SHA" -f status=completed -f conclusion=failure -f 'output[title]=Trial' -f 'output[summary]=Trial of a note without a comment.' --jq .id
+          false
