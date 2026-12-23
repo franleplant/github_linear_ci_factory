@@ -58,6 +58,7 @@ pub fn links() -> Links {
         demands,
         marked,
         owners,
+        services,
         touched: |tx, on| pull(on).map_or(Ok(()), |id| ::pulls::life::touched(tx, id)),
         supported: |tx, ticket, criterion, supported, accepted| {
             tickets::outside::support_changed(tx, ticket, criterion, supported, accepted)
@@ -312,6 +313,25 @@ fn owners(v: &View, c: &Change, paths: &[String]) -> Result<Vec<Affected>, Fault
         };
         let (kind, id) = who.parts();
         out.push(Affected { place: format!("{kind}:{id}"), name, why });
+    }
+    Ok(out)
+}
+/// Where code of this repository is live now, as far as the reader may see it. Words about the code
+/// do not change what runs.
+fn services(v: &View, c: &Change, paths: &[String]) -> Result<Vec<Affected>, Fault> {
+    let is_words = |p: &String| p.starts_with("docs/") || p.ends_with(".md");
+    if paths.iter().all(is_words) {
+        return Ok(vec![]);
+    }
+    let mut out = Vec::new();
+    for t in v.list::<deploy::Target>(&(), None, usize::MAX)?.items {
+        let live = t.live.as_ref().map(|d| v.get::<deploy::Deployment>(d)).transpose()?.flatten();
+        let Some(live) = live.filter(|d| d.contents.repo == c.repo) else { continue };
+        out.push(Affected {
+            place: format!("deployment:{}", live.id),
+            name: t.name,
+            why: format!("Runs this repository's code, from {}", live.name),
+        });
     }
     Ok(out)
 }

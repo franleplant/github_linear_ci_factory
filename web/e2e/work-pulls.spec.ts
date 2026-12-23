@@ -389,6 +389,9 @@ test("the evidence a reviewer had seen is kept, and what counts since is told ap
   await page.getByRole("dialog").getByRole("textbox").fill("Two clerks can give back too much. See the failing claim.");
   await page.getByRole("dialog").getByRole("button", { name: "Request changes" }).click();
   await expect(page.getByRole("heading", { name: "From people" })).toHaveCount(1);
+  // The order of EV-1, now that someone wrote something.
+  const parts = page.locator(".evidence > section > header, .evidence > section > h2");
+  await expect(parts).toHaveText([/became weaker/, /^Intent/, /^Claims/, /^Before and after/, /^Critical code/, /^Impact/, /^From people/, /^Everything else/]);
   const review = page.getByRole("article", { name: "Review" }).first();
   await expect(review.getByText(/items of evidence counted then/)).toBeVisible();
   await expect(review.getByText(/that did not then/)).toHaveCount(0);
