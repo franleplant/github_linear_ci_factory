@@ -619,3 +619,31 @@ covers = "code"
 file = "web/e2e/workflows.spec.ts"
 check = "whoever has a file finds out what made it, and a changed file is not known"
 limits = "One browser, and a machine played by the test."
+
+[[claim]]
+supports = ["CI-1"]
+claim = "Whatever a repository holds, a proposal is a workflow without mistakes, and nothing that the repository's files word themselves becomes a part of it."
+level = "tested"
+covers = "code"
+file = "crates/workflows/src/quick.rs"
+check = "a_proposal_is_always_a_sound_workflow"
+limits = "Random sets of the files that are looked at, with a few contents each, some of them hostile."
+
+[[claim]]
+supports = ["CI-1"]
+claim = "What is proposed for a Node, a Python and a Go project runs in the named images with only the named addresses, passes, and fails once a test in the project fails."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "what_is_proposed_for_a_repository_works"
+limits = "Three small projects. Rust was tried by hand. Maven, Gradle, Ruby, PHP, .NET, pnpm, Yarn, Bun, uv and Poetry are proposed without having been run."
+
+[[claim]]
+supports = ["CI-1"]
+completes = true
+claim = "On screen, a repository without checks is offered some that fit its files, and one action turns them on and starts the first run. Later pushes are tested the same way."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a repository without checks is offered some that fit it, and one action turns them on"
+limits = "One repository with a Node and a Go project, and a machine played by the test."

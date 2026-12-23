@@ -9,6 +9,7 @@ import { OneDeployment, Targets } from "./Deployments";
 import { Machines } from "./Machines";
 import { WhereFrom } from "./Origin";
 import { OnePreview, Previews } from "./Previews";
+import { QuickStart } from "./Quick";
 import { OneRun } from "./Run";
 import { Secrets } from "./Secrets";
 import { UnreliableTests } from "./Tests";
@@ -41,7 +42,8 @@ function List() {
       actions={
         <>
           <ChoosePlace />
-          <Link className="button primary" to={inPlace("/workflows/new", where)}>
+          {/* A repository without checks is offered some, which is then what to do first. */}
+          <Link className={where?.startsWith("repo:") ? "button" : "button primary"} to={inPlace("/workflows/new", where)}>
             <Plus aria-hidden="true" />
             {t("New workflow")}
           </Link>
@@ -62,32 +64,26 @@ function List() {
 
 function Runs() {
   const place = useWhere();
-  return (
-    <RunPages
-      key={place}
-      place={place}
-      empty={
-        <Notice title={t("Nothing has run yet")}>
-          <p>{t("A run appears here as soon as a workflow starts, by itself or by hand. Write one, or push one to a repository under .forge/workflows.")}</p>
-        </Notice>
-      }
-    />
+  const none = (
+    <Notice title={t("Nothing has run yet")}>
+      <p>{t("A run appears here as soon as a workflow starts, by itself or by hand. Write one, or push one to a repository under .forge/workflows.")}</p>
+    </Notice>
   );
+  return <RunPages key={place} place={place} empty={place?.startsWith("repo:") ? <QuickStart place={place}>{none}</QuickStart> : none} />;
 }
 
 function All() {
   const place = useWhere();
   const read = useRead("workflows.list", place ? { place } : {});
+  const none = (
+    <Notice title={t("No workflows here yet")}>
+      <p>{t("A workflow does something each time something happens: it tests a push, tells a channel, or gives a ticket to an agent.")}</p>
+    </Notice>
+  );
   return (
     <Loaded
       read={read}
-      empty={(r) =>
-        r.items.length === 0 && (
-          <Notice title={t("No workflows here yet")}>
-            <p>{t("A workflow does something each time something happens: it tests a push, tells a channel, or gives a ticket to an agent.")}</p>
-          </Notice>
-        )
-      }
+      empty={(r) => r.items.length === 0 && (place?.startsWith("repo:") ? <QuickStart place={place}>{none}</QuickStart> : none)}
     >
       {(r) => (
         <Rows label={t("Workflows")}>

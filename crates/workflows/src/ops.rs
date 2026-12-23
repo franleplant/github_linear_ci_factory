@@ -212,6 +212,9 @@ pub struct SaveIn {
     pub place: Option<Scope>,
     /// The workflow in TOML. `workflows.check` says what is wrong with it, if anything.
     pub text: String,
+    /// Also turns a new one on, which takes manage access.
+    #[serde(default)]
+    pub on: bool,
 }
 impl Command for Save {
     fn run(tx: &mut Tx, i: SaveIn) -> Result<Workflow, Fault> {
@@ -262,7 +265,7 @@ impl Command for Save {
             triggers::arm(tx, &w, &v.definition)?;
         }
         tx.emit(&w.place, &subject(&w.id), &Saved { workflow: w.id.clone(), version: w.version })?;
-        Ok(w)
+        if i.on && w.status == Status::Draft { TurnOn::run(tx, WhichWorkflow { workflow: w.id }) } else { Ok(w) }
     }
 }
 

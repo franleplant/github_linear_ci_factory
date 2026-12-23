@@ -94,6 +94,38 @@ pub fn on_check(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
 /// How workflows know whether code can be relied on.
 pub struct Trust;
 impl Code for Trust {
+    fn files(&self, v: &View, repo: &str, commit: &str) -> Result<Vec<String>, Fault> {
+        let (Some(r), Ok(id)) = (v.get::<Repo>(&repo.to_owned())?, commit.parse::<Oid>()) else { return Ok(Vec::new()) };
+        let code = r.reader(v)?;
+        let mut open = std::collections::VecDeque::from([(String::new(), code.commit(id).map_err(code::packs::fault)?.tree)]);
+        let mut found = Vec::new();
+        while let Some((folder, tree)) = open.pop_front() {
+            for e in code.tree(tree).map_err(code::packs::fault)? {
+                let path = format!("{folder}{}", String::from_utf8_lossy(&e.name));
+                match e.mode {
+                    Mode::Folder => open.push_back((format!("{path}/"), e.id)),
+                    Mode::File | Mode::Executable => found.push(path),
+                    _ => {}
+                }
+            }
+            if found.len() > ENTRIES / 4 {
+                break;
+            }
+        }
+        Ok(found)
+    }
+    fn text(&self, v: &View, repo: &str, commit: &str, path: &str) -> Result<Option<String>, Fault> {
+        let (Some(r), Ok(id)) = (v.get::<Repo>(&repo.to_owned())?, commit.parse::<Oid>()) else { return Ok(None) };
+        let code = r.reader(v)?;
+        let damaged = |e| code::packs::fault(e);
+        let tree = code.commit(id).map_err(damaged)?.tree;
+        let Some(e) = walk::at_path(&code, tree, path).map_err(damaged)? else { return Ok(None) };
+        if !matches!(e.mode, Mode::File | Mode::Executable) {
+            return Ok(None);
+        }
+        let bytes = code.blob(e.id).map_err(damaged)?;
+        Ok((bytes.len() <= LARGEST).then(|| String::from_utf8_lossy(&bytes).into_owned()))
+    }
     fn fingerprint(&self, v: &View, repo: &str, commit: &str, patterns: &[String]) -> Result<Option<String>, Fault> {
         v.as_system("only whether files changed is learned from it", |v| {
             let (Some(r), Ok(id)) = (v.get::<Repo>(&repo.to_owned())?, commit.parse::<Oid>()) else { return Ok(None) };

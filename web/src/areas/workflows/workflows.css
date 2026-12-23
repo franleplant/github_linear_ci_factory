@@ -145,6 +145,8 @@
 .considered-list > li { display: grid; gap: var(--s1); padding-block: var(--s3); border-block-end: 1px solid var(--line); }
 .considered { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
 
+.proposed { list-style: none; padding: 0; display: grid; gap: var(--s4); }
+.proposed p { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; margin-block-end: var(--s2); }
 .origin { display: grid; gap: var(--s3); justify-items: start; }
 .origin label:focus-within { outline: 2px solid var(--chalk); outline-offset: 2px; }
 .hash { overflow-wrap: anywhere; }

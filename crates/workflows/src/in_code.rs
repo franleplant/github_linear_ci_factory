@@ -51,6 +51,10 @@ pub trait Code: Send + Sync {
     fn between(&self, v: &View, repo: &str, old: Option<&str>, commit: &str) -> Result<Vec<String>, Fault>;
     /// The files that differ from `base`, or from the version before if there is none.
     fn changed(&self, v: &View, repo: &str, base: Option<&str>, commit: &str) -> Result<Vec<String>, Fault>;
+    /// The paths of all files, of those nearest to the top if there are very many.
+    fn files(&self, v: &View, repo: &str, commit: &str) -> Result<Vec<String>, Fault>;
+    /// What a file says. None if there is none, or if it is not a short text.
+    fn text(&self, v: &View, repo: &str, commit: &str, path: &str) -> Result<Option<String>, Fault>;
 }
 #[derive(Clone)]
 pub struct Repositories(pub Arc<dyn Code>);

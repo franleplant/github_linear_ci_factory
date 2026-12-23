@@ -20,7 +20,7 @@ run = "echo Hello"
     about: t("Runs commands on each new version of a repository, and reports a check."),
     text: `name = "Test every push"
 about = "Runs the tests on each new version of any branch"
-on = [{ event = "branch.moved", when = "event.data.new != null" }, { by_hand = true }]
+on = [{ event = "branch.moved" }, { by_hand = true }]
 
 [[steps]]
 id = "test"

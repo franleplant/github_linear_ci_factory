@@ -1,7 +1,7 @@
 // One workflow: its runs, its text and versions, and what it considered.
 import { FlaskConical, Play, Save } from "lucide-react";
 import { type ReactNode, useDeferredValue, useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useAct, useRead } from "../../api/client";
 import { type ConsideredEvent, type NotStartedReason, type Ops, type WorkflowProblem, events } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, t } from "../../text";
@@ -98,7 +98,8 @@ function Write(p: { place: string; text: string; onText: (text: string) => void;
 export function NewWorkflow() {
   const go = useNavigate();
   const place = useWhere() ?? "org";
-  const [text, setText] = useState(starters[0]?.text ?? "");
+  const given = (useLocation().state as { text?: string } | null)?.text;
+  const [text, setText] = useState(given ?? starters[0]?.text ?? "");
   const save = useAct("workflows.save");
   const send = () => !save.isPending && save.mutate({ place, text }, { onSuccess: (w) => void go(`/workflows/w/${w.id}/text`) });
   return (

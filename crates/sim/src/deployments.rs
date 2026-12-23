@@ -53,6 +53,12 @@ impl Tally {
 /// Code that can be relied on and is on every branch.
 struct Good;
 impl Code for Good {
+    fn files(&self, _: &View, _: &str, _: &str) -> Result<Vec<String>, Fault> {
+        Ok(Vec::new())
+    }
+    fn text(&self, _: &View, _: &str, _: &str, _: &str) -> Result<Option<String>, Fault> {
+        Ok(None)
+    }
     fn is_trusted(&self, _: &View, _: &str, _: &str) -> Result<bool, Fault> {
         Ok(true)
     }

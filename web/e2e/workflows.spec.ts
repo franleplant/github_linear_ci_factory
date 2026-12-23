@@ -406,3 +406,39 @@ test("whoever has a file finds out what made it, and a changed file is not known
   await choose("console.log('the shoq')\n");
   await expect(page.getByText("No step here made this file")).toBeVisible();
 });
+
+test("a repository without checks is offered some that fit it, and one action turns them on", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  const repo = await Repository.create(owner, "bakery");
+  const machine = await Machine.attach(request, owner, "tester", `repo:${repo.id}`);
+  repo.push("Start", {
+    "shop/package.json": JSON.stringify({ name: "bakery", scripts: { build: "vite build", test: "node --test" }, engines: { node: ">=24" } }),
+    "shop/package-lock.json": "{}",
+    "shop/bake.test.js": "",
+    "api/go.mod": "module bakery\n\ngo 1.24\n",
+    "tools/package.json": JSON.stringify({ name: "tools" }),
+  });
+  await signIn(page);
+  await open(page, `workflows/all?in=repo:${repo.id}`);
+  await say(page, "This repository is new and has no checks. Plumbline read its files, and proposes how to test it.");
+  await expect(page.getByText("npm run test")).toBeVisible();
+  await expect(page.getByText("go vet ./...")).toBeVisible();
+  await expect(page.getByText("tools/package.json")).toBeVisible();
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/quick.png", fullPage: true });
+  await say(page, "One click accepts it, and the first run starts at once for the newest version.");
+  await page.getByRole("button", { name: "Turn on these checks" }).click();
+  await expect(page.getByRole("heading", { name: "Checks" })).toBeVisible();
+  const first = await machine.take();
+  const second = await machine.take(first);
+  await machine.say(first, "4 tests\nall passed\n");
+  await machine.finish(first, true);
+  await machine.finish(second, true);
+  await expect(page.locator(".facts").getByText("Succeeded")).toBeVisible();
+  await say(page, "Both parts pass. From now on every push is tested the same way.");
+  repo.push("Bake longer", { "bake.js": "// 40 minutes\n" });
+  await machine.finish(await machine.take(), true);
+  await machine.finish(await machine.take(), true);
+  await open(page, `workflows/runs?in=repo:${repo.id}`);
+  await expect(page.locator(".rows li")).toHaveCount(2);
+});

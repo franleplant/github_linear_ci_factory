@@ -1798,6 +1798,15 @@ export type WorkflowProblem = {
   /** The step it is in, by position from 0. */
   step?: number | null;
 };
+export type WorkflowProposalPart = {
+  commands: (string)[];
+  /** The file that shows how, such as `web/package.json`. */
+  from: string;
+  image: string;
+  /** Addresses it can reach, to fetch what it needs. */
+  reach: (string)[];
+  step: string;
+};
 export type WorkflowStatus = "on" | "draft" | "paused" | "removed";
 /** Exactly one of `run`, `agent`, `ask`, `act`, `call`, `wait` and `workflow`. */
 export type WorkflowStep = {
@@ -5909,6 +5918,21 @@ export interface Ops {
   /** The version that runs. Versions count from 1. */
   version: number;
 } };
+  /** Looks at the files of a repository and proposes a workflow that tests it. Nothing is saved: to accept it, save the text with `on` set. */
+  "workflows.propose": { input: {
+  repo: string;
+}; output: {
+  /** How many workflows the repository already has. */
+  already: number;
+  /** The version it was made for. Absent while the repository is empty. */
+  commit?: string | null;
+  /** What it does, and which file each part comes from. */
+  parts: (WorkflowProposalPart)[];
+  /** The workflow, ready to be saved. Absent if nothing in the repository says how to test it. */
+  text?: string | null;
+  /** Folders that look like they need a check, but that say nothing about how to test them. */
+  without: (string)[];
+} };
   /** For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account. */
   "workflows.receive": { input: {
   /** The request's body, exactly as it was signed. At most 64 KB. */
@@ -5987,6 +6011,8 @@ export interface Ops {
 } };
   /** Creates a workflow, or saves a new version of one. A new one does nothing until it is turned on. */
   "workflows.save": { input: {
+  /** Also turns a new one on, which takes manage access. */
+  on?: boolean;
   /** Where to create it, such as `team:core`. It cannot be moved later. */
   place?: Scope | null;
   /** The workflow in TOML. `workflows.check` says what is wrong with it, if anything. */
@@ -6400,6 +6426,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "workflows.list": { title: "Workflows", about: "The workflows of a team, a repository or the organization, by name. All that you can see, if you name no place.", query: true, destructive: false },
   "workflows.past": { title: "Past events for a test", about: "What happened lately that a workflow listens for, newest first, to test it with.", query: true, destructive: false },
   "workflows.pause": { title: "Pause workflow", about: "Stops a workflow from starting runs. Runs already started go on. Events it misses are kept, and can be replayed.", query: false, destructive: false },
+  "workflows.propose": { title: "Propose checks", about: "Looks at the files of a repository and proposes a workflow that tests it. Nothing is saved: to accept it, save the text with `on` set.", query: true, destructive: false },
   "workflows.receive": { title: "Receive a web request", about: "For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account.", query: false, destructive: false },
   "workflows.remove": { title: "Remove workflow", about: "Removes a workflow and stops its runs. The record of its runs is kept.", query: false, destructive: true },
   "workflows.replay": { title: "Replay event", about: "Starts a workflow on purpose from an event it considered before, such as one it missed while paused.", query: false, destructive: false },

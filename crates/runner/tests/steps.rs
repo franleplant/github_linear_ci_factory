@@ -772,3 +772,58 @@ fn a_workflow_runs_here_for_the_files_as_they_are_now() {
     assert!(!ok && said.contains("ended with code 1") && said.contains("Failed."), "{said}");
     std::fs::remove_dir_all(&folder).unwrap();
 }
+
+/// CI-1: what is proposed for a repository works, in the images it names and with what they fetch.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn what_is_proposed_for_a_repository_works() {
+    let shops: [(&str, &str, &[(&str, &str)]); 3] = [
+        ("node", "docker.io/library/node:24", &[
+            ("package.json", r#"{"name":"shop","version":"1.0.0","scripts":{"build":"tsc --version","test":"node --test"},"devDependencies":{"typescript":"5.9.2"}}"#),
+            ("shop.test.js", "require('node:test')('adds up', () => require('node:assert').equal(GOOD, 5));\n"),
+        ]),
+        ("python", "docker.io/library/python:3.13", &[
+            ("requirements.txt", "iniconfig==2.1.0\n"),
+            ("tests/test_shop.py", "import iniconfig\ndef test_adds_up():\n    assert GOOD == 5\n"),
+        ]),
+        ("go", "docker.io/library/golang:1.24", &[
+            ("go.mod", "module shop\n\ngo 1.24\n"),
+            ("shop_test.go", "package shop\n\nimport \"testing\"\n\nfunc TestAddsUp(t *testing.T) {\n\tif n := GOOD; n != 5 {\n\t\tt.Fatal(n)\n\t}\n}\n"),
+        ]),
+    ];
+    let try_it = |(kind, image, files): &(&str, &str, &[(&str, &str)])| {
+        let folder = Path::new("/var/tmp").join(format!("runner-quick-{kind}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let texts = files.iter().map(|(n, t)| ((*n).to_owned(), (*t).to_owned())).collect();
+        let proposed = workflows::quick::propose(&files.iter().map(|f| f.0.to_owned()).collect(), &texts);
+        assert_eq!(proposed.parts[0].image, *image);
+        // The same image from a copy that does not count how often it is asked.
+        let text = proposed.text.unwrap().replace("docker.io/", "mirror.gcr.io/");
+        std::fs::create_dir_all(&folder).unwrap();
+        assert!(Command::new("git").args(["init", "-q"]).current_dir(&folder).status().unwrap().success());
+        let run = |sum: &str| {
+            for (name, text) in *files {
+                std::fs::create_dir_all(folder.join(name).parent().unwrap()).unwrap();
+                std::fs::write(folder.join(name), text.replace("GOOD", sum)).unwrap();
+            }
+            std::fs::write(folder.join("checks.toml"), &text).unwrap();
+            let mut c = Command::new(env!("CARGO_BIN_EXE_runner"));
+            c.args(["try", "checks.toml", "--dir", &format!("/var/tmp/runner-tests-quick-{kind}")]).current_dir(&folder);
+            if let Ok(ca) = std::env::var("SSL_CERT_FILE") {
+                c.args(["--ca", &ca]);
+            }
+            let o = c.output().unwrap();
+            (o.status.success(), String::from_utf8_lossy(&[o.stdout, o.stderr].concat()).into_owned())
+        };
+        let (ok, said) = run("2 + 3");
+        assert!(ok && said.contains("Succeeded."), "{kind}: {said}");
+        let (ok, said) = run("2 + 2");
+        assert!(!ok && said.contains("Failed."), "{kind}: {said}");
+        std::fs::remove_dir_all(&folder).unwrap();
+    };
+    std::thread::scope(|s| {
+        for shop in &shops {
+            s.spawn(|| try_it(shop));
+        }
+    });
+}
