@@ -119,9 +119,9 @@ function Control(p: { queue: QueueNow }) {
           <Act op="queue.resume" input={which} icon={Play} />
         ) : (
           <FormButton op="queue.pause" icon={<Pause aria-hidden="true" />} input={(form) => ({ ...which, until: form.get("until") ? new Date(String(form.get("until"))).getTime() : null, reason: reasonOf(form) })}>
-            <p>{t("Nothing new is tested or merged until then, or until someone resumes the queue. Everyone keeps their place.")}</p>
-            <TextField name="until" type="datetime-local" label={t("Until")} hint={t("In your own time zone. Leave it empty to pause until someone resumes the queue.")} />
+            <p>{t("Nothing new is tested or merged until the pause ends. Everyone keeps their place.")}</p>
             <TextField name="reason" label={t("Reason")} hint={t("Everyone with something in line sees it.")} maxLength={1000} required autoFocus />
+            <TextField name="until" type="datetime-local" label={t("Until")} hint={t("In your own time zone. Leave it empty to pause until someone resumes the queue.")} />
           </FormButton>
         ))}
       {(access === "manage" || access === "write") && <AddPull queue={p.queue} />}
