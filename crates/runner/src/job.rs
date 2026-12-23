@@ -635,11 +635,15 @@ impl Step<'_> {
         }
         // Stops at the first command that fails, also in the middle of a pipe where the shell can.
         let with_shell = |file: &str| {
-            format!("if command -v bash >/dev/null 2>&1; then exec bash -eo pipefail {OURS}/{file}; fi; exec sh -e {OURS}/{file}")
+            format!(
+                "if command -v bash >/dev/null 2>&1; then exec bash -eo pipefail {OURS}/{file}; fi; exec sh -e {OURS}/{file}"
+            )
         };
         let setup = w.setup.as_ref().map_or(String::new(), |_| {
             let run = with_shell("setup");
-            format!("({run}) || {{ code=$?; echo \"[Setting up the environment ended with code $code.]\"; exit $code; }}; ")
+            format!(
+                "({run}) || {{ code=$?; echo \"[Setting up the environment ended with code $code.]\"; exit $code; }}; "
+            )
         });
         let start = with_shell("script");
         if let Some(d) = w.door.as_ref().filter(|d| d.kind == DoorKind::Terminal) {

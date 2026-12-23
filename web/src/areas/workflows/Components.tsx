@@ -143,7 +143,8 @@ export function OneComponent() {
             </Section>
             {d.outputs.length > 0 && (
               <Section title={t("What it gives back")}>
-                <p className="mono">{d.outputs.join(", ")}</p>
+                <p className="muted">{t("Later steps read it like this:")}</p>
+                <p className="mono">{d.outputs.map((name) => `steps.go.output.outputs.${name}`).join(", ")}</p>
               </Section>
             )}
             <Section title={t("Everything it does")}>

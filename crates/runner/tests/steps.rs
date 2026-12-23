@@ -759,9 +759,15 @@ fn a_workflow_runs_here_for_the_files_as_they_are_now() {
     let kept = folder.join("kept");
     let (ok, said) = run(&["--input", "size=3", "--keep", kept.to_str().unwrap()], Some(TOKEN));
     assert!(ok, "{said}");
-    for expected in
-        ["changed\nnew\nsize 3 token ***\n", "greeted", "part 1 of 7", "part 2 of 7", "tell: not done", "\"T7\"", "Succeeded."]
-    {
+    for expected in [
+        "changed\nnew\nsize 3 token ***\n",
+        "greeted",
+        "part 1 of 7",
+        "part 2 of 7",
+        "tell: not done",
+        "\"T7\"",
+        "Succeeded.",
+    ] {
         assert!(said.contains(expected), "{expected} is not in {said}");
     }
     assert!(!said.contains(TOKEN) && !said.contains("ignored") && !said.contains("gone"), "{said}");
