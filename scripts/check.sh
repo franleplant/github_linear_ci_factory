@@ -19,7 +19,10 @@ kani() {
   fi
   (cd crates/rules && CARGO_TARGET_DIR=../../target/kani cargo kani --output-format terse)
 }
-packages() { [ -d web/node_modules ] || (cd web && npm ci --silent); }
+packages() {
+  # Again whenever the list of packages changes, as it does when someone adds one.
+  cmp -s web/package-lock.json web/node_modules/.installed || (cd web && npm ci --silent && cp package-lock.json node_modules/.installed)
+}
 web() {
   packages
   cargo xtask generate --check
