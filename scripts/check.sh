@@ -9,6 +9,8 @@
 set -euo pipefail
 . "$(dirname "$0")/env.sh"
 cd "$(dirname "$0")/.."
+# Installs the toolchain if it is not there. Checks side by side would each try, and break it.
+cargo --version >/dev/null
 
 rust() {
   cargo fmt --all --check

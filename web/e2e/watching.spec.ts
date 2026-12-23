@@ -36,7 +36,8 @@ test("a person watches agents work, with who did what and how, and never presses
   // What people do is told apart, and older pages can be reached.
   await open(page, "activity/people");
   await expect(page.getByRole("list", { name: "Activity" })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Activity" }).getByText(`Scout ${mark}`)).toHaveCount(0);
+  // Sam added the agent, and that is here. What the agent did is not.
+  await expect(page.getByRole("list", { name: "Activity" }).getByRole("link", { name: title })).toHaveCount(0);
 });
 
 test("a person connects another service, and sees a request that did not arrive and sends it again", { tag: "@film" }, async ({ page, request }) => {
