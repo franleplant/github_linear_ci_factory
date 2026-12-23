@@ -2,7 +2,7 @@
 
 use crate::change;
 use crate::model::*;
-use crate::others::others;
+use crate::others::{About, others};
 use crate::ready::{self, Asking, Standing};
 use code::Repo;
 use code::gate::{self, Move, Through};
@@ -220,6 +220,7 @@ pub(crate) fn merge(tx: &mut Tx, p: &mut Pull, asking: &Asking, bypass: Option<B
     })?;
     let landed = Landed {
         commit: l.commit,
+        tested: None,
         before: t.onto,
         method: l.method,
         by: p.auto.as_ref().filter(|_| automatic).map_or_else(|| tx.actor().author(), |a| a.by.author()),
@@ -243,7 +244,7 @@ pub fn accept_by_policy(tx: &mut Tx, p: &Pull, rules: &[code::model::Rule]) -> R
         return Ok(());
     }
     if let Some(under) = p.auto.as_ref().and_then(|a| a.under.as_ref()) {
-        let l = tx.as_system("whose policy it is", |tx| crate::unattended::still(tx, p, under))?.ok();
+        let l = tx.as_system("whose policy it is", |tx| crate::unattended::still(tx, p, under, About::Merge))?.ok();
         let set_by = l.filter(|l| l.limits.allow_untrusted).map(|l| l.set_by);
         return tx.accept_by_policy(&p.scope(), &p.content, set_by.is_some(), &set_by.unwrap_or_default());
     }

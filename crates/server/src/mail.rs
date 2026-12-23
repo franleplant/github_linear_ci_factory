@@ -1,6 +1,7 @@
 //! Sending email. What to send is an effect in the log; here it gets its words and goes out.
 
 use crate::front::Front;
+use crate::health::Health;
 use crate::now;
 use access::account::model::{Change, Letter, MAIL, Mail};
 use agents::reach::Mailer;
@@ -153,6 +154,9 @@ pub(crate) fn one_line(s: &str) -> String {
     s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect()
 }
 
+/// The part of [`Health`] that says whether letters go out.
+pub const SENDING: &str = "sending mail";
+
 /// Sends one letter that waits in this log, if any does.
 pub fn work(engine: &Engine, realm: &str, post: &Post) -> Result<bool, Fault> {
     let account = send_next(engine, realm, MAIL, post, |e| {
@@ -186,7 +190,13 @@ pub(crate) fn send_next(
     const TRIES: u64 = 15;
     let Some(e) = engine.take_effect(realm, kind, "mail", HOLD, now())? else { return Ok(false) };
     let sent = match write(&e)? {
-        Some((to, subject, body)) => post.send(&e.id, &to, &subject, &body),
+        Some((to, subject, body)) => {
+            let sent = post.send(&e.id, &to, &subject, &body);
+            if let Ok(h) = engine.service::<Health>() {
+                h.went(SENDING, sent.is_ok(), now());
+            }
+            sent
+        }
         None => Ok(()),
     };
     match sent {

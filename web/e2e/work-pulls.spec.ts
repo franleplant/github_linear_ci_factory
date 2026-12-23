@@ -1,6 +1,7 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, look, say, test } from "./film";
 import { Project } from "./git";
+import { Code, Machine } from "./machine";
 import { member } from "./person";
 import { Agent, goTo, open } from "./product";
 import { claims, shop as proved } from "./shop";
@@ -338,7 +339,7 @@ test("a change is proposed from a copy of the repository", async ({ page, reques
 });
 
 test("critical code comes first with its reason, and its owners are suggested", { tag: "@film" }, async ({ page, request }) => {
-  const { boss, main, repo } = await shop(request, "newsstand", {
+  const { boss, main, repo } = await shop(request, "fruit-stand", {
     ".forge/critical": "src/cart.ts#total -- It decides what people pay.\n",
     ".forge/owners": "src/cart.ts @core\n",
   });
@@ -348,7 +349,7 @@ test("critical code comes first with its reason, and its owners are suggested", 
   const more = Array.from({ length: 40 }, (_, i) => `export const step${i} = ${i};`).join("\n");
   main.commit("Take a tenth off", { "src/cart.ts": cart(false).replace("x.price * x.count), 0)", "x.price * x.count), 0) * 0.9"), "src/steps.ts": `${more}\n` });
   main.git("push", "-q", "origin", "discount");
-  const { pull } = await boss.use("pulls_create", { repo: "newsstand", branch: "discount", title: "Take a tenth off", description: "For the opening week." });
+  const { pull } = await boss.use("pulls_create", { repo: "fruit-stand", branch: "discount", title: "Take a tenth off", description: "For the opening week." });
 
   await open(page, `pulls/${pull.id}`);
   await say(page, "This change touches the total that people pay. Priya owns that code, so Priya is suggested as a reviewer.");
@@ -403,4 +404,102 @@ test("the evidence a reviewer had seen is kept, and what counts since is told ap
   await review.scrollIntoViewIfNeeded();
   await look(page);
   await shot(page, "seen");
+});
+
+const checks = `
+name = "Test"
+about = "Counts the drawers."
+on = [{ event = "pull.tried" }]
+[[steps]]
+id = "test"
+run = "sh check.sh"
+check = "test"
+`;
+
+test("a failed check, missing evidence and conflicts are handed to an agent", async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  const code = await Code.create(boss, "till", { "drawers.txt": "coins\n", "open.sh": "for x in *.txt; do\n  cat $x\ndone\n", "check.sh": "grep -q notes drawers.txt || { echo 'Nowhere to put notes.'; exit 1; }\n" });
+  const place = `repo:${code.id}`;
+  const kim = await Agent.at(request, "Kim", place);
+  await boss.use("access_give", { place, to: { member: ana.id }, level: "manage" });
+  await boss.use("code_set_rule", { repo: code.id, rule: { pattern: "main", checks: ["test"], evidence: [{ paths: ["*.txt"], at_least: "tested" }], bypass: [{ member: ana.id }] } });
+  await boss.use("workflows_turn_on", { workflow: (await boss.use("workflows_save", { place, text: checks })).id });
+  const machine = await Machine.attach(boss, code);
+  const own = new Project("till", "Kim", kim.token);
+  own.git("fetch", "-q", "origin");
+  own.git("checkout", "-q", "-b", "cards", "origin/main");
+  // One file with a change that matters, and one where only spaces differ.
+  own.commit("Take cards", { "about.md": "The till takes cards.\n", "drawers.txt": "coins\ncards\n", "open.sh": "for x in *.txt; do\n    cat $x\ndone\n" });
+  own.git("push", "-q", "origin", "cards");
+  const { pull } = await kim.use("pulls_create", { repo: code.id, branch: "cards", title: "Take cards at the till", description: "Many people carry nothing else." });
+
+  await open(page, `pulls/${pull.id}/code`);
+  const before = file(page, "open.sh");
+  if (!(await before.evaluate((e: HTMLDetailsElement) => e.open))) await before.locator("summary").click();
+  await expect(before).toContainText("cat $x");
+  await page.getByRole("button", { name: "Ignore spaces" }).click();
+  await expect(before).toContainText("Only spaces changed.");
+  const paths = () => page.locator("details.change").evaluateAll((all) => all.map((e) => e.id));
+  expect((await paths())[0]).toBe("file-open.sh");
+  await page.getByRole("button", { name: "Most important first" }).click();
+  await page.getByRole("menuitem", { name: "By path" }).click();
+  await expect.poll(paths).toEqual(["file-about.md", "file-drawers.txt", "file-open.sh"]);
+
+  expect(await machine.work()).toBe(false);
+  await tab(page, "Runs").click();
+  const check = page.getByRole("list", { name: "Checks" }).getByRole("listitem").filter({ hasText: "Failed" });
+  await expect(check).toContainText("Required");
+  await shot(page, "check-failed");
+  const ask = async (note: string) => {
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("combobox", { name: "Agent" }).selectOption({ label: "Kim" });
+    await dialog.getByRole("textbox", { name: "Anything it should know" }).fill(note);
+    await dialog.getByRole("button", { name: "Ask" }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+  await check.getByRole("button", { name: "Ask an agent" }).click();
+  await ask("Somebody still pays in notes.");
+  const needed = (what: RegExp) => page.locator("#needed > li").filter({ hasText: what });
+  await needed(/evidence|shows/i).getByRole("button", { name: "Ask an agent" }).click();
+  await ask("A test is enough.");
+  const { requests } = await kim.use("pulls_requests", { pull: pull.id });
+  expect(requests.map((r: { about: object; state: string }) => [Object.keys(r.about)[0], r.state]).sort()).toEqual([["check", "asked"], ["evidence", "asked"]]);
+
+  own.commit("Keep notes too", { "drawers.txt": "coins\ncards\nnotes\n" });
+  own.git("push", "-q", "origin", "cards");
+  await expect(page.getByText("Answered with new commits")).toHaveCount(2);
+  expect(await machine.work()).toBe(true);
+  await expect(page.getByRole("list", { name: "Checks" }).getByRole("listitem").filter({ hasText: "Passed" })).toContainText("Required");
+  await shot(page, "check-passed");
+  // Meanwhile the same line changes on main.
+  code.push("coupons", { "drawers.txt": "coins\ncoupons\nnotes\n" }, "Take coupons");
+  const other = (await boss.use("pulls_create", { repo: code.id, branch: "coupons", title: "Take coupons", description: "From the paper." })).pull;
+  expect(await machine.work()).toBe(true);
+  // Nothing shows that coupons work, so only a person whom the rules name can let it through.
+  const merged = await page.request.post("/api/v1/acme/pulls.merge", { data: { pull: other.id, head: other.head, bypass: "The till has to open." } });
+  expect(merged.ok(), await merged.text()).toBe(true);
+  await needed(/conflict/i).getByRole("button", { name: "Ask an agent" }).click();
+  await ask("Keep both.");
+  await expect(page.getByText("At work")).toHaveCount(1);
+});
+
+test("the title and what is missing stay in view, also on a phone", async ({ page, request }) => {
+  const { lin, repo, own } = await shop(request, "long-read");
+  own.git("checkout", "-q", "-b", "list");
+  own.commit("List what we sell", { "list.md": Array.from({ length: 200 }, (_, i) => `- Tea number ${i}\n`).join("") });
+  own.git("push", "-q", "origin", "list");
+  const { pull } = await lin.use("pulls_create", { repo, branch: "list", title: "List everything we sell", description: "Any list will do." });
+  await open(page, `pulls/${pull.id}/code`);
+  await expect(file(page, "list.md")).toContainText("Tea number 150");
+  const top = async (what: ReturnType<Page["locator"]>) => {
+    await page.evaluate(() => window.scrollTo(0, 2500));
+    await expect(what.getByText("List everything we sell")).toBeInViewport();
+    await expect(what.getByText("Lin long-read")).toBeInViewport();
+    await expect(what.getByText("In review")).toBeInViewport();
+    await expect(what.getByText("Needs 1 more approval")).toBeInViewport();
+  };
+  await top(page.locator(".object > header"));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await top(page.locator(".slim"));
+  await shot(page, "phone-read");
 });

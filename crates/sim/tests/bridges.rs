@@ -181,3 +181,20 @@ fn a_run_is_shown_where_it_is_talked_about() {
     let public = card(&out);
     assert_eq!(public.to_string().contains("Release"), o.try_as(&out, "runs.get", json!({ "run": run })).is_ok());
 }
+
+/// Trying a workflow shows what it would ask, and disturbs nobody.
+#[test]
+fn a_test_of_a_workflow_asks_nobody() {
+    let o = Org::new();
+    let ada = o.teammate("Ada");
+    let first = o.start(&ada, &question(&[&ada]));
+    let before = o.alerts(&ada);
+    let workflow = o.run(&first)["run"]["workflow"].clone();
+    let run = id(&o.ask(&ada, "workflows.try", json!({ "workflow": workflow })));
+    o.ring();
+    let after = o.run(&run);
+    assert_eq!(after["run"]["state"], "succeeded", "{after}");
+    assert!(after["steps"][0]["would"]["what"].to_string().contains("Ship"), "{after}");
+    assert!(o.decisions(&ada, &format!("run:{run}")).is_empty());
+    assert_eq!(o.alerts(&ada), before);
+}
