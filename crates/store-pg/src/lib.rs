@@ -5,6 +5,8 @@
 
 mod bell;
 mod known;
+pub mod release;
+pub mod save;
 
 use bell::Bell;
 use kernel::log::LogRecord;
@@ -107,6 +109,12 @@ impl PgStore {
         known
     }
 
+    /// After a connection broke, another machine may have taken over, and if it was behind, what
+    /// is known here never happened for it.
+    fn forget(&self) {
+        self.known.lock().unwrap_or_else(PoisonError::into_inner).clear();
+    }
+
     fn pool(&self) -> MutexGuard<'_, Pool> {
         self.pool.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -136,12 +144,16 @@ impl PgStore {
             let mut begun = false;
             match f(&mut c.client, &c.prepared, &mut begun) {
                 Err(_) if !begun => {
+                    self.forget();
                     let mut pool = self.pool();
                     pool.open -= pool.idle.len();
                     pool.idle.clear();
                 }
                 // After a failure the connection may be in any state, so it is not used again.
                 result => {
+                    if result.is_err() {
+                        self.forget();
+                    }
                     place.keep = result.is_ok().then_some(c);
                     return result;
                 }
@@ -150,6 +162,9 @@ impl PgStore {
         let client = self.config.connect(NoTls).map_err(unavailable)?;
         let mut c = Connection { client, prepared: Prepared::default() };
         let result = f(&mut c.client, &c.prepared, &mut false);
+        if result.is_err() {
+            self.forget();
+        }
         place.keep = result.is_ok().then_some(c);
         result
     }

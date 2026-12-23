@@ -24,6 +24,11 @@ create table if not exists log (
   record jsonb not null,
   primary key (realm, seq)
 );
+-- Every release of the server that has used this database.
+create table if not exists release (
+  version int[] primary key,
+  since timestamptz not null default now()
+);
 -- History is never rewritten, not even by a mistake in Plumbline (G13).
 create or replace function log_is_final() returns trigger language plpgsql as $$
 begin

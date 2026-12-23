@@ -38,6 +38,8 @@ pub trait Shelf: Send + Sync {
     fn open(&self, hash: &str) -> io::Result<Option<Arc<dyn Contents>>>;
     /// Only for clearing up, once no record names it.
     fn remove(&self, hash: &str) -> io::Result<()>;
+    /// Some of the hashes after this one, in order. None if there are no more.
+    fn list(&self, after: &str) -> io::Result<Vec<String>>;
 }
 
 fn unavailable(e: &io::Error) -> Fault {
@@ -70,6 +72,42 @@ impl Files {
     }
     pub fn remove(&self, hash: &str) -> Result<(), Fault> {
         self.0.remove(hash).map_err(|e| unavailable(&e))
+    }
+}
+
+/// What [`Files::copy_to`] did.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Copied {
+    pub new: u64,
+    pub bytes: u64,
+    /// They were there already.
+    pub kept: u64,
+}
+impl Files {
+    /// Copies everything that `to` does not have yet, and checks that it is what its name says.
+    pub fn copy_to(&self, to: &Files) -> Result<Copied, Fault> {
+        let mut done = Copied::default();
+        let mut after = String::new();
+        loop {
+            let hashes = self.0.list(&after).map_err(|e| unavailable(&e))?;
+            let Some(last) = hashes.last() else { return Ok(done) };
+            after.clone_from(last);
+            for hash in hashes {
+                if to.0.open(&hash).map_err(|e| unavailable(&e))?.is_some() {
+                    done.kept += 1;
+                    continue;
+                }
+                // Cleared up since it was listed.
+                let Some(from) = self.0.open(&hash).map_err(|e| unavailable(&e))? else { continue };
+                let kept = to.put(&mut Reading { from, at: 0 })?;
+                if kept.hash != hash {
+                    to.remove(&kept.hash)?;
+                    return Err(Fault::Broken(format!("the file {hash} is damaged where it is kept")));
+                }
+                done.new += 1;
+                done.bytes += kept.size;
+            }
+        }
     }
 }
 
@@ -184,6 +222,29 @@ impl Shelf for Directory {
             _ => Ok(()),
         }
     }
+    fn list(&self, after: &str) -> io::Result<Vec<String>> {
+        // One folder at a time, beginning with the one that `after` is in.
+        for first in (0..=255u8).map(|b| format!("{b:02x}")).filter(|f| after.is_empty() || f.as_str() >= &after[..2]) {
+            let mut found = Vec::new();
+            match fs::read_dir(self.at.join(&first)) {
+                Ok(all) => {
+                    for f in all {
+                        let hash = format!("{first}{}", f?.file_name().to_string_lossy());
+                        if is_hash(&hash) && hash.as_str() > after {
+                            found.push(hash);
+                        }
+                    }
+                }
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
+            if !found.is_empty() {
+                found.sort();
+                return Ok(found);
+            }
+        }
+        Ok(vec![])
+    }
 }
 struct OnDisk {
     file: fs::File,
@@ -219,6 +280,11 @@ impl Shelf for Memory {
     fn remove(&self, hash: &str) -> io::Result<()> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).remove(hash);
         Ok(())
+    }
+    fn list(&self, after: &str) -> io::Result<Vec<String>> {
+        let all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let after = (std::ops::Bound::Excluded(after), std::ops::Bound::Unbounded);
+        Ok(all.range::<str, _>(after).take(1000).map(|(hash, _)| hash.clone()).collect())
     }
 }
 impl Contents for InMemory {

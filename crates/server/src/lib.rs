@@ -5,6 +5,7 @@
 #![allow(clippy::disallowed_methods)]
 
 pub mod auth;
+pub mod backup;
 pub mod catalog;
 pub mod files;
 pub mod front;
