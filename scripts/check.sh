@@ -19,10 +19,8 @@ kani() {
   fi
   (cd crates/rules && CARGO_TARGET_DIR=../../target/kani cargo kani --output-format terse)
 }
-packages() {
-  # Again whenever the list of packages changes, as it does when someone adds one.
-  cmp -s web/package-lock.json web/node_modules/.installed || (cd web && npm ci --silent && cp package-lock.json node_modules/.installed)
-}
+# Installed again whenever the list of packages is newer than what is installed.
+packages() { [ web/node_modules/.package-lock.json -nt web/package-lock.json ] || (cd web && npm ci --silent); }
 web() {
   packages
   cargo xtask generate --check
@@ -44,17 +42,9 @@ web() {
 }
 e2e() { packages; scripts/e2e.sh; }
 spec() {
-  # Minutes of work that depend only on these files. When exactly they already passed here, that
-  # result stands. CI always starts from nothing.
-  local inputs passed
-  inputs=$(git ls-files -s spec flake.nix flake.lock scripts/check.sh | sha256sum | cut -c1-32)
-  passed=target/passed/spec-$inputs
-  if [ -f "$passed" ] && [ -z "$(git status --porcelain spec flake.nix flake.lock scripts/check.sh)" ]; then
-    echo "Passed before with the same files."
-    return
-  fi
   spec/check.sh
-  mkdir -p target/passed && touch "$passed"
+  # The product answers the way the proved ticket rules do.
+  ORACLE="$PWD/spec/lean/.lake/build/bin/oracle" cargo test -q -p sim --test oracle -- --ignored
 }
 evidence() { cargo xtask evidence; }
 

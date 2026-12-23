@@ -1,0 +1,516 @@
+//! Finding, holding, and finishing work.
+
+use crate::life::{self, lease_fault, load, may_move, mine, missing, take};
+use crate::links::{self, Shown};
+use crate::model::*;
+use crate::operation;
+use crate::ops::Which;
+use kernel::*;
+use rules::lease::{self, LeaseError};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+/// Which ready work to look for.
+#[derive(Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Wanted {
+    /// Only work in this repository.
+    pub repository: Option<String>,
+    /// All of these labels.
+    pub labels: Vec<String>,
+    /// What you can do, such as `rust`. Work that needs anything else is left out. If this is left
+    /// out, so is no work.
+    pub abilities: Option<Vec<String>>,
+}
+impl Wanted {
+    fn fits(&self, t: &Ticket, me: &str) -> bool {
+        self.repository.as_ref().is_none_or(|r| t.repositories.contains(r))
+            && self.labels.iter().all(|l| t.labels.contains(l))
+            && self.abilities.as_ref().is_none_or(|a| t.needs.iter().all(|n| a.contains(n)))
+            // Assigned to someone and not started, it is ready only for them (TKT-9).
+            && t.assignee.as_ref().is_none_or(|a| a == me)
+    }
+}
+
+const ORDER: &str = "Most urgent first, then oldest. Tickets that are blocked, held, put off, or assigned to someone else are left out.";
+
+operation!(Ready: ReadyIn => ReadyOut, "tickets.ready", "Ready work", "Tickets that you can start now: not started, not held, not put off, and waiting on nothing. Most urgent first, then oldest.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct ReadyIn {
+    pub team: String,
+    #[serde(flatten)]
+    pub wanted: Wanted,
+    /// Show what is ready for this member. You, if left out.
+    #[serde(default)]
+    pub member: Option<String>,
+    /// 20 if left out, 100 at most.
+    #[serde(default)]
+    pub limit: Option<usize>,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct ReadyOut {
+    pub tickets: Vec<Brief>,
+    /// How they are ordered, and what is left out.
+    pub order: String,
+}
+impl Query for Ready {
+    fn run(v: &View, i: ReadyIn) -> Result<ReadyOut, Fault> {
+        v.require(&Scope::team(&i.team), Level::Read)?;
+        let me = i.member.unwrap_or_else(|| v.actor().member.clone());
+        let limit = i.limit.unwrap_or(20).clamp(1, 100);
+        let found = ready(v, &i.team, limit, &|t| i.wanted.fits(t, &me))?;
+        Ok(ReadyOut { tickets: found.iter().map(|t| t.brief(v.now())).collect(), order: ORDER.into() })
+    }
+}
+fn ready(v: &View, team: &str, limit: usize, fits: &dyn Fn(&Ticket) -> bool) -> Result<Vec<Ticket>, Fault> {
+    let now = v.now();
+    let mut found = Vec::new();
+    // Holds that ran out and dates that have come, earliest first, until one that has not.
+    for index in ["held", "later"] {
+        let mut after = None;
+        // Usually the first is not over yet, so one is enough to see that none are.
+        let mut size = 1;
+        'times: loop {
+            let page = v.by::<Ticket>(index, &(team,), after.as_deref(), size)?;
+            size = 100;
+            for t in page.items {
+                let over = if index == "held" { t.has_expired(now) } else { t.later <= now };
+                if !over {
+                    break 'times;
+                }
+                let t = t.at(now);
+                if t.is_ready(now) && fits(&t) {
+                    found.push(t);
+                }
+            }
+            after = page.next;
+            if after.is_none() {
+                break;
+            }
+        }
+    }
+    // Enough free tickets that nothing further down could belong in the answer.
+    let mut free = 0;
+    let mut after = None;
+    while free < limit {
+        let page = v.by::<Ticket>("free", &(team,), after.as_deref(), (limit - free).min(100))?;
+        for t in page.items.into_iter().filter(|t| fits(t)) {
+            free += 1;
+            found.push(t);
+        }
+        after = page.next;
+        if after.is_none() {
+            break;
+        }
+    }
+    found.sort_by_key(|t| (t.priority, t.created_seq));
+    found.truncate(limit);
+    Ok(found)
+}
+
+operation!(Why: Which => WhyOut, "tickets.why", "Why not ready", "What keeps a ticket from being started: what it waits on directly, and what is at the bottom of that.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct WhyOut {
+    /// It can be started now.
+    pub ready: bool,
+    /// Each reason, in words.
+    pub reasons: Vec<String>,
+    /// What it waits on directly.
+    pub waits_on: Vec<Shown>,
+    /// The work at the bottom of it all, which waits on nothing itself. Start here.
+    pub roots: Vec<Shown>,
+    /// How many of either are in places you cannot see.
+    pub hidden: usize,
+}
+impl Query for Why {
+    fn run(v: &View, i: Which) -> Result<WhyOut, Fault> {
+        let now = v.now();
+        let t = v.get::<Ticket>(&i.ticket)?.ok_or_else(|| Fault::not_found("such ticket"))?.at(now);
+        let (direct, bottom) = v.as_system("private work counts too, and is only counted in the answer", |v| {
+            Ok((links::waits(v, &t.id)?, links::roots(v, &t.id)?))
+        })?;
+        let (waits_on, hidden) = links::show(v, &t.id, direct)?;
+        let (roots, hidden_roots) = links::show(v, &t.id, bottom)?;
+        let mut reasons = Vec::new();
+        let status = match t.category {
+            Category::Triage => Some("Nobody has accepted it from triage yet."),
+            Category::Backlog => Some("It is in the backlog. Plan it to make it ready."),
+            Category::NotStarted => None,
+            Category::InProgress | Category::InReview => Some("Someone is already working on it."),
+            _ => Some("It is closed."),
+        };
+        reasons.extend(status.map(String::from));
+        if t.later > now {
+            let whose = if t.put_off == Some(t.later) { "It is" } else { "A parent is" };
+            let day = crate::dates::text(crate::dates::of(t.later));
+            reasons.push(format!("{whose} put off until {day} (UTC)."));
+        }
+        let total = waits_on.len() + hidden;
+        if total > 0 {
+            let things = if total == 1 { "1 unfinished thing".into() } else { format!("{total} unfinished things") };
+            reasons.push(format!("It waits on {things}."));
+        }
+        if t.category == Category::NotStarted && t.assignee.as_ref().is_some_and(|a| *a != v.actor().member) {
+            reasons.push("It is assigned to someone else, so it is ready only for them.".into());
+        }
+        Ok(WhyOut { ready: t.is_ready(now), reasons, waits_on, roots, hidden: hidden.max(hidden_roots) })
+    }
+}
+
+operation!(Claim: ClaimIn => Ticket, "tickets.claim", "Claim", "Takes a ticket that is ready and assigns it to you, so that nobody else works on it. The answer has the epoch to quote when changing its status.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct ClaimIn {
+    pub ticket: String,
+    /// How long to hold it without a sign of life. Left out, it is what the team set: at first 30
+    /// for agents, and no limit for people.
+    #[serde(default)]
+    pub minutes: Option<u64>,
+}
+impl Command for Claim {
+    fn run(tx: &mut Tx, i: ClaimIn) -> Result<Ticket, Fault> {
+        let t = mine(tx, &i.ticket)?;
+        if t.hold.is_some() {
+            return Err(lease_fault(LeaseError::Held, &t));
+        }
+        if t.category != Category::NotStarted {
+            return Err(Fault::conflict("Only a ticket that is not started can be claimed.")
+                .with(json!({ "category": t.category })));
+        }
+        let manages = tx.level(&t.scope())? >= Level::Manage;
+        if let Some(a) = t.assignee.as_ref().filter(|a| **a != tx.actor().member && !manages) {
+            return Err(Fault::conflict("This ticket is assigned to someone else. Pick another, or ask them.")
+                .with(json!({ "assignee": a })));
+        }
+        if t.later > tx.now() {
+            return Err(Fault::conflict("This ticket is put off. Take the date away, or wait until then.")
+                .with(json!({ "until": t.later })));
+        }
+        still_waits(tx, &t, "cannot be started while it")?;
+        take(tx, t, i.minutes)
+    }
+}
+/// Refuses if the ticket waits on anything unfinished (TKT-5), and says what.
+fn still_waits(tx: &Tx, t: &Ticket, what: &str) -> Result<(), Fault> {
+    if !t.waiting {
+        return Ok(());
+    }
+    let on =
+        View::as_system(tx, "work in places the actor cannot see still has to finish", |v| links::waits(v, &t.id))?;
+    let (seen, hidden) = links::show(tx, &t.id, on)?;
+    Err(Fault::conflict(format!("This ticket {what} waits on other work."))
+        .with(json!({ "waiting_on": seen, "hidden": hidden })))
+}
+
+operation!(ClaimNext: ClaimNextIn => ClaimNextOut, "tickets.claim_next", "Claim next", "Claims the first ready ticket of a team in one step. No ticket in the answer means nothing is ready for you.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct ClaimNextIn {
+    pub team: String,
+    #[serde(flatten)]
+    pub wanted: Wanted,
+    /// How long to hold it without a sign of life.
+    #[serde(default)]
+    pub minutes: Option<u64>,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct ClaimNextOut {
+    pub ticket: Option<Ticket>,
+}
+impl Command for ClaimNext {
+    fn run(tx: &mut Tx, i: ClaimNextIn) -> Result<ClaimNextOut, Fault> {
+        tx.require(&Scope::team(&i.team), Level::Write)?;
+        let me = tx.actor().member.clone();
+        let Some(first) = ready(tx, &i.team, 1, &|t| i.wanted.fits(t, &me))?.pop() else {
+            return Ok(ClaimNextOut { ticket: None });
+        };
+        let t = load(tx, &first.id)?;
+        Ok(ClaimNextOut { ticket: Some(take(tx, t, i.minutes)?) })
+    }
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct HeldIn {
+    pub ticket: String,
+    /// From when you claimed it.
+    pub epoch: u64,
+}
+operation!(Renew: RenewIn => Ticket, "tickets.renew", "Renew hold", "Keeps your hold on a ticket for longer. Editing the ticket and writing notes do so too.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct RenewIn {
+    pub ticket: String,
+    pub epoch: u64,
+    #[serde(default)]
+    pub minutes: Option<u64>,
+}
+impl Command for Renew {
+    fn run(tx: &mut Tx, i: RenewIn) -> Result<Ticket, Fault> {
+        let mut t = mine(tx, &i.ticket)?;
+        let length = match (i.minutes, &t.hold) {
+            (None, Some(h)) => h.length,
+            (minutes, _) => life::duration(tx, &t, minutes)?,
+        };
+        let me = &tx.actor().member;
+        let l = lease::renew(&t.lease(), me, i.epoch, tx.now(), length.unwrap_or(u64::MAX))
+            .map_err(|e| lease_fault(e, &t))?;
+        let stopped = t.hold.as_ref().is_some_and(|h| h.until.is_none());
+        let mut h = Hold::new(l, length);
+        if stopped {
+            // Its clock stands still, or it never runs out. The length counts from when it starts.
+            h.until = None;
+        }
+        t.hold = Some(h);
+        tx.put(&t)?;
+        Ok(t)
+    }
+}
+
+operation!(Release: HeldIn => Ticket, "tickets.release", "Release", "Gives a ticket you hold back, so that someone else can take it. Leave a note first about where it stands.");
+impl Command for Release {
+    fn run(tx: &mut Tx, i: HeldIn) -> Result<Ticket, Fault> {
+        let mut t = mine(tx, &i.ticket)?;
+        may_move(tx, &t, Some(i.epoch))?;
+        if let Some(h) = t.hold.clone() {
+            let home = Some(t.home.clone()).filter(|h| !h.is_empty());
+            life::enter(tx, &mut t, Category::NotStarted, Cause::HoldEnded, home)?;
+            tx.emit(&t.scope(), &t.subject(), &said::Released { ticket: t.id.clone(), holder: h.holder })?;
+        }
+        Ok(t)
+    }
+}
+
+operation!(TakeOver: TakeOverIn => Ticket, "tickets.take_over", "Take over", "Ends someone's hold on a ticket and gives it to you or to someone you name. Needs manage access and a reason.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct TakeOverIn {
+    pub ticket: String,
+    pub reason: String,
+    /// Who gets it. You, if left out.
+    #[serde(default)]
+    pub to: Option<String>,
+    #[serde(default)]
+    pub minutes: Option<u64>,
+}
+impl Command for TakeOver {
+    fn run(tx: &mut Tx, i: TakeOverIn) -> Result<Ticket, Fault> {
+        let mut t = mine(tx, &i.ticket)?;
+        tx.require(&t.scope(), Level::Manage)?;
+        if t.hold.is_none() {
+            return Err(Fault::conflict("Nobody holds this ticket, so it can simply be claimed."));
+        }
+        t.reason = Some(reason(&i.reason)?);
+        let to = i.to.unwrap_or_else(|| tx.actor().member.clone());
+        let who = Actor::member(&to, "api");
+        if tx.level_for(&who, &t.scope())? < Level::Write {
+            return Err(Fault::conflict("They cannot change tickets in this team, so they cannot hold one."));
+        }
+        life::take_over(tx, t, to, i.minutes)
+    }
+}
+pub fn reason(r: &str) -> Result<String, Fault> {
+    let r = r.trim();
+    if r.is_empty() || r.len() > 2000 {
+        return Err(Fault::invalid("Give a reason, in at most 2,000 bytes. Others will see it on the ticket."));
+    }
+    Ok(r.into())
+}
+
+operation!(HandBack: HeldIn => Ticket, "tickets.hand_back", "Hand back for review", "Says that the open pull request for a ticket you hold is ready to be looked at again.");
+impl Command for HandBack {
+    fn run(tx: &mut Tx, i: HeldIn) -> Result<Ticket, Fault> {
+        let t = mine(tx, &i.ticket)?;
+        may_move(tx, &t, Some(i.epoch))?;
+        life::hand_back(tx, t)
+    }
+}
+
+operation!(AddNote: AddNoteIn => Note, "tickets.note", "Write note", "Records where the work on a ticket stands, for whoever continues it: progress, findings, and what to do next. Only the holder can, and it keeps the hold.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct AddNoteIn {
+    pub ticket: String,
+    pub epoch: u64,
+    /// What has been done.
+    #[serde(default)]
+    pub progress: String,
+    /// What was learned, including what did not work.
+    #[serde(default)]
+    pub findings: String,
+    /// What to do next.
+    #[serde(default)]
+    pub next: String,
+}
+impl Command for AddNote {
+    fn run(tx: &mut Tx, i: AddNoteIn) -> Result<Note, Fault> {
+        let mut t = mine(tx, &i.ticket)?;
+        may_move(tx, &t, Some(i.epoch))?;
+        let size = i.progress.len() + i.findings.len() + i.next.len();
+        if size == 0 || size > 50_000 {
+            return Err(Fault::invalid("A note says something, in at most 50,000 bytes."));
+        }
+        let note = Note {
+            ticket: t.id.clone(),
+            team: t.team.clone(),
+            seq: tx.seq(),
+            at: tx.now(),
+            author: tx.actor().member.clone(),
+            progress: i.progress,
+            findings: i.findings,
+            next: i.next,
+        };
+        tx.put(&note)?;
+        t.updated_at = tx.now();
+        life::sign_of_life(tx, &mut t);
+        tx.put(&t)?;
+        tx.emit(&t.scope(), &t.subject(), &said::Noted { ticket: t.id.clone() })?;
+        Ok(note)
+    }
+}
+operation!(Notes: NotesIn => kernel::tx::Page<Note>, "tickets.notes", "Notes", "The notes on a ticket, latest first. The first says where the work stands now.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct NotesIn {
+    pub ticket: String,
+    #[serde(default)]
+    pub after: Option<String>,
+}
+impl Query for Notes {
+    fn run(v: &View, i: NotesIn) -> Result<kernel::tx::Page<Note>, Fault> {
+        let t = v.get::<Ticket>(&i.ticket)?.ok_or_else(|| Fault::not_found("such ticket"))?;
+        v.list::<Note>(&(&t.id,), i.after.as_deref(), 20)
+    }
+}
+
+operation!(Finish: FinishIn => Ticket, "tickets.finish", "Finish", "Marks a ticket you hold as done. Refused while something is missing, unless you manage the team and say why it is done anyway.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct FinishIn {
+    pub ticket: String,
+    /// From when you claimed it. Not needed to complete it anyway.
+    #[serde(default)]
+    pub epoch: Option<u64>,
+    /// Why it is done although something is missing. Stays visible. Needs manage access.
+    #[serde(default)]
+    pub anyway: Option<String>,
+}
+impl Command for Finish {
+    fn run(tx: &mut Tx, i: FinishIn) -> Result<Ticket, Fault> {
+        let mut t = mine(tx, &i.ticket)?;
+        if let Some(why) = &i.anyway {
+            tx.require(&t.scope(), Level::Manage)?;
+            if t.category.is_closed() {
+                return Err(closed(&t));
+            }
+            let why = reason(why)?;
+            t.completed_anyway = missing(tx, &t)?.is_some();
+            return life::close(tx, t, Category::Done, Cause::ByHand, Some(why));
+        }
+        if t.category.is_closed() {
+            return Err(closed(&t));
+        }
+        if t.hold.is_none() && i.epoch.is_none() {
+            return Err(Fault::conflict("Claim this ticket before you finish it."));
+        }
+        may_move(tx, &t, i.epoch)?;
+        still_waits(tx, &t, "cannot be done while it")?;
+        if let Some(what) = missing(tx, &t)? {
+            return Err(Fault::conflict(format!("This ticket still needs {what}.")).with(
+                json!({ "criteria": t.criteria.iter().filter(|c| !c.supported || !c.accepted).collect::<Vec<_>>() }),
+            ));
+        }
+        // In review, everything has merged by now, and only the team's settings kept it open.
+        let cause = if t.category == Category::InReview { Cause::Completed } else { Cause::Finished };
+        life::close(tx, t, Category::Done, cause, None)
+    }
+}
+fn closed(t: &Ticket) -> Fault {
+    Fault::conflict("This ticket is already closed.").with(json!({ "category": t.category }))
+}
+
+operation!(Cancel: CancelIn => Ticket, "tickets.cancel", "Cancel ticket", "Closes a ticket without doing it. Whoever waits on it is told.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct CancelIn {
+    pub ticket: String,
+    pub reason: String,
+    /// Needed when you hold it.
+    #[serde(default)]
+    pub epoch: Option<u64>,
+}
+impl Command for Cancel {
+    fn run(tx: &mut Tx, i: CancelIn) -> Result<Ticket, Fault> {
+        cancel(tx, i)
+    }
+}
+pub fn cancel(tx: &mut Tx, i: CancelIn) -> Result<Ticket, Fault> {
+    let t = mine(tx, &i.ticket)?;
+    if t.category.is_closed() {
+        return Err(closed(&t));
+    }
+    may_move(tx, &t, i.epoch)?;
+    let why = reason(&i.reason)?;
+    life::close(tx, t, Category::Cancelled, Cause::Cancelled, Some(why))
+}
+
+operation!(Reopen: Which => Ticket, "tickets.reopen", "Reopen", "Opens a closed ticket again. What waited on it waits again.");
+impl Command for Reopen {
+    fn run(tx: &mut Tx, i: Which) -> Result<Ticket, Fault> {
+        let t = mine(tx, &i.ticket)?;
+        if !t.category.is_closed() {
+            return Err(Fault::conflict("This ticket is not closed."));
+        }
+        life::reopen(tx, t)
+    }
+}
+
+operation!(SetStatus: SetStatusIn => Ticket, "tickets.set_status", "Change status", "Moves a ticket to one of the team's statuses. With write access you can plan it, put it in the backlog, or move it within its category. Any other move needs manage access, and stands until the next event.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct SetStatusIn {
+    pub ticket: String,
+    pub status: String,
+    /// Needed when you hold it.
+    #[serde(default)]
+    pub epoch: Option<u64>,
+    /// Needed to set it to done while something is missing.
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+impl Command for SetStatus {
+    fn run(tx: &mut Tx, i: SetStatusIn) -> Result<Ticket, Fault> {
+        set_status(tx, i)
+    }
+}
+pub fn set_status(tx: &mut Tx, i: SetStatusIn) -> Result<Ticket, Fault> {
+    let mut t = mine(tx, &i.ticket)?;
+    let to = crate::flow::Flow::of(tx, &t.team)?.status(&i.status)?.category;
+    may_move(tx, &t, i.epoch)?;
+    let planned = rules::tickets::may_move(t.category.rule(), to.rule(), Cause::Planned.rule());
+    if planned || to == t.category {
+        let cause = if planned { Cause::Planned } else { Cause::ByHand };
+        if t.category == Category::Triage && accepts(tx)? {
+            t.untrusted = false;
+        }
+        life::enter(tx, &mut t, to, cause, Some(i.status))?;
+        if t.is_ready(tx.now()) {
+            tx.emit(&t.scope(), &t.subject(), &said::Ready { ticket: t.id.clone() })?;
+        }
+        return Ok(t);
+    }
+    if tx.level(&t.scope())? < Level::Manage {
+        return Err(Fault::conflict(
+            "This status is reached by claiming, reviewing, finishing, cancelling or reopening the ticket. Do that instead, or ask someone who manages the team.",
+        ));
+    }
+    let why = i.reason.as_deref().map(reason).transpose()?;
+    if to == Category::Done
+        && why.is_none()
+        && let Some(what) = missing(tx, &t)?
+    {
+        return Err(Fault::conflict(format!(
+            "This ticket still needs {what}. Give a reason to set it to done anyway."
+        )));
+    }
+    if to == Category::Duplicate {
+        return Err(Fault::conflict("Link this ticket to the one it duplicates instead."));
+    }
+    life::by_hand(tx, t, &i.status, why)
+}
+/// Accepting untrusted content takes a person (ACC-13).
+fn accepts(tx: &Tx) -> Result<bool, Fault> {
+    Ok(!tx.actor().untrusted
+        && tx.get::<Member>(&tx.actor().member.clone())?.is_some_and(|m| m.kind == MemberKind::Person))
+}

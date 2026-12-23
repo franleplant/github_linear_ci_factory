@@ -7,7 +7,8 @@ cd "$(dirname "$0")/.."
 if [ -z "${DATABASE_URL:-}" ]; then exec scripts/with-postgres.sh "$0" "$@"; fi
 cargo build -q --release -p server -p cli
 (cd web && npm run -s build)
-export E2E_ORG=acme E2E_URL="http://127.0.0.1:$((40000 + RANDOM % 9000))"
+# Below the ports that systems hand out by themselves, so that it is free.
+export E2E_ORG=acme E2E_URL="http://127.0.0.1:$((20000 + RANDOM % 9000))"
 # Files and working copies are gone with the run.
 files=$(mktemp -d)
 E2E_TOKEN=$(target/release/server init --org "$E2E_ORG" --owner "Sam" --files "$files")
@@ -17,4 +18,5 @@ target/release/server serve --listen "${E2E_URL#http://}" --web web/dist --files
 server=$!
 trap 'kill $server; rm -rf "$files"' EXIT
 for _ in $(seq 50); do curl -sf "$E2E_URL/api/catalog" >/dev/null && break; sleep 0.1; done
+curl -sf "$E2E_URL/api/catalog" >/dev/null || { echo "The server did not start at $E2E_URL."; exit 1; }
 (cd web && npx playwright test --trace off "$@")

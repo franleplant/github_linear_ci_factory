@@ -236,6 +236,7 @@ It answers:
 
 ```sh
 plumbline access create-team "Payments" payments --visibility private
+plumbline access create-team "Refunds" refunds
 ```
 
 ## Why can they do this?

@@ -14,6 +14,12 @@ LATER=$(plumbline tickets create core "Retry refunds too" --backlog --only id)
 
 Priority goes from 0, urgent, to 4, lowest. A ticket in the backlog is not offered as ready.
 
+Change what a ticket says at any time, even while someone works on it. Only what you send changes.
+
+```sh
+plumbline tickets update $FIRST --labels payments --estimate 2
+```
+
 Say what has to wait. Here the second ticket waits until the first is finished, and the last is part of the first.
 
 ```sh
@@ -27,10 +33,26 @@ A link that would make tickets wait on each other in a circle is refused, becaus
 plumbline tickets link $FIRST blocked_by $SECOND   # refused
 ```
 
+Not sure why something cannot be started? Ask. The answer goes all the way down.
+
+```sh
+plumbline tickets why $SECOND
+```
+
 A parent also waits for its parts. If the refunds turn out to be separate, take the link away.
 
 ```sh
 plumbline tickets unlink $LATER child_of $FIRST
+```
+
+A ticket can be put off until a time, given in milliseconds since 1970, and moved to another status or team.
+
+```sh
+plumbline tickets put-off $LATER --until 1900000000000
+plumbline tickets put-off $LATER
+plumbline tickets set-status $LATER not_started
+plumbline access create-team "Refunds" refunds
+plumbline tickets move $LATER refunds
 ```
 
 ## Find and take work
@@ -60,25 +82,52 @@ A person's claim has no time limit unless they set one. An agent's ends after 30
 plumbline tickets renew $OTHER $EPOCH --minutes 60
 ```
 
+Leave notes on where the work stands, so that whoever continues it does not start over.
+
+```sh
+plumbline tickets note $OTHER $EPOCH --progress "The list of changes is done." --next "Write the introduction."
+plumbline tickets notes $OTHER
+```
+
 If you cannot go on, give it back. Someone else can then take it.
 
 ```sh
 plumbline tickets release $OTHER $EPOCH
 ```
 
+Work that is being reviewed stays yours. When the review asks for changes, make them and say that it can be looked at again. Without an open pull request, this is refused.
+
+```sh
+plumbline tickets hand-back $OTHER 1   # refused
+```
+
+Someone who manages the team can end another's hold, with a reason.
+
+```sh
+plumbline tickets claim $OTHER
+EPOCH=$(plumbline tickets take-over $OTHER "It is needed today" --only hold.epoch)
+```
+
 ## Finish
 
 ```sh
-EPOCH=$(plumbline tickets get $FIRST --only ticket.hold.epoch)
-plumbline tickets finish $FIRST $EPOCH
+MINE=$(plumbline tickets get $FIRST --only ticket.hold.epoch)
+plumbline tickets finish $FIRST --epoch $MINE
 ```
 
 Whatever waited only on this ticket is now ready, with nobody doing anything. Work that is no longer wanted is cancelled, and a finished or cancelled ticket can be opened again.
 
 ```sh
-plumbline tickets cancel $OTHER
+plumbline tickets release $OTHER $EPOCH
+plumbline tickets cancel $OTHER "The release was called off"
 plumbline tickets reopen $OTHER
-plumbline tickets list core --finished
+plumbline tickets list --team core --closed
+```
+
+A ticket keeps all of its history.
+
+```sh
+plumbline tickets history $FIRST
 ```
 
 ## When something is refused

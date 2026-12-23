@@ -259,6 +259,45 @@ A member left a team or was taken out of it.
 | `team` | text |  |
 
 
+## team.workflow_changed
+
+Someone changed how a team works.
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+
+
+## ticket.assigned
+
+A ticket was assigned to someone, or to no one.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text | Optional. |
+| `ticket` | text |  |
+
+
+## ticket.blocker_cancelled
+
+Something a ticket waited on was cancelled and will not be done.
+
+| Field | Value | |
+|---|---|---|
+| `other` | text |  |
+| `ticket` | text |  |
+
+
+## ticket.changed
+
+Someone edited a ticket.
+
+| Field | Value | |
+|---|---|---|
+| `fields` | list of text |  |
+| `ticket` | text |  |
+
+
 ## ticket.claimed
 
 Someone claimed a ticket and holds it.
@@ -272,11 +311,11 @@ Someone claimed a ticket and holds it.
 
 ## ticket.closed
 
-A ticket was finished or cancelled.
+A ticket was finished, cancelled, or closed as a duplicate.
 
 | Field | Value | |
 |---|---|---|
-| `status` | backlog\|not_started\|in_progress\|done\|cancelled |  |
+| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
 | `ticket` | text |  |
 
 
@@ -289,13 +328,76 @@ A ticket was created.
 | `ticket` | text |  |
 
 
-## ticket.linked
+## ticket.hold_expired
 
-A ticket was made to wait on another, or was given a parent.
+A hold on a ticket ran out, so others can take it.
 
 | Field | Value | |
 |---|---|---|
+| `holder` | text |  |
+| `ticket` | text |  |
+
+
+## ticket.linked
+
+A ticket was linked to another, or to something it waits on.
+
+| Field | Value | |
+|---|---|---|
+| `kind` | text |  |
 | `other` | text |  |
+| `ticket` | text |  |
+
+
+## ticket.moved
+
+A ticket changed status.
+
+| Field | Value | |
+|---|---|---|
+| `cause` | planned\|claimed\|hold_ended\|taken_over\|review_started\|review_ended\|completed\|finished\|cancelled\|marked_duplicate\|reopened\|by_hand |  |
+| `from` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `status` | text |  |
+| `ticket` | text |  |
+| `to` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+
+
+## ticket.moved_team
+
+A ticket moved from one team to another.
+
+| Field | Value | |
+|---|---|---|
+| `from` | text |  |
+| `ticket` | text |  |
+| `to` | text |  |
+
+
+## ticket.must_wait
+
+A ticket that someone holds waits on something again.
+
+| Field | Value | |
+|---|---|---|
+| `holder` | text |  |
+| `ticket` | text |  |
+
+
+## ticket.noted
+
+The holder wrote down where the work stands.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+
+
+## ticket.ready
+
+What a ticket waited on has finished, so it can be started.
+
+| Field | Value | |
+|---|---|---|
 | `ticket` | text |  |
 
 
@@ -311,19 +413,54 @@ The holder gave a ticket back.
 
 ## ticket.reopened
 
-A finished or cancelled ticket was opened again.
+A closed ticket was opened again.
 
 | Field | Value | |
 |---|---|---|
 | `ticket` | text |  |
 
 
-## ticket.unlinked
+## ticket.step_removed
 
-A link between two tickets was removed.
+A temporary ticket was removed, leaving a line on its parent.
 
 | Field | Value | |
 |---|---|---|
+| `step` | text |  |
+| `ticket` | text |  |
+
+
+## ticket.support_changed
+
+The evidence for an acceptance criterion changed.
+
+| Field | Value | |
+|---|---|---|
+| `accepted` | yes or no |  |
+| `criterion` | text |  |
+| `supported` | yes or no |  |
+| `ticket` | text |  |
+
+
+## ticket.taken_over
+
+Someone with manage access took a ticket over from its holder.
+
+| Field | Value | |
+|---|---|---|
+| `epoch` | number |  |
+| `from` | text |  |
+| `holder` | text |  |
+| `ticket` | text |  |
+
+
+## ticket.unlinked
+
+A link of a ticket was removed.
+
+| Field | Value | |
+|---|---|---|
+| `kind` | text |  |
 | `other` | text |  |
 | `ticket` | text |  |
 

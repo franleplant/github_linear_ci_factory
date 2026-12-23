@@ -19,146 +19,296 @@
 //! Finish(t) -> Finish(d)   when t is a duplicate of d
 //! ```
 //!
-//! Waiting on a pull request is waiting on every ticket it closes, so the caller reports those as
-//! blockers. Finished tickets keep their waits here, because they can be reopened. Waits on dates,
-//! runs and decisions are not links and are not part of this.
+//! Pull requests take part (TKT-7, MQ-8). A ticket waits to finish on every pull request that
+//! closes it, and to start on those it or an ancestor was told to wait on. A pull request waits on
+//! those it comes after, and on whatever the tickets it closes wait on, apart from those tickets
+//! themselves. Reported by an outsider, a pull request counts only once someone accepted the link,
+//! so the caller leaves the others out.
 //!
-//! A new link is refused exactly when it would make a cycle among moments.
+//! Finished tickets keep their waits here, because they can be reopened. Waits on dates, runs and
+//! decisions are not links and are not part of this.
+//!
+//! A change is refused exactly when it would make a cycle among moments. `spec/lean` proves that
+//! without one, something can always be done next.
 
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Something that finishes, and that others can wait on.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Moment<T> {
-    Start(T),
-    Finish(T),
+pub enum Item<T> {
+    Ticket(T),
+    Pull(T),
 }
 
-impl<T> Moment<T> {
-    pub fn ticket(&self) -> &T {
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Moment<T> {
+    Start(T),
+    Finish(T),
+    Merge(T),
+}
+impl<T: Clone> Moment<T> {
+    fn item(&self) -> Item<T> {
         match self {
-            Moment::Start(t) | Moment::Finish(t) => t,
+            Moment::Start(t) | Moment::Finish(t) => Item::Ticket(t.clone()),
+            Moment::Merge(p) => Item::Pull(p.clone()),
         }
     }
 }
 
-/// The links around tickets, supplied by the caller so that only the tickets visited are loaded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Closed {
+    No,
+    Yes,
+    /// Finished when the ticket it duplicates is.
+    AsDuplicate,
+}
+
+/// The links around tickets and pull requests, supplied by the caller so that only those visited
+/// are loaded.
 pub trait Links<T> {
     type Error;
     fn blockers(&mut self, ticket: &T) -> Result<Vec<T>, Self::Error>;
     fn parent(&mut self, ticket: &T) -> Result<Option<T>, Self::Error>;
     fn children(&mut self, ticket: &T) -> Result<Vec<T>, Self::Error>;
     fn duplicate_of(&mut self, ticket: &T) -> Result<Option<T>, Self::Error>;
-    /// Done, cancelled, or a duplicate of a finished ticket.
-    fn is_finished(&mut self, ticket: &T) -> Result<bool, Self::Error>;
+    fn closed(&mut self, ticket: &T) -> Result<Closed, Self::Error>;
+    /// Pull requests this ticket was told to wait on (TKT-6).
+    fn awaits(&mut self, ticket: &T) -> Result<Vec<T>, Self::Error>;
+    /// Pull requests that close this ticket.
+    fn closers(&mut self, ticket: &T) -> Result<Vec<T>, Self::Error>;
+    /// Tickets this pull request closes.
+    fn closes(&mut self, pull: &T) -> Result<Vec<T>, Self::Error>;
+    /// Pull requests this one comes after, including those below it in a stack.
+    fn after(&mut self, pull: &T) -> Result<Vec<T>, Self::Error>;
+    fn is_merged(&mut self, pull: &T) -> Result<bool, Self::Error>;
 }
 
+/// A change to the links.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum NewLink<T> {
-    Blocks { blocker: T, blocked: T },
-    Parent { parent: T, child: T },
-    Duplicate { duplicate: T, original: T },
+pub enum Change<T> {
+    Blocks {
+        blocker: T,
+        blocked: T,
+    },
+    Parent {
+        parent: T,
+        child: T,
+    },
+    Duplicate {
+        duplicate: T,
+        original: T,
+    },
+    Awaits {
+        ticket: T,
+        pull: T,
+    },
+    /// The pull request already has its new links: what it closes and what it comes after. Taking
+    /// away a ticket it closes can make a circle too, because it does wait on tickets it no longer
+    /// closes.
+    Pull {
+        pull: T,
+    },
 }
 
-fn waits<T: Ord + Clone, L: Links<T>>(m: &Moment<T>, links: &mut L) -> Result<Vec<Moment<T>>, L::Error> {
-    let mut out = Vec::new();
-    match m {
-        Moment::Finish(t) => {
-            out.push(Moment::Start(t.clone()));
-            out.extend(links.children(t)?.into_iter().map(Moment::Finish));
-            out.extend(links.duplicate_of(t)?.map(Moment::Finish));
+/// The links as they would be after a change.
+struct Changed<'a, T, L> {
+    links: &'a mut L,
+    change: &'a Change<T>,
+}
+impl<T: Ord + Clone, L: Links<T>> Changed<'_, T, L> {
+    fn blockers(&mut self, t: &T) -> Result<Vec<T>, L::Error> {
+        let mut all = self.links.blockers(t)?;
+        if let Change::Blocks { blocker, blocked } = self.change
+            && blocked == t
+        {
+            all.push(blocker.clone());
         }
-        Moment::Start(t) => {
-            out.extend(links.blockers(t)?.into_iter().map(Moment::Finish));
-            out.extend(links.parent(t)?.map(Moment::Start));
+        Ok(all)
+    }
+    fn parent(&mut self, t: &T) -> Result<Option<T>, L::Error> {
+        match self.change {
+            Change::Parent { parent, child } if child == t => Ok(Some(parent.clone())),
+            _ => self.links.parent(t),
         }
     }
-    Ok(out)
-}
-
-/// The tickets on the way from one moment to another, if there is a way.
-fn path<T: Ord + Clone, L: Links<T>>(
-    from: Moment<T>,
-    to: &Moment<T>,
-    links: &mut L,
-) -> Result<Option<Vec<T>>, L::Error> {
-    let mut came_from: BTreeMap<Moment<T>, Option<Moment<T>>> = BTreeMap::new();
-    came_from.insert(from.clone(), None);
-    let mut todo = vec![from];
-    while let Some(m) = todo.pop() {
-        if m == *to {
-            let mut tickets = vec![m.ticket().clone()];
-            let mut at = &m;
-            while let Some(Some(previous)) = came_from.get(at) {
-                if tickets.last() != Some(previous.ticket()) {
-                    tickets.push(previous.ticket().clone());
+    fn children(&mut self, t: &T) -> Result<Vec<T>, L::Error> {
+        let mut all = self.links.children(t)?;
+        if let Change::Parent { parent, child } = self.change
+            && parent == t
+        {
+            all.push(child.clone());
+        }
+        Ok(all)
+    }
+    fn duplicate_of(&mut self, t: &T) -> Result<Option<T>, L::Error> {
+        match self.change {
+            Change::Duplicate { duplicate, original } if duplicate == t => Ok(Some(original.clone())),
+            _ => self.links.duplicate_of(t),
+        }
+    }
+    fn awaits(&mut self, t: &T) -> Result<Vec<T>, L::Error> {
+        let mut all = self.links.awaits(t)?;
+        if let Change::Awaits { ticket, pull } = self.change
+            && ticket == t
+        {
+            all.push(pull.clone());
+        }
+        Ok(all)
+    }
+    fn waits(&mut self, m: &Moment<T>) -> Result<Vec<Moment<T>>, L::Error> {
+        let mut out = Vec::new();
+        match m {
+            Moment::Finish(t) => {
+                out.push(Moment::Start(t.clone()));
+                out.extend(self.children(t)?.into_iter().map(Moment::Finish));
+                out.extend(self.duplicate_of(t)?.map(Moment::Finish));
+                out.extend(self.links.closers(t)?.into_iter().map(Moment::Merge));
+            }
+            Moment::Start(t) => {
+                out.extend(self.blockers(t)?.into_iter().map(Moment::Finish));
+                out.extend(self.awaits(t)?.into_iter().map(Moment::Merge));
+                out.extend(self.parent(t)?.map(Moment::Start));
+            }
+            Moment::Merge(p) => {
+                out.extend(self.links.after(p)?.into_iter().map(Moment::Merge));
+                let own: BTreeSet<T> = self.links.closes(p)?.into_iter().collect();
+                let mut tickets = Vec::new();
+                for t in &own {
+                    tickets.extend(self.children(t)?);
+                    tickets.extend(self.duplicate_of(t)?);
+                    // Up through the parents, stopping if a change under test made them a circle.
+                    let mut seen = BTreeSet::new();
+                    let mut at = Some(t.clone());
+                    while let Some(a) = at.filter(|a| seen.insert(a.clone())) {
+                        tickets.extend(self.blockers(&a)?);
+                        out.extend(self.awaits(&a)?.into_iter().map(Moment::Merge));
+                        at = self.parent(&a)?;
+                    }
                 }
-                at = previous;
-            }
-            tickets.reverse();
-            return Ok(Some(tickets));
-        }
-        for next in waits(&m, links)? {
-            if !came_from.contains_key(&next) {
-                came_from.insert(next.clone(), Some(m.clone()));
-                todo.push(next);
+                out.extend(tickets.into_iter().filter(|t| !own.contains(t)).map(Moment::Finish));
             }
         }
+        Ok(out)
     }
-    Ok(None)
-}
 
-/// The cycle a new link would create, as the tickets along it, or `None` if it is safe to add.
-pub fn cycle<T: Ord + Clone, L: Links<T>>(link: &NewLink<T>, links: &mut L) -> Result<Option<Vec<T>>, L::Error> {
-    use Moment::{Finish, Start};
-    match link {
-        NewLink::Blocks { blocker, blocked } => path(Finish(blocker.clone()), &Start(blocked.clone()), links),
-        NewLink::Duplicate { duplicate, original } => path(Finish(original.clone()), &Finish(duplicate.clone()), links),
-        NewLink::Parent { parent, child } => {
-            // Two waits are added at once: Start(child) -> Start(parent) and
-            // Finish(parent) -> Finish(child). A cycle uses one of them, or both.
-            if let Some(p) = path(Start(parent.clone()), &Start(child.clone()), links)? {
-                return Ok(Some(p));
+    /// A circle that can be reached from `from`, as the moments along it.
+    fn circle(&mut self, from: Vec<Moment<T>>) -> Result<Option<Vec<Moment<T>>>, L::Error> {
+        // True while a moment is on the way being followed, false once nothing below it is a circle.
+        let mut known: BTreeMap<Moment<T>, bool> = BTreeMap::new();
+        for first in from {
+            if known.contains_key(&first) {
+                continue;
             }
-            if let Some(p) = path(Finish(child.clone()), &Finish(parent.clone()), links)? {
-                return Ok(Some(p));
-            }
-            let up = path(Start(parent.clone()), &Finish(parent.clone()), links)?;
-            let down = path(Finish(child.clone()), &Start(child.clone()), links)?;
-            Ok(match (up, down) {
-                (Some(mut up), Some(down)) => {
-                    up.extend(down);
-                    up.dedup();
-                    Some(up)
+            known.insert(first.clone(), true);
+            let next = self.waits(&first)?;
+            let mut way = vec![(first, next)];
+            while let Some((_, todo)) = way.last_mut() {
+                match todo.pop() {
+                    Some(m) => match known.get(&m) {
+                        Some(true) => {
+                            let on: Vec<Moment<T>> = way.into_iter().map(|(m, _)| m).collect();
+                            let start = on.iter().position(|x| *x == m).unwrap_or(0);
+                            return Ok(Some(on[start..].to_vec()));
+                        }
+                        Some(false) => {}
+                        None => {
+                            known.insert(m.clone(), true);
+                            let next = self.waits(&m)?;
+                            way.push((m, next));
+                        }
+                    },
+                    None => {
+                        if let Some((m, _)) = way.pop() {
+                            known.insert(m, false);
+                        }
+                    }
                 }
-                _ => None,
-            })
+            }
+        }
+        Ok(None)
+    }
+}
+
+/// The circle a change would create, as what is along it, or `None` if it is safe to make.
+///
+/// There was none before, so a new one uses a new wait. It is enough to look from where each new
+/// wait leads, which is why the starting points below differ.
+pub fn cycle<T: Ord + Clone, L: Links<T>>(change: &Change<T>, links: &mut L) -> Result<Option<Vec<Item<T>>>, L::Error> {
+    use Moment::{Finish, Merge, Start};
+    let from = match change {
+        Change::Blocks { blocker, .. } => vec![Finish(blocker.clone())],
+        Change::Parent { parent, child } => vec![Start(parent.clone()), Finish(child.clone())],
+        Change::Duplicate { original, .. } => vec![Finish(original.clone())],
+        Change::Awaits { pull, .. } | Change::Pull { pull } => vec![Merge(pull.clone())],
+    };
+    let found = Changed { links, change }.circle(from)?;
+    Ok(found.map(|moments| {
+        let mut items: Vec<Item<T>> = moments.iter().map(Moment::item).collect();
+        items.dedup();
+        if items.len() > 1 && items.first() == items.last() {
+            items.pop();
+        }
+        items
+    }))
+}
+
+/// Whether a ticket counts as finished for those that wait on it.
+pub fn is_finished<T: Ord + Clone, L: Links<T>>(ticket: &T, links: &mut L) -> Result<bool, L::Error> {
+    let mut seen = BTreeSet::new();
+    let mut at = ticket.clone();
+    loop {
+        match links.closed(&at)? {
+            Closed::Yes => return Ok(true),
+            Closed::No => return Ok(false),
+            Closed::AsDuplicate => match links.duplicate_of(&at)? {
+                Some(original) if seen.insert(at) => at = original,
+                _ => return Ok(false),
+            },
         }
     }
 }
 
-/// Every unfinished ticket that `ticket` waits on directly: its own blockers, the blockers of its
-/// ancestors, its children, and what it duplicates. The ticket can be started exactly when this is empty.
-pub fn waiting_on<T: Ord + Clone, L: Links<T>>(ticket: &T, links: &mut L) -> Result<BTreeSet<T>, L::Error> {
-    let mut found = BTreeSet::new();
+/// A ticket and its parents at every level, nearest first.
+pub fn lineage<T: Ord + Clone, L: Links<T>>(ticket: &T, links: &mut L) -> Result<Vec<T>, L::Error> {
+    let mut seen = BTreeSet::new();
+    let mut line = Vec::new();
+    let mut at = Some(ticket.clone());
+    while let Some(t) = at.filter(|t| seen.insert(t.clone())) {
+        at = links.parent(&t)?;
+        line.push(t);
+    }
+    Ok(line)
+}
+
+/// One thing a ticket waits on, and the ticket the wait comes from: itself, or a parent.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Wait<T> {
+    pub on: Item<T>,
+    pub from: T,
+}
+
+/// Every unfinished ticket and unmerged pull request that `ticket` waits on directly: its children,
+/// what it duplicates, and what blocks it or its parents. As far as links go, it can be started
+/// exactly when this is empty.
+pub fn waiting_on<T: Ord + Clone, L: Links<T>>(ticket: &T, links: &mut L) -> Result<BTreeSet<Wait<T>>, L::Error> {
+    let mut all = Vec::new();
     let mut own = links.children(ticket)?;
     own.extend(links.duplicate_of(ticket)?);
-    for t in own {
-        if !links.is_finished(&t)? {
-            found.insert(t);
+    all.extend(own.into_iter().map(|t| Wait { on: Item::Ticket(t), from: ticket.clone() }));
+    for from in lineage(ticket, links)? {
+        let tickets = links.blockers(&from)?.into_iter().map(Item::Ticket);
+        let pulls = links.awaits(&from)?.into_iter().map(Item::Pull);
+        all.extend(tickets.chain(pulls).map(|on| Wait { on, from: from.clone() }));
+    }
+    let mut left = BTreeSet::new();
+    for w in all {
+        let over = match &w.on {
+            Item::Ticket(t) => is_finished(t, links)?,
+            Item::Pull(p) => links.is_merged(p)?,
+        };
+        if !over {
+            left.insert(w);
         }
     }
-    let mut seen = BTreeSet::new();
-    let mut at = Some(ticket.clone());
-    while let Some(t) = at {
-        if !seen.insert(t.clone()) {
-            break;
-        }
-        for blocker in links.blockers(&t)? {
-            if !links.is_finished(&blocker)? {
-                found.insert(blocker);
-            }
-        }
-        at = links.parent(&t)?;
-    }
-    Ok(found)
+    Ok(left)
 }
