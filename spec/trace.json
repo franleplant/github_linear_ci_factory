@@ -1,0 +1,104 @@
+{
+  "G1": {
+    "lean": ["Merge.only_tested", "Merge.passed_on_these", "Merge.pass_stays"],
+    "tla": ["MergeQueue.OnlyTestedLands", "MergeQueue.BranchOnlyGrows"],
+    "requirements": ["CODE-8", "MQ-1", "MQ-2", "MQ-3", "MQ-5", "MQ-7", "MQ-14", "LIFE-2"],
+    "stated": "That equal contents in the model means equal Git trees, for each merge method (MQ-11). Branch creation, mirrors and restores."
+  },
+  "G2": {
+    "lean": ["Merge.only_allowed", "Merge.merged_once"],
+    "tla": ["MergeQueue.LandedIsApprovedHead", "MergeQueue.LandedOnce", "MergeQueue.MergedIsTrue", "MergeQueue.QueueDrains", "MergeQueue.EvictOnlyCulprit"],
+    "requirements": ["CODE-8", "PR-5", "MQ-4", "MQ-6", "MQ-7", "MQ-13", "MQ-14"],
+    "stated": "The policy here is one approval of the current head, or a recorded bypass. Evidence policy, code owners, independent review (PR-6) and pauses are not modelled. A stack is treated as one entry."
+  },
+  "G3": {
+    "lean": ["Tickets.over_forever", "Tickets.expired_over", "Tickets.lease_needed", "Tickets.claim_ok", "Tickets.second_claim_refused"],
+    "tla": ["Tickets.OnlyLiveClaimFinishes", "Tickets.DoneIsNotHeld"],
+    "requirements": ["TKT-11", "TKT-12", "TKT-23", "TKT-24", "LIFE-3"],
+    "stated": "Pushes to the working branch and handover notes, which TKT-23 also protects. Take-over by someone with manage access."
+  },
+  "G4": {
+    "lean": ["Tickets.ready_iff", "Tickets.finished_iff", "Tickets.done_was_free", "Tickets.never_stuck"],
+    "tla": ["Tickets.ClaimOnlyReady", "Tickets.FinishOnlyFree", "Tickets.NeverStuck", "Tickets.AllWorkFinishes"],
+    "requirements": ["TKT-5", "TKT-9", "TKT-11", "PLAN-10"],
+    "stated": "Triage, backlog, assignment, and waits on dates of other objects, runs and decisions (TKT-6)."
+  },
+  "G5": {
+    "lean": ["progress", "acyclic_minimal", "not_acyclic_stuck", "Tickets.inv_reachable"],
+    "tla": ["Tickets.NoCycles"],
+    "requirements": ["TKT-5", "TKT-6", "TKT-7", "MQ-8"],
+    "stated": "Pull request waits are proved in the rule, but the ticket state machine and the TLA+ model have ticket links only. That an inherited wait follows parents far enough, because a chain of parents is no longer than the list of parent links."
+  },
+  "G6": {
+    "lean": ["Evidence.current_iff", "Evidence.stale_never_counts", "Evidence.repeatable_not_carried", "Evidence.carried_was_current"],
+    "tla": [],
+    "requirements": ["EV-9", "CI-4", "MQ-2"],
+    "stated": "That a check reports all of its inputs. That is a fact about each check and cannot be proved here."
+  },
+  "G7": {
+    "lean": ["Evidence.headline_earned", "Evidence.headline_strongest", "Evidence.contradicted"],
+    "tla": [],
+    "requirements": ["EV-3", "EV-4", "EV-5", "EV-6", "EV-8", "EV-26"],
+    "stated": "That the level recorded for a piece of evidence is what its tool established, and that an accepted match is a correct one."
+  },
+  "G8": {
+    "lean": ["Access.same_on_every_route", "Access.private_is_closed", "Access.levels_nest", "Access.program_is_not_a_person", "Access.results_do_not_leak"],
+    "tla": [],
+    "requirements": ["ACC-11", "ACC-13", "FAC-27"],
+    "stated": "That every route in the product asks this one gate, which is a property of the code. Organization roles, guests, private channels and tokens."
+  },
+  "G9": {
+    "lean": ["Access.run_within", "Access.no_borrowed_authority", "Access.helpers_within"],
+    "tla": [],
+    "requirements": ["ACC-12", "FAC-10", "FAC-26"],
+    "stated": "That the product asks at the moment of each action, and does not keep an earlier answer."
+  },
+  "G10": {
+    "lean": ["Runs.exactly_one", "Runs.handle_one", "Runs.handle_keeps", "Runs.loops_end"],
+    "tla": ["Workflows.OneOutcome", "Workflows.RunsMatchOutcomes", "Workflows.OffStartsNothing", "Workflows.EveryEventHandled", "Workflows.LoopsStop", "Workflows.OverlapHolds", "Workflows.RunsSettle"],
+    "requirements": ["WF-11", "WF-13", "WF-16", "WF-20", "LIFE-4"],
+    "stated": "The TLA+ model has one workflow. Limits other than overlap and loops. The emergency stop (FAC-17)."
+  },
+  "G11": {
+    "lean": ["Runs.retry_changes_nothing", "Runs.apply_logs"],
+    "tla": ["Workflows.StepOnce", "Workflows.OnlyLiveRunner", "Workflows.NoEffectAfterCancel", "Workflows.ApprovalHolds", "Workflows.SuccessMeansAllSteps", "Workflows.EndedStaysEnded"],
+    "requirements": ["WF-12", "WF-15", "WF-16", "FAC-9", "MCP-9"],
+    "stated": "Calls to outside services, which G11 leaves out and WF-12 covers. Steps that run in parallel."
+  },
+  "G12": {
+    "lean": ["Log.order_fixed", "Log.kept_unless_removed", "Log.send_once", "Log.catch_up"],
+    "tla": ["Messages.SameOrder", "Messages.NoRepeats", "Messages.SentIsKept", "Messages.NothingLost", "Messages.SendingSettles", "Messages.AllReadersSeeIt"],
+    "requirements": ["CHAT-13", "CHAT-15", "CHAT-16", "QUAL-5"],
+    "stated": "Delivery of edits and removals to readers. That storage survives the loss of a machine (QUAL-5)."
+  },
+  "G13": {
+    "lean": ["Log.records_only_grow", "Log.value_is_recorded"],
+    "tla": [],
+    "requirements": ["ACC-5", "ACC-8"],
+    "stated": "That every change in the product goes through this one operation, and that nobody can alter storage underneath it."
+  },
+  "G14": {
+    "lean": ["Access.no_secret_after_untrusted", "Access.no_unnamed_secret", "Access.untrusted_stays"],
+    "tla": [],
+    "requirements": ["ACC-14", "WF-17", "FAC-14"],
+    "stated": "Hiding secret values in logs and transcripts is not modelled at all. How content gets accepted, and that outputs of an untrusted run are marked untrusted."
+  },
+  "G15": {
+    "lean": ["Access.same_on_every_route"],
+    "tla": [],
+    "requirements": ["MCP-1", "MCP-3"],
+    "stated": "Only the permission answer is covered. That every view and action has a counterpart is a property of the finished product (MCP-2)."
+  },
+  "G16": {
+    "lean": ["Runs.never_over"],
+    "tla": [],
+    "requirements": ["FAC-10", "FAC-16", "WF-10"],
+    "stated": "That the most a request can cost is known before it starts. Budgets that renew each period."
+  },
+  "LIFE": {
+    "lean": ["Life.pullRequest_sound", "Life.queueEntry_sound", "Life.ticket_sound", "Life.run_sound", "Life.runStep_sound", "Life.decision_sound", "Life.deployment_sound"],
+    "tla": [],
+    "requirements": ["LIFE-1", "LIFE-2", "LIFE-3", "LIFE-4", "LIFE-5", "LIFE-6", "LIFE-7"],
+    "stated": "Who may make each move and when. The tables were copied from PRODUCT.md by hand."
+  }
+}
