@@ -7,6 +7,8 @@ Everything that can be done with tickets. [The guide](../guide/tickets.md) expla
 
 Says that a ticket's text, exactly as it is now, can be relied on, although it came from outside. Runs that read it may then use secrets. Takes a person with write access.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `tickets_accept` |
@@ -74,6 +76,8 @@ plumbline tickets accept $SECOND
 
 Creates, edits and links up to 500 tickets in one request. Either all of it happens or none of it. Give a new ticket a name to link others to it, as $name.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `tickets_apply` |
@@ -101,6 +105,8 @@ plumbline tickets apply '[{"create": {"name": "form", "title": "Change the form"
 ## Cancel ticket
 
 Closes a ticket without doing it. Whoever waits on it is told.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -173,6 +179,8 @@ plumbline tickets cancel $ID "No longer wanted" --expect ticket:$ID@$VERSION
 
 Takes a ticket that is ready and assigns it to you, so that nobody else works on it. The answer has the epoch to quote when changing its status.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `tickets_claim` |
@@ -243,6 +251,8 @@ plumbline tickets claim $TICKET
 
 Claims the first ready ticket of a team in one step. No ticket in the answer means nothing is ready for you.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `tickets_claim_next` |
@@ -275,6 +285,8 @@ Edits made offline that could not be combined with what others did, oldest first
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `tickets_conflicts` |
@@ -306,6 +318,8 @@ What you need to begin on a ticket: what it asks for, where the work stands, wha
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `tickets_context` |
@@ -335,6 +349,8 @@ plumbline tickets context $SECOND --limit 8000
 ## New ticket
 
 Creates a ticket in a team, ready to start unless you put it in the backlog. From someone without write access it waits in triage. While you hold another ticket, the new one is linked to it as found along the way.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -428,6 +444,8 @@ LATER=$(plumbline tickets create core "Retry refunds too" --backlog --only id)
 
 Marks a ticket you hold as done. Refused while something is missing, unless you manage the team and say why it is done anyway.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `tickets_finish` |
@@ -499,6 +517,8 @@ Tickets that are about to miss a target of the team or already did, and those wh
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `tickets_flagged` |
@@ -520,6 +540,8 @@ plumbline tickets flagged core
 One ticket with what it waits on, what waits on it, its parts, its pull requests, and where the work stands.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -567,6 +589,8 @@ What a repository tells whoever works in it, in full.
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `tickets_guidance` |
@@ -596,6 +620,8 @@ plumbline tickets guidance web AGENTS.md   # refused, there is no such file yet
 ## Hand back for review
 
 Says that the open pull request for a ticket you hold is ready to be looked at again.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -667,6 +693,8 @@ Everything that happened to a ticket, latest first, with who did it, for whom, a
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `tickets_history` |
@@ -687,6 +715,8 @@ plumbline tickets history $FIRST
 ## Link tickets
 
 Links a ticket to another, or makes it wait on a pull request, a run, or a decision. Refused if work would then wait on itself in a circle.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -714,6 +744,8 @@ plumbline tickets link $SECOND blocked_by $FIRST
 Tickets without their texts: open ones most urgent first and then oldest first, or closed ones latest first. Name a team, a project, a cycle, a parent, or an assignee to look in.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -748,6 +780,8 @@ TICKET=$(plumbline tickets list --team core --only items.0.id)
 ## Move to another team
 
 Moves a ticket to another team. Its identifier, links and history stay. Fields the new team does not have are dropped.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -818,6 +852,8 @@ plumbline tickets move $LATER refunds
 
 Records where the work on a ticket stands, for whoever continues it: progress, findings, and what to do next. Only the holder can, and it keeps the hold.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `tickets_note` |
@@ -858,6 +894,8 @@ The notes on a ticket, latest first. The first says where the work stands now.
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `tickets_notes` |
@@ -887,6 +925,8 @@ plumbline tickets notes $OTHER
 Every ticket of a team with its links, or only what changed since you last asked. Keep `position` and send it next time, and with edits made in between.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -919,6 +959,8 @@ POSITION=$(plumbline tickets pull core --only position)
 ## Put off
 
 Keeps a ticket and its parts from being ready until a time. Anyone who holds it keeps it.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -991,6 +1033,8 @@ Tickets that you can start now: not started, not held, not put off, and waiting 
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `tickets_ready` |
@@ -1024,6 +1068,8 @@ plumbline --json tickets ready core
 ## Release
 
 Gives a ticket you hold back, so that someone else can take it. Leave a note first about where it stands.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1092,6 +1138,8 @@ plumbline tickets release $OTHER $EPOCH
 ## Renew hold
 
 Keeps your hold on a ticket for longer. Editing the ticket and writing notes do so too.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1162,6 +1210,8 @@ plumbline tickets renew $OTHER $EPOCH --minutes 60
 
 Opens a closed ticket again. What waited on it waits again.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `tickets_reopen` |
@@ -1229,6 +1279,8 @@ plumbline tickets reopen $ID --expect ticket:$ID@$VERSION   # refused
 ## Change status
 
 Moves a ticket to one of the team's statuses. With write access you can plan it, put it in the backlog, or move it within its category. Any other move needs manage access, and stands until the next event.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1300,6 +1352,8 @@ plumbline tickets set-status $LATER not_started
 
 Decides an edit made offline: take it, or keep what the ticket says now.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `tickets_settle_conflict` |
@@ -1323,6 +1377,8 @@ Tickets by their identifiers, in the order given. Those you cannot see are left 
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `tickets_some` |
@@ -1344,6 +1400,8 @@ plumbline tickets some $FIRST $SECOND
 What to do with a ticket, taken from similar ones in the team: whether it is probably a duplicate, who could take it, its labels and its priority. Each comes with the tickets it rests on.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1374,6 +1432,8 @@ plumbline tickets suggest $FIRST
 ## Summarize ticket
 
 Writes a better summary of a closed ticket than the one made by itself. Readers get it instead of the full text, which stays available.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1443,6 +1503,8 @@ plumbline tickets summarize $FIRST "Failed payments are tried once more with the
 
 Brings in what was done to tickets without a connection. Edits to different fields combine. An edit to a field that someone else changed meanwhile, or a link that would close a circle, is kept as a conflict to settle.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `tickets_sync` |
@@ -1472,6 +1534,8 @@ plumbline tickets sync $POSITION "[{\"update\": {\"change\": {\"ticket\": \"$SEC
 ## Take over
 
 Ends someone's hold on a ticket and gives it to you or to someone you name. Needs manage access and a reason.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1543,6 +1607,8 @@ EPOCH=$(plumbline tickets take-over $OTHER "It is needed today" --only hold.epoc
 
 Removes a link of a ticket. A ticket closed as a duplicate is reopened instead.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `tickets_unlink` |
@@ -1565,6 +1631,8 @@ plumbline tickets unlink $LATER child_of $FIRST
 ## Edit ticket
 
 Changes what a ticket says. Only what you send changes, and anyone with write access can do it while someone else holds the ticket.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1654,6 +1722,8 @@ plumbline tickets update $LATER --cycle core-2
 What keeps a ticket from being started: what it waits on directly, and what is at the bottom of that.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

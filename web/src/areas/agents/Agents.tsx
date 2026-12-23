@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Route, Routes } from "react-router";
 import { t } from "../../text";
 import { Page, Tabs } from "../../ui";
+import { BetweenList, OneExchange } from "./Between";
 import { EditAgent, NewAgent } from "./Editor";
 import { NewWorkflow, OneWorkflow } from "./Builder";
 import { FlagList, OneFlag } from "./Flags";
@@ -20,6 +21,7 @@ export function AreaPage(p: { at: string; actions?: ReactNode; children: ReactNo
     { to: "/agents", name: t("Flow of work") },
     { to: "/agents/all", name: t("Agents") },
     { to: "/agents/flags", name: t("Odd behavior") },
+    { to: "/agents/between", name: t("Between agents") },
     { to: "/agents/rules", name: t("Rules") },
     { to: "/agents/ready", name: t("Ready-made") },
     { to: "/agents/connections", name: t("Connections") },
@@ -44,6 +46,8 @@ export function Agents() {
       <Route path="flags" element={<FlagList />} />
       <Route path="flags/:which" element={<FlagList />} />
       <Route path="flag/:id" element={<OneFlag />} />
+      <Route path="between" element={<BetweenList />} />
+      <Route path="between/:id" element={<OneExchange />} />
       <Route path="rules" element={<RuleList />} />
       <Route path="rule/:id" element={<OneRule />} />
       <Route path="compare/:id" element={<OneComparison />} />

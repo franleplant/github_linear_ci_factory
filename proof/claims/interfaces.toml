@@ -72,7 +72,7 @@ level = "tested"
 covers = "code"
 file = "crates/cli/tests/program.rs"
 check = "mistakes_are_explained_and_told_apart"
-limits = "Chosen examples. Run on Linux."
+limits = "Chosen examples. Run on Linux, and as the program for Windows under Wine when named."
 
 [[claim]]
 supports = ["MCP-4"]
@@ -441,7 +441,7 @@ level = "tested"
 covers = "code"
 file = "crates/cli/tests/program.rs"
 check = "the_program_gives_the_same_results_as_the_api"
-limits = "600 random requests from one seed. On Linux; Windows and macOS are not run yet."
+limits = "About 1,500 random requests from one seed. On Linux, and as the program for Windows with `scripts/check.sh systems`, which uses Wine in place of Windows and runs only when named. On macOS it is only compiled, in the same check, and nothing was run on a Mac yet, so this does not complete MCP-17. `cargo test -p cli` on a Mac would."
 
 [[claim]]
 supports = ["MCP-2"]
@@ -491,3 +491,40 @@ file = "crates/server/tests/outgoing.rs"
 check = "what_failed_is_kept_and_can_be_sent_again"
 completes = true
 limits = "One kind of lengthy work, sending 45 requests again. Runs of workflows and agents are followed as runs, which their own claims cover."
+
+[[claim]]
+supports = ["MCP-13"]
+claim = "An agent gets what happens in a recording step by step, each with a picture it can see of how the step ended."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/pictures.rs"
+check = "an_agent_sees_what_happens_in_a_recording"
+limits = "One film of three colors, as MP4 and WebM, taken with the real ffmpeg and read in both versions of MCP. Longer films have up to 60 pictures. Whether captions tell what matters is up to whoever makes the film."
+
+[[claim]]
+supports = ["MCP-13"]
+claim = "An agent sees a screenshot, and any small file that is a picture."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/pictures.rs"
+check = "a_screenshot_is_seen_too_and_other_evidence_says_where_to_look"
+limits = "One JPEG. Files over 2 MB have to be downloaded."
+
+[[claim]]
+supports = ["MCP-13"]
+claim = "Where no picture can be taken, the answer says why and still tells in words what happens."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/pictures.rs"
+check = "a_recording_that_cannot_be_read_says_so_and_is_still_told_in_words"
+limits = "Two damaged files, and a server without ffmpeg. A film made to attack ffmpeg itself was not tried: it runs as the server's user, on one file, with a time limit."
+
+[[claim]]
+supports = ["MCP-13"]
+claim = "An agent gets a result, its limits, and a failing case step by step as data, over both versions of MCP."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/pictures.rs"
+check = "an_agent_gets_results_and_a_failing_case_as_data"
+limits = "One failing case in our own format. How each tool's failing cases are read is shown with evidence."
+completes = true

@@ -9,6 +9,8 @@ One ticket that a team creates on a schedule: what it says, its days, the ticket
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `recurring_get` |
@@ -49,6 +51,8 @@ The tickets a team creates on a schedule, by when the next one comes.
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `recurring_list` |
@@ -71,6 +75,8 @@ Removes a schedule. The tickets it created stay.
 
 Has consequences that are hard to undo. Preview it first.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `recurring_remove` |
@@ -90,6 +96,8 @@ plumbline recurring remove $BACKUP
 ## Repeat a ticket
 
 Creates a ticket like this one again and again, on the days you say. Give the identifier of a schedule to change it.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

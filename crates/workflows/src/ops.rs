@@ -6,11 +6,12 @@ use crate::engine::{self, Start, version};
 use crate::explain;
 use crate::in_code::{Repositories, Waits};
 use crate::model::*;
-use crate::triggers;
+use crate::{person, triggers};
 use kernel::access::names::LevelName;
 use kernel::op::RefusalCode;
 use kernel::tx::Page;
 use kernel::*;
+use rules::budget;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -284,6 +285,12 @@ impl Command for Save {
         let d = sound(tx, &i.text)?;
         if w.status != Status::Draft {
             may_grant(tx, &w.place, &d)?;
+            let force = version(tx, &w.id, w.version)?.definition;
+            // A person accepts it later where a second one is asked for.
+            if !w.reviewed {
+                person::may_use_secrets(tx, &w.place, Some(&force), &d)?;
+                person::may_change(tx, &w.place, &[&force, &d])?;
+            }
         }
         if w.reviewed && w.status != Status::Draft {
             let force = version(tx, &w.id, w.version)?.definition;
@@ -338,6 +345,10 @@ impl Command for TurnOn {
         // What it refers to may have changed since it was saved.
         sound(tx, &v.text)?;
         may_grant(tx, &w.place, &v.definition)?;
+        if w.status == Status::Draft {
+            person::may_use_secrets(tx, &w.place, None, &v.definition)?;
+        }
+        person::may_change(tx, &w.place, &[&v.definition])?;
         for name in &v.definition.may.secrets {
             let found = crate::secrets::find(tx, &w.place, name)?.is_some()
                 || crate::secrets::may_be_of_target(tx, &w.place, &v.definition.may.deploy, name)?;
@@ -394,6 +405,7 @@ impl Command for TurnOff {
         if w.status != Status::On {
             return Err(Fault::conflict("This workflow is not on."));
         }
+        person::may_change(tx, &w.place, &[&version(tx, &w.id, w.version)?.definition])?;
         w.status = Status::Paused;
         tx.put(&w)?;
         tx.emit(&w.place, &subject(&w.id), &TurnedOff { workflow: w.id.clone() })?;
@@ -410,6 +422,9 @@ impl Command for Remove {
         let mut w = workflow(tx, &i.workflow)?;
         tx.require(&w.place, Level::Manage)?;
         in_code(&w)?;
+        if w.status != Status::Draft {
+            person::may_change(tx, &w.place, &[&version(tx, &w.id, w.version)?.definition])?;
+        }
         w.status = Status::Removed;
         tx.put(&w)?;
         for r in tx.by::<Run>("unfinished", &(&w.id,), None, usize::MAX)?.items {
@@ -878,7 +893,7 @@ impl Command for Repeat {
     }
 }
 
-operation!(RecordStep: RecordIn => Run, "runs.record_step", "Say what happened", "For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.");
+operation!(RecordStep: RecordIn => Run, "runs.record_step", "Say what happened", "For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.", NEEDS_PERSON);
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "StepRecordIn")]
 pub struct RecordIn {
@@ -894,9 +909,9 @@ impl Command for RecordStep {
         let r = run(tx, &i.run)?;
         tx.require(&r.place, Level::Write)?;
         let me = tx.actor().clone();
-        let person = tx.get::<Member>(&me.member)?.is_some_and(|m| m.kind == MemberKind::Person);
-        if !person || me.run.is_some() {
-            return Err(Fault::refuse(RefusalCode::NeedsPerson, "A person has to say what happened."));
+        if !me.in_person {
+            let why = "A person has to say what happened, signed in themselves.";
+            return Err(Fault::refuse(RefusalCode::NeedsPerson, why));
         }
         let known =
             tx.as_system("checked above", |tx| engine::settle_unknown(tx, &r.id, i.at, i.item, i.done, &me.member))?;
@@ -971,7 +986,22 @@ impl Query for AllBudgets {
     }
 }
 
-operation!(SetBudget: SetBudgetIn => Money, "budgets.set", "Set budget", "Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost.");
+/// Whether the work of the agent that asks, or of an agent it made, may count against a budget. That
+/// of a place holds everyone who works there.
+fn holds_asker(v: &View, id: &str) -> Result<bool, Fault> {
+    let whose = match id.split_once(':') {
+        Some(("agent", a)) => a.to_owned(),
+        Some(("workflow", w)) => {
+            let w = workflow(v, w)?;
+            w.of_agent.unwrap_or(w.owner)
+        }
+        _ => return Ok(true),
+    };
+    let me = &v.actor().member;
+    v.as_system("only to refuse", |v| Ok(kernel::access::makers(v, &whose)?.contains(me)))
+}
+
+operation!(SetBudget: SetBudgetIn => Money, "budgets.set", "Set budget", "Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost. An agent can lower a budget, and cannot raise one that its own work may count against.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct SetBudgetIn {
     /// `org`, `team:…`, `repo:…`, `workflow:…`, `agent:…` or `run:…`.
@@ -995,7 +1025,18 @@ impl Command for SetBudget {
         let limit = (i.dollars * 1e6).round() as u64;
         let period = (!i.budget.starts_with("run:")).then(|| i.days.unwrap_or(30) * 86_400_000);
         let fresh = Money { id: i.budget.clone(), place, limit, spent: 0, aside: 0, period, since: tx.now() };
-        let mut m = tx.get::<Money>(&i.budget)?.map_or(fresh, |m| m.at(tx.now()));
+        let old = tx.get::<Money>(&i.budget)?;
+        let before = old.as_ref().map(|m| budget::Allowance { limit: m.limit, period: m.period });
+        let by_agent = tx.as_system("whether an agent asks", |tx| tx.get::<Member>(&tx.actor().member.clone()))?;
+        let by_agent = by_agent.is_some_and(|m| m.is_agent());
+        let holds = by_agent && holds_asker(tx, &i.budget)?;
+        if !budget::may_change(by_agent, holds, before, budget::Allowance { limit, period }) {
+            return Err(Fault::refuse(
+                RefusalCode::Forbidden,
+                "An agent cannot raise a budget that its own work may count against, or let it start again sooner. Ask a person who manages this place. You can lower it.",
+            ));
+        }
+        let mut m = old.map_or(fresh, |m| m.at(tx.now()));
         m.period = period;
         m.set(m.budget().with_limit(limit));
         tx.put(&m)?;

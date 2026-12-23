@@ -871,9 +871,9 @@ pub fn detail(v: &View, d: Deployment) -> Result<Detail, Fault> {
 
 fn may_approve(v: &View, t: &Target, d: &Deployment) -> Result<(), Fault> {
     let me = v.actor();
-    let person = v.get::<Member>(&me.member)?.is_some_and(|m| m.kind == MemberKind::Person);
-    if !person || me.run.is_some() {
-        return Err(Fault::refuse(RefusalCode::NeedsPerson, "A person has to approve deployments."));
+    if !me.in_person {
+        let why = "A person has to approve deployments, signed in themselves.";
+        return Err(Fault::refuse(RefusalCode::NeedsPerson, why));
     }
     if t.policy.approvers.is_empty() {
         v.require(&t.place, Level::Manage)?;
@@ -962,7 +962,7 @@ fn cannot(what: &str, d: &Deployment) -> Fault {
     Fault::conflict(format!("It cannot be {what} now, because it is {state}."))
 }
 
-operation!(Approve: ApproveIn => Deployment, "deployments.approve", "Approve deployment", "Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.");
+operation!(Approve: ApproveIn => Deployment, "deployments.approve", "Approve deployment", "Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.", NEEDS_PERSON);
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "DeploymentApproveIn")]
 pub struct ApproveIn {

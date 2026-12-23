@@ -7,6 +7,8 @@ Everything that can be done with account. [The guide](../guide/account.md) expla
 
 Stops someone who has only your email address from getting your account.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `account_cancel_recovery` |
@@ -20,6 +22,8 @@ plumbline account cancel-recovery   # refused, as nobody is recovering this acco
 ## New organization
 
 Creates an organization, with you as its owner. It is among your organizations a moment later.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -46,6 +50,8 @@ Has consequences that are hard to undo. Preview it first.
 
 A person has to confirm it with their own sign-in.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `account_delete` |
@@ -62,6 +68,8 @@ Where you are signed in, and when each was last used. Programs with an access to
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `account_devices` |
@@ -75,6 +83,8 @@ plumbline account devices
 ## Edit your name
 
 Changes the name new organizations know you by. Your name in an organization you are in is changed there.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -95,6 +105,8 @@ plumbline account edit "Sam Rivera"
 ## Join organization
 
 Accepts an invitation. The organization is among yours a moment later, or says there why not.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -119,6 +131,8 @@ plumbline account join green --secret 5f1c0b7e9a
 Your name, addresses, and ways to sign in, in every organization.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -150,6 +164,8 @@ The organizations you are in, and those you are creating or joining.
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `account_organizations` |
@@ -175,6 +191,8 @@ Has consequences that are hard to undo. Preview it first.
 
 A person has to confirm it with their own sign-in.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `account_remove_email` |
@@ -198,6 +216,8 @@ Stops a passkey from signing you in.
 Has consequences that are hard to undo. Preview it first.
 
 A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -223,6 +243,8 @@ Has consequences that are hard to undo. Preview it first.
 
 A person has to confirm it with their own sign-in.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `account_remove_password` |
@@ -240,6 +262,8 @@ Replaces the code that gives you your account back if you lose every other way i
 Has consequences that are hard to undo. Preview it first.
 
 A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -262,6 +286,8 @@ plumbline account set-recovery-code $HASH   # refused
 Signs out one device, or every other device, at once.
 
 Has consequences that are hard to undo. Preview it first.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

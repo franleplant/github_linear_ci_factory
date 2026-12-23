@@ -7,6 +7,8 @@ Everything that can be done with access. [The guide](../guide/access.md) explain
 
 Creates an agent with a sponsor, or adds a person who will sign in later. To invite a person, use access.invite.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `access_add_member` |
@@ -33,6 +35,7 @@ It answers:
 | `role` | owner\|admin\|member\|guest\|outsider |  |
 | `sponsor` | {member}\|{team} | Optional. The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing. |
 | `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
+| `changed_by` | list of text | Optional. Other agents that changed what this agent is. They stay here when someone changes it again. |
 | `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
 | `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
 
@@ -47,6 +50,8 @@ HELPER=$(plumbline access add-member Helper agent --about "Answers questions" --
 Puts a member in a team, with everything the team can reach.
 
 Has consequences that are hard to undo. Preview it first.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -75,6 +80,8 @@ plumbline access add-to-team payments $GRACE
 ## Create access token
 
 Creates a token for signing in from a program, limited to what you choose. It never does more than the member can, and what it does is shown as done by it.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -116,6 +123,8 @@ Who changed access, policy, secrets and members, when and through which route, n
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `access_audit` |
@@ -154,6 +163,8 @@ Changes the organization's name, or whether content by any member is trusted, wh
 
 Has consequences that are hard to undo. Preview it first.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `access_change_organization` |
@@ -183,6 +194,8 @@ plumbline access change-organization --trusts-members=false
 Renames a team or changes who can read it without being invited.
 
 Has consequences that are hard to undo. Preview it first.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -214,6 +227,8 @@ plumbline access change-team payments --name "Payments and billing" --preview
 ## New team
 
 Creates a team, with you in it and managing it. Everyone in a team can write to it.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -247,6 +262,8 @@ plumbline access create-team "Refunds" refunds
 Says whether a member can do something to an object, and which rule decides it. For yourself, or for anyone where you have manage access.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -283,6 +300,8 @@ Sets what a member or team can do in a team, repository or channel.
 
 Has consequences that are hard to undo. Preview it first.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `access_give` |
@@ -318,6 +337,8 @@ What should have followed from something that happened and failed, such as telli
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `access_held_up` |
@@ -340,6 +361,8 @@ plumbline access held-up
 Open invitations you can withdraw.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -367,6 +390,8 @@ plumbline access invitations
 ## Invite
 
 Invites a person to the organization by email, by a link, or both. Whoever manages a place can invite guests to it.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -409,6 +434,8 @@ The member you are signed in as.
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `access_me` |
@@ -425,6 +452,7 @@ It answers:
 | `role` | owner\|admin\|member\|guest\|outsider |  |
 | `sponsor` | {member}\|{team} | Optional. The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing. |
 | `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
+| `changed_by` | list of text | Optional. Other agents that changed what this agent is. They stay here when someone changes it again. |
 | `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
 | `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
 
@@ -439,6 +467,8 @@ ME=$(plumbline access me --only id)
 One member: their profile, teams, access, and the agents they answer for.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -456,13 +486,13 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `member` | {id, name, kind, role, sponsor, created_by, account, active} |  |
+| `member` | {id, name, kind, role, sponsor, created_by, changed_by, account, active} |  |
 | `about` | text |  |
 | `paused` | yes or no | The agent can do nothing until someone becomes its sponsor. |
 | `teams` | list of text | The teams they are in that you can see. |
 | `access` | list of {scope, subject, level} | What they were given, where you can see it. |
 | `taken` | {scope, from, had, out_of_team, by, at, why, origin} | Optional. Who took away what their role gave them, and why, for themselves and those who manage members. |
-| `sponsors` | list of {id, name, kind, role, sponsor, created_by, account, active} | The agents they answer for. |
+| `sponsors` | list of {id, name, kind, role, sponsor, created_by, changed_by, account, active} | The agents they answer for. |
 | `can` | {edit, change_role, remove, sponsor} | What you can do here. |
 
 ```sh
@@ -474,6 +504,8 @@ plumbline access member $GRACE
 Everyone in the organization, people and agents. A guest sees those they share a place with.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -492,7 +524,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, name, kind, role, sponsor, created_by, account, active} |  |
+| `items` | list of {id, name, kind, role, sponsor, created_by, changed_by, account, active} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -504,6 +536,8 @@ plumbline access members
 The organization's name and settings.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -527,6 +561,8 @@ plumbline access organization
 A member's picture.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -556,6 +592,8 @@ Which members have a picture. Get one with access.picture.
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `access_pictures` |
@@ -577,6 +615,8 @@ plumbline access pictures
 Who was given access to a team, repository or channel, and who can read it without that. Owners and administrators manage every place except private channels.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -609,6 +649,8 @@ Takes a member out of a team, or lets you leave it. What they were given directl
 
 Has consequences that are hard to undo. Preview it first.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `access_remove_from_team` |
@@ -633,6 +675,8 @@ Takes someone out of the organization, or lets you leave it. Their access and to
 
 Has consequences that are hard to undo. Preview it first.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `access_remove_member` |
@@ -650,7 +694,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `paused` | list of {id, name, kind, role, sponsor, created_by, account, active} | The agents they answered for, which can do nothing until someone takes them over. |
+| `paused` | list of {id, name, kind, role, sponsor, created_by, changed_by, account, active} | The agents they answered for, which can do nothing until someone takes them over. |
 
 ```sh
 plumbline access remove-member $GRACE
@@ -662,6 +706,8 @@ plumbline access remove-member $GRACE --preview
 Stops an access token, and any made with it, from working at once. Administrators can revoke anyone's.
 
 Has consequences that are hard to undo. Preview it first.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -682,6 +728,8 @@ plumbline access revoke-token $TOKEN
 ## Edit profile
 
 Changes the name, description or picture of you, or of an agent you answer for.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -708,6 +756,7 @@ It answers:
 | `role` | owner\|admin\|member\|guest\|outsider |  |
 | `sponsor` | {member}\|{team} | Optional. The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing. |
 | `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
+| `changed_by` | list of text | Optional. Other agents that changed what this agent is. They stay here when someone changes it again. |
 | `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
 | `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
 
@@ -722,6 +771,8 @@ Lets the identity provider add and remove members by itself, with SCIM, using a 
 Has consequences that are hard to undo. Preview it first.
 
 A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -744,6 +795,8 @@ plumbline access set-provisioning --hash $HASH   # refused
 Changes a member's role in the organization. Only an owner can appoint or change owners and administrators.
 
 Has consequences that are hard to undo. Preview it first.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -769,6 +822,7 @@ It answers:
 | `role` | owner\|admin\|member\|guest\|outsider |  |
 | `sponsor` | {member}\|{team} | Optional. The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing. |
 | `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
+| `changed_by` | list of text | Optional. Other agents that changed what this agent is. They stay here when someone changes it again. |
 | `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
 | `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
 
@@ -783,6 +837,8 @@ Lets members sign in through an identity provider, with OpenID Connect or SAML, 
 Has consequences that are hard to undo. Preview it first.
 
 A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -818,6 +874,8 @@ Makes you, another person or a team accountable for an agent. A paused agent con
 
 Has consequences that are hard to undo. Preview it first.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `access_set_sponsor` |
@@ -841,6 +899,7 @@ It answers:
 | `role` | owner\|admin\|member\|guest\|outsider |  |
 | `sponsor` | {member}\|{team} | Optional. The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing. |
 | `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
+| `changed_by` | list of text | Optional. Other agents that changed what this agent is. They stay here when someone changes it again. |
 | `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
 | `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
 
@@ -854,6 +913,8 @@ plumbline access set-sponsor $ADA --sponsor "{\"member\": \"$GRACE\"}"
 How members sign in through the organization's identity provider.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -880,6 +941,8 @@ plumbline access single-sign-on
 One team: who is in it and what it can reach.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -912,6 +975,8 @@ The teams you can see.
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `access_teams` |
@@ -941,6 +1006,8 @@ Access tokens of you or an agent you answer for: what each is limited to and whe
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `access_tokens` |
@@ -962,6 +1029,8 @@ plumbline access tokens --member $ADA
 The names to show beside something: the member, their sponsor if it is an agent, and the program that acted for them.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -997,6 +1066,8 @@ plumbline access who $ADA
 Stops an invitation from being accepted.
 
 Has consequences that are hard to undo. Preview it first.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

@@ -12,7 +12,6 @@ use crate::explain;
 use crate::model::*;
 use crate::ops::{listens, may_grant, operation, sound, workflow};
 use crate::triggers;
-use kernel::access::{Member, MemberKind};
 use kernel::op::RefusalCode;
 use kernel::record::index;
 use kernel::*;
@@ -62,6 +61,11 @@ pub trait Code: Send + Sync {
     /// What failed before in this workflow and has to pass on this version, because a merge queue
     /// tests a pull request that it failed for (MQ-5).
     fn cases(&self, _: &View, _workflow: &str, _: &Contents) -> Result<Vec<FailedCase>, Fault> {
+        Ok(Vec::new())
+    }
+    /// The files in [`FOLDER`] that count for this version as it has them, because a merge queue
+    /// tests it and every change to them was accepted (CODE-17).
+    fn agreed(&self, _: &View, _repo: &str, _commit: &str) -> Result<Vec<CodeFile>, Fault> {
         Ok(Vec::new())
     }
     /// The pull requests that these commits came from, with the tickets each closed.
@@ -150,7 +154,7 @@ impl Record for OnBranch {
 }
 
 /// Whether a step is given a secret, or the answer of a call that is.
-fn has_secret(s: &Step) -> bool {
+pub(crate) fn has_secret(s: &Step) -> bool {
     !s.secrets.is_empty() || s.call.as_ref().is_some_and(|c| json!(c).to_string().contains("secrets."))
 }
 
@@ -393,7 +397,35 @@ pub fn of_branch(v: &View, repo: &str, branch: &str) -> Result<Vec<OnBranch>, Fa
     Ok(v.list::<OnBranch>(&(repo, branch), None, usize::MAX)?.items)
 }
 
-operation!(Accept: AcceptIn => Workflow, "workflows.accept", "Accept workflow", "Accepts a change to a workflow that waits: one in a repository that lets it do more than before, or any change where a second person is asked for. Until then the earlier version runs.");
+/// The workflows that a version which a merge queue tests has of its own, and their versions. They
+/// take the place of those in force, unless they widen something that nobody accepted (CODE-18).
+pub(crate) fn agreed(tx: &mut Tx, repo: &str, commit: &str) -> Result<Vec<(String, u64)>, Fault> {
+    let Ok(code) = tx.service::<Repositories>() else { return Ok(Vec::new()) };
+    tx.as_system(WHY, |tx| {
+        let mut all = Vec::new();
+        for f in code.0.agreed(tx, repo, commit)? {
+            let (_, mut w) = known(tx, repo, &f.path)?;
+            let force = in_force(tx, &w)?;
+            if force.as_ref().is_some_and(|v| v.text == f.text) {
+                continue;
+            }
+            let Ok(d) = sound(tx, &f.text) else { continue };
+            let widens = widens(force.as_ref().map(|v| &v.definition), &d, &w.place);
+            if !widens.is_empty() && f.accepted_by.is_none() {
+                continue;
+            }
+            let saved = tx.list::<Version>(&(&w.id,), None, usize::MAX)?.items;
+            let number = match saved.iter().rev().find(|v| v.text == f.text) {
+                Some(v) => v.number,
+                None => save(tx, &mut w, &f.text, &d)?,
+            };
+            all.push((w.id, number));
+        }
+        Ok(all)
+    })
+}
+
+operation!(Accept: AcceptIn => Workflow, "workflows.accept", "Accept workflow", "Accepts a change to a workflow that waits: one in a repository that lets it do more than before, or any change where a second person is asked for. Until then the earlier version runs.", NEEDS_PERSON);
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "WorkflowAcceptIn")]
 pub struct AcceptIn {
@@ -404,13 +436,8 @@ pub struct AcceptIn {
 impl Command for Accept {
     fn run(tx: &mut Tx, i: AcceptIn) -> Result<Workflow, Fault> {
         let mut w = workflow(tx, &i.workflow)?;
-        tx.require(&w.place, Level::Manage)?;
+        tx.allow(Action::AcceptRuleChange, &w.place)?;
         let me = tx.actor().clone();
-        let person = tx.get::<Member>(&me.member)?.is_some_and(|m| m.kind == MemberKind::Person);
-        if !person || me.run.is_some() {
-            let why = "A person who manages the place has to accept this.";
-            return Err(Fault::refuse(RefusalCode::NeedsPerson, why));
-        }
         if let Some(q) = w.waits.take() {
             if q.version != i.version {
                 return Err(Fault::conflict("Another version waits by now. Look at the workflow again."));

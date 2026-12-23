@@ -27,10 +27,10 @@ test("a person sees that an agent kept trying what it was refused, holds its wor
     });
 
     await Keys.on(page);
-    await owner.use("access_invite", { email: "noor@example.com", role: "admin", place: `repo:${code.id}`, level: "manage" });
-    await page.goto(/http\S+\/join\/\S+/.exec((await mail("noor@example.com", /invited you/)).body)?.[0] ?? "");
+    await owner.use("access_invite", { email: "noor.travel@example.com", role: "admin", place: `repo:${code.id}`, level: "manage" });
+    await page.goto(/http\S+\/join\/\S+/.exec((await mail("noor.travel@example.com", /invited you/)).body)?.[0] ?? "");
     await say(page, "Noor answers for what the agents do. She joins with an account of her own.");
-    await signUp(page, "Noor", "noor@example.com");
+    await signUp(page, "Noor", "noor.travel@example.com");
     await page.getByRole("button", { name: `Join ${org}` }).click();
     await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
     await open(page, "agents/flags");
