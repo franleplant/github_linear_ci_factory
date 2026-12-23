@@ -265,7 +265,7 @@ impl Engine {
         let mut result = Err(Fault::Broken("the store did not read".into()));
         let mut learned = Learned::default();
         self.store.read(realm, &mut |snapshot| {
-            let state = State::new(snapshot, &self.services);
+            let state = State::new(realm, snapshot, &self.services);
             result = head(&state).and_then(|h| {
                 let view = View::new(&state, &self.registry, actor.clone(), now.max(h.clock))?;
                 let before = view.in_untrusted_run();
@@ -483,7 +483,7 @@ impl Engine {
         let mut batch = Some(batch);
         let mut answers = Vec::new();
         let done = self.store.transact(realm, &mut |snapshot| {
-            let state = State::new(snapshot, &self.services);
+            let state = State::new(realm, snapshot, &self.services);
             let mut head = match head(&state) {
                 Ok(h) => Head { realm: realm.to_owned(), ..h },
                 Err(Fault::Store(e)) => return Err(e),
@@ -581,7 +581,7 @@ impl Engine {
         let next =
             Head { seq: head.seq + 1, hash: String::new(), clock: now.max(head.clock), realm: head.realm.clone() };
         let view = View::new(state, &self.registry, actor.clone(), next.clock)?;
-        let mut tx = Tx::new(view, &next.realm, next.seq);
+        let mut tx = Tx::new(view, next.seq);
         let output = f(&mut tx)?;
         let mut from = 0;
         for depth in 0.. {

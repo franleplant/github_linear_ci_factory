@@ -92,7 +92,7 @@ pub fn on_leaving(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
 }
 
 /// Sets aside `most` in every budget, or in none and names the one that cannot cover it.
-fn set_aside(tx: &mut Tx, draws: &[String], most: u64) -> Result<Result<(), String>, Fault> {
+pub fn set_aside(tx: &mut Tx, draws: &[String], most: u64) -> Result<Result<(), String>, Fault> {
     let mut changed = Vec::new();
     for id in draws {
         let Some(m) = tx.get::<Money>(id)? else { continue };
@@ -108,7 +108,8 @@ fn set_aside(tx: &mut Tx, draws: &[String], most: u64) -> Result<Result<(), Stri
     }
     Ok(Ok(()))
 }
-fn settle(tx: &mut Tx, draws: &[String], most: u64, cost: u64) -> Result<(), Fault> {
+/// Takes back what was set aside, less what it came to.
+pub fn settle(tx: &mut Tx, draws: &[String], most: u64, cost: u64) -> Result<(), Fault> {
     if most == 0 {
         return Ok(());
     }
@@ -125,8 +126,12 @@ fn settle(tx: &mut Tx, draws: &[String], most: u64, cost: u64) -> Result<(), Fau
 /// What each budget that a run draws on still has, at the least. `more` are budgets that only this
 /// piece of work draws on, such as an agent's.
 pub fn left(v: &View, run: &Run, more: &[String]) -> Result<u64, Fault> {
+    left_in(v, &run.draws.iter().chain(more).cloned().collect::<Vec<_>>())
+}
+/// The least that any of these budgets still has.
+pub fn left_in(v: &View, draws: &[String]) -> Result<u64, Fault> {
     let mut least = u64::MAX;
-    for id in run.draws.iter().chain(more) {
+    for id in draws {
         if let Some(m) = v.get::<Money>(id)? {
             least = least.min(m.at(v.now()).budget().left());
         }
@@ -809,7 +814,8 @@ pub struct Doing {
 }
 impl Doing {
     pub fn load(tx: &View, run: &str) -> Result<Self, Fault> {
-        let run = tx.get::<Run>(&run.to_owned())?.ok_or_else(|| broken("a run is missing"))?;
+        // A machine can name any run, so this is not a defect.
+        let run = tx.get::<Run>(&run.to_owned())?.ok_or_else(|| Fault::not_found("such run"))?;
         let workflow = tx.get::<Workflow>(&run.workflow)?.ok_or_else(|| broken("a workflow is missing"))?;
         let mut d = trial::definition(tx, &run)?;
         let steps = tx.list::<StepRun>(&(&run.id,), None, usize::MAX)?.items;

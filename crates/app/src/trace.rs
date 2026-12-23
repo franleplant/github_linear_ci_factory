@@ -1,0 +1,152 @@
+//! What comes directly before and after each thing. An area whose things are part of how work gets
+//! done adds them here. See `find::trace`.
+
+use ::find::trace::{Around, Links, Stage, TraceState, Traced};
+use ::pulls::{Pull, State};
+use kernel::*;
+use tickets::model::{Category, Pull as Closing, Ticket};
+use workflows::model::{Run, RunState};
+
+/// How many of each kind are followed from one thing.
+const MOST: usize = 100;
+
+pub fn links() -> Links {
+    Links(around)
+}
+
+fn around(v: &View, subject: &str) -> Result<Option<Around>, Fault> {
+    let Some((kind, id)) = subject.split_once(':') else { return Ok(None) };
+    let id = id.to_owned();
+    match kind {
+        "ticket" => v.get::<Ticket>(&id)?.map(|t| ticket(v, subject, t)).transpose(),
+        "pull" => {
+            let p = id.parse().ok().map(|id| v.get::<Pull>(&id)).transpose()?.flatten();
+            p.map(|p| pull(v, subject, p)).transpose()
+        }
+        "run" => v.get::<Run>(&id)?.map(|r| run(v, subject, r)).transpose(),
+        _ => Ok(None),
+    }
+}
+
+fn ticket(v: &View, subject: &str, t: Ticket) -> Result<Around, Fault> {
+    let (what, state) = match t.category {
+        Category::Done => ("Done", TraceState::Good),
+        Category::Cancelled => ("Cancelled", TraceState::Off),
+        Category::Duplicate => ("Duplicate", TraceState::Off),
+        Category::InProgress => ("In progress", TraceState::Going),
+        Category::InReview => ("In review", TraceState::Going),
+        Category::Triage | Category::Backlog | Category::NotStarted => ("Not started", TraceState::Waiting),
+    };
+    let mut a = Around::default();
+    match (&t.parent, &t.created_by.run) {
+        (None, None) => a.items.push(Traced {
+            stage: Stage::Request,
+            about: subject.into(),
+            title: t.title.clone(),
+            what: "Asked for".into(),
+            state: TraceState::Good,
+            by: Some(t.created_by.clone()),
+            at: t.created_at,
+        }),
+        (parent, run) => {
+            a.before.extend(parent.iter().map(|p| format!("ticket:{p}")));
+            a.before.extend(run.iter().map(|r| format!("run:{r}")));
+        }
+    }
+    a.items.push(Traced {
+        stage: Stage::Ticket,
+        about: subject.into(),
+        title: t.title,
+        what: what.into(),
+        state,
+        by: t.hold.map(|h| h.holder).or(t.assignee).map(|m| Author { member: m, client: None, run: None }),
+        at: t.closed_at.unwrap_or(t.updated_at),
+    });
+    for closed in [false, true] {
+        let parts = v.by::<Ticket>("parent", &(&t.id, closed), None, MOST)?.items;
+        a.after.extend(parts.into_iter().map(|t| format!("ticket:{}", t.id)));
+    }
+    let runs = v.by::<Run>("subject", &(subject,), None, MOST)?.items;
+    a.after.extend(runs.into_iter().map(|r| format!("run:{}", r.id)));
+    let pulls = v.by::<Closing>("closes", &(&t.id,), None, MOST)?.items;
+    // A link counts only from someone who may close the ticket (LIFE-1).
+    a.after.extend(pulls.into_iter().filter(|p| p.counts).map(|p| format!("pull:{}", p.id)));
+    Ok(a)
+}
+
+fn pull(v: &View, subject: &str, p: Pull) -> Result<Around, Fault> {
+    let (what, state) = match p.state {
+        State::Draft => ("Draft", TraceState::Waiting),
+        State::Open if p.needs_work => ("Needs work", TraceState::Bad),
+        State::Open => ("Open", TraceState::Going),
+        State::Queued => ("In the merge queue", TraceState::Going),
+        State::Merged => ("Merged", TraceState::Good),
+        State::Closed => ("Closed", TraceState::Off),
+    };
+    let mut a = Around::default();
+    a.items.push(Traced {
+        stage: Stage::PullRequest,
+        about: subject.into(),
+        title: p.title.clone(),
+        what: what.into(),
+        state,
+        by: Some(p.author.clone()),
+        at: p.created_at,
+    });
+    let mut commits = vec![(p.from.repo.clone(), p.head.to_string())];
+    commits.extend(p.trial.as_ref().and_then(|t| t.commit).map(|c| (p.repo.clone(), c.to_string())));
+    if let Some(l) = &p.landed {
+        commits.push((p.repo.clone(), l.commit.to_string()));
+        a.items.push(Traced {
+            stage: Stage::Merge,
+            about: subject.into(),
+            title: p.into.clone(),
+            what: "Merged".into(),
+            state: TraceState::Good,
+            by: Some(l.by.clone()),
+            at: l.at,
+        });
+    }
+    if p.links_count {
+        a.before.extend(p.closes.iter().map(|t| format!("ticket:{t}")));
+    }
+    a.before.extend(p.author.run.iter().map(|r| format!("run:{r}")));
+    commits.sort();
+    commits.dedup();
+    for (repo, commit) in &commits {
+        for r in v.by::<Run>("contents", &(repo, commit), None, MOST)?.items {
+            a.items.push(shown(&r));
+        }
+    }
+    Ok(a)
+}
+
+fn shown(r: &Run) -> Traced {
+    let (what, state) = match r.state {
+        RunState::Succeeded => ("Succeeded", TraceState::Good),
+        RunState::Failed => ("Failed", TraceState::Bad),
+        RunState::Cancelled => ("Cancelled", TraceState::Off),
+        _ => ("Running", TraceState::Going),
+    };
+    Traced {
+        stage: Stage::Run,
+        about: format!("run:{}", r.id),
+        title: r.name.clone(),
+        what: what.into(),
+        state,
+        by: r.asked_by.clone().map(|m| Author { member: m, client: None, run: None }),
+        at: r.created_at,
+    }
+}
+fn run(v: &View, subject: &str, r: Run) -> Result<Around, Fault> {
+    let pulls = crate::queue::pulls_of(v, &r)?;
+    let mut a = Around { items: vec![shown(&r)], ..Around::default() };
+    let cause = r.cause.event["subject"].as_str().unwrap_or_default();
+    a.belongs_to = pulls.into_iter().map(|p| format!("pull:{p}")).collect();
+    if cause.starts_with("ticket:") {
+        a.before.push(cause.into());
+    }
+    a.before.extend(r.cause.run.iter().map(|r| format!("run:{r}")));
+    a.belongs_to.retain(|p| p != subject);
+    Ok(a)
+}

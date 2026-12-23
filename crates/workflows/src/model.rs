@@ -380,6 +380,9 @@ impl Record for Run {
         if let Some(r) = &self.cause.run {
             all.push(index("cause", (r,)));
         }
+        if let Some(s) = self.cause.event["subject"].as_str().filter(|s| !s.is_empty()) {
+            all.push(index("subject", (s, latest)));
+        }
         if !self.state.is_final() {
             all.push(index("unfinished", (&self.workflow, &self.about, self.created_seq)));
             if self.trial.is_none() {

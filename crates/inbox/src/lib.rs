@@ -7,8 +7,10 @@
 //! failed, and after a crash the follower goes on exactly where it was.
 
 pub mod follow;
+pub mod home;
 pub mod model;
 pub mod ops;
+pub mod routes;
 pub mod sort;
 pub mod tell;
 
@@ -19,6 +21,7 @@ use kernel::Registry;
 
 pub fn register(r: Registry) -> Registry {
     model::register_events(r)
+        .query::<home::Show>()
         .query::<ops::List>()
         .query::<ops::Count>()
         .command::<ops::Clear>()
@@ -27,6 +30,11 @@ pub fn register(r: Registry) -> Registry {
         .query::<follow::List>()
         .query::<follow::Get>()
         .command::<follow::Set>()
+        .query::<routes::Get>()
+        .command::<routes::Choose>()
+        .query::<routes::Fetch>()
+        .timer(routes::GO, routes::go)
+        .effect(routes::MAIL, |_, _, _| Ok(()))
         .timer(ops::BACK, ops::is_back)
         .timer(ops::FORGET, ops::forget)
         .worker("inbox", sort::work)

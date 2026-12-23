@@ -15,6 +15,7 @@ kernel = { path = "crates/kernel" }
 tickets = { path = "crates/tickets" }
 access = { path = "crates/access" }
 inbox = { path = "crates/inbox" }
+find = { path = "crates/find" }
 identity = { path = "crates/identity" }
 files = { path = "crates/files" }
 agents = { path = "crates/agents" }
@@ -66,6 +67,7 @@ regex-syntax = "0.8"
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
 # Only the time zones it brings along, so that every server agrees on them.
 jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bundle-always"] }
+unicode-normalization = "0.1"
 # Its own way out is left out, because calls go through `network`, which decides what may be reached.
 anthropic = { version = "0.5", default-features = false, features = ["rt-tokio"] }
 postgres = "0.19"

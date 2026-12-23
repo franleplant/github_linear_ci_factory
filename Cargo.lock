@@ -174,12 +174,14 @@ dependencies = [
  "docs",
  "evidence",
  "files",
+ "find",
  "inbox",
  "kernel",
  "objects",
  "outgoing",
  "pulls",
  "queue",
+ "rules",
  "serde_json",
  "tickets",
  "work",
@@ -1509,6 +1511,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "find"
+version = "0.1.0"
+dependencies = [
+ "kernel",
+ "rules",
+ "schemars",
+ "serde",
+ "serde_json",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2065,6 +2079,7 @@ dependencies = [
 name = "inbox"
 version = "0.1.0"
 dependencies = [
+ "jiff",
  "kernel",
  "rules",
  "schemars",
@@ -3835,6 +3850,7 @@ dependencies = [
  "code",
  "docs",
  "files",
+ "find",
  "flate2",
  "getrandom 0.3.4",
  "githost",
@@ -3842,6 +3858,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "identity",
+ "inbox",
  "jiff",
  "kernel",
  "lettre",
@@ -4000,9 +4017,11 @@ dependencies = [
  "agents",
  "app",
  "base64 0.22.1",
+ "chat",
  "code",
  "evidence",
  "files",
+ "find",
  "hmac 0.12.1",
  "identity",
  "inbox",
@@ -4202,6 +4221,7 @@ dependencies = [
  "app",
  "base64 0.22.1",
  "files",
+ "find",
  "flate2",
  "kernel",
  "postgres",
