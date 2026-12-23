@@ -122,22 +122,27 @@ export function Answer() {
 
 /** What someone asked before. */
 export function Before() {
-  const { data } = useRead("search.questions", {});
-  if (!data?.items.length) return null;
+  const read = useRead("search.questions", {});
   return (
-    <Section title={t("Your questions")}>
-      <ul className="asked-before">
-        {data.items.slice(0, 8).map((q) => (
-          <li key={q.id}>
-            <Link to={`/search/ask/${q.id}`}>
-              <bdi>{q.question}</bdi>
-            </Link>{" "}
-            <span className="muted small">
-              <Time at={q.at} />
-            </span>
-          </li>
-        ))}
-      </ul>
-    </Section>
+    <Loaded read={read}>
+      {({ items }) =>
+        items.length > 0 && (
+          <Section title={t("Your questions")}>
+            <ul className="asked-before">
+              {items.slice(0, 8).map((q) => (
+                <li key={q.id}>
+                  <Link to={`/search/ask/${q.id}`}>
+                    <bdi>{q.question}</bdi>
+                  </Link>{" "}
+                  <span className="muted small">
+                    <Time at={q.at} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )
+      }
+    </Loaded>
   );
 }
