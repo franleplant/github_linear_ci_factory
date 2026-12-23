@@ -1,6 +1,6 @@
 // Finding every view there is, by following links as a person would.
 import type { Page, Request } from "@playwright/test";
-import { expect } from "./film";
+import { expect, test } from "./film";
 import { open, org, signIn } from "./product";
 
 /** At most this many pages of one shape, such as `tickets/t/…`, because the rest are alike. */
@@ -16,7 +16,7 @@ export async function settle(page: Page): Promise<void> {
 
 export async function views(page: Page): Promise<{ path: string; reads: string[] }[]> {
   await signIn(page);
-  if (found) return found;
+  if (found) return enough(found);
   const waiting = [""];
   const known = new Set(waiting);
   const alike = new Map<string, number>();
@@ -45,7 +45,12 @@ export async function views(page: Page): Promise<{ path: string; reads: string[]
   }
   expect(out.length, "the crawl found the areas").toBeGreaterThan(3);
   found = out;
-  return out;
+  return enough(out);
+}
+/** Each view takes its time, so a check of all of them gets more as views are added. */
+function enough<T>(all: T[]): T[] {
+  test.setTimeout(120_000 + all.length * 15_000);
+  return all;
 }
 
 export async function fits(page: Page, where: string): Promise<void> {
