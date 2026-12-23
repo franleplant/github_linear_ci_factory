@@ -1,10 +1,38 @@
 // Written by `cargo xtask generate` from the operation registry. Do not edit.
 import type { Kind } from "./command";
 
+export type ActionName = "view" | "comment" | "view_transcript" | "edit" | "approve" | "start_workflow" | "answer_decision" | "accept_untrusted" | "change_workflow" | "manage_secrets" | "control_runs" | "change_policy" | "accept_rule_change";
+/** One command, with what it did. */
+export type AuditEntry = {
+  /** Milliseconds since 1970. */
+  at: number;
+  by: Author;
+  events: (Event)[];
+  /** Covers this record and, through `previous`, all before it. */
+  hash: string;
+  /** Other events of the same command are in places you cannot see. */
+  hidden: number;
+  operation: string;
+  previous: string;
+  /** `web`, `mcp`, `api`, `cli`, `git`, `run`, or `system`. */
+  route: string;
+  /** Its position in the organization's log. */
+  seq: number;
+};
+/** Who did something, to keep on what they made and show beside it. */
+export type Author = {
+  /** The program that did it for them. It is then shown as done by that program, and never as written by the person (ACC-11). */
+  client?: string | null;
+  member: string;
+  /** The run it came from (ACC-5). */
+  run?: string | null;
+};
 /** A limit on what a token or a run may do, whoever is behind it. */
 export type Caps = {
   /** The limit for places not listed in `places`. */
   elsewhere: LevelName;
+  /** The only operations allowed: names such as `tickets.claim`, or `tickets.*` for a whole area. Every operation, if left out. */
+  operations?: (string)[] | null;
   places: Record<string, LevelName>;
 };
 export type DocHit = {
@@ -20,6 +48,21 @@ export type DocPage = {
   page: string;
   title: string;
 };
+/** Something that happened. Workflows can start from any of these (WF-2), the screen and MCP clients follow them (MCP-11), and history is made of them (G13). */
+export type Event = {
+  /** It belongs in the audit log (ACC-8). */
+  audited?: boolean;
+  /** References and small fields only, never text people wrote. */
+  data: unknown;
+  /** Such as `ticket.claimed`. */
+  kind: string;
+  /** Who can see it: anyone who can read this place. */
+  scope: Scope;
+  /** The object it happened to, such as `ticket:k3f9`. */
+  subject: string;
+  /** Its cause is not to be relied on: someone who cannot write there, an outside service, or a run that had executed or read untrusted content (ACC-14). */
+  untrusted?: boolean;
+};
 export type File = {
   at: number;
   by: string;
@@ -33,6 +76,12 @@ export type File = {
   place: Scope;
   size: number;
 };
+/** Access given to a member or a team. */
+export type Grant = {
+  level: LevelName;
+  scope: Scope;
+  subject: Subject;
+};
 /** A time-limited hold on a ticket. */
 export type Hold = {
   /** Quote this to act as the holder. It goes up each time the ticket is claimed. */
@@ -41,16 +90,41 @@ export type Hold = {
   /** Milliseconds since 1970. Absent when the hold does not run out. */
   until?: number | null;
 };
+/** An open invitation to join. It works for whoever has its secret, or has shown that the email address is theirs. */
+export type Invitation = {
+  by: string;
+  email?: string | null;
+  /** Milliseconds since 1970. */
+  expires: number;
+  /** SHA-256 of the secret in its link. */
+  hash?: string | null;
+  id: string;
+  level: LevelName;
+  /** What they can also do once they join. */
+  place?: Scope | null;
+  role: RoleName;
+};
 export type LevelName = "none" | "read" | "write" | "manage";
 export type LinkKind = "blocked_by" | "child_of";
 export type Member = {
+  /** The person's account, which is how they sign in. Agents have none. */
+  account?: string | null;
+  /** False once they left or were removed. They stay on record, because what they did does. */
   active: boolean;
+  /** The agent or person that created this agent. An agent cannot raise one it created (ACC-12). */
+  created_by?: string | null;
   id: string;
   kind: MemberKind;
   name: string;
   role: RoleName;
-  /** The person accountable for an agent. An agent without one can do nothing (ACC-5). */
-  sponsor?: string | null;
+  /** The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing (ACC-5). */
+  sponsor?: Subject | null;
+};
+export type MemberCan = {
+  change_role: boolean;
+  edit: boolean;
+  remove: boolean;
+  sponsor: boolean;
 };
 export type MemberKind = "person" | "agent";
 /** A place and its visibility. */
@@ -59,10 +133,18 @@ export type Place = {
   scope: Scope;
   visibility: VisibilityName;
 };
+/** Why someone has the level they have, one step for each thing that decided it (ACC-7). */
+export type Reason = "role" | "visibility" | "given" | "team" | "own" | "not_member" | "nothing" | "sponsor" | "paused" | "asked_by" | "limit";
 export type RoleName = "owner" | "admin" | "member" | "guest" | "outsider";
 /** A place with its own access: `org`, `team:…`, `repo:…`, `channel:…`, `member:…`. Everything stored is in exactly one, and access is never set on anything smaller. */
 export type Scope = string;
 export type Status = "backlog" | "not_started" | "in_progress" | "done" | "cancelled";
+export type Step = {
+  level: LevelName;
+  reason: Reason;
+  /** The team, sponsor or person it comes through. */
+  through?: Subject | null;
+};
 export type Subject = {
   member: string;
 } | {
@@ -85,46 +167,126 @@ export type Ticket = {
   team: string;
   title: string;
 };
+/** What is shown of a token. Its secret is never kept. */
+export type TokenInfo = {
+  caps: (Caps)[];
+  /** Names the token, here and beside everything done with it. */
+  client: string;
+  created: number;
+  /** Milliseconds since 1970, as are the others. */
+  expires?: number | null;
+  /** To within five minutes. */
+  last_used?: number | null;
+  /** Whom it signs in as. */
+  member: string;
+  name: string;
+};
 export type VisibilityName = "public" | "organization" | "private" | "sealed";
 
 export interface Ops {
-  /** Adds a person, or an agent with a sponsor, to the organization. */
+  /** Creates an agent with a sponsor, or adds a person who will sign in later. To invite a person, use access.invite. */
   "access.add_member": { input: {
+  /** What the agent is for. */
+  about?: string;
   kind: MemberKind;
   name: string;
   /** `member` if left out. Only an owner can appoint owners and administrators. */
   role?: RoleName | null;
-  /** The person accountable for an agent. You, if left out. */
-  sponsor?: string | null;
+  /** The person or team accountable for an agent. You, if left out. */
+  sponsor?: Subject | null;
 }; output: {
+  /** The person's account, which is how they sign in. Agents have none. */
+  account?: string | null;
+  /** False once they left or were removed. They stay on record, because what they did does. */
   active: boolean;
+  /** The agent or person that created this agent. An agent cannot raise one it created (ACC-12). */
+  created_by?: string | null;
   id: string;
   kind: MemberKind;
   name: string;
   role: RoleName;
-  /** The person accountable for an agent. An agent without one can do nothing (ACC-5). */
-  sponsor?: string | null;
+  /** The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing (ACC-5). */
+  sponsor?: Subject | null;
 } };
-  /** Creates a token for signing in from a program, limited to what you choose. */
+  /** Puts a member in a team, with everything the team can reach. */
+  "access.add_to_team": { input: {
+  member: string;
+  team: string;
+}; output: {
+  member: string;
+  team: string;
+} };
+  /** Creates a token for signing in from a program, limited to what you choose. It never does more than the member can, and what it does is shown as done by it. */
   "access.add_token": { input: {
+  /** What it is limited to. Everything the member can do, if left out. */
   caps?: Caps | null;
   /** Milliseconds since 1970. */
   expires?: number | null;
-  /** SHA-256, in lower-case hexadecimal, of a random secret of at least 32 bytes. Whoever makes the token keeps the secret; Plumbline never sees it. */
+  /** SHA-256, in lower-case hexadecimal, of a random secret of at least 32 bytes. Whoever makes the token keeps the secret. Plumbline never sees it. */
   hash: string;
-  /** The member it signs in as: you, or an agent you sponsor. You, if left out. */
+  /** The member it signs in as: you, or an agent you answer for. You, if left out. */
   member?: string | null;
   name: string;
 }; output: {
-  /** Its own limits, and those of the token it was made with, so a limited token cannot make a stronger one. */
   caps: (Caps)[];
-  /** Milliseconds since 1970. */
+  /** Names the token, here and beside everything done with it. */
+  client: string;
+  created: number;
+  /** Milliseconds since 1970, as are the others. */
   expires?: number | null;
-  hash: string;
+  /** To within five minutes. */
+  last_used?: number | null;
+  /** Whom it signs in as. */
   member: string;
   name: string;
 } };
-  /** Creates a team, with you managing it. */
+  /** Who changed access, policy, secrets and members, when and through which route, newest first. For administrators. Follow `next` to export all of it. */
+  "access.audit": { input: {
+  /** The `next` value of the page before. */
+  before?: number | null;
+  /** The start of the event's name, such as `access.` or `token.revoked`. */
+  event?: string | null;
+  /** Include ordinary work as well, where you can see it. */
+  everything?: boolean;
+  /** 100 if left out, 1,000 at most. */
+  limit?: number | null;
+  /** A person or agent who did it, or for whom it was done. */
+  member?: string | null;
+  /** What it was done to, such as `team:core` or `member:k3f9`. */
+  object?: string | null;
+  /** Milliseconds since 1970. From this time on. */
+  since?: number | null;
+  /** Milliseconds since 1970. Before this time. */
+  until?: number | null;
+}; output: {
+  /** Newest first. */
+  entries: (AuditEntry)[];
+  /** Every record read for this page is unaltered and follows the one before it. */
+  intact: boolean;
+  /** Pass as `before` to continue. There can be more even when this page has few or none. */
+  next?: number | null;
+} };
+  /** Changes the organization's name, or whether content by any member is trusted. */
+  "access.change_organization": { input: {
+  name?: string | null;
+  /** Trust what any member writes, even where they cannot write to the repository or team. */
+  trusts_members?: boolean | null;
+}; output: {
+  name: string;
+  /** Content by any member counts as trusted, and not only by those who can write where it is (ACC-14). */
+  trusts_members?: boolean;
+} };
+  /** Renames a team or changes who can read it without being invited. */
+  "access.change_team": { input: {
+  name?: string | null;
+  team: string;
+  visibility?: VisibilityName | null;
+}; output: {
+  name: string;
+  scope: Scope;
+  visibility: VisibilityName;
+} };
+  /** Creates a team, with you in it and managing it. Everyone in a team can write to it. */
   "access.create_team": { input: {
   /** Short lower-case name used in addresses, such as `core`. Cannot be changed. */
   handle: string;
@@ -135,6 +297,22 @@ export interface Ops {
   name: string;
   scope: Scope;
   visibility: VisibilityName;
+} };
+  /** Says whether a member can do something to an object, and which rule decides it. For yourself, or for anyone where you have manage access. */
+  "access.explain": { input: {
+  /** What they would do there. `view` if left out. */
+  action?: ActionName | null;
+  member: string;
+  /** A place such as `repo:web`, or an object in one such as `ticket:k3f9`. */
+  object: string;
+}; output: {
+  allowed: boolean;
+  /** The answer in one sentence, with the rule that decided it. */
+  because: string;
+  level: LevelName;
+  place: Scope;
+  /** What gives them access, and then everything that limits it. */
+  steps: (Step)[];
 } };
   /** Sets what a member or team can do in a team, repository or channel. */
   "access.give": { input: {
@@ -147,29 +325,193 @@ export interface Ops {
   scope: Scope;
   subject: Subject;
 } };
+  /** Open invitations you can withdraw. */
+  "access.invitations": { input: {
+  /** The `next` value of the page before. */
+  after?: string | null;
+}; output: {
+  items: (Invitation)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Invites a person to the organization by email, by a link, or both. Whoever manages a place can invite guests to it. */
+  "access.invite": { input: {
+  /** How long it stays open. 7 if left out, 30 at most. */
+  days?: number | null;
+  /** Only someone who has shown that this address is theirs can accept. */
+  email?: string | null;
+  /** To make a link that works for whoever has it: the SHA-256, in lower-case hexadecimal, of a random secret of at least 32 bytes that goes in the link. */
+  hash?: string | null;
+  /** What they can do there. `read` if left out. */
+  level?: LevelName | null;
+  /** A team, repository or channel they can use once they join. */
+  place?: Scope | null;
+  /** `member` if left out. A guest sees only what they are invited to. */
+  role?: RoleName | null;
+}; output: {
+  by: string;
+  email?: string | null;
+  /** Milliseconds since 1970. */
+  expires: number;
+  /** SHA-256 of the secret in its link. */
+  hash?: string | null;
+  id: string;
+  level: LevelName;
+  /** What they can also do once they join. */
+  place?: Scope | null;
+  role: RoleName;
+} };
   /** The member you are signed in as. */
   "access.me": { input: Record<string, never>; output: {
+  /** The person's account, which is how they sign in. Agents have none. */
+  account?: string | null;
+  /** False once they left or were removed. They stay on record, because what they did does. */
   active: boolean;
+  /** The agent or person that created this agent. An agent cannot raise one it created (ACC-12). */
+  created_by?: string | null;
   id: string;
   kind: MemberKind;
   name: string;
   role: RoleName;
-  /** The person accountable for an agent. An agent without one can do nothing (ACC-5). */
-  sponsor?: string | null;
+  /** The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing (ACC-5). */
+  sponsor?: Subject | null;
 } };
-  /** Everyone in the organization, people and agents. */
+  /** One member: their profile, teams, access, and the agents they answer for. */
+  "access.member": { input: {
+  member: string;
+}; output: {
+  about: string;
+  /** What they were given, where you can see it. */
+  access: (Grant)[];
+  /** What you can do here. */
+  can: MemberCan;
+  member: Member;
+  /** The agent can do nothing until someone becomes its sponsor. */
+  paused: boolean;
+  /** The agents they answer for. */
+  sponsors: (Member)[];
+  /** The teams they are in that you can see. */
+  teams: (string)[];
+} };
+  /** Everyone in the organization, people and agents. A guest sees those they share a place with. */
   "access.members": { input: {
   /** The `next` value of the page before. */
   after?: string | null;
+  /** Those who left as well. */
+  left?: boolean;
 }; output: {
   items: (Member)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
-  /** Stops an access token from working, at once. */
-  "access.revoke_token": { input: {
-  hash: string;
+  /** The organization's name and settings. */
+  "access.organization": { input: Record<string, never>; output: {
+  name: string;
+  /** Content by any member counts as trusted, and not only by those who can write where it is (ACC-14). */
+  trusts_members?: boolean;
+} };
+  /** A member's picture. */
+  "access.picture": { input: {
+  member: string;
+}; output: {
+  /** A `data:` address, if they have a picture. */
+  picture?: string | null;
+} };
+  /** Who was given access to a team, repository or channel, and who can read it without that. Owners and administrators manage every place except private channels. */
+  "access.place": { input: {
+  /** Such as `team:core` or `repo:web`. */
+  place: Scope;
+}; output: {
+  can_manage: boolean;
+  given: (Grant)[];
+  place: Place;
+} };
+  /** Takes a member out of a team, or lets you leave it. What they were given directly stays. */
+  "access.remove_from_team": { input: {
+  member: string;
+  team: string;
 }; output: Record<string, never> };
+  /** Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause, and what they made stays. */
+  "access.remove_member": { input: {
+  member: string;
+}; output: {
+  /** The agents they answered for, which can do nothing until someone takes them over. */
+  paused: (Member)[];
+} };
+  /** Stops an access token, and any made with it, from working at once. Administrators can revoke anyone's. */
+  "access.revoke_token": { input: {
+  client: string;
+}; output: Record<string, never> };
+  /** Changes the name, description or picture of you, or of an agent you answer for. */
+  "access.set_profile": { input: {
+  about?: string | null;
+  member: string;
+  name?: string | null;
+  /** A PNG, JPEG or WebP image of up to 100 KB as a `data:` address. Empty to remove it. */
+  picture?: string | null;
+}; output: {
+  /** The person's account, which is how they sign in. Agents have none. */
+  account?: string | null;
+  /** False once they left or were removed. They stay on record, because what they did does. */
+  active: boolean;
+  /** The agent or person that created this agent. An agent cannot raise one it created (ACC-12). */
+  created_by?: string | null;
+  id: string;
+  kind: MemberKind;
+  name: string;
+  role: RoleName;
+  /** The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing (ACC-5). */
+  sponsor?: Subject | null;
+} };
+  /** Changes a member's role in the organization. Only an owner can appoint or change owners and administrators. */
+  "access.set_role": { input: {
+  member: string;
+  role: RoleName;
+}; output: {
+  /** The person's account, which is how they sign in. Agents have none. */
+  account?: string | null;
+  /** False once they left or were removed. They stay on record, because what they did does. */
+  active: boolean;
+  /** The agent or person that created this agent. An agent cannot raise one it created (ACC-12). */
+  created_by?: string | null;
+  id: string;
+  kind: MemberKind;
+  name: string;
+  role: RoleName;
+  /** The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing (ACC-5). */
+  sponsor?: Subject | null;
+} };
+  /** Makes you, another person or a team accountable for an agent. A paused agent continues with whatever its new sponsor can do. */
+  "access.set_sponsor": { input: {
+  agent: string;
+  /** You, if left out. */
+  sponsor?: Subject | null;
+}; output: {
+  /** The person's account, which is how they sign in. Agents have none. */
+  account?: string | null;
+  /** False once they left or were removed. They stay on record, because what they did does. */
+  active: boolean;
+  /** The agent or person that created this agent. An agent cannot raise one it created (ACC-12). */
+  created_by?: string | null;
+  id: string;
+  kind: MemberKind;
+  name: string;
+  role: RoleName;
+  /** The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing (ACC-5). */
+  sponsor?: Subject | null;
+} };
+  /** One team: who is in it and what it can reach. */
+  "access.team": { input: {
+  /** Its handle, such as `core`. */
+  team: string;
+}; output: {
+  /** What the team was given elsewhere, where you can see it. */
+  access: (Grant)[];
+  can_manage: boolean;
+  /** Who is in it, by member identifier. */
+  members: (string)[];
+  place: Place;
+} };
   /** The teams you can see. */
   "access.teams": { input: {
   /** The `next` value of the page before. */
@@ -179,6 +521,32 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
+  /** Access tokens of you or an agent you answer for: what each is limited to and when it was last used. */
+  "access.tokens": { input: {
+  /** You, if left out, or an agent you answer for. */
+  member?: string | null;
+}; output: (TokenInfo)[] };
+  /** The names to show beside something: the member, their sponsor if it is an agent, and the program that acted for them. */
+  "access.who": { input: {
+  /** The program that did it for them. It is then shown as done by that program, and never as written by the person (ACC-11). */
+  client?: string | null;
+  member: string;
+  /** The run it came from (ACC-5). */
+  run?: string | null;
+}; output: {
+  active: boolean;
+  /** The program that acted for them. */
+  client?: string | null;
+  has_picture: boolean;
+  kind: MemberKind;
+  name: string;
+  /** Who answers for the agent. */
+  sponsor?: string | null;
+} };
+  /** Stops an invitation from being accepted. */
+  "access.withdraw_invitation": { input: {
+  invitation: string;
+}; output: Record<string, never> };
   /** Every page of the documentation: a guide and a reference for each area, and guides to getting connected. */
   "docs.list": { input: Record<string, never>; output: {
   pages: (DocPage)[];
@@ -442,14 +810,34 @@ export interface Ops {
 export type OpName = keyof Ops;
 
 export const ops: Record<OpName, { title: string; about: string; query: boolean; destructive: boolean; needs: string[]; fields: Record<string, Kind> }> = {
-  "access.add_member": { title: "Add member", about: "Adds a person, or an agent with a sponsor, to the organization.", query: false, destructive: false, needs: ["name","kind"], fields: {"kind":"text","name":"text","role":"text","sponsor":"text"} },
-  "access.add_token": { title: "Create access token", about: "Creates a token for signing in from a program, limited to what you choose.", query: false, destructive: false, needs: ["name","hash"], fields: {"caps":"json","expires":"json","hash":"text","member":"text","name":"text"} },
-  "access.create_team": { title: "Create team", about: "Creates a team, with you managing it.", query: false, destructive: false, needs: ["name","handle"], fields: {"handle":"text","name":"text","visibility":"text"} },
+  "access.add_member": { title: "Add member", about: "Creates an agent with a sponsor, or adds a person who will sign in later. To invite a person, use access.invite.", query: false, destructive: false, needs: ["name","kind"], fields: {"about":"text","kind":"text","name":"text","role":"text","sponsor":"json"} },
+  "access.add_to_team": { title: "Add to team", about: "Puts a member in a team, with everything the team can reach.", query: false, destructive: true, needs: ["team","member"], fields: {"member":"text","team":"text"} },
+  "access.add_token": { title: "Create access token", about: "Creates a token for signing in from a program, limited to what you choose. It never does more than the member can, and what it does is shown as done by it.", query: false, destructive: false, needs: ["name","hash"], fields: {"caps":"json","expires":"json","hash":"text","member":"text","name":"text"} },
+  "access.audit": { title: "Audit log", about: "Who changed access, policy, secrets and members, when and through which route, newest first. For administrators. Follow `next` to export all of it.", query: true, destructive: false, needs: [], fields: {"before":"json","event":"text","everything":"flag","limit":"json","member":"text","object":"text","since":"json","until":"json"} },
+  "access.change_organization": { title: "Change organization", about: "Changes the organization's name, or whether content by any member is trusted.", query: false, destructive: true, needs: [], fields: {"name":"text","trusts_members":"flag"} },
+  "access.change_team": { title: "Change team", about: "Renames a team or changes who can read it without being invited.", query: false, destructive: true, needs: ["team"], fields: {"name":"text","team":"text","visibility":"text"} },
+  "access.create_team": { title: "New team", about: "Creates a team, with you in it and managing it. Everyone in a team can write to it.", query: false, destructive: false, needs: ["name","handle"], fields: {"handle":"text","name":"text","visibility":"text"} },
+  "access.explain": { title: "Why can they do this?", about: "Says whether a member can do something to an object, and which rule decides it. For yourself, or for anyone where you have manage access.", query: true, destructive: false, needs: ["member","object"], fields: {"action":"text","member":"text","object":"text"} },
   "access.give": { title: "Give access", about: "Sets what a member or team can do in a team, repository or channel.", query: false, destructive: true, needs: ["place","to","level"], fields: {"level":"text","place":"text","to":"json"} },
+  "access.invitations": { title: "Invitations", about: "Open invitations you can withdraw.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
+  "access.invite": { title: "Invite", about: "Invites a person to the organization by email, by a link, or both. Whoever manages a place can invite guests to it.", query: false, destructive: false, needs: [], fields: {"days":"json","email":"text","hash":"text","level":"text","place":"text","role":"text"} },
   "access.me": { title: "Who am I", about: "The member you are signed in as.", query: true, destructive: false, needs: [], fields: {} },
-  "access.members": { title: "Members", about: "Everyone in the organization, people and agents.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
-  "access.revoke_token": { title: "Revoke access token", about: "Stops an access token from working, at once.", query: false, destructive: true, needs: ["hash"], fields: {"hash":"text"} },
+  "access.member": { title: "Member", about: "One member: their profile, teams, access, and the agents they answer for.", query: true, destructive: false, needs: ["member"], fields: {"member":"text"} },
+  "access.members": { title: "Members", about: "Everyone in the organization, people and agents. A guest sees those they share a place with.", query: true, destructive: false, needs: [], fields: {"after":"text","left":"flag"} },
+  "access.organization": { title: "Organization", about: "The organization's name and settings.", query: true, destructive: false, needs: [], fields: {} },
+  "access.picture": { title: "Picture", about: "A member's picture.", query: true, destructive: false, needs: ["member"], fields: {"member":"text"} },
+  "access.place": { title: "Who has access", about: "Who was given access to a team, repository or channel, and who can read it without that. Owners and administrators manage every place except private channels.", query: true, destructive: false, needs: ["place"], fields: {"place":"text"} },
+  "access.remove_from_team": { title: "Remove from team", about: "Takes a member out of a team, or lets you leave it. What they were given directly stays.", query: false, destructive: true, needs: ["team","member"], fields: {"member":"text","team":"text"} },
+  "access.remove_member": { title: "Remove from organization", about: "Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause, and what they made stays.", query: false, destructive: true, needs: ["member"], fields: {"member":"text"} },
+  "access.revoke_token": { title: "Revoke access token", about: "Stops an access token, and any made with it, from working at once. Administrators can revoke anyone's.", query: false, destructive: true, needs: ["client"], fields: {"client":"text"} },
+  "access.set_profile": { title: "Edit profile", about: "Changes the name, description or picture of you, or of an agent you answer for.", query: false, destructive: false, needs: ["member"], fields: {"about":"text","member":"text","name":"text","picture":"text"} },
+  "access.set_role": { title: "Change role", about: "Changes a member's role in the organization. Only an owner can appoint or change owners and administrators.", query: false, destructive: true, needs: ["member","role"], fields: {"member":"text","role":"text"} },
+  "access.set_sponsor": { title: "Become sponsor", about: "Makes you, another person or a team accountable for an agent. A paused agent continues with whatever its new sponsor can do.", query: false, destructive: true, needs: ["agent"], fields: {"agent":"text","sponsor":"json"} },
+  "access.team": { title: "Team", about: "One team: who is in it and what it can reach.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "access.teams": { title: "Teams", about: "The teams you can see.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
+  "access.tokens": { title: "Access tokens", about: "Access tokens of you or an agent you answer for: what each is limited to and when it was last used.", query: true, destructive: false, needs: [], fields: {"member":"text"} },
+  "access.who": { title: "Who did this", about: "The names to show beside something: the member, their sponsor if it is an agent, and the program that acted for them.", query: true, destructive: false, needs: ["member"], fields: {"client":"text","member":"text","run":"text"} },
+  "access.withdraw_invitation": { title: "Withdraw invitation", about: "Stops an invitation from being accepted.", query: false, destructive: true, needs: ["invitation"], fields: {"invitation":"text"} },
   "docs.list": { title: "Documentation", about: "Every page of the documentation: a guide and a reference for each area, and guides to getting connected.", query: true, destructive: false, needs: [], fields: {} },
   "docs.read": { title: "Read documentation", about: "One page of the documentation, as Markdown. The names are in the list of pages.", query: true, destructive: false, needs: ["page"], fields: {"page":"text"} },
   "docs.search": { title: "Search documentation", about: "Finds the sections of the documentation that contain all the given words.", query: true, destructive: false, needs: ["words"], fields: {"words":"text"} },
@@ -469,4 +857,31 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.renew": { title: "Renew hold", about: "Keeps your hold on a ticket for longer.", query: false, destructive: false, needs: ["ticket","epoch"], fields: {"epoch":"json","minutes":"json","ticket":"text"} },
   "tickets.reopen": { title: "Reopen", about: "Opens a finished or cancelled ticket again.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.unlink": { title: "Remove link", about: "Removes a link between two tickets.", query: false, destructive: false, needs: ["ticket","kind","other"], fields: {"kind":"text","other":"text","ticket":"text"} },
+};
+
+/** What each kind of event says happened. */
+export const events: Record<string, string> = {
+  "access.given": "A member or team was given a new access level to a place, higher or lower.",
+  "agent.sponsor_changed": "Someone else became accountable for an agent.",
+  "invitation.accepted": "Someone accepted an invitation.",
+  "invitation.sent": "Someone was invited to the organization.",
+  "invitation.withdrawn": "An invitation was withdrawn.",
+  "member.added": "Someone joined the organization, or an agent was created.",
+  "member.changed": "A member's name, description or picture changed.",
+  "member.removed": "Someone left the organization or was removed from it.",
+  "member.role_changed": "A member was given another role in the organization.",
+  "organization.changed": "A setting of the whole organization changed.",
+  "team.changed": "A team's name or visibility changed.",
+  "team.created": "A team was created.",
+  "team.joined": "A member was added to a team.",
+  "team.left": "A member left a team or was taken out of it.",
+  "ticket.claimed": "Someone claimed a ticket and holds it.",
+  "ticket.closed": "A ticket was finished or cancelled.",
+  "ticket.created": "A ticket was created.",
+  "ticket.linked": "A ticket was made to wait on another, or was given a parent.",
+  "ticket.released": "The holder gave a ticket back.",
+  "ticket.reopened": "A finished or cancelled ticket was opened again.",
+  "ticket.unlinked": "A link between two tickets was removed.",
+  "token.added": "A member created an access token.",
+  "token.revoked": "An access token was revoked.",
 };

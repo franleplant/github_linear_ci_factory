@@ -8,7 +8,7 @@ Plumbline is one product for code, tickets, checks, chat, and agents. People use
 - **A terminal:** see [Command line](command-line.md).
 - **A program of your own:** see [HTTP API](api.md).
 
-On any page, choose **Show the calls** to see how an agent, a terminal, or a program would do the same.
+On any page, choose **This page for an agent**, in the menu under your name, to see how an agent, a terminal, or a program would do the same.
 
 ## How it fits together
 

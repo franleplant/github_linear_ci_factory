@@ -34,7 +34,9 @@ impl Server {
         let engine = Arc::new(app::engine(store.clone(), Files::memory()));
         let clock = Arc::new(AtomicU64::new(1_800_000_000_000));
         let hash = sha256_hex(OWNER.as_bytes());
-        let found = move |tx: &mut kernel::Tx| Ok(access::found(tx, "Sam", &hash)?.id.into());
+        let found = move |tx: &mut kernel::Tx| {
+            Ok(access::found(tx, "acme", "Sam", access::members::Founder::Token(hash))?.id.into())
+        };
         engine.system("acme", "org.found", clock.load(Ordering::SeqCst), found).unwrap();
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
         let time = clock.clone();

@@ -10,30 +10,62 @@ plumbline access members
 plumbline access teams
 ```
 
-## Create a team
+## Add people and agents
+
+An agent has a sponsor, the person or team accountable for it. That is you, unless you name someone else. An agent can never do more than its sponsor can, and does nothing while it has none.
+
+```sh
+ADA=$(plumbline access add-member "Ada" agent --about "Fixes what users report" --only id)
+GRACE=$(plumbline access add-member "Grace" person --only id)
+plumbline access set-sponsor $ADA --sponsor "{\"member\": \"$GRACE\"}"
+plumbline access set-sponsor $ADA
+```
+
+The last line leaves the sponsor out, which makes it you again.
+
+## Teams
 
 You manage the teams you create. The handle is used in addresses and cannot be changed.
 
 ```sh
 plumbline access create-team "Payments" payments --visibility private
+plumbline access add-to-team payments $GRACE
+plumbline access team payments
 ```
 
-A `private` team is seen only by those who were given access. An `organization` team can be read by every member.
-
-## Add people and agents
-
-An agent has a sponsor, the person accountable for it. That is you, unless you name someone else. An agent can never do more than its sponsor can.
+Everyone in a team can write to it, and can reach whatever the team was given. A `private` team is seen only by those who were given access. An `organization` team can be read by every member.
 
 ```sh
-plumbline access add-member "Grace" person
-ADA=$(plumbline access add-member "Ada" agent --only id)
+plumbline access change-team payments --name "Payments and billing" --preview
+plumbline access change-team payments --name "Payments and billing"
+plumbline access remove-from-team payments $GRACE
 ```
+
+## Invite people
+
+People can be invited by email, or by a link. A guest sees only what they are invited to.
+
+```sh
+plumbline access invite --email sam@example.com
+INVITED=$(plumbline access invite --email kim@example.com --role guest --place team:payments --days 3 --only id)
+plumbline access invitations
+plumbline access withdraw-invitation $INVITED
+```
+
+## Give access
 
 Give access to a member or a team. The levels are `none`, `read`, `write`, and `manage`. Look at what would happen first if you like.
 
 ```sh
 plumbline access give team:payments "{\"member\": \"$ADA\"}" write --preview
 plumbline access give team:payments "{\"member\": \"$ADA\"}" write
+plumbline access place team:payments
+```
+
+Ask why someone can or cannot do something. The answer names the rule that decides it.
+
+```sh
+plumbline access explain $ADA team:payments --action edit
 ```
 
 ## Create an access token
@@ -43,7 +75,7 @@ A program or an agent signs in with a token. You make the secret, and Plumbline 
 ```sh
 SECRET=$(plumbline new-secret)
 HASH=$(plumbline hash $SECRET)
-plumbline access add-token "Ada's laptop" $HASH --member $ADA
+TOKEN=$(plumbline access add-token "Ada's laptop" $HASH --member $ADA --only client)
 ```
 
 The agent now works with that secret, and every change it makes is recorded under its own name.
@@ -52,12 +84,43 @@ The agent now works with that secret, and every change it makes is recorded unde
 PLUMBLINE_TOKEN=$SECRET plumbline tickets create payments "Look into the slow checkout"
 ```
 
-A token stops working the moment it is revoked. Here is one of your own, made and taken back.
+A token stops working the moment it is revoked.
 
 ```sh
-MINE=$(plumbline new-secret)
-MY_HASH=$(plumbline hash $MINE)
-plumbline access add-token "Old laptop" $MY_HASH
-plumbline access revoke-token $MY_HASH
-PLUMBLINE_TOKEN=$MINE plumbline access me   # refused
+plumbline access tokens --member $ADA
+plumbline access revoke-token $TOKEN
+PLUMBLINE_TOKEN=$SECRET plumbline access me   # refused
+```
+
+## Members change
+
+```sh
+plumbline access set-profile $GRACE --about "Looks after payments"
+plumbline access set-role $GRACE admin
+plumbline access member $GRACE
+plumbline access picture $GRACE
+```
+
+Someone who is removed loses access at once. What they did stays on record under their name. Agents they answered for stop until someone else becomes their sponsor.
+
+```sh
+plumbline access remove-member $GRACE --preview
+plumbline access remove-member $GRACE
+```
+
+## The organization
+
+```sh
+plumbline access organization
+plumbline access change-organization --trusts-members=false
+```
+
+## Who did what
+
+Any name in the history can be looked up, with who answers for it. Administrators can read the audit log, which says who changed access, when, and how they were connected.
+
+```sh
+plumbline access who $ADA
+plumbline access audit --limit 10
+plumbline access audit --object team:payments --event access.
 ```

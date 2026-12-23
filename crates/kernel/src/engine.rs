@@ -1,6 +1,6 @@
 //! Runs operations against a store.
 
-use crate::access::{Actor, Token};
+use crate::access::{self, Actor, Token};
 use crate::event::Event;
 use crate::key::encode;
 use crate::log::{LogRecord, sha256_hex};
@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, VecDeque};
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -41,8 +42,8 @@ pub struct Reply {
 
 /// Where the log ends. Kept with the state, so it moves in the same commit.
 #[derive(Clone, Default, Serialize, Deserialize)]
-pub(crate) struct Head {
-    pub seq: u64,
+struct Head {
+    seq: u64,
     hash: String,
     /// The latest time any command ran at, so time never goes backwards.
     clock: u64,
@@ -92,8 +93,22 @@ pub struct Engine {
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
-pub(crate) fn head(state: &State) -> Result<Head, Fault> {
+fn head(state: &State) -> Result<Head, Fault> {
     Ok(state.get_raw(&encode("head"))?.map(|b| serde_json::from_slice(&b)).transpose()?.unwrap_or_default())
+}
+
+/// Runs `f`, and marks the run asking if that read untrusted content, in the same commit as what
+/// it did with it. `told` also says so when nothing is committed.
+fn noticing(tx: &mut Tx, told: &AtomicBool, f: impl FnOnce(&mut Tx) -> Result<Value, Fault>) -> Result<Value, Fault> {
+    let before = tx.in_untrusted_run();
+    let output = f(tx);
+    if tx.in_untrusted_run() && !before {
+        told.store(true, Ordering::Relaxed);
+        if let Some(run) = tx.actor().run.clone() {
+            tx.mark_untrusted(&run);
+        }
+    }
+    output
 }
 
 impl Engine {
@@ -119,13 +134,41 @@ impl Engine {
             .ok_or_else(|| Fault::invalid(format!("There is no operation called {}.", request.op)))?;
         match op.run {
             Run::Query(f) => self
-                .look(realm, request.actor, now, |view| f(view, request.input.clone()))
+                .look(realm, request.actor, now, |view| {
+                    access::may_run(view.state, view.actor(), op.name)?;
+                    f(view, request.input.clone())
+                })
                 .map(|(output, seq)| Reply { seq, output, events: Vec::new(), repeated: false }),
-            Run::Command(f) => self.line_up(
-                realm,
-                Box::new(move |engine, state, head, log| engine.command(&op, f, request, now, state, head, log)),
-            ),
+            Run::Command(f) => {
+                let actor = request.actor.clone();
+                let read_untrusted = Arc::new(AtomicBool::new(false));
+                let told = Arc::clone(&read_untrusted);
+                let answer = self.line_up(
+                    realm,
+                    Box::new(move |engine, state, head, log| {
+                        engine.command(&op, f, request, now, state, head, log, &told)
+                    }),
+                );
+                // A refusal or a preview commits nothing, but what it says was still read.
+                if read_untrusted.load(Ordering::Relaxed) {
+                    self.mark_untrusted(realm, &actor, now)?;
+                }
+                answer
+            }
         }
+    }
+
+    /// Remembers that the actor's run read untrusted content, before it is given that content.
+    fn mark_untrusted(&self, realm: &str, actor: &Actor, now: u64) -> Result<(), Fault> {
+        let Some(run) = actor.run.clone() else { return Ok(()) };
+        if self.look(realm, Actor::nobody("system"), now, |v| v.is_untrusted_run(&run))?.0 {
+            return Ok(());
+        }
+        self.system(realm, "run.read_untrusted", now, move |tx| {
+            tx.mark_untrusted(&run);
+            Ok(Value::Null)
+        })?;
+        Ok(())
     }
 
     /// Carries out one command as the last part of something larger, all in one commit: `before`
@@ -151,19 +194,26 @@ impl Engine {
         if needs_person && !actor.in_person {
             return Err(Fault::needs_person());
         }
+        let (who, read_untrusted) = (actor.clone(), Arc::new(AtomicBool::new(false)));
+        let told = Arc::clone(&read_untrusted);
         let all = move |tx: &mut Tx| {
+            access::may_run(tx.state, tx.actor(), name)?;
             tx.as_system("keeping track of who asked for this", before)?;
-            let output = match run {
-                Run::Command(f) => f(tx, input)?,
-                Run::Query(f) => f(tx, input)?,
-            };
+            let output = noticing(tx, &told, |tx| match run {
+                Run::Command(f) => f(tx, input),
+                Run::Query(f) => f(tx, input),
+            })?;
             tx.as_system("keeping track of who asked for this", |tx| after(tx, &output))?;
             Ok(output)
         };
-        self.line_up(
+        let answer = self.line_up(
             realm,
             Box::new(move |engine, state, head, log| engine.commit(name, actor, now, state, head, log, false, all)),
-        )
+        );
+        if read_untrusted.load(Ordering::Relaxed) {
+            self.mark_untrusted(realm, &who, now)?;
+        }
+        answer
     }
 
     /// Reads as `actor`. Returns the log position that was read.
@@ -175,12 +225,21 @@ impl Engine {
         mut f: impl FnMut(&View) -> Result<T, Fault>,
     ) -> Result<(T, u64), Fault> {
         let mut result = Err(Fault::Broken("the store did not read".into()));
+        let mut read_untrusted = false;
         self.store.read(realm, &mut |snapshot| {
             let state = State::new(snapshot, &self.services);
-            result = head(&state)
-                .and_then(|h| Ok((f(&View::new(&state, &self.registry, actor.clone(), now.max(h.clock)))?, h.seq)));
+            result = head(&state).and_then(|h| {
+                let view = View::new(&state, &self.registry, actor.clone(), now.max(h.clock))?;
+                let before = view.in_untrusted_run();
+                let seen = f(&view);
+                read_untrusted = view.in_untrusted_run() && !before;
+                Ok((seen?, h.seq))
+            });
             Ok(())
         })?;
+        if read_untrusted {
+            self.mark_untrusted(realm, &actor, now)?;
+        }
         result
     }
 
@@ -189,7 +248,21 @@ impl Engine {
         let hash = sha256_hex(secret.as_bytes());
         let (token, _) = self.look(realm, Actor::nobody(route), now, |v| v.state.get::<Token>(&hash))?;
         match token.filter(|t| t.expires.is_none_or(|e| now < e)) {
-            Some(t) => Ok(Actor { caps: t.caps, ..Actor::member(&t.member, route) }),
+            Some(t) => {
+                // Close enough to be useful, and not a commit for every request.
+                const OFTEN: u64 = 5 * 60 * 1000;
+                if t.last_used.is_none_or(|u| u + OFTEN <= now) {
+                    // Knowing when it was used is not worth refusing the request for.
+                    let _ = self.system(realm, "token.used", now, move |tx| {
+                        if let Some(mut t) = tx.get::<Token>(&hash)? {
+                            t.last_used = Some(tx.now());
+                            tx.put(&t)?;
+                        }
+                        Ok(Value::Null)
+                    });
+                }
+                Ok(Actor { client: Some(t.client()), caps: t.caps, ..Actor::member(&t.member, route) })
+            }
             None => Err(Fault::refuse(
                 RefusalCode::SignIn,
                 "This access token is not valid. It may have expired or been revoked.",
@@ -378,11 +451,13 @@ impl Engine {
         state: &State,
         head: &mut Head,
         log: &mut Vec<LogRecord>,
+        read_untrusted: &AtomicBool,
     ) -> Answer {
         let Request { actor, input, key, expect, preview, .. } = request;
         if op.needs_person && !actor.in_person {
             return Err(Fault::needs_person());
         }
+        access::may_run(state, &actor, op.name)?;
         let asked = sha256_hex(&serde_json::to_vec(&(op.name, &input))?);
         let done_key = key.map(|k| encode(&("done", &actor.member, k)));
         if let Some(done) = done_key.as_ref().map(|k| state.get_raw(k)).transpose()?.flatten() {
@@ -407,8 +482,7 @@ impl Engine {
                     .with(serde_json::json!({ "subject": subject, "version": at })));
                 }
             }
-            let output = f(tx, input)?;
-            Ok(output)
+            noticing(tx, read_untrusted, |tx| f(tx, input))
         })
         .and_then(|reply| {
             if let (Some(k), false) = (done_key, preview) {
@@ -434,7 +508,7 @@ impl Engine {
     ) -> Answer {
         let next =
             Head { seq: head.seq + 1, hash: String::new(), clock: now.max(head.clock), realm: head.realm.clone() };
-        let view = View::new(state, &self.registry, actor.clone(), next.clock);
+        let view = View::new(state, &self.registry, actor.clone(), next.clock)?;
         let mut tx = Tx::new(view, &next.realm, next.seq);
         let output = f(&mut tx)?;
         let mut from = 0;

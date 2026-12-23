@@ -170,3 +170,17 @@ fn objects(root: &Value, schema: &Value, texts: &[&str], limit: usize, whole: &m
     }
     out.into_iter().map(Value::from).collect()
 }
+
+/// An answer without what may differ between routes: where it says which route was used, and the
+/// seals over that.
+pub fn whatever_the_route(answer: &Value) -> Value {
+    match answer {
+        Value::Object(o) => {
+            let recorded = o.contains_key("route");
+            let kept = o.iter().filter(|(k, _)| !recorded || !["route", "hash", "previous"].contains(&k.as_str()));
+            Value::Object(kept.map(|(k, v)| (k.clone(), whatever_the_route(v))).collect())
+        }
+        Value::Array(a) => a.iter().map(whatever_the_route).collect(),
+        other => other.clone(),
+    }
+}

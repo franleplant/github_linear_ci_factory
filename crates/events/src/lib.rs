@@ -93,13 +93,13 @@ const STEP: usize = 200;
 
 impl Query for List {
     fn run(v: &View, i: ListIn) -> Result<Changes, Fault> {
-        let limit = i.limit.unwrap_or(50).min(200);
+        let limit = i.limit.unwrap_or(50).clamp(1, 200);
         let wanted = |c: &Change| {
             i.subject.as_ref().is_none_or(|s| *s == c.subject)
                 && (i.kinds.is_empty()
                     || i.kinds.iter().any(|k| *k == c.kind || (k.ends_with('.') && c.kind.starts_with(k.as_str()))))
         };
-        let end = v.end()?;
+        let end = v.position()?;
         let mut found: Vec<Change> = Vec::new();
         let Some(from) = i.after else {
             if let Some(subject) = &i.subject {

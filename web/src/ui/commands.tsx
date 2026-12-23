@@ -1,0 +1,95 @@
+// Everything that can be done on the page now, for the command menu and the keyboard (NAV-7).
+// `Act` adds itself, so an action on screen is always in the menu too.
+import { createContext, type ReactNode, useContext, useEffect, useRef, useSyncExternalStore } from "react";
+import type { OpName } from "../api/ops.gen";
+import { prefs } from "./prefs";
+
+export type Command = {
+  id: string;
+  name: string;
+  /** One letter, two in a row such as `g t`, or `mod+k`. */
+  keys?: string | undefined;
+  icon?: ReactNode;
+  /** The operation it carries out, for showing an agent how (MCP-4). */
+  request?: { op: OpName; input: unknown };
+  run: () => void;
+};
+
+let commands: Command[] = [];
+const listeners = new Set<() => void>();
+const tell = () => {
+  for (const l of listeners) l();
+};
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+export const useCommands = (): Command[] => useSyncExternalStore(subscribe, () => commands);
+
+/** Inside a row of a list there would be one of each action for every row, so they stay out. */
+export const Repeated = createContext(false);
+
+export function useCommand(c: Command | null): void {
+  const latest = useRef(c);
+  latest.current = c;
+  const repeated = useContext(Repeated);
+  const { id, name, keys } = c ?? {};
+  useEffect(() => {
+    if (!id || !name || repeated) return;
+    const mine: Command = { id, name, keys, icon: latest.current?.icon, ...(c?.request ? { request: c.request } : {}), run: () => latest.current?.run() };
+    commands = [...commands, mine];
+    tell();
+    return () => {
+      commands = commands.filter((x) => x !== mine);
+      tell();
+    };
+  }, [id, name, keys, repeated]);
+}
+
+const typing = (e: KeyboardEvent): boolean =>
+  e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches("input, textarea, select, [role=textbox]"));
+
+/** Listens for the keys of every command. Mounted once, by the shell. */
+export function useKeys(): void {
+  useEffect(() => {
+    let first = "";
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const down = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing) return;
+      const mod = e.metaKey || e.ctrlKey;
+      const find = (keys: string) => commands.findLast((c) => c.keys === keys);
+      let c: Command | undefined;
+      if (mod) c = e.altKey || e.shiftKey ? undefined : find(`mod+${e.key.toLowerCase()}`);
+      else if (!e.altKey && !typing(e) && prefs().letterKeys && e.key.length === 1) {
+        // While a dialog is open, the page behind it does not answer.
+        if (document.querySelector("[role=dialog], [role=alertdialog], [role=menu]")) return;
+        c = (first && find(`${first} ${e.key}`)) || find(e.key);
+        clearTimeout(timer);
+        first = c ? "" : e.key;
+        timer = setTimeout(() => {
+          first = "";
+        }, 1000);
+      }
+      if (!c) return;
+      e.preventDefault();
+      c.run();
+    };
+    addEventListener("keydown", down);
+    return () => {
+      clearTimeout(timer);
+      removeEventListener("keydown", down);
+    };
+  }, []);
+}
+
+const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+/** Keys as printed on them. */
+export function Keys(p: { keys: string }) {
+  return (
+    <kbd className="keys">
+      {p.keys.split(" ").map((k, i) => (
+        <span key={i}>{k.startsWith("mod+") ? `${mac ? "⌘" : "Ctrl "}${k.slice(4).toUpperCase()}` : k.toUpperCase()}</span>
+      ))}
+    </kbd>
+  );
+}

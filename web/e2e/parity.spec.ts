@@ -34,30 +34,33 @@ test("anyone can read the documentation and see what agents can do, without sign
 test("whatever is on screen can be copied as a call, and the call gives the same", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await signIn(page);
-  const nav = page.getByRole("navigation", { name: "Areas" });
+  const nav = page.getByRole("navigation", { name: "Areas" }).filter({ visible: true });
+  const show = async () => {
+    await page.getByRole("contentinfo").getByRole("button").click();
+    await page.getByRole("menuitem", { name: "This page for an agent" }).click();
+    await expect(page.getByRole("dialog").getByRole("heading", { name: "What it shows" })).toBeVisible();
+  };
   await expect(nav.getByRole("link").first()).toBeVisible();
   // Every area, whichever there are.
   for (const link of await nav.getByRole("link").all()) {
     await link.click();
-    await page.getByRole("button", { name: "Show the calls" }).click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("heading", { name: "What this page shows" })).toBeVisible();
+    await show();
     await page.waitForTimeout(500);
     await page.keyboard.press("Escape");
   }
 
   await nav.getByRole("link", { name: "Members" }).click();
-  await page.getByRole("button", { name: "Show the calls" }).click();
-  await page.getByRole("button", { name: "Command line" }).click();
-  await page.getByRole("button", { name: "Copy Members" }).click();
+  await show();
+  await page.getByText("Command line", { exact: true }).click();
+  await page.getByRole("button", { name: "Copy request Members" }).click();
   await page.screenshot({ path: "../evidence-out/show-the-calls.png" });
   await page.waitForTimeout(800);
   const command = await page.evaluate(() => navigator.clipboard.readText());
   expect(command).toBe("plumbline access members");
   expect(terminal(command)).toContain("Sam");
 
-  await page.getByRole("button", { name: "MCP", exact: true }).click();
-  await page.getByRole("button", { name: "Copy Members" }).click();
+  await page.getByText("MCP", { exact: true }).click();
+  await page.getByRole("button", { name: "Copy request Members" }).click();
   const request = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
   expect(request.params).toEqual({ name: "access_members", arguments: {} });
 });

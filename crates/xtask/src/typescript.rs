@@ -112,8 +112,23 @@ pub fn client(r: &Registry) -> Result<String, String> {
             Value::Object(fields)
         );
     }
+    let events: String = r.events.values().map(|e| format!("  {:?}: {:?},\n", e.kind, e.about)).collect();
     let types: String = names.into_values().collect();
     Ok(format!(
-        "// Written by `cargo xtask generate` from the operation registry. Do not edit.\nimport type {{ Kind }} from \"./command\";\n\n{types}\nexport interface Ops {{\n{ops}}}\nexport type OpName = keyof Ops;\n\nexport const ops: Record<OpName, {{ title: string; about: string; query: boolean; destructive: boolean; needs: string[]; fields: Record<string, Kind> }}> = {{\n{facts}}};\n"
+        "// Written by `cargo xtask generate` from the operation registry. Do not edit.
+import type {{ Kind }} from \"./command\";
+
+{types}
+export interface Ops {{
+{ops}}}
+export type OpName = keyof Ops;
+
+export const ops: Record<OpName, {{ title: string; about: string; query: boolean; destructive: boolean; needs: string[]; fields: Record<string, Kind> }}> = {{
+{facts}}};
+
+/** What each kind of event says happened. */
+export const events: Record<string, string> = {{
+{events}}};
+"
     ))
 }

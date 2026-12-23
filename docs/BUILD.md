@@ -41,8 +41,6 @@ The rules for the merge queue, leases through review (TKT-24), and run states ar
 ## Working together
 
 - **Shared files.** Adding an area is one line each in `Cargo.toml`, `crates/app/src/lib.rs`, and `web/src/areas.ts`. Conflicts there are resolved by keeping both lines.
-- **Generated files** (`docs/reference`, `web/src/api/ops.gen.ts`) conflict often and never matter: take either side and run `cargo xtask generate`. `scripts/land.sh` does this by itself.
-- **A new route on the server** that is not an operation goes in `server::http::doors`, with what an agent uses in its place.
 - **Changing the kernel** affects everyone. Make it a pull request of its own, small, and landed quickly.
 - **Needing something from another area:** define a trait in your crate for what you need, use a simple stand-in in tests, and connect it in `crates/app` when the other side lands.
 - **Land small and often.** An operation with its simulation is a good size. Unfinished screens stay out of `web/src/areas.ts`.
@@ -53,7 +51,7 @@ The rules for the merge queue, leases through review (TKT-24), and run states ar
 1. Copy the shape of `crates/tickets`: records and events in `model.rs`, one type for each operation in `ops.rs`, a `register` function.
 2. Put rules that guarantees rest on in `crates/rules`, with Kani proofs.
 3. Add a model and a simulation in `crates/sim`.
-4. Run `cargo xtask generate`, then build the screen from `web/src/ui`, with a recording in `web/e2e`.
+4. Run `cargo xtask generate`, then build the screen from `web/src/ui` as [INTERFACE.md](INTERFACE.md) says, with a recording in `web/e2e`.
 5. Write `docs/guide/<area>.md` with an example of each operation in a `sh` block, and generate again. The examples are run against the product, and a missing one fails the checks. `docs/guide/tickets.md` shows the form.
 6. Add `proof/claims/<area>.toml`.
 7. Land it with `scripts/land.sh`.

@@ -7,3 +7,4 @@
 pub mod access;
 pub mod graph;
 pub mod lease;
+pub mod trust;

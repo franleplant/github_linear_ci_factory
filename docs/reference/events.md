@@ -13,6 +13,45 @@ A member or team was given a new access level to a place, higher or lower.
 | `to` | {member}\|{team} |  |
 
 
+## agent.sponsor_changed
+
+Someone else became accountable for an agent.
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `sponsor` | {member}\|{team} |  |
+
+
+## invitation.accepted
+
+Someone accepted an invitation.
+
+| Field | Value | |
+|---|---|---|
+| `invitation` | text |  |
+| `member` | text |  |
+
+
+## invitation.sent
+
+Someone was invited to the organization.
+
+| Field | Value | |
+|---|---|---|
+| `invitation` | text |  |
+| `role` | owner\|admin\|member\|guest\|outsider |  |
+
+
+## invitation.withdrawn
+
+An invitation was withdrawn.
+
+| Field | Value | |
+|---|---|---|
+| `invitation` | text |  |
+
+
 ## member.added
 
 Someone joined the organization, or an agent was created.
@@ -22,12 +61,81 @@ Someone joined the organization, or an agent was created.
 | `member` | text |  |
 
 
+## member.changed
+
+A member's name, description or picture changed.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+
+
+## member.removed
+
+Someone left the organization or was removed from it.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+| `paused_agents` | number |  |
+
+
+## member.role_changed
+
+A member was given another role in the organization.
+
+| Field | Value | |
+|---|---|---|
+| `from` | owner\|admin\|member\|guest\|outsider |  |
+| `member` | text |  |
+| `to` | owner\|admin\|member\|guest\|outsider |  |
+
+
+## organization.changed
+
+A setting of the whole organization changed.
+
+| Field | Value | |
+|---|---|---|
+| `trusts_members` | yes or no |  |
+
+
+## team.changed
+
+A team's name or visibility changed.
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `visibility` | public\|organization\|private\|sealed |  |
+
+
 ## team.created
 
 A team was created.
 
 | Field | Value | |
 |---|---|---|
+| `team` | text |  |
+
+
+## team.joined
+
+A member was added to a team.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+| `team` | text |  |
+
+
+## team.left
+
+A member left a team or was taken out of it.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
 | `team` | text |  |
 
 
@@ -104,7 +212,15 @@ A link between two tickets was removed.
 
 A member created an access token.
 
+| Field | Value | |
+|---|---|---|
+| `client` | text |  |
+
 
 ## token.revoked
 
 An access token was revoked.
+
+| Field | Value | |
+|---|---|---|
+| `client` | text |  |

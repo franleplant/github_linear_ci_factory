@@ -33,7 +33,7 @@ fn stream(receive: tokio::sync::mpsc::Receiver<Result<Event, Infallible>>) -> Re
 
 async fn end_of_log(s: &Shared, org: &str, actor: Actor) -> Result<u64, Fault> {
     let (s, org) = (s.clone(), org.to_owned());
-    work(move || Ok(s.look(&org, actor, s.now(), |v| v.end())?.0)).await
+    work(move || Ok(s.look(&org, actor, s.now(), |v| v.position())?.0)).await
 }
 
 #[derive(Deserialize)]
@@ -136,7 +136,7 @@ pub async fn listen(s: Shared, org: String, bearer: HeaderMap, address: String, 
             let (s2, org2, a, uris) = (s.clone(), org.clone(), actor.clone(), known.clone());
             let looked = work(move || {
                 // The position first: a change in between is then looked at again, never missed.
-                let at = s2.look(&org2, a.clone(), s2.now(), |v| v.end())?.0;
+                let at = s2.look(&org2, a.clone(), s2.now(), |v| v.position())?.0;
                 if seen == Some(at) {
                     return Ok((at, vec![]));
                 }
