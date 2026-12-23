@@ -377,7 +377,7 @@ export type Budget = {
 };
 /** Someone whom the rules name let it through without approvals or evidence. */
 export type Bypass = {
-  by: string;
+  by: Author;
   reason: string;
 };
 export type CallStep = {
@@ -405,6 +405,11 @@ export type Caps = {
 };
 /** The fixed categories. A team's own statuses each belong to one (PLAN-1). */
 export type Category = "triage" | "backlog" | "not_started" | "in_progress" | "in_review" | "done" | "cancelled" | "duplicate";
+export type Cause = {
+  pull: number;
+  title: string;
+  by: Author;
+};
 export type CauseKind = "change" | "before" | "unreliable" | "settings" | "unclear";
 /** One change to tickets. Wherever a ticket is named, `$name` means one created earlier in the same list. */
 export type Change = {
@@ -423,6 +428,23 @@ export type Change = {
   cancel: CancelIn;
 } | {
   reopen: Which;
+};
+/** A file that differs between two versions. */
+export type Changed = {
+  path: string;
+  /** Where it was, if it moved. */
+  moved_from?: string | null;
+  /** Absent if the file is new. */
+  before?: What | null;
+  /** Absent if the file is gone. */
+  after?: What | null;
+  /** The same for the same contents, wherever they are. Absent like `before` and `after`. */
+  id_before?: Oid | null;
+  id_after?: Oid | null;
+  /** Absent if it is not text, or there were too many files to count. */
+  lines_added?: number | null;
+  lines_removed?: number | null;
+  kind: FileKind;
 };
 export type Changes = {
   files: (FileChange)[];
@@ -450,6 +472,9 @@ export type CheckResult = {
   at: number;
 };
 export type CheckState = "running" | "passed" | "failed" | "none";
+export type Choice = {
+  text: string;
+} | "here" | "there";
 export type CommitView = {
   id: Oid;
   /** The first line of its message. */
@@ -477,6 +502,17 @@ export type Conflict = {
   why: string;
   origin: Origin;
 };
+/** Some lines of a file, in order. */
+export type ConflictPart = {
+  same: string;
+} | {
+  open: {
+  before: string;
+  here: string;
+  there: string;
+};
+};
+export type ConflictWhy = "lines" | "not_text" | "deleted_here" | "deleted_there" | "moved_apart" | "in_the_way" | "kind";
 export type ConsideredEvent = {
   id: string;
   workflow: string;
@@ -866,10 +902,15 @@ export type FileChange = {
   before?: What | null;
   /** Absent if the file is gone. */
   after?: What | null;
+  /** The same for the same contents, wherever they are. Absent like `before` and `after`. */
+  id_before?: Oid | null;
+  id_after?: Oid | null;
   /** Absent if it is not text, or there were too many files to count. */
   lines_added?: number | null;
   lines_removed?: number | null;
 };
+/** What a file is for, those worth reading first at the top. */
+export type FileKind = "code" | "settings" | "test" | "docs" | "rules" | "generated";
 /** What to leave out of a list. Everything given has to match. */
 export type Filter = {
   /** Only these categories. */
@@ -905,6 +946,22 @@ export type Flagged = {
   due: number;
   late: boolean;
 };
+/** What to do about something. */
+export type FollowChoice = "follow" | "unfollow" | "mute" | "automatic";
+/** Whether you follow something. */
+export type FollowState = {
+  subject: string;
+  title?: string | null;
+  /** What counts for it. Absent if nothing was chosen for it or for what it is in. */
+  following?: Following | null;
+  /** Where that was chosen: the object itself, or what it is in. */
+  through?: string | null;
+  /** You chose it. Otherwise it came from taking part. */
+  chosen: boolean;
+  /** Milliseconds since 1970. */
+  at?: number | null;
+};
+export type Following = "on" | "off" | "muted";
 /** When it is likely to be done (PLAN-9). */
 export type Forecast = {
   /** `YYYY-MM-DD`, if the coming weeks go like the good ones of the past. */
@@ -954,6 +1011,35 @@ export type Grant = {
 export type GroupBy = "status" | "assignee" | "priority" | "type" | "label" | "project" | "milestone" | "cycle" | "parent" | "team" | {
   field: string;
 };
+/** What the agent should settle. */
+export type HandedOver = {
+  review: number;
+} | {
+  check: string;
+} | {
+  evidence: string;
+} | "conflicts" | "everything";
+export type HandedOverState = "asked" | "taken_back" | "answered" | "over";
+export type Handoff = {
+  pull: number;
+  repo: string;
+  /** The log position it was asked at. */
+  id: number;
+  about: HandedOver;
+  /** The agent that was asked. */
+  to: string;
+  by: Author;
+  /** In the words of whoever asked. */
+  note: string;
+  origin: Origin;
+  /** The last commit at that time. */
+  head: Oid;
+  /** Milliseconds since 1970. */
+  at: number;
+  state: HandedOverState;
+  /** The version that answered it. */
+  version?: number | null;
+};
 /** An event with when, by whom and where in the log it happened. */
 export type Happened = {
   seq: number;
@@ -989,6 +1075,25 @@ export type HowFar = {
   /** Tickets that are in places you cannot see. They are not counted above. */
   hidden: number;
 };
+/** Everything you were told about one object. */
+export type InboxItem = {
+  /** The object, such as `pull:12`. */
+  about: string;
+  /** What the object is called now. */
+  title?: string | null;
+  /** Newest first. */
+  notifications: (Notification)[];
+  part: InboxPart;
+  /** When it last came to the top, in milliseconds since 1970. */
+  at: number;
+  /** Put off until then. */
+  until?: number | null;
+  /** When it was done. */
+  done?: number | null;
+  /** You cleared it. Otherwise it was dealt with elsewhere and cleared itself. */
+  by_hand: boolean;
+};
+export type InboxPart = "open" | "later" | "done";
 /** A larger goal that several projects serve. */
 export type Initiative = {
   id: string;
@@ -1055,6 +1160,21 @@ export type Lane = {
   /** The average of its projects, by how many tickets they have. */
   percent: number;
   projects: (ProjectBrief)[];
+};
+/** One pull request in a stack. */
+export type Layer = {
+  pull: number;
+  title: string;
+  state: PullRequestState;
+  /** The branch it goes into. */
+  into: string;
+  /** The pull request right below it. Absent for the lowest one. */
+  on?: number | null;
+  needs_work: boolean;
+  /** Files that do not go together with what is below. */
+  conflicts: (string)[];
+  /** It does not have everything that is below it. */
+  behind: boolean;
 };
 export type Layout = "list" | "board" | "timeline" | "graph";
 /** Something that did not fit, or that a trusted run should not see by accident. */
@@ -1262,7 +1382,7 @@ export type MergeCondition = {
 };
 } | {
   rules_accepted: {
-  by: string;
+  by: Author;
 };
 } | {
   content_accepted: {
@@ -1400,6 +1520,16 @@ export type MovedFrom = {
   /** The commit to look from. */
   at: Oid;
 };
+/** Lines that were taken out in one place and put in at another, apart from their indentation. */
+export type MovedLines = {
+  from: string;
+  /** The first line as it was, counted from 1. */
+  from_line: number;
+  to: string;
+  /** The first line as it is now, counted from 1. */
+  to_line: number;
+  lines: number;
+};
 export type NamedFile = {
   path: string;
   line?: number | null;
@@ -1481,6 +1611,31 @@ export type Note = {
   /** What to do next. */
   next: string;
   origin: Origin;
+};
+/** What it is to whoever is told. */
+export type NoticeKind = "decision" | "request" | "mention" | "outcome" | "news";
+/** Why someone was told. */
+export type NoticeReason = "asked" | {
+  team: string;
+} | "yours" | "manages" | "mentioned" | {
+  follows: string;
+};
+/** One thing that happened. */
+export type Notification = {
+  /** What happened, in one sentence. */
+  what: string;
+  kind: NoticeKind;
+  /** Why you were told. */
+  why: NoticeReason;
+  /** Whoever did it. Absent if Plumbline did it by itself. */
+  by?: Author | null;
+  /** How many times it happened. */
+  times: number;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** It waits for something to be done, and clears itself when it is. */
+  waits: boolean;
+  open: boolean;
 };
 /** A Git object identifier: 40 hexadecimal digits. */
 export type Oid = string;
@@ -1652,6 +1807,27 @@ export type Pull = {
 export type PullBranch = {
   repo: string;
   branch: string;
+};
+export type PullCheck = {
+  check: string;
+  state: PullCheckState;
+  /** A branch rule asks for it. */
+  required: boolean;
+  run?: string | null;
+  /** Milliseconds since 1970. */
+  at?: number | null;
+};
+/** How a check has settled on the contents that would land. */
+export type PullCheckState = "passed" | "failed" | "waiting";
+export type PullConflict = {
+  path: string;
+  why: ConflictWhy;
+  /** The file piece by piece. Empty if it is not about lines. */
+  parts: (ConflictPart)[];
+  /** Merged pull requests that changed this file on the target branch since the two parted. */
+  causes: (Cause)[];
+  /** It can be settled here. Otherwise it needs Git, or an agent. */
+  simple: boolean;
 };
 /** A proposed change to a branch. */
 export type PullRequest = {
@@ -2112,9 +2288,11 @@ export type Review = {
 /** Someone who was asked to review. */
 export type ReviewAsked = {
   who: Subject;
-  by: string;
+  by: Author;
   /** Milliseconds since 1970. */
   at: number;
+  /** The team that was asked, and gave it to them. */
+  team?: string | null;
 };
 /** Which approvals count, and what else has to be settled in review (PR-5, PR-6, PR-11). */
 export type ReviewRules = {
@@ -2184,7 +2362,7 @@ export type RuleUsed = {
 };
 /** A person who manages the repository accepted what this change does to how changes are judged. */
 export type RulesAccepted = {
-  by: string;
+  by: Author;
   head: Oid;
   at: number;
 };
@@ -2297,7 +2475,7 @@ export type Section = {
 };
 /** It no longer holds anything up, and no longer counts. */
 export type SetAside = {
-  by: string;
+  by: Author;
   reason: string;
   at: number;
 };
@@ -2312,6 +2490,10 @@ export type SetStatusIn = {
 export type Settled = {
   by: Author;
   at: number;
+};
+export type SettledFile = {
+  path: string;
+  choice: Choice;
 };
 /** A wait, as shown to someone. */
 export type Shown = {
@@ -2488,6 +2670,15 @@ export type Suggested = {
   speaks: number;
   of: number;
   because: (string)[];
+};
+export type SuggestedReviewer = {
+  member: string;
+  /** Merged pull requests that changed the same files, which they wrote or approved. */
+  knows: number;
+  /** How many of the files that is. */
+  files: number;
+  /** Open pull requests that wait for their review. */
+  waiting: number;
 };
 export type TagView = {
   name: string;
@@ -2774,6 +2965,11 @@ export type UpdateIn = {
 };
 export type Verdict = "approve" | "request_changes" | "comment";
 export type VersionWhy = "opened" | "pushed" | "rewritten" | "reopened";
+export type Viewed = {
+  path: string;
+  /** What was in it, as `code.compare` names it. Absent if the pull request deletes it. */
+  id?: Oid | null;
+};
 export type VisibilityName = "public" | "organization" | "private" | "sealed";
 /** `minutes`, or `event` with an optional condition. */
 export type WaitStep = {
@@ -4391,6 +4587,102 @@ export interface Ops {
   by: string;
   at: number;
 } };
+  /** Puts items that were cleared or put off in front of you again. What was dealt with in the meantime stays done. */
+  "inbox.bring_back": { input: {
+  /** The objects of the items, such as `pull:12`. */
+  about: (string)[];
+}; output: {
+  /** The items that changed, by the objects they are about. */
+  changed: (string)[];
+} };
+  /** Takes items out of your inbox. They come back when something new happens. What you were asked to do is still yours to do. */
+  "inbox.clear": { input: {
+  /** The objects of the items, such as `pull:12`. All open ones, if left out. */
+  about?: (string)[] | null;
+  /** `seen` from the inbox as you read it. What arrived later stays. */
+  seen: number;
+}; output: {
+  /** The items that changed, by the objects they are about. */
+  changed: (string)[];
+} };
+  /** How many items are open in your inbox, and how many of them wait for you to do something. */
+  "inbox.count": { input: Record<string, never>; output: {
+  open: number;
+  /** Those with something that waits for you to do it. */
+  waiting: number;
+} };
+  /** Chooses what you hear of a ticket, project, pull request, workflow, repository, or a path in a repository. What was chosen nearest to an object counts: the object itself, then what it is in. */
+  "inbox.follow": { input: {
+  /** As in `inbox.follows`. */
+  subject: string;
+  choice: FollowChoice;
+}; output: {
+  subject: string;
+  title?: string | null;
+  /** What counts for it. Absent if nothing was chosen for it or for what it is in. */
+  following?: Following | null;
+  /** Where that was chosen: the object itself, or what it is in. */
+  through?: string | null;
+  /** You chose it. Otherwise it came from taking part. */
+  chosen: boolean;
+  /** Milliseconds since 1970. */
+  at?: number | null;
+} };
+  /** Everything you follow, muted, or chose not to follow, and what taking part made you follow. */
+  "inbox.following": { input: {
+  /** From the previous page. */
+  after?: string | null;
+  /** How many at most, up to 200. 50 if left out. */
+  limit?: number | null;
+}; output: {
+  items: (FollowState)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Whether you follow an object, a repository or a path in it, and whether you chose that for it or for something it is in. */
+  "inbox.follows": { input: {
+  /** What it is about, such as `ticket:k3f9`, `project:k3f9`, `pull:12`, `workflow:k3f9`, `repo:k3f9`, or a path in a repository, such as `repo:k3f9#src/api`. */
+  subject: string;
+}; output: {
+  subject: string;
+  title?: string | null;
+  /** What counts for it. Absent if nothing was chosen for it or for what it is in. */
+  following?: Following | null;
+  /** Where that was chosen: the object itself, or what it is in. */
+  through?: string | null;
+  /** You chose it. Otherwise it came from taking part. */
+  chosen: boolean;
+  /** Milliseconds since 1970. */
+  at?: number | null;
+} };
+  /** What needs you or happened to what you follow, one item for each object, each with why you were told. What is dealt with elsewhere clears itself. */
+  "inbox.list": { input: {
+  /** `open` if left out. */
+  part?: InboxPart;
+  /** Only items with something of this kind. */
+  kind?: NoticeKind | null;
+  /** From the previous page. */
+  after?: string | null;
+  /** How many at most, up to 100. 50 if left out. */
+  limit?: number | null;
+}; output: {
+  /** Newest first. Those put off: soonest first. */
+  items: (InboxItem)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+  /** Pass it on when clearing, so that what arrives after you read this is not cleared with it. */
+  seen: number;
+} };
+  /** Takes items out of the way until a time. They come back sooner if you are asked for something new about them. */
+  "inbox.put_off": { input: {
+  /** The objects of the items, such as `pull:12`. */
+  about: (string)[];
+  /** When they come back, in milliseconds since 1970. */
+  until: number;
+}; output: {
+  /** The items that changed, by the objects they are about. */
+  changed: (string)[];
+} };
   /** Creates a larger goal that several projects serve. */
   "initiatives.create": { input: {
   name: string;
@@ -5391,6 +5683,41 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
+  /** Takes what is new on the target branch into the branch of a pull request, with a commit that joins the two. */
+  "pulls.catch_up": { input: {
+  pull: number;
+}; output: {
+  /** The last commit of the pull request now. */
+  head: Oid;
+} };
+  /** The files a pull request changes, most worth reading first, or only what changed since one of its versions. */
+  "pulls.changes": { input: {
+  pull: number;
+  /** Only what changed after this version, such as the one that a review was about. */
+  since?: number | null;
+}; output: {
+  /** The last commit of the pull request. */
+  head: Oid;
+  /** The commit on the target branch that the files are compared with. With `since`, the last commit of that version. */
+  from?: Oid | null;
+  /** Most worth reading first. */
+  files: (Changed)[];
+  /** How many files changed in all, if not all are listed. */
+  total: number;
+  moved: (MovedLines)[];
+  /** With `since`: what came from the target branch meanwhile could not be told apart in these files, so some of it may be shown too. */
+  mixed: (string)[];
+} };
+  /** How each check settled on exactly what this pull request would leave on its target branch, and which ones are required. */
+  "pulls.checks": { input: {
+  pull: number;
+}; output: {
+  /** All the files as they would be on the target branch, or as they were when it merged. Absent while the two sides do not go together. */
+  tree?: Oid | null;
+  /** Where the target branch was for that. */
+  onto?: Oid | null;
+  checks: (PullCheck)[];
+} };
   /** Closes a pull request without merging it. It can be reopened while its branch exists. */
   "pulls.close": { input: {
   pull: number;
@@ -5425,6 +5752,15 @@ export interface Ops {
 }; output: {
   /** Oldest first, 500 at most. */
   commits: (Brought)[];
+} };
+  /** What a pull request and its target branch both changed in ways that do not go together, and which merged pull requests that comes from. */
+  "pulls.conflicts": { input: {
+  pull: number;
+}; output: {
+  /** The last commit of each side that this is about. Give both back when settling it. */
+  head: Oid;
+  onto?: Oid | null;
+  conflicts: (PullConflict)[];
 } };
   /** Proposes the commits of a branch for another branch. Say what was asked and what changes, or link the ticket. */
   "pulls.create": { input: {
@@ -5468,6 +5804,25 @@ export interface Ops {
   reverted_by: (number)[];
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
+} };
+  /** The lines of one file that a pull request changes, or only what changed since one of its versions. */
+  "pulls.diff": { input: {
+  pull: number;
+  /** Only what changed after this version. */
+  since?: number | null;
+  /** Where the file is now, or was if it is gone. */
+  path: string;
+  /** How many lines to show around each change. 3 if left out. */
+  around?: number | null;
+  /** Do not show lines where only spaces changed. */
+  ignore_space?: boolean;
+}; output: {
+  path: string;
+  moved_from?: string | null;
+  /** Groups of lines that changed, each with some around it. Absent if the file is not text or too large. */
+  parts?: ((Line)[])[] | null;
+  /** Not all changed lines are here. */
+  cut: boolean;
 } };
   /** Changes what a pull request says, the branch it goes into, the tickets it closes, or what it waits for. Leave out what stays. Sending the description again confirms that it fits the latest commits. */
   "pulls.edit": { input: {
@@ -5531,6 +5886,40 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
+  /** Asks an agent to settle what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits. */
+  "pulls.hand_over": { input: {
+  pull: number;
+  /** The agent to ask. */
+  to: string;
+  about: HandedOver;
+  /** Anything it should know. */
+  note?: string;
+}; output: {
+  pull: number;
+  repo: string;
+  /** The log position it was asked at. */
+  id: number;
+  about: HandedOver;
+  /** The agent that was asked. */
+  to: string;
+  by: Author;
+  /** In the words of whoever asked. */
+  note: string;
+  origin: Origin;
+  /** The last commit at that time. */
+  head: Oid;
+  /** Milliseconds since 1970. */
+  at: number;
+  state: HandedOverState;
+  /** The version that answered it. */
+  version?: number | null;
+} };
+  /** Everything that happened to a pull request, latest first, with who did it, for whom, and through which route. */
+  "pulls.history": { input: {
+  pull: number;
+  /** Continue before this log position, from the last one you saw. */
+  before?: number | null;
+}; output: (Happened)[] };
   /** Pull requests you can see, newest first: open ones, or finished ones. Narrow them by repository, author or reviewer. */
   "pulls.list": { input: {
   /** Only this repository. */
@@ -5546,6 +5935,16 @@ export interface Ops {
   items: (Listed)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** Notes for yourself that you have looked at a file as it is now. The mark goes when the file changes. */
+  "pulls.mark_viewed": { input: {
+  pull: number;
+  path: string;
+  /** What was in it, as `code.compare` names it. Absent if the pull request deletes it. */
+  id?: Oid | null;
+  viewed: boolean;
+}; output: {
+  files: (Viewed)[];
 } };
   /** Merges a pull request into its branch, if nothing is missing any more. Where the branch has a merge queue, add it to that instead. */
   "pulls.merge": { input: {
@@ -5697,6 +6096,43 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
+  /** What agents were asked to settle on a pull request, and what came of it. */
+  "pulls.requests": { input: {
+  pull: number;
+}; output: {
+  /** Oldest first. */
+  requests: (Handoff)[];
+} };
+  /** Opens a pull request that takes back what a merged one did, and nothing that came after it. Say why. */
+  "pulls.revert": { input: {
+  pull: number;
+  /** Why it has to go. The new pull request says so. */
+  reason: string;
+}; output: {
+  pull: PullRequest;
+  /** How many tickets and pull requests it is linked to that you cannot see. */
+  hidden_links: number;
+  /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
+  needed: (Needed)[];
+  /** It merges through the queue. */
+  needs_queue: boolean;
+  /** How its commits will be put on the branch. */
+  method: Method;
+  /** Approvals, and whether they count. */
+  approvals: (Counted)[];
+  /** Reviews, oldest first. */
+  reviews: (Review)[];
+  /** The description was written for an earlier version. */
+  description_is_old: boolean;
+  /** The commits come from outside and nobody has accepted them. */
+  untrusted: boolean;
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Pull requests that take this one back. */
+  reverted_by: (number)[];
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
   /** Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any. */
   "pulls.set_aside_review": { input: {
   pull: number;
@@ -5726,6 +6162,80 @@ export interface Ops {
   reverted_by: (number)[];
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
+} };
+  /** Hands each review a team is asked for to its members who have the fewest waiting. */
+  "pulls.set_team_reviews": { input: {
+  team: string;
+  /** How many members review each pull request. `0` leaves it to the team as a whole. */
+  each: number;
+  /** Members who are not chosen for now. */
+  skip: (string)[];
+}; output: {
+  team: string;
+  /** How many members review each pull request. `0` leaves it to the team as a whole. */
+  each: number;
+  /** Members who are not chosen for now. */
+  skip: (string)[];
+} };
+  /** Decides what each file in conflict should have in it, and commits that to the pull request's branch, joined with the target branch. */
+  "pulls.settle_conflicts": { input: {
+  pull: number;
+  /** Both as `pulls.conflicts` gave them. Refused if either side moved since. */
+  head: Oid;
+  onto: Oid;
+  /** An answer for every conflict. */
+  files: (SettledFile)[];
+}; output: {
+  /** The last commit of the pull request now. */
+  head: Oid;
+} };
+  /** The pull requests that build on each other around one of them, in the order in which they have to merge. */
+  "pulls.stack": { input: {
+  pull: number;
+}; output: {
+  /** From the lowest up. One layer if nothing is stacked. */
+  layers: (Layer)[];
+} };
+  /** People who know the files a pull request changes and are not too busy with other reviews, with the reasons. */
+  "pulls.suggest_reviewers": { input: {
+  pull: number;
+}; output: {
+  /** Best first, 5 at most. */
+  reviewers: (SuggestedReviewer)[];
+} };
+  /** Tells an agent that it does not have to settle this any more. */
+  "pulls.take_back": { input: {
+  pull: number;
+  request: number;
+}; output: {
+  pull: number;
+  repo: string;
+  /** The log position it was asked at. */
+  id: number;
+  about: HandedOver;
+  /** The agent that was asked. */
+  to: string;
+  by: Author;
+  /** In the words of whoever asked. */
+  note: string;
+  origin: Origin;
+  /** The last commit at that time. */
+  head: Oid;
+  /** Milliseconds since 1970. */
+  at: number;
+  state: HandedOverState;
+  /** The version that answered it. */
+  version?: number | null;
+} };
+  /** Whether a team hands reviews to its members by itself, and to how many. */
+  "pulls.team_reviews": { input: {
+  team: string;
+}; output: {
+  team: string;
+  /** How many members review each pull request. `0` leaves it to the team as a whole. */
+  each: number;
+  /** Members who are not chosen for now. */
+  skip: (string)[];
 } };
   /** Puts the pull request together with its target branch as that is now, so that checks run on exactly what would land. */
   "pulls.try_merge": { input: {
@@ -5789,6 +6299,12 @@ export interface Ops {
 }; output: {
   /** Oldest first. */
   versions: (PullVersion)[];
+} };
+  /** Which files of a pull request you have marked as viewed, and what was in them then. */
+  "pulls.viewed": { input: {
+  pull: number;
+}; output: {
+  files: (Viewed)[];
 } };
   /** Puts a pull request in line to merge, once nothing else is missing. It is tested exactly as it will land, together with everything ahead of it. */
   "queue.add": { input: {
@@ -8799,6 +9315,14 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "files.discard": { title: "Discard upload", about: "Removes a file you uploaded and have not used anywhere.", query: false, destructive: false, needs: ["file"], fields: {"file":"text"} },
   "files.get": { title: "File", about: "What a file is, and its contents if it is small. Larger files have an address to download from.", query: true, destructive: false, needs: ["file"], fields: {"file":"text"} },
   "files.put": { title: "Upload file", about: "Uploads a small file that only you can see, to then use in a message, comment or release. Larger files go to the upload address.", query: false, destructive: false, needs: ["name","base64"], fields: {"name":"text","base64":"text"} },
+  "inbox.bring_back": { title: "Bring back", about: "Puts items that were cleared or put off in front of you again. What was dealt with in the meantime stays done.", query: false, destructive: false, needs: ["about"], fields: {"about":"texts"} },
+  "inbox.clear": { title: "Clear", about: "Takes items out of your inbox. They come back when something new happens. What you were asked to do is still yours to do.", query: false, destructive: false, needs: ["seen"], fields: {"about":"texts","seen":"json"} },
+  "inbox.count": { title: "Count your inbox", about: "How many items are open in your inbox, and how many of them wait for you to do something.", query: true, destructive: false, needs: [], fields: {} },
+  "inbox.follow": { title: "Follow or mute", about: "Chooses what you hear of a ticket, project, pull request, workflow, repository, or a path in a repository. What was chosen nearest to an object counts: the object itself, then what it is in.", query: false, destructive: false, needs: ["subject","choice"], fields: {"subject":"text","choice":"text"} },
+  "inbox.following": { title: "What you follow", about: "Everything you follow, muted, or chose not to follow, and what taking part made you follow.", query: true, destructive: false, needs: [], fields: {"after":"text","limit":"json"} },
+  "inbox.follows": { title: "Whether you follow it", about: "Whether you follow an object, a repository or a path in it, and whether you chose that for it or for something it is in.", query: true, destructive: false, needs: ["subject"], fields: {"subject":"text"} },
+  "inbox.list": { title: "Inbox", about: "What needs you or happened to what you follow, one item for each object, each with why you were told. What is dealt with elsewhere clears itself.", query: true, destructive: false, needs: [], fields: {"part":"text","kind":"text","after":"text","limit":"json"} },
+  "inbox.put_off": { title: "Put off", about: "Takes items out of the way until a time. They come back sooner if you are asked for something new about them.", query: false, destructive: false, needs: ["about","until"], fields: {"about":"texts","until":"json"} },
   "initiatives.create": { title: "New initiative", about: "Creates a larger goal that several projects serve.", query: false, destructive: false, needs: ["name","teams"], fields: {"name":"text","goal":"text","teams":"texts","target":"text"} },
   "initiatives.edit": { title: "Edit initiative", about: "Changes what you give and leaves the rest.", query: false, destructive: false, needs: ["initiative"], fields: {"initiative":"text","name":"text","goal":"text","target":"text","over":"flag"} },
   "initiatives.get": { title: "Initiative", about: "A larger goal, every project that serves it, and how far they have come.", query: true, destructive: false, needs: ["initiative"], fields: {"initiative":"text"} },
@@ -8857,21 +9381,38 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.approve": { title: "Approve", about: "Says that a version of a pull request should merge. It counts if you have write access and did not work on it yourself, unless the branch's rules say otherwise.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text"} },
   "pulls.ask_review": { title: "Ask for review", about: "Asks members or teams to review a pull request, or to look again after changes. Can also take a request back.", query: false, destructive: false, needs: ["pull","who"], fields: {"pull":"json","who":"json","take_back":"flag"} },
   "pulls.auto_merge": { title: "Merge when ready", about: "Merges a pull request, or adds it to the merge queue, as soon as nothing is missing any more. New commits do not stop it.", query: false, destructive: false, needs: ["pull","on"], fields: {"pull":"json","on":"flag"} },
+  "pulls.catch_up": { title: "Bring up to date", about: "Takes what is new on the target branch into the branch of a pull request, with a commit that joins the two.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "pulls.changes": { title: "Changed files", about: "The files a pull request changes, most worth reading first, or only what changed since one of its versions.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json","since":"json"} },
+  "pulls.checks": { title: "Checks", about: "How each check settled on exactly what this pull request would leave on its target branch, and which ones are required.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.close": { title: "Close", about: "Closes a pull request without merging it. It can be reopened while its branch exists.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.commits": { title: "Commits", about: "The commits of a pull request that its target branch does not have, oldest first.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "pulls.conflicts": { title: "Conflicts", about: "What a pull request and its target branch both changed in ways that do not go together, and which merged pull requests that comes from.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.create": { title: "New pull request", about: "Proposes the commits of a branch for another branch. Say what was asked and what changes, or link the ticket.", query: false, destructive: false, needs: ["repo","branch","title"], fields: {"repo":"text","branch":"text","from_repo":"text","into":"text","title":"text","description":"text","closes":"texts","after":"json","draft":"flag"} },
+  "pulls.diff": { title: "Changed lines", about: "The lines of one file that a pull request changes, or only what changed since one of its versions.", query: true, destructive: false, needs: ["pull","path"], fields: {"pull":"json","since":"json","path":"text","around":"json","ignore_space":"flag"} },
   "pulls.edit": { title: "Edit pull request", about: "Changes what a pull request says, the branch it goes into, the tickets it closes, or what it waits for. Leave out what stays. Sending the description again confirms that it fits the latest commits.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json","title":"text","description":"text","into":"text","closes":"texts","after":"json"} },
   "pulls.get": { title: "Pull request", about: "One pull request: what it is for, its reviews, and everything it still needs before it can merge.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "pulls.hand_over": { title: "Ask an agent", about: "Asks an agent to settle what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits.", query: false, destructive: false, needs: ["pull","to","about"], fields: {"pull":"json","to":"text","about":"json","note":"text"} },
+  "pulls.history": { title: "History", about: "Everything that happened to a pull request, latest first, with who did it, for whom, and through which route.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json","before":"json"} },
   "pulls.list": { title: "Pull requests", about: "Pull requests you can see, newest first: open ones, or finished ones. Narrow them by repository, author or reviewer.", query: true, destructive: false, needs: [], fields: {"repo":"text","author":"text","reviewer":"json","finished":"flag","after":"text"} },
+  "pulls.mark_viewed": { title: "Mark as viewed", about: "Notes for yourself that you have looked at a file as it is now. The mark goes when the file changes.", query: false, destructive: false, needs: ["pull","path","viewed"], fields: {"pull":"json","path":"text","id":"text","viewed":"flag"} },
   "pulls.merge": { title: "Merge", about: "Merges a pull request into its branch, if nothing is missing any more. Where the branch has a merge queue, add it to that instead.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text","bypass":"text"} },
   "pulls.ready": { title: "Mark ready", about: "Says that a draft is ready for review.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.remark": { title: "Review without a verdict", about: "Says what you think of a version without approving it or asking for changes.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text"} },
   "pulls.reopen": { title: "Reopen", about: "Opens a closed pull request again, with whatever its branch has now.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.request_changes": { title: "Request changes", about: "Says what has to change first. If you have write access, this holds up the merge until you approve or someone who manages the repository sets it aside.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text"} },
+  "pulls.requests": { title: "Requests to agents", about: "What agents were asked to settle on a pull request, and what came of it.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "pulls.revert": { title: "Revert", about: "Opens a pull request that takes back what a merged one did, and nothing that came after it. Say why.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text"} },
   "pulls.set_aside_review": { title: "Set review aside", about: "Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any.", query: false, destructive: false, needs: ["pull","review","reason"], fields: {"pull":"json","review":"json","reason":"text"} },
+  "pulls.set_team_reviews": { title: "Share reviews in a team", about: "Hands each review a team is asked for to its members who have the fewest waiting.", query: false, destructive: false, needs: ["team","each","skip"], fields: {"team":"text","each":"json","skip":"texts"} },
+  "pulls.settle_conflicts": { title: "Settle conflicts", about: "Decides what each file in conflict should have in it, and commits that to the pull request's branch, joined with the target branch.", query: false, destructive: false, needs: ["pull","head","onto","files"], fields: {"pull":"json","head":"text","onto":"text","files":"json"} },
+  "pulls.stack": { title: "Stack", about: "The pull requests that build on each other around one of them, in the order in which they have to merge.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "pulls.suggest_reviewers": { title: "Suggest reviewers", about: "People who know the files a pull request changes and are not too busy with other reviews, with the reasons.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "pulls.take_back": { title: "Take request back", about: "Tells an agent that it does not have to settle this any more.", query: false, destructive: false, needs: ["pull","request"], fields: {"pull":"json","request":"json"} },
+  "pulls.team_reviews": { title: "How a team shares reviews", about: "Whether a team hands reviews to its members by itself, and to how many.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "pulls.try_merge": { title: "Test with the latest version", about: "Puts the pull request together with its target branch as that is now, so that checks run on exactly what would land.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.unready": { title: "Mark as draft", about: "Says that a pull request is not ready after all. It leaves the merge queue if it is in it.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.versions": { title: "Versions", about: "Every version of a pull request's commits, with who pushed it and when.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "pulls.viewed": { title: "Files you viewed", about: "Which files of a pull request you have marked as viewed, and what was in them then.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "queue.add": { title: "Add to merge queue", about: "Puts a pull request in line to merge, once nothing else is missing. It is tested exactly as it will land, together with everything ahead of it.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","stack":"flag","bypass":"text"} },
   "queue.allow_try": { title: "Allow one more try", about: "Lets a pull request into the merge queue once more although it failed too often with the same contents, for example because the machines that run checks had failed. If that try fails too, it is refused again.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text"} },
   "queue.entry": { title: "Queue entry", about: "One entry of a merge queue: where it stands and why, every test it was in, and everything that happened to it.", query: true, destructive: false, needs: [], fields: {"entry":"text","pull":"json"} },
@@ -9015,6 +9556,8 @@ export const events: Record<string, string> = {
   "document.renamed": "A document has a new title.",
   "emergency.lifted": "An emergency stop was lifted. Runs it paused can be continued.",
   "emergency.stopped": "All agent activity in a place was stopped at once.",
+  "inbox.changed": "Something arrived in an inbox, came back, or was cleared.",
+  "inbox.follow_changed": "Someone chose what they follow.",
   "initiative.changed": "A larger goal for projects was edited.",
   "initiative.created": "A larger goal for projects was created.",
   "invitation.accepted": "Someone accepted an invitation.",
@@ -9051,9 +9594,12 @@ export const events: Record<string, string> = {
   "pull.auto_merge": "Someone asked for a pull request to merge once it is ready, or took that back.",
   "pull.created": "A pull request was opened, perhaps as a draft.",
   "pull.edited": "A pull request's title, description, links or target branch changed.",
+  "pull.handed_over": "Someone asked an agent to settle something about a pull request.",
   "pull.merged": "A pull request was merged.",
   "pull.moved": "A pull request was marked ready or not ready, queued, taken out of the queue, closed, or reopened.",
   "pull.needs_work": "Something a pull request still needs waits on its author, or nothing does any more.",
+  "pull.request_ended": "An agent answered what it was asked on a pull request, or does not have to any more.",
+  "pull.retargeted": "What a pull request built on has merged, so it goes into the same branch as that did.",
   "pull.reverted": "A merged pull request was taken back by another one.",
   "pull.review_asked": "Someone was asked to review a pull request.",
   "pull.review_set_aside": "A review no longer counts.",
@@ -9091,6 +9637,7 @@ export const events: Record<string, string> = {
   "team.created": "A team was created.",
   "team.joined": "A member was added to a team.",
   "team.left": "A member left a team or was taken out of it.",
+  "team.reviews_changed": "A team changed how it shares reviews among its members.",
   "team.workflow_changed": "Someone changed how a team works.",
   "template.removed": "A ticket template was removed.",
   "template.saved": "A ticket template was saved.",

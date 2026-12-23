@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-282 views and actions. 190 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+307 views and actions. 190 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -162,6 +162,19 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | File | Not on screen | `files_get` | `plumbline files get` |
 | Upload file | Not on screen | `files_put` | `plumbline files put` |
 
+## inbox
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Bring back | Not on screen | `inbox_bring_back` | `plumbline inbox bring-back` |
+| Clear | Not on screen | `inbox_clear` | `plumbline inbox clear` |
+| Count your inbox | Not on screen | `inbox_count` | `plumbline inbox count` |
+| Follow or mute | Not on screen | `inbox_follow` | `plumbline inbox follow` |
+| What you follow | Not on screen | `inbox_following` | `plumbline inbox following` |
+| Whether you follow it | Not on screen | `inbox_follows` | `plumbline inbox follows` |
+| Inbox | Not on screen | `inbox_list` | `plumbline inbox list` |
+| Put off | Not on screen | `inbox_put_off` | `plumbline inbox put-off` |
+
 ## initiatives
 
 | View or action | On screen | MCP | Command line |
@@ -269,21 +282,38 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Approve | Not on screen | `pulls_approve` | `plumbline pulls approve` |
 | Ask for review | Not on screen | `pulls_ask_review` | `plumbline pulls ask-review` |
 | Merge when ready | Not on screen | `pulls_auto_merge` | `plumbline pulls auto-merge` |
+| Bring up to date | Not on screen | `pulls_catch_up` | `plumbline pulls catch-up` |
+| Changed files | Not on screen | `pulls_changes` | `plumbline pulls changes` |
+| Checks | Not on screen | `pulls_checks` | `plumbline pulls checks` |
 | Close | Not on screen | `pulls_close` | `plumbline pulls close` |
 | Commits | Not on screen | `pulls_commits` | `plumbline pulls commits` |
+| Conflicts | Not on screen | `pulls_conflicts` | `plumbline pulls conflicts` |
 | New pull request | Not on screen | `pulls_create` | `plumbline pulls create` |
+| Changed lines | Not on screen | `pulls_diff` | `plumbline pulls diff` |
 | Edit pull request | Not on screen | `pulls_edit` | `plumbline pulls edit` |
 | Pull request | queue | `pulls_get` | `plumbline pulls get` |
+| Ask an agent | Not on screen | `pulls_hand_over` | `plumbline pulls hand-over` |
+| History | Not on screen | `pulls_history` | `plumbline pulls history` |
 | Pull requests | queue | `pulls_list` | `plumbline pulls list` |
+| Mark as viewed | Not on screen | `pulls_mark_viewed` | `plumbline pulls mark-viewed` |
 | Merge | Not on screen | `pulls_merge` | `plumbline pulls merge` |
 | Mark ready | Not on screen | `pulls_ready` | `plumbline pulls ready` |
 | Review without a verdict | Not on screen | `pulls_remark` | `plumbline pulls remark` |
 | Reopen | Not on screen | `pulls_reopen` | `plumbline pulls reopen` |
 | Request changes | Not on screen | `pulls_request_changes` | `plumbline pulls request-changes` |
+| Requests to agents | Not on screen | `pulls_requests` | `plumbline pulls requests` |
+| Revert | Not on screen | `pulls_revert` | `plumbline pulls revert` |
 | Set review aside | Not on screen | `pulls_set_aside_review` | `plumbline pulls set-aside-review` |
+| Share reviews in a team | Not on screen | `pulls_set_team_reviews` | `plumbline pulls set-team-reviews` |
+| Settle conflicts | Not on screen | `pulls_settle_conflicts` | `plumbline pulls settle-conflicts` |
+| Stack | Not on screen | `pulls_stack` | `plumbline pulls stack` |
+| Suggest reviewers | Not on screen | `pulls_suggest_reviewers` | `plumbline pulls suggest-reviewers` |
+| Take request back | Not on screen | `pulls_take_back` | `plumbline pulls take-back` |
+| How a team shares reviews | Not on screen | `pulls_team_reviews` | `plumbline pulls team-reviews` |
 | Test with the latest version | Not on screen | `pulls_try_merge` | `plumbline pulls try-merge` |
 | Mark as draft | Not on screen | `pulls_unready` | `plumbline pulls unready` |
 | Versions | Not on screen | `pulls_versions` | `plumbline pulls versions` |
+| Files you viewed | Not on screen | `pulls_viewed` | `plumbline pulls viewed` |
 
 ## queue
 

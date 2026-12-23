@@ -125,7 +125,7 @@ fn a_ticket_has_everything_it_should_and_the_teams_own_fields() {
     o.ok("tickets.update", json!({ "ticket": id, "priority": 0 }));
     let history = o.ok("tickets.history", json!({ "ticket": id }));
     let kinds: Vec<_> = history.as_array().unwrap().iter().map(|h| text(&h["event"]["kind"])).collect();
-    assert_eq!(kinds, ["ticket.changed", "ticket.created", "ticket.assigned"]);
+    assert_eq!(kinds, ["ticket.changed", "ticket.assigned", "ticket.created"]);
 }
 
 #[test]

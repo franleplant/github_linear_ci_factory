@@ -23,3 +23,5 @@ code.workspace = true
 pulls.workspace = true
 objects.workspace = true
 queue.workspace = true
+inbox.workspace = true
+serde_json.workspace = true

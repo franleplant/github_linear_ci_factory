@@ -9,6 +9,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+jiff.workspace = true
+sha2.workspace = true
 code.workspace = true
 kernel.workspace = true
 rules.workspace = true
@@ -44,7 +46,6 @@ docs.workspace = true
 sim.workspace = true
 objects.workspace = true
 tower.workspace = true
-sha2.workspace = true
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 axum = { workspace = true, features = ["form"] }
 hmac.workspace = true

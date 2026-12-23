@@ -5,6 +5,7 @@
 #![allow(clippy::disallowed_methods)]
 
 pub mod auth;
+pub mod backup;
 pub mod catalog;
 pub mod describe;
 pub mod files;
@@ -32,4 +33,9 @@ pub fn now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+/// Which release this is, as written in `Cargo.toml`.
+pub fn release() -> store_pg::release::Release {
+    store_pg::release::read(env!("CARGO_PKG_VERSION")).unwrap_or_default()
 }

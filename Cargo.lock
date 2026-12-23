@@ -123,11 +123,13 @@ dependencies = [
  "code",
  "docs",
  "files",
+ "inbox",
  "kernel",
  "objects",
  "outgoing",
  "pulls",
  "queue",
+ "serde_json",
  "tickets",
  "work",
  "workflows",
@@ -1284,6 +1286,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "inbox"
+version = "0.1.0"
+dependencies = [
+ "kernel",
+ "rules",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "indexmap"
 version = "2.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1948,6 +1961,7 @@ dependencies = [
  "code",
  "kernel",
  "objects",
+ "proptest",
  "rules",
  "schemars",
  "serde",
@@ -2439,6 +2453,7 @@ dependencies = [
  "githost",
  "hmac 0.12.1",
  "identity",
+ "jiff",
  "kernel",
  "lettre",
  "models",
@@ -2522,6 +2537,7 @@ dependencies = [
  "code",
  "files",
  "identity",
+ "inbox",
  "kernel",
  "objects",
  "proptest",
@@ -2605,11 +2621,15 @@ name = "store-pg"
 version = "0.1.0"
 dependencies = [
  "app",
+ "base64 0.22.1",
  "files",
+ "flate2",
  "kernel",
  "postgres",
  "serde_json",
+ "server",
  "sim",
+ "tickets",
 ]
 
 [[package]]
