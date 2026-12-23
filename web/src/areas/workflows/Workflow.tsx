@@ -126,6 +126,7 @@ function Drawn(p: { place: string; text: string; definition: WorkflowDefinition;
     wrote.current = result;
     p.onText(result);
   }, [result]);
+  useEffect(() => () => p.onBusy(false), []);
   useEffect(() => p.onBusy(drawn !== undefined && result === undefined && !written.error), [drawn, result, written.error]);
   // The text was changed elsewhere, such as by undoing everything. The drawing begins again from it.
   useEffect(() => {
@@ -146,17 +147,18 @@ function Write(p: { place: string; text: string; onText: (text: string) => void;
   const { read, checked } = useChecked(p.place, p.text);
   const [by, setBy] = useShownAs();
   const [busy, setBusy] = useState(false);
+  // The last change of the drawing is written into the text before the text is shown.
+  const [next, setNext] = useState<By>();
+  useEffect(() => {
+    if (busy || !next) return;
+    setNext(undefined);
+    setBy(next);
+  }, [busy, next]);
   const problems = checked?.problems ?? [];
   return (
     <div className="write" data-by={by}>
       <div className="write-main">
-        <ShownAs
-          by={by}
-          onChange={(next) => {
-            setBusy(false);
-            setBy(next);
-          }}
-        />
+        <ShownAs by={next ?? by} onChange={setNext} />
         {by === "text" ? (
           <Editor text={p.text} place={p.place} label={t("The workflow as text")} onChange={p.onText} onSave={p.onSave} problems={problems} />
         ) : checked?.definition ? (

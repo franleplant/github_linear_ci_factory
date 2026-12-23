@@ -543,6 +543,7 @@ run = "${say} $SHIP"
   await look(page);
   await page.screenshot({ path: "../evidence-out/component.png", fullPage: true });
   await page.getByRole("link", { name: "Use in a new workflow" }).click();
+  await asText(page);
   const text = page.getByRole("textbox", { name: "The workflow as text" });
   await expect(text).toContainText(`uses = "${harbor.id}@1"`);
   await expect(page.getByText("No mistakes found")).toBeVisible();
@@ -572,6 +573,7 @@ test("a failed run is handed to an agent, and a paused one says what it holds up
   await open(page, `workflows/run/${failed.id}`);
   await say(page, "The press failed. Nobody has set up an agent for this yet, so Plumbline offers to.");
   await page.getByRole("link", { name: "Let an agent fix failures like this" }).click();
+  await asText(page);
   await expect(page.getByRole("textbox", { name: "The workflow as text" })).toContainText(mender.agent.id);
   await expect(page.getByText("No mistakes found")).toBeVisible();
   await look(page);
@@ -673,6 +675,12 @@ test("a workflow is changed as a drawing, and its text keeps its comments", { ta
   await say(page, "Sam adds a question between the two steps. What it can do and what is wrong is worked out all the time.");
   await look(page);
   await page.screenshot({ path: "../evidence-out/workflow-drawing.png", fullPage: true });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/workflow-drawing-phone.png", fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ colorScheme: "light" });
   await asText(page);
   const box = page.getByRole("textbox", { name: "The workflow as text" });
   await expect(box).toContainText('question = "Is the lock clear?"');

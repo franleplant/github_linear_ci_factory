@@ -106,6 +106,7 @@
 .starter[aria-pressed="true"] { background: var(--surface); border-color: var(--text); }
 .write { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--s5); align-items: start; }
 .object .columns:has(.write) { grid-template-columns: minmax(0, 1fr); }
+.object .columns:has(.write) > .main { padding-inline-start: 0; border: 0; }
 .write-main { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--s3); }
 .write-main > :not(fieldset) { inline-size: 100%; }
 /* A drawing has the details of what is chosen beside it, so the rest goes above. */
