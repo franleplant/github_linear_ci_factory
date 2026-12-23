@@ -9,4 +9,5 @@ pub mod branch;
 pub mod evidence;
 pub mod graph;
 pub mod lease;
+pub mod tickets;
 pub mod trust;

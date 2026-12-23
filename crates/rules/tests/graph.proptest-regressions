@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 50171367d4d371e196e8119ad2b87bf4c726328893853c04ec681b7186e6210c # shrinks to changes = [Closes { pull: 0, ticket: 2 }, Closes { pull: 0, ticket: 1 }, Blocks { blocker: 1, blocked: 2 }]
+cc 407e8239605eae3fa248445e333d144cec31190217b69451b2c81f97b11c3ab0 # shrinks to changes = [Closes { pull: 3, ticket: 0 }, Parent { parent: 0, child: 4 }, Closes { pull: 3, ticket: 5 }, Blocks { blocker: 0, blocked: 0 }, Parent { parent: 4, child: 5 }]
