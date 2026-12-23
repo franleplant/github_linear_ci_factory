@@ -117,9 +117,12 @@ async fn one_history(seed: u64) -> BTreeMap<String, (u32, u32)> {
             }
         }
         let who = ["owner", "owner", "owner", "agent", "guest"][rng.below(5)];
-        // Only a program reports progress, and a person in a browser is none.
+        // Only a program reports progress, or on a topic, and a person in a browser is none.
         if name == "chat.post" && who != "agent" {
             input["progress"] = Value::Null;
+        }
+        if name == "pulls.comment" && who != "agent" {
+            input["topic"] = Value::Null;
         }
         let later = [0, 1, 60_000, 3_600_000][rng.below(4)];
         let mut first: Option<Result<Value, Value>> = None;
