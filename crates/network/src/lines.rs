@@ -110,6 +110,10 @@ pub enum Refused {
 
 /// Opens a line at a path of a server.
 pub async fn connect(way: &Way, path: &str) -> Result<Line, Refused> {
+    let late = |_| Err(Refused::Away("nothing answered in time".into()));
+    tokio::time::timeout(TRY, connected(way, path)).await.unwrap_or_else(late)
+}
+async fn connected(way: &Way, path: &str) -> Result<Line, Refused> {
     let away = |e: &dyn std::fmt::Display| Refused::Away(e.to_string());
     let (secure, rest) = match (way.url.strip_prefix("https://"), way.url.strip_prefix("http://")) {
         (Some(r), _) => (true, r),
@@ -264,5 +268,56 @@ mod tests {
         let mut answered = Vec::new();
         a.read_to_end(&mut answered).await.unwrap();
         assert_eq!(answered, b"answer");
+    }
+
+    /// A machine in an office: only a proxy leads out, and the server's certificate is its own.
+    #[tokio::test]
+    async fn a_line_goes_through_a_proxy_and_is_encrypted() {
+        use tokio::net::TcpListener;
+        use tokio_rustls::rustls::ServerConfig;
+        let own = rcgen::generate_simple_self_signed(["plumb.example".to_owned()]).unwrap();
+        let ca = std::env::temp_dir().join(format!("lines-{}.pem", std::process::id()));
+        std::fs::write(&ca, own.cert.pem()).unwrap();
+        #[allow(deprecated)]
+        let provider = Arc::new(tokio_rustls::rustls::crypto::ring::default_provider());
+        let key = rustls_pki_types::PrivatePkcs8KeyDer::from(own.signing_key.serialize_der());
+        let config = ServerConfig::builder_with_provider(provider).with_safe_default_protocol_versions().unwrap();
+        let config = config.with_no_client_auth().with_single_cert(vec![own.cert.der().clone()], key.into()).unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        // The proxy and the server behind it, in one.
+        tokio::spawn(async move {
+            loop {
+                let (mut c, _) = listener.accept().await.unwrap();
+                let mut head = Vec::new();
+                while !head.ends_with(b"\r\n\r\n") {
+                    head.push(c.read_u8().await.unwrap());
+                }
+                let head = String::from_utf8(head).unwrap();
+                assert!(head.starts_with("CONNECT plumb.example:443 ") && head.contains("Proxy-Authorization: K\r\n"));
+                c.write_all(b"HTTP/1.1 200 OK\r\n\r\n").await.unwrap();
+                let Ok(c) = tokio_rustls::TlsAcceptor::from(Arc::new(config.clone())).accept(c).await else { continue };
+                let mut s = tokio_tungstenite::accept_async(c).await.unwrap();
+                while let Some(Ok(m)) = s.next().await {
+                    if m.is_binary() {
+                        s.send(m).await.unwrap();
+                    }
+                }
+            }
+        });
+        let mut way = Way {
+            url: "https://plumb.example".into(),
+            authorization: "Machine a:b".into(),
+            ca: Some(ca.clone()),
+            through: Some((("127.0.0.1".into(), port), Some("K".into()))),
+        };
+        let mut line = connect(&way, "/x?y=1").await.unwrap();
+        line.send.send(Frame::Bytes(b"hello".to_vec())).await.unwrap();
+        assert_eq!(line.receive.recv().await, Some(Frame::Bytes(b"hello".to_vec())));
+        drop(line);
+        // Without that certificate the server could be anyone.
+        way.ca = None;
+        assert!(matches!(connect(&way, "/").await, Err(Refused::Away(_))));
+        std::fs::remove_file(ca).unwrap();
     }
 }

@@ -227,7 +227,8 @@ async fn line(e: &Shared, org: &str, door: &str) -> Option<Line> {
             Ok(engine.look(&realm, Actor::nobody("system"), now(), look)?.0)
         });
         for server in others.await.unwrap_or_default().into_iter().filter(|s| Some(s) != doors.me.as_ref()) {
-            let pass = pass(e, "server", &Pass { door: key.clone(), member: String::new(), until: now() + PASS }).ok()?;
+            let pass =
+                pass(e, "server", &Pass { door: key.clone(), member: String::new(), until: now() + PASS }).ok()?;
             let way = Way { url: server, authorization: format!("Server {pass}"), ..Way::default() };
             match connect(&way, &format!("/lines/{org}/{door}")).await {
                 Ok(l) => return Some(l),
