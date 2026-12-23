@@ -1,5 +1,5 @@
 // The words for what the server names, in one place.
-import type { CheckEnded, EvidenceKind, EvidenceStrength, ImpactKind, PickReason, RevertSafety, WeakenedKind, WhyNotCounted } from "../../api/ops.gen";
+import type { CheckEnded, EvidenceKind, EvidenceStrength, ImpactKind, KindOfChange, PickReason, RevertSafety, WeakenedKind, WhyNotCounted } from "../../api/ops.gen";
 import { duration, number, plural, t } from "../../text";
 
 export const strengths: Record<EvidenceStrength, string> = {
@@ -71,6 +71,7 @@ export const impacts: Record<ImpactKind, string> = {
   configuration: t("Configuration"),
   cost: t("Cost"),
 };
+export const does: Record<KindOfChange, string> = { ...impacts, critical_code: t("Critical code") };
 export const revert: Record<RevertSafety, string> = {
   safe: t("Taking this change back restores how things were."),
   care: t("Taking this change back leaves stored data or infrastructure as this change made it."),

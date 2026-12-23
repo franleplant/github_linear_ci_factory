@@ -43,6 +43,28 @@ pub struct Criterion {
     pub text: String,
 }
 
+/// Whose evidence counts for an unfinished ticket.
+pub struct Counting {
+    pub criteria: Vec<Criterion>,
+    /// The subjects of its pull requests that are open, or merged since it was last reopened.
+    pub changes: Vec<String>,
+}
+
+/// What a change does, for rules that ask for evidence of some changes only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "KindOfChange")]
+pub enum Does {
+    PublicInterface,
+    StoredData,
+    Permissions,
+    Dependencies,
+    Configuration,
+    Cost,
+    /// It touches code that the repository marks as critical.
+    CriticalCode,
+}
+
 /// Evidence that a branch's rules require of a change.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "EvidenceDemanded")]
@@ -51,6 +73,9 @@ pub struct Demand {
     pub rule: String,
     /// Only for changes to these paths. All changes, if empty.
     pub paths: Vec<String>,
+    /// Only for changes that do one of these. All changes, if empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kinds: Vec<Does>,
     /// At least one claim supported at this level or a stronger one.
     pub at_least: Strength,
     /// Also a recording or picture of the same thing before and after.
@@ -86,6 +111,8 @@ pub struct Links {
     /// The subjects of pull requests that address a ticket and are open or merged, as far as the
     /// reader may see them.
     pub addressing: fn(&View, &str) -> Answer<Vec<String>>,
+    /// Whose evidence counts for a ticket. Nothing once it is finished.
+    pub counting: fn(&View, &str) -> Answer<Option<Counting>>,
     /// The subjects of open pull requests in a repository.
     pub open: fn(&View, &str) -> Answer<Vec<String>>,
     /// The acceptance criteria a pull request addresses.

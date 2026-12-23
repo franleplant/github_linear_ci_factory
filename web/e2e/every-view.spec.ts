@@ -74,7 +74,7 @@ test("every view can be used with the keyboard alone, and shows where it is", as
           const s = x && getComputedStyle(x);
           return Boolean(s && ((s.outlineStyle !== "none" && s.outlineWidth !== "0px") || s.boxShadow.includes("inset")));
         };
-        return { stop: e.dataset.stop, marked: marked(e) || marked(e.closest(".row")), what: e.outerHTML.slice(0, 120) };
+        return { stop: e.dataset.stop, marked: marked(e) || marked(e.closest(".row, .composer")), what: e.outerHTML.slice(0, 120) };
       });
       if (!at) continue;
       reached.add(at.stop);
@@ -165,7 +165,8 @@ test("no text on any view is left out of translation", async ({ page }) => {
           now = now.replace(/⟦[^⟦⟧]*⟧/g, "");
           s = now;
         }
-        return s;
+        // Around a link or a time, one text is in several pieces.
+        return s.replace(/⟦[^⟦⟧]*$/, "").replace(/^[^⟦⟧]*⟧/, "");
       };
       const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       for (let n = walk.nextNode(); n; n = walk.nextNode()) {
@@ -214,7 +215,7 @@ test("the way in, and a person's own pages, are held to the same", async ({ page
   await page.goto("/account");
   await expect(page.getByRole("heading", { name: "Sign in to Plumbline" })).toBeVisible();
   await check("signing in");
-  for (const other of ["Use a password", "Use single sign-on", "Create an account", "I cannot sign in", "Use an access token"]) {
+  for (const other of ["Use a password", "Use single sign-on", "Create an account", "I cannot sign in"]) {
     await page.getByRole("button", { name: other }).click();
     await check(other);
     await page.getByRole("button", { name: "Back" }).click();

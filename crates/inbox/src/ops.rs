@@ -1,6 +1,7 @@
 //! Reading and clearing an inbox (NAV-3).
 
 use crate::model::*;
+use crate::routes;
 use crate::sort::Sources;
 use crate::tell::changed;
 use kernel::op::RefusalCode;
@@ -69,7 +70,7 @@ pub struct InboxItem {
     pub by_hand: bool,
 }
 
-fn me(v: &View) -> Result<String, Fault> {
+pub(crate) fn me(v: &View) -> Result<String, Fault> {
     let me = v.actor().member.clone();
     if me.is_empty() { Err(Fault::refuse(RefusalCode::SignIn, "Sign in to see your inbox.")) } else { Ok(me) }
 }
@@ -196,7 +197,7 @@ impl Query for List {
     }
 }
 /// How far the log was sorted. An inbox has nothing later than this.
-fn seen(v: &View) -> Result<u64, Fault> {
+pub(crate) fn seen(v: &View) -> Result<u64, Fault> {
     let sorted = v.as_system("a position in the log says nothing about anyone", |v| v.get::<Sorted>(&()))?;
     Ok(sorted.unwrap_or_default().seq)
 }
@@ -318,6 +319,9 @@ impl Command for Clear {
                 l.open = rule::stays(true, l.seq, i.seen);
                 l.cleared = (!l.open).then_some(tx.now());
             }
+            routes::take_back(tx, &item.about, Some(&item.member), |o| {
+                o.app && !rule::stays(true, o.line.seq, i.seen)
+            })?;
             finish(tx, item, true)
         })
     }
@@ -342,8 +346,10 @@ impl Command for PutOff {
         }
         let me = Scope::member(&tx.actor().member);
         tx.at(BACK, &me, json!({ "member": tx.actor().member }), i.until)?;
-        each(tx, items, |_, item| {
+        each(tx, items, |tx, item| {
             item.until = Some(i.until);
+            // Whoever puts it off has seen it.
+            routes::take_back(tx, &item.about, Some(&item.member), |o| o.app)?;
             Ok(())
         })
     }

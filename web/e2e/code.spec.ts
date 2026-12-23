@@ -1,37 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, look, say, test } from "./film";
+import { Project } from "./git";
 import { Keys, signUp } from "./person";
 import { open, org, signIn, goTo } from "./product";
-
-/** The ordinary git program, in a folder of its own. */
-class Project {
-  readonly at = mkdtempSync(join(tmpdir(), "project-"));
-  constructor(repo: string) {
-    this.git("init", "-q", "-b", "main");
-    const url = new URL(process.env.E2E_URL ?? "");
-    url.username = "sam";
-    url.password = process.env.E2E_TOKEN ?? "";
-    this.git("remote", "add", "origin", `${url}git/${org}/${repo}.git`);
-  }
-  git(...args: string[]): string {
-    // Whatever this computer has set up for git stays out of it.
-    const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_AUTHOR_NAME: "Sam", GIT_AUTHOR_EMAIL: "sam@example.com", GIT_COMMITTER_NAME: "Sam", GIT_COMMITTER_EMAIL: "sam@example.com", GIT_TERMINAL_PROMPT: "0" };
-    return execFileSync("git", args, { cwd: this.at, encoding: "utf8", env, stdio: "pipe" }).trim();
-  }
-  commit(message: string, files: Record<string, string | Buffer>): string {
-    for (const [path, text] of Object.entries(files)) {
-      mkdirSync(dirname(join(this.at, path)), { recursive: true });
-      writeFileSync(join(this.at, path), text);
-    }
-    this.git("add", "-A");
-    this.git("commit", "-q", "-m", message);
-    return this.git("rev-parse", "HEAD");
-  }
-}
 
 const pay = (tries: number) => `//! Payments, and what happens when one fails.
 
@@ -150,6 +125,15 @@ test("a rule keeps an unchecked change off the main branch, and other branches s
   await expect(page.getByText("These checks have to pass on exactly what goes in: test.")).toBeVisible();
   await look(page);
   await shot(page, "rules");
+  await page.getByRole("button", { name: "Add a rule" }).click();
+  await page.getByRole("textbox", { name: "Branches" }).fill("release/*");
+  await page.getByRole("combobox", { name: "Evidence", exact: true }).selectOption({ label: "Tested" });
+  await page.getByRole("checkbox", { name: "Critical code" }).check();
+  await page.getByRole("checkbox", { name: "Stored data" }).check();
+  await look(page);
+  await shot(page, "rule-evidence");
+  await page.getByRole("button", { name: "Save rule" }).click();
+  await expect(page.getByText("Changes that touch critical code and stored data need evidence of this strength or more: Tested.")).toBeVisible();
 
   const project = new Project("payments");
   project.git("fetch", "-q", "origin");

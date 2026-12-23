@@ -1,17 +1,17 @@
 import { BookCheck, FolderGit2 } from "lucide-react";
 import { useState } from "react";
-import { Link, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
 import { fileUrl, useRead } from "../../api/client";
-import type { BeforeAfter, ClaimPoint, Ops } from "../../api/ops.gen";
+import type { ClaimPoint, Ops } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { Act, CheckField, type Crumb, Facts, Form, FormButton, Loaded, More, Notice, ObjectPage, Page, Picker, Reference, Row, Rows, Said, Section, Side, StatusMark, Tabs, Tag, TextField, Time, Who, useMembers } from "../../ui";
+import { Act, By, CheckField, Facts, Form, FormButton, Loaded, More, Notice, ObjectPage, Page, Picker, Reference, Row, Rows, Section, Side, StatusMark, Tabs, Tag, TextField, Time, type Crumb, useMembers, Who } from "../../ui";
 import { BatchRow } from "./Batch";
 import { Custom } from "./Custom";
 import { Claim, From } from "./Claim";
 import { Snippet } from "./lines";
 import { Measure } from "./Measures";
 import { Bounds, Ended, Failure, ResultLine, Statement, checkNames, resultRow } from "./Result";
-import { Scene } from "./Scenes";
+import { Scene, alone } from "./Scenes";
 import { Headline, Strength, Weight } from "./strength";
 import { EvidenceView } from "./View";
 import { kinds, strengths, summary } from "./words";
@@ -139,7 +139,7 @@ function Properties() {
                 <ul className="plain-list">
                   {v.withdrawn.map((w) => (
                     <li key={w.claim.id}>
-                      <span dir="auto">{w.claim.text}</span> <Who id={w.said.by} /> <span dir="auto">{w.said.why}</span>
+                      <span dir="auto">{w.claim.text}</span> <By of={w.said.by} /> <span dir="auto">{w.said.why}</span>
                       <Act op="evidence.withdraw_claim" input={{ repo, claim: w.claim.id, undo: true, why: "" }} label={t("Count it again")} />
                     </li>
                   ))}
@@ -232,7 +232,7 @@ function ClaimPage() {
               {/* How it stands changes by itself, and is listed above. */}
               {v.events.filter((e) => e.event.kind !== "claim.standing_changed").map((e) => (
                 <li key={e.seq}>
-                  <Who id={e.actor.member} /> {did(e.event.kind, e.event.data)} <Time at={e.at} />
+                  <By of={e.actor} /> {did(e.event.kind, e.event.data)} <Time at={e.at} />
                 </li>
               ))}
             </ul>
@@ -293,7 +293,7 @@ function Report() {
         <Page title={[b.tool, b.version].filter(Boolean).join(" ")} crumbs={[home, at(repo), { name: t("Results"), to: `/evidence/r/${repo}/results` }]}>
           <p className="facts">
             <span className="mono">{b.commit.slice(0, 7)}</span>
-            <span className="from">{rich("reported by {who}", { who: <Who id={b.by} /> })}</span>
+            <span className="from">{rich("reported by {who}", { who: <By of={b.by} /> })}</span>
             <Time at={b.at} />
             <span>{plural(b.results, { one: "{n} result", other: "{n} results" })}</span>
           </p>
@@ -376,42 +376,10 @@ function Comparison() {
   );
 }
 
-/** The evidence of a pull request, with what it is for. */
+/** Links from before pull requests had a page of their own, where their evidence comes first. */
 function Change() {
   const { pull = "" } = useParams();
-  const read = useRead("pulls.get", { pull: Number(pull) });
-  return (
-    <Loaded read={read}>
-      {({ pull: p }) => (
-        <ObjectPage
-          subject={`pull:${p.id}`}
-          title={p.title}
-          crumbs={[home]}
-          facts={<span className="from">{rich("{who} wants to put {from} into {into}", { who: <Who id={p.author.member} />, from: <span className="mono">{p.from.branch}</span>, into: <span className="mono">{p.into}</span> })}</span>}
-        >
-          <EvidenceView
-            subject={`pull:${p.id}`}
-            intent={
-              p.description || p.closes.length > 0 ? (
-                <>
-                  {p.description && <Said text={p.description} />}
-                  {p.closes.length > 0 && (
-                    <ul className="plain-list" aria-label={t("Tickets it closes")}>
-                      {p.closes.map((id) => (
-                        <li key={id}>
-                          <Reference subject={`ticket:${id}`} />
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </>
-              ) : undefined
-            }
-          />
-        </ObjectPage>
-      )}
-    </Loaded>
-  );
+  return <Navigate to={`/pulls/${pull}`} replace />;
 }
 /** What is proposed to a repository, as a way to its evidence. */
 function Proposed(p: { repo: string }) {
@@ -421,7 +389,7 @@ function Proposed(p: { repo: string }) {
     <Section title={t("Pull requests")}>
       <Rows label={t("Pull requests")}>
         {read.data.items.map(({ pull: x }) => (
-          <Row key={x.id} to={`/evidence/pull/${x.id}`} title={x.title} lead={<span className="mono muted">{x.id}</span>} meta={<Time at={x.updated_at} />} />
+          <Row key={x.id} to={`/pulls/${x.id}`} title={x.title} lead={<span className="mono muted">{x.id}</span>} meta={<Time at={x.updated_at} />} />
         ))}
       </Rows>
     </Section>
@@ -484,7 +452,7 @@ function One() {
     <Loaded read={read}>
       {(v) => {
         const r = v.result;
-        const scene: BeforeAfter | undefined = r.recording ? { name: r.recording.scene, kind: r.kind, after: { evidence: r.id, check: r.check, commit: r.commit, current: true, reported: "reported" in r.source, at: r.at, recording: r.recording } } : undefined;
+        const scene = alone(r);
         return (
           <ObjectPage
             subject={`evidence:${id}`}
@@ -497,7 +465,7 @@ function One() {
                   facts={[
                     [t("Commit"), <span key="c" className="mono">{r.commit.slice(0, 12)}</span>],
                     [t("Tool"), <bdi key="v">{[r.tool, r.version].filter(Boolean).join(" ")}</bdi>],
-                    [t("From"), <Who key="w" id={r.by} />],
+                    [t("From"), <By key="w" of={r.by} />],
                     [t("When"), <Time key="t" at={r.at} />],
                     ...(v.kept_for ? [[t("Kept for"), v.kept_for] as [string, string]] : []),
                   ]}
@@ -616,7 +584,7 @@ function Settings() {
                 <ul className="plain-list">
                   {before.map((b) => (
                     <li key={b.version}>
-                      {b.set_by ? <Who id={b.set_by} /> : t("As every repository begins")} {b.set_at > 0 && <Time at={b.set_at} />}
+                      {b.version > 0 ? <By of={b.set_by} /> : t("As every repository begins")} {b.set_at > 0 && <Time at={b.set_at} />}
                     </li>
                   ))}
                 </ul>

@@ -13,7 +13,9 @@ pub mod code;
 pub mod contract;
 pub mod evidence;
 pub mod faults;
+pub mod find;
 pub mod inbox;
+pub mod index_contract;
 pub mod lab;
 pub mod leaks;
 pub mod memories;
@@ -26,3 +28,5 @@ pub mod script;
 pub mod tickets;
 pub mod trust;
 pub mod world;
+
+pub mod chat;

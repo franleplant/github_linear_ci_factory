@@ -16,6 +16,8 @@ export type ActProps<O extends OpName> = {
   input: Ops[O]["input"];
   /** The operation's title, if left out. Keep it unless the page makes something shorter clear. */
   label?: string;
+  /** What it is done to, where the same button is in a list several times. Read out, not shown. */
+  of?: string;
   icon?: LucideIcon;
   primary?: boolean;
   /** Only the icon is shown. */
@@ -124,6 +126,7 @@ export function Act<O extends OpName>(p: ActProps<O>) {
       >
         {Icon && <Icon aria-hidden="true" />}
         {!p.compact && (copied ? t("Copied") : name)}
+        {p.of && <bdi className="unseen">{p.of}</bdi>}
         {!p.compact && p.primary && keys && <Keys keys={keys} />}
       </button>
       <RefusalText error={act.error as Refused | null} />
@@ -132,4 +135,19 @@ export function Act<O extends OpName>(p: ActProps<O>) {
       )}
     </span>
   );
+}
+
+/**
+ * The question before a destructive action that was chosen from a menu. It is asked while this is
+ * on the page.
+ */
+export function Asked<O extends OpName>(p: { op: O; input: Ops[O]["input"]; label?: string; done?: string; onClose: () => void }) {
+  const act = useAct(p.op);
+  const run = () =>
+    act.mutate(p.input, {
+      onSuccess: () => p.done && toast({ text: p.done }),
+      onError: (e) => toast({ text: e.message, problem: true }),
+      onSettled: p.onClose,
+    });
+  return <Confirm act={{ op: p.op, input: p.input }} name={p.label ?? titleOf(p.op)} open pending={act.isPending} onClose={p.onClose} onYes={run} />;
 }

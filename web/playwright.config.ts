@@ -10,7 +10,9 @@ export default defineConfig({
   expect: { timeout: 5_000 },
   // The check of every view comes last, when the others have left content in every area.
   projects: [
-    { name: "scripts", testIgnore: ["crawl.spec.ts", "every-view.spec.ts", "browsers.spec.ts"], workers: 1 },
+    // Whoever installs Plumbline: everything else needs their account and organization.
+    { name: "setup", testMatch: "setup.spec.ts" },
+    { name: "scripts", testIgnore: ["setup.spec.ts", "crawl.spec.ts", "every-view.spec.ts", "browsers.spec.ts"], workers: 1, dependencies: ["setup"] },
     { name: "crawl", testMatch: "crawl.spec.ts", dependencies: ["scripts"] },
     { name: "every view", testMatch: "every-view.spec.ts", dependencies: ["crawl"] },
     // The engines behind the main browsers (QUAL-7). Chrome and Edge share the one used above.

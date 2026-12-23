@@ -8,7 +8,7 @@ use kernel::store::MemStore;
 use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
-use sim::{access, code, evidence, inbox, leaks, memories, pulls, queue, runs, tickets, trust, world};
+use sim::{access, code, evidence, find, inbox, leaks, memories, pulls, queue, runs, tickets, trust, world};
 use std::sync::Arc;
 
 /// Runs one history for each seed. Set SIM_SEED to replay one, or SIM_SEEDS to try more. Says
@@ -304,6 +304,37 @@ fn any_change_to_history_shows() {
     }
 }
 
+/// G12, CHAT-16: every device ends up with the same conversation, whatever it missed.
+#[test]
+fn chat_agrees_with_the_model_through_failures_and_lost_connections() {
+    let mut total = sim::chat::Tally::default();
+    let (done, enough) = histories(400, |seed| sim::chat::run(seed, 80));
+    for t in done {
+        total.accepted += t.accepted;
+        total.refused += t.refused;
+        total.caught_up += t.caught_up;
+        total.in_parts += t.in_parts;
+        total.expired += t.expired;
+        total.corrected += t.corrected;
+        total.scheduled += t.scheduled;
+        total.found += t.found;
+    }
+    println!("{total:?}");
+    if enough {
+        let least = [
+            total.accepted,
+            total.refused,
+            total.caught_up,
+            total.in_parts,
+            total.expired,
+            total.corrected,
+            total.scheduled,
+            total.found,
+        ];
+        assert!(least.iter().all(|n| *n > 500), "{total:?}");
+    }
+}
+
 /// How much happened in all is no secret, because every answer says its position in the log. This
 /// makes it the same in both.
 fn as_long(one: &kernel::Engine, other: &kernel::Engine, owner: &str) {
@@ -460,4 +491,15 @@ fn everyone_is_told_what_concerns_them_once_through_failures() {
         let moved = t.settled > 500 && t.unseen > 80 && t.cleared > 600 && t.put_off > 120 && t.came_back > 80;
         assert!(t.told > 2000 && quiet && moved && t.brought_back > 50 && t.again > 5, "{t:?}");
     }
+}
+
+/// NAV-5, G8. Once the log was read, everyone finds exactly what they can read, and before that
+/// nobody is shown anything they cannot, or as it was.
+#[test]
+fn everyone_finds_all_they_can_read_and_nothing_else_through_failures() {
+    let (done, many) = histories(150, |seed| find::run(seed, 60));
+    let sum = |f: fn(&find::Tally) -> usize| done.iter().map(f).sum::<usize>();
+    let counts = [sum(|t| t.found), sum(|t| t.hidden), sum(|t| t.old), sum(|t| usize::try_from(t.failed).unwrap())];
+    println!("found, hidden, old, failed: {counts:?}");
+    assert!(!many || counts[0] > 2000 && counts[1..].iter().all(|n| *n > 200), "{counts:?}");
 }

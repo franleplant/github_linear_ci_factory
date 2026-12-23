@@ -4,10 +4,11 @@
 use crate::change;
 use crate::model::*;
 use crate::ops::Which;
+use code::owners;
 use code::packs::fault;
 use kernel::access::TeamMember;
 use kernel::*;
-use objects::{Oid, Source, diff};
+use objects::Source;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -36,6 +37,8 @@ pub struct SuggestedReviewer {
     pub knows: u32,
     /// How many of the files that is.
     pub files: u32,
+    /// How many of the files they own, by themselves or with a team, as the target branch says.
+    pub owns: u32,
     /// Open pull requests that wait for their review.
     pub waiting: u32,
 }
@@ -44,13 +47,13 @@ pub struct SuggestOut {
     /// Best first, 5 at most.
     pub reviewers: Vec<SuggestedReviewer>,
 }
-operation!(Suggest: Which => SuggestOut, "pulls.suggest_reviewers", "Suggest reviewers", "People who know the files a pull request changes and are not too busy with other reviews, with the reasons.");
+operation!(Suggest: Which => SuggestOut, "pulls.suggest_reviewers", "Suggest reviewers", "People who own or know the files a pull request changes and are not too busy with other reviews, with the reasons.");
 impl Query for Suggest {
     fn run(v: &View, i: Which) -> Result<SuggestOut, Fault> {
         let p = get(v, i.pull)?;
-        let known = v.as_system("who knows the files, from this repository alone", |v| who_knows(v, &p))?;
+        let known = v.as_system("who owns and knows the files, from this repository alone", |v| who_knows(v, &p))?;
         let mut out = Vec::new();
-        for (member, (knows, files)) in known {
+        for (member, k) in known {
             // Only members whom the reader can see.
             if v.get::<Member>(&member)?.is_none() {
                 continue;
@@ -61,29 +64,41 @@ impl Query for Suggest {
             })?;
             let asked = p.reviewers.iter().any(|a| a.who == Subject::Member(member.clone()));
             if let Some(waiting) = s.filter(|_| !asked) {
-                out.push(SuggestedReviewer { member, knows, files, waiting });
+                out.push(SuggestedReviewer { member, waiting, ..k });
             }
         }
-        // Each review they still owe weighs as much as one file they know.
-        out.sort_by_key(|s| (i64::from(s.waiting) - i64::from(s.files), u32::MAX - s.knows, s.member.clone()));
+        // Each review they still owe weighs as much as one file they own or know.
+        out.sort_by_key(|s| {
+            let weight = i64::from(s.waiting) - i64::from(s.files) - i64::from(s.owns);
+            (weight, u32::MAX - s.owns, u32::MAX - s.knows, s.member.clone())
+        });
         out.truncate(5);
         Ok(SuggestOut { reviewers: out })
     }
 }
-/// Members with how often and in how many of the files they had a part, as author or approver of
-/// what was merged lately.
-fn who_knows(v: &View, p: &Pull) -> Result<BTreeMap<String, (u32, u32)>, Fault> {
+/// Members who own some of the files, or had a part in them as author or approver of what was
+/// merged lately. How busy they are is left open.
+fn who_knows(v: &View, p: &Pull) -> Result<BTreeMap<String, SuggestedReviewer>, Fault> {
     /// Further back says little about who knows a file now.
     const LATELY: usize = 100;
     let Some(t) = &p.trial else { return Ok(BTreeMap::new()) };
     let repo = change::repo(v, &p.repo)?;
     let s = repo.reader(v)?;
-    let paths = |a: Option<Oid>, b: Oid| -> Result<BTreeSet<String>, Fault> {
-        let tree = |c| s.commit(c).map(|c| c.tree).map_err(fault);
-        let changes = diff::trees(&s, a.map(tree).transpose()?, Some(tree(b)?)).map_err(fault)?;
-        Ok(changes.into_iter().map(|c| c.path).collect())
-    };
+    let paths = |from, to| Ok::<BTreeSet<String>, Fault>(change::changed(&s, from, to)?.into_iter().collect());
     let mine = paths(t.base, p.head)?;
+    let owned = owners::read(v, &s, s.commit(t.onto).map_err(fault)?.tree)?;
+    let mut owns: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (who, files) in owned.split(mine.iter().map(String::as_str)) {
+        let members = match who {
+            Subject::Member(m) => vec![m],
+            Subject::Team(t) => {
+                v.list::<TeamMember>(&(t,), None, usize::MAX)?.items.into_iter().map(|m| m.member).collect()
+            }
+        };
+        for m in members {
+            owns.entry(m).or_default().extend(files.iter().cloned());
+        }
+    }
     let mut had: BTreeMap<String, (u32, BTreeSet<String>)> = BTreeMap::new();
     for l in v.by::<Pull>("repo", &(&p.repo, true), None, LATELY)?.items {
         let Some(landed) = &l.landed else { continue };
@@ -99,7 +114,16 @@ fn who_knows(v: &View, p: &Pull) -> Result<BTreeMap<String, (u32, u32)>, Fault> 
             e.1.extend(both.iter().cloned());
         }
     }
-    Ok(had.into_iter().map(|(m, (n, files))| (m, (n, files.len() as u32))).collect())
+    let mut out: BTreeMap<String, SuggestedReviewer> = BTreeMap::new();
+    for (member, (knows, files)) in had {
+        let files = files.len() as u32;
+        out.insert(member.clone(), SuggestedReviewer { member, knows, files, ..Default::default() });
+    }
+    for (member, files) in owns {
+        let e = out.entry(member.clone()).or_default();
+        (e.member, e.owns) = (member, files.len() as u32);
+    }
+    Ok(out)
 }
 
 /// A team that hands each review it is asked for to some of its members.

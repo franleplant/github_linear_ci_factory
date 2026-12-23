@@ -30,6 +30,8 @@ export type Kind = {
   happened?: (what: Happened) => ReactNode | undefined;
   /** How people write it in text, with the identifier as the first group: `/#([0-9a-z]{5,12})\b/`. */
   written?: RegExp;
+  /** What is shown of it where someone shares it, below its link, if that says more. */
+  preview?: ComponentType<{ id: string }>;
 };
 
 /** One line in an object's history of links: "Fixed by", and the pull request. */
@@ -42,6 +44,8 @@ export type Area = {
   /** The second key of `g` and then this, which goes there. */
   key: string;
   page: ComponentType;
+  /** Shown beside its name in the menu, such as how much waits there. */
+  badge?: ComponentType;
   /** Pages under this address are for anyone, without signing in. */
   outside?: { path: string; page: ComponentType };
   kinds?: Kind[];
@@ -51,6 +55,15 @@ export type Area = {
   evidence?: ComponentType<{ subject: string }>;
   /** The conversation about an object. Chat gives this for all of them (CHAT-6). */
   discussion?: ComponentType<{ subject: string }>;
+  /** The kinds that have a conversation. A page of any other kind shows none. */
+  discusses?: string[];
+  /** What this area lets a team decide about how it works. `team` is its identifier. */
+  team?: ComponentType<{ team: string; members: string[]; manage: boolean }>;
+  /**
+   * What shows that a pull request does what it should (EV-1). The pull request gives what it was
+   * for, what people said about it, and the rest folded, and this puts them in order.
+   */
+  change?: ComponentType<{ subject: string; intent: ReactNode; people: ReactNode; rest: ReactNode }>;
 };
 
 /** The evidence of an object, on its own page. */
@@ -72,6 +85,15 @@ export function useKind(subject: string): { kind: Kind | undefined; id: string }
   const at = subject.indexOf(":");
   const kinds = useKinds();
   return { kind: kinds.find((k) => k.kind === subject.slice(0, at)), id: subject.slice(at + 1) };
+}
+
+/** The object whose own page is on screen, if there is one: `ticket:k3f9`. */
+export function useViewed(): string | undefined {
+  const { pathname } = useLocation();
+  const kinds = useKinds();
+  const id = pathname.split("/").pop();
+  const kind = id ? kinds.find((k) => k.to(id) === pathname) : undefined;
+  return kind && `${kind.kind}:${id}`;
 }
 
 export function useGlance(subject: string) {
@@ -106,6 +128,17 @@ export function Reference(p: { subject: string; plain?: boolean }) {
   );
 }
 
+/** What there is to see of an object that someone shared, such as a recording to play (EV-24). */
+export function Preview(p: { subject: string }) {
+  const { kind, id } = useKind(p.subject);
+  if (!kind?.preview) return null;
+  return (
+    <Suspense fallback={null}>
+      <kind.preview id={id} />
+    </Suspense>
+  );
+}
+
 /** As much of a commit's identifier as people tell each other. */
 export const short = (commit: string): string => commit.slice(0, 9);
 
@@ -123,14 +156,14 @@ export function Commit(p: { repo: string; id: string }) {
 /** The page of a permanent address. */
 export function At() {
   const { "*": rest = "" } = useParams();
-  const { hash } = useLocation();
+  const { search, hash } = useLocation();
   const { kind, id } = useKind(rest);
   // The page it goes to may have to be fetched, and until then this one is what is seen.
   if (kind)
     return (
       <>
         <Waiting />
-        <Navigate to={kind.to(id) + hash} replace />
+        <Navigate to={kind.to(id) + search + hash} replace />
       </>
     );
   return <Notice title={t("Not here")}>{t("This address does not name anything Plumbline knows. Check that it was copied whole.")}</Notice>;

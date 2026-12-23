@@ -231,13 +231,30 @@ fn authors_cannot_remove_what_others_ask() {
     assert!(refused(l.ask(&ada, "evidence.withdraw_claim", why.clone())).contains("manage"));
     l.ask(&ada, "evidence.dispute_claim", why.clone()).unwrap();
     let s = standing(&mut l, &c);
-    assert_eq!(s["state"]["disputed"]["by"], ada.member.as_str());
+    assert_eq!(s["state"]["disputed"]["by"]["member"], ada.member.as_str());
     assert!(l.view(&ben, "pull:1")["summary"].as_str().unwrap().contains("1 is disputed"));
     let ask = json!({ "repo": repo, "claim": c, "at_least": "tested", "why": "Try a few", "assignee": ada.member, "on": "pull:1" });
     l.ask(&ben, "evidence.ask", ask).unwrap();
     assert_eq!(standing(&mut l, &c)["state"]["wanted"]["at_least"], "tested");
     l.ask(&boss, "evidence.withdraw_claim", why).unwrap();
     assert!(l.view(&ben, "pull:1")["claims"].as_array().unwrap().is_empty());
+}
+
+/// ACC-5, ACC-11: what a program does for someone, or a run, says so.
+#[test]
+fn evidence_names_the_program_or_run_behind_it() {
+    let (mut l, _, head) = lab();
+    let (ada, ben) = (l.ada.clone(), l.ben.clone());
+    let program = Actor { client: Some("an editor".into()), ..ada.clone() };
+    let c = claim(&mut l, &program, "A cap holds");
+    link(&mut l, &program, &c, CHECK);
+    l.ran(&Ran::new(head, Format::Kani, PASS));
+    accept(&mut l, &ben, &c, CHECK).unwrap();
+    let s = standing(&mut l, &c);
+    assert_eq!(s["support"][0]["result"]["by"]["run"], "run1");
+    let by = json!({ "member": ada.member, "client": "an editor" });
+    assert_eq!((&s["claim"]["by"], &s["support"][0]["link"]["by"]), (&by, &by), "{s}");
+    assert_eq!(s["support"][0]["link"]["accepted"]["by"], json!({ "member": ben.member }));
 }
 
 /// EV-4: a review counts as a review, and not for whoever made the change.
@@ -303,8 +320,42 @@ fn a_branch_can_demand_evidence() {
     let robot = l.member("Robot", "agent", "write");
     assert!(l.ask(&robot, "evidence.accept_warning", say.clone()).is_err());
     l.ask(&ben, "evidence.accept_warning", say).unwrap();
-    assert_eq!(l.view(&ben, "pull:2")["warnings"][0]["accepted"]["by"], ben.member.as_str());
+    assert_eq!(l.view(&ben, "pull:2")["warnings"][0]["accepted"]["by"]["member"], ben.member.as_str());
 }
+
+/// EV-21: a rule can be for some kinds of change, and it is the branch a change goes into that asks.
+#[test]
+fn a_branch_can_demand_evidence_of_some_changes_only() {
+    let mut l = Lab::new(Arc::new(MemStore::default()));
+    let (boss, ada, repo) = (l.boss.clone(), l.ada.clone(), l.repo.clone());
+    let before = [("README.md", "Shop\n"), (".forge/critical", "src/cap.rs -- Customers pay by it\n")];
+    let main = l.push(&boss, "main", &[], &before);
+    l.push(&boss, "release/1", &[main], &[before[0], before[1], ("VERSION", "1\n")]);
+    let ask = |l: &mut Lab, branch: &str, kind: &str| {
+        let rule = json!({ "pattern": branch, "evidence": [{ "kinds": [kind], "at_least": "tested" }] });
+        l.ask(&boss, "code.set_rule", json!({ "repo": repo, "rule": rule })).unwrap();
+    };
+    ask(&mut l, "main", "stored_data");
+    ask(&mut l, "main", "critical_code");
+    ask(&mut l, "release/*", "dependencies");
+    let asked = |l: &mut Lab, on: &str| -> Vec<Value> {
+        l.view(&ada, on)["asked"].as_array().unwrap().iter().map(|a| a["kinds"][0].clone()).collect()
+    };
+    l.push(&ada, "pr-1", &[main], &[before[0], before[1], ("src/cap.rs", CODE)]);
+    assert_eq!(asked(&mut l, "pull:1"), ["critical_code"]);
+    let table = ("migrations/1.sql", "DROP TABLE receipts;\n");
+    l.push(&ada, "pr-2", &[main], &[before[0], before[1], table]);
+    assert_eq!(asked(&mut l, "pull:2"), ["stored_data"]);
+    let needed = l.ask(&ada, "pulls.get", json!({ "pull": 2 })).unwrap()["needed"].clone();
+    assert_eq!(needed[0]["what"], "evidence", "{needed}");
+    l.push(&ada, "pr-3", &[main], &[("README.md", "A shop\n"), before[1]]);
+    assert!(asked(&mut l, "pull:3").is_empty());
+    l.push(&ada, "add", &[main], &[before[0], before[1], table, ("package.json", PACKAGE)]);
+    let into = json!({ "repo": repo, "branch": "add", "into": "release/1", "title": "Add", "description": "Why." });
+    l.ask(&ada, "pulls.create", into).unwrap();
+    assert_eq!(asked(&mut l, "pull:4"), ["dependencies"]);
+}
+const PACKAGE: &str = r#"{ "dependencies": { "left-pad": "1.0.0" } }"#;
 
 /// EV-3, EV-22, EV-26: what a ticket asks for is a claim of the pull request that closes it, and the
 /// ticket learns whether evidence supports it.
@@ -340,6 +391,79 @@ fn a_ticket_hears_what_supports_its_criteria() {
     // New commits, and it has to be shown again.
     l.push(&ada, "pr-1", &[head], &[("README.md", "Shop\n"), ("src/cap.rs", "// new\n"), ("src/proofs.rs", PROOF)]);
     assert_eq!(state(&mut l), (false, false));
+}
+
+/// TKT-3, PLAN-10, LIFE-3: a merge does not finish work that nobody has shown to work.
+#[test]
+fn a_ticket_is_done_only_once_its_evidence_is_accepted() {
+    let (mut l, _, head) = lab();
+    let (boss, ada, ben) = (l.boss.clone(), l.ada.clone(), l.ben.clone());
+    let set = json!({ "team": "core", "title": "Cap it", "criteria": ["Never more than 100"], "proof": "accepted" });
+    let t = l.ask(&boss, "tickets.create", set).unwrap();
+    let id = t["id"].as_str().unwrap().to_owned();
+    l.ask(&ada, "pulls.edit", json!({ "pull": 1, "closes": [id] })).unwrap();
+    let c = l.view(&ada, "pull:1")["claims"][0]["claim"]["id"].as_str().unwrap().to_owned();
+    link(&mut l, &ada, &c, CHECK);
+    l.ask(&boss, "pulls.merge", json!({ "pull": 1, "head": head })).unwrap();
+    let now = |l: &mut Lab| {
+        let t = l.ask(&boss, "tickets.get", json!({ "ticket": id })).unwrap();
+        (t["ticket"]["category"].as_str().unwrap().to_owned(), t["ticket"]["criteria"][0].clone())
+    };
+    // Everything merged, and it still is not done.
+    assert_ne!(now(&mut l).0, "done");
+    l.ran(&Ran::new(head, Format::Kani, PASS));
+    let (at, criterion) = now(&mut l);
+    assert_ne!(at, "done");
+    assert_eq!((&criterion["supported"], &criterion["accepted"]), (&json!(true), &json!(false)));
+    accept(&mut l, &ben, &c, CHECK).unwrap();
+    assert_eq!(now(&mut l).0, "done");
+    // Taken back, the work is wanted again, and what showed it no longer counts.
+    let back =
+        l.ask(&boss, "pulls.revert", json!({ "pull": 1, "reason": "It broke the till." })).unwrap()["pull"].clone();
+    assert_eq!(now(&mut l).0, "done");
+    l.ask(&boss, "pulls.merge", json!({ "pull": back["id"], "head": back["head"] })).unwrap();
+    let (at, criterion) = now(&mut l);
+    assert_eq!((at.as_str(), &criterion["supported"]), ("not_started", &json!(false)));
+}
+
+/// TKT-3, PLAN-10: one pull request that shows it is enough, and only while it is for the ticket.
+#[test]
+fn a_criterion_counts_while_one_of_its_pull_requests_shows_it() {
+    let (mut l, main, head) = lab();
+    let (boss, ada) = (l.boss.clone(), l.ada.clone());
+    let set = json!({ "team": "core", "title": "Cap it", "criteria": ["Never more than 100"], "proof": "supported" });
+    let id = l.ask(&boss, "tickets.create", set).unwrap()["id"].as_str().unwrap().to_owned();
+    let other = l.push(&ada, "pr-2", &[main], &[("README.md", "A shop\n")]);
+    let now = |l: &mut Lab| {
+        let t = l.ask(&boss, "tickets.get", json!({ "ticket": id })).unwrap()["ticket"].clone();
+        (t["category"] == "done", t["criteria"][0]["supported"] == true)
+    };
+    l.ask(&ada, "pulls.edit", json!({ "pull": 1, "closes": [id] })).unwrap();
+    let c = l.view(&ada, "pull:1")["claims"][0]["claim"]["id"].as_str().unwrap().to_owned();
+    link(&mut l, &ada, &c, CHECK);
+    l.ran(&Ran::new(head, Format::Kani, PASS));
+    assert_eq!(now(&mut l), (false, true));
+    // The second one shows nothing, and takes nothing away.
+    l.ask(&ada, "pulls.edit", json!({ "pull": 2, "closes": [id] })).unwrap();
+    assert_eq!(now(&mut l), (false, true));
+    // Taken off the first, nothing shows it any more. So it is when the first is closed.
+    l.ask(&ada, "pulls.edit", json!({ "pull": 1, "closes": [] })).unwrap();
+    assert_eq!(now(&mut l), (false, false));
+    l.ask(&ada, "pulls.edit", json!({ "pull": 1, "closes": [id] })).unwrap();
+    assert_eq!(now(&mut l), (false, true));
+    l.ask(&ada, "pulls.close", json!({ "pull": 1 })).unwrap();
+    assert_eq!(now(&mut l), (false, false));
+    l.ask(&ada, "pulls.reopen", json!({ "pull": 1 })).unwrap();
+    // Both have to merge, whichever of them shows it.
+    l.ask(&boss, "pulls.merge", json!({ "pull": 1, "head": head })).unwrap();
+    assert_eq!(now(&mut l), (false, true));
+    l.ask(&boss, "pulls.merge", json!({ "pull": 2, "head": other })).unwrap();
+    assert_eq!(now(&mut l), (true, true));
+    // Opened again, it has to be shown again.
+    l.ask(&boss, "tickets.reopen", json!({ "ticket": id })).unwrap();
+    assert_eq!(now(&mut l), (false, false));
+    l.ran(&Ran::new(head, Format::Kani, PASS));
+    assert_eq!(now(&mut l), (false, false));
 }
 
 /// EV-9, MQ-1: checks run on what a merge would give, and what they say counts for the change.

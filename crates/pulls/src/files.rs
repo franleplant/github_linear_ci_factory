@@ -3,6 +3,7 @@
 
 use crate::change;
 use crate::model::*;
+use code::critical::{self, CriticalCode};
 use code::gate;
 use code::ops::browse::{self, FileChange, FileDiff};
 use code::packs::{Reader, fault};
@@ -10,7 +11,7 @@ use kernel::*;
 use objects::merge::{self, With};
 use objects::names::matches;
 use objects::walk;
-use objects::{Oid, Source, diff};
+use objects::{Mode, Oid, Source, diff};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -39,6 +40,17 @@ pub struct Changed {
     #[serde(flatten)]
     pub file: FileChange,
     pub kind: FileKind,
+    /// What it changes of the code that the target branch marks as critical, with the reasons.
+    pub critical: Vec<Touched>,
+}
+/// Critical code that a change adds to, alters or takes away.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "TouchedCode")]
+pub struct Touched {
+    #[serde(flatten)]
+    pub code: CriticalCode,
+    /// Nothing is left of it, so its lines are those of the earlier version.
+    pub gone: bool,
 }
 /// Lines that were taken out in one place and put in at another, apart from their indentation.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -66,7 +78,7 @@ pub struct ChangesOut {
     /// The commit on the target branch that the files are compared with. With `since`, the last
     /// commit of that version.
     pub from: Option<Oid>,
-    /// Most worth reading first.
+    /// Most worth reading first: critical code, then by what a file is for.
     pub files: Vec<Changed>,
     /// How many files changed in all, if not all are listed.
     pub total: usize,
@@ -83,14 +95,19 @@ impl Query for Changes {
         let c = compared(v, &s, &p, i.since)?;
         let all = browse::changes(&c.s, c.before, c.after)?;
         let marks = Marks::of(&c.s, c.after)?;
+        let mut critical = touched(v, &s, &p, &c)?;
         let mut files = Vec::new();
         for (n, file) in all.files.into_iter().enumerate() {
             let kind = marks.kind(&c.s, &file, n < 500)?;
-            files.push(Changed { file, kind });
+            let critical = critical.remove(&file.path).unwrap_or_default();
+            files.push(Changed { file, kind, critical });
         }
         let moved = moved(&c.s, &files)?;
         let size = |f: &FileChange| f.lines_added.unwrap_or(0) + f.lines_removed.unwrap_or(0);
-        files.sort_by(|a, b| (a.kind, size(&b.file), &a.file.path).cmp(&(b.kind, size(&a.file), &b.file.path)));
+        files.sort_by(|a, b| {
+            let first = |f: &Changed| (f.critical.is_empty(), f.kind);
+            (first(a), size(&b.file), &a.file.path).cmp(&(first(b), size(&a.file), &b.file.path))
+        });
         Ok(ChangesOut { head: p.head, from: c.from, files, total: all.total, moved, mixed: c.mixed })
     }
 }
@@ -153,13 +170,42 @@ fn compared<'a>(v: &View, s: &'a Reader, p: &Pull, since: Option<u64>) -> Result
     }
     Ok(Compared { s: with, from: Some(then.head), before: Some(before), after, mixed })
 }
+/// The critical code among these changes, by file. The target branch says what is critical, so a
+/// change cannot hide that by taking a mark away (CODE-17).
+fn touched(v: &View, s: &Reader, p: &Pull, c: &Compared) -> Result<BTreeMap<String, Vec<Touched>>, Fault> {
+    let mut out: BTreeMap<String, Vec<Touched>> = BTreeMap::new();
+    let Some(onto) = onto(v, p)? else { return Ok(out) };
+    let marked = critical::read(s, onto)?;
+    if marked.marks.is_empty() {
+        return Ok(out);
+    }
+    let changes = diff::trees(&c.s, c.before, Some(c.after)).map_err(fault)?;
+    for x in changes {
+        let found = marked.touched(&c.s, std::slice::from_ref(&x))?;
+        if found.is_empty() {
+            continue;
+        }
+        let left = match x.after {
+            Some((Mode::File | Mode::Executable, id)) => marked.places(&c.s, &x.path, &c.s.blob(id).map_err(fault)?)?,
+            // It is there, and can only be marked as a whole.
+            Some(_) => found.clone(),
+            None => vec![],
+        };
+        let all = found.into_iter().map(|code| Touched { gone: !left.contains(&code), code });
+        out.insert(x.path, all.collect());
+    }
+    Ok(out)
+}
+/// Where the target branch is. After the pull request merged, where it was before that.
+fn onto(v: &View, p: &Pull) -> Result<Option<Oid>, Fault> {
+    match &p.landed {
+        Some(l) => Ok(Some(l.before)),
+        None => change::tip(v, &change::repo(v, &p.repo)?, &p.into),
+    }
+}
 /// Where the pull request left its target branch. After it merged, as the branch was before that.
 fn base(v: &View, s: &Reader, p: &Pull) -> Result<Option<Oid>, Fault> {
-    let onto = match &p.landed {
-        Some(l) => Some(l.before),
-        None => change::tip(v, &change::repo(v, &p.repo)?, &p.into)?,
-    };
-    match onto {
+    match onto(v, p)? {
         Some(onto) => Ok(walk::merge_bases(s, onto, p.head).map_err(fault)?.first().copied()),
         None => Ok(v.get::<Version>(&(p.id, p.versions))?.and_then(|x| x.base)),
     }

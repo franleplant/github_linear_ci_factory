@@ -68,6 +68,9 @@ impl Service {
         assert!(o.status.success(), "{args:?}: {}", String::from_utf8_lossy(&o.stderr));
     }
     fn open(&self, cache: &str, secret: &str, room: u64) -> Shared {
+        self.open_with(cache, secret, room, 3_600_000)
+    }
+    fn open_with(&self, cache: &str, secret: &str, room: u64, fresh: u64) -> Shared {
         let bucket = Bucket {
             endpoint: format!("http://127.0.0.1:{}", self.port),
             name: "files".into(),
@@ -76,7 +79,7 @@ impl Service {
             key: KEY.into(),
             secret: secret.into(),
         };
-        Shared(Arc::new(S3::new(bucket, &self.folder.join(cache), room, 5 * MB).unwrap()))
+        Shared(Arc::new(S3::new(bucket, &self.folder.join(cache), room, 5 * MB, fresh).unwrap()))
     }
     fn kept(&self, cache: &str) -> u64 {
         let all = std::fs::read_dir(self.folder.join(cache).join("blocks")).unwrap();
@@ -154,6 +157,20 @@ fn files_are_kept_in_a_bucket_and_read_in_parts() {
     assert_eq!(some, large[20 << 20..][..100]);
     assert!(s.open("three", SECRET, 1 << 30).open(hash).unwrap().is_none());
     assert!(one.open("../secret").is_err() && one.open(&"0".repeat(64)).is_err());
+
+    // Only what was not kept again lately can be cleared up.
+    let (brief, small) = (s.open_with("brief", SECRET, 1 << 30, 3000), &all[1]);
+    let now = || server::now() + 60_000;
+    assert!(!two.remove_older(&small.1, now()).unwrap(), "it is new");
+    std::thread::sleep(Duration::from_secs(5));
+    let begun = server::now();
+    assert!(!brief.remove_older(&small.1, begun - 60_000).unwrap());
+    Files::new(brief.clone()).put(&mut small.0.as_slice()).unwrap();
+    assert!(!brief.remove_older(&small.1, begun - 2000).unwrap(), "it was kept again");
+    std::thread::sleep(Duration::from_secs(4));
+    assert!(brief.remove_older(&small.1, now()).unwrap());
+    assert!(!brief.remove_older(&small.1, now()).unwrap() && two.open(&small.1).is_err());
+    two.put(&mut small.0.as_slice()).unwrap();
 
     // Little room is made by leaving out what was not used for the longest time.
     let small = Files::new(s.open("small", SECRET, 5 * MB));

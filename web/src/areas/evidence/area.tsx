@@ -1,4 +1,4 @@
-import { BookCheck, GitCompareArrows, GitPullRequest, Scale, ShieldCheck } from "lucide-react";
+import { BookCheck, GitCompareArrows, Scale, ShieldCheck } from "lucide-react";
 import { lazy } from "react";
 import { call } from "../../api/client";
 import { t } from "../../text";
@@ -12,12 +12,14 @@ export const evidence: Area = {
   key: "e",
   page: lazy(() => import("./Evidence").then((m) => ({ default: m.Evidence }))),
   evidence: lazy(() => import("./Elsewhere").then((m) => ({ default: m.EvidenceElsewhere }))),
+  change: lazy(() => import("./View").then((m) => ({ default: m.EvidenceView }))),
   kinds: [
     {
       kind: "evidence",
       name: t("Evidence"),
       icon: ShieldCheck,
       to: (id) => `/evidence/e/${id}`,
+      preview: lazy(() => import("./Shared").then((m) => ({ default: m.SharedResult }))),
       look: async (id) => {
         const { result } = await call("evidence.get", { evidence: id });
         const [mark, tone] = result.ended === "passed" ? (["done", "good"] as const) : result.ended === "failed" ? (["failed", "bad"] as const) : (["dashed", "wait"] as const);
@@ -36,15 +38,8 @@ export const evidence: Area = {
       name: t("Claim"),
       icon: BookCheck,
       to: (id) => `/evidence/c/${id}`,
+      preview: lazy(() => import("./Shared").then((m) => ({ default: m.SharedClaim }))),
       look: async (id) => ({ title: (await call("evidence.claim_history", { claim: id })).claim.text }),
-    },
-    {
-      // Until pull requests have a page of their own.
-      kind: "pull",
-      name: t("Pull request"),
-      icon: GitPullRequest,
-      to: (id) => `/evidence/pull/${id}`,
-      look: async (id) => ({ title: (await call("pulls.get", { pull: Number(id) })).pull.title }),
     },
     {
       // `REPOSITORY:BASE...HEAD`

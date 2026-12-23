@@ -9,6 +9,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+chat.workspace = true
+serde_json.workspace = true
 kernel.workspace = true
 tickets.workspace = true
 access.workspace = true
@@ -20,9 +22,10 @@ files.workspace = true
 agents.workspace = true
 workflows.workspace = true
 code.workspace = true
+pulls.workspace = true
+rules.workspace = true
 evidence.workspace = true
 objects.workspace = true
-serde_json.workspace = true
-pulls.workspace = true
 queue.workspace = true
 inbox.workspace = true
+find.workspace = true

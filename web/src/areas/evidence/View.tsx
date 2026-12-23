@@ -2,15 +2,16 @@ import { Eye, EyeOff, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { useRead, useStart } from "../../api/client";
 import type { CheckWarning, CriticalPiece, EvidenceAsked, Ops } from "../../api/ops.gen";
-import { number, plural, t } from "../../text";
-import { Act, Anchored, FormButton, Loaded, Picker, Row, Rows, Section, StatusMark, Tag, TextField, Time, Who } from "../../ui";
+import { list, number, plural, t } from "../../text";
+import { Act, Anchored, By, FormButton, Loaded, Picker, Row, Rows, Section, StatusMark, Tag, TextField, Time } from "../../ui";
 import { Claim } from "./Claim";
 import { compare } from "./compare";
 import { ChangedLines } from "./lines";
 import { Measure } from "./Measures";
 import { Ended, resultRow } from "./Result";
 import { Scene } from "./Scenes";
-import { impacts, kinds, reason, revert, strengths, summary, weakened } from "./words";
+import { does, impacts, kinds, reason, revert, strengths, summary, weakened } from "./words";
+import "./evidence.css";
 
 type Page = Ops["evidence.view"]["output"];
 
@@ -38,7 +39,7 @@ function Warning(p: { of: CheckWarning; on: string; here: string; open: boolean 
           {w.accepted ? (
             <div className="aside">
               <span>{t("Accepted by")}</span>
-              <Who id={w.accepted.by} />
+              <By of={w.accepted.by} />
               <Time at={w.accepted.at} />
               <span dir="auto">{w.accepted.why}</span>
             </div>
@@ -52,6 +53,9 @@ function Warning(p: { of: CheckWarning; on: string; here: string; open: boolean 
     </li>
   );
 }
+
+/** The first few names, and how many more there are. */
+const some = (names: string[]) => names.slice(0, 5).join(", ") + (names.length > 5 ? ` +${number(names.length - 5)}` : "");
 
 function Critical(p: { of: CriticalPiece; on: string; claims: Page["claims"]; here: string }) {
   const c = p.of;
@@ -83,7 +87,7 @@ function Critical(p: { of: CriticalPiece; on: string; claims: Page["claims"]; he
         </ul>
         <ChangedLines lines={c.lines} path={c.path} />
         <p className="small covered-by">
-          {c.ran_by.length > 0 ? t("Its changed lines ran, as measured by {checks}.", { checks: c.ran_by.slice(0, 5).join(", ") + (c.ran_by.length > 5 ? ` +${c.ran_by.length - 5}` : "") }) : c.unknown ? t("Nothing says whether any check runs it.") : t("No evidence touches it.")}{" "}
+          {c.check ? t("It is a check itself, and it ran.") : c.ran_by.length > 0 ? t("Its changed lines ran, as measured by {checks}.", { checks: some(c.ran_by) }) : c.unknown ? t("Nothing says whether any check runs it.") : t("No evidence touches it.")}{" "}
           {shows.map((x) => (
             <a key={x.claim.id} href={`#claim:${x.claim.id}`} dir="auto">
               {x.claim.text}
@@ -100,7 +104,8 @@ function CodeToRead(p: { of: Page; on: string; here: string }) {
   const { critical } = p.of;
   const start = useStart();
   const left = critical.others.filter((o) => !critical.shown.some((s) => s.path === o.path && s.name === o.name));
-  const untouched = critical.others.filter((o) => o.reasons.includes("not_covered") || (o.ran_by.length === 0 && !o.unknown));
+  const unread = left.filter((o) => o.check || o.ran_by.length > 0);
+  const untouched = critical.others.filter((o) => !o.check && o.ran_by.length === 0 && !o.unknown);
   return (
     <Section title={t("Critical code")}>
       <p className="muted">
@@ -139,13 +144,37 @@ function CodeToRead(p: { of: Page; on: string; here: string }) {
           </ul>
         </details>
       )}
+      {unread.length > 0 && (
+        <details className="fold">
+          <summary>{plural(unread.length, { one: "What exercises {n} other changed piece", other: "What exercises each of {n} other changed pieces" })}</summary>
+          <ul className="plain-list">
+            {unread.map((o) => (
+              <li key={`${o.path} ${o.name}`}>
+                <span className="mono small" dir="ltr">
+                  {o.path}:{o.from} {o.name}
+                </span>{" "}
+                <span className="muted small" dir="auto">
+                  {o.check ? t("It is a check itself, and it ran.") : some(o.ran_by)}
+                </span>{" "}
+                {p.of.claims
+                  .filter((x) => o.claims.includes(x.claim.id))
+                  .map((x) => (
+                    <a key={x.claim.id} href={`#claim:${x.claim.id}`} dir="auto">
+                      {x.claim.text}
+                    </a>
+                  ))}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {critical.hidden.length > 0 && (
         <details className="fold">
           <summary>{plural(critical.hidden.length, { one: "{n} piece hidden by a reader", other: "{n} pieces hidden by readers" })}</summary>
           <ul className="plain-list">
             {critical.hidden.map((h) => (
               <li key={`${h.path} ${h.name}`}>
-                <span className="mono">{h.name ?? h.path}</span> <Who id={h.said.by} /> <Time at={h.said.at} />
+                <span className="mono">{h.name ?? h.path}</span> <By of={h.said.by} /> <Time at={h.said.at} />
                 <Act op="evidence.pick_code" input={{ on: p.on, path: h.path, name: h.name ?? null, shown: true, why: "" }} label={t("Show it again")} icon={Eye} />
               </li>
             ))}
@@ -213,6 +242,7 @@ function Asked(p: { of: EvidenceAsked[] }) {
           <StatusMark mark={a.met ? "done" : "dashed"} tone={a.met ? "good" : "wait"}>
             {a.before_and_after ? t("A recording from before and after") : t("A claim that is at least {level}", { level: strengths[a.at_least].toLowerCase() })}
           </StatusMark>
+          {(a.kinds?.length ?? 0) > 0 && <span className="muted small">{t("Because it changes: {kinds}", { kinds: list((a.kinds ?? []).map((k) => does[k].toLowerCase())) })}</span>}
           {a.paths.length > 0 && <span className="mono muted small">{a.paths.join(" ")}</span>}
           {a.missing && <span className="small">{a.missing}</span>}
         </li>

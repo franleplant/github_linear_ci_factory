@@ -8,7 +8,7 @@
 use crate::front::{Front, random, secret};
 use crate::http::{Door, Shared, fault, text, work};
 use crate::now;
-use access::account::model::Session;
+use access::account::model::{Account, Session};
 use access::account::ways::{self, Browser, Got, Made, Recovery, Shown, Signed, Site, Starting};
 use axum::Json;
 use axum::extract::State;
@@ -29,6 +29,12 @@ const FLOW: &str = "flow";
 
 pub(crate) fn doors() -> Vec<Door> {
     vec![
+        Door::new(
+            "/auth/start",
+            "Says whether anyone uses this Plumbline yet, and how it sends mail.",
+            "Only decides which first screen a person sees. An agent has an organization and an access token before it connects.",
+            || post(start),
+        ),
         Door::new(
             "/auth/email",
             "Sends a code to an email address.",
@@ -211,6 +217,16 @@ fn answer(v: Value) -> Response {
 
 /// Checking a password takes 19 MiB, so only a few are checked at once.
 static CHECKING: Semaphore = Semaphore::const_new(8);
+
+/// Whether nobody has begun to use this Plumbline yet. Says nothing about anyone.
+pub fn is_new(e: &Engine) -> Result<bool, Fault> {
+    Ok(e.realms()?.iter().all(|r| r == ACCOUNTS) && look(e, |v| v.list::<Account>(&(), None, 1))?.items.is_empty())
+}
+/// What the first screen has to know before anyone is signed in.
+async fn start(State(e): State<Shared>) -> Response {
+    let known = move || Ok(json!({ "new": is_new(&e)?, "prints_mail": front(&e, |f| Ok(f.prints_mail))? }));
+    work(known).await.map_or_else(fault, answer)
+}
 
 #[derive(Deserialize)]
 struct Email {
