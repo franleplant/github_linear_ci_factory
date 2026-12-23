@@ -146,6 +146,8 @@ test("a new organization is told what to do on every view", async ({ page }) => 
   const links = await page.locator(".side nav a, .everything a").evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).pathname));
   for (const path of links) {
     await page.goto(path);
+    // Without a team there is nothing to show, so this leads on to creating one.
+    if (path.endsWith("/home")) await page.waitForURL(/\/tickets$/);
     await settle(page);
     await accessible(page, `${path}, empty`);
     const notice = page.locator('#main [data-state="empty"]').first();
