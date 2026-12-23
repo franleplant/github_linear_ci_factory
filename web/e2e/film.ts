@@ -143,8 +143,9 @@ function slowDown(page: Page): void {
       await pointAt(this);
       await fill.call(this, "", options);
       await draw(this.page(), stageOf(this.page()));
-      // Nobody types a password or a token by hand.
-      if ((await this.getAttribute("type")) === "password") await fill.call(this, value, options);
+      // Nobody types a password or a token by hand. A date is typed in the order of the reader's
+      // own country, which is not the order of its value.
+      if (["password", "date"].includes((await this.getAttribute("type")) ?? "")) await fill.call(this, value, options);
       else await this.pressSequentially(value, { delay: pace.key });
       await draw(this.page(), stageOf(this.page()));
       await wait(this.page(), 500);

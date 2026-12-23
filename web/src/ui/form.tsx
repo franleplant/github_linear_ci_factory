@@ -34,6 +34,9 @@ function Labelled(p: { label: string; hint?: string | undefined; id: string; req
   );
 }
 
+/** With a last day, browsers take four digits for a year instead of six. */
+const LAST_DAY = "9999-12-31";
+
 /** One line of text, or several with `rows`. */
 export function TextField(
   p: FieldProps & { defaultValue?: string; rows?: number; maxLength?: number; type?: "text" | "password" | "email" | "url" | "number" | "date"; autoComplete?: string; mono?: boolean; pattern?: string },
@@ -53,7 +56,7 @@ export function TextField(
   };
   return (
     <Labelled label={p.label} hint={p.hint} id={id} required={p.required}>
-      {p.rows ? <textarea {...shared} rows={p.rows} /> : <input {...shared} type={p.type ?? "text"} pattern={p.pattern} />}
+      {p.rows ? <textarea {...shared} rows={p.rows} /> : <input {...shared} type={p.type ?? "text"} pattern={p.pattern} max={p.type === "date" ? LAST_DAY : undefined} />}
     </Labelled>
   );
 }
