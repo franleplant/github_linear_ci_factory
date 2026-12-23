@@ -482,9 +482,10 @@ fn whoever_loses_access_is_told_who_took_it_why_and_who_can_give_it_back() {
     give("team:vault", &to_gus, "none");
     assert_eq!(told(&gus, "vault"), told(&gus, "nowhere"));
     // A guest who still sees it learns the reason, and no names.
-    give("team:vault", &to_gus, "manage");
+    give("team:vault", &to_gus, "write");
     give("team:vault", &to_gus, "read");
-    let said = refused(&gus, "vault");
+    let write = json!({ "team": "vault", "title": "T", "text": "x" });
+    let said = o.at(10, &Actor::member(&gus, "web"), "documents.create", write).unwrap_err();
     assert!(
         said.message.contains("Someone who manages it took it away from you, with this reason"),
         "{}",

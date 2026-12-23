@@ -1130,7 +1130,7 @@ plumbline code folder web --path shop
 
 ## Fork repository
 
-Makes a copy that you manage, with all branches and tags. Change it as you like, and propose changes back with a pull request. Its workflows run when you push to it, but not for someone outside the organization.
+Makes a copy that you manage, with all branches and tags. A guest, or someone from outside, can push to theirs and delete it. Change it as you like, and propose changes back with a pull request. Its workflows run when you push to it, but not for someone outside the organization.
 
 Not settled yet: it can still change without notice.
 
