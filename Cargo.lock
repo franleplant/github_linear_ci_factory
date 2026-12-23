@@ -694,6 +694,7 @@ name = "cli"
 version = "0.1.0"
 dependencies = [
  "access",
+ "agents",
  "app",
  "axum",
  "docs",

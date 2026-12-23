@@ -54,7 +54,7 @@ test("a person has two versions of an agent do the same past tasks, and learns w
     await expect(page.getByText("12 tasks count, because both finished them.")).toBeVisible({ timeout: 60_000 });
     const table = page.getByRole("region", { name: "Which is better" });
     await expect(table.getByText("Version 2 did better.")).toBeVisible();
-    await expect(table.getByText("No clear difference. Chance could explain this one.").first()).toBeVisible();
+    await expect(table.getByText("No difference.").first()).toBeVisible();
     await say(page, "On 10 of 12 tasks the new version did better, and never worse. That is enough to say so.");
     await page.screenshot({ path: "../evidence-out/versions.png", fullPage: true });
     // Nothing they did was kept.

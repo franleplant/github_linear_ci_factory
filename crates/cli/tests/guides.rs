@@ -184,8 +184,6 @@ const NOT_YET: &[(&str, &str)] = &[
 const OWED: &[&str] = &[
     // These need an agent at work, with a model that answers.
     "agents.accept_memory",
-    "agents.compare",
-    "agents.comparison",
     "agents.correct_memory",
     "agents.judge",
     "agents.set_limit",
