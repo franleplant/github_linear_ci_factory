@@ -3,16 +3,16 @@
 
 use ::pulls::model::Version;
 use ::queue::model::{Case, Failure, LetGo, Test, Testing};
-use ::queue::others::{Ended, Others};
+use ::queue::others::{Ended, Others, Repeat};
 use ::queue::same::with_earlier;
 use kernel::*;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use workflows::engine::{self, Start};
 use workflows::model::{Cause, Check, Contents, FailedCase, Money, Run, RunEnded, StartedBy, Status, Workflow};
 use workflows::results;
 
 pub fn others() -> Others {
-    Others { ended, again, stop, cost, covers, untried, runs }
+    Others { ended, again, stop, cost, covers, repeated, runs }
 }
 pub fn connect(r: Registry) -> Registry {
     r.reaction(remember)
@@ -152,16 +152,21 @@ fn failed(v: &View, pull: u64, workflow: &str, but: &str) -> Result<Vec<FailedCa
     }
     Ok(all)
 }
-/// What failed for a pull request, or in an earlier try within this run, and was not tried again.
-fn untried(v: &View, run: &str, check: &str, pull: u64) -> Result<Vec<Case>, Fault> {
+/// What failed for a pull request, or in an earlier try within this run, and what the run did
+/// with it.
+fn repeated(v: &View, run: &str, check: &str, pull: u64) -> Result<Vec<(Case, Repeat)>, Fault> {
     let Some(r) = v.get::<Run>(&run.to_owned())? else { return Ok(vec![]) };
-    let mut cases: BTreeSet<FailedCase> = failed(v, pull, &r.workflow, "")?.into_iter().collect();
-    // It is kept in mind only once the run has ended.
-    if v.get::<Failure>(&(pull, r.workflow.clone(), r.id.clone()))?.is_none() {
-        cases.extend(results::failed(v, &r.id)?);
+    let mut cases = BTreeMap::new();
+    let ended = v.get::<Failure>(&(pull, r.workflow.clone(), r.id.clone()))?;
+    for c in results::failed(v, &r.id)? {
+        let gone = v.get::<LetGo>(&(pull, named(&r.workflow, &c).key()))?;
+        if !gone.zip(ended.as_ref()).is_some_and(|(l, f)| l.at >= f.at) {
+            cases.insert(c, false);
+        }
     }
-    let left = results::untried(v, &r, check, cases.into_iter().collect())?;
-    Ok(left.iter().map(|c| named(&r.workflow, c)).collect())
+    cases.extend(failed(v, pull, &r.workflow, &r.id)?.into_iter().map(|c| (c, true)));
+    let done = results::became(v, &r, check, &cases)?;
+    Ok(cases.keys().map(|c| named(&r.workflow, c)).zip(done).collect())
 }
 fn named(workflow: &str, c: &FailedCase) -> Case {
     Case { workflow: workflow.into(), step: c.step.clone(), test: c.test.clone(), seed: c.seed.clone() }

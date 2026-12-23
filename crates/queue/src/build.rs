@@ -12,6 +12,7 @@ use objects::{Oid, Source, walk};
 use pulls::Pull;
 use pulls::change;
 use pulls::ready::{self, Asking, Item, Standing, What};
+use rules::queue as rule;
 use std::collections::BTreeSet;
 
 /// How many tests are named where all of them would be too many.
@@ -48,7 +49,15 @@ pub fn checks_for(v: &View, t: &Test, names: Vec<String>) -> Result<Vec<Check>, 
                 tries.remove(i);
             }
         }
-        out.push(Check { before: known, name, carried: tries.len() as u32, tries, over: false, redo: None });
+        out.push(Check {
+            before: known,
+            name,
+            carried: tries.len() as u32,
+            tries,
+            over: false,
+            redo: None,
+            awaits: None,
+        });
     }
     Ok(out)
 }
@@ -61,6 +70,10 @@ pub enum Pass {
     Again,
     /// The run was told and did not try these, for this entry. Another would not either.
     Untried(String, Vec<String>),
+    /// These failed again, though the check passed.
+    Failed(Vec<String>),
+    /// These are still being tried. It is known when the run has ended.
+    Awaited,
 }
 /// Whatever failed before in the same workflow, for a pull request in the test, has to have passed
 /// since that was queued (MQ-5).
@@ -74,16 +87,27 @@ pub fn judge(v: &View, t: &Test, check: &str, run: &str, at: u64) -> Result<Pass
             }
         }
     }
+    let mut all = Vec::new();
     for id in &t.entries {
         for q in &crate::line::entry(v, id)?.pulls {
-            let left = (others(v)?.untried)(v, run, check, q.pull)?;
-            if !left.is_empty() {
-                let names: BTreeSet<String> = left.into_iter().map(|c| c.test).collect();
-                return Ok(Pass::Untried(id.clone(), names.into_iter().take(NAMED).collect()));
-            }
+            all.extend((others(v)?.repeated)(v, run, check, q.pull)?.into_iter().map(|(c, r)| (id, c.test, r)));
         }
     }
-    Ok(Pass::Counts)
+    let worth = rule::worth(&all.iter().map(|(.., r)| *r).collect::<Vec<_>>());
+    let names = |of: Option<&String>| -> Vec<String> {
+        let these = all.iter().filter(|(id, _, r)| *r == worth && of.is_none_or(|o| o == *id));
+        these.map(|(_, name, _)| name.clone()).collect::<BTreeSet<_>>().into_iter().take(NAMED).collect()
+    };
+    Ok(match worth {
+        rule::Repeat::Passed => Pass::Counts,
+        rule::Repeat::Awaited => Pass::Awaited,
+        rule::Repeat::FailedAgain => Pass::Failed(names(None)),
+        rule::Repeat::LeftOut => {
+            let first = all.iter().find(|(.., r)| *r == worth).map(|(id, ..)| (*id).clone()).unwrap_or_default();
+            let left = names(Some(&first));
+            Pass::Untried(first, left)
+        }
+    })
 }
 /// What a pull request changes by itself, on top of `below` (MQ-5).
 pub fn own(v: &View, repo: &Repo, below: Oid, head: Oid) -> Result<String, Fault> {
