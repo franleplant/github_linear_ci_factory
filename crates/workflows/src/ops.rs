@@ -741,6 +741,7 @@ impl Command for Repeat {
             contents: old.contents.clone(),
             // Repeating does not get around a limit the first run had.
             asked_by: old.asked_by.clone(),
+            audience: old.audience.clone(),
             untrusted: old.untrusted || tx.is_untrusted_run(&old.id)? || tx.in_untrusted_run(),
             most: Some(old.limits.cost()),
             edited: old.edited,
