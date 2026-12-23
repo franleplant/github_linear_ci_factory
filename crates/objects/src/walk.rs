@@ -62,6 +62,11 @@ struct Painted {
     /// Common ancestors that no other common ancestor was seen to have in its history.
     best: Vec<Oid>,
 }
+/// How many more commits to look at once it seems that nothing new can come. A commit with a date
+/// before that of its own parent can hide what lies behind it, and this is how many of those in a
+/// row are seen through. Git looks at 5.
+const FURTHER: usize = 256;
+
 /// Goes back from both sides until nothing is left that only one of them reaches.
 fn paint(s: &impl Source, ours: &[Oid], theirs: &[Oid]) -> Result<Painted> {
     let mut paint: BTreeMap<Oid, u8> = BTreeMap::new();
@@ -74,11 +79,17 @@ fn paint(s: &impl Source, ours: &[Oid], theirs: &[Oid]) -> Result<Painted> {
     }
     let mut best = Vec::new();
     // Where dates are wrong, common history can come up late, so this goes on until everything
-    // left is also older than what looked like it was only ours.
+    // left is also older than what looked like it was only ours, and then a little further.
     let mut oldest = i64::MAX;
+    let mut further = 0;
     while let Some(((newest, _), ())) = queue.0.last_key_value() {
         if *newest < oldest && queue.0.keys().all(|(_, id)| paint[id] & OLD != 0) {
-            break;
+            further += 1;
+            if further > FURTHER {
+                break;
+            }
+        } else {
+            further = 0;
         }
         let Some((id, ())) = queue.pop() else { break };
         let c = s.commit(id)?;
@@ -104,8 +115,9 @@ fn paint(s: &impl Source, ours: &[Oid], theirs: &[Oid]) -> Result<Painted> {
     Ok(Painted { paint, best })
 }
 
-/// The part of `hidden`'s history that `tips` could run into. With dates that are far wrong it can
-/// be too small, and a commit is then taken for new that is not. It is never too large.
+/// The part of `hidden`'s history that `tips` could run into. With more wrong dates in a row
+/// than [`FURTHER`] it can be too small, and a commit is then taken for new that is not. It is
+/// never too large.
 fn without(s: &impl Source, hidden: &[Oid], tips: &[Oid]) -> Result<BTreeSet<Oid>> {
     let painted = paint(s, tips, hidden)?;
     Ok(painted.paint.into_iter().filter(|(_, p)| p & THEIRS != 0).map(|(id, _)| id).collect())
@@ -252,4 +264,43 @@ pub fn last_changes(s: &impl Source, tip: Oid, folder: &str, most: usize) -> Res
         found.extend(open.into_keys().map(|n| (n, id)));
     }
     Ok(found)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::{Kind, Object, Person};
+
+    type Repo = BTreeMap<Oid, Object>;
+    fn commit(r: &mut Repo, at: i64, parents: &[Oid]) -> Oid {
+        let who = Person { name: "A".into(), email: "a@x".into(), at, zone: 0 };
+        let tree = Object::new(Kind::Tree, vec![]).id();
+        let c = Commit {
+            tree,
+            parents: parents.to_vec(),
+            author: who.clone(),
+            committer: who,
+            signature: None,
+            message: "m".into(),
+        };
+        let o = Object::from_commit(&c);
+        let id = o.id();
+        r.insert(id, o);
+        id
+    }
+
+    /// The far side reaches `early` only through commits that claim to be older than it is.
+    #[test]
+    fn commits_with_wrong_dates_do_not_hide_what_is_behind_them() {
+        let mut r = Repo::new();
+        let early = commit(&mut r, 50, &[]);
+        let wrong = commit(&mut r, 1, &[early]);
+        let wrong = commit(&mut r, 2, &[wrong]);
+        let theirs = commit(&mut r, 60, &[wrong]);
+        let ours = commit(&mut r, 70, &[early, wrong]);
+        let new: Vec<Oid> = log(&r, &[ours], &[theirs], 0, 10).unwrap().into_iter().map(|(id, _)| id).collect();
+        assert_eq!(new, [ours]);
+        assert_eq!(merge_bases(&r, ours, theirs).unwrap(), [wrong]);
+    }
 }

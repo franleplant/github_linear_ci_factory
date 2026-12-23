@@ -65,6 +65,11 @@ impl Member {
     pub fn new(id: String, name: String, kind: MemberKind, role: rule::Role) -> Self {
         Member { id, name, kind, role, sponsor: None, created_by: None, account: None, active: true }
     }
+    /// How the name is written after an @: lower case, with dashes for spaces. Several members can
+    /// have the same one.
+    pub fn handle(&self) -> String {
+        self.name.trim().to_lowercase().replace(' ', "-")
+    }
     pub fn is_agent(&self) -> bool {
         self.kind == MemberKind::Agent
     }
@@ -83,7 +88,7 @@ impl Record for Member {
         Scope::org()
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
-        let mut all = Vec::new();
+        let mut all = vec![index("handle", (self.handle(),))];
         if self.active {
             // Owners first.
             all.push(index("role", (u64::from(u8::MAX - rule::rank(self.role)), self.is_agent())));
