@@ -8,47 +8,73 @@ use kernel::store::MemStore;
 use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
-use sim::{tickets, world};
+use sim::{tickets, trust, world};
 use std::sync::Arc;
 
-/// Set SIM_SEED to replay one history, or SIM_SEEDS to try more.
-#[test]
-fn tickets_agree_with_the_model_through_failures() {
+/// Runs one history for each seed. Set SIM_SEED to replay one, or SIM_SEEDS to try more. Says
+/// whether there were enough for the tally to mean something.
+fn histories<T: Send>(usual: u64, one: impl Fn(u64) -> T + Sync) -> (Vec<T>, bool) {
     let number = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<u64>().ok());
     let (from, to) = match number("SIM_SEED") {
         Some(s) => (s, s + 1),
-        None => (0, number("SIM_SEEDS").unwrap_or(400)),
+        None => (0, number("SIM_SEEDS").unwrap_or(usual)),
     };
-    let mut total = tickets::Tally::default();
     // Each history has one thread and one seed. Different histories can run side by side.
     let next = std::sync::atomic::AtomicU64::new(from);
-    let histories = || {
+    let some = || {
         let mut done = Vec::new();
         loop {
             let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             if seed >= to {
                 return done;
             }
-            done.push(tickets::run(seed, 60));
+            done.push(one(seed));
         }
     };
-    let done: Vec<tickets::Tally> = std::thread::scope(|s| {
-        let threads: Vec<_> = (0..4).map(|_| s.spawn(histories)).collect();
+    let done = std::thread::scope(|s| {
+        let threads: Vec<_> = (0..4).map(|_| s.spawn(some)).collect();
         threads.into_iter().flat_map(|t| t.join().unwrap()).collect()
     });
+    (done, to - from >= 100)
+}
+
+#[test]
+fn tickets_agree_with_the_model_through_failures() {
+    let mut total = tickets::Tally::default();
+    let (done, enough) = histories(400, |seed| tickets::run(seed, 60));
     for t in done {
         total.accepted += t.accepted;
         total.refused += t.refused;
         total.repeated += t.repeated;
         total.expired += t.expired;
     }
-    println!("seeds {from}..{to}: {total:?}");
+    println!("{total:?}");
     // A simulation that never reaches the interesting cases proves nothing.
-    if to - from >= 100 {
+    if enough {
         assert!(
             total.accepted > 1000 && total.refused > 1000 && total.repeated > 1000 && total.expired > 50,
             "{total:?}"
         );
+    }
+}
+
+/// ACC-14: content is untrusted, and stays so, exactly when a separately written model says.
+#[test]
+fn trust_agrees_with_the_model_through_failures() {
+    let mut total = trust::Tally::default();
+    let (done, enough) = histories(400, |seed| trust::run(seed, 60));
+    for t in done {
+        total.untrusted_read += t.untrusted_read;
+        total.accepted += t.accepted;
+        total.not_accepted += t.not_accepted;
+        total.kept_by_rewriting += t.kept_by_rewriting;
+        total.clean_runs += t.clean_runs;
+    }
+    println!("{total:?}");
+    if enough {
+        let least =
+            [total.untrusted_read, total.accepted, total.not_accepted, total.kept_by_rewriting, total.clean_runs];
+        assert!(least.iter().all(|n| *n > 300), "{total:?}");
     }
 }
 
@@ -136,7 +162,7 @@ proptest! {
         let boss = Actor::member(&w.owner, "api");
         let ask = |op: &str, input| world::ask(&engine, "r", &boss, op, input, None, 1).unwrap().output;
         let person = ask("access.add_member", json!({ "name": "P", "kind": "person" }))["id"].as_str().unwrap().to_owned();
-        let agent = ask("access.add_member", json!({ "name": "A", "kind": "agent", "sponsor": person }))["id"].as_str().unwrap().to_owned();
+        let agent = ask("access.add_member", json!({ "name": "A", "kind": "agent", "sponsor": { "member": person } }))["id"].as_str().unwrap().to_owned();
         ask("access.create_team", json!({ "name": "H", "handle": "h", "visibility": "private" }));
         for (who, l) in [(&person, sponsor), (&agent, own)] {
             ask("access.give", json!({ "place": "team:h", "to": { "member": who }, "level": l.1 }));

@@ -119,15 +119,7 @@ fn world() -> World {
     let engine = Engine::new(registry, gate.clone());
     engine
         .system("r", "found", 1, |tx| {
-            let owner = Member {
-                id: "me".into(),
-                name: "Me".into(),
-                kind: MemberKind::Person,
-                role: Role::Owner,
-                sponsor: None,
-                active: true,
-            };
-            tx.put(&owner)?;
+            tx.put(&Member::new("me".into(), "Me".into(), MemberKind::Person, Role::Owner))?;
             Ok(Value::Null)
         })
         .unwrap();

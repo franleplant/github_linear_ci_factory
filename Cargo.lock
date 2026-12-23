@@ -7,6 +7,7 @@ name = "access"
 version = "0.1.0"
 dependencies = [
  "kernel",
+ "rules",
  "schemars",
  "serde",
 ]
@@ -1127,6 +1128,8 @@ dependencies = [
  "app",
  "kernel",
  "proptest",
+ "schemars",
+ "serde",
  "serde_json",
 ]
 

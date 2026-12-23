@@ -17,12 +17,14 @@ pub mod op;
 pub mod outbox;
 pub mod record;
 pub mod store;
+pub mod trust;
 pub mod tx;
 
-pub use access::{Actor, Caps, Grant, Member, MemberKind, Place, Scope, Subject, Token};
+pub use access::{Actor, Caps, Grant, Member, MemberKind, Organization, Place, Scope, Subject, Token};
 pub use engine::{Engine, Reply, Request};
 pub use event::{Event, EventType};
 pub use op::{Command, Fault, Operation, Query, Refusal, Registry};
 pub use record::Record;
-pub use rules::access::{Level, Role, Visibility};
+pub use rules::access::{Action, Level, Role, Visibility};
+pub use trust::Origin;
 pub use tx::{Tx, View};

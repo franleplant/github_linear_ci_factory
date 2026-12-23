@@ -1,0 +1,127 @@
+# Claims about members, permissions, trust and sign-in. The format is in docs/PROOF.md.
+
+[[claim]]
+supports = ["G8", "ACC-13"]
+claim = "Every cell of the table in ACC-13 holds, for people and for programs, as the product looks access up."
+level = "tested"
+covers = "code"
+file = "crates/kernel/tests/access.rs"
+check = "every_cell_of_the_table_in_the_requirements"
+limits = "Asks the shared check. That each operation asks for the right row is up to its area."
+
+[[claim]]
+supports = ["G8", "ACC-13"]
+claim = "Without access to a place nothing is allowed there, and more access never takes an ability away."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/access.rs"
+check = "each_level_includes_the_ones_below"
+limits = "All inputs of the rule. The second half is `a_hidden_place_allows_nothing`."
+
+[[claim]]
+supports = ["G8", "ACC-13"]
+claim = "An outsider can view and comment on public things and nothing else."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/access.rs"
+check = "an_outsider_views_and_comments_and_no_more"
+limits = "All inputs of the rule."
+
+[[claim]]
+supports = ["ACC-11", "ACC-13"]
+claim = "What is reserved for a person is refused unless a person confirmed it."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/access.rs"
+check = "only_a_person_does_what_needs_a_person"
+limits = "All inputs of the rule. How the server decides that a person confirmed is not part of it."
+
+[[claim]]
+supports = ["G9", "ACC-12"]
+claim = "An agent never raises itself, a team it is in, or an agent it created."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/access.rs"
+check = "no_one_gives_what_they_do_not_have_and_no_agent_raises_itself"
+limits = "All inputs of the rule, one change at a time. Budgets and workflow limits are not built yet."
+
+[[claim]]
+supports = ["ACC-12", "ACC-13"]
+claim = "Only owners touch owners and administrators."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/access.rs"
+check = "only_owners_touch_owners_and_administrators"
+limits = "All inputs of the rule."
+
+[[claim]]
+supports = ["G9", "ACC-5"]
+claim = "An agent has no more than its sponsor, and stops when its sponsor leaves or its sponsoring team has no person in it."
+level = "tested"
+covers = "code"
+file = "crates/kernel/tests/access.rs"
+check = "an_agent_has_no_more_than_a_sponsor_who_is_still_here"
+limits = "Fixed cases. Workflow owners are not built yet."
+
+[[claim]]
+supports = ["ACC-7"]
+claim = "A refusal says which level is missing, what holds the actor back, and who can give it to them."
+level = "tested"
+covers = "code"
+file = "crates/kernel/tests/access.rs"
+check = "a_refusal_says_what_is_missing_and_who_can_give_it"
+limits = "Fixed cases, for the shared check. Refusals an area words itself are not covered."
+
+[[claim]]
+supports = ["ACC-14"]
+claim = "Only those who may write produce trusted content, and never from outside or in an untrusted run."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/trust.rs"
+check = "trusted_content_comes_only_from_those_who_may_write"
+limits = "All inputs of the rule."
+
+[[claim]]
+supports = ["ACC-14"]
+claim = "Rewriting untrusted content never makes it trusted."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/trust.rs"
+check = "rewriting_never_earns_trust"
+limits = "All inputs of the rule, for an edit that says what it replaces. Copying text by hand is not noticed."
+
+[[claim]]
+supports = ["ACC-14", "ACC-11"]
+claim = "Content is accepted only by a person with write access, or by a policy that someone who manages the place set."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/trust.rs"
+check = "only_a_person_or_a_managers_policy_accepts"
+limits = "All inputs of the rule."
+
+[[claim]]
+supports = ["G14", "ACC-14"]
+claim = "A run that has read anything untrusted is never given a secret."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/trust.rs"
+check = "no_secret_after_anything_untrusted"
+limits = "Sequences of up to 6 reads. The runner that hands out secrets is not built yet."
+
+[[claim]]
+supports = ["ACC-14", "G14"]
+claim = "Content and runs are untrusted exactly when a separately written model says, through failures, refusals and previews."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "trust_agrees_with_the_model_through_failures"
+limits = "400 seeds of 60 steps in an area made for the test. Real areas have to list their content in `Record::origins`."
+
+[[claim]]
+supports = ["ACC-6"]
+claim = "A limit on operations allows exactly the operations and areas it names."
+level = "tested"
+covers = "code"
+file = "crates/kernel/tests/access.rs"
+check = "a_limit_on_operations_names_them_or_their_area"
+limits = "Fixed cases."

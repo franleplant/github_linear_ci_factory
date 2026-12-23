@@ -13,4 +13,6 @@ kernel.workspace = true
 app.workspace = true
 access.workspace = true
 serde_json.workspace = true
+serde.workspace = true
+schemars.workspace = true
 proptest.workspace = true

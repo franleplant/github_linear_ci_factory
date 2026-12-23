@@ -11,7 +11,9 @@ export function useNames(): (id: string) => string {
 }
 
 function describe(m: Member, name: (id: string) => string): string {
-  return m.kind === "agent" ? `Agent, sponsored by ${m.sponsor ? name(m.sponsor) : "no one"}` : `Person, ${m.role}`;
+  if (m.kind === "person") return `Person, ${m.role}`;
+  const by = m.sponsor && ("member" in m.sponsor ? name(m.sponsor.member) : `the ${m.sponsor.team} team`);
+  return `Agent, sponsored by ${by ?? "no one"}`;
 }
 
 export function Members() {
