@@ -14,3 +14,4 @@ rules.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 schemars.workspace = true
+jiff.workspace = true
