@@ -175,6 +175,7 @@ dependencies = [
  "connect",
  "docs",
  "evidence",
+ "exchanges",
  "files",
  "find",
  "inbox",
@@ -1480,6 +1481,18 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "exchanges"
+version = "0.1.0"
+dependencies = [
+ "find",
+ "kernel",
+ "rules",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -4056,6 +4069,7 @@ dependencies = [
  "chat",
  "code",
  "evidence",
+ "exchanges",
  "files",
  "find",
  "hmac 0.12.1",
