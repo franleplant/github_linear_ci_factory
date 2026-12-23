@@ -279,7 +279,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Answer | chat | `decisions_answer` | `plumbline decisions answer` |
 | Ask for a decision | chat | `decisions_ask` | `plumbline decisions ask` |
 | Decision | chat | `decisions_get` | `plumbline decisions get` |
-| Decisions | chat | `decisions_list` | `plumbline decisions list` |
+| Decisions | chat, tickets | `decisions_list` | `plumbline decisions list` |
 | Withdraw | chat | `decisions_withdraw` | `plumbline decisions withdraw` |
 
 ## deployments
@@ -328,7 +328,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Evidence of a run or ticket | evidence | `evidence_about` | `plumbline evidence about` |
+| Evidence behind something | evidence | `evidence_about` | `plumbline evidence about` |
 | Accept match | evidence | `evidence_accept_match` | `plumbline evidence accept-match` |
 | Accept report against claim | evidence | `evidence_accept_report` | `plumbline evidence accept-report` |
 | Accept weakened check | evidence | `evidence_accept_warning` | `plumbline evidence accept-warning` |
@@ -484,7 +484,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Close preview | workflows | `previews_close` | `plumbline previews close` |
 | Enter preview | Not on screen | `previews_enter` | `plumbline previews enter` |
 | Preview | workflows | `previews_get` | `plumbline previews get` |
-| Previews | workflows | `previews_list` | `plumbline previews list` |
+| Previews | evidence, workflows | `previews_list` | `plumbline previews list` |
 | Start preview again | workflows | `previews_start_again` | `plumbline previews start-again` |
 
 ## programs
@@ -552,7 +552,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Pull request | agents, pulls, queue | `pulls_get` | `plumbline pulls get` |
 | Ask an agent | pulls | `pulls_hand_over` | `plumbline pulls hand-over` |
 | History | pulls | `pulls_history` | `plumbline pulls history` |
-| Pull requests | evidence, pulls, queue | `pulls_list` | `plumbline pulls list` |
+| Pull requests | evidence, pulls, queue, tickets | `pulls_list` | `plumbline pulls list` |
 | Mark as viewed | pulls | `pulls_mark_viewed` | `plumbline pulls mark-viewed` |
 | Merge | pulls | `pulls_merge` | `plumbline pulls merge` |
 | Show to everyone | pulls | `pulls_promote_comment` | `plumbline pulls promote-comment` |
@@ -620,7 +620,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Files of a run | workflows | `runs_files` | `plumbline runs files` |
 | Run | agents, workflows | `runs_get` | `plumbline runs get` |
 | Who can fix it | workflows | `runs_helpers` | `plumbline runs helpers` |
-| Runs | workflows | `runs_list` | `plumbline runs list` |
+| Runs | tickets, workflows | `runs_list` | `plumbline runs list` |
 | Log | workflows | `runs_log` | `plumbline runs log` |
 | Open terminal | workflows | `runs_open_terminal` | `plumbline runs open-terminal` |
 | Pause run | agents, workflows | `runs_pause` | `plumbline runs pause` |
@@ -829,8 +829,6 @@ An agent cannot do these. It is told what is needed and given a link for the per
 | `/connections/{org}/{connection}` | A connected service says that something happened there. It signs what it sends. | Only the service itself can sign it. An agent reads what arrived with connections_get. |
 | `/machines/{org}/files` | A machine keeps a file or cache of the step it is running. | Only a machine that holds the step can use it, with its own key. An agent reads what was kept from the run. |
 | `/machines/{org}/files/{file}` | A machine gets a file or cache that its step uses. | Only a machine that holds the step can use it, with its own key. An agent reads what was kept from the run. |
-| `/sign-in/{org}` | Signs a person in, in their browser. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
-| `/sign-out` | Forgets the browser's sign-in. | Nothing to do: an agent is not signed in between requests. |
 | `/.well-known/oauth-protected-resource/mcp/{org}` | Tells a program where to ask for access. | The same: programs read it by themselves. |
 | `/.well-known/oauth-authorization-server/oauth/{org}` | Tells a program how to ask for access. | The same: programs read it by themselves. |
 | `/oauth/{org}/authorize` | Takes a person to the page where they decide about a program. | programs_review and programs_approve do what that page does. |

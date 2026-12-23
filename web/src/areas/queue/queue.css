@@ -6,7 +6,7 @@
 .queue-line > .row > .meta { order: 5; flex-basis: 100%; padding-inline-start: calc(2ch + var(--s3)); }
 .queue-line > .row > .row-actions { order: 4; }
 .queue-place { inline-size: 2ch; flex: none; text-align: end; color: var(--muted); font-variant-numeric: tabular-nums; }
-.queue-number { color: var(--muted); font-weight: 450; }
+.queue-number { color: var(--muted); font-weight: 400; }
 .queue-knot { position: relative; display: grid; gap: var(--s2); padding-block: var(--s5) var(--s2); border-block-end: 1px solid var(--line); }
 .queue-knot:first-child { padding-block: 0 var(--s2); border: 0; }
 .queue-knot::before { z-index: 1; content: ""; position: absolute; inset-inline-start: calc(-1 * var(--s5)); inset-block-start: calc(var(--s5) + 6px); inline-size: 9px; block-size: 9px; border-radius: 50%; background: var(--bg); border: 1.5px solid var(--edge); }
@@ -32,8 +32,8 @@
 .queue-story time { color: var(--muted); }
 .queue-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s4) var(--s5); }
 .queue-tiles dt { color: var(--muted); font-size: var(--small); }
-.queue-tiles dd { font-size: var(--title); font-weight: 640; font-stretch: 88%; line-height: 1.3; }
-.queue-tiles .small { font-size: var(--small); font-weight: 450; font-stretch: 100%; color: var(--muted); }
+.queue-tiles dd { font-size: var(--title); font-weight: 600; line-height: 1.3; }
+.queue-tiles .small { font-size: var(--small); font-weight: 400; color: var(--muted); }
 /* Merged is solid and left without merging is hatched, so that neither needs a color. */
 .queue-days { display: flex; align-items: end; gap: 2px; block-size: 140px; border-block-end: 1px solid var(--edge); }
 .queue-days > div { position: relative; flex: 1; display: flex; flex-direction: column-reverse; justify-content: start; align-items: center; gap: 2px; block-size: 100%; }

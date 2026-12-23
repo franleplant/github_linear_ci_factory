@@ -82,6 +82,11 @@ impl Shell {
         let mut env = self.env.clone();
         let mut words = self.words(line);
         while let Some((name, value)) = words[0].split_once('=') {
+            // With no program after it, it is for the lines that follow.
+            if words.len() == 1 {
+                self.names.insert(name.into(), value.into());
+                return (Said { code: 0, out: String::new(), err: String::new() }, String::new());
+            }
             env.insert(name.into(), value.into());
             words.remove(0);
         }
@@ -184,6 +189,17 @@ const NOT_YET: &[(&str, &str)] = &[
     ("queue.allow_try", "needs a change that failed too often, and nothing fails here"),
     ("queue.let_cases_go", "needs a test that failed and is gone, and nothing fails here"),
     ("programs.remove", "needs a connected program, and guides connect none"),
+    ("evidence.accept_warning", "needs a check that became weaker, and none did"),
+    ("evidence.repeat", "needs evidence from a run, and this was handed in"),
+    ("code.allow_secret", "needs a password in the history"),
+    ("code.dismiss_vulnerability", "needs a package with a known vulnerability"),
+    ("code.undismiss_vulnerability", "needs one that was dismissed"),
+    ("machines.errand", "needs an agent at work on a machine"),
+    ("machines.errand_done", "needs an agent at work on a machine"),
+    ("deployments.approve", "a person approves it with their own sign-in"),
+    ("agents.tell", "needs an agent at work, and here it finishes at once"),
+    ("agents.set_limit", "needs an agent at work, and here it finishes at once"),
+    ("agents.correct_memory", "needs something that an agent remembers"),
     ("search.ask", "needs a model, and guides connect none"),
     ("search.answer", "needs a question that was asked"),
     ("search.suggest", "needs a model, and guides connect none"),
@@ -191,85 +207,16 @@ const NOT_YET: &[(&str, &str)] = &[
     ("tickets.guidance", "needs a repository with files in it, and guides push nothing"),
 ];
 
-/// What arrived before its guide was written: an operation, or a whole area when it ends with a
-/// dot. The guides are not complete until this is empty, and an entry goes as soon as it has an
-/// example. New areas do not belong here.
-const OWED: &[&str] = &[
-    // These need an agent at work, with a model that answers.
-    "agents.correct_memory",
-    "agents.judge",
-    "agents.set_limit",
-    "agents.tell",
-    "agents.transcript",
-    "agents.work",
-    "connections.",
-    "deployments.",
-    "evidence.",
-    "budgets.list",
-    "code.about_path",
-    "code.accept",
-    "code.add_key",
-    "code.allow_secret",
-    "code.archive",
-    "code.arrivals",
-    "code.cancel_transfer",
-    "code.compare_fork",
-    "code.create_release",
-    "code.critical",
-    "code.delete",
-    "code.delete_release",
-    "code.deleted",
-    "code.dependencies",
-    "code.dismiss_vulnerability",
-    "code.draft_notes",
-    "code.edit",
-    "code.edit_release",
-    "code.edit_repository",
-    "code.file_locks",
-    "code.fork",
-    "code.forks",
-    "code.get_release",
-    "code.if_visibility",
-    "code.keys",
-    "code.lock_file",
-    "code.look_up",
-    "code.mirror_now",
-    "code.mirrors",
-    "code.offer_transfer",
-    "code.offered_transfer",
-    "code.owners",
-    "code.releases",
-    "code.remove_key",
-    "code.restore",
-    "code.search",
-    "code.secrets",
-    "code.set_mirror",
-    "code.set_visibility",
-    "code.ssh",
-    "code.stop_mirror",
-    "code.sync_fork",
-    "code.take_over",
-    "code.unarchive",
-    "code.undismiss_vulnerability",
-    "code.unlock_file",
-    "code.vulnerabilities",
-    "machines.errand",
-    "machines.errand_done",
-    "workflows.language",
-    "workflows.rewrite",
-];
-
-fn owed(op: &str) -> bool {
-    OWED.iter().any(|o| *o == op || (o.ends_with('.') && op.starts_with(o)))
-}
-
 #[test]
 fn every_example_in_the_guides_works() {
     let registry = app::registry();
     let mut shown = BTreeSet::new();
     let mut ran = 0;
     let mut wrong = Vec::new();
-    for (page, text) in docs::PAGES.iter().filter(|(p, _)| p.starts_with("guide/")) {
+    for (page, text) in docs::PAGES
+        .iter()
+        .filter(|(p, _)| p.starts_with("guide/") && std::env::var("GUIDE").map_or(true, |g| p.ends_with(&g)))
+    {
         // Each guide starts in an organization with one team and nothing in it.
         let now = server::now();
         let server = Server::start_at(now);
@@ -278,12 +225,17 @@ fn every_example_in_the_guides_works() {
         std::fs::create_dir_all(&folder).unwrap();
         let mut env = server.env();
         env.insert("PLUMBLINE_FOLDER".into(), folder.display().to_string());
-        let named = |b: &str| Some((b.lines().next()?.strip_prefix("# ")?.to_owned(), b.to_owned()));
-        let files = blocks(text, "toml").filter_map(named).collect();
+        let name = |b: &str| {
+            let first = b.lines().next()?;
+            let xml = || first.strip_prefix("<!-- ")?.strip_suffix(" -->");
+            first.strip_prefix("# ").or_else(xml).map(str::to_owned)
+        };
+        let shows = blocks(text, "toml").chain(blocks(text, "xml"));
+        let files = shows.filter_map(|b| Some((name(b)?, b.to_owned()))).collect();
         let names = [("TOKEN".to_owned(), OWNER.to_owned()), ("SERVER".to_owned(), server.url.clone())].into();
         let mut shell = Shell { env, names, files, made: 0, folder: folder.clone(), inside: PathBuf::new(), now };
         // What the tests say, one run after another, for guides that show it.
-        let mut reports: Vec<&str> = blocks(text, "xml").collect();
+        let mut reports: Vec<&str> = blocks(text, "xml").filter(|b| name(b).is_none()).collect();
         let machine = (!reports.is_empty()).then(|| server.attach());
         for line in examples(text).filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
             let (said, op) = shell.line(line);
@@ -299,7 +251,7 @@ fn every_example_in_the_guides_works() {
             }
             ran += 1;
             // What only a person can confirm is shown as refused, because nobody is here in person.
-            let person = registry.ops.get(op.as_str()).is_some_and(|o| o.needs_person);
+            let person = said.err.starts_with("A person has to confirm this");
             if !refused || person || NOT_YET.iter().any(|(o, _)| *o == op) {
                 shown.insert(op);
             }
@@ -308,13 +260,15 @@ fn every_example_in_the_guides_works() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     println!("{ran} examples");
-    let missing: Vec<&&str> = registry.ops.keys().filter(|o| !shown.contains(**o) && !owed(o)).collect();
+    // While writing a guide: GUIDE=chat cargo test -p cli --test guides
+    if std::env::var("GUIDE").is_ok() {
+        return;
+    }
+    let missing: Vec<&&str> = registry.ops.keys().filter(|o| !shown.contains(**o)).collect();
     assert!(
         missing.is_empty(),
         "No example of {missing:?}. Add one that works to docs/guide/AREA.md, in a ```sh block, then run `cargo xtask generate`."
     );
-    let paid: Vec<&&str> = OWED.iter().filter(|o| shown.contains(**o)).collect();
-    assert!(paid.is_empty(), "{paid:?} have examples now: take them out of OWED");
 }
 
 #[test]
@@ -322,10 +276,6 @@ fn every_area_has_a_guide_that_starts_by_saying_what_it_is() {
     let pages: BTreeMap<&str, &str> = docs::PAGES.iter().copied().collect();
     let areas: BTreeSet<&str> = app::registry().ops.keys().map(|o| o.split('.').next().unwrap()).collect();
     for area in areas {
-        let whole = format!("{area}.");
-        if OWED.contains(&whole.as_str()) && !pages.contains_key(format!("guide/{area}").as_str()) {
-            continue;
-        }
         for page in [format!("guide/{area}"), format!("reference/{area}")] {
             let text = pages.get(page.as_str());
             assert!(

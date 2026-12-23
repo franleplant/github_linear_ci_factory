@@ -14,7 +14,7 @@ const changes = [
 test("a person sees what came of an agent's changes, and what a merged one cost", { tag: "@film" }, async ({ page, request }) => {
   const owner = Agent.owner(request);
   await owner.use("access_create_team", { handle: "office", name: "Office" });
-  const code = await Code.create(owner, "front-office", { "README.md": "How the office works.\n" });
+  const code = await Code.create(owner, "office-handbook", { "README.md": "How the office works.\n" });
   for (const [branch, title] of changes) code.push(branch, { [`${branch}.md`]: `${title}.\n` }, title);
   const script: Line[] = [
     { uses: changes.map(([branch, title]) => ["use", { operation: "pulls.create", input: { repo: code.id, branch, title, description: `${title}.` } }]) },

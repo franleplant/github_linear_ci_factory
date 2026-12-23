@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: deployments
 
-Everything that can be done with deployments.
+Everything that can be done with deployments. [The guide](../guide/deployments.md) explains how it fits together.
 
 ## Approve deployment
 
@@ -56,6 +56,9 @@ It answers:
 | `ended_at` | number | Optional. |
 | `given` | JSON | What the steps before it gave, for its commands. Going back to it needs the same again. |
 
+```sh
+plumbline deployments approve $URGENT $FIRST true   # refused
+```
 
 ## Deployment
 
@@ -87,6 +90,9 @@ It answers:
 | `approvals_needed` | number |  |
 | `can_approve` | yes or no |  |
 
+```sh
+plumbline deployments get $DEPLOYMENT
+```
 
 ## Deployments
 
@@ -115,6 +121,11 @@ It answers:
 | `items` | list of {id, place, target, state, note, reason, run, at, step, workflow, version, name, contents, asked_by, parts, done, next, not_before, doing, runs, urgent, approvals, previous, created_at, created_seq, began_at, live_at, ended_at, given} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+URGENT=$(plumbline deployments list team:core production --only items.0.id)
+NEWER=$(plumbline deployments list team:core production --only items.0.id)
+DEPLOYMENT=$(plumbline deployments list team:core production --only items.0.id)
+```
 
 ## Pause deployment
 
@@ -167,6 +178,9 @@ It answers:
 | `ended_at` | number | Optional. |
 | `given` | JSON | What the steps before it gave, for its commands. Going back to it needs the same again. |
 
+```sh
+plumbline deployments pause $DEPLOYMENT "Orders look slow."
+```
 
 ## Promote deployment
 
@@ -218,6 +232,9 @@ It answers:
 | `ended_at` | number | Optional. |
 | `given` | JSON | What the steps before it gave, for its commands. Going back to it needs the same again. |
 
+```sh
+plumbline deployments promote $DEPLOYMENT
+```
 
 ## Put deployment first
 
@@ -270,6 +287,9 @@ It answers:
 | `ended_at` | number | Optional. |
 | `given` | JSON | What the steps before it gave, for its commands. Going back to it needs the same again. |
 
+```sh
+plumbline deployments put-first $URGENT "It repairs the checkout."
+```
 
 ## Report health
 
@@ -323,6 +343,9 @@ It answers:
 | `ended_at` | number | Optional. |
 | `given` | JSON | What the steps before it gave, for its commands. Going back to it needs the same again. |
 
+```sh
+plumbline deployments report $DEPLOYMENT true
+```
 
 ## Resume deployment
 
@@ -374,6 +397,9 @@ It answers:
 | `ended_at` | number | Optional. |
 | `given` | JSON | What the steps before it gave, for its commands. Going back to it needs the same again. |
 
+```sh
+plumbline deployments resume $DEPLOYMENT
+```
 
 ## Roll back deployment
 
@@ -426,6 +452,9 @@ It answers:
 | `ended_at` | number | Optional. |
 | `given` | JSON | What the steps before it gave, for its commands. Going back to it needs the same again. |
 
+```sh
+plumbline deployments roll-back $NEWER "Orders fail."
+```
 
 ## Withdraw deployment
 
@@ -476,3 +505,7 @@ It answers:
 | `live_at` | number | Optional. |
 | `ended_at` | number | Optional. |
 | `given` | JSON | What the steps before it gave, for its commands. Going back to it needs the same again. |
+
+```sh
+plumbline deployments withdraw $URGENT
+```

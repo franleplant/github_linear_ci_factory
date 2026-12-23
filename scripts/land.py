@@ -92,6 +92,8 @@ def main():
     bring_in_main()
     files = git("diff", "--name-only", "origin/main...HEAD").splitlines()
     checks = sys.argv[2:] or [c for c, what in TOUCHED.items() if any(re.match(what, f) for f in files)]
+    if checks == ["none"]:  # for when you just ran what is needed yourself
+        checks = []
     print("Checking:", " ".join(checks) or "nothing", flush=True)
     if checks and subprocess.run(["scripts/check.sh", *checks], cwd=ROOT).returncode:
         sys.exit("Not merged. Fix this and run it again. If main itself is broken there, name only the other checks.")
