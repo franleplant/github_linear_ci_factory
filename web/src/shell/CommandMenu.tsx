@@ -56,6 +56,14 @@ function Inside(p: { onClose: () => void }) {
     const name = f.subject.slice(kind.kind.length + 1);
     lines.push({ id: f.subject, group: t("Found"), name: f.title, icon: <kind.icon aria-hidden="true" />, end: f.status, run: () => void go(kind.to(name)) });
   }
+  if (wanted)
+    lines.push({
+      id: "search",
+      group: t("Look further"),
+      name: t("Search everything for “{text}”", { text: text.trim() }),
+      icon: <Search aria-hidden="true" />,
+      run: () => void go(`/search?q=${encodeURIComponent(text.trim())}`),
+    });
   const chosen = Math.min(at, lines.length - 1);
   useEffect(() => {
     document.getElementById(`${id}-${chosen}`)?.scrollIntoView({ block: "nearest" });

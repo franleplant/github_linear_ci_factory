@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
-use store_pg::PgStore;
+use store_pg::{PgIndex, PgStore};
 use workflows::outside::Outside;
 use workflows::vault::Vault;
 
@@ -55,7 +55,10 @@ fn engine(files: &str, url: &str) -> Result<Arc<Engine>, String> {
     let minds = Minds(Arc::new(Providers::new(inside.clone())));
     let outside = Outside(Arc::new(Internet::new(inside)));
     let files = Files::directory(files.as_ref()).map_err(|e| format!("Cannot use {files} for files: {e}"))?;
-    Ok(Arc::new(app::engine(Arc::new(store), files).with(front).with(vault).with(outside).with(minds)))
+    let index = find::Indexed(Arc::new(PgIndex::new(
+        PgStore::open(&database).map_err(|e| format!("Cannot open the database: {e:?}"))?,
+    )));
+    Ok(Arc::new(app::engine(Arc::new(store), files).with(index).with(front).with(vault).with(outside).with(minds)))
 }
 
 fn secret_keys(files: &Path) -> Result<Vec<[u8; 32]>, String> {

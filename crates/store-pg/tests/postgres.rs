@@ -94,3 +94,69 @@ fn a_thousand_claims() -> u128 {
     println!("claims answered: half within {} ms, all within {} ms", times[AGENTS / 2], times[AGENTS - 1]);
     times[AGENTS - 1]
 }
+
+/// NAV-5. The index in Postgres finds the same, in the same order, as one that looks at everything.
+#[test]
+fn keeps_the_search_contract() {
+    let index = store_pg::PgIndex::new(PgStore::open(&url()).unwrap());
+    let found = sim::index_contract::check(&index, &realm("search"));
+    assert!(found > 200, "only {found} searches found something");
+}
+
+/// NAV-5 with much to look through, run by `scripts/check.sh speed`: 100,000 things of about 40
+/// words, where some words are in all of them.
+#[test]
+#[ignore = "measures time, so it runs by itself"]
+fn a_search_among_a_hundred_thousand_things_takes_half_a_second_at_most() {
+    use find::index::{Entry, Index, Wanted};
+    use find::words::{Sought, words};
+    const ALL: u64 = 100_000;
+    let index = store_pg::PgIndex::new(PgStore::open(&url()).unwrap());
+    let realm = realm("much");
+    let entry = |i: u64| {
+        let title = words(&format!("t{} everywhere", i % 5000));
+        // Few words are common and many are rare, as in any language.
+        let of = |n: u64| (i.wrapping_mul(2_654_435_761).wrapping_add(n * 40_503) % 1_000_003) as f64 / 1_000_003.0;
+        let mut all = words(&(0..40).map(|n| format!("w{} ", (of(n).powi(3) * 50_000.0) as u64)).collect::<String>());
+        all.extend(title.iter().cloned());
+        let (place, who) = (format!("team:{}", i % 50), vec![format!("m{}", i % 300)]);
+        Entry {
+            subject: format!("ticket:{i}"),
+            kind: "ticket".into(),
+            place,
+            title,
+            words: all,
+            who,
+            open: Some(i.is_multiple_of(3)),
+            at: i,
+        }
+    };
+    for from in (0..ALL).step_by(1000) {
+        let put: Vec<Entry> = (from..from + 1000).map(entry).collect();
+        assert!(index.write(&realm, from, from + 1000, &put, &[]).unwrap());
+    }
+    // Postgres does this by itself within a minute of so many changes.
+    postgres::Client::connect(&url(), postgres::NoTls).unwrap().batch_execute("analyze found").unwrap();
+    let hidden: Vec<String> = (0..49).map(|t| format!("team:{t}")).collect();
+    let mut slowest = 0;
+    for (text, not_places) in [
+        ("t77", vec![]),
+        ("everywhere", vec![]),
+        ("every", vec![]),
+        ("w1", vec![]),
+        ("w3 every", vec![]),
+        ("every w", hidden),
+        ("nowhere", vec![]),
+    ] {
+        let w = Wanted { sought: Sought::read(text), not_places, ..Wanted::default() };
+        let best = (0..5).map(|_| {
+            let start = Instant::now();
+            index.find(&realm, &w, None, 20).unwrap();
+            start.elapsed().as_millis()
+        });
+        let best = best.min().unwrap();
+        println!("{text}: {best} ms");
+        slowest = slowest.max(best);
+    }
+    assert!(slowest < 500, "the slowest search took {slowest} ms");
+}

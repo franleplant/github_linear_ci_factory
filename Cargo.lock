@@ -102,6 +102,7 @@ dependencies = [
  "agents",
  "code",
  "files",
+ "find",
  "inbox",
  "kernel",
  "objects",
@@ -785,6 +786,17 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "find"
+version = "0.1.0"
+dependencies = [
+ "kernel",
+ "schemars",
+ "serde",
+ "serde_json",
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -2221,6 +2233,7 @@ dependencies = [
  "base64 0.22.1",
  "code",
  "files",
+ "find",
  "flate2",
  "getrandom 0.3.4",
  "githost",
@@ -2305,6 +2318,7 @@ dependencies = [
  "app",
  "code",
  "files",
+ "find",
  "identity",
  "inbox",
  "kernel",
@@ -2376,6 +2390,7 @@ version = "0.1.0"
 dependencies = [
  "app",
  "files",
+ "find",
  "kernel",
  "postgres",
  "serde_json",

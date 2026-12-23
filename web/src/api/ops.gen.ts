@@ -636,6 +636,12 @@ export type EvidenceDemand = {
   /** Changes to paths these patterns cover, such as `billing/**`. All changes, if empty. */
   paths?: (string)[];
 };
+/** A piece of an extract. */
+export type ExtractPiece = {
+  /** It is what you looked for. */
+  found?: boolean;
+  text: string;
+};
 /** A test that failed, and what it needs to fail in the same way again. */
 export type FailedCase = {
   /** The seed or the case that the test recorded, as it wrote it. */
@@ -750,6 +756,18 @@ export type Found = {
   text: string;
   /** It came from outside and nobody has accepted it. */
   untrusted: boolean;
+};
+export type FoundThing = {
+  /** When it last changed, in milliseconds since 1970. */
+  at: number;
+  /** Where the words are in its text, if they are not only in its title. */
+  extract: (ExtractPiece)[];
+  /** Whether it is still open. Absent for what never ends. */
+  open?: boolean | null;
+  place: Scope;
+  /** Its name, such as `ticket:k3f9`. */
+  subject: string;
+  title: string;
 };
 /** Access given to a member or a team. */
 export type Grant = {
@@ -5734,6 +5752,30 @@ export interface Ops {
   worked: number;
   workflow: string;
 } };
+  /** Finds tickets, pull requests, documents, runs, people and everything else that you can read, by their words. What is written now is found within a minute. */
+  "search.find": { input: {
+  /** From the previous page. */
+  after?: string | null;
+  /** Only these kinds, such as `ticket` or `pull`. All kinds if left out. */
+  kinds?: (string)[];
+  /** How many at most, up to 50. 20 if left out. */
+  limit?: number | null;
+  /** Only what is still open, or only what is closed. */
+  open?: boolean | null;
+  /** Only in this place, such as `team:core` or `repo:k3f9`. */
+  place?: Scope | null;
+  /** Only what changed since this time, in milliseconds since 1970. */
+  since?: number | null;
+  /** Words to look for. Each has to be there, or be the beginning of a word there. Words in quotes have to be there exactly so. Can be empty, to see the latest that the filters let by. */
+  text?: string;
+  /** Only what this member made or works on. */
+  who?: string | null;
+}; output: {
+  /** Best first: those with every word in the title, then the latest. */
+  items: (FoundThing)[];
+  /** Pass as `after` to go on. Absent when nothing else fits. */
+  next?: string | null;
+} };
   /** The secrets of a place, with their limits and when each was last used. Never their values. */
   "secrets.list": { input: {
   after?: string | null;
@@ -8009,6 +8051,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "runs.record_step": { title: "Say what happened", about: "For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.", query: false, destructive: false },
   "runs.rerun": { title: "Run again", about: "Makes a new run like a finished one, from the start or only from what did not succeed. The first run's record does not change.", query: false, destructive: false },
   "runs.resume": { title: "Resume run", about: "Lets a paused run go on from where it was.", query: false, destructive: false },
+  "search.find": { title: "Search everything", about: "Finds tickets, pull requests, documents, runs, people and everything else that you can read, by their words. What is written now is found within a minute.", query: true, destructive: false },
   "secrets.list": { title: "Secrets", about: "The secrets of a place, with their limits and when each was last used. Never their values.", query: true, destructive: false },
   "secrets.remove": { title: "Remove secret", about: "Removes a secret and its value. Steps that name it fail from then on.", query: false, destructive: true },
   "secrets.set": { title: "Save secret", about: "Adds a secret for workflows to use, or replaces its value. Nobody can read the value back. Everyone who can change the code that runs with it, including scripts that a step calls, is trusted with it.", query: false, destructive: false },

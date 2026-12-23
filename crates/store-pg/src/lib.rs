@@ -3,6 +3,10 @@
 //! `transact` locks the organization's row before it reads, so every server takes turns and no
 //! server needs to be the leader. A server that dies loses its connection, and with it the lock.
 
+mod index;
+
+pub use index::PgIndex;
+
 use kernel::log::LogRecord;
 use kernel::store::{Decide, Look, Pairs, Snapshot, Store, StoreError};
 use postgres::types::ToSql;

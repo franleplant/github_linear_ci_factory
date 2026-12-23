@@ -1,6 +1,7 @@
 //! The whole product as one registry. Adding an area is one line here and one in `Cargo.toml`.
 
 mod checks;
+mod find;
 mod inbox;
 mod pulls;
 mod queue;
@@ -13,6 +14,7 @@ use std::sync::Arc;
 use workflows::in_code::Repositories;
 
 /// The product on top of its storage: the log and state in one, large bytes in the other.
+/// Search finds only what this process read, until it is given an index that servers share.
 pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
     Engine::new(registry(), store)
         .with(code::packs::Packs::new(files.clone()))
@@ -21,6 +23,8 @@ pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
         .with(pulls::others())
         .with(queue::others())
         .with(inbox::sources())
+        .with(find::sources())
+        .with(::find::Indexed(Arc::new(::find::index::InMemory::default())))
 }
 
 pub fn registry() -> Registry {
@@ -36,6 +40,7 @@ pub fn registry() -> Registry {
     let r = ::queue::register(r);
     let r = workflows::register(r);
     let r = ::inbox::register(r);
+    let r = ::find::register(r);
     agents::register(r)
 }
 
