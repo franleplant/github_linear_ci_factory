@@ -14,6 +14,7 @@ import { Waiting } from "../ui/states";
 import { type Area, Areas, At } from "../ui/things";
 import { Toasts } from "../ui/toast";
 import { CommandMenu } from "./CommandMenu";
+import { Confirm } from "./Confirm";
 import { PlumbMark } from "./Mark";
 import { Switcher } from "./Switcher";
 import { Standing } from "./Standing";
@@ -121,6 +122,7 @@ function SignedIn(p: { me: Member }) {
                 <Route key={a.path} path={`/${a.path}/*`} element={<a.page />} />
               ))}
               <Route path="/at/*" element={<At />} />
+              <Route path="/confirm/:op" element={<Confirm />} />
               <Route path="/" element={<Navigate to={`/${areas[0]?.path}`} replace />} />
               <Route
                 path="*"

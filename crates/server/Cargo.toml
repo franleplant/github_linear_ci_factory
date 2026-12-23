@@ -13,6 +13,7 @@ jiff.workspace = true
 sha2.workspace = true
 code.workspace = true
 kernel.workspace = true
+rules.workspace = true
 app.workspace = true
 workflows.workspace = true
 network.workspace = true

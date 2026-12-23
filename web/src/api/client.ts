@@ -175,7 +175,7 @@ export function useStart(): <O extends OpName>(op: O, input: Ops[O]["input"], as
 }
 
 /** One action, and how it is going. */
-export function useAct<O extends OpName>(op: O, asking: () => Pick<Asking, "expect"> = () => ({})) {
+export function useAct<O extends OpName>(op: O, asking: () => Asking = () => ({})) {
   const start = useStart();
   return useMutation<Ops[O]["output"], Refused, Ops[O]["input"]>({ mutationFn: (input) => start(op, input, asking()), networkMode: "always" });
 }

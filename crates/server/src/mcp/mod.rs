@@ -160,8 +160,14 @@ impl Caller<'_> {
              Read docs_read with a page such as guide/tickets before working in an area for the first time. \
              Give each change a new _request.key, and repeat a call with the same key if its answer was lost. \
              Use _request.preview before a change that is hard to undo. \
-             When a call is refused, message says what to do and try_again says whether the same call can work later.",
+             When a call is refused, message says what to do and try_again says whether the same call can work later. \
+             Some things only a person can do. Give them the link in the refusal, and repeat the call with the same key once they confirmed. \
+             To sign in, or to add or change a passkey, password or code, send them to {}/account/signing-in. \
+             To see the value of an access token they create, send them to {}/{}/members.",
             self.all_areas().join(", "),
+            self.address,
+            self.realm,
+            self.address,
             self.address,
             self.realm
         )
@@ -293,7 +299,8 @@ fn call(c: &Caller, op: &'static str, params: &Value, newer: bool) -> Result<Val
             let mut said = crate::http::refused(&r);
             if r.code == RefusalCode::NeedsPerson {
                 // MCP-3: say what is needed and give a link for the person.
-                let link = confirm_link(c.address, op, &input, how["key"].as_str());
+                let place = if c.engine.registry().ops[op].personal { None } else { Some(c.realm) };
+                let link = crate::http::confirm_link(c.address, place, op, &input, how["key"].as_str());
                 said["link"] = json!(link);
                 let can_ask = newer && params["_meta"][ABILITIES]["elicitation"]["url"].is_object();
                 // Asked once. If the person has not confirmed by the next attempt, that is the answer.
@@ -316,12 +323,4 @@ fn call(c: &Caller, op: &'static str, params: &Value, newer: bool) -> Result<Val
         output
     };
     Ok(json!({ "content": text(&compact::brief(&output)), "structuredContent": output, "isError": false }))
-}
-
-/// Where a person sees exactly what is asked and confirms it. What is asked is after the `#`,
-/// which browsers do not send, so it is in no server's log.
-pub fn confirm_link(address: &str, op: &str, input: &Value, key: Option<&str>) -> String {
-    use base64::Engine as _;
-    let asked = json!({ "input": input, "key": key }).to_string();
-    format!("{address}/confirm/{op}#{}", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(asked))
 }
