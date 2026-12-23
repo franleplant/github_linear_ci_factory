@@ -216,3 +216,22 @@ covers = "code"
 file = "crates/cli/tests/offline.rs"
 check = "tickets_made_and_linked_offline_arrive_and_a_circle_is_held_back"
 limits = "Chosen cases."
+
+[[claim]]
+supports = ["MCP-3"]
+claim = "What only a person may do is refused with a link that says exactly what was asked. Once the person did it, the program gets the answer by repeating its request, and nothing else is opened by that."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/accounts.rs"
+check = "a_person_confirms_what_a_program_asked_for_and_the_program_learns_it"
+limits = "One operation of an organization and one of an account."
+
+[[claim]]
+supports = ["MCP-3"]
+claim = "A person who follows an agent's link sees what is asked and what will happen, confirms it, and the agent goes on."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/confirm.spec.ts"
+check = "an agent asks for what only a person may do, and the person sees it and confirms it"
+completes = true
+limits = "One operation, right after signing in. That a person who signed in long ago is asked again is shown in accounts.spec.ts."

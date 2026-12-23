@@ -49,6 +49,9 @@ pub fn run(args: &[String], io: &mut Io) -> u8 {
             if let Some(detail) = r["detail"].as_object().filter(|d| !d.is_empty()) {
                 text = format!("{text}\n\n{}", show::answer(&Value::from(detail.clone())).trim_end());
             }
+            if let Some(link) = r["link"].as_str() {
+                text = format!("{text}\n\nOpen this to see what is asked and confirm it:\n{link}");
+            }
             if args.iter().any(|a| a == "--json") {
                 text = r.to_string();
             }

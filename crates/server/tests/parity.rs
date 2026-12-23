@@ -232,7 +232,14 @@ async fn a_preview_changes_nothing_and_a_repeat_changes_nothing_more() {
         assert_eq!(before, s.history(), "{}: a preview changed something", op.name);
         let how = How { key: Some(format!("k{step}")), ..How::default() };
         let first = s.ask(Way::Mcp, "owner", op.name, &input, &how).await;
-        assert_eq!(preview, first, "{}: the preview said something else", op.name);
+        // The link for a person carries the key, and a preview has none.
+        let said = |mut answer: Result<Value, Value>| {
+            if let Err(Value::Object(refusal)) = &mut answer {
+                refusal.remove("link");
+            }
+            answer
+        };
+        assert_eq!(said(preview), said(first.clone()), "{}: the preview said something else", op.name);
         let after = s.history();
         if let Ok(v) = &first {
             // Whoever repeats it may write the same fields in another order.

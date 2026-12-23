@@ -222,6 +222,16 @@ pub fn refused(r: &Refusal) -> Value {
     out
 }
 
+/// Where a person sees exactly what is asked and confirms it (MCP-3): in the organization, or for
+/// what concerns their account, in none. What is asked is after the `#`, which browsers do not
+/// send, so it is in no server's log.
+pub fn confirm_link(address: &str, org: Option<&str>, op: &str, input: &Value, key: Option<&str>) -> String {
+    use base64::Engine as _;
+    let asked = json!({ "input": input, "key": key }).to_string();
+    let asked = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(asked);
+    format!("{address}/{}/confirm/{op}#{asked}", org.unwrap_or("account"))
+}
+
 /// Runs blocking work away from the threads that serve connections.
 pub(crate) async fn work<T: Send + 'static>(f: impl FnOnce() -> Result<T, Fault> + Send + 'static) -> Result<T, Fault> {
     tokio::task::spawn_blocking(f).await.unwrap_or_else(|e| Err(Fault::Broken(e.to_string())))
@@ -244,6 +254,10 @@ async fn run(
         given => given.flatten(),
     };
     let route = if text(&h, "client") == Some("cli") { "cli" } else { "api" };
+    // For whoever cannot confirm it from where they are.
+    let key = text(&h, "idempotency-key");
+    let org_shown = s.engine.registry().ops.get(op.as_str()).filter(|o| !o.personal).map(|_| org.as_str());
+    let link = confirm_link(&s.address(&h), org_shown, &op, &input, key);
     let (org, actor) = match who_runs(&s, &org, &h, &op, route).await {
         Ok(a) => a,
         Err(f) => return fault(f),
@@ -260,6 +274,11 @@ async fn run(
     match work(move || s.engine.run(&org, request, now)).await {
         Ok(r) => Json(json!({ "seq": r.seq, "output": r.output, "events": r.events, "repeated": r.repeated }))
             .into_response(),
+        Err(Fault::Refused(r)) if r.code == RefusalCode::NeedsPerson => {
+            let mut said = refused(&r);
+            said["link"] = json!(link);
+            (StatusCode::FORBIDDEN, Json(said)).into_response()
+        }
         Err(f) => fault(f),
     }
 }

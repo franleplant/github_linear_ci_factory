@@ -459,9 +459,6 @@ impl Engine {
         read_untrusted: &AtomicBool,
     ) -> Answer {
         let Request { actor, input, key, expect, preview, .. } = request;
-        if op.needs_person && !actor.in_person {
-            return Err(Fault::needs_person());
-        }
         access::may_run(state, &actor, op.name)?;
         let asked = sha256_hex(&serde_json::to_vec(&(op.name, in_order(&input)))?);
         let done_key = key.map(|k| encode(&("done", &actor.member, k)));
@@ -475,6 +472,11 @@ impl Engine {
                     "This key was already used for a different request. Use a new one.",
                 ))
             };
+        }
+        // After the keys, so that a program that asked can learn what came of it once the person
+        // confirmed it.
+        if op.needs_person && !actor.in_person {
+            return Err(Fault::needs_person());
         }
         let end = head.seq;
         self.commit(op.name, actor, now, state, head, log, preview, |tx| {

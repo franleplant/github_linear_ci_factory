@@ -39,6 +39,8 @@ The status says what kind of refusal it is. The body says more:
 - `later`: it can work once something else has changed.
 - `with_the_same_key`: it is not known whether it happened. Repeat it with the same key to find out.
 
+When the code is `needs_person`, there is also a `link`. Give it to a person, who sees what was asked and confirms it. Repeat the request with the same key afterwards to get the answer.
+
 ## Follow what happens
 
 `GET /api/v1/ORGANIZATION/follow?after=SEQ` sends each event after that position as a server-sent event, and then new ones as they happen. Take `seq` from any answer, and nothing is missed in between.
