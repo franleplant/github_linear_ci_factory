@@ -8,14 +8,13 @@
 //!   or commit.
 
 use crate::http::{Shared, fault, text, work};
-use crate::now;
 use crate::who::who;
+use axum::Json;
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::routing::{MethodRouter, get, post};
 use files::File;
 use files::store::{Contents, Files};
 use kernel::{Fault, Level, Scope};
@@ -30,11 +29,14 @@ use tokio_util::io::{StreamReader, SyncIoBridge};
 /// The most one upload can hold.
 const LARGEST: usize = 5 << 30;
 
-pub fn routes() -> Router<Shared> {
-    Router::new()
-        .route("/files/{org}", post(upload).layer(DefaultBodyLimit::max(LARGEST)))
-        .route("/files/{org}/{file}", get(download))
-        .route("/raw/{org}/{repo}/{*path}", get(raw))
+pub fn uploads() -> MethodRouter<Shared> {
+    post(upload).layer(DefaultBodyLimit::max(LARGEST))
+}
+pub fn downloads() -> MethodRouter<Shared> {
+    get(download)
+}
+pub fn in_repositories() -> MethodRouter<Shared> {
+    get(raw)
 }
 
 #[derive(Deserialize)]
@@ -56,14 +58,16 @@ async fn upload(
     let mut body = SyncIoBridge::new(body);
     let done = work(move || {
         // Before anything is kept, so that only members can fill the store.
-        let (files, _) = e.look(&org, actor.clone(), now(), |v| {
+        let (files, _) = e.look(&org, actor.clone(), e.now(), |v| {
             v.require(&Scope::member(&v.actor().member), Level::Write)?;
             Ok(v.service::<Files>()?.clone())
         })?;
         let kept = files.put(&mut body)?;
         // The bytes are known to be the caller's here and nowhere else, so this is no operation
         // that could be called with someone else's hash.
-        e.act(&org, "files.upload", actor, now(), move |tx| Ok(serde_json::to_value(files::add(tx, &q.name, &kept)?)?))
+        e.act(&org, "files.upload", actor, e.now(), move |tx| {
+            Ok(serde_json::to_value(files::add(tx, &q.name, &kept)?)?)
+        })
     });
     match done.await {
         Ok(r) => Json(r.output).into_response(),
@@ -83,7 +87,7 @@ async fn download(State(e): State<Shared>, Path((org, id)): Path<(String, String
         Err(f) => return fault(f),
     };
     let found = work(move || {
-        Ok(e.look(&org, actor, now(), |v| {
+        Ok(e.look(&org, actor, e.now(), |v| {
             let f = v.get::<File>(&id)?.ok_or_else(|| Fault::not_found("such file"))?;
             let contents = v.service::<Files>()?.open(&f.hash)?;
             Ok((f, contents))
@@ -124,7 +128,8 @@ async fn raw(
         Ok(a) => a,
         Err(f) => return fault(f),
     };
-    match work(move || Ok(e.look(&org, actor, now(), |v| code::ops::browse::raw(v, &repo, &q.at, &path))?.0)).await {
+    let now = e.now();
+    match work(move || Ok(e.look(&org, actor, now, |v| code::ops::browse::raw(v, &repo, &q.at, &path))?.0)).await {
         Ok(f) => serve(&h, &f.name, f.media, &f.id.to_string(), Arc::new(Whole(f.data))),
         Err(f) => fault(f),
     }

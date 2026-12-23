@@ -1,62 +1,181 @@
-//! Routes:
+//! Routes. [`doors`] lists every one, each with what an agent uses in its place, and the parity page
+//! shows that list. There is no other way to add a route, so nothing the screen can reach is
+//! missing from it (G15, MCP-2).
 //!
-//! - `POST /api/{org}/{operation}`: any operation. The body is its input. `Idempotency-Key`,
+//! - `POST /api/v1/{org}/{operation}`: any operation. The body is its input. `Idempotency-Key`,
 //!   `Expect-Version: subject@version` and `Preview: true` say how.
-//! - `GET /api/{org}/follow?after=n`: what happens after log position `n`, or from now on, as server-sent events.
-//! - `POST /mcp/{org}?areas=a,b`: Model Context Protocol.
-//! - `POST /hooks/{org}/{workflow}/{name}`: another service starts a workflow. `X-Signature-256` or
-//!   `X-Hub-Signature-256` signs the body, and `X-Request-Id` or `X-GitHub-Delivery` lets a repeat count once.
-//! - `GET /api/catalog`: every operation and event.
-//! - `POST /files/{org}?name=…` with a file as the body, and `GET /files/{org}/{file}`. See [`crate::files`].
-//! - `/machines/{org}/files`: files of the steps that machines run. See [`crate::machines`].
-//! - `/machines/{org}/line`, `/enter/…`, `/terminal/…`: ways into what machines run. See [`crate::doors`].
-//! - `POST /sign-in/{org}` with `{"token": …}` and `POST /sign-out`: the browser's cookie.
 
 use crate::who::{who, who_runs};
-use crate::{catalog, mcp, now};
+use crate::{Clock, auth, catalog, follow, mcp, scim, sso};
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{MethodRouter, get, post};
 use axum::{Json, Router};
 use kernel::op::RefusalCode;
-use kernel::{Actor, Engine, Fault, Request};
+use kernel::{Actor, Engine, Fault, Refusal, Request};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::convert::Infallible;
 use std::path::Path as FilePath;
 use std::sync::Arc;
-use std::time::Duration;
-use tokio_stream::wrappers::ReceiverStream;
 use tower_http::services::{ServeDir, ServeFile};
+use tower_http::set_header::SetResponseHeaderLayer;
 
-pub(crate) type Shared = Arc<Engine>;
 pub(crate) const COOKIE: &str = "session";
 
-pub fn router(engine: Shared, web: Option<&FilePath>) -> Router {
-    let r = Router::new()
-        .route("/api/catalog", get(|State(e): State<Shared>| async move { Json(catalog::catalog(e.registry())) }))
-        .route("/api/{org}/follow", get(follow))
-        .route("/api/{org}/{op}", post(run))
-        .route("/hooks/{org}/{workflow}/{name}", post(hook))
-        .route("/mcp/{org}", post(model_context))
-        .route("/sign-in/{org}", post(sign_in))
-        .route("/sign-out", post(|| async { with_cookie(json!({}), "", 0) }))
-        .layer(DefaultBodyLimit::max(4 << 20))
-        .merge(crate::files::routes())
-        .merge(crate::auth::routes())
-        .merge(crate::sso::routes())
-        .merge(crate::scim::routes())
-        .merge(crate::machines::routes())
-        .merge(crate::doors::routes())
-        .with_state(engine);
-    match web {
+/// What every route is given.
+#[derive(Clone)]
+pub struct Shared {
+    pub engine: Arc<Engine>,
+    pub clock: Clock,
+    /// Where people reach this server, such as `https://plumbline.example.com`. Set with
+    /// `PUBLIC_URL`. Without it, requests say.
+    pub public: Option<String>,
+}
+impl std::ops::Deref for Shared {
+    type Target = Engine;
+    fn deref(&self) -> &Engine {
+        &self.engine
+    }
+}
+impl Shared {
+    pub(crate) fn now(&self) -> u64 {
+        (self.clock)()
+    }
+    pub(crate) fn address(&self, h: &HeaderMap) -> String {
+        self.public.clone().unwrap_or_else(|| format!("http://{}", text(h, "host").unwrap_or("localhost")))
+    }
+}
+
+/// One route that is not an operation, and what an agent uses in its place.
+pub struct Door {
+    pub path: &'static str,
+    pub what: &'static str,
+    /// How an agent gets the same, or why MCP-3 leaves it to a person.
+    pub instead: &'static str,
+    /// Absent where another part of the server answers, as `git` does.
+    route: Option<fn() -> MethodRouter<Shared>>,
+}
+
+impl Door {
+    pub(crate) fn new(
+        path: &'static str,
+        what: &'static str,
+        instead: &'static str,
+        route: fn() -> MethodRouter<Shared>,
+    ) -> Self {
+        Door { path, what, instead, route: Some(route) }
+    }
+}
+
+pub const OPERATIONS: &str = "/api/v1/{org}/{op}";
+
+/// Every route apart from [`OPERATIONS`] and the web app's own files.
+pub fn doors() -> Vec<Door> {
+    let git = |path| Door {
+        path,
+        what: "Git over HTTPS, for git clone, fetch and push.",
+        instead: "This same address, with the agent's access token as the password.",
+        route: None,
+    };
+    let mut all = vec![
+        Door::new("/mcp/{org}", "Model Context Protocol.", "This is how agents reach every operation.", || {
+            post(model_context)
+        }),
+        Door::new(
+            "/api/v1/{org}/follow",
+            "What happens, as it happens, for keeping a page current.",
+            "Follow a resource with subscriptions/listen.",
+            || get(follow::follow),
+        ),
+        Door::new("/api/catalog", "Every operation and event.", "tools/list and resources/templates/list.", || {
+            get(|State(s): State<Shared>| async move { Json(catalog::catalog(s.engine.registry())) })
+        }),
+        Door::new(
+            "/files/{org}",
+            "Takes a file of any size.",
+            "files_put for up to 2 MB. For more, this same address with the agent's access token.",
+            crate::files::uploads,
+        ),
+        Door::new(
+            "/files/{org}/{file}",
+            "Gives a file, or a part of it.",
+            "files_get for up to 2 MB. For more, this same address with the agent's access token.",
+            crate::files::downloads,
+        ),
+        Door::new(
+            "/raw/{org}/{repo}/{*path}",
+            "Gives a file as it is in a repository.",
+            "code_file, or this same address with the agent's access token.",
+            crate::files::in_repositories,
+        ),
+        Door::new(
+            "/hooks/{org}/{workflow}/{name}",
+            "Another service starts a workflow with a web request it signs.",
+            "Start the workflow yourself with runs_start. This is for services that can only send web requests.",
+            || post(hook),
+        ),
+        Door::new(
+            "/machines/{org}/files",
+            "A machine keeps a file or cache of the step it is running.",
+            "Only a machine that holds the step can use it, with its own key. An agent reads what was kept from the run.",
+            crate::machines::keeping,
+        ),
+        Door::new(
+            "/machines/{org}/files/{file}",
+            "A machine gets a file or cache that its step uses.",
+            "Only a machine that holds the step can use it, with its own key. An agent reads what was kept from the run.",
+            crate::machines::fetching,
+        ),
+        Door::new(
+            "/sign-in/{org}",
+            "Signs a person in, in their browser.",
+            "Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request.",
+            || post(sign_in),
+        ),
+        Door::new(
+            "/sign-out",
+            "Forgets the browser's sign-in.",
+            "Nothing to do: an agent is not signed in between requests.",
+            || post(|| async { with_cookie(json!({}), "", 0) }),
+        ),
+        git("/git/{org}/{repo}/info/refs"),
+        git("/git/{org}/{repo}/git-upload-pack"),
+        git("/git/{org}/{repo}/git-receive-pack"),
+    ];
+    all.extend([auth::doors(), sso::doors(), scim::doors(), crate::doors::routes()].into_iter().flatten());
+    all
+}
+
+/// The page may load from and talk to this server only, so the list of routes is all it can use.
+const PAGE_MAY: &str = "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+
+/// Everything the server answers. A new address that is not an operation goes in [`doors`].
+pub fn router(engine: Arc<Engine>, web: Option<&FilePath>) -> Router {
+    router_at(engine, Arc::new(crate::now), web)
+}
+/// The same with a time of the caller's choosing.
+pub fn router_at(engine: Arc<Engine>, clock: Clock, web: Option<&FilePath>) -> Router {
+    let public = std::env::var("PUBLIC_URL").ok().map(|u| u.trim_end_matches('/').to_owned()).filter(|u| !u.is_empty());
+    let mut r = Router::new().route(OPERATIONS, post(run));
+    for d in doors() {
+        if let Some(route) = d.route {
+            r = r.route(d.path, route());
+        }
+    }
+    // A route that takes more says so itself.
+    let r = r.layer(DefaultBodyLimit::max(4 << 20)).with_state(Shared { engine, clock, public });
+    let r = match web {
         // Addresses inside the web app are its own to understand.
         Some(dir) => r.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(dir.join("index.html")))),
         None => r,
-    }
+    };
+    // A file sets a stricter policy of its own.
+    let always = |name, value| SetResponseHeaderLayer::if_not_present(name, HeaderValue::from_static(value));
+    r.layer(always(header::CONTENT_SECURITY_POLICY, PAGE_MAY))
+        .layer(always(header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
+        .layer(always(header::REFERRER_POLICY, "same-origin"))
 }
 
 pub(crate) fn fault(f: Fault) -> Response {
@@ -70,24 +189,37 @@ pub(crate) fn fault(f: Fault) -> Response {
                 RefusalCode::Stale => StatusCode::PRECONDITION_FAILED,
                 RefusalCode::SignIn => StatusCode::UNAUTHORIZED,
             };
-            (status, json!(r))
+            (status, refused(&r))
         }
         Fault::Store(e) => {
             eprintln!("storage: {e:?}");
             (
                 StatusCode::SERVICE_UNAVAILABLE,
-                json!({ "code": "unavailable", "message": "Plumbline cannot reach its storage. Try again with the same key." }),
+                json!({ "code": "unavailable", "try_again": "with_the_same_key", "message": "Plumbline cannot reach its storage. Try again with the same key." }),
             )
         }
         Fault::Broken(e) => {
             eprintln!("defect: {e}");
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                json!({ "code": "broken", "message": "Something is wrong inside Plumbline. Trying again will not help." }),
+                json!({ "code": "broken", "try_again": "no", "message": "Something is wrong inside Plumbline. Trying again will not help." }),
             )
         }
     };
     (status, Json(body)).into_response()
+}
+
+/// A refusal as every route writes it: what is wrong, what to do, and whether trying again can
+/// help (MCP-8).
+pub fn refused(r: &Refusal) -> Value {
+    let mut out = json!(r);
+    out["try_again"] = match r.code {
+        RefusalCode::NotFound | RefusalCode::Forbidden | RefusalCode::NeedsPerson => "no",
+        RefusalCode::Invalid | RefusalCode::KeyReused | RefusalCode::Stale | RefusalCode::SignIn => "after_a_change",
+        RefusalCode::Conflict => "later",
+    }
+    .into();
+    out
 }
 
 /// Runs blocking work away from the threads that serve connections.
@@ -100,7 +232,7 @@ pub(crate) fn text<'a>(h: &'a HeaderMap, name: &str) -> Option<&'a str> {
 }
 
 async fn run(
-    State(e): State<Shared>,
+    State(s): State<Shared>,
     Path((org, op)): Path<(String, String)>,
     h: HeaderMap,
     Json(input): Json<Value>,
@@ -111,7 +243,8 @@ async fn run(
         Some(None) => return fault(Fault::invalid("Expect-Version is written subject@version.")),
         given => given.flatten(),
     };
-    let (org, actor) = match who_runs(&e, &org, &h, &op).await {
+    let route = if text(&h, "client") == Some("cli") { "cli" } else { "api" };
+    let (org, actor) = match who_runs(&s, &org, &h, &op, route).await {
         Ok(a) => a,
         Err(f) => return fault(f),
     };
@@ -123,7 +256,8 @@ async fn run(
         expect,
         preview: text(&h, "preview") == Some("true"),
     };
-    match work(move || e.run(&org, request, now())).await {
+    let now = s.now();
+    match work(move || s.engine.run(&org, request, now)).await {
         Ok(r) => Json(json!({ "seq": r.seq, "output": r.output, "events": r.events, "repeated": r.repeated }))
             .into_response(),
         Err(f) => fault(f),
@@ -131,7 +265,7 @@ async fn run(
 }
 
 async fn hook(
-    State(e): State<Shared>,
+    State(s): State<Shared>,
     Path((org, workflow, name)): Path<(String, String, String)>,
     h: HeaderMap,
     body: String,
@@ -147,60 +281,10 @@ async fn hook(
         expect: None,
         preview: false,
     };
-    match work(move || e.run(&org, request, now())).await {
+    match work(move || s.run(&org, request, s.now())).await {
         Ok(r) => (StatusCode::ACCEPTED, Json(r.output)).into_response(),
         Err(f) => fault(f),
     }
-}
-
-#[derive(Deserialize)]
-struct After {
-    /// The end of the log, if left out.
-    after: Option<u64>,
-}
-async fn follow(State(e): State<Shared>, Path(org): Path<String>, Query(q): Query<After>, h: HeaderMap) -> Response {
-    let mut actor = match who(&e, &org, &h, "api").await {
-        Ok(a) => a,
-        Err(f) => return fault(f),
-    };
-    // A browser that reconnects says what it saw last.
-    let from = text(&h, "last-event-id").and_then(|v| v.parse().ok()).or(q.after);
-    let (engine, realm, a) = (e.clone(), org.clone(), actor.clone());
-    let end = work(move || Ok(engine.look(&realm, a, now(), |_| Ok(()))?.1));
-    let mut after = match (from, end.await) {
-        (Some(n), _) | (None, Ok(n)) => n,
-        (None, Err(f)) => return fault(f),
-    };
-    let (send, receive) = tokio::sync::mpsc::channel::<Result<Event, Infallible>>(64);
-    tokio::spawn(async move {
-        loop {
-            // Whether they are still signed in is checked again each time, as access is.
-            match who(&e, &org, &h, "api").await {
-                Ok(a) => actor = a,
-                Err(Fault::Store(_)) => {}
-                Err(_) => return,
-            }
-            let (engine, realm, a) = (e.clone(), org.clone(), actor.clone());
-            if let Ok((seen, at)) = work(move || Ok(engine.look(&realm, a, now(), |v| v.events(after, 200))?.0)).await {
-                let full = at >= after + 200;
-                for happened in seen {
-                    let event = Event::default().id(happened.seq.to_string()).data(json!(happened).to_string());
-                    if send.send(Ok(event)).await.is_err() {
-                        return;
-                    }
-                }
-                after = at;
-                if full {
-                    continue;
-                }
-            }
-            tokio::select! {
-                () = tokio::time::sleep(Duration::from_millis(250)) => {}
-                () = send.closed() => return,
-            }
-        }
-    });
-    Sse::new(ReceiverStream::new(receive)).keep_alive(KeepAlive::default()).into_response()
 }
 
 #[derive(Deserialize)]
@@ -209,46 +293,92 @@ struct Areas {
     areas: String,
 }
 async fn model_context(
-    State(e): State<Shared>,
+    State(s): State<Shared>,
     Path(org): Path<String>,
     Query(q): Query<Areas>,
     h: HeaderMap,
     Json(message): Json<Value>,
 ) -> Response {
-    // The newer version repeats the method and tool in headers, and a mismatch is refused.
-    for (header, said) in [("mcp-method", &message["method"]), ("mcp-name", &message["params"]["name"])] {
-        if text(&h, header).is_some_and(|v| said.as_str() != Some(v)) {
-            let e = json!({ "code": -32020, "message": format!("The {header} header does not match the message.") });
-            let body = json!({ "jsonrpc": "2.0", "id": message["id"], "error": e });
-            return (StatusCode::BAD_REQUEST, Json(body)).into_response();
-        }
+    if let Err(f) = same_origin(&s, &h) {
+        return f;
     }
-    let actor = match who(&e, &org, &h, "mcp").await {
+    if let Err(e) = mcp::headers_agree(&message, |name| text(&h, name)) {
+        return (StatusCode::BAD_REQUEST, Json(e)).into_response();
+    }
+    // Never the browser's cookie, which another page could make it send.
+    let mut bearer = HeaderMap::new();
+    bearer.extend(h.get(header::AUTHORIZATION).map(|v| (header::AUTHORIZATION, v.clone())));
+    let actor = match who(&s, &org, &bearer, "mcp").await {
         Ok(a) if !a.member.is_empty() => a,
-        Ok(_) => {
-            let mut r = fault(Fault::refuse(RefusalCode::SignIn, "Connect with an access token."));
-            r.headers_mut().insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
-            return r;
-        }
-        Err(f) => return fault(f),
+        Ok(_) => return sign_in_first(Fault::refuse(RefusalCode::SignIn, "Connect with an access token.")),
+        Err(f) => return sign_in_first(f),
     };
     let areas = q.areas.split(',').filter(|a| !a.is_empty()).map(Into::into).collect();
-    let answer =
-        work(move || Ok(mcp::answer(&mcp::Caller { engine: &e, realm: &org, actor, areas, now: now() }, &message)));
+    let address = s.address(&h);
+    if message["method"] == "subscriptions/listen" && mcp::is_newer(&message) {
+        return follow::listen(s, org, bearer, address, message).await;
+    }
+    let (now, newer) = (s.now(), mcp::is_newer(&message));
+    let answer = work(move || {
+        let caller = mcp::Caller { engine: &s, realm: &org, actor, areas, address: &address, now };
+        Ok(mcp::answer(&caller, &message))
+    });
     match answer.await {
-        Ok(Some(a)) => Json(a).into_response(),
+        Ok(Some(a)) => {
+            let status = match a["error"]["code"].as_i64() {
+                Some(-32601) if newer => StatusCode::NOT_FOUND,
+                _ => StatusCode::OK,
+            };
+            (status, Json(a)).into_response()
+        }
         Ok(None) => StatusCode::ACCEPTED.into_response(),
         Err(f) => fault(f),
     }
+}
+
+/// A page from somewhere else may not use this through a visitor's browser.
+fn same_origin(s: &Shared, h: &HeaderMap) -> Result<(), Response> {
+    let Some(origin) = text(h, "origin") else { return Ok(()) };
+    let local = |o: &str| {
+        let host = o.split_once("://").map_or(o, |(_, h)| h);
+        let name = host.rsplit_once(':').map_or(host, |(n, _)| n);
+        ["localhost", "127.0.0.1", "[::1]"].contains(&name)
+    };
+    let fine = match &s.public {
+        Some(public) => origin == public,
+        // Without a public address, this is a server for whoever is at this machine.
+        None => local(origin),
+    };
+    if fine {
+        Ok(())
+    } else {
+        Err((
+            StatusCode::FORBIDDEN,
+            Json(
+                json!({ "jsonrpc": "2.0", "error": { "code": -32000, "message": "This page may not connect here." } }),
+            ),
+        )
+            .into_response())
+    }
+}
+
+/// Says how to sign in, along with what is wrong.
+fn sign_in_first(f: Fault) -> Response {
+    let sign_in = matches!(&f, Fault::Refused(r) if r.code == RefusalCode::SignIn);
+    let mut r = fault(f);
+    if sign_in {
+        r.headers_mut().insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+    }
+    r
 }
 
 #[derive(Deserialize)]
 struct SignIn {
     token: String,
 }
-async fn sign_in(State(e): State<Shared>, Path(org): Path<String>, Json(i): Json<SignIn>) -> Response {
-    let (secret, realm) = (i.token.clone(), org.clone());
-    match work(move || e.sign_in(&realm, &secret, "web", now())).await {
+async fn sign_in(State(s): State<Shared>, Path(org): Path<String>, Json(i): Json<SignIn>) -> Response {
+    let (secret, realm, now) = (i.token.clone(), org.clone(), s.now());
+    match work(move || s.engine.sign_in(&realm, &secret, "web", now)).await {
         Ok(_) => with_cookie(json!({}), &format!("{org}.{}", i.token), 60 * 60 * 24 * 30),
         Err(f) => fault(f),
     }

@@ -73,9 +73,12 @@ impl From<&Actor> for Contributor {
 #[schemars(rename = "ReviewAsked")]
 pub struct Asked {
     pub who: Subject,
-    pub by: String,
+    pub by: Author,
     /// Milliseconds since 1970.
     pub at: u64,
+    /// The team that was asked, and gave it to them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<String>,
 }
 
 /// What a merge would come to, as it was last worked out. It says nothing once either side moved.
@@ -126,7 +129,7 @@ pub enum Condition {
     },
     /// Someone who manages the repository accepted a change to its rules.
     RulesAccepted {
-        by: String,
+        by: Author,
     },
     /// Content from outside was accepted by a person, or by a rule that this person set.
     ContentAccepted {
@@ -153,7 +156,7 @@ pub struct Given {
 /// Someone whom the rules name let it through without approvals or evidence.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Bypass {
-    pub by: String,
+    pub by: Author,
     pub reason: String,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -205,7 +208,7 @@ pub struct LeftQueue {
 /// A person who manages the repository accepted what this change does to how changes are judged.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct RulesAccepted {
-    pub by: String,
+    pub by: Author,
     pub head: Oid,
     pub at: u64,
 }
@@ -410,7 +413,7 @@ pub struct Review {
 /// It no longer holds anything up, and no longer counts.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SetAside {
-    pub by: String,
+    pub by: Author,
     pub reason: String,
     pub at: u64,
 }
@@ -501,6 +504,22 @@ events! {
     }
     Accepted "pull.accepted" "A person accepted content from outside, or a change to the rules for judging changes." { pull: u64, repo: String, head: Oid }
     AutoMerge "pull.auto_merge" "Someone asked for a pull request to merge once it is ready, or took that back." { pull: u64, repo: String, on: bool }
+    Retargeted "pull.retargeted" "What a pull request built on has merged, so it goes into the same branch as that did." {
+        pull: u64,
+        repo: String,
+        from: String,
+        to: String,
+        after: u64,
+    }
+    HandedOver "pull.handed_over" "Someone asked an agent to settle something about a pull request." { pull: u64, repo: String, request: u64, to: String }
+    HandoffEnded "pull.request_ended" "An agent answered what it was asked on a pull request, or does not have to any more." {
+        pull: u64,
+        repo: String,
+        request: u64,
+        to: String,
+        state: crate::hand::Progress,
+    }
+    SharingChanged "team.reviews_changed" "A team changed how it shares reviews among its members." { team: String, each: u32 }
     WorkNeeded "pull.needs_work" "Something a pull request still needs waits on its author, or nothing does any more." { pull: u64, repo: String, needs_work: bool }
     Reverted "pull.reverted" "A merged pull request was taken back by another one." { pull: u64, repo: String, by: u64 }
 }

@@ -584,7 +584,7 @@ impl Working {
             let (mut a, mut e) = (true, true);
             for (entry, s) in all() {
                 let waived = match &entry.bypass {
-                    Some(b) => gate::includes(tx, &r.rule.bypass, &b.by)?,
+                    Some(b) => gate::includes(tx, &r.rule.bypass, &b.by.member)?,
                     None => false,
                 };
                 a &= waived || s.merge.approved.contains(&r.id);

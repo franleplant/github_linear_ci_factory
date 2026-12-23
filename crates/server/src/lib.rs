@@ -9,17 +9,22 @@ pub mod backup;
 pub mod catalog;
 pub mod doors;
 pub mod files;
+pub mod follow;
 pub mod front;
 pub mod git;
 pub mod http;
 pub mod machines;
 pub mod mail;
 pub mod mcp;
+pub mod outgoing;
 pub mod outside;
 pub mod scim;
 pub mod sso;
 pub mod upkeep;
 pub mod who;
+
+/// Where the server gets the time from. Tests give it their own.
+pub type Clock = std::sync::Arc<dyn Fn() -> u64 + Send + Sync>;
 
 /// Milliseconds since 1970.
 pub fn now() -> u64 {

@@ -11,11 +11,10 @@
 //! sealed pass from Plumbline, which becomes a cookie at that origin, and the machine never sees it.
 
 use crate::front::Front;
-use crate::http::{Shared, fault, text, work};
+use crate::http::{self, Shared, fault, text, work};
 use crate::machines::{Which, machine};
 use crate::now;
 use crate::who::who;
-use axum::Router;
 use axum::body::Body;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, Query, Request, State};
@@ -29,7 +28,7 @@ use network::lines::{Frame, Line, Refused, Said, Way, connect, pump};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::{BTreeMap, VecDeque};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use tokio::sync::{Notify, oneshot};
 use workflows::doors::{self, Door, DoorKind};
@@ -111,12 +110,34 @@ impl Doors {
     }
 }
 
-pub(crate) fn routes() -> Router<Shared> {
-    Router::new()
-        .route("/machines/{org}/line", get(hold))
-        .route("/enter/{org}/{door}", get(enter))
-        .route("/terminal/{org}/{door}", get(terminal))
-        .route("/lines/{org}/{door}", get(lend))
+/// The addresses that lead to what machines run.
+pub(crate) fn routes() -> Vec<http::Door> {
+    vec![
+        http::Door::new(
+            "/machines/{org}/line",
+            "A machine holds a line open for the next visitor of the preview or terminal that it runs.",
+            "Only a machine that holds the step can use it, with its own key. An agent visits what it runs.",
+            || get(hold),
+        ),
+        http::Door::new(
+            "/enter/{org}/{door}",
+            "Sends someone who may see a preview on to the preview's own address.",
+            "This same address with the agent's access token. It leads to the preview and gives a cookie for it.",
+            || get(enter),
+        ),
+        http::Door::new(
+            "/terminal/{org}/{door}",
+            "A terminal where a step failed, as a WebSocket.",
+            "This same address with the agent's access token. What is typed goes in binary messages, and what is shown comes back in them.",
+            || get(terminal),
+        ),
+        http::Door::new(
+            "/lines/{org}/{door}",
+            "A server of this Plumbline asks another for a line that a machine holds to it.",
+            "Only the servers use it among themselves, each with a pass that they seal. An agent uses the two addresses above.",
+            || get(lend),
+        ),
+    ]
 }
 
 fn doors(e: &Engine) -> Result<&Doors, Fault> {
@@ -212,7 +233,7 @@ fn ask(e: &Engine, org: &str, actor: Actor, op: &str, input: serde_json::Value) 
 }
 
 /// A line to a door, from whichever server has one.
-async fn line(e: &Shared, org: &str, door: &str) -> Option<Line> {
+async fn line(e: &Arc<Engine>, org: &str, door: &str) -> Option<Line> {
     let doors = doors(e).ok()?;
     let key = format!("{org}/{door}");
     let until = tokio::time::Instant::now() + WAIT;
@@ -320,7 +341,7 @@ async fn enter(
 }
 
 /// Takes what is addressed to a preview. Nothing of Plumbline itself can be reached at that address.
-pub async fn before(State(e): State<Shared>, r: Request, next: Next) -> Response {
+pub async fn before(State(e): State<Arc<Engine>>, r: Request, next: Next) -> Response {
     let host = text(r.headers(), "host").or_else(|| r.uri().authority().map(|a| a.as_str()));
     match host.and_then(|h| doors(&e).ok()?.named(h)) {
         Some((org, door)) => visit(e, org, door, r).await,
@@ -330,7 +351,7 @@ pub async fn before(State(e): State<Shared>, r: Request, next: Next) -> Response
 fn say(status: StatusCode, words: &str) -> Response {
     (status, [(header::CACHE_CONTROL, "no-store")], words.to_owned()).into_response()
 }
-async fn visit(e: Shared, org: String, door: String, r: Request) -> Response {
+async fn visit(e: Arc<Engine>, org: String, door: String, r: Request) -> Response {
     let key = format!("{org}/{door}");
     let Ok((site, secure)) = e.service::<Front>().map(|f| (f.site.origin.clone(), f.secure)) else {
         return say(StatusCode::INTERNAL_SERVER_ERROR, "Something is wrong inside Plumbline.");
@@ -437,8 +458,11 @@ async fn terminal(
     h: HeaderMap,
     up: WebSocketUpgrade,
 ) -> Response {
-    // Browsers let any page open a WebSocket to anywhere, with cookies.
-    let ours = e.service::<Front>().is_ok_and(|f| text(&h, "origin") == Some(f.site.origin.as_str()));
+    // Browsers let any page open a WebSocket to anywhere, with cookies, and say which page it was.
+    let ours = match text(&h, "origin") {
+        Some(o) => e.service::<Front>().is_ok_and(|f| o == f.site.origin),
+        None => h.contains_key(header::AUTHORIZATION),
+    };
     if !ours {
         return say(StatusCode::FORBIDDEN, "Open the terminal from its page.");
     }
@@ -455,7 +479,7 @@ async fn terminal(
         return fault(f);
     }
     up.on_upgrade(move |mut socket: WebSocket| async move {
-        let Some(line) = line(&e, &org, &door).await else {
+        let Some(line) = line(&e.engine, &org, &door).await else {
             let reason = "The machine does not answer.".into();
             let _ = socket.send(Message::Close(Some(CloseFrame { code: 1013, reason }))).await;
             return;

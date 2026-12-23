@@ -1,0 +1,327 @@
+//! Model Context Protocol, versions 2026-07-28 and 2025-11-25 (MCP-14). Every operation in the
+//! registry is a tool, and every view is also a resource. Nothing is remembered between
+//! requests, so any server can answer any of them.
+
+pub mod compact;
+pub mod resources;
+
+use kernel::op::{OpInfo, RefusalCode};
+use kernel::{Actor, Engine, Fault, Registry, Request};
+use serde_json::{Value, json};
+
+pub const NEWER: &str = "2026-07-28";
+pub const OLDER: &str = "2025-11-25";
+pub const VERSIONS: [&str; 2] = [NEWER, OLDER];
+
+const VERSION: &str = "io.modelcontextprotocol/protocolVersion";
+const ABILITIES: &str = "io.modelcontextprotocol/clientCapabilities";
+/// How long a client may keep the list of tools. It changes only when the product does.
+const HOUR: u64 = 3_600_000;
+
+/// `tickets.claim` is `tickets_claim` here, because common clients refuse dots.
+pub fn tool_name(op: &str) -> String {
+    op.replace('.', "_")
+}
+fn op_name(r: &Registry, tool: &str) -> Option<&'static str> {
+    r.ops.keys().copied().find(|op| tool_name(op) == tool)
+}
+
+fn error(id: &Value, code: i64, message: &str, data: Value) -> Value {
+    let mut e = json!({ "code": code, "message": message });
+    if !data.is_null() {
+        e["data"] = data;
+    }
+    json!({ "jsonrpc": "2.0", "id": id, "error": e })
+}
+
+/// The newer version repeats parts of the message in headers, for programs in between. A
+/// mismatch is refused, as is a version we do not speak.
+pub fn headers_agree<'a>(message: &Value, header: impl Fn(&str) -> Option<&'a str>) -> Result<(), Value> {
+    let (id, params) = (&message["id"], &message["params"]);
+    let named = params["name"].as_str().or(params["uri"].as_str());
+    let said = params["_meta"][VERSION].as_str();
+    if let Some(v) = header("mcp-protocol-version").or(said).filter(|v| !VERSIONS.contains(v)) {
+        let data = json!({ "supported": VERSIONS, "requested": v });
+        return Err(error(id, -32022, "Unsupported protocol version", data));
+    }
+    let newer = said == Some(NEWER) || header("mcp-protocol-version") == Some(NEWER);
+    for (name, said, needed) in [
+        ("mcp-protocol-version", said, newer),
+        ("mcp-method", message["method"].as_str(), newer),
+        ("mcp-name", named, newer && named.is_some()),
+    ] {
+        let sent = header(name).map(plain);
+        let wrong = match (&sent, said) {
+            (None, _) => needed,
+            // The older version names itself only in the header.
+            (Some(h), None) if name == "mcp-protocol-version" => h == NEWER,
+            (Some(h), said) => said != Some(h.as_str()),
+        };
+        if wrong {
+            return Err(error(id, -32020, &format!("The {name} header does not match the message."), Value::Null));
+        }
+    }
+    Ok(())
+}
+/// A header value, which is written `=?base64?…?=` when it is not plain ASCII.
+fn plain(v: &str) -> String {
+    use base64::Engine as _;
+    let inner = v.strip_prefix("=?base64?").and_then(|v| v.strip_suffix("?="));
+    let read = inner.and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok());
+    read.and_then(|b| String::from_utf8(b).ok()).unwrap_or_else(|| v.to_owned())
+}
+
+fn area(op: &str) -> &str {
+    op.split('.').next().unwrap_or_default()
+}
+
+/// One operation as a tool.
+fn tool(o: &OpInfo) -> Value {
+    let mut input = Value::from(o.input.clone());
+    let mut output = Value::from(o.output.clone());
+    if input["type"].is_null() {
+        input["type"] = json!("object");
+    }
+    let how = if o.is_query() {
+        output["properties"]["_cut"] =
+            json!({ "description": "Present when some of the answer was left out: what, and how to get it." });
+        json!({
+            "type": "object",
+            "description": "For a long answer, which is cut unless you ask for all of it.",
+            "properties": {
+                "full": { "type": "boolean", "description": "Give all of it, however long." },
+                "from": {
+                    "type": "object", "additionalProperties": { "type": "integer" },
+                    "description": "Where to go on from in what was cut, as `_cut` in the answer says."
+                }
+            }
+        })
+    } else {
+        json!({
+            "type": "object",
+            "description": "How to make the change. All of it can be left out.",
+            "properties": {
+                "key": { "type": "string", "description": "Any new text. Repeating the call with the same key has no further effect." },
+                "preview": { "type": "boolean", "description": "Say what would happen, and change nothing." },
+                "expect": {
+                    "type": "object",
+                    "description": "Refuse if this object changed since this version.",
+                    "properties": { "subject": { "type": "string" }, "version": { "type": "integer" } },
+                    "required": ["subject", "version"]
+                }
+            }
+        })
+    };
+    input["properties"]["_request"] = how;
+    let mut annotations = json!({ "title": o.title, "readOnlyHint": o.is_query(), "openWorldHint": false });
+    if !o.is_query() {
+        annotations["destructiveHint"] = json!(o.destructive);
+        annotations["idempotentHint"] = json!(false);
+    }
+    let about = if o.needs_person {
+        format!("{} A person has to confirm it: you get a link for them.", o.about)
+    } else {
+        o.about.into()
+    };
+    json!({
+        "name": tool_name(o.name), "title": o.title, "description": about,
+        "inputSchema": input, "outputSchema": output, "annotations": annotations
+    })
+}
+
+pub struct Caller<'a> {
+    pub engine: &'a Engine,
+    pub realm: &'a str,
+    pub actor: Actor,
+    /// Only these areas' tools and resources (MCP-7). All of them, if empty.
+    pub areas: Vec<String>,
+    /// Where people reach this server, such as `https://plumbline.example.com`.
+    pub address: &'a str,
+    pub now: u64,
+}
+impl Caller<'_> {
+    /// In the organization, or for what concerns the member's own account, in the log of accounts.
+    fn run(&self, request: Request) -> Result<kernel::Reply, Fault> {
+        let (realm, actor) = crate::who::place(self.engine, self.realm, request.actor.clone(), &request.op, self.now)?;
+        self.engine.run(&realm, Request { actor, ..request }, self.now)
+    }
+    fn chosen(&self, op: &str) -> bool {
+        self.areas.is_empty() || self.areas.iter().any(|a| a == area(op))
+    }
+    fn all_areas(&self) -> Vec<&'static str> {
+        let mut all: Vec<&str> = self.engine.registry().ops.keys().map(|o| area(o)).collect();
+        all.dedup();
+        all
+    }
+    fn instructions(&self) -> String {
+        format!(
+            "Plumbline is where people and agents share code, tickets, checks, and chat. Everything on its screen is a tool here, with the same rules. \
+             Tools are named by area: {}. To load only some areas, connect to {}/mcp/{}?areas=AREA,AREA. \
+             Read docs_read with a page such as guide/tickets before working in an area for the first time. \
+             Give each change a new _request.key, and repeat a call with the same key if its answer was lost. \
+             Use _request.preview before a change that is hard to undo. \
+             When a call is refused, message says what to do and try_again says whether the same call can work later.",
+            self.all_areas().join(", "),
+            self.address,
+            self.realm
+        )
+    }
+}
+
+/// Which version a message is in.
+pub fn is_newer(message: &Value) -> bool {
+    message["params"]["_meta"][VERSION] == NEWER
+}
+
+/// Answers one message. `None` for notifications, which have no answer.
+pub fn answer(c: &Caller, message: &Value) -> Option<Value> {
+    let id = message.get("id").filter(|i| !i.is_null())?;
+    let params = &message["params"];
+    let newer = is_newer(message);
+    let bad = |message: &str| Some(error(id, -32602, message, Value::Null));
+    if let Some(unknown) = c.areas.iter().find(|a| !c.all_areas().contains(&a.as_str())) {
+        return bad(&format!("There is no area called {unknown}. There are {}.", c.all_areas().join(", ")));
+    }
+    let r = c.engine.registry();
+    let server = json!({ "name": "plumbline", "title": "Plumbline", "version": env!("CARGO_PKG_VERSION") });
+    let chosen = |op: &str| c.chosen(op);
+    // Lists fit in one page.
+    let cached = |mut v: Value, scope: &str, ttl: u64| {
+        if newer {
+            (v["ttlMs"], v["cacheScope"]) = (json!(ttl), json!(scope));
+        }
+        v
+    };
+    let mut result = match message["method"].as_str().unwrap_or_default() {
+        // The older version opens with this.
+        "initialize" if !newer => {
+            // Following needs a stream that the older version keeps per session, and there are none.
+            let abilities = json!({ "tools": {}, "resources": {} });
+            json!({ "protocolVersion": OLDER, "capabilities": abilities, "serverInfo": server, "instructions": c.instructions() })
+        }
+        "ping" if !newer => json!({}),
+        "server/discover" => {
+            let abilities = json!({ "tools": {}, "resources": { "subscribe": true } });
+            let v =
+                json!({ "supportedVersions": VERSIONS, "capabilities": abilities, "instructions": c.instructions() });
+            cached(v, "public", HOUR)
+        }
+        "tools/list" => {
+            let tools: Vec<Value> = r.ops.values().filter(|o| chosen(o.name)).map(tool).collect();
+            cached(json!({ "tools": tools }), "public", HOUR)
+        }
+        "resources/list" => cached(json!({ "resources": resources::list(r, &chosen) }), "public", HOUR),
+        "resources/templates/list" => {
+            cached(json!({ "resourceTemplates": resources::templates(r, &chosen) }), "public", HOUR)
+        }
+        "resources/read" => {
+            let uri = params["uri"].as_str().unwrap_or_default();
+            match look(c, uri) {
+                Ok(v) => {
+                    let text = json!({ "uri": uri, "mimeType": "application/json", "text": v.to_string() });
+                    cached(json!({ "contents": [text] }), "private", 0)
+                }
+                Err(Fault::Refused(why)) => {
+                    let code = if newer || why.code != RefusalCode::NotFound { -32602 } else { -32002 };
+                    return Some(error(id, code, &why.message, crate::http::refused(&why)));
+                }
+                Err(f) => return Some(broken(id, &f)),
+            }
+        }
+        "tools/call" => {
+            let name = params["name"].as_str().unwrap_or_default();
+            let Some(op) = op_name(r, name) else { return bad(&format!("There is no tool called {name}.")) };
+            match call(c, op, params, newer) {
+                Ok(v) => v,
+                Err(f) => return Some(broken(id, &f)),
+            }
+        }
+        other => return Some(error(id, -32601, &format!("There is no method called {other}."), Value::Null)),
+    };
+    if newer {
+        if result["resultType"].is_null() {
+            result["resultType"] = json!("complete");
+        }
+        result["_meta"]["io.modelcontextprotocol/serverInfo"] = server;
+    }
+    Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
+}
+
+fn broken(id: &Value, f: &Fault) -> Value {
+    let (message, again) = match f {
+        Fault::Store(_) => ("Plumbline cannot reach its storage. Try again with the same key.", "with_the_same_key"),
+        _ => {
+            eprintln!("defect: {f:?}");
+            ("Something is wrong inside Plumbline. Trying again will not help.", "no")
+        }
+    };
+    error(id, -32603, message, json!({ "try_again": again }))
+}
+
+/// Reads a view by its address.
+pub fn look(c: &Caller, uri: &str) -> Result<Value, Fault> {
+    let missing = || Fault::not_found("resource with this address");
+    let (op, input) = resources::read(c.engine.registry(), uri).ok_or_else(missing)?;
+    let request =
+        Request { actor: c.actor.clone(), op: op.name.into(), input, key: None, expect: None, preview: false };
+    Ok(c.run(request)?.output)
+}
+
+fn call(c: &Caller, op: &'static str, params: &Value, newer: bool) -> Result<Value, Fault> {
+    let mut input = params["arguments"].clone();
+    let how = input.as_object_mut().and_then(|o| o.remove("_request")).unwrap_or_default();
+    let expect = &how["expect"];
+    let is_query = c.engine.registry().ops[op].is_query();
+    let request = Request {
+        actor: c.actor.clone(),
+        op: op.into(),
+        input: input.clone(),
+        key: how["key"].as_str().map(Into::into),
+        expect: expect["subject"].as_str().zip(expect["version"].as_u64()).map(|(s, v)| (s.into(), v)),
+        preview: how["preview"] == true && !is_query,
+    };
+    let preview = request.preview;
+    let text = |v: &Value| json!([{ "type": "text", "text": v.to_string() }]);
+    let output = match c.run(request) {
+        // A preview and a refusal do not have the shape the tool promises.
+        Ok(r) if preview => {
+            let said = json!({ "preview": true, "would_answer": r.output, "events": r.events });
+            return Ok(json!({ "content": text(&said), "isError": false }));
+        }
+        Ok(r) => r.output,
+        Err(Fault::Refused(r)) => {
+            let mut said = crate::http::refused(&r);
+            if r.code == RefusalCode::NeedsPerson {
+                // MCP-3: say what is needed and give a link for the person.
+                let link = confirm_link(c.address, op, &input, how["key"].as_str());
+                said["link"] = json!(link);
+                let can_ask = newer && params["_meta"][ABILITIES]["elicitation"]["url"].is_object();
+                // Asked once. If the person has not confirmed by the next attempt, that is the answer.
+                if can_ask && params["inputResponses"].is_null() {
+                    let ask = json!({ "mode": "url", "url": link, "message": r.message });
+                    return Ok(json!({
+                        "resultType": "input_required",
+                        "inputRequests": { "confirm": { "method": "elicitation/create", "params": ask } }
+                    }));
+                }
+            }
+            return Ok(json!({ "content": text(&said), "isError": true }));
+        }
+        Err(f) => return Err(f),
+    };
+    let output = if is_query && how["full"] != true {
+        let from = serde_json::from_value(how["from"].clone()).unwrap_or_default();
+        compact::compact(&output, &from, compact::LIMIT)
+    } else {
+        output
+    };
+    Ok(json!({ "content": text(&compact::brief(&output)), "structuredContent": output, "isError": false }))
+}
+
+/// Where a person sees exactly what is asked and confirms it. What is asked is after the `#`,
+/// which browsers do not send, so it is in no server's log.
+pub fn confirm_link(address: &str, op: &str, input: &Value, key: Option<&str>) -> String {
+    use base64::Engine as _;
+    let asked = json!({ "input": input, "key": key }).to_string();
+    format!("{address}/confirm/{op}#{}", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(asked))
+}
