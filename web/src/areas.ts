@@ -3,10 +3,12 @@
 import { members } from "./areas/access/area";
 import { queue } from "./areas/queue/area";
 import { tickets } from "./areas/tickets/area";
+import { organization } from "./areas/access/settings";
 import type { Area } from "./ui";
 
 export const areas: Area[] = [
   tickets, //
   queue,
   members,
+  organization,
 ];

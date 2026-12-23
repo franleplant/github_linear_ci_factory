@@ -32,6 +32,7 @@ ANSWER = f"""<samlp:Response xmlns:samlp="{P}" xmlns:unused="urn:unused" xmlns:x
     <saml:Conditions NotOnOrAfter="2027-01-15T08:05:00Z" NotBefore="2027-01-15T07:59:00Z">
       <saml:AudienceRestriction><saml:Audience>https://p.example/acme</saml:Audience></saml:AudienceRestriction>
     </saml:Conditions>
+    <saml:AuthnStatement AuthnInstant="2027-01-15T07:59:59Z" SessionIndex="_s1"/>
     <saml:AttributeStatement>
       <saml:Attribute Name="http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress"><saml:AttributeValue
         xsi:type="xs:string">Ana@Example.com</saml:AttributeValue></saml:Attribute>
