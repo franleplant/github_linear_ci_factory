@@ -97,6 +97,12 @@ pub struct Workflow {
     pub path: Option<String>,
     /// The event kinds it listens to, and where.
     pub listens: Vec<(String, Scope)>,
+    /// The components that it uses, so that whoever changes one knows for whom.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uses: Vec<String>,
+    /// Other workflows can run it, or use its step.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shared: bool,
     /// Events that matched while it was paused.
     pub missed: u64,
     pub created_at: u64,
@@ -119,6 +125,10 @@ impl Record for Workflow {
         if self.status != Status::Draft {
             // Once for each event and place, so that finding who listens reads only those.
             all.extend(self.listens.iter().map(|(kind, place)| index("listens", (kind, &place.0))));
+        }
+        all.extend(crate::components::indexes(&self.uses));
+        if self.shared {
+            all.push(index("component", (&self.id,)));
         }
         all.sort();
         all.dedup();

@@ -37,6 +37,9 @@ pub struct Definition {
     /// What it is for, in a sentence.
     #[serde(default, skip_serializing_if = "is_default")]
     pub about: String,
+    /// How to use it, for others who run it from their workflows. A few lines.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub help: String,
     /// What starts it. Without any, it never starts.
     #[serde(default, skip_serializing_if = "is_default")]
     pub on: Vec<Trigger>,
@@ -317,6 +320,13 @@ pub struct Step {
     #[serde(default, skip_serializing_if = "is_default")]
     pub reuse: Vec<String>,
 
+    /// A step that is shared: `NAME@VERSION` from the catalog, such as `node-test@1`. It takes the place
+    /// of what this step does. What it needs has to be in `may`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uses: Option<String>,
+    /// What it asks for.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub with: BTreeMap<String, Value>,
     /// A command, run by `bash -e`. Give it values through `env`, not with `{{ }}`, so that text
     /// other people wrote is never read as a command.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -571,6 +581,9 @@ pub struct Wait {
 pub struct Child {
     /// The workflow's identifier.
     pub id: String,
+    /// The one in force when it runs, if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u64>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub inputs: BTreeMap<String, Value>,
 }
@@ -754,8 +767,14 @@ impl Checker<'_> {
         self.found.push(Problem { line: None, step: self.step, field: field.into(), message: message.into() });
     }
     fn names(&mut self, field: &str, e: &expr::Expr, before: &BTreeSet<String>) {
+        // What a shared step says is about what it is given, and was checked when it was saved.
+        let shared = self.step.and_then(|s| self.d.steps[s].uses.as_ref()).is_some();
+        let shared = shared && !matches!(field, "when" | "each" | "with");
         for p in expr::paths(e) {
             let first = p.first().map_or("", String::as_str);
+            if shared && first != "secrets" {
+                continue;
+            }
             if !NAMES.contains(&first) {
                 self.say(field, format!("There is nothing called {first}. Start with one of {}.", NAMES.join(", ")));
             } else if let ("inputs", Some(n)) = (first, p.get(1)) {
@@ -1011,8 +1030,14 @@ fn deploy_problems(c: &mut Checker, s: &Step, d: &Deploy) {
 }
 
 fn step_problems(c: &mut Checker, s: &Step, before: &BTreeSet<String>, known: &Known) {
+    s.with.values().for_each(|v| c.values("with", v, before));
+    if s.uses.is_none() && !s.with.is_empty() {
+        c.say("with", "Only a shared step is given something with this. Commands get values through env.");
+    }
     match s.kinds().as_slice() {
         [_] => {}
+        // Why nothing is in its place is said already.
+        [] if s.uses.is_some() => return,
         [] => c.say("", "Say what this step does with one of run, agent, ask, act, call, wait and workflow."),
         _ => c.say("", "A step does one thing. Make a second step for the other."),
     }
@@ -1178,6 +1203,32 @@ fn step_problems(c: &mut Checker, s: &Step, before: &BTreeSet<String>, known: &K
     if let Some(w) = &s.workflow {
         w.inputs.values().for_each(|v| c.values("workflow.inputs", v, before));
     }
+}
+
+/// The names that the values of a step start with, such as `inputs` or `steps`.
+pub(crate) fn reads(s: &Step) -> BTreeSet<String> {
+    fn of(v: &Value, out: &mut BTreeSet<String>) {
+        match v {
+            Value::String(s) => {
+                for p in expr::pieces(s).unwrap_or_default() {
+                    if let expr::Piece::Value(e) = p {
+                        out.extend(expr::paths(&e).into_iter().filter_map(|p| p.first().cloned()));
+                    }
+                }
+            }
+            Value::Array(a) => a.iter().for_each(|v| of(v, out)),
+            Value::Object(o) => o.values().for_each(|v| of(v, out)),
+            _ => {}
+        }
+    }
+    let mut out = BTreeSet::new();
+    of(&serde_json::to_value(s).unwrap_or_default(), &mut out);
+    for when in [s.when.as_ref(), s.wait.as_ref().and_then(|w| w.when.as_ref())].into_iter().flatten() {
+        if let Ok(e) = expr::parse(when) {
+            out.extend(expr::paths(&e).into_iter().filter_map(|p| p.first().cloned()));
+        }
+    }
+    out
 }
 
 /// Whether an entry of `may.reach` covers a host.

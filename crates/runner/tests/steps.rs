@@ -831,3 +831,50 @@ fn what_is_proposed_for_a_repository_works() {
         }
     });
 }
+
+/// What is built in to the catalog finds what it is for, and lets the rest through.
+#[test]
+#[ignore = "needs images: scripts/check.sh runner"]
+fn built_in_components_do_what_they_say() {
+    // The name, what it is given, what it may reach, and a file with a good and a bad content.
+    let all = [
+        ("node-test", "", "'registry.npmjs.org'", "a.test.js", "require('node:test')('a', () => {});", "require('node:test')('a', () => { throw 1 });"),
+        ("shell-check", "folder = '.'", "", "a.sh", "#!/bin/sh\necho \"$1\"\n", "#!/bin/sh\nif [ $1 = ]; then echo; fi\n"),
+        ("find-secrets", "", "", "a.txt", "nothing\n", concat!("aws = AKIA", "Z7QH3VLKD5XWN2TB\n")),
+        ("web-check", "url = 'https://registry.npmjs.org/ms', holds = 'HOLDS'", "'registry.npmjs.org'", "a.txt", "x", "x"),
+        ("python-test", "", "'pypi.org', 'files.pythonhosted.org'", "test_a.py", "def test_a(): pass\n", "def test_a(): assert False\n"),
+    ];
+    let try_it = |(id, with, reach, file, good, bad): (&str, &str, &str, &str, &str, &str)| {
+        let folder = Path::new("/var/tmp").join(format!("runner-component-{id}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        assert!(Command::new("git").args(["init", "-q"]).current_dir(&folder).status().unwrap().success());
+        std::fs::write(folder.join("package.json"), r#"{"name":"a","version":"1.0.0","scripts":{"test":"node --test"}}"#).unwrap();
+        let lock = r#"{"name":"a","version":"1.0.0","lockfileVersion":3,"packages":{"":{"name":"a","version":"1.0.0"}}}"#;
+        std::fs::write(folder.join("package-lock.json"), lock).unwrap();
+        for (content, holds, fine) in [(good, "conversion utility", true), (bad, "surely not there", false)] {
+            std::fs::write(folder.join(file), content).unwrap();
+            let with = with.replace("HOLDS", holds);
+            let text = format!(
+                "name = 'W'\nmay = {{ reach = [{reach}] }}\n[[steps]]\nid = 'a'\nuses = '{id}@1'\nwith = {{ {with} }}\nretries = 0\n"
+            );
+            std::fs::write(folder.join("w.toml"), text).unwrap();
+            let mut c = Command::new(env!("CARGO_BIN_EXE_runner"));
+            c.args(["try", "w.toml", "--mirror", "mirror.gcr.io"])
+                .args(["--dir", &format!("/var/tmp/runner-tests-component-{id}")]).current_dir(&folder);
+            if let Ok(ca) = std::env::var("SSL_CERT_FILE") {
+                c.args(["--ca", &ca]);
+            }
+            let o = c.output().unwrap();
+            let said = String::from_utf8_lossy(&[o.stdout, o.stderr].concat()).into_owned();
+            assert_eq!(o.status.success(), fine, "{id}: {said}");
+            assert!(said.contains(if fine { "Succeeded." } else { "Failed." }), "{id}: {said}");
+        }
+        std::fs::remove_dir_all(&folder).unwrap();
+    };
+    std::thread::scope(|s| {
+        for one in all {
+            s.spawn(move || try_it(one));
+        }
+    });
+}

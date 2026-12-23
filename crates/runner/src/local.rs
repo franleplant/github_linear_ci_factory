@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::ScopedJoinHandle;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use workflows::definition::{self, InputKind, Kind};
+use workflows::definition::{self, Definition, InputKind, Kind};
 use workflows::engine::Attempt;
 use workflows::kept;
 use workflows::runners::SignedIn;
@@ -178,11 +178,14 @@ pub fn run(here: &Here, folder: &Path, a: &Ask) -> Result<bool> {
     let boss = Actor { in_person: true, ..Actor::member(boss.as_str().unwrap_or_default(), "local") };
     let must = |op: &str, input: Value| ask(&engine, &boss, op, input);
 
-    let d = definition::read(&text).map_err(|p| {
+    definition::read(&text).map_err(|p| {
         let line = p.line.map_or(String::new(), |n| format!(", line {n}"));
         Trouble::Failed(format!("{shown}{line}: {}", p.message))
     })?;
     let w = must("workflows.save", json!({ "place": "org", "text": text })).map_err(failed(&format!("{shown}: ")))?;
+    // With shared steps in their place.
+    let saved = must("workflows.get", json!({ "workflow": w["id"] })).map_err(failed(""))?;
+    let d: Definition = serde_json::from_value(saved["version"]["definition"].clone()).map_err(|e| e.to_string())?;
     let runs: Vec<_> = d.steps.iter().filter(|s| s.kind() == Kind::Command).collect();
     if let Some(id) = a.only.iter().find(|id| !runs.iter().any(|s| s.id == **id)) {
         let known: Vec<_> = runs.iter().map(|s| s.id.as_str()).collect();

@@ -674,8 +674,27 @@ impl Doing {
         (s.attempt == a.attempt && s.state == StepState::Running).then_some(i)
     }
 
-    /// What conditions and `{{ }}` can read.
+    /// What the values of a step can read. A shared step reads what it is given, and nothing else of
+    /// the workflow it is in.
     pub fn about(&self, i: Option<usize>) -> Value {
+        let outer = self.around(i);
+        let shared = i.and_then(|i| self.step(i).ok()).filter(|s| s.uses.is_some());
+        match shared.map(|s| expr::fill(&json!(s.with), &outer)) {
+            None => outer,
+            // Said by `given` before the step starts.
+            Some(Err(_)) => json!({ "inputs": {}, "run": outer["run"] }),
+            Some(Ok(inputs)) => json!({ "inputs": inputs, "run": outer["run"] }),
+        }
+    }
+    /// Why what a shared step is given does not fit, if so.
+    fn given(&self, step: &Step, outer: &Value) -> Result<(), String> {
+        if step.uses.is_none() {
+            return Ok(());
+        }
+        expr::fill(&json!(step.with), outer).map(|_| ())
+    }
+    /// What conditions, lists, and the values of a step that is not shared can read.
+    fn around(&self, i: Option<usize>) -> Value {
         let mut steps = self.before.as_object().cloned().unwrap_or_default();
         steps.extend(self.steps.iter().filter(|s| s.item == 0).map(seen));
         json!({
@@ -1199,14 +1218,21 @@ impl Doing {
         } else if self.find(at, 0).is_none_or(|g| self.steps[g].state != StepState::Running) {
             return Ok(false);
         }
-        let about = self.about(Some(i));
+        let around = self.around(Some(i));
         // With `each`, the condition is about each item.
         if let Some(when) = step.when.as_ref().filter(|_| item > 0 || !step.is_many()) {
-            let why = expr::parse(when).map_or_else(Some, |e| expr::why_not(&e, &about));
+            let why = expr::parse(when).map_or_else(Some, |e| expr::why_not(&e, &around));
             if let Some(why) = why {
                 self.skip(tx, i, &why)?;
                 return Ok(true);
             }
+        }
+        // The list is about where the step is, and each item about the step itself.
+        let about = if step.is_many() && item == 0 { around.clone() } else { self.about(Some(i)) };
+        if let Err(why) = self.given(&step, &around) {
+            self.launch(tx, i)?;
+            self.end(tx, i, false, Value::Null, &why)?;
+            return Ok(true);
         }
         match trial::instead(tx, self, i, &step, &about)? {
             Instead::Nothing => {}
@@ -1400,7 +1426,7 @@ impl Doing {
                 Ok(v) => serde_json::from_value(v)?,
                 Err(why) => return Ok(Err(why)),
             };
-            return match self.child(tx, &c.id, inputs)? {
+            return match self.child(tx, c, inputs)? {
                 Ok(run) => {
                     self.shift(tx, i, StepMove::Wait)?;
                     let s = &mut self.steps[i];
@@ -1438,9 +1464,9 @@ impl Doing {
         }
         Err(broken("a step that does nothing"))
     }
-    fn child(&self, tx: &mut Tx, id: &str, given: BTreeMap<String, Value>) -> Result<Result<String, String>, Fault> {
+    fn child(&self, tx: &mut Tx, c: &crate::definition::Child, given: BTreeMap<String, Value>) -> Result<Result<String, String>, Fault> {
         let missing = || Ok(Err("There is no such workflow, or this one has no access to it.".into()));
-        let Some(w) = tx.get::<Workflow>(&id.to_owned())? else { return missing() };
+        let Some(w) = tx.get::<Workflow>(&c.id)? else { return missing() };
         let me = self.actor();
         // The same access as someone starting it by hand (ACC-13).
         if tx.level_for(&me, &w.place)? < Level::Write {
@@ -1450,6 +1476,20 @@ impl Doing {
         if w.status != Status::On || !d.on.iter().any(|t| t.called) {
             return Ok(Err(format!("{} is not on, or does not let other workflows run it.", w.name)));
         }
+        let n = c.version.unwrap_or(w.version);
+        let d = if n == w.version {
+            d
+        } else {
+            let old = (n < w.version).then(|| tx.get::<Version>(&(w.id.clone(), n))).transpose()?.flatten();
+            let Some(old) = old.filter(|o| o.definition.on.iter().any(|t| t.called)) else {
+                return Ok(Err(format!("{} has no version {n} that other workflows can run.", w.name)));
+            };
+            // Its owner may have taken something away from it for a reason.
+            if !crate::in_code::widens(Some(&d), &old.definition, &w.place).is_empty() {
+                return Ok(Err(format!("Version {n} of {} could do more than the one in force. Use version {}.", w.name, w.version)));
+            }
+            old.definition
+        };
         let inputs = match crate::definition::inputs(&d, &given) {
             Ok(i) => i,
             Err(why) => return Ok(Err(why)),
@@ -1472,7 +1512,7 @@ impl Doing {
             draws: self.run.draws.clone(),
             ..Start::new(cause)
         };
-        Ok(start(tx, &w, w.version, s)?.map(|r| r.id).map_err(|(_, why)| why))
+        Ok(start(tx, &w, n, s)?.map(|r| r.id).map_err(|(_, why)| why))
     }
 
     /// The run ended. Gives back what was set aside, and lets others know.

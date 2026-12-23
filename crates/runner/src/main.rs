@@ -30,6 +30,7 @@ Attach a machine first, on the Machines page or with machines.add.
 --dir DIR          Where images and the folders of steps are kept: runner-files if left out.
 --at-once N        How many steps to do at the same time. 1 if left out.
 --image NAME       The container image for steps that name none.
+--mirror HOST      Where to look first for images of Docker Hub, such as mirror.gcr.io.
 --ca FILE          Certificates to trust instead of the public ones, also inside steps.
 --inside HOSTS     Hosts in this machine's own network that workflows may reach if they name
                    them, separated by commas. They can reach none otherwise.
@@ -84,7 +85,7 @@ fn main() -> ExitCode {
 type Options<'a> = BTreeMap<&'a str, &'a str>;
 fn options<'a>(args: &[&'a str]) -> Result<Options<'a>> {
     let known = [
-        "server", "org", "machine", "key-file", "dir", "at-once", "image", "ca", "inside", "only", "input", "event",
+        "server", "org", "machine", "key-file", "dir", "at-once", "image", "mirror", "ca", "inside", "only", "input", "event",
         "results", "keep",
     ];
     let pair = |p: &[&'a str]| match p {
@@ -188,7 +189,7 @@ fn prepare(o: &Options, usual: &str, url: String, org: String, reach: Reach) -> 
         code: None,
         program: reachable(&dir)?,
         users,
-        images: Images::open(&dir.join("images"), users)?,
+        images: Images::open(&dir.join("images"), users, o.get("mirror").map(|m| (*m).to_owned()))?,
         limits,
         steps,
         image: o.get("image").copied().unwrap_or(IMAGE).to_owned(),

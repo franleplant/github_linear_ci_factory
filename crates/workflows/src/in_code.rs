@@ -5,6 +5,7 @@
 //!
 //! `crates/app` reads the files and calls [`settle`] and [`on_branch`].
 
+use crate::components;
 use crate::definition::{Definition, Step};
 use crate::engine::version;
 use crate::model::*;
@@ -203,6 +204,8 @@ fn known(tx: &mut Tx, repo: &str, path: &str) -> Result<(InCode, Workflow), Faul
         latest: 0,
         path: Some(path.to_owned()),
         listens: Vec::new(),
+        uses: Vec::new(),
+        shared: false,
         missed: 0,
         created_at: tx.now(),
         created_by: me,
@@ -241,6 +244,7 @@ fn put_in_force(tx: &mut Tx, w: &mut Workflow, number: u64, owner: Option<&str>)
     w.name = d.name.trim().to_owned();
     w.about.clone_from(&d.about);
     w.listens = listens(&w.place, &d);
+    (w.uses, w.shared) = (components::used(&d), components::is_component(&d));
     if first {
         w.status = Status::On;
     }

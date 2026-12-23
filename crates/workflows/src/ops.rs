@@ -1,5 +1,6 @@
 //! What people and agents do with workflows and runs.
 
+use crate::components;
 use crate::definition::{self, Definition, Known, Problem};
 use crate::engine::{self, Start, version};
 use crate::in_code::Repositories;
@@ -102,10 +103,11 @@ pub(crate) fn sound(v: &View, text: &str) -> Result<Definition, Fault> {
     };
     match definition::read(text) {
         Err(p) => refuse(vec![p]),
-        Ok(d) => match problems(v, &d) {
-            all if all.is_empty() => Ok(d),
-            all => refuse(all),
-        },
+        Ok(d) => {
+            let (d, mut all) = components::put_in(v, d)?;
+            all.extend(problems(v, &d));
+            if all.is_empty() { Ok(d) } else { refuse(all) }
+        }
     }
 }
 /// No one can give a workflow what they do not have (ACC-12).
@@ -180,7 +182,11 @@ impl Query for CheckText {
         v.require(&i.place, Level::Read)?;
         Ok(match definition::read(&i.text) {
             Err(p) => Checked { problems: vec![p], definition: None, abilities: Vec::new() },
-            Ok(d) => Checked { problems: problems(v, &d), abilities: abilities(&i.place, &d), definition: Some(d) },
+            Ok(d) => {
+                let (d, mut all) = components::put_in(v, d)?;
+                all.extend(problems(v, &d));
+                Checked { problems: all, abilities: abilities(&i.place, &d), definition: Some(d) }
+            }
         })
     }
 }
@@ -231,6 +237,8 @@ impl Command for Save {
                 latest: 0,
                 path: None,
                 listens: Vec::new(),
+                uses: Vec::new(),
+                shared: false,
                 missed: 0,
                 created_at: tx.now(),
                 created_by: tx.actor().member.clone(),
@@ -250,6 +258,7 @@ impl Command for Save {
         w.name = d.name.trim().to_owned();
         w.about.clone_from(&d.about);
         w.listens = listens;
+        (w.uses, w.shared) = (components::used(&d), components::is_component(&d));
         let v = Version {
             workflow: w.id.clone(),
             number: w.version,
