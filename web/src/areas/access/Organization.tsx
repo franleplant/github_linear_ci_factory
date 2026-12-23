@@ -1,3 +1,4 @@
+import "./access.css";
 import { Download } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { useLocation } from "react-router";
@@ -131,7 +132,7 @@ function ProviderSecret(p: { has: boolean }) {
     }
   };
   return (
-    <form className="ask-why" onSubmit={(e) => void submit(e)}>
+    <form className="ask-one" onSubmit={(e) => void submit(e)}>
       <TextField name="secret" label={t("Client secret")} hint={p.has ? t("One is set. It cannot be shown, only replaced.") : t("If the provider gave one. Kept encrypted, and never shown again.")} type="password" required />
       <button type="submit" className="button">
         {t("Set secret")}

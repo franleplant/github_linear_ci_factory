@@ -61,7 +61,7 @@ level = "tested"
 covers = "code"
 file = "crates/kernel/tests/access.rs"
 check = "an_agent_has_no_more_than_a_sponsor_who_is_still_here"
-limits = "Fixed cases. Workflow owners are not built yet."
+limits = "Fixed cases. Workflow owners are shown in `crates/sim/tests/authority.rs`."
 
 [[claim]]
 supports = ["ACC-7"]
@@ -142,7 +142,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/simulation.rs"
 check = "access_agrees_with_the_model_through_failures"
-limits = "300 random histories of 60 steps, with one organization, three teams and about ten members. Workflows that lose their owner are not built yet."
+limits = "300 random histories of 60 steps, with one organization, three teams and about ten members. Workflows that lose their owner are shown in `crates/sim/tests/authority.rs`."
 
 [[claim]]
 supports = ["ACC-3", "ACC-1"]
@@ -400,3 +400,39 @@ covers = "code"
 file = "web/e2e/who.spec.ts"
 check = "what a program did for a person says so, and what the person did does not"
 limits = "Tickets only. The notes on a ticket, chat, pull requests and evidence show only the member so far."
+
+[[claim]]
+supports = ["G9", "ACC-12"]
+claim = "A run changes something only if its workflow and the workflow's owner may both do so when it acts, whatever they had when it started."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/authority.rs"
+check = "a_run_acts_with_what_its_owner_and_its_workflow_have_at_that_moment"
+limits = "Every level of the owner with a workflow that may read or write, for one kind of action. Steps run by agents are not built yet."
+
+[[claim]]
+supports = ["ACC-5", "G9"]
+claim = "When a workflow's owner leaves, its runs pause at once and stay paused until someone who manages it takes it over."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/authority.rs"
+check = "a_run_stops_when_its_owner_leaves_until_someone_takes_it_over"
+limits = "Written case. A run asked for by someone who has left can do nothing more, also after the workflow is taken over."
+
+[[claim]]
+supports = ["ACC-5"]
+claim = "What an agent owns pauses too when its sponsor leaves, or the last person leaves the team that sponsors it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/authority.rs"
+check = "what_an_agent_owns_stops_when_nobody_answers_for_the_agent"
+limits = "Written cases."
+
+[[claim]]
+supports = ["ACC-12"]
+claim = "No one turns on or takes over a workflow that may do more than they can."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/authority.rs"
+check = "no_one_gives_a_workflow_what_they_do_not_have"
+limits = "Written cases for access to places. Budgets are not covered."

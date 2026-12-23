@@ -1,17 +1,15 @@
-import "./access.css";
 import { Settings, User, Users } from "lucide-react";
+import { lazy } from "react";
 import { call } from "../../api/client";
 import { t } from "../../text";
 import type { Area } from "../../ui";
-import { Members } from "./Members";
-import { Organization } from "./Organization";
 
-export const members: Area = {
-  path: "members",
-  name: t("Members"),
-  icon: Users,
-  key: "m",
-  page: Members,
+export const organization: Area = {
+  path: "organization",
+  name: t("Organization"),
+  icon: Settings,
+  key: "o",
+  page: lazy(() => import("./Organization").then((m) => ({ default: m.Organization }))),
   kinds: [
     {
       kind: "member",
@@ -45,5 +43,3 @@ export const members: Area = {
     },
   ],
 };
-
-export const organization: Area = { path: "organization", name: t("Organization"), icon: Settings, key: "o", page: Organization };
