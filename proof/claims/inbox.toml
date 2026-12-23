@@ -41,7 +41,25 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/simulation.rs"
 check = "everyone_is_told_what_concerns_them_once_through_failures"
-limits = "200 seeds of 150 steps with 4 members, 6 tickets and one project. The model takes where tickets stand from the log. Pull requests, workflows, repositories and paths are not in it. It covers what an email would say, and not that the server sends it."
+limits = "200 seeds of 150 steps with 4 members, 6 tickets and one project. The model takes where tickets stand from the log. Pull requests, workflows, repositories, documents and paths are not in it. What the server sends has a check of its own."
+
+[[claim]]
+supports = ["NAV-4"]
+claim = "What someone chose to get by email arrives in their mailbox a few minutes later as one letter, and the daily summary once, with links to what they are about and without what was taken back."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/notice_mail.rs"
+check = "email_and_the_daily_summary_reach_the_mailbox_of_whoever_chose_them"
+limits = "One story with tickets, with letters written to a folder instead of a mail server."
+
+[[claim]]
+supports = ["NAV-3", "NAV-11"]
+claim = "Whoever wrote a document or took part in a comment is told of answers, and someone who goes on writing is news once an hour."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "a_document_tells_of_comments_and_of_changes_without_telling_every_keystroke"
+limits = "One story with three people."
 
 [[claim]]
 supports = ["NAV-3"]

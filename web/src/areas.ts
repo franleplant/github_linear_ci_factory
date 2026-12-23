@@ -3,6 +3,7 @@
 import { home } from "./areas/home/area";
 import { inbox } from "./areas/inbox/area";
 import { members } from "./areas/access/area";
+import { documents } from "./areas/documents/area";
 import { queue } from "./areas/queue/area";
 import { code } from "./areas/code/area";
 import { plans } from "./areas/plans/area";
@@ -20,6 +21,7 @@ export const areas: Area[] = [
   tickets,
   code,
   plans,
+  documents,
   queue,
   search,
   members,

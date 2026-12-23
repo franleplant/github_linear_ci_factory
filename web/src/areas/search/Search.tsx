@@ -16,6 +16,7 @@ const kinds = (): [string, string][] => [
   ["pull", t("Pull requests")],
   ["project", t("Projects")],
   ["initiative", t("Initiatives")],
+  ["document", t("Documents")],
   ["run", t("Runs")],
   ["workflow", t("Workflows")],
   ["repo", t("Repositories")],

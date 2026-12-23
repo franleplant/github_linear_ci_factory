@@ -32,7 +32,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/your-search.spec.ts"
 check = "one search finds everything someone can read, and nothing else"
-limits = "One story, with tickets, in one browser. Code, messages, documents and evidence are not in this search yet."
+limits = "One story, with tickets, in one browser. Code, messages and evidence are not in this search yet."
 
 [[claim]]
 supports = ["NAV-5"]

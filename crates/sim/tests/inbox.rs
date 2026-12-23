@@ -428,3 +428,43 @@ fn a_trace_leads_from_who_asked_to_the_merge_and_back_and_to_nothing_else() {
         [ticket(&one), ticket("nope")].map(|of| o.at(&ada, "trace.show", json!({ "of": of })).unwrap_err()).into();
     assert_eq!(hidden.message, nothing.message);
 }
+
+/// Someone who writes for an hour is news once. Whoever wrote a comment is told of answers to it,
+/// and of nothing they did themselves.
+#[test]
+fn a_document_tells_of_comments_and_of_changes_without_telling_every_keystroke() {
+    let o = Org::new();
+    let [ana, bo, cy] = ["Ana", "Bo", "Cy"].map(|n| o.add(n, "person"));
+    for who in [&ana, &bo, &cy] {
+        o.give("team:core", who, "write");
+    }
+    let made = o.ok(&ana, "documents.create", json!({ "team": "core", "title": "How we ship", "text": "Often." }));
+    let id = made["id"].as_str().unwrap();
+    let about = format!("document:{id}");
+    o.ok(&cy, "inbox.follow", json!({ "subject": about, "choice": "follow" }));
+
+    let write = |who: &Actor, n: u64| {
+        o.ok(who, "documents.edit", json!({ "document": id, "append": n.to_string() }));
+        o.now.set(o.now.get() + 10_000);
+    };
+    (0..5).for_each(|n| write(&bo, n));
+    let news = |n: u64| {
+        let all = o.part(&cy, "open");
+        let line =
+            all[0]["notifications"].as_array().unwrap().iter().find(|l| l["what"] == "Someone wrote in this document.");
+        assert_eq!(line.map_or(0, |l| l["times"].as_u64().unwrap()), n);
+    };
+    news(1);
+    o.now.set(o.now.get() + 3_600_000);
+    write(&bo, 5);
+    news(2);
+
+    let c = o.ok(&bo, "documents.comment", json!({ "document": id, "text": "How often?" }));
+    let told = |who: &Actor| o.inbox(who).into_iter().find(|(a, _)| *a == about).map_or(vec![], |(_, said)| said);
+    assert_eq!(told(&ana), ["Someone commented on your document.", "Someone wrote in this document."]);
+    assert!(told(&bo).is_empty());
+    assert_eq!(told(&cy)[0], "Someone commented on this document.");
+    o.ok(&ana, "documents.reply", json!({ "comment": c["id"], "text": "Daily." }));
+    assert_eq!(told(&bo), ["Someone answered a comment you took part in."]);
+    assert_eq!(told(&ana), ["Someone commented on your document.", "Someone wrote in this document."]);
+}

@@ -7,11 +7,12 @@ use ::pulls::Pull;
 use ::pulls::model::Review;
 use kernel::tx::Happened;
 use kernel::*;
+use tickets::documents::Doc;
 use tickets::model::{Note, Ticket};
 use tickets::projects::{Initiative, Project, ProjectState};
 use workflows::model::{Run, Status, Workflow};
 
-const KINDS: &[&str] = &["ticket", "pull", "project", "initiative", "run", "workflow", "repo", "member"];
+const KINDS: &[&str] = &["ticket", "pull", "project", "initiative", "document", "run", "workflow", "repo", "member"];
 
 pub fn sources() -> Sources {
     Sources { kinds: KINDS, touched, thing }
@@ -51,6 +52,14 @@ fn thing(v: &View, subject: &str) -> Result<Option<Thing>, Fault> {
             open: Some(!i.over),
             at: i.created_at,
             title: i.name,
+        }),
+        "document" => v.get::<Doc>(&id)?.map(|d| Thing {
+            place: d.place,
+            text: d.text,
+            who: vec![d.created_by.member, d.changed_by.member],
+            open: Some(d.archived_at.is_none()),
+            at: d.changed_at,
+            title: d.title,
         }),
         "run" => v.get::<Run>(&id)?.map(|r| Thing {
             place: r.place.clone(),

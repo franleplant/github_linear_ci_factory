@@ -13,6 +13,7 @@ pub mod http;
 pub mod machines;
 pub mod mail;
 pub mod mcp;
+mod notices;
 pub mod outside;
 pub mod scim;
 pub mod sso;

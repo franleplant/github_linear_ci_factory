@@ -7,7 +7,7 @@ import { Menu } from "./menu";
 import { Reference } from "./things";
 import { toast } from "./toast";
 
-const KINDS = ["ticket", "project", "pull", "workflow", "repo"];
+const KINDS = ["ticket", "project", "document", "pull", "workflow", "repo"];
 export const canFollow = (subject: string): boolean => KINDS.includes(subject.split(":")[0] ?? "");
 
 /** What was chosen for something, in a word. */

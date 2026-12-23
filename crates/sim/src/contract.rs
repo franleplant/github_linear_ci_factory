@@ -5,6 +5,8 @@ use crate::rng::Rng;
 use kernel::Actor;
 use kernel::log::LogRecord;
 use kernel::store::{Commit, MemStore, Snapshot, Store, StoreError};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 fn bytes(rng: &mut Rng) -> Vec<u8> {
     // Few distinct values, with the awkward ones likely, so that keys collide and nest.
@@ -23,6 +25,8 @@ fn record(realm: &str, seq: u64) -> LogRecord {
     }
 }
 
+// Listening takes real time, and nothing it decides depends on it.
+#[allow(clippy::disallowed_methods)]
 /// Does the same random things to `store` and to the reference, and compares everything each says.
 pub fn check(store: &dyn Store, realm: &str) {
     let reference = MemStore::default();
@@ -80,6 +84,26 @@ pub fn check(store: &dyn Store, realm: &str) {
             assert_eq!(other, &seen[3], "round {round}");
         }
     }
+    // Whoever listens hears of each commit, and of nothing that was not committed.
+    let (tell, told) = std::sync::mpsc::channel();
+    let tell = std::sync::Mutex::new(tell);
+    store.listen(Arc::new(move |realm| {
+        // Nobody waits any more once the test is over.
+        let _ = tell.lock().unwrap().send(realm.map(str::to_owned));
+    }));
+    // Whether anything was said about this realm in the next `wait` milliseconds.
+    let heard = |wait: u64| {
+        let end = Instant::now() + Duration::from_millis(wait);
+        let next = || told.recv_timeout(end.saturating_duration_since(Instant::now())).ok();
+        std::iter::from_fn(next).any(|r| r.as_deref() == Some(realm))
+    };
+    // What was committed above may still be on its way.
+    while heard(1000) {}
+    store.transact(realm, &mut |_| Ok(None)).unwrap();
+    assert!(!heard(300), "heard of a commit that was not made");
+    let last = Commit { records: vec![record(realm, seq + 1)], writes: Default::default() };
+    store.transact(realm, &mut |_| Ok(Some(last.clone()))).unwrap();
+    assert!(heard(5000), "a commit was not heard of");
     // Asking about a realm, or changing one's mind, does not make it one.
     store.transact(&format!("{realm}-other"), &mut |_| Ok(None)).unwrap();
     let realms = store.realms().unwrap();

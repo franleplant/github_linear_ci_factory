@@ -11,7 +11,7 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 /// What can be followed besides repositories and the paths in them, by the first part of its name.
-const OBJECTS: [&str; 4] = ["ticket", "project", "pull", "workflow"];
+const OBJECTS: [&str; 5] = ["ticket", "project", "document", "pull", "workflow"];
 
 fn is_object(subject: &str) -> bool {
     subject.split_once(':').is_some_and(|(kind, id)| OBJECTS.contains(&kind) && !id.is_empty())

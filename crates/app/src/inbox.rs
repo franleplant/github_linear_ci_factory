@@ -13,8 +13,10 @@ use kernel::tx::Happened;
 use kernel::*;
 use objects::{Source, diff};
 use serde_json::Value;
+use tickets::documents::{Doc, DocEdit};
 use tickets::model::Ticket;
 use tickets::projects::Project;
+use tickets::remarks::DocComment;
 use workflows::model::{Run, RunState, Workflow};
 
 pub fn sources() -> Sources {
@@ -27,6 +29,7 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
     Ok(match kind {
         "ticket" => v.get::<Ticket>(&id)?.map(|t| t.title),
         "project" => v.get::<Project>(&id)?.map(|p| p.name),
+        "document" => v.get::<Doc>(&id)?.map(|d| d.title),
         "pull" => id.parse().ok().map(|id| v.get::<Pull>(&id)).transpose()?.flatten().map(|p| p.title),
         "workflow" => v.get::<Workflow>(&id)?.map(|w| w.name),
         "run" => v.get::<Run>(&id)?.map(|r| r.name),
@@ -45,6 +48,7 @@ fn around(v: &View, subject: &str) -> Result<Vec<String>, Fault> {
     let id = id.to_owned();
     Ok(match kind {
         "ticket" => v.get::<Ticket>(&id)?.and_then(|t| t.project).map(|p| format!("project:{p}")).into_iter().collect(),
+        "document" => v.get::<Doc>(&id)?.map(|d| d.place.0).filter(|p| p.starts_with("project:")).into_iter().collect(),
         "run" => v.get::<Run>(&id)?.map(|r| format!("workflow:{}", r.workflow)).into_iter().collect(),
         _ => vec![],
     })
@@ -68,6 +72,7 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     let area = h.event.kind.split('.').next().unwrap_or_default();
     match area {
         "ticket" | "project" => ticket(tx, h),
+        "document" => document(tx, h),
         "pull" => pull(tx, h),
         "run" | "workflow" | "test" | "queue" | "agent" => automation(tx, h),
         _ => Ok(()),
@@ -147,8 +152,55 @@ fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         },
         "ticket.blocker_cancelled" => "Something this ticket waited for was cancelled.",
         "ticket.created" => "This ticket was created.",
+        "ticket.submitter_wrote" => {
+            let what = "Whoever sent this ticket from outside added something.";
+            let t = tx.get::<Ticket>(&text(h, "ticket"))?;
+            if let Some(to) = t.and_then(|t| t.hold.map(|h| h.holder).or(t.assignee)) {
+                tell(tx, h, &to, Why::Yours, &notice(h, Kind::Mention, what))?;
+            }
+            what
+        }
         "project.update_posted" => "There is an update on how this project is going.",
         "project.ended" => "This project ended.",
+        _ => return Ok(()),
+    };
+    news(tx, h, &e.subject, &e.scope, what)
+}
+
+/// Someone who goes on writing is news once in this time.
+const WRITING: u64 = 3_600_000;
+
+fn document(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let e = &h.event;
+    let Some(d) = tx.get::<Doc>(&text(h, "document"))? else { return Ok(()) };
+    let what = match e.kind.as_str() {
+        "document.created" => "This document was created.",
+        // This comes several times a minute while they write.
+        "document.changed" => {
+            let version = e.data["version"].as_u64().unwrap_or_default();
+            let last = tx.get::<DocEdit>(&(d.id.clone(), version.saturating_sub(1)))?;
+            if last.is_some_and(|l| l.by.member == h.actor.member && h.at.saturating_sub(l.at) < WRITING) {
+                return Ok(());
+            }
+            "Someone wrote in this document."
+        }
+        "document.commented" => {
+            // Whoever took part in the comment is answered, and nobody is told twice.
+            let mut to = std::collections::BTreeSet::new();
+            if let Some(c) = tx.get::<DocComment>(&text(h, "comment"))?.filter(|c| !c.replies.is_empty()) {
+                to.insert(c.by.member);
+                to.extend(c.replies.into_iter().map(|r| r.by.member));
+            }
+            for m in &to {
+                tell(tx, h, m, Why::Yours, &notice(h, Kind::Mention, "Someone answered a comment you took part in."))?;
+            }
+            if !to.contains(&d.created_by.member) {
+                let n = notice(h, Kind::Mention, "Someone commented on your document.");
+                tell(tx, h, &d.created_by.member, Why::Yours, &n)?;
+            }
+            "Someone commented on this document."
+        }
+        "document.archived" if e.data["archived"] == true => "This document was put away.",
         _ => return Ok(()),
     };
     news(tx, h, &e.subject, &e.scope, what)
