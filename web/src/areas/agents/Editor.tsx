@@ -5,6 +5,7 @@ import { titleOf, useRead } from "../../api/client";
 import type { AgentDefinition, AgentHand, AgentProblem, Effort, MachineSize, Ops } from "../../api/ops.gen";
 import { fromServer, t } from "../../text";
 import { Form, Loaded, Notice, Page } from "../../ui";
+import { Describe } from "./Describe";
 import { Choose, Labelled, Line, Tick } from "./fields";
 import { areaName, areas } from "./tools";
 
@@ -256,8 +257,18 @@ function Editor(p: { agent?: string; version?: number; start: Draft; onDone: (ag
     if (wanted === "form" && draft.by === "text" && current.definition) setDraft({ by: "form", definition: current.definition, text: draft.text });
     setWanted(undefined);
   }, [wanted, current, draft]);
+  // Written from what someone said, it is shown the way they were looking at it.
+  const take = (text: string) => {
+    const by = draft.by;
+    const next: Draft = { by: "text", text };
+    setDraft(next);
+    setAsked(next);
+    setWanted(by);
+  };
+  const isBlank = draft.by === "form" ? !draft.definition.name && !draft.definition.instructions : !draft.text.trim();
   return (
     <>
+      <Describe what="agent" isNew={isBlank} text={draft.by === "text" ? draft.text : (current?.text ?? draft.text ?? "")} onText={take} />
       <div className="switch" role="group" aria-busy={!current} aria-label={t("How to edit")}>
         <button type="button" className="button" aria-pressed={draft.by === "form"} disabled={draft.by === "text" && current !== undefined && !current.definition} onClick={() => show("form")}>
           {t("Form")}

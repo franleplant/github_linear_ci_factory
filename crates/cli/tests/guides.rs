@@ -178,6 +178,7 @@ const NOT_YET: &[(&str, &str)] = &[
     ("chat.set_shared_members", "needs a channel of a second organization"),
     ("account.cancel_recovery", "needs someone recovering the account, and nobody is"),
     ("tickets.hand_back", "needs a pull request, and there are none yet"),
+    ("checks.report", "needs a repository with files in it, and guides push nothing"),
     ("pulls.approve", "needs a change by someone else, and only one person is here"),
     ("queue.allow_try", "needs a change that failed too often, and nothing fails here"),
     ("queue.let_cases_go", "needs a test that failed and is gone, and nothing fails here"),
@@ -193,6 +194,7 @@ const NOT_YET: &[(&str, &str)] = &[
 const OWED: &[&str] = &[
     // These need an agent at work, with a model that answers.
     "agents.correct_memory",
+    "agents.judge",
     "agents.set_limit",
     "agents.tell",
     "agents.transcript",
@@ -200,8 +202,6 @@ const OWED: &[&str] = &[
     "connections.",
     "deployments.",
     "evidence.",
-    "targets.",
-    "usage.",
     "budgets.list",
     "code.about_path",
     "code.accept",

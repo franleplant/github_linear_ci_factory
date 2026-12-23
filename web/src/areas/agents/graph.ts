@@ -43,7 +43,10 @@ function settled(all: Known[]): Step[] {
 }
 
 export function kindOf(s: Step): StepKind {
-  if (s.run != null) return "command";
+  if (s.deploy) return "deploy";
+  if (s.preview) return "preview";
+  // What a shared step does is only known where it is kept.
+  if (s.run != null || s.uses) return "command";
   if (s.agent) return "agent";
   if (s.ask) return "ask";
   if (s.act) return "act";

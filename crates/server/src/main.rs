@@ -12,7 +12,7 @@ use server::front::Front;
 use server::mail::Post;
 use server::mirror::{Mirrors, Sealed};
 use server::ssh::{self, HostKey};
-use server::{auth, git, http, lfs, s3, signing, upkeep};
+use server::{auth, doors, git, http, lfs, s3, signing, upkeep};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -53,6 +53,13 @@ SECRETS_KEY seals the secrets that Plumbline has to be able to read again, of wo
 a comma. If it is not set, a key is made and kept in the directory for files, as secrets.key. Without the
 key, secrets have to be entered again, and people who use a password have to recover their account.
 
+PREVIEW_URL is where previews of changes are shown, such as https://{}.previews.example. {} becomes the
+name of a preview, so all names there have to lead to this server. Use a domain that is not part of
+PUBLIC_URL's, because previews run code that nobody has reviewed. http://{}.localhost:PORT on one's own machine.
+
+PEER_URL is where other servers of the same Plumbline reach this one, such as http://10.0.0.3:8080. It is
+needed as soon as there are several, so that a visitor of a preview can come to any of them.
+
 REACH_INSIDE lists host names in this server's own network, separated by commas. Workflows may call
 them if they say so, repositories can be mirrored with them, and a model of your own can be served
 there. Nothing else inside is reached.
@@ -81,10 +88,11 @@ fn engine(files: &str, url: &str, key: Option<&str>, ssh: Ssh, post: Arc<Post>) 
     let outside = Outside(Arc::new(Internet::new(reach_inside())));
     let mirroring = Mirroring { seals: Arc::new(Sealed(vault.clone())), local: url.starts_with("http://") };
     let signing = signing::open(&key.map_or_else(|| Path::new(files).join("signing-key"), PathBuf::from))?;
-    let files = match s3::from_settings(
-        |name| std::env::var(name).ok().filter(|v| !v.is_empty()),
-        &Path::new(files).join("s3"),
-    )? {
+    let set = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
+    // Every name under localhost is this machine, so previews work there without being set up.
+    let near = url.strip_prefix("http://localhost").map(|port| format!("http://{{}}.localhost{port}"));
+    let doors = doors::Doors::new(set("PREVIEW_URL").or(near).as_deref(), set("PEER_URL"))?;
+    let files = match s3::from_settings(set, &Path::new(files).join("s3"))? {
         Some(bucket) => Files::new(bucket),
         None => Files::directory(files.as_ref()).map_err(|e| format!("Cannot use {files} for files: {e}"))?,
     };
@@ -98,6 +106,7 @@ fn engine(files: &str, url: &str, key: Option<&str>, ssh: Ssh, post: Arc<Post>) 
             .with(vault)
             .with(outside)
             .with(minds)
+            .with(doors)
             .with(signing)
             .with(ssh)
             .with(mirroring)
@@ -190,6 +199,7 @@ fn serve(s: Serve) -> Result<(), String> {
         .merge(git::routes(Arc::clone(&engine), host.clone()))
         .merge(lfs::routes(lfs::Site { engine: Arc::clone(&engine), passes, address: address.clone() }));
     let app = server::limits::limited(app, Arc::new(server::now));
+    let app = app.layer(axum::middleware::from_fn_with_state(Arc::clone(&engine), doors::before));
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     runtime.block_on(async {
         let listener =
