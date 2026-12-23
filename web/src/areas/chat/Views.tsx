@@ -200,12 +200,13 @@ const has: [Has, string][] = [
 export function SearchMessages() {
   const [params, setParams] = useSearchParams();
   const get = (k: string) => params.get(k) ?? "";
-  const set = (k: string, v: string) =>
-    setParams((p) => {
-      if (v) p.set(k, v);
-      else p.delete(k);
-      return p;
-    }, { replace: true });
+  const set = (k: string, v: string) => {
+    // From the address itself. What is drawn can be older, and a choice made right after typing would undo the typing.
+    const p = new URLSearchParams(location.search);
+    if (v) p.set(k, v);
+    else p.delete(k);
+    setParams(p, { replace: true });
+  };
   const members = useRead("access.members", {});
   const channels = useRead("chat.overview", {});
   const day = (k: string, end: boolean) => (get(k) ? new Date(`${get(k)}T${end ? "23:59:59.999" : "00:00:00"}`).getTime() : null);

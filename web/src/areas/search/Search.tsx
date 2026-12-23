@@ -185,16 +185,13 @@ function Finding() {
   const [text, setText] = useState(get("q"));
   const input = useRef<HTMLInputElement>(null);
   const members = useMembers();
-  const set = (name: string, value: string) =>
-    setQuery(
-      (q) => {
-        const next = new URLSearchParams(q);
-        if (value) next.set(name, value);
-        else next.delete(name);
-        return next;
-      },
-      { replace: true },
-    );
+  const set = (name: string, value: string) => {
+    // From the address itself. What is drawn can be older, and a second change right away would undo the first.
+    const next = new URLSearchParams(location.search);
+    if (value) next.set(name, value);
+    else next.delete(name);
+    setQuery(next, { replace: true });
+  };
   // What is typed is in the address once whoever types it pauses.
   const typed = useDeferredValue(text);
   const pause = useRef<ReturnType<typeof setTimeout>>(undefined);
