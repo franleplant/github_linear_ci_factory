@@ -1,5 +1,6 @@
 use super::{find, to_change};
 use crate::model::*;
+use kernel::access::Member;
 use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -54,6 +55,9 @@ fn sensible(r: &BranchRule) -> Result<(), Fault> {
     if r.checks.iter().any(bad) || r.checks.len() > 100 {
         return Err(Fault::invalid("A rule has at most 100 checks, each with a name."));
     }
+    if r.reported.iter().any(|c| bad(&c.check)) || r.reported.len() > 100 {
+        return Err(Fault::invalid("A rule has at most 100 reported checks, each with a name."));
+    }
     if r.approvals_for(true) > 20 {
         return Err(Fault::invalid("A rule can ask for at most 20 approvals."));
     }
@@ -84,8 +88,12 @@ fn save(
     rulebook::saved(tx, rulebook::Saving { id, place: repo.scope(), version: r.version, reason, removed })?;
     tx.put(&r)?;
     tx.put(&RuleVersion(r.clone()))?;
-    let kept: &[String] = if removed || r.rule.report_only { &[] } else { &r.rule.checks };
-    let was = old.filter(|o| !o.rule.report_only).map(|o| o.rule.checks).unwrap_or_default();
+    let required = |b: &BranchRule| {
+        let reported = b.reported.iter().map(|c| crate::checks::labelled(&c.check));
+        if b.report_only { Vec::new() } else { b.checks.iter().cloned().chain(reported).collect() }
+    };
+    let kept = if removed { Vec::new() } else { required(&r.rule) };
+    let was = old.map(|o| required(&o.rule)).unwrap_or_default();
     let e = RulesChanged {
         repo: repo.id.clone(),
         rule: r.id.clone(),
@@ -99,6 +107,11 @@ impl Command for SetRule {
     fn run(tx: &mut Tx, i: SetRuleIn) -> Result<Rule, Fault> {
         let repo = to_change(tx, &i.repo, Level::Manage)?;
         sensible(&i.rule)?;
+        for c in &i.rule.reported {
+            if tx.get::<Member>(&c.by)?.is_none() {
+                return Err(Fault::not_found("the member who is to report this check"));
+            }
+        }
         // A pattern may cover others as well, and then holds for those.
         if objects::names::is_ref_name(&i.rule.pattern)
             && let Some(host) = crate::mirror::decided_by(tx, &repo.id, &format!("{HEADS}{}", i.rule.pattern))?

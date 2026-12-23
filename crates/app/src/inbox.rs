@@ -18,6 +18,7 @@ use kernel::tx::Happened;
 use kernel::*;
 use objects::{Source, diff};
 use serde_json::Value;
+use rulebook::{Proposal, ProposalState, Question, Rule};
 use tickets::documents::{Doc, DocEdit};
 use tickets::model::Ticket;
 use tickets::projects::Project;
@@ -42,6 +43,10 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
         "workflow" => v.get::<Workflow>(&id)?.map(|w| w.name),
         "run" => v.get::<Run>(&id)?.map(|r| r.name),
         "flag" => v.get::<Flag>(&id)?.map(|f| f.kind.title().into()),
+        "rule" => v.get::<Rule>(&id)?.map(|r| rulebook::rule_out(v, r)).transpose()?.flatten().map(|r| r.reads.title),
+        "rule_proposal" => {
+            v.get::<Proposal>(&id)?.map(|p| rulebook::proposal_out(v, p)).transpose()?.map(|p| p.reads.title)
+        }
         "member" => v.get::<Member>(&id)?.map(|m| m.name),
         "repo" => {
             let (id, path) = id.split_once('#').map_or((id.as_str(), None), |(r, p)| (r, Some(p)));
@@ -85,6 +90,7 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "pull" => pull(tx, h),
         "message" | "chat" => said(tx, h),
         "decision" => decision(tx, h),
+        "rule" => rule(tx, h),
         "run" | "workflow" | "test" | "queue" | "agent" | "flag" => automation(tx, h),
         _ => Ok(()),
     }
@@ -104,6 +110,40 @@ fn notice(h: &Happened, kind: Kind, what: &str) -> Notice {
 /// The same, for something that waits for them to do it.
 fn asks(h: &Happened, kind: Kind, what: &str, waits_for: &str) -> Notice {
     Notice { waits_for: Some(waits_for.into()), ..notice(h, kind, what) }
+}
+
+/// Rules that someone proposed or asked about (FAC-28).
+fn rule(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let e = &h.event;
+    match e.kind.as_str() {
+        "rule.proposed" => {
+            settled(tx, &e.subject, None, |w| w == "agree")?;
+            let n = asks(h, Kind::Request, "This rule was proposed. It counts only if a person agrees.", "agree");
+            managers(tx, &e.scope)?.iter().try_for_each(|m| tell(tx, h, m, Why::Manages, &n))
+        }
+        "rule.proposal_closed" => {
+            settled(tx, &e.subject, None, |w| w == "agree")?;
+            let Some(p) = tx.get::<Proposal>(&text(h, "proposal"))? else { return Ok(()) };
+            let what = match p.state {
+                ProposalState::Agreed => "A person agreed to the rule that you proposed. It counts now.",
+                _ => "The rule that you proposed was declined.",
+            };
+            tell(tx, h, &p.by.member, Why::Yours, &notice(h, Kind::Outcome, what))
+        }
+        "rule.questioned" => {
+            let key = (text(h, "rule"), text(h, "question"));
+            let Some(q) = tx.get::<Question>(&key)? else { return Ok(()) };
+            let waits = format!("answer:{}", q.id);
+            if q.answer.is_some() {
+                settled(tx, &e.subject, None, |w| w == waits)?;
+                let n = notice(h, Kind::Outcome, "Your question about this rule was answered.");
+                return tell(tx, h, &q.by.member, Why::Yours, &n);
+            }
+            let n = asks(h, Kind::Request, "Someone asked about this rule.", &waits);
+            managers(tx, &e.scope)?.iter().try_for_each(|m| tell(tx, h, m, Why::Manages, &n))
+        }
+        _ => Ok(()),
+    }
 }
 
 fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {

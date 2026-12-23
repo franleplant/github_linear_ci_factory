@@ -647,7 +647,7 @@ fn a_test_set_aside_is_a_warning_on_every_change() {
             aside: Some(workflows::results::Aside {
                 reason: "It waits for a clock".into(),
                 until,
-                by: "sam".into(),
+                by: kernel::Author { member: "sam".into(), client: None, run: None },
                 at: 0,
             }),
         })?;

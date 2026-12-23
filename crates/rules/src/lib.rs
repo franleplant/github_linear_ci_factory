@@ -10,6 +10,7 @@ pub mod ask;
 pub mod branch;
 pub mod budget;
 pub mod compare;
+pub mod deploy;
 pub mod evidence;
 pub mod flags;
 pub mod graph;

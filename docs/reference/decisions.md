@@ -162,6 +162,9 @@ It answers:
 | `items` | list of {decision, can_answer, asked_by, closed_by} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline decisions list
+```
 
 ## Withdraw
 

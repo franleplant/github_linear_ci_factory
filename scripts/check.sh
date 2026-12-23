@@ -129,6 +129,8 @@ for stage in "$@"; do
   esac
 done
 if [ ${#together[@]} = 1 ]; then alone=("${together[@]}" "${alone[@]}") together=(); fi
+# Rustup fetches a missing toolchain at its first use, and two uses at once break each other.
+rustc --version >/dev/null
 for stage in "${together[@]}"; do
   echo "== $stage started"
   (run "$stage") >"$logs/$stage" 2>&1 &

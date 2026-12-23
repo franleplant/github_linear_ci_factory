@@ -16,6 +16,8 @@ const kinds = (): [string, string][] => [
   ["pull", t("Pull requests")],
   ["message", t("Messages")],
   ["decision", t("Decisions")],
+  ["claim", t("Claims and evidence")],
+  ["release", t("Releases")],
   ["project", t("Projects")],
   ["initiative", t("Initiatives")],
   ["document", t("Documents")],
@@ -255,7 +257,7 @@ function Finding() {
       ) : (
         <>
         <Notice title={t("Look through everything you can read")} icon={SearchIcon}>
-          <p>{t("Tickets, pull requests, messages, decisions, projects, runs, workflows, repositories and people, by any words in them.")}</p>
+          <p>{t("Tickets, pull requests, messages, decisions, claims, releases, projects, runs, workflows, repositories and people, by any words in them.")}</p>
         </Notice>
         <Before />
         </>

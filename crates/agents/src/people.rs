@@ -66,7 +66,7 @@ pub(crate) fn question(v: &View, s: &Session, what: &Use) -> Result<Result<Value
     let is_object = subject.split_once(':').is_some_and(|(kind, id)| {
         !kind.is_empty() && !id.is_empty() && kind.chars().all(plain) && id.chars().all(plain)
     });
-    let about: Vec<&str> = if is_object { vec![subject] } else { Vec::new() };
+    let about: Vec<&str> = if is_object && subject != run_subject(&s.run) { vec![subject] } else { Vec::new() };
     let deadline = q.hours.map(|h| v.now() + (h.clamp(0.0, 8760.0) * 3_600_000.0) as u64);
     Ok(Ok(json!({
         "conversation": run_subject(&s.run), "question": q.question, "options": q.options,

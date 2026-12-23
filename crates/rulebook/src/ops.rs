@@ -48,7 +48,7 @@ pub struct ProposalOut {
     pub can_agree: bool,
 }
 
-fn rule_out(v: &View, r: Rule) -> Result<Option<RuleOut>, Fault> {
+pub fn rule_out(v: &View, r: Rule) -> Result<Option<RuleOut>, Fault> {
     let kind = r.id.split(':').next().unwrap_or_default();
     let Some(kind) = v.service::<Kinds>()?.0.iter().find(|k| k.name == kind) else { return Ok(None) };
     let Some(last) = r.last().filter(|s| !s.removed) else { return Ok(None) };
@@ -61,7 +61,7 @@ fn rule_out(v: &View, r: Rule) -> Result<Option<RuleOut>, Fault> {
         rule: r,
     }))
 }
-fn proposal_out(v: &View, p: Proposal) -> Result<ProposalOut, Fault> {
+pub fn proposal_out(v: &View, p: Proposal) -> Result<ProposalOut, Fault> {
     let kind = Kinds::of(v, &p.op)?;
     let rule = p.rule.as_ref().map(|r| v.get::<Rule>(r)).transpose()?.flatten();
     // What it names can be gone by now. Then there is nothing left to agree to.

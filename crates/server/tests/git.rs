@@ -33,6 +33,9 @@ impl Drop for Site {
 }
 impl Site {
     fn new() -> Self {
+        Self::with(|e| e)
+    }
+    fn with(more: impl FnOnce(Engine) -> Engine) -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let folder = std::env::temp_dir().join(format!("git-{}-{n}", std::process::id()));
@@ -42,7 +45,7 @@ impl Site {
         let vault = workflows::vault::Vault::new(vec![[7; 32]]).unwrap();
         let mirroring = code::mirror::Mirroring { seals: Arc::new(server::mirror::Sealed(vault)), local: true };
         let engine = app::engine(Arc::new(MemStore::default()), files).with(signing).with(mirroring);
-        let engine = Arc::new(engine);
+        let engine = Arc::new(more(engine));
         let boss = Actor::member(&world::found(&engine, "acme").owner, "api");
         let host = Arc::new(Host::new(engine.clone(), &folder.join("copies")).unwrap());
         let out = network::ToGit::new(std::collections::BTreeSet::new(), true);
@@ -618,6 +621,59 @@ fn a_push_is_judged_by_the_rules_for_the_branch() {
     assert!(e.contains("This would take commits off main"), "{e}");
     let e = a.try_git(&["push", "origin", "--delete", "main"]).unwrap_err();
     assert!(e.contains("main is the default branch"), "{e}");
+}
+
+/// CI-19, G1.
+#[test]
+fn a_reported_check_counts_only_from_the_service_that_the_rule_names() {
+    let s = Site::new();
+    let repo = s.create("app", "organization");
+    let id = repo["id"].as_str().unwrap().to_owned();
+    let place = format!("repo:{id}");
+    let scanner = s.member("scanner", &place, "write");
+    let ada = s.member("ada", &place, "write");
+    let a = s.local("a");
+    a.commit("a", "a");
+    a.git(&["remote", "add", "origin", &s.url("ada", "app")]);
+    a.git(&["push", "-q", "origin", "main"]);
+    let rule = json!({ "pattern": "main", "reported": [{ "check": "licenses", "by": scanner }] });
+    s.ask("code.set_rule", json!({ "repo": "app", "rule": rule })).unwrap();
+    let unknown = json!({ "pattern": "main", "reported": [{ "check": "licenses", "by": "nobody" }] });
+    assert!(s.ask("code.set_rule", json!({ "repo": "app", "rule": unknown })).is_err());
+
+    let commit = a.commit("b", "b");
+    let missing = "These checks have not passed on exactly this version: licenses (reported)";
+    let refused = || {
+        let e = a.try_git(&["push", "origin", "main", "main:refs/heads/topic"]).unwrap_err();
+        assert!(e.contains(missing), "{e}");
+    };
+    refused();
+    let report = |who: &str, commit: &str, name: &str, state: &str| {
+        s.ask_as(
+            &Actor::member(who, "api"),
+            "checks.report",
+            json!({ "repo": id, "commit": commit, "name": name, "state": state }),
+        )
+    };
+    // Somebody else under the same name, the service under another, one that goes on, and one that failed.
+    report(&ada, &commit, "licenses", "passed").unwrap();
+    report(&scanner, &commit, "other", "passed").unwrap();
+    report(&scanner, &commit, "licenses", "running").unwrap();
+    refused();
+    report(&scanner, &commit, "licenses", "failed").unwrap();
+    refused();
+    assert!(report(&scanner, &"1".repeat(40), "licenses", "passed").is_err());
+    report(&scanner, &commit, "licenses", "passed").unwrap();
+    a.git(&["push", "-q", "origin", "main"]);
+
+    let all = s.ask("checks.list", json!({ "repo": id, "commit": commit })).unwrap();
+    let all = all["checks"].as_array().unwrap();
+    assert_eq!((all.len(), all.iter().all(|c| c["reported_by"].is_string())), (3, true));
+    let own = all.iter().find(|c| c["reported_by"] == scanner.as_str() && c["name"] == "licenses").unwrap();
+    assert_eq!((own["state"].as_str(), own["results"].as_array().unwrap().len()), (Some("passed"), 2));
+    // For the next version it has to report again.
+    a.commit("c", "c");
+    refused();
 }
 
 #[test]
@@ -1657,6 +1713,322 @@ fn results_are_used_again_tried_again_and_explained() {
     assert_eq!((&why["suggestion"], &cause["kind"]), (&json!(true), &json!("change")), "{why}");
     assert_eq!(cause["files"][0], json!({ "path": "src/cart.ts", "line": 7, "changed": true }), "{why}");
     assert_eq!((&cause["tests"], &cause["lines"][0]["n"]), (&json!(["cart > sums"]), &json!(1)), "{why}");
+}
+
+/// CI-12, CI-13, LIFE-7 and WF-17: a deployment waits for approval, goes out in parts, is given the
+/// secrets of its target and no other run is, and goes back by itself when it is not healthy.
+#[test]
+fn a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy() {
+    let s = Site::with(|e| e.with(workflows::vault::Vault::new(vec![[1; 32]]).unwrap()));
+    let ask = |op: &str, input: Value| s.ask(op, input).unwrap_or_else(|e| panic!("{op}: {e:?}"));
+    let repo = s.create("shop", "private")["id"].clone();
+    let place = format!("repo:{}", repo.as_str().unwrap());
+    let eve = ask("access.add_member", json!({ "name": "Eve", "kind": "person" }))["id"].as_str().unwrap().to_owned();
+    ask("access.give", json!({ "place": place, "to": { "member": eve }, "level": "manage" }));
+    let eve = Actor::member(&eve, "api");
+    let as_eve =
+        |op: &str, input: Value| world::ask(&s.engine, "acme", &eve, op, input, None, server::now()).map(|r| r.output);
+    let machine = ask("machines.add", json!({ "place": place, "name": "M", "hash": sha256_hex(b"key") }))["id"].clone();
+    let as_machine = |op: &str, mut input: Value| {
+        input["machine"] = machine.clone();
+        input["key"] = "key".into();
+        s.ask(op, input)
+    };
+    let policy = json!({ "branches": ["main"], "approvals": 1 });
+    ask("targets.set", json!({ "place": place, "name": "production", "policy": policy }));
+    ask(
+        "secrets.set",
+        json!({ "place": place, "target": "production", "name": "KEY", "value": "for production only" }),
+    );
+
+    let l = s.local("shop");
+    l.git(&["remote", "add", "origin", &s.url("boss", "shop")]);
+    let file = "name = 'Release'\non = [{ event = 'branch.moved' }]\n\
+         may = { deploy = ['production'], secrets = ['KEY'], write = ['PLACE'] }\n\
+         [[steps]]\nid = 'build'\nrun = 'make'\n\
+         [[steps]]\nid = 'ship'\nrun = './ship'\nsecrets = ['KEY']\nenv = { MADE = '{{ steps.build.output.made }}' }\n\
+         deploy = { to = 'production', parts = [10, 100], healthy = './check' }\n\
+         [[steps]]\nid = 'after'\nrun = 'true'\n[[steps]]\nid = 'sly'\nneeds = []\nrun = 'env'\nsecrets = ['KEY']\nmay_fail = true\n";
+    l.commit(".forge/workflows/release.toml", &file.replace("PLACE", &place));
+    let ring = || {
+        for _ in 0..20 {
+            for t in ["workflows.queue", "workflows.deploy", "workflows.alarm"] {
+                while s.engine.ring("acme", t, server::now()).unwrap() {}
+            }
+        }
+    };
+    let push = |branch: &str| {
+        l.git(&["push", "-q", "origin", &format!("HEAD:{branch}")]);
+        ring();
+    };
+    // Takes the next step, checks what it is, and ends it.
+    let work = |expect: &str, ok: bool| {
+        let w = as_machine("machines.take", json!({})).unwrap()["work"].clone();
+        let env = &w["env"];
+        let is = format!(
+            "{} {} {}",
+            w["command"].as_str().unwrap_or("nothing"),
+            env["PERCENT"].as_str().unwrap_or("-"),
+            env["MADE"].as_str().unwrap_or("-")
+        );
+        assert_eq!(is, expect, "{w}");
+        if w.is_null() {
+            return (w, None);
+        }
+        let secrets = as_machine("machines.secrets", json!({ "attempt": w["attempt"] })).ok();
+        let output = if expect.starts_with("make") { json!({ "made": w["contents"]["commit"] }) } else { json!({}) };
+        let note = if ok { "" } else { "The command ended with code 1." };
+        as_machine("machines.finish", json!({ "attempt": w["attempt"], "ok": ok, "output": output, "note": note }))
+            .unwrap();
+        ring();
+        (w, secrets)
+    };
+    let none = || assert_eq!(as_machine("machines.take", json!({})).unwrap()["work"], Value::Null);
+    let now = || ask("targets.list", json!({ "place": place }))["targets"][0].clone();
+    let head = || l.git(&["rev-parse", "HEAD"]);
+    let approve = |commit: &str| json!({ "deployment": now()["busy"]["id"], "commit": commit, "approve": true });
+
+    // Someone has to let the workflow do this at all.
+    push("main");
+    let kept = ask("workflows.in_code", json!({ "repo": repo }))["files"][0].clone();
+    ask("workflows.accept", json!({ "workflow": kept["workflow"], "version": kept["waits"]["version"] }));
+    l.commit("a", "1");
+    push("main");
+    let first = head();
+    work("make - -", true);
+    none();
+    let sly = ask("runs.list", json!({ "place": place }))["items"][0]["id"].clone();
+    let sly = ask("runs.get", json!({ "run": sly }));
+    let sly = sly["steps"].as_array().unwrap().iter().find(|s| s["id"] == "sly").unwrap().clone();
+    assert!(sly["note"].as_str().unwrap().contains("only given to deployments"), "{sly}");
+
+    // Not by whoever asked for it, nor by an agent, nor for another version than the one they saw.
+    assert_eq!(now()["busy"]["state"], "approval");
+    assert!(format!("{:?}", s.ask("deployments.approve", approve(&first))).contains("someone else has to approve"));
+    assert!(as_eve("deployments.approve", approve("another")).is_err());
+    as_eve("deployments.approve", approve(&first)).unwrap();
+    ring();
+    let (_, secrets) = work(&format!("./ship 10 {first}"), true);
+    assert_eq!(secrets.unwrap()["values"]["KEY"], "for production only");
+    work(&format!("./check 10 {first}"), true);
+    work(&format!("./ship 100 {first}"), true);
+    assert_eq!(now()["live"], Value::Null);
+    work(&format!("./check 100 {first}"), true);
+    let t = now();
+    assert_eq!((&t["live"]["contents"]["commit"], &t["busy"]), (&json!(first), &Value::Null), "{t}");
+    work("true - -", true);
+
+    // The next one is not healthy at 10%, so the first comes back, with the values it had.
+    l.commit("a", "2");
+    push("main");
+    let second = head();
+    work("make - -", true);
+    let looked = as_eve("deployments.get", json!({ "deployment": now()["busy"]["id"] })).unwrap();
+    assert_eq!((&looked["commits"], &looked["can_approve"]), (&json!([second]), &json!(true)), "{looked}");
+    as_eve("deployments.approve", approve(&second)).unwrap();
+    ring();
+    let bad = now()["busy"]["id"].clone();
+    work(&format!("./ship 10 {second}"), true);
+    work(&format!("./check 10 {second}"), false);
+    let (back, _) = work(&format!("./ship 100 {first}"), true);
+    assert_eq!((&back["env"]["ROLLBACK"], &back["contents"]["commit"]), (&json!("1"), &json!(first)), "{back}");
+    let t = now();
+    assert_eq!((&t["live"]["contents"]["commit"], &t["busy"]), (&json!(first), &Value::Null), "{t}");
+    let bad = ask("deployments.get", json!({ "deployment": bad }))["deployment"].clone();
+    assert_eq!(bad["state"], "rolled_back", "{bad}");
+    assert!(bad["note"].as_str().unwrap().contains("health check failed"), "{bad}");
+    let run = ask("runs.get", json!({ "run": bad["run"] }));
+    assert_eq!(run["run"]["state"], "failed", "{run}");
+
+    // A live one goes back on request.
+    l.commit("a", "3");
+    push("main");
+    let third = head();
+    work("make - -", true);
+    as_eve("deployments.approve", approve(&third)).unwrap();
+    ring();
+    let promoted = now()["busy"]["id"].clone();
+    ask("deployments.promote", json!({ "deployment": promoted }));
+    ask("deployments.pause", json!({ "deployment": promoted, "why": "" }));
+    work(&format!("./ship 10 {third}"), true);
+    none();
+    ask("deployments.resume", json!({ "deployment": promoted }));
+    ring();
+    work(&format!("./check 10 {third}"), true);
+    work(&format!("./ship 100 {third}"), true);
+    work(&format!("./check 100 {third}"), true);
+    assert_eq!(now()["live"]["contents"]["commit"], json!(third));
+    work("true - -", true);
+    ask("deployments.roll_back", json!({ "deployment": promoted, "why": "Prices are wrong" }));
+    ring();
+    work(&format!("./ship 100 {first}"), true);
+    let t = now();
+    assert_eq!((&t["live"]["contents"]["commit"], &t["live"]["state"]), (&json!(first), &json!("live")), "{t}");
+
+    // It names the pull requests and tickets that it brings (CI-13), to those who can see them.
+    let ticket = ask("tickets.create", json!({ "team": "core", "title": "Prices are too high" }))["id"].clone();
+    l.commit("a", "3b");
+    push("cheaper");
+    work("make - -", true);
+    let pull = ask(
+        "pulls.create",
+        json!({ "repo": repo, "branch": "cheaper", "title": "Lower the prices", "description": "As asked.", "closes": [ticket] }),
+    )["pull"]["id"].clone();
+    ask("pulls.merge", json!({ "pull": pull, "head": head() }));
+    ring();
+    work("make - -", true);
+    let brings = |d: Value| d["brings"].clone();
+    let it = json!({ "deployment": now()["busy"]["id"] });
+    let expected =
+        json!([{ "pull": format!("pull:{pull}"), "tickets": [format!("ticket:{}", ticket.as_str().unwrap())] }]);
+    assert_eq!(brings(ask("deployments.get", it)), expected);
+
+    // Another branch cannot deploy.
+    l.commit("a", "4");
+    push("try");
+    work("make - -", true);
+    let run = ask("runs.list", json!({ "place": place }))["items"][0]["id"].clone();
+    let run = ask("runs.get", json!({ "run": run }));
+    assert!(run.to_string().contains("only takes versions that are on main"), "{run}");
+}
+
+/// CI-14: each push to a branch brings a preview, which takes the place of the one before, and
+/// deleting the branch closes it.
+#[test]
+fn a_preview_follows_its_branch_and_goes_with_it() {
+    let s = Site::with(|e| e.with(workflows::vault::Vault::new(vec![[1; 32]]).unwrap()));
+    let ask = |op: &str, input: Value| s.ask(op, input).unwrap_or_else(|e| panic!("{op}: {e:?}"));
+    let place = format!("repo:{}", s.create("shop", "private")["id"].as_str().unwrap());
+    let machine = ask("machines.add", json!({ "place": place, "name": "M", "hash": sha256_hex(b"key") }))["id"].clone();
+    let l = s.local("shop");
+    l.git(&["remote", "add", "origin", &s.url("boss", "shop")]);
+    let file = "name = 'Try it'\non = [{ event = 'branch.moved', when = 'event.data.branch != \"main\"' }]\n\
+                [[steps]]\nid = 'show'\nrun = 'make serve'\npreview = { port = 3000 }\n";
+    l.commit(".forge/workflows/try.toml", file);
+    l.git(&["push", "-q", "origin", "HEAD:main"]);
+    let doing = std::cell::RefCell::new(Vec::new());
+    let push = |branch: &str, n: &str| {
+        l.commit("page", n);
+        l.git(&["push", "-q", "origin", &format!("HEAD:{branch}")]);
+        for _ in 0..5 {
+            while s.engine.ring("acme", "workflows.queue", server::now()).unwrap() {}
+        }
+        let me = |mut input: Value| {
+            (input["machine"], input["key"]) = (machine.clone(), "key".into());
+            input
+        };
+        let work = ask("machines.take", me(json!({ "doing": *doing.borrow() })))["work"].clone();
+        doing.borrow_mut().push(work["attempt"].clone());
+        ask("machines.ready", me(json!({ "attempt": work["attempt"] })));
+        work["door"]["id"].clone()
+    };
+    let door = |id: &Value| ask("previews.get", json!({ "preview": id }));
+    let first = push("prices", "1");
+    assert_eq!((&door(&first)["state"], &door(&first)["branch"]), (&json!("open"), &json!("prices")));
+    let other = push("colors", "2");
+    let second = push("prices", "3");
+    assert_eq!(door(&first)["note"], "A newer version took its place.");
+    assert_eq!(door(&second)["state"], "open");
+    l.git(&["push", "-q", "origin", "--delete", "prices"]);
+    assert_eq!(door(&other)["state"], "open", "that of another branch stays");
+    let d = door(&second);
+    assert_eq!((&d["state"], &d["note"]), (&json!("closed"), &json!("Its branch was deleted.")));
+}
+
+impl Site {
+    /// Lets everything happen that is due, now and up to some minutes later.
+    fn settle(&self) {
+        while self.engine.registry().timers.keys().any(|k| self.engine.ring("acme", k, server::now()).unwrap())
+            || self.engine.registry().workers.values().any(|w| w(&self.engine, "acme", server::now()).unwrap())
+        {
+        }
+    }
+}
+
+/// CI-14: a preview of a pull request is there for as long as the pull request is open.
+#[test]
+fn a_preview_of_a_pull_request_goes_when_that_is_closed() {
+    let s = Site::with(|e| e.with(workflows::vault::Vault::new(vec![[1; 32]]).unwrap()));
+    let ask = |op: &str, input: Value| s.ask(op, input).unwrap_or_else(|e| panic!("{op}: {e:?}"));
+    let place = format!("repo:{}", s.create("shop", "private")["id"].as_str().unwrap());
+    let machine = ask("machines.add", json!({ "place": place, "name": "M", "hash": sha256_hex(b"key") }))["id"].clone();
+    let l = s.local("shop");
+    l.git(&["remote", "add", "origin", &s.url("boss", "shop")]);
+    let file = "name = 'Try it'\non = [{ event = 'pull.tried', when = \"event.about.into == 'main' && !event.about.draft\" }]\n\
+                [[steps]]\nid = 'show'\nrun = 'make serve'\npreview = { port = 3000 }\n";
+    l.commit(".forge/workflows/try.toml", file);
+    l.git(&["push", "-q", "origin", "HEAD:main"]);
+    l.commit("page", "cheaper");
+    l.git(&["push", "-q", "origin", "HEAD:prices"]);
+    let pull = ask(
+        "pulls.create",
+        json!({ "repo": "shop", "branch": "prices", "title": "Lower the prices", "description": "Because of the season." }),
+    );
+    let pull = pull["pull"]["id"].clone();
+    s.settle();
+    let me = |mut input: Value| {
+        (input["machine"], input["key"]) = (machine.clone(), "key".into());
+        input
+    };
+    let work = ask("machines.take", me(json!({})))["work"].clone();
+    ask("machines.ready", me(json!({ "attempt": work["attempt"] })));
+    let door = || ask("previews.get", json!({ "preview": work["door"]["id"] }));
+    assert_eq!((&door()["state"], &door()["about"]), (&json!("open"), &json!(format!("pull:{pull}"))));
+    ask("pulls.close", json!({ "pull": pull }));
+    assert_eq!((&door()["state"], &door()["note"]), (&json!("closed"), &json!("Its pull request was closed.")));
+}
+
+/// CI-19, G1: a merge queue waits for what other services report about the version it made.
+#[test]
+fn a_merge_queue_waits_for_what_another_service_reports() {
+    let s = Site::new();
+    let ask = |op: &str, input: Value| s.ask(op, input).unwrap_or_else(|e| panic!("{op}: {e:?}"));
+    let id = s.create("app", "organization")["id"].as_str().unwrap().to_owned();
+    let scanner = s.member("scanner", &format!("repo:{id}"), "write");
+    let other = s.member("other", &format!("repo:{id}"), "write");
+    let a = s.local("a");
+    a.commit("a", "a");
+    a.git(&["remote", "add", "origin", &s.url("boss", "app")]);
+    a.git(&["push", "-q", "origin", "main"]);
+    let rule = json!({ "pattern": "main", "queue": true, "reported": [{ "check": "licenses", "by": scanner }] });
+    ask("code.set_rule", json!({ "repo": "app", "rule": rule }));
+    let mut tested = Vec::new();
+    for (branch, state) in [("good", "passed"), ("bad", "failed")] {
+        a.git(&["checkout", "-q", "-b", branch, "main"]);
+        let head = a.commit(branch, branch);
+        a.git(&["push", "-q", "origin", branch]);
+        let pull = ask(
+            "pulls.create",
+            json!({ "repo": "app", "branch": branch, "title": branch, "description": "Adds a file." }),
+        )["pull"]["id"]
+            .clone();
+        s.settle();
+        ask("queue.add", json!({ "pull": pull, "head": head }));
+        s.settle();
+        let log = s.engine.look("acme", s.boss.clone(), server::now(), |v| v.events(0, usize::MAX)).unwrap().0.0;
+        let testing = log.iter().rev().find(|e| e.event.kind == "queue.testing").unwrap();
+        let commit = testing.event.data["commit"].clone();
+        let report = |who: &str, state: &str| {
+            s.ask_as(
+                &Actor::member(who, "api"),
+                "checks.report",
+                json!({ "repo": id, "commit": commit, "name": "licenses", "state": state }),
+            )
+            .unwrap();
+            s.settle();
+            ask("pulls.get", json!({ "pull": pull }))["pull"].clone()
+        };
+        assert_eq!(report(&other, "passed")["state"], "queued", "nobody can speak for the service");
+        let p = report(&scanner, state);
+        if state == "passed" {
+            assert_eq!((&p["state"], &p["landed"]["commit"]), (&json!("merged"), &commit), "{p:#}");
+        } else {
+            let why = p["left_queue"]["reason"].as_str().unwrap();
+            assert!(p["state"] == "open" && why.contains("licenses (reported) failed"), "{p:#}");
+        }
+        tested.push(commit);
+    }
+    assert_ne!(tested[0], tested[1]);
 }
 
 /// TKT-15 and ACC-14: what a repository tells agents reaches whoever starts on a ticket, as it is on

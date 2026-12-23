@@ -8,7 +8,7 @@ use agents::own::{self, Task};
 use agents::work::{Outcome, Session};
 use chat::answers::{self, Asked};
 use chat::model::{MessageProgress, TaskState};
-use kernel::{Actor, Event, Fault, Level, Member, Tx, View};
+use kernel::{Actor, Author, Event, Fault, Level, Member, Tx, View};
 use serde_json::{Value, json};
 use workflows::definition::Kind;
 use workflows::engine::{Doing, Start, version};
@@ -87,7 +87,7 @@ fn start(tx: &mut Tx, a: &Asked, agent: &Member, event: Value) -> Result<Result<
     let cause = Cause {
         by: StartedBy::Event,
         event,
-        member: Some(a.by.clone()),
+        author: Some(Author { member: a.by.clone(), client: None, run: m.run.clone() }),
         run: m.run.clone(),
         repeats: None,
         replays: None,
