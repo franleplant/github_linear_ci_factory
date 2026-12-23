@@ -6,6 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ -z "${DATABASE_URL:-}" ]; then exec scripts/with-postgres.sh "$0" "$@"; fi
 cargo build -q --release -p server
+scripts/packages.sh
 (cd web && npm run -s build)
 # Below the ports that systems hand out by themselves, so that it is free.
 export E2E_ORG=acme E2E_URL="http://localhost:$((20000 + RANDOM % 9000))"
