@@ -85,13 +85,17 @@ function Asked(p: { what: ImportAsks; of: ImportSource }) {
     case "file":
       return <FileField label={t("File")} hint={t(p.of.how)} accept={p.of.files} />;
     case "address":
-      return <TextField name="address" label={t("Address")} placeholder="https://shop.atlassian.net" required />;
+      return p.of.from === "jira" ? (
+        <TextField name="address" label={t("Address")} placeholder="https://shop.atlassian.net" required />
+      ) : (
+        <TextField name="address" label={t("Address")} hint={t("Only if it runs on your own servers.")} placeholder="https://git.shop.example" />
+      );
     case "user":
       return <TextField name="user" label={t("Email address of the account there")} type="email" required />;
     case "key":
       return <TextField name="key" label={t("Key")} hint={t(p.of.how)} type="password" autoComplete="off" required />;
     case "within":
-      return <TextField name="within" label={t("Only these")} hint={t(p.of.within)} />;
+      return <TextField name="within" label={t("Only these")} hint={t(p.of.within)} required={p.of.brings.includes("repository")} />;
   }
 }
 
