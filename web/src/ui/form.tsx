@@ -39,7 +39,7 @@ const LAST_DAY = "9999-12-31";
 
 /** One line of text, or several with `rows`. */
 export function TextField(
-  p: FieldProps & { defaultValue?: string; rows?: number; maxLength?: number; type?: "text" | "password" | "email" | "url" | "number" | "date"; autoComplete?: string; mono?: boolean; pattern?: string },
+  p: FieldProps & { defaultValue?: string; rows?: number; maxLength?: number; type?: "text" | "password" | "email" | "url" | "number" | "date"; autoComplete?: string; mono?: boolean; pattern?: string; placeholder?: string },
 ) {
   const id = useId();
   const shared = {
@@ -49,6 +49,7 @@ export function TextField(
     autoFocus: p.autoFocus,
     defaultValue: p.defaultValue,
     maxLength: p.maxLength,
+    placeholder: p.placeholder,
     autoComplete: p.autoComplete ?? "off",
     dir: "auto",
     className: p.mono ? "mono" : undefined,

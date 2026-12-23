@@ -84,6 +84,10 @@ impl From<serde_json::Error> for Fault {
     }
 }
 
+/// The log that holds people's accounts, which belong to no one organization. No organization can
+/// have this name, and only personal operations run in it.
+pub const ACCOUNTS: &str = "accounts";
+
 pub trait Operation: 'static {
     /// `area.verb`, such as `tickets.claim`. Permanent once released.
     const NAME: &'static str;
@@ -97,6 +101,9 @@ pub trait Operation: 'static {
     /// refusal carries a link for them. For a rule that depends on the object or on policy, check
     /// `actor().in_person` in `run` and refuse with [`Fault::needs_person`].
     const NEEDS_PERSON: bool = false;
+    /// About the person's own account and not about an organization, so it runs in [`ACCOUNTS`],
+    /// whichever organization they are looking at.
+    const PERSONAL: bool = false;
     type In: DeserializeOwned + Serialize + JsonSchema;
     type Out: Serialize + DeserializeOwned + JsonSchema;
 }
@@ -127,6 +134,7 @@ pub struct OpInfo {
     pub about: &'static str,
     pub destructive: bool,
     pub needs_person: bool,
+    pub personal: bool,
     pub input: Schema,
     pub output: Schema,
     pub run: Run,
@@ -134,6 +142,14 @@ pub struct OpInfo {
 impl OpInfo {
     pub fn is_query(&self) -> bool {
         matches!(self.run, Run::Query(_))
+    }
+    /// Keeps accounts and organizations apart.
+    pub(crate) fn belongs_in(&self, realm: &str) -> Result<(), Fault> {
+        match (self.personal, realm == ACCOUNTS) {
+            (true, false) => Err(Fault::invalid(format!("{} is about an account and not an organization.", self.name))),
+            (false, true) => Err(Fault::not_found("such organization")),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -188,6 +204,7 @@ impl Registry {
             about: O::ABOUT,
             destructive: O::DESTRUCTIVE,
             needs_person: O::NEEDS_PERSON,
+            personal: O::PERSONAL,
             input: schema_for!(O::In),
             output: schema_for!(O::Out),
             run,

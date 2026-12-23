@@ -10,7 +10,7 @@ import "./ui/tokens.css";
 import "./ui/parts.css";
 
 export function start(): void {
-  if (org() === "" && lastOrg() !== "") history.replaceState(null, "", `/${encodeURIComponent(lastOrg())}/`);
+  if (location.pathname === "/" && lastOrg() !== "") history.replaceState(null, "", `/${encodeURIComponent(lastOrg())}/`);
   const root = document.getElementById("root");
   if (!root) return;
   createRoot(root).render(

@@ -1,0 +1,134 @@
+//! Sending email. What to send is an effect in the log; here it gets its words and goes out.
+
+use crate::front::Front;
+use crate::now;
+use access::account::model::{Change, Letter, MAIL, Mail};
+use kernel::{Engine, Fault};
+use lettre::message::Mailbox;
+use lettre::{Message, SmtpTransport, Transport};
+use serde_json::json;
+use std::path::PathBuf;
+
+pub enum Post {
+    /// A mail server, and whom it is from.
+    Smtp(Box<SmtpTransport>, Mailbox),
+    /// Files, for trying Plumbline out and for its own tests.
+    Directory(PathBuf),
+    /// Printed where the server runs.
+    Print,
+}
+impl Post {
+    /// `smtp` is such as `smtps://user:password@smtp.example`.
+    pub fn new(smtp: Option<&str>, from: Option<&str>, directory: Option<&str>) -> Result<Self, String> {
+        match (smtp, directory) {
+            (Some(url), _) => {
+                let from = from.ok_or("MAIL_FROM is not set. It is the address that mail comes from.")?;
+                let from = from.parse().map_err(|e| format!("MAIL_FROM is not an address: {e}"))?;
+                let to = SmtpTransport::from_url(url).map_err(|e| format!("SMTP_URL cannot be used: {e}"))?.build();
+                Ok(Post::Smtp(Box::new(to), from))
+            }
+            (None, Some(d)) => {
+                std::fs::create_dir_all(d).map_err(|e| format!("Cannot use {d} for mail: {e}"))?;
+                Ok(Post::Directory(d.into()))
+            }
+            (None, None) => Ok(Post::Print),
+        }
+    }
+    fn send(&self, id: &str, to: &str, subject: &str, body: &str) -> Result<(), String> {
+        match self {
+            Post::Smtp(server, from) => {
+                let host = from.email.domain();
+                let m = Message::builder()
+                    // The same letter sent twice has the same identifier, and most readers show it once.
+                    .message_id(Some(format!("<{id}@{host}>")))
+                    .from(from.clone())
+                    .to(to.parse().map_err(|e| format!("{e}"))?)
+                    .subject(subject)
+                    .body(body.to_owned())
+                    .map_err(|e| e.to_string())?;
+                server.send(&m).map(|_| ()).map_err(|e| e.to_string())
+            }
+            Post::Directory(d) => {
+                let text = json!({ "to": to, "subject": subject, "body": body }).to_string();
+                // Under another name first, so that nobody reads half of it.
+                let half = d.join(format!("{id}.part"));
+                std::fs::write(&half, text).map_err(|e| e.to_string())?;
+                std::fs::rename(&half, d.join(format!("{id}.json"))).map_err(|e| e.to_string())
+            }
+            Post::Print => {
+                println!("--- Mail to {to}: {subject}\n{body}\n---");
+                Ok(())
+            }
+        }
+    }
+}
+
+/// The subject and the text.
+fn words(m: &Mail, origin: &str) -> (String, String) {
+    let look =
+        format!("If this was not you, sign in at {origin}, change how you sign in, and sign out your other devices.");
+    match m {
+        Mail::Code { code } => (
+            format!("{code} is your Plumbline code"),
+            format!(
+                "Type this code where you were asked for it:\n\n{code}\n\nIt works for 15 minutes. If you did not ask for it, ignore this email. Never tell anyone the code."
+            ),
+        ),
+        Mail::Invitation { org, name, by, invitation } => (
+            format!("{by} invited you to {name}"),
+            format!(
+                "{by} invited you to {name} on Plumbline.\n\nTo join, open:\n{origin}/join/{org}/{invitation}\n\nThe invitation is for this address and can be used once."
+            ),
+        ),
+        Mail::RecoveryStarted { ready } => {
+            let hours = ready.saturating_sub(now()).div_ceil(3_600_000);
+            (
+                "Someone asked to get your Plumbline account back".into(),
+                format!(
+                    "Someone who can read this mailbox asked to get your account back without its recovery code.\n\nIf it was you, come back in {hours} hours and show your address again.\n\nIf it was not, sign in at {origin}/account and stop it. Then change the password of this mailbox."
+                ),
+            )
+        }
+        Mail::Changed { what } => {
+            let what = match what {
+                Change::PasskeyAdded => "A passkey was added to your account",
+                Change::PasskeyRemoved => "A passkey was removed from your account",
+                Change::PasswordSet => "Your password was set",
+                Change::PasswordRemoved => "Your password was removed",
+                Change::EmailAdded => "An email address was added to your account",
+                Change::EmailRemoved => "An email address was removed from your account",
+                Change::Recovered => "Your account was recovered, and every other way into it was closed",
+                Change::Deleted => {
+                    return (
+                        "Your Plumbline account was deleted".into(),
+                        "Your account was deleted. What you wrote and made in organizations stays there under a neutral name.".into(),
+                    );
+                }
+            };
+            (what.into(), format!("{what}.\n\n{look}"))
+        }
+    }
+}
+
+/// Sends one letter that waits in this log, if any does.
+pub fn work(engine: &Engine, realm: &str, post: &Post) -> Result<bool, Fault> {
+    const HOLD: u64 = 60_000;
+    /// One each minute, for about as long as a code is good.
+    const TRIES: u64 = 15;
+    let Some(e) = engine.take_effect(realm, MAIL, "mail", HOLD, now())? else { return Ok(false) };
+    let letter: Letter = serde_json::from_value(e.payload.clone())?;
+    let origin = crate::auth::front(engine, |f: &Front| Ok(f.site.origin.clone()))?;
+    let (subject, body) = words(&letter.mail, &origin);
+    match post.send(&e.id, &letter.to, &subject, &body) {
+        Err(why) if e.attempts < TRIES => {
+            // It is held for a minute, so it is not tried again before that.
+            eprintln!("mail: {why}");
+            Ok(true)
+        }
+        Err(why) => {
+            eprintln!("mail: gave up: {why}");
+            engine.finish_effect(realm, &e, json!(null), now())
+        }
+        Ok(()) => engine.finish_effect(realm, &e, json!(null), now()),
+    }
+}

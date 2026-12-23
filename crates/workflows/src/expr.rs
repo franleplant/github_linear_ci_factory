@@ -285,6 +285,21 @@ pub fn matches(pattern: &str, text: &str) -> bool {
     p[i..].iter().all(|c| *c == '*')
 }
 
+/// Whether a path fits a pattern: `*` is any part of a name and `**` any folders. A folder's name
+/// stands for everything in it.
+pub fn fits(pattern: &str, path: &str) -> bool {
+    fn all(pattern: &[&str], path: &[&str]) -> bool {
+        match (pattern.split_first(), path.split_first()) {
+            (None, _) => true,
+            (Some((&"**", rest)), _) => (0..=path.len()).any(|n| all(rest, &path[n..])),
+            (Some(_), None) => false,
+            (Some((p, rest)), Some((name, below))) => matches(p, name) && all(rest, below),
+        }
+    }
+    let parts: Vec<&str> = pattern.split('/').filter(|p| !p.is_empty() && *p != ".").collect();
+    all(&parts, &path.split('/').collect::<Vec<_>>())
+}
+
 pub fn value(e: &Expr, about: &Value) -> Value {
     match e {
         Expr::Value(v) => v.clone(),

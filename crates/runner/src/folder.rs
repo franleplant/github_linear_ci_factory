@@ -5,7 +5,7 @@ use std::fs;
 use std::io;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt, chown};
 use std::path::{Component, Path, PathBuf};
-use workflows::expr::matches;
+use workflows::expr::fits;
 
 fn refused(why: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, why.to_owned())
@@ -81,21 +81,13 @@ pub fn find(root: &Path, pattern: &str) -> io::Result<Vec<String>> {
         } else if meta.is_file()
             // A name that is no text cannot be asked for.
             && let Some(name) = at.strip_prefix(root).ok().and_then(Path::to_str)
-            && fits(&parts, &name.split('/').collect::<Vec<_>>())
+            && fits(pattern, name)
         {
             found.push(name.to_owned());
         }
     }
     found.sort();
     Ok(found)
-}
-fn fits(pattern: &[&str], path: &[&str]) -> bool {
-    match (pattern.split_first(), path.split_first()) {
-        (None, _) => true,
-        (Some((&"**", rest)), _) => (0..=path.len()).any(|n| fits(rest, &path[n..])),
-        (Some(_), None) => false,
-        (Some((p, rest)), Some((name, below))) => matches(p, name) && fits(rest, below),
-    }
 }
 
 #[cfg(test)]
