@@ -983,7 +983,9 @@ fn a_proposed_rule_waits_for_whoever_manages_the_place_and_its_proposer_hears_wh
     let o = Org::new();
     let (repo, _) = o.repo();
     let (bot, ada) = (o.add("Bot", "agent"), o.add("Ada", "person"));
-    [&bot, &ada].map(|m| o.give(&format!("repo:{repo}"), m, "write"));
+    for m in [&bot, &ada] {
+        o.give(&format!("repo:{repo}"), m, "write");
+    }
     let input = json!({ "repo": repo, "rule": { "pattern": "main", "approvals": 1 } });
     let p = json!({ "op": "code.set_rule", "input": input, "reason": "Two mistakes got in" });
     let p = o.ok(&bot, "rules.propose", p);

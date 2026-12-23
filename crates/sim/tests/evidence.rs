@@ -406,7 +406,12 @@ fn a_policy_for_merging_without_a_person_waits_for_its_evidence() {
     let (mut l, _, head) = lab();
     let (boss, ada, ben, repo) = (l.boss.clone(), l.ada.clone(), l.ben.clone(), l.repo.clone());
     let policy = json!({ "pattern": "main", "mode": "on", "risk": "high", "evidence": [{ "at_least": "checked_within_limits" }] });
-    l.ask(&boss, "pulls.set_unattended", json!({ "repo": repo, "policy": policy })).unwrap();
+    l.ask(
+        &boss,
+        "pulls.set_unattended",
+        json!({ "repo": repo, "policy": policy, "reason": "Small ones need nobody." }),
+    )
+    .unwrap();
     let now = |l: &mut Lab| {
         l.now += 1;
         while ["pulls.take_in", "pulls.look"].iter().any(|t| l.engine.ring(sim::lab::REALM, t, l.now).unwrap()) {}

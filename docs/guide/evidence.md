@@ -61,7 +61,7 @@ Handed in like this, it is shown as reported. It counts once the repository says
 
 ```sh
 plumbline evidence policy shop
-plumbline evidence set-policy shop "{\"trusted\": [{\"member\": \"$ADA\"}], \"retries_count\": true, \"matches_accepted\": true, \"warnings_accepted\": true}"   # refused
+plumbline evidence set-policy shop "{\"trusted\": [{\"member\": \"$ADA\"}], \"retries_count\": true, \"matches_accepted\": true, \"warnings_accepted\": true}" "So that nobody has to read a passing test"   # refused
 ```
 
 ## Say which check shows what
