@@ -41,11 +41,25 @@ export class Agent {
     return new Agent(request, owner);
   }
 
+  /** Uploads a file and gives its identifier. */
+  async upload(name: string, bytes: Buffer): Promise<string> {
+    const response = await this.request.post(`/files/${org}?name=${encodeURIComponent(name)}`, {
+      headers: { authorization: `Bearer ${this.token}`, "content-type": "application/octet-stream" },
+      data: bytes,
+    });
+    if (!response.ok()) throw new Error(await response.text());
+    return (await response.json()).id;
+  }
+
   /** Adds an agent sponsored by the owner, with write access to a team, all through MCP. */
   static async join(request: APIRequestContext, name: string, team: string): Promise<Agent> {
+    return Agent.at(request, name, `team:${team}`);
+  }
+  /** The same for any place, such as `repo:k3f9`. */
+  static async at(request: APIRequestContext, name: string, place: string): Promise<Agent> {
     const boss = new Agent(request, owner);
     const member = await boss.use("access_add_member", { name, kind: "agent" });
-    await boss.use("access_give", { place: `team:${team}`, to: { member: member.id }, level: "write" });
+    await boss.use("access_give", { place, to: { member: member.id }, level: "write" });
     const token = randomBytes(32).toString("hex");
     const hash = createHash("sha256").update(token).digest("hex");
     await boss.use("access_add_token", { name: "e2e", hash, member: member.id });

@@ -122,3 +122,5 @@
   .conflict-sides { grid-template-columns: minmax(0, 1fr); }
 }
 @media (pointer: coarse) { .viewed, .change-list a { min-block-size: 44px; } }
+.seen ul { display: grid; gap: var(--s1); margin: var(--s1) 0 0; padding: 0; list-style: none; }
+.seen > summary { cursor: pointer; }

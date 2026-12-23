@@ -116,6 +116,8 @@ pub struct Detail {
     pub approvals: Vec<Counted>,
     /// Reviews, oldest first.
     pub reviews: Vec<Review>,
+    /// The evidence on it now, by identifier.
+    pub evidence: Vec<String>,
     /// Which of the reviews you may set aside.
     pub may_set_aside: Vec<u64>,
     /// The description was written for an earlier version.
@@ -140,6 +142,7 @@ pub fn show(v: &View, p: Pull) -> Result<Detail, Fault> {
         needs_queue: s.needs_queue,
         method: s.method,
         approvals: s.approvals,
+        evidence: s.evidence,
         reviews,
         description_is_old: p.description_is_old(),
         untrusted: !v.is_trusted(&p.scope(), &p.content)?,

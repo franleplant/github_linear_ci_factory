@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Order 1042</title>
+<link rel="stylesheet" href="shop.css">
+<main>
+  <h1>Order 1042</h1>
+  <dl><dt>Paid</dt><dd>42.00</dd></dl>
+  <label>Give back <input id="amount" value="42.00" inputmode="decimal"></label>
+  <button id="back">Refund this order</button>
+  <p id="says" role="status"></p>
+</main>
+<script>
+  back.onclick = () => {
+    const kept = 42 - Number(amount.value);
+    says.textContent = `Refunded ${Number(amount.value).toFixed(2)}, kept ${kept.toFixed(2)}`;
+  };
+</script>
+</html>

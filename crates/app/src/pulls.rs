@@ -13,7 +13,13 @@ use tickets::links::On;
 use tickets::model::{Pull as Known, PullState, Ticket};
 
 pub fn others() -> Others {
-    Others { waits, enqueue: Some(::queue::enqueue), chat: Some(Chat { post, change }), ..Others::default() }
+    Others {
+        waits,
+        evidence: crate::evidence::lacks,
+        enqueue: Some(::queue::enqueue),
+        chat: Some(Chat { post, change }),
+        ..Others::default()
+    }
 }
 
 fn post(tx: &mut Tx, to: &str, text: &str, part: Option<String>) -> Result<::pulls::comments::Posted, Fault> {

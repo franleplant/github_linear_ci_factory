@@ -1,20 +1,20 @@
 // What people said, first and in full, and what programs reported, folded (PR-8).
 import { Bot, Megaphone } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import type { Discounted, MessageShown, PullThreadView, Review } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
 import { By, Act, Anchored, Form, FormButton, Notice, Reference, Said, Section, StatusMark, Tag, TextField, Time, useMembers } from "../../ui";
 import { ThreadBox, partOfThread, useComments } from "./Comments";
 import { HandOver, Requests } from "./Requests";
-import { isFinished, tabOf, verdicts } from "./state";
+import { home, isFinished, tabOf, verdicts } from "./state";
 import type { Detail } from "./types";
 
-/** What was asked and what this changes, and whether that still fits (PR-2). */
+/** What was asked and what this changes, and whether that still fits (PR-2). Its heading is for whoever shows it. */
 export function Intent(p: { detail: Detail }) {
   const { pull: x, description_is_old, access } = p.detail;
   return (
-    <Section title={t("What it is for")}>
+    <>
       {x.closes.length > 0 && (
         <p className="linked">
           <span className="muted">{x.state === "merged" ? t("Finished") : t("Finishes")}</span>
@@ -25,7 +25,7 @@ export function Intent(p: { detail: Detail }) {
       )}
       {x.reverts != null && (
         <p className="linked">
-          <span className="muted">{t("Takes back")}</span> <Reference subject={`pull:${x.reverts}`} />
+          <span className="muted">{t("Takes back")}</span> <Reference subject={`pull:${x.reverts}`} /> <Link to={home(x.reverts)}>{t("What showed that it worked")}</Link>
         </p>
       )}
       {x.description ? <Said text={x.description} /> : <p className="muted">{t("The ticket says what was asked. Nobody added how this answers it.")}</p>}
@@ -35,7 +35,7 @@ export function Intent(p: { detail: Detail }) {
           {access !== "read" && <Act op="pulls.edit" input={{ pull: x.id, description: x.description }} label={t("It still fits")} />}
         </Notice>
       )}
-    </Section>
+    </>
   );
 }
 
@@ -48,6 +48,42 @@ const whyNot: Record<Discounted, string> = {
   asked: t("Does not count, because they asked for the work"),
   outdated: t("Does not count any more, because it was for an earlier version"),
 };
+
+/** The evidence that was there when someone reviewed, and how much came after that (PR-5). */
+function Seen(p: { review: Review; detail: Detail }) {
+  const { pull: x, evidence } = p.detail;
+  const [open, setOpen] = useState(false);
+  const saw = p.review.evidence;
+  const later = evidence.filter((e) => !saw.includes(e)).length;
+  return (
+    <>
+      {saw.length === 0 ? (
+        <p className="muted small">{t("No evidence counted yet when this was written.")}</p>
+      ) : (
+        <details className="seen small" onToggle={(e) => setOpen(e.currentTarget.open)}>
+          <summary className="muted">{plural(saw.length, { one: "{n} item of evidence counted then", other: "{n} items of evidence counted then" })}</summary>
+          {open && (
+            <ul>
+              {saw.slice(0, MOST_SEEN).map((e) => (
+                <li key={e}>
+                  <Reference subject={`evidence:${e}`} />
+                </li>
+              ))}
+              {saw.length > MOST_SEEN && <li className="muted">{plural(saw.length - MOST_SEEN, { one: "and {n} more", other: "and {n} more" })}</li>}
+            </ul>
+          )}
+        </details>
+      )}
+      {later > 0 && !isFinished(x) && (
+        <p className="muted small">
+          <Link to={home(x.id)}>{plural(later, { one: "{n} item counts now that did not then", other: "{n} items count now that did not then" })}</Link>
+        </p>
+      )}
+    </>
+  );
+}
+/** Each one is looked up by itself, so there is an end to it. */
+const MOST_SEEN = 30;
 
 function OneReview(p: { review: Review; detail: Detail }) {
   const { review: r, detail } = p;
@@ -70,9 +106,10 @@ function OneReview(p: { review: Review; detail: Detail }) {
         {r.text && <Said text={r.text} />}
         <p className="muted small">
           {t("About version {n}", { n: r.version })}
-          {r.evidence.length > 0 && <>, {plural(r.evidence.length, { one: "with {n} item of evidence", other: "with {n} items of evidence" })}</>}.{" "}
+.{" "}
           {old && !isFinished(x) && <Link to={tabOf(x.id, "code", `?since=${r.version}`)}>{t("See what changed since")}</Link>}
         </p>
+        <Seen review={r} detail={detail} />
         {counted?.not && !isFinished(x) && <p className="muted small">{whyNot[counted.not]}</p>}
         {r.set_aside && (
           <p className="muted small">
@@ -172,18 +209,16 @@ function Programs(p: { detail: Detail; voices: ReturnType<typeof useVoices> }) {
   );
 }
 
-/** What people said about it. For the evidence tab too (EV-1). */
-export function People(p: { detail: Detail }) {
-  const { people } = useVoices(p.detail);
-  if (people.length === 0) return null;
+/** What people said about it, for the evidence tab too (EV-1). Nothing if nobody did. */
+export function usePeople(detail: Detail): ReactNode {
+  const { people } = useVoices(detail);
+  if (people.length === 0) return undefined;
   return (
-    <Section title={t("From people")}>
-      <div className="voices">
-        {people.map((v) => (
-          <div key={v.key}>{v.show}</div>
-        ))}
-      </div>
-    </Section>
+    <div className="voices">
+      {people.map((v) => (
+        <div key={v.key}>{v.show}</div>
+      ))}
+    </div>
   );
 }
 
@@ -208,7 +243,9 @@ export function Conversation(p: { detail: Detail }) {
   const voices = useVoices(p.detail);
   return (
     <>
-      <Intent detail={p.detail} />
+      <Section title={t("What it is for")}>
+        <Intent detail={p.detail} />
+      </Section>
       <Section title={t("From people")}>
         {voices.people.length === 0 && <p className="muted">{t("Nobody has said anything yet.")}</p>}
         <div className="voices">

@@ -1736,7 +1736,7 @@ It answers:
 | `push` | managers\|writers\|{only}\|nobody | Optional. |
 | `queue` | yes or no | Optional. The merge queue is the only way in. |
 | `checks` | list of text | Optional. Checks that have to pass on exactly the contents the branch would have. |
-| `evidence` | list of {paths, at_least} | Optional. |
+| `evidence` | list of {paths, at_least, before_and_after} | Optional. |
 | `approvals` | number | Optional. How many approvals a pull request needs. |
 | `critical` | {approvals, evidence} | Optional. What it asks for as well when a change touches critical code. |
 | `review` | {agents, same_sponsor, not_by_askers, keep, threads, allow_untrusted} | Optional. |

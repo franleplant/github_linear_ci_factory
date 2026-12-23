@@ -7,7 +7,7 @@ import type { OpName, Ops, PullRequest } from "../../api/ops.gen";
 import { fromServer, plural, rich, t } from "../../text";
 import { By, Act, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Section, Side, StatusMark, Tabs, Tag, TextField, Time, Who, useAreas } from "../../ui";
 import { Changes, rangeOf } from "./Changes";
-import { Conversation, Intent, People, Rest } from "./Conversation";
+import { Conversation, Intent, Rest, usePeople } from "./Conversation";
 import { History } from "./History";
 import { HandOver } from "./Requests";
 import { Reviewers } from "./Reviewers";
@@ -261,16 +261,21 @@ function Warnings(p: { detail: Detail }) {
 function NoEvidence(p: { intent: ReactNode; people: ReactNode; rest: ReactNode }) {
   return (
     <>
-      {p.intent}
+      <Section title={t("What it is for")}>{p.intent}</Section>
       <Section title={t("Evidence")}>
         <Notice title={t("Nothing shows yet that this works")}>
           <p>{t("Nobody has recorded what this change claims, or what supports it. Ask its author, or read the code.")}</p>
         </Notice>
       </Section>
-      {p.people}
+      {p.people && <Section title={t("From people")}>{p.people}</Section>}
       {p.rest}
     </>
   );
+}
+function First(p: { detail: Detail }) {
+  const Shown = useAreas().find((a) => a.change)?.change ?? NoEvidence;
+  const people = usePeople(p.detail);
+  return <Shown subject={`pull:${p.detail.pull.id}`} intent={<Intent detail={p.detail} />} people={people} rest={<Rest detail={p.detail} />} />;
 }
 
 export function OnePull() {
@@ -279,7 +284,6 @@ export function OnePull() {
   const tab = params.tab ?? "evidence";
   const read = useRead("pulls.get", { pull: id }, Number.isInteger(id));
   const me = useRead("access.me", {}).data?.id;
-  const Evidence = useAreas().find((a) => a.evidence)?.evidence ?? NoEvidence;
   const { hash } = useLocation();
   const part = decodeURIComponent(hash.slice(1));
   // The permanent address of a part names the pull request, and not the tab that shows it.
@@ -308,7 +312,7 @@ export function OnePull() {
             case "history":
               return <History detail={d} />;
             default:
-              return <Evidence subject={`pull:${id}`} intent={<Intent detail={d} />} people={<People detail={d} />} rest={<Rest detail={d} />} />;
+              return <First detail={d} />;
           }
         };
         return (

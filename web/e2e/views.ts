@@ -1,5 +1,7 @@
 // Finding every view there is, by following links as a person would.
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Page, Request } from "@playwright/test";
 import { expect, test } from "./film";
 import { open, org, signIn } from "./product";
@@ -14,25 +16,18 @@ export const shape = (path: string): string => {
 /** Only the views of one area, such as `pulls`, for whoever works on that. */
 const only = process.env.VIEWS ?? "";
 type View = { path: string; reads: string[] };
-/** Goes with the run, so that each view is looked for once and not again in every browser. */
-const kept = process.env.MAIL_DIR ? `${process.env.MAIL_DIR}/../views.json` : undefined;
+/** Each run has an address of its own, so this never holds what another run found. */
+const kept = join(tmpdir(), `plumbline-views-${new URL(process.env.E2E_URL ?? "http://none:0").port}.json`);
 
 /**
- * Every view there is. The caller then has as long as they take, `each` milliseconds for one:
- * more areas mean more views, and only a view that is slow by itself should fail.
+ * Every view there is, as found once for all checks of them. Leaves the page signed in. The caller
+ * then has as long as they take, `each` milliseconds for one: more areas mean more views, and only
+ * a view that is slow by itself should fail.
  */
 export async function views(page: Page, each = 5_000): Promise<View[]> {
-  const start = Date.now();
-  test.setTimeout(600_000);
   await signIn(page);
-  const all = kept && existsSync(kept) ? (JSON.parse(readFileSync(kept, "utf8")) as View[]) : await crawl(page);
-  if (kept) {
-    // Others may be reading it.
-    const mine = `${kept}.${process.pid}`;
-    writeFileSync(mine, JSON.stringify(all));
-    renameSync(mine, kept);
-  }
-  test.setTimeout(Date.now() - start + 60_000 + all.length * each);
+  const all = JSON.parse(readFileSync(kept, "utf8")) as View[];
+  test.setTimeout(60_000 + all.length * each);
   return all.filter((v) => v.path.startsWith(only));
 }
 
@@ -40,10 +35,15 @@ export async function settle(page: Page): Promise<void> {
   // Every view has one, and an address that leads on to another shows nothing for a moment.
   await expect(page.locator("#main h1").first()).toBeVisible();
   await expect(page.locator('#main [data-state="loading"]')).toHaveCount(0);
+  // A page whose code is still on its way shows nothing yet, not even that it is loading.
+  await expect(page.locator("#main").locator("h1, strong, [data-state]").first()).toBeAttached();
   await page.waitForLoadState("domcontentloaded");
 }
 
-async function crawl(page: Page): Promise<View[]> {
+/** Follows every link there is. The first check does this, and the others wait for it. */
+export async function crawl(page: Page): Promise<void> {
+  test.setTimeout(600_000);
+  await signIn(page);
   const waiting = [""];
   const known = new Set(waiting);
   const alike = new Map<string, number>();
@@ -76,7 +76,7 @@ async function crawl(page: Page): Promise<View[]> {
   }
   expect(out.length, "the crawl found the areas").toBeGreaterThan(3);
   expect(out.filter((v) => v.reads.length > 0).length, "the crawl saw what views read").toBeGreaterThan(3);
-  return out;
+  writeFileSync(kept, JSON.stringify(out));
 }
 
 export async function fits(page: Page, where: string): Promise<void> {

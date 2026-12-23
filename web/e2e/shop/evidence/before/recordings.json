@@ -1,0 +1,62 @@
+{
+ "evidence": 1,
+ "tool": "film.mjs",
+ "results": [
+  {
+   "ended": "passed",
+   "limits": [
+    "One order",
+    "Chromium"
+   ],
+   "name": "A clerk gives money back, before",
+   "kind": "video",
+   "recording": {
+    "scene": "A clerk gives money back",
+    "side": "before",
+    "file": "order.webm",
+    "length": 8730,
+    "captions": [
+     {
+      "at": 119,
+      "text": "The clerk opens order 1042, paid with 42.00"
+     },
+     {
+      "at": 3123,
+      "text": "They press the button"
+     },
+     {
+      "at": 5018,
+      "text": "The page says what went back"
+     }
+    ],
+    "chapters": [
+     {
+      "at": 119,
+      "text": "The clerk opens order 1042, paid with 42.00"
+     },
+     {
+      "at": 5018,
+      "text": "The page says what went back"
+     }
+    ],
+    "account": "The page shows order 1042, paid with 42.00, and one button, Refund this order. The clerk presses it. The button turns pale and the page says Refunded.",
+    "script": "web/film.mjs"
+   }
+  },
+  {
+   "ended": "passed",
+   "limits": [
+    "One order",
+    "Chromium"
+   ],
+   "name": "The page afterwards, before",
+   "kind": "screenshot",
+   "recording": {
+    "scene": "The page afterwards",
+    "side": "before",
+    "file": "order.png",
+    "account": "The button turns pale and the page says Refunded."
+   }
+  }
+ ]
+}

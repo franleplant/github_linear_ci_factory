@@ -3,6 +3,7 @@ import { expect, look, say, test } from "./film";
 import { Project } from "./git";
 import { member } from "./person";
 import { Agent, open } from "./product";
+import { claims, shop as proved } from "./shop";
 
 const shot = (page: Page, name: string) => page.screenshot({ path: `../evidence-out/pulls-${name}.png` });
 
@@ -115,7 +116,7 @@ test("an agent proposes a change, a person judges it, and it merges by itself", 
   await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Pull requests" }).click();
   await shot(page, "list");
   await page.getByRole("link", { name: "Keep one line for each thing in the cart" }).click();
-  await expect(page.getByRole("heading", { name: "What it is for" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Intent" })).toBeVisible();
   await say(page, "First comes what it is for. At the side is what it still needs, and from whom.");
   await expect(page.locator("#needed")).toContainText("Needs 1 more approval");
   await shot(page, "evidence");
@@ -193,6 +194,7 @@ test("an agent proposes a change, a person judges it, and it merges by itself", 
   await page.getByRole("dialog").getByRole("button", { name: "Revert" }).click();
   await expect(page.getByRole("heading", { level: 1, name: /Revert/ })).toBeVisible();
   await expect(page.getByText("Takes back").first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "What showed that it worked" })).toHaveAttribute("href", new RegExp(`/pulls/${pull.id}$`));
   await shot(page, "revert");
 });
 
@@ -336,7 +338,7 @@ test("a change is proposed from a copy of the repository", async ({ page, reques
 });
 
 test("critical code comes first with its reason, and its owners are suggested", async ({ page, request }) => {
-  const { boss, main, repo } = await shop(request, "till", {
+  const { boss, main, repo } = await shop(request, "kiosk", {
     ".forge/critical": "src/cart.ts#total -- It decides what people pay.\n",
     ".forge/owners": "src/cart.ts @core\n",
   });
@@ -346,7 +348,7 @@ test("critical code comes first with its reason, and its owners are suggested", 
   const more = Array.from({ length: 40 }, (_, i) => `export const step${i} = ${i};`).join("\n");
   main.commit("Take a tenth off", { "src/cart.ts": cart(false).replace("x.price * x.count), 0)", "x.price * x.count), 0) * 0.9"), "src/steps.ts": `${more}\n` });
   main.git("push", "-q", "origin", "discount");
-  const { pull } = await boss.use("pulls_create", { repo: "till", branch: "discount", title: "Take a tenth off", description: "For the opening week." });
+  const { pull } = await boss.use("pulls_create", { repo: "kiosk", branch: "discount", title: "Take a tenth off", description: "For the opening week." });
 
   await open(page, `pulls/${pull.id}`);
   const priyas = page.getByRole("listitem").filter({ hasText: "Priya Nair" });
@@ -360,4 +362,35 @@ test("critical code comes first with its reason, and its owners are suggested", 
   await expect(marked.filter({ hasText: "* 0.9" })).toHaveCount(1);
   await expect(marked.filter({ hasText: "receipt" })).toHaveCount(0);
   await shot(page, "critical");
+});
+
+test("the evidence a reviewer had seen is kept, and what counts since is told apart", async ({ page, request }) => {
+  const made = await proved(request, "refund-desk");
+  await made.boss.use("access_give", { place: `repo:${made.shop.repo}`, to: { member: ana.id }, level: "manage" });
+  const first = made.shop.push("first", "refund-a-part", "Give back a part of an order");
+  const { pull } = await made.shop.ada.use("pulls_create", { repo: made.shop.repo, branch: "refund-a-part", title: "Give back a part of an order", description: "Customers often return one thing out of several." });
+  await claims(made, `pull:${pull.id}`);
+  await made.shop.submit("first", first);
+
+  // Evidence comes first, with what the pull request itself knows around it, each once.
+  await open(page, `pulls/${pull.id}`);
+  await expect(page.getByText("1 of 6 claims is failing on this version.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Intent" })).toHaveCount(1);
+  await expect(page.getByText("Customers often return one thing out of several.")).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "From people" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Request changes" }).click();
+  await page.getByRole("dialog").getByRole("textbox").fill("Two clerks can give back too much. See the failing claim.");
+  await page.getByRole("dialog").getByRole("button", { name: "Request changes" }).click();
+  await expect(page.getByRole("heading", { name: "From people" })).toHaveCount(1);
+  const review = page.getByRole("article", { name: "Review" }).first();
+  await expect(review.getByText(/items of evidence counted then/)).toBeVisible();
+  await expect(review.getByText(/that did not then/)).toHaveCount(0);
+  await made.shop.submit("second", made.shop.push("second", "refund-a-part", "Read and pay out in one step"));
+  await expect(page.getByText("5 of 6 claims are supported on this version")).toBeVisible();
+  await expect(review.getByText(/items count now that did not then/)).toBeVisible();
+  await review.getByText(/items of evidence counted then/).click();
+  await expect(review.getByRole("link", { name: /never_more_than/ }).first()).toBeVisible();
+  await review.scrollIntoViewIfNeeded();
+  await shot(page, "seen");
 });
