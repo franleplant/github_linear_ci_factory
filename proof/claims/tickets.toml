@@ -89,13 +89,22 @@ check = "the_product_agrees_with_the_proved_ticket_rules"
 limits = "600 random histories of 60 requests, one at a time, with up to 7 tickets. Backlog, triage, assignment and waits on pull requests are not in the proved rules."
 
 [[claim]]
-supports = ["G3", "QUAL-3"]
-claim = "1,000 agents asking four servers at once each get a different ticket, within a second."
+supports = ["G3"]
+claim = "1,000 agents asking four servers at once each get a different ticket."
 level = "tested"
 covers = "code"
 file = "crates/store-pg/tests/postgres.rs"
 check = "a_thousand_agents_claim_at_once_and_none_collide"
-limits = "Real threads and Postgres on one machine of 4 cores, the best of three to eight rounds, 1,000 tickets. Rounds on a busy machine take up to about 1.5 seconds. Not measured at the size in QUAL-2."
+limits = "Real threads and Postgres on one machine of 4 cores, one round, 1,000 tickets. Not run at the size in QUAL-2."
+
+[[claim]]
+supports = ["QUAL-3"]
+claim = "1,000 claims made at once are answered within a second."
+level = "tested"
+covers = "code"
+file = "crates/store-pg/tests/postgres.rs"
+check = "a_thousand_claims_are_answered_within_a_second"
+limits = "Measured on main after landing, and does not stop a merge. The best of three to eight rounds on one machine of 4 cores with 1,000 tickets. Other rounds take up to about 1.5 seconds. Not measured at the size in QUAL-2."
 
 [[claim]]
 supports = ["G4", "G5", "TKT-7"]
