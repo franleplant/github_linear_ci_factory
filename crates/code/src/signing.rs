@@ -135,9 +135,12 @@ impl Signed {
 pub fn signed(v: &View, o: &Object) -> Result<Signed, Fault> {
     let Some((signature, data)) = o.signed_part() else { return Ok(Signed::No) };
     let Some(name) = signatures::made_with(&signature) else { return Ok(Signed::Unknown { key: None }) };
-    let known = v.as_system("whoever can read a commit can know who signed it", |v| {
+    let mut known = v.as_system("whoever can read a commit can know who signed it", |v| {
         Ok(v.by::<SigningKey>("named", &(&name,), None, usize::MAX)?.items)
     })?;
+    // What would be made now is judged before anything was ever signed with this key.
+    let new = own(v)?.filter(|k| k.names.contains(&name) && known.iter().all(|o| o.fingerprint != k.fingerprint));
+    known.extend(new);
     // Two keys can share a short name, so each is tried.
     let of = known.iter().find(|k| k.usable().is_some_and(|u| signatures::verify(&u, &data, &signature)));
     let key = |k: &SigningKey| k.fingerprint.clone();
@@ -154,27 +157,39 @@ pub fn signed(v: &View, o: &Object) -> Result<Signed, Fault> {
     })
 }
 
-/// Signs what Plumbline made, and has its key on record so that it is recognized after the key
-/// was replaced.
+/// Signs what Plumbline made, and has its key on record.
 pub(crate) fn sign(tx: &mut Tx, data: &[u8]) -> Result<Option<String>, Fault> {
-    let Some((signer, key)) = &tx.service::<Signing>()?.0 else { return Ok(None) };
-    if !tx.is_taken::<SigningKey>(&key.fingerprint)? {
-        let record = SigningKey {
-            fingerprint: key.fingerprint.clone(),
-            member: None,
-            name: "Plumbline".into(),
-            key: key.text.clone(),
-            names: key.names.clone(),
-            added_at: tx.now(),
-            added_by: tx.actor().member.clone(),
-            removed_at: None,
-            last_used: None,
-            caps: vec![],
-            until: None,
-        };
-        tx.as_system("the installation's own key", |tx| tx.put(&record))?;
-    }
+    record(tx)?;
+    signature(tx, data)
+}
+/// The signature alone. What is kept with it needs [`record`] too.
+pub(crate) fn signature(v: &View, data: &[u8]) -> Result<Option<String>, Fault> {
+    let Some((signer, _)) = &v.service::<Signing>()?.0 else { return Ok(None) };
     signer.sign(data).map(Some).ok_or_else(|| Fault::Broken("a commit could not be signed".into()))
+}
+/// Has the installation's own key on record, so that it is recognized after it was replaced.
+pub(crate) fn record(tx: &mut Tx) -> Result<(), Fault> {
+    match own(tx)? {
+        Some(k) if !tx.is_taken::<SigningKey>(&k.fingerprint)? => {
+            tx.as_system("the installation's own key", |tx| tx.put(&k))
+        }
+        _ => Ok(()),
+    }
+}
+fn own(v: &View) -> Result<Option<SigningKey>, Fault> {
+    Ok(v.service::<Signing>()?.0.as_ref().map(|(_, key)| SigningKey {
+        fingerprint: key.fingerprint.clone(),
+        member: None,
+        name: "Plumbline".into(),
+        key: key.text.clone(),
+        names: key.names.clone(),
+        added_at: v.now(),
+        added_by: v.actor().member.clone(),
+        removed_at: None,
+        last_used: None,
+        caps: vec![],
+        until: None,
+    }))
 }
 
 /// Has a member's key recognized. Whoever calls this decides who may.

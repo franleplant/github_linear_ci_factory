@@ -149,3 +149,51 @@ fn nobody_finds_what_they_cannot_read() {
     give("none");
     assert_eq!(o.found(&ada, json!({ "text": "secret" })), [""; 0]);
 }
+
+#[test]
+fn what_is_connected_to_what_someone_looks_at_comes_first_and_everything_once() {
+    let o = Org::new();
+    let ada = o.add("Ada");
+    o.ok("access.create_team", json!({ "name": "Hush", "handle": "hush", "visibility": "private" }));
+    let ticket = |team: &str, title: &str, text: &str| {
+        let input = json!({ "team": team, "title": title, "description": text });
+        o.ok("tickets.create", input)["id"].as_str().unwrap().to_owned()
+    };
+    let parent = ticket("core", "Light the hall", "Every lamp in it.");
+    let hidden = ticket("hush", "Secret lamp", "");
+    let looked_at = ticket("core", "Hang a lamp", "");
+    let unfit = ticket("core", "Paint", "");
+    for (child, over) in [(&looked_at, &parent), (&unfit, &looked_at)] {
+        o.ok("tickets.link", json!({ "ticket": child, "kind": "child_of", "other": over }));
+    }
+    let all: Vec<String> = (0..9).map(|n| ticket("core", &format!("Lamp {n}"), "")).collect();
+    let about = format!("ticket:{looked_at}");
+
+    // It only speaks of lamps, and the others are called so, but it belongs to what she looks at.
+    o.read();
+    let (mut seen, mut near, mut after) = (Vec::new(), Vec::new(), Value::Null);
+    loop {
+        let input = json!({ "text": "lamp", "about": about, "limit": 4, "after": after });
+        let page = o.at(&ada, "search.find", input).unwrap();
+        for i in page["items"].as_array().unwrap() {
+            seen.push(i["subject"].as_str().unwrap().to_owned());
+            if i["near"] == true {
+                near.push(seen.last().unwrap().clone());
+            }
+        }
+        after = page["next"].clone();
+        if after.is_null() {
+            break;
+        }
+    }
+    assert_eq!(near, [format!("ticket:{parent}")]);
+    assert_eq!(seen[0], near[0]);
+    let mut expected: Vec<String> = all.iter().chain([&parent, &looked_at]).map(|t| format!("ticket:{t}")).collect();
+    expected.sort();
+    seen.sort();
+    assert_eq!(seen, expected, "everything that fits, once");
+
+    // Looking at what one cannot see is like looking at nothing (G8).
+    let find = |about: Value| o.at(&ada, "search.find", json!({ "text": "lamp", "about": about })).unwrap();
+    assert_eq!(find(json!(format!("ticket:{hidden}"))), find(Value::Null));
+}

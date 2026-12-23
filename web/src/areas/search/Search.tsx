@@ -127,17 +127,21 @@ function Choose(p: { label: string; all: string; value: string; options: [string
 }
 
 /** Offered when there is a model. Without one, search is all there is, and nothing is missing. */
-function AskThis(p: { question: string }) {
+function AskThis(p: { question: string; onAsk: () => void }) {
   const { data } = useRead("search.questions", {});
   const asking = useAsking();
   const words = p.question.trim();
   // One word is something to look for, and not a question.
+  const ask = () => {
+    p.onAsk();
+    asking.ask(words);
+  };
   const canAsk = data?.ready === true && words.includes(" ");
-  useCommand(canAsk ? { id: "search:ask", name: t("Ask this as a question"), icon: <MessageCircleQuestion aria-hidden="true" />, run: () => asking.ask(words) } : null);
+  useCommand(canAsk ? { id: "search:ask", name: t("Ask this as a question"), icon: <MessageCircleQuestion aria-hidden="true" />, run: ask } : null);
   if (!canAsk) return null;
   return (
     <div className="search-ask">
-      <button type="button" className="button" aria-busy={asking.busy} onClick={() => asking.ask(words)}>
+      <button type="button" className="button" aria-busy={asking.busy} onClick={ask}>
         <MessageCircleQuestion aria-hidden="true" />
         {t("Ask this as a question")}
       </button>
@@ -241,7 +245,8 @@ function Finding() {
           <Choose label={t("Who")} all={t("By anyone")} value={asked.who} options={[...members.values()].map((m) => [m.id, m.name])} onChange={(v) => set("who", v)} />
           <Choose label={t("When it changed")} all={t("Any time")} value={asked.days} options={times()} onChange={(v) => set("days", v)} />
         </div>
-        <AskThis question={text} />
+        {/* The address has it at once. Later, that would lead back here from the answer. */}
+        <AskThis question={text} onAsk={() => text !== get("q") && set("q", text)} />
       </search>
       {asks ? (
         <Results key={JSON.stringify(asked)} asked={asked} />

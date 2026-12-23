@@ -21,6 +21,7 @@ import {
   Tag,
   TextField,
   levels,
+  useAreas,
   useMembers,
   visibilities,
 } from "../../ui";
@@ -67,6 +68,7 @@ export function OneTeam() {
   const { handle = "" } = useParams();
   const read = useRead("access.team", { team: handle });
   const members = useMembers();
+  const parts = useAreas().flatMap((a) => (a.team ? [a.team] : []));
   return (
     <Loaded read={read}>
       {({ place, members: inside, access, can_manage }) => (
@@ -123,6 +125,9 @@ export function OneTeam() {
             </Rows>
             {can_manage && <AddTo team={handle} inside={inside} />}
           </Section>
+          {parts.map((Part, i) => (
+            <Part key={i} team={place.scope.slice("team:".length)} members={inside} manage={can_manage} />
+          ))}
           <PlaceAccess place={place.scope} />
         </ObjectPage>
       )}

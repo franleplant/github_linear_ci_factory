@@ -1192,6 +1192,41 @@ Someone asked for a pull request to merge once it is ready, or took that back.
 | `on` | yes or no |  |
 
 
+## pull.comment_changed
+
+A program brought its comment on a pull request up to date.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `thread` | text |  |
+
+
+## pull.comment_promoted
+
+A person showed a program's comment to everyone, or folded it away again.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `thread` | text |  |
+| `promoted` | yes or no |  |
+
+
+## pull.commented
+
+Someone commented on a pull request.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `thread` | text |  |
+| `by_person` | yes or no |  |
+
+
 ## pull.created
 
 A pull request was opened, perhaps as a draft.
@@ -1333,6 +1368,18 @@ Someone approved a pull request, asked for changes, or commented on it.
 | `repo` | text |  |
 | `review` | number |  |
 | `verdict` | approve\|request_changes\|comment |  |
+
+
+## pull.thread_settled
+
+A comment on a pull request was resolved, or reopened.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `thread` | text |  |
+| `resolved` | yes or no |  |
 
 
 ## pull.tried

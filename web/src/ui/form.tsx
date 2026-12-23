@@ -219,7 +219,7 @@ export function Form<O extends OpName>(p: FormProps<O>) {
   const saving = useRef(false);
   // Counts the times it was asked to save. One that led to a question ends there.
   const turn = useRef(0);
-  const current = useCurrent();
+  const current = useCurrent(p.op);
   // What cannot take in changes by itself is saved only over what it showed when it opened.
   const opened = useRef<number | undefined>(undefined);
   const expect = useRef<Asking["expect"]>(undefined);

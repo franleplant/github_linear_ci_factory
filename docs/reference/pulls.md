@@ -35,6 +35,8 @@ It answers:
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `evidence` | list of text | The evidence on it now, by identifier. |
+| `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
@@ -42,7 +44,7 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
-plumbline pulls accept-content $PULL $HEAD   # refused, as only a person can do this
+plumbline pulls accept-content $TARTS $ASIDE   # refused
 ```
 
 ## Accept change to rules
@@ -77,6 +79,8 @@ It answers:
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `evidence` | list of text | The evidence on it now, by identifier. |
+| `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
@@ -84,7 +88,35 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
-plumbline pulls accept-rules $PULL $HEAD   # refused, as only a person can do this
+plumbline pulls accept-rules $TARTS $ASIDE   # refused
+```
+
+## Apply suggestion
+
+Changes the lines as suggested, in one commit on the pull request's branch, and settles those comments.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_apply_suggestions` |
+| Command line | `plumbline pulls apply-suggestions` |
+| API | `POST /api/v1/ORGANIZATION/pulls.apply_suggestions` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `head` | text | The last commit you looked at. |
+| `threads` | list of text | The comments whose suggestions to take, all in one commit. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `head` | text | The last commit of the pull request now. |
+
+```sh
+plumbline pulls apply-suggestions $PULL $HEAD $THREAD
 ```
 
 ## Approve
@@ -116,6 +148,8 @@ It answers:
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `evidence` | list of text | The evidence on it now, by identifier. |
+| `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
@@ -123,7 +157,8 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
-plumbline pulls approve $PULL $HEAD --text "Good now."   # refused, as this is your own
+PLUMBLINE_TOKEN=$SECRET plumbline pulls approve $PULL $HEAD --text "Ten is fair."
+plumbline pulls approve $PULL $HEAD   # refused
 ```
 
 ## Ask for review
@@ -155,6 +190,8 @@ It answers:
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `evidence` | list of text | The evidence on it now, by identifier. |
+| `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
@@ -162,7 +199,7 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
-plumbline pulls ask-review $PULL --who '[{"team": "core"}]'
+plumbline pulls ask-review $PULL "[{\"member\": \"$LIN\"}]"
 ```
 
 ## Merge when ready
@@ -193,6 +230,8 @@ It answers:
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `evidence` | list of text | The evidence on it now, by identifier. |
+| `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
@@ -200,8 +239,7 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
-plumbline pulls auto-merge $PULL false
-plumbline pulls auto-merge $PULL true
+plumbline pulls auto-merge $TARTS --on=false
 ```
 
 ## Bring up to date
@@ -227,7 +265,7 @@ It answers:
 | `head` | text | The last commit of the pull request now. |
 
 ```sh
-plumbline pulls catch-up $SUNDAYS
+plumbline pulls catch-up $PULL
 ```
 
 ## Changed files
@@ -255,7 +293,7 @@ It answers:
 |---|---|---|
 | `head` | text | The last commit of the pull request. |
 | `from` | text | Optional. The commit on the target branch that the files are compared with. With `since`, the last commit of that version. |
-| `files` | list of {path, moved_from, before, after, id_before, id_after, lines_added, lines_removed, kind} | Most worth reading first. |
+| `files` | list of {path, moved_from, before, after, id_before, id_after, lines_added, lines_removed, kind, critical} | Most worth reading first: critical code, then by what a file is for. |
 | `total` | number | How many files changed in all, if not all are listed. |
 | `moved` | list of {from, from_line, to, to_line, lines} |  |
 | `mixed` | list of text | With `since`: what came from the target branch meanwhile could not be told apart in these files, so some of it may be shown too. |
@@ -322,6 +360,8 @@ It answers:
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `evidence` | list of text | The evidence on it now, by identifier. |
+| `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
@@ -329,7 +369,51 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
-plumbline pulls close $SUNDAYS
+plumbline pulls close $TARTS
+```
+
+## Comment
+
+Comments on a pull request, or on some of its lines, perhaps with what they should be instead. To reply, use chat.post with thread: and the comment's identifier.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_comment` |
+| Command line | `plumbline pulls comment` |
+| API | `POST /api/v1/ORGANIZATION/pulls.comment` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `text` | text | Optional. Markdown. |
+| `on` | {path, side, from, to, head} | Optional. The lines it is about. The whole pull request, if left out. |
+| `suggestion` | text | Optional. What those lines should be instead. It can be applied with one action. |
+| `topic` | text | Optional. For programs and agents: what you report on, such as `coverage`. Reporting on it again changes your earlier comment and does not add another. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `id` | text | The identifier of the message that began it. |
+| `by` | {member, client, run} |  |
+| `by_person` | yes or no | Written by a person on screen, and not by an agent or a program. |
+| `at` | number | Milliseconds since 1970. |
+| `on` | {path, side, from, to, head} | Optional. |
+| `base` | text | Optional. Where the file was at that time, for lines as they were before the change. |
+| `suggestion` | text | Optional. What those lines should be instead. |
+| `origin` | {hash, untrusted} |  |
+| `applied` | text | Optional. The commit that took the suggestion. |
+| `topic` | text | Optional. What a program reports about here. It has one comment for each, and changes it. |
+| `updates` | number | How often it was changed since. |
+| `promoted` | {member, client, run} | Optional. The person who thought it worth everyone's attention. |
+| `resolved` | {by, at} | Optional. |
+
+```sh
+THREAD=$(PLUMBLINE_TOKEN=$SECRET plumbline pulls comment $PULL --text "Ten is what others ask." --on "{\"path\": \"prices.toml\", \"side\": \"after\", \"from\": 4, \"to\": 4, \"head\": \"$HEAD\"}" --suggestion "cake = 10" --only id)
 ```
 
 ## Commits
@@ -387,9 +471,8 @@ It answers:
 | `conflicts` | list of {path, why, parts, causes, simple} |  |
 
 ```sh
-THERE=$(plumbline pulls conflicts $EARLY --only onto)
-HERE=$(plumbline pulls conflicts $EARLY --only head)
-plumbline pulls conflicts $EARLY
+ONTO=$(plumbline pulls conflicts $PULL --only onto)
+plumbline pulls conflicts $PULL
 ```
 
 ## New pull request
@@ -427,6 +510,8 @@ It answers:
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `evidence` | list of text | The evidence on it now, by identifier. |
+| `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
@@ -434,9 +519,9 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
-EARLY=$(plumbline pulls create web early "Open at seven" --description "The bakery opens at seven." --only pull.id)
-SUNDAYS=$(plumbline pulls create web later "Open on Sundays" --description "The shop also opens on Sundays." --draft --only pull.id)
-PULL=$(plumbline pulls create web hours "Open at eight" --description "The shop opens at eight from May." --closes $TICKET --only pull.id)
+TARTS=$(plumbline pulls create shop tarts "Sell tarts" --into cakes --description "They sell well elsewhere." --only pull.id)
+PULL=$(plumbline pulls create shop cakes "Sell cakes" --description "Customers ask for them every day." --only pull.id)
+PULL=$(plumbline pulls create web hours "Open at eight" --description "The shop opens at eight from May." --only pull.id)
 ```
 
 ## Changed lines
@@ -471,7 +556,7 @@ It answers:
 | `cut` | yes or no | Not all changed lines are here. |
 
 ```sh
-plumbline pulls diff $PULL hours.toml
+plumbline pulls diff $PULL prices.toml
 ```
 
 ## Edit pull request
@@ -506,6 +591,8 @@ It answers:
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `evidence` | list of text | The evidence on it now, by identifier. |
+| `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
@@ -513,7 +600,7 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
-plumbline pulls edit $PULL --title "Open at eight from May"
+plumbline pulls edit $PULL --title "Sell cakes in the shop"
 ```
 
 ## Pull request
@@ -545,6 +632,8 @@ It answers:
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `evidence` | list of text | The evidence on it now, by identifier. |
+| `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
@@ -552,14 +641,14 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
-REVIEW=$(plumbline pulls get $PULL --only reviews.1.id)
+ASIDE=$(plumbline pulls get $TARTS --only pull.head)
 HEAD=$(plumbline pulls get $PULL --only pull.head)
 plumbline pulls get $PULL
 ```
 
 ## Ask an agent
 
-Asks an agent to settle what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits.
+Asks an agent to settle a comment, what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits.
 
 | Through | Call |
 |---|---|
@@ -573,7 +662,7 @@ It takes:
 |---|---|---|
 | `pull` | number |  |
 | `to` | text | The agent to ask. |
-| `about` | {review}\|{check}\|{evidence}\|conflicts\|everything |  |
+| `about` | {comment}\|{review}\|{check}\|{evidence}\|conflicts\|everything |  |
 | `note` | text | Optional. Anything it should know. |
 
 It answers:
@@ -583,7 +672,7 @@ It answers:
 | `pull` | number |  |
 | `repo` | text |  |
 | `id` | number | The log position it was asked at. |
-| `about` | {review}\|{check}\|{evidence}\|conflicts\|everything |  |
+| `about` | {comment}\|{review}\|{check}\|{evidence}\|conflicts\|everything |  |
 | `to` | text | The agent that was asked. |
 | `by` | {member, client, run} |  |
 | `note` | text | In the words of whoever asked. |
@@ -594,7 +683,7 @@ It answers:
 | `version` | number | Optional. The version that answered it. |
 
 ```sh
-plumbline pulls hand-over $PULL $ADA '"everything"' --note "The closing time is on the door."
+REQUEST=$(plumbline pulls hand-over $PULL $LIN "{\"comment\": \"$THREAD\"}" --note "Please check the price of tea too." --only id)
 ```
 
 ## History
@@ -650,7 +739,7 @@ It answers:
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
-plumbline pulls list --repo web
+plumbline pulls list --repo shop
 ```
 
 ## Mark as viewed
@@ -679,7 +768,7 @@ It answers:
 | `files` | list of {path, id} |  |
 
 ```sh
-plumbline pulls mark-viewed $PULL hours.toml true --id $FILE
+plumbline pulls mark-viewed $PULL --path prices.toml --viewed --id $FILE
 ```
 
 ## Merge
@@ -713,6 +802,8 @@ It answers:
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `evidence` | list of text | The evidence on it now, by identifier. |
+| `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
@@ -721,6 +812,50 @@ It answers:
 
 ```sh
 plumbline pulls merge $PULL $HEAD
+```
+
+## Show to everyone
+
+Puts a comment by a program or agent among those of people, with your name on it.
+
+A person has to confirm it with their own sign-in.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_promote_comment` |
+| Command line | `plumbline pulls promote-comment` |
+| API | `POST /api/v1/ORGANIZATION/pulls.promote_comment` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `thread` | text |  |
+| `on` | yes or no | `false` to fold it away again. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `id` | text | The identifier of the message that began it. |
+| `by` | {member, client, run} |  |
+| `by_person` | yes or no | Written by a person on screen, and not by an agent or a program. |
+| `at` | number | Milliseconds since 1970. |
+| `on` | {path, side, from, to, head} | Optional. |
+| `base` | text | Optional. Where the file was at that time, for lines as they were before the change. |
+| `suggestion` | text | Optional. What those lines should be instead. |
+| `origin` | {hash, untrusted} |  |
+| `applied` | text | Optional. The commit that took the suggestion. |
+| `topic` | text | Optional. What a program reports about here. It has one comment for each, and changes it. |
+| `updates` | number | How often it was changed since. |
+| `promoted` | {member, client, run} | Optional. The person who thought it worth everyone's attention. |
+| `resolved` | {by, at} | Optional. |
+
+```sh
+plumbline pulls promote-comment $PULL $THREAD --on   # refused
 ```
 
 ## Mark ready
@@ -750,6 +885,8 @@ It answers:
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `evidence` | list of text | The evidence on it now, by identifier. |
+| `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
@@ -789,6 +926,8 @@ It answers:
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `evidence` | list of text | The evidence on it now, by identifier. |
+| `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
@@ -796,7 +935,7 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
-plumbline pulls remark $PULL $HEAD --text "Is this for every shop?"
+PLUMBLINE_TOKEN=$SECRET plumbline pulls remark $PULL $HEAD --text "Reads well."
 ```
 
 ## Reopen
@@ -826,6 +965,8 @@ It answers:
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `evidence` | list of text | The evidence on it now, by identifier. |
+| `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
@@ -833,7 +974,48 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
-plumbline pulls reopen $SUNDAYS
+plumbline pulls reopen $TARTS
+```
+
+## Reopen
+
+Says that a comment is not settled after all.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_reopen_thread` |
+| Command line | `plumbline pulls reopen-thread` |
+| API | `POST /api/v1/ORGANIZATION/pulls.reopen_thread` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `thread` | text | The identifier of the message that began it. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `id` | text | The identifier of the message that began it. |
+| `by` | {member, client, run} |  |
+| `by_person` | yes or no | Written by a person on screen, and not by an agent or a program. |
+| `at` | number | Milliseconds since 1970. |
+| `on` | {path, side, from, to, head} | Optional. |
+| `base` | text | Optional. Where the file was at that time, for lines as they were before the change. |
+| `suggestion` | text | Optional. What those lines should be instead. |
+| `origin` | {hash, untrusted} |  |
+| `applied` | text | Optional. The commit that took the suggestion. |
+| `topic` | text | Optional. What a program reports about here. It has one comment for each, and changes it. |
+| `updates` | number | How often it was changed since. |
+| `promoted` | {member, client, run} | Optional. The person who thought it worth everyone's attention. |
+| `resolved` | {by, at} | Optional. |
+
+```sh
+plumbline pulls reopen-thread $PULL $THREAD
 ```
 
 ## Request changes
@@ -865,6 +1047,8 @@ It answers:
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `evidence` | list of text | The evidence on it now, by identifier. |
+| `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
@@ -872,7 +1056,8 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
-plumbline pulls request-changes $PULL $HEAD --text "Please also say when we close."
+REVIEW=$(PLUMBLINE_TOKEN=$SECRET plumbline pulls request-changes $TARTS $ASIDE --text "Which tarts?" --only reviews.0.id)
+PLUMBLINE_TOKEN=$SECRET plumbline pulls request-changes $PULL $HEAD --text "Fifteen is too much for a cake."
 ```
 
 ## Requests to agents
@@ -900,7 +1085,48 @@ It answers:
 | `requests` | list of {pull, repo, id, about, to, by, note, origin, head, at, state, version} | Oldest first. |
 
 ```sh
-REQUEST=$(plumbline pulls requests $PULL --only requests.0.id)
+plumbline pulls requests $PULL
+```
+
+## Resolve
+
+Says that a comment and its replies are settled.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_resolve_thread` |
+| Command line | `plumbline pulls resolve-thread` |
+| API | `POST /api/v1/ORGANIZATION/pulls.resolve_thread` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `thread` | text | The identifier of the message that began it. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `id` | text | The identifier of the message that began it. |
+| `by` | {member, client, run} |  |
+| `by_person` | yes or no | Written by a person on screen, and not by an agent or a program. |
+| `at` | number | Milliseconds since 1970. |
+| `on` | {path, side, from, to, head} | Optional. |
+| `base` | text | Optional. Where the file was at that time, for lines as they were before the change. |
+| `suggestion` | text | Optional. What those lines should be instead. |
+| `origin` | {hash, untrusted} |  |
+| `applied` | text | Optional. The commit that took the suggestion. |
+| `topic` | text | Optional. What a program reports about here. It has one comment for each, and changes it. |
+| `updates` | number | How often it was changed since. |
+| `promoted` | {member, client, run} | Optional. The person who thought it worth everyone's attention. |
+| `resolved` | {by, at} | Optional. |
+
+```sh
+plumbline pulls resolve-thread $PULL $THREAD
 ```
 
 ## Revert
@@ -931,6 +1157,8 @@ It answers:
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `evidence` | list of text | The evidence on it now, by identifier. |
+| `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
@@ -938,12 +1166,12 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
-plumbline pulls revert $PULL "The shop opens at nine after all."
+plumbline pulls revert $PULL "Nobody bought any cake."
 ```
 
 ## Set review aside
 
-Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any.
+Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any. If an agent asked for changes, anyone whose approval would count can too.
 
 | Through | Call |
 |---|---|
@@ -970,6 +1198,8 @@ It answers:
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `evidence` | list of text | The evidence on it now, by identifier. |
+| `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
@@ -977,7 +1207,7 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
-plumbline pulls set-aside-review $PULL $REVIEW "We close at the same time as before."
+plumbline pulls set-aside-review $TARTS $REVIEW "The menu says which."
 ```
 
 ## Share reviews in a team
@@ -1007,7 +1237,7 @@ It answers:
 | `skip` | list of text | Members who are not chosen for now. |
 
 ```sh
-plumbline pulls set-team-reviews core 1 --input '{"skip": []}'
+plumbline pulls set-team-reviews core 1 --skip $LIN
 ```
 
 ## Settle conflicts
@@ -1036,7 +1266,7 @@ It answers:
 | `head` | text | The last commit of the pull request now. |
 
 ```sh
-plumbline pulls settle-conflicts $EARLY $HERE $THERE '[{"path": "hours.toml", "choice": "here"}]'
+plumbline pulls settle-conflicts $PULL $HEAD $ONTO '[{"path": "prices.toml", "choice": {"text": "coffee = 12\ntea = 11\ncake = 10\n"}}]'
 ```
 
 ## Stack
@@ -1064,12 +1294,12 @@ It answers:
 | `layers` | list of {pull, title, state, into, on, needs_work, conflicts, behind} | From the lowest up. One layer if nothing is stacked. |
 
 ```sh
-plumbline pulls stack $PULL
+plumbline pulls stack $TARTS
 ```
 
 ## Suggest reviewers
 
-People who know the files a pull request changes and are not too busy with other reviews, with the reasons.
+People who own or know the files a pull request changes and are not too busy with other reviews, with the reasons.
 
 Changes nothing.
 
@@ -1089,7 +1319,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `reviewers` | list of {member, knows, files, waiting} | Best first, 5 at most. |
+| `reviewers` | list of {member, knows, files, owns, waiting} | Best first, 5 at most. |
 
 ```sh
 plumbline pulls suggest-reviewers $PULL
@@ -1119,7 +1349,7 @@ It answers:
 | `pull` | number |  |
 | `repo` | text |  |
 | `id` | number | The log position it was asked at. |
-| `about` | {review}\|{check}\|{evidence}\|conflicts\|everything |  |
+| `about` | {comment}\|{review}\|{check}\|{evidence}\|conflicts\|everything |  |
 | `to` | text | The agent that was asked. |
 | `by` | {member, client, run} |  |
 | `note` | text | In the words of whoever asked. |
@@ -1163,6 +1393,34 @@ It answers:
 plumbline pulls team-reviews core
 ```
 
+## Comments
+
+What is known about each comment on a pull request: its lines, its suggestion, and whether it is settled. The words are in chat.read, with pull: and the number.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_threads` |
+| Command line | `plumbline pulls threads` |
+| API | `POST /api/v1/ORGANIZATION/pulls.threads` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `threads` | list of {pull, repo, id, by, by_person, at, on, base, suggestion, origin, applied, topic, updates, promoted, resolved, now} | Oldest first. |
+
+```sh
+plumbline pulls threads $PULL
+```
+
 ## Test with the latest version
 
 Puts the pull request together with its target branch as that is now, so that checks run on exactly what would land.
@@ -1190,6 +1448,8 @@ It answers:
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `evidence` | list of text | The evidence on it now, by identifier. |
+| `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
@@ -1227,6 +1487,8 @@ It answers:
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `evidence` | list of text | The evidence on it now, by identifier. |
+| `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
