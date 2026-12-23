@@ -20,6 +20,10 @@ Then open the address you set as `PUBLIC_URL`. You create your account there, an
 
 Repositories are cloned over HTTPS, or over SSH at port 2222. Set `SSH_PORT` to change that.
 
+### Previews of changes
+
+Previews run code that nobody has reviewed, so they need a domain that is not part of the one in `PUBLIC_URL`. Let every name under it, such as `*.previews.example`, lead to this machine, set `PREVIEW_URL=https://{}.previews.example` in `.env`, and take the example at the end of `deploy/Caddyfile` into use with a certificate for all those names. Everything else works without this.
+
 ### A machine for work
 
 Workflows run on machines that you attach under Machines, which gives each a key. Use another machine than the server's, because workflows run other people's code. It needs Linux and Docker:
@@ -39,7 +43,7 @@ On one machine, losing it means going back to the last backup. In this form, not
 
 - **Postgres on three machines**, where a commit counts once a second machine has it: `synchronous_standby_names = 'ANY 1 (one, two)'`. Something has to notice when the first one is gone and promote another, such as Patroni, or the service you rent it from. Give all of them in `DATABASE_URL`: `postgres://plumbline:PASSWORD@one,two,three/plumbline?target_session_attrs=read-write`.
 - **Files in storage that keeps copies on several machines**, through the protocol of S3: `S3_BUCKET` and the settings after it. Garage with `replication_factor = 3` is one you can run yourself. Give each server the node on its own machine as `S3_ENDPOINT`, so that a server never depends on another machine for its files.
-- **Two or more servers** behind something that spreads requests over them, with the same settings, the same `SECRETS_KEY`, and the same `signing-key` and `ssh-host-key` in their directory for files. None of them is special, and they keep nothing that others need. Send each client to the same server while it is there, as `deploy/Caddyfile` does. Pages work without that, but ask more often.
+- **Two or more servers** behind something that spreads requests over them, with the same settings, the same `SECRETS_KEY`, and the same `signing-key` and `ssh-host-key` in their directory for files. None of them is special, and they keep nothing that others need. Give each its own `PEER_URL`, where the others reach it. Send each client to the same server while it is there, as `deploy/Caddyfile` does. Pages work without that, but ask more often.
 
 `scripts/try_loss.py` sets this up with containers, and shows each step. It removes a machine with the leading database, a node for files and a server while people work, promotes the next database, and looks for everything that was answered.
 

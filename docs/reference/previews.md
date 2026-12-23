@@ -1,0 +1,229 @@
+<!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
+# Reference: previews
+
+Everything that can be done with previews.
+
+## Close preview
+
+Ends a preview or terminal now, and gives its machine back.
+
+| Through | Call |
+|---|---|
+| MCP | `previews_close` |
+| Command line | `plumbline previews close` |
+| API | `POST /api/v1/ORGANIZATION/previews.close` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `preview` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `place` | text |  |
+| `kind` | preview\|terminal |  |
+| `state` | open\|closed\|starting |  |
+| `name` | text |  |
+| `note` | text | In words, why it was closed. |
+| `from` | text | The run and step it was made from. |
+| `at` | number |  |
+| `item` | number |  |
+| `step` | text |  |
+| `workflow` | text |  |
+| `version` | number |  |
+| `about` | text | What the run was about, such as `pull:k3f9`. A newer preview of the same takes its place. |
+| `branch` | text | Optional. |
+| `contents` | {repo, commit} | Optional. |
+| `run` | text | The run that keeps it open. |
+| `port` | number | Where the step serves, for a preview. |
+| `opened_by` | text |  |
+| `created_at` | number |  |
+| `created_seq` | number |  |
+| `started_seq` | number | When it was last started. Of the same, the one that was started last stays. |
+| `opened_at` | number | Optional. |
+| `minutes` | number | How long it stays open, in minutes. |
+| `until` | number | Optional. |
+| `closed_at` | number | Optional. |
+| `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
+| `each` | JSON | Optional. What the item of the step stood for. |
+
+
+## Enter preview
+
+Lets you into an open preview or terminal, and records that you were there. Its page does this for you.
+
+| Through | Call |
+|---|---|
+| MCP | `previews_enter` |
+| Command line | `plumbline previews enter` |
+| API | `POST /api/v1/ORGANIZATION/previews.enter` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `preview` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `place` | text |  |
+| `kind` | preview\|terminal |  |
+| `state` | open\|closed\|starting |  |
+| `name` | text |  |
+| `note` | text | In words, why it was closed. |
+| `from` | text | The run and step it was made from. |
+| `at` | number |  |
+| `item` | number |  |
+| `step` | text |  |
+| `workflow` | text |  |
+| `version` | number |  |
+| `about` | text | What the run was about, such as `pull:k3f9`. A newer preview of the same takes its place. |
+| `branch` | text | Optional. |
+| `contents` | {repo, commit} | Optional. |
+| `run` | text | The run that keeps it open. |
+| `port` | number | Where the step serves, for a preview. |
+| `opened_by` | text |  |
+| `created_at` | number |  |
+| `created_seq` | number |  |
+| `started_seq` | number | When it was last started. Of the same, the one that was started last stays. |
+| `opened_at` | number | Optional. |
+| `minutes` | number | How long it stays open, in minutes. |
+| `until` | number | Optional. |
+| `closed_at` | number | Optional. |
+| `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
+| `each` | JSON | Optional. What the item of the step stood for. |
+
+
+## Preview
+
+One preview or terminal: whether it is open, what it was made from, and until when it lasts.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `previews_get` |
+| Command line | `plumbline previews get` |
+| API | `POST /api/v1/ORGANIZATION/previews.get` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `preview` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `place` | text |  |
+| `kind` | preview\|terminal |  |
+| `state` | open\|closed\|starting |  |
+| `name` | text |  |
+| `note` | text | In words, why it was closed. |
+| `from` | text | The run and step it was made from. |
+| `at` | number |  |
+| `item` | number |  |
+| `step` | text |  |
+| `workflow` | text |  |
+| `version` | number |  |
+| `about` | text | What the run was about, such as `pull:k3f9`. A newer preview of the same takes its place. |
+| `branch` | text | Optional. |
+| `contents` | {repo, commit} | Optional. |
+| `run` | text | The run that keeps it open. |
+| `port` | number | Where the step serves, for a preview. |
+| `opened_by` | text |  |
+| `created_at` | number |  |
+| `created_seq` | number |  |
+| `started_seq` | number | When it was last started. Of the same, the one that was started last stays. |
+| `opened_at` | number | Optional. |
+| `minutes` | number | How long it stays open, in minutes. |
+| `until` | number | Optional. |
+| `closed_at` | number | Optional. |
+| `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
+| `each` | JSON | Optional. What the item of the step stood for. |
+
+
+## Previews
+
+Running copies of changes that people can try, and terminals in the environment of a step. The newest first. Of every place you can see, if you name none.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `previews_list` |
+| Command line | `plumbline previews list` |
+| API | `POST /api/v1/ORGANIZATION/previews.list` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `place` | text | Optional. |
+| `about` | text | Optional. Only those made for this, such as `pull:k3f9`. |
+| `after` | text | Optional. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {id, place, kind, state, name, note, from, at, item, step, workflow, version, about, branch, contents, run, port, opened_by, created_at, created_seq, started_seq, opened_at, minutes, until, closed_at, command_first, each} |  |
+| `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
+
+
+## Start preview again
+
+Starts a closed preview again, from the same version of the code.
+
+| Through | Call |
+|---|---|
+| MCP | `previews_start_again` |
+| Command line | `plumbline previews start-again` |
+| API | `POST /api/v1/ORGANIZATION/previews.start_again` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `preview` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `place` | text |  |
+| `kind` | preview\|terminal |  |
+| `state` | open\|closed\|starting |  |
+| `name` | text |  |
+| `note` | text | In words, why it was closed. |
+| `from` | text | The run and step it was made from. |
+| `at` | number |  |
+| `item` | number |  |
+| `step` | text |  |
+| `workflow` | text |  |
+| `version` | number |  |
+| `about` | text | What the run was about, such as `pull:k3f9`. A newer preview of the same takes its place. |
+| `branch` | text | Optional. |
+| `contents` | {repo, commit} | Optional. |
+| `run` | text | The run that keeps it open. |
+| `port` | number | Where the step serves, for a preview. |
+| `opened_by` | text |  |
+| `created_at` | number |  |
+| `created_seq` | number |  |
+| `started_seq` | number | When it was last started. Of the same, the one that was started last stays. |
+| `opened_at` | number | Optional. |
+| `minutes` | number | How long it stays open, in minutes. |
+| `until` | number | Optional. |
+| `closed_at` | number | Optional. |
+| `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
+| `each` | JSON | Optional. What the item of the step stood for. |

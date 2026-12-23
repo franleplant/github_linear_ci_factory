@@ -1,0 +1,26 @@
+name = "Test a Node project"
+about = "Installs what the lock file names and runs a script"
+help = """
+Needs a package.json and a package-lock.json. Add registry.npmjs.org to may.reach, and any other registry that the lock file names.
+Keep its results by having the script write them, and add keep with format = "junit" to your step.
+"""
+on = [{ called = true }]
+inputs = [
+  { name = "folder", about = "Where package.json is", default = "." },
+  { name = "node", about = "The version of Node", default = "24" },
+  { name = "script", about = "The script to run", default = "test" },
+]
+
+[may]
+reach = ["registry.npmjs.org"]
+
+[[steps]]
+id = "test"
+image = "docker.io/library/node:{{ inputs.node }}"
+env = { CI = "true", FOLDER = "{{ inputs.folder }}", SCRIPT = "{{ inputs.script }}" }
+run = """
+cd "$FOLDER"
+npm ci
+npm run "$SCRIPT"
+"""
+cache = [{ name = "npm", paths = ["/root/.npm"] }]

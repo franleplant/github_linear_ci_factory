@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: documents
 
-Everything that can be done with documents. [The guide](../guide/documents.md) explains how it fits together.
+Everything that can be done with documents.
 
 ## Put document away
 
@@ -20,9 +20,6 @@ It takes:
 | `document` | text |  |
 | `archived` | yes or no | `false` brings it back. |
 
-```sh
-plumbline documents archive $DOC true
-```
 
 ## Comment on document
 
@@ -60,9 +57,6 @@ It answers:
 | `resolved` | {by, at} | Optional. |
 | `origin` | {hash, untrusted} |  |
 
-```sh
-COMMENT=$(plumbline documents comment $DOC "Also on holidays?" --quote "On Sundays we are closed." --only id)
-```
 
 ## Compare versions
 
@@ -84,9 +78,6 @@ It takes:
 | `from` | number |  |
 | `to` | number | Optional. The text as it is now, if left out. |
 
-```sh
-plumbline documents compare $DOC 1
-```
 
 ## New document
 
@@ -124,9 +115,6 @@ It answers:
 | `archived_at` | number | Optional. Since when it is put away. |
 | `origin` | {hash, untrusted} |  |
 
-```sh
-DOC=$(plumbline documents create "Opening hours" --team core --text "We open at eight. On Sundays we are closed." --only id)
-```
 
 ## Edit document
 
@@ -165,11 +153,6 @@ It answers:
 | `archived_at` | number | Optional. Since when it is put away. |
 | `origin` | {hash, untrusted} |  |
 
-```sh
-plumbline documents edit --document $DOC --title "Opening hours of the shop"
-plumbline documents edit --document $DOC --append "In December we open every day."
-plumbline documents edit --document $DOC --replace '[{"find": "at eight", "with": "at nine"}]'
-```
 
 ## Document
 
@@ -198,10 +181,6 @@ It answers:
 | `comments` | list of {id, document, place, quote, by, at, text, replies, resolved, origin} | Oldest first. |
 | `can_write` | yes or no |  |
 
-```sh
-VERSION=$(plumbline documents get $DOC --only document.version)
-plumbline documents get $DOC
-```
 
 ## History of document
 
@@ -229,9 +208,6 @@ It answers:
 | `sittings` | list of {by, at, from, to, added, removed} |  |
 | `next` | number | Optional. There is more before this version. |
 
-```sh
-plumbline documents history $DOC
-```
 
 ## Documents
 
@@ -262,10 +238,6 @@ It answers:
 | `items` | list of {id, title, place, changed_by, changed_at, open_comments, archived} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
-```sh
-plumbline documents list --team core --archived
-plumbline documents list --team core
-```
 
 ## New ticket from passage
 
@@ -336,9 +308,6 @@ It answers:
 | `home` | text | Optional. The status to go back to when a hold ends. |
 | `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
 
-```sh
-plumbline documents make-ticket $DOC --quote "In December we open every day."
-```
 
 ## Reply to comment
 
@@ -372,9 +341,6 @@ It answers:
 | `resolved` | {by, at} | Optional. |
 | `origin` | {hash, untrusted} |  |
 
-```sh
-plumbline documents reply $COMMENT "Yes, on holidays too."
-```
 
 ## Settle comment
 
@@ -408,9 +374,6 @@ It answers:
 | `resolved` | {by, at} | Optional. |
 | `origin` | {hash, untrusted} |  |
 
-```sh
-plumbline documents resolve $COMMENT true
-```
 
 ## Go back to version
 
@@ -446,9 +409,6 @@ It answers:
 | `archived_at` | number | Optional. Since when it is put away. |
 | `origin` | {hash, untrusted} |  |
 
-```sh
-plumbline documents restore $DOC 1
-```
 
 ## Edits since
 
@@ -476,9 +436,6 @@ It answers:
 | `edits` | list of {document, version, place, by, at, puts, origin} | At most 200. Ask again from the last one if there are more. |
 | `version` | number | The version the text has now. |
 
-```sh
-plumbline documents since $DOC $VERSION
-```
 
 ## Type in document
 
@@ -503,7 +460,3 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `version` | number | The version the text has now. |
-
-```sh
-plumbline documents type $DOC $VERSION '[{"at": 0, "remove": 0, "insert": "Draft. "}]'
-```

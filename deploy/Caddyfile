@@ -1,4 +1,4 @@
-{$PUBLIC_URL} {
+(servers) {
 	reverse_proxy {
 		# All servers there are now, looked up again every second.
 		dynamic a server 8080 {
@@ -23,3 +23,14 @@
 		flush_interval -1
 	}
 }
+
+{$PUBLIC_URL} {
+	import servers
+}
+
+# For previews of changes, with a certificate for all names there:
+#
+#	https://*.previews.example {
+#		tls /data/previews.crt /data/previews.key
+#		import servers
+#	}

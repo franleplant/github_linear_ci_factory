@@ -42,12 +42,55 @@ pub fn signed(key: &str, body: &[u8], signature: &str) -> bool {
     hex.len() == 64 && m.verify_slice(&given).is_ok()
 }
 
+/// Checks what a server signed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PublicKey {
+    pub id: String,
+    bytes: [u8; 32],
+}
+impl PublicKey {
+    /// Strict, so that no second signature fits the same bytes.
+    pub fn verifies(&self, bytes: &[u8], signature: &[u8]) -> bool {
+        let key = ed25519_dalek::VerifyingKey::from_bytes(&self.bytes);
+        let signature = ed25519_dalek::Signature::from_slice(signature);
+        key.is_ok_and(|k| signature.is_ok_and(|s| k.verify_strict(bytes, &s).is_ok()))
+    }
+    /// The form that OpenSSL and others read.
+    pub fn pem(&self) -> String {
+        // The fixed beginning says that an Ed25519 key follows.
+        let mut der = vec![0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00];
+        der.extend(self.bytes);
+        let text = base64::engine::general_purpose::STANDARD.encode(der);
+        format!("-----BEGIN PUBLIC KEY-----\n{text}\n-----END PUBLIC KEY-----\n")
+    }
+}
+impl Key {
+    /// Made from the key that seals, so there is no other one to keep.
+    fn signer(&self) -> ed25519_dalek::SigningKey {
+        ed25519_dalek::SigningKey::from_bytes(&hmac(&self.bytes, &[b"origin"]))
+    }
+    fn public(&self) -> PublicKey {
+        let bytes = self.signer().verifying_key().to_bytes();
+        PublicKey { id: sha256_hex(&bytes)[..16].to_owned(), bytes }
+    }
+}
+
 /// Whether two secrets are the same. The time it takes does not show where they differ.
 pub fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |d, (x, y)| d | (x ^ y)) == 0
 }
 
 impl Vault {
+    /// Signs in the name of this Plumbline, and says with which key.
+    pub fn sign(&self, bytes: &[u8]) -> (String, [u8; 64]) {
+        let key = &self.0[0];
+        (key.public().id, ed25519_dalek::Signer::sign(&key.signer(), bytes).to_bytes())
+    }
+    /// The one in use first.
+    pub fn public(&self) -> Vec<PublicKey> {
+        self.0.iter().map(Key::public).collect()
+    }
+
     /// Nothing if there is no key at all.
     pub fn new(keys: Vec<[u8; 32]>) -> Option<Self> {
         let key = |bytes: [u8; 32]| Key { id: sha256_hex(&hmac(&bytes, &[b"name"]))[..12].to_owned(), bytes };

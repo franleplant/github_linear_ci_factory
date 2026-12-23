@@ -16,6 +16,8 @@ structure World where
   names : Array String := #[]
   tickets : Tickets.State := {}
   merge : Merge.State := {}
+  oversight : Oversight.State := {}
+  members : Members.State := Members.founded (fun _ => true) 0
   prs : Array Nat := #[]
 
 abbrev M := StateT World (Except String)
@@ -193,19 +195,97 @@ def actionNames : List (String × Access.Action) :=
   [("view", .view), ("comment", .comment), ("view_transcript", .viewTranscript),
     ("edit_tickets", .editTickets), ("approve", .approve), ("start_workflow", .startWorkflow),
     ("answer_decision", .answerDecision), ("accept_untrusted", .acceptUntrusted),
-    ("change_workflow", .changeWorkflow), ("manage_secrets", .manageSecrets),
-    ("control_runs", .controlRuns), ("change_policy", .changePolicy),
+    ("change_workflow", .changeWorkflow), ("store_secret", .storeSecret), ("use_secret", .useSecret),
+    ("control_runs", .controlRuns), ("change_access", .changeAccess),
+    ("change_policy", .changePolicy), ("close_flag", .closeFlag),
     ("accept_rule_change", .acceptRuleChange)]
 
-def access (i : Json) : M Json := do
-  let some action := actionNames.lookup (← str i "action") | throw "unknown action"
+def who (i : Json) : M (Access.Actor × Option Access.Level) := do
   let level ← orElse i "level" none fun j k => do
     match ← str j k with
     | "anyone" => return some Access.Level.anyone | "outsider" => return some .outsider
     | "read" => return some .read | "write" => return some .write | "manage" => return some .manage
     | l => throw s!"unknown level {l}"
-  let actor := if ← truth i "person" then Access.Actor.person else .program
+  return (if ← truth i "person" then .person else .program, level)
+
+def access (i : Json) : M Json := do
+  let some action := actionNames.lookup (← str i "action") | throw "unknown action"
+  let (actor, level) ← who i
   return .bool (Access.allowed { actor, level, action, route := .api })
+
+/-! ## Rules and flags -/
+
+def oversightRefusal : Oversight.Refusal → String
+  | .unknown => "unknown" | .noReason => "no_reason" | .notAllowed => "not_allowed"
+  | .textChanged => "text_changed" | .outOfDate => "out_of_date" | .notProblem => "not_a_problem" | .held => "held"
+
+def lookJson (w : World) (l : Oversight.Look) : Json :=
+  let (name, version) := match l with
+    | .harmless _ => ("harmless", none) | .problem _ => ("problem", none)
+    | .accepted _ v => ("accepted", some (nameOf w v))
+  .mkObj [("outcome", name), ("version", toJson version), ("by", nameOf w l.who.id)]
+
+def oversightJson (w : World) : Json :=
+  let s := w.oversight
+  let text : Option Nat → Json := fun t => toJson (t.map (nameOf w))
+  .mkObj [("rules", toJson <| ((s.agreed.map (·.rule)).eraseDups.filterMap fun r =>
+        (s.inForce r).map fun t => Json.mkObj [("rule", nameOf w r), ("text", nameOf w t)])),
+    ("proposals", toJson <| s.proposals.map fun p => Json.mkObj [("rule", nameOf w p.rule),
+      ("text", text p.text), ("by", nameOf w p.by_)]),
+    ("flags", toJson <| s.flags.map fun f => Json.mkObj [("runs", toJson <| f.runs.map (nameOf w)),
+      ("steps", toJson <| f.looks.reverse.map (lookJson w))]),
+    ("hold", s.hold), ("other", s.other)]
+
+def oversightCmd (op : String) (i : Json) : M (Option Oversight.Cmd) := do
+  let text := orElse i "text" none fun j k => some <$> ident j k
+  let reason := orElse i "reason" false truth
+  let sponsor := orElse i "sponsor" false truth
+  let runs : M (List Nat) := do
+    let rs ← liftM (← field i "runs").getArr?
+    rs.toList.mapM fun r => do number (← liftM r.getStr?)
+  match op with
+  | "rule.propose" => return some (.propose (← ident i "rule") (← text) (← reason))
+  | "rule.amend" => return some (.amend (← nat i "proposal") (← text))
+  | "rule.agree" => return some (.agree (← nat i "proposal") (← text))
+  | "flag.raise" => return some (.raise (← runs))
+  | "flag.close" => return some (.close (← nat i "flag") (← truth i "harmless") (← sponsor) (← reason))
+  | "flag.accept" => return some (.accept (← nat i "flag") (← ident i "version") (← sponsor))
+  | "flag.hold" => return some (.setHold (← truth i "on"))
+  | "flag.other" => return some (.setOther (← truth i "on"))
+  | "flag.release" => return some (.release (← ident i "version") (← runs))
+  | _ => return none
+
+/-! ## Who is in charge of an organization -/
+
+def roleNames : List (String × Members.Role) :=
+  [("out", .out), ("member", .member), ("manage", .manage), ("owner", .owner)]
+
+def membersJson (w : World) : Json :=
+  let s := w.members
+  .mkObj [("deleted", s.deleted), ("members", toJson <| s.ids.reverse.filterMap fun t =>
+    (roleNames.find? (·.2 = s.role t)).bind fun (name, r) =>
+      if r = .out then none
+      else some (Json.mkObj [("id", nameOf w t), ("person", s.isPerson t), ("role", name)]))]
+
+def membersRefusal : Members.Refusal → String
+  | .gone => "gone" | .notAllowed => "not_allowed"
+  | .takesFromPerson => "takes_from_person" | .lastOwner => "last_owner"
+
+/-- `by` is `person`, `program` or `provider`. A program without a member of its
+own, such as a token, acts as the person it belongs to. -/
+def membersCmd (op actor : String) (i : Json) : M (Option (Members.By × Members.Cmd)) := do
+  let by_ : M Members.By := do
+    match ← str i "by" with
+    | "person" => return .person (← number actor)
+    | "program" => return .program (← number actor)
+    | "provider" => return .provider
+    | b => throw s!"unknown kind of actor {b}"
+  match op with
+  | "org.set" =>
+    let some role := roleNames.lookup (← str i "role") | throw "unknown role"
+    return some (← by_, .set (← ident i "member") role)
+  | "org.delete" => return some (← by_, .delete)
+  | _ => return none
 
 /-! ## One line in, one line out -/
 
@@ -234,6 +314,30 @@ def answerLine (j : Json) : M Json := do
       modify fun w => { w with merge := s }
       return okWith (mergeJson (← get))
     | .error r => return refusedWith (mergeRefusal r) (mergeJson (← get))
+  if let some c ← oversightCmd op i then
+    let id ← number (← str j "actor")
+    let (actor, level) ← who i
+    match Oversight.step (← get).oversight ⟨id, actor, level⟩ c with
+    | .ok s =>
+      modify fun w => { w with oversight := s }
+      return okWith (oversightJson (← get))
+    | .error r => return refusedWith (oversightRefusal r) (oversightJson (← get))
+  if op = "org.found" then
+    -- Everyone who is not a person is named once, at the start.
+    let founder ← ident i "founder"
+    let agents ← orElse i "agents" [] fun j k => do
+      let xs ← liftM (← field j k).getArr?
+      xs.toList.mapM fun x => do number (← liftM x.getStr?)
+    if agents.contains founder then throw "the founder is a person"
+    modify fun w => { w with members := Members.founded (fun t => !agents.contains t) founder }
+    return okWith (membersJson (← get))
+  if op.startsWith "org." then
+    if let some (b, c) ← membersCmd op (← str j "actor") i then
+      match Members.step (← get).members b c with
+      | .ok s =>
+        modify fun w => { w with members := s }
+        return okWith (membersJson (← get))
+      | .error r => return refusedWith (membersRefusal r) (membersJson (← get))
   match op with
   | "life.move" =>
     match Life.allowed (← str i "table") (← str i "from") (← str i "to") with

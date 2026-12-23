@@ -511,9 +511,6 @@ It takes:
 |---|---|---|
 | `team` | text |  |
 
-```sh
-plumbline tickets flagged core
-```
 
 ## Ticket
 
@@ -742,7 +739,6 @@ It answers:
 ```sh
 plumbline tickets list --team core --closed
 plumbline tickets list --team core --filter '{"cycle": "core-1"}'
-TICKET=$(plumbline tickets list --team core --only items.0.id)
 ```
 
 ## Move to another team
@@ -1335,9 +1331,6 @@ It takes:
 |---|---|---|
 | `tickets` | list of text | 500 at most. |
 
-```sh
-plumbline tickets some $FIRST $SECOND
-```
 
 ## Suggestions
 
@@ -1367,9 +1360,6 @@ It answers:
 | `priority` | {value, speaks, of, because} | Optional. The priority that most similar tickets have, 0 to 4. |
 | `similar` | list of {ticket, percent, shared} | The tickets that owner, labels and priority were taken from. |
 
-```sh
-plumbline tickets suggest $FIRST
-```
 
 ## Summarize ticket
 

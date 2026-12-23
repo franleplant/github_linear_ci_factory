@@ -1,5 +1,5 @@
 # Claims about running an installation. The format is in docs/PROOF.md. scripts/check.sh install tries
-# the images and instructions as a whole, on main after landing.
+# the images and instructions as a whole. It needs Docker and runs when named.
 
 [[claim]]
 supports = ["ADM-10"]

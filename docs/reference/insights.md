@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: insights
 
-Everything that can be done with insights. [The guide](../guide/insights.md) explains how it fits together.
+Everything that can be done with insights.
 
 ## Insights
 
@@ -32,9 +32,3 @@ It answers:
 | `stays` | list of {category, usual, slow, tickets} |  |
 | `ages` | list of {days, open} |  |
 | `scope` | {since, before, added, removed, grew, shrank, now} | Optional. What came into the plan and what left it. Only for a project or cycle. |
-
-```sh
-plumbline insights team core --project $PROJECT
-plumbline insights team core --weeks 4
-plumbline insights team core
-```

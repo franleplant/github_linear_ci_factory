@@ -25,6 +25,8 @@ services:
       SMTP_URL:
       MAIL_FROM:
       REACH_INSIDE:
+      PREVIEW_URL:
+      PEER_URL:
       ADVISORIES:
       S3_BUCKET:
       S3_ENDPOINT:

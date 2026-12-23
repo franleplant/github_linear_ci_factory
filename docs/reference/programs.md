@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: programs
 
-Everything that can be done with programs. [The guide](../guide/programs.md) explains how it fits together.
+Everything that can be done with programs.
 
 ## Approve program
 
@@ -34,9 +34,6 @@ It answers:
 |---|---|---|
 | `until` | number | The program has to collect its answer before this, in milliseconds since 1970. |
 
-```sh
-plumbline programs approve plumbline http://127.0.0.1:4000/ E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM S256 $HASH --caps '{"elsewhere": "read", "places": {}}'
-```
 
 ## Connected programs
 
@@ -64,10 +61,6 @@ It answers:
 | `items` | list of {id, name, host, member, caps, created, last_used, ends} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
-```sh
-plumbline programs list --everyone
-plumbline programs list
-```
 
 ## Look up a program
 
@@ -91,9 +84,6 @@ It answers:
 |---|---|---|
 | `looking` | yes or no | False if it was looked up lately. |
 
-```sh
-plumbline programs look-up https://agent.example.com/about.json
-```
 
 ## Disconnect program
 
@@ -113,9 +103,6 @@ It takes:
 |---|---|---|
 | `connection` | text |  |
 
-```sh
-plumbline programs remove 7f3k2m9q0wxz   # refused, as there is none with this identifier
-```
 
 ## A program that asks for access
 
@@ -148,9 +135,6 @@ It answers:
 | `access` | none\|read\|write\|manage | The access it asks for. You can give less. |
 | `problem` | text | Optional. Why it cannot be connected, if it cannot. |
 
-```sh
-plumbline programs review plumbline http://127.0.0.1:4000/ E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM S256 --scope read
-```
 
 ## Allowed programs
 
@@ -171,9 +155,6 @@ It answers:
 | `hosts` | list of text | Optional. Only programs that belong to these hosts, such as `example.com`, which stands for everything under it too. Any, if absent. |
 | `local` | yes or no | Programs on a person's own machine. Nobody can check what those say about themselves. |
 
-```sh
-plumbline programs rules
-```
 
 ## Set allowed programs
 
@@ -199,7 +180,3 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `disconnected` | number | How many programs this disconnected. |
-
-```sh
-plumbline programs set-rules true --hosts claude.ai --hosts example.com
-```

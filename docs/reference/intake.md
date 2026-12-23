@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: intake
 
-Everything that can be done with intake. [The guide](../guide/intake.md) explains how it fits together.
+Everything that can be done with intake.
 
 ## Add to message
 
@@ -20,9 +20,6 @@ It takes:
 | `code` | text |  |
 | `text` | text |  |
 
-```sh
-plumbline intake add $CODE "It works in another browser."
-```
 
 ## Public form
 
@@ -50,9 +47,6 @@ It answers:
 | `name` | text |  |
 | `introduction` | text |  |
 
-```sh
-plumbline intake form core
-```
 
 ## Receive email
 
@@ -74,9 +68,6 @@ It takes:
 | `text` | text |  |
 | `team` | text |  |
 
-```sh
-plumbline intake receive-mail help@shop.example.com ben@example.com "The invoice is wrong" "The sum has one zero too many." core
-```
 
 ## How it stands
 
@@ -106,9 +97,6 @@ It answers:
 | `progress` | started\|done\|received\|planned\|closed |  |
 | `said` | list of {at, from_team, text} |  |
 
-```sh
-plumbline intake status $CODE
-```
 
 ## Send to team
 
@@ -130,9 +118,6 @@ It takes:
 | `email` | text | Optional. Where to send updates, if you want them by email. Only the team sees it. |
 | `code_hash` | text | SHA-256, in hexadecimal, of a random code that you keep. |
 
-```sh
-plumbline intake submit core "The page stays empty" $HASH --text "When I open the cart, I see nothing." --email ana@example.com
-```
 
 ## Tell submitter
 
@@ -150,7 +135,3 @@ It takes:
 |---|---|---|
 | `ticket` | text |  |
 | `text` | text |  |
-
-```sh
-plumbline intake tell $TICKET "Thank you. We found the cause, and it will work again tomorrow."
-```

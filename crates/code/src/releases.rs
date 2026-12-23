@@ -52,7 +52,8 @@ impl Record for Release {
         vec![&self.origin]
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
-        vec![index("tag", (&self.repo, &self.tag))]
+        let brings = self.pulls.iter().map(|p| index("brings", (&p.subject, self.made_at)));
+        std::iter::once(index("tag", (&self.repo, &self.tag))).chain(brings).collect()
     }
 }
 

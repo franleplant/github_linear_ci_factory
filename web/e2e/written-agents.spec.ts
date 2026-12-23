@@ -1,0 +1,99 @@
+import { expect, look, say, test } from "./film";
+import { type Line, Mind } from "./mind";
+import { Agent, open, signIn } from "./product";
+
+const filming = process.env.RECORD === "1";
+const agent = (more: string) => `name = "Release writer"
+about = "Writes down what changed"
+tools = ["tickets.list", "tickets.get"]
+instructions = """
+Read what was finished. Say what changed for the people who use the product, in plain words.
+${more}"""
+
+[may]
+read = ["team:words"]
+
+[limits]
+dollars = 1
+`;
+const workflow = (event: string) => `name = "Weekly news"
+on = [{ schedule = "0 9 * * 5", zone = "UTC" }]
+
+[may]
+read = ["team:words"]
+
+[limits]
+dollars = 1
+
+[[steps]]
+id = "write"
+name = "Write the news"
+agent = { agent = "${event}", task = "Write down what was finished this week." }
+`;
+const propose = (text: string, about: string): Line => ({ uses: [["propose", { text, about }]] });
+
+test("a person says what they want, and gets an agent and a workflow to look at before saving", { tag: "@film" }, async ({ page, request }) => {
+  // It answers by what it was asked for. The first agent it writes has a mistake, which it is told.
+  const mind = new Mind(
+    (turn, messages) => {
+      const all = JSON.stringify(messages);
+      if (all.includes("every Friday")) return propose(workflow("Release writer"), "Every Friday at nine, Release writer sums up the week.");
+      if (all.includes("Thank whoever")) return propose(agent("Thank whoever helped.\n"), "It now thanks people too.");
+      return propose(turn === 0 ? agent("").replace("tickets.list", "tickets.lost") : agent(""), "It reads finished tickets in Words and writes down what changed. It can change nothing.");
+    },
+    filming ? 4000 : 200,
+  );
+  const address = await mind.start();
+  try {
+    const owner = Agent.owner(request);
+    await owner.use("access_create_team", { handle: "words", name: "Words" });
+    await owner.use("providers_connect", { kind: "compatible", name: "Writers", address, key: "a-key-that-is-sealed", models: [{ name: "writer-large", context: 200_000, output: 16_000, costs: { input: 1, output: 5 } }] });
+    const pick = async () => {
+      const model = page.getByLabel("Model that writes it");
+      if (await model.count()) await model.selectOption("writer-large");
+    };
+
+    await signIn(page);
+    await open(page, "agents/new");
+    await say(page, "Sam wants an agent, and simply says what it should do.");
+    const describe = page.getByRole("region", { name: "Describe it" });
+    await describe.getByLabel("Say what it should do").fill("Write down what our team Words finished, for the people who use the product.");
+    await pick();
+    await describe.getByRole("button", { name: "Write it" }).click();
+    await expect(describe.getByText(/is writing it/)).toBeVisible();
+    await say(page, "A model writes it. Plumbline checks each version, and sends mistakes back.");
+    await expect(describe.getByText("It can change nothing.")).toBeVisible({ timeout: filming ? 60_000 : 15_000 });
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Release writer");
+    expect(JSON.stringify(mind.heard.at(-1)?.messages)).toContain("tickets.lost");
+    await page.screenshot({ path: "../evidence-out/described-agent.png", fullPage: true });
+    await say(page, "It is in the form now, like something typed. Nothing is saved yet.");
+    await look(page);
+
+    await describe.getByLabel("Say what should change").fill("Thank whoever helped.");
+    await pick();
+    await describe.getByRole("button", { name: "Change it" }).click();
+    await expect(page.getByLabel("Instructions")).toHaveValue(/Thank whoever helped/, { timeout: filming ? 60_000 : 15_000 });
+    await say(page, "It can be changed the same way, and put back.");
+    await describe.getByRole("button", { name: "Put back what was there" }).click();
+    await expect(page.getByLabel("Instructions")).not.toHaveValue(/Thank whoever helped/);
+    await page.getByRole("button", { name: "Create agent" }).click();
+    await expect(page.getByRole("heading", { name: "Release writer" })).toBeVisible();
+
+    await open(page, "agents/w/new");
+    await say(page, "A workflow goes the same way.");
+    await page.getByLabel("Where it belongs").selectOption("Words");
+    await describe.getByLabel("Say what it should do").fill("Have Release writer sum up the week every Friday.");
+    await pick();
+    await describe.getByRole("button", { name: "Write it" }).click();
+    await expect(page.getByRole("button", { name: /Write the news/ }).first()).toBeVisible({ timeout: filming ? 60_000 : 15_000 });
+    await expect(page.getByText("No mistakes")).toBeVisible();
+    await page.screenshot({ path: "../evidence-out/described-workflow.png", fullPage: true });
+    await say(page, "Here it is as a drawing. Every step can still be changed by hand.");
+    await look(page);
+    await page.getByRole("button", { name: "Create workflow" }).click();
+    await expect(page.getByRole("button", { name: "Turn on" })).toBeVisible();
+    await say(page, "And it does nothing until Sam turns it on.");
+  } finally {
+    mind.stop();
+  }
+});

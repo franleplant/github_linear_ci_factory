@@ -70,7 +70,7 @@ export function Timeline(p: { label: string; groups: { name?: ReactNode; key: st
           <i className="today" style={{ insetInlineStart: share(now) }} />
         </div>
         {p.groups.map((g) => (
-          <div key={g.key} className="lane">
+          <div key={g.key} className="timeline-lane">
             {g.name && <div className="lane-name">{g.name}</div>}
             <ul>
               {g.spans.map((s) => {

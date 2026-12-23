@@ -235,6 +235,7 @@ pub(crate) fn open(tx: &mut Tx, i: CreateIn, reverts: Option<u64>) -> Result<Pul
             after: vec![],
             reviewers: vec![],
             auto: None,
+            by_hand: false,
             needs_work: i.draft,
             rules_accepted: None,
             left_queue: None,
@@ -873,7 +874,7 @@ operation!(AutoMerge: AutoIn => Detail, "pulls.auto_merge", "Merge when ready", 
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct AutoIn {
     pub pull: u64,
-    /// `false` to take it back.
+    /// `false` to take it back. It then waits for a person, whatever a policy says.
     pub on: bool,
 }
 impl Command for AutoMerge {
@@ -887,7 +888,8 @@ impl Command for AutoMerge {
                 ));
             }
         }
-        p.auto = i.on.then(|| Auto { by: tx.actor().clone(), at: tx.now() });
+        p.auto = i.on.then(|| Auto { by: tx.actor().clone(), at: tx.now(), under: None });
+        p.by_hand = !i.on;
         save(tx, &mut p)?;
         tx.emit(&p.scope(), &p.subject(), &crate::model::AutoMerge { pull: p.id, repo: p.repo.clone(), on: i.on })?;
         // It may be ready already, which the reaction to this has found by the time anyone looks.

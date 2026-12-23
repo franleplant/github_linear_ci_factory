@@ -15,7 +15,7 @@ use server::mail::Post;
 use server::mirror::{Mirrors, Sealed};
 use server::ssh::{self, HostKey};
 use server::stop::{self, Stop};
-use server::{auth, backup, git, http, lfs, now, s3, signing, upkeep};
+use server::{auth, backup, doors, git, http, lfs, now, s3, signing, upkeep};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -67,6 +67,13 @@ SECRETS_KEY seals the secrets that Plumbline has to be able to read again, of wo
 64 hexadecimal digits, the same on every server. To change it, put the new one first and the old one after
 a comma. If it is not set, a key is made and kept in the directory for files, as secrets.key. Without the
 key, secrets have to be entered again, and people who use a password have to recover their account.
+
+PREVIEW_URL is where previews of changes are shown, such as https://{}.previews.example. {} becomes the
+name of a preview, so all names there have to lead to this server. Use a domain that is not part of
+PUBLIC_URL's, because previews run code that nobody has reviewed. http://{}.localhost:PORT on one's own machine.
+
+PEER_URL is where other servers of the same Plumbline reach this one, such as http://10.0.0.3:8080. It is
+needed as soon as there are several, so that a visitor of a preview can come to any of them.
 
 REACH_INSIDE lists host names in this server's own network, separated by commas. Workflows may call
 them if they say so, repositories can be mirrored with them, and a model of your own can be served
@@ -131,6 +138,9 @@ fn engine(
     let outside = Outside(Arc::new(Internet::new(reach_inside())));
     let mirroring = Mirroring { seals: Arc::new(Sealed(vault.clone())), local: url.starts_with("http://") };
     let signing = signing::open(&key.map_or_else(|| Path::new(files).join("signing-key"), PathBuf::from))?;
+    // Every name under localhost is this machine, so previews work there without being set up.
+    let near = url.strip_prefix("http://localhost").map(|port| format!("http://{{}}.localhost{port}"));
+    let doors = doors::Doors::new(setting("PREVIEW_URL").or(near).as_deref(), setting("PEER_URL"))?;
     let files = open_files(files)?;
     let index = find::Indexed(Arc::new(PgIndex::new(
         PgStore::open(database).map_err(|e| format!("Cannot open the database: {e:?}"))?,
@@ -141,6 +151,7 @@ fn engine(
         .with(vault)
         .with(outside)
         .with(minds)
+        .with(doors)
         .with(signing)
         .with(ssh)
         .with(mirroring)
@@ -286,6 +297,7 @@ fn serve(s: Serve) -> Result<(), String> {
     // How the server is stays outside the limits, for whoever watches over it.
     let app = server::limits::limited(app, Arc::new(now))
         .merge(health.routes())
+        .layer(axum::middleware::from_fn_with_state(Arc::clone(&engine), doors::before))
         .layer(axum::middleware::from_fn_with_state(stop.clone(), stop::let_go));
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     let done = runtime.block_on(async {
