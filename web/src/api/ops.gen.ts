@@ -2520,7 +2520,7 @@ export type Import = {
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
-  by: string;
+  by: Author;
   /** Milliseconds since 1970. */
   at: number;
   changed_at: number;
@@ -11170,7 +11170,7 @@ export interface Ops {
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
-  by: string;
+  by: Author;
   /** Milliseconds since 1970. */
   at: number;
   changed_at: number;
@@ -11208,7 +11208,7 @@ export interface Ops {
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
-  by: string;
+  by: Author;
   /** Milliseconds since 1970. */
   at: number;
   changed_at: number;
@@ -11253,7 +11253,7 @@ export interface Ops {
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
-  by: string;
+  by: Author;
   /** Milliseconds since 1970. */
   at: number;
   changed_at: number;
@@ -11347,7 +11347,7 @@ export interface Ops {
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
-  by: string;
+  by: Author;
   /** Milliseconds since 1970. */
   at: number;
   changed_at: number;
@@ -11400,7 +11400,7 @@ export interface Ops {
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
-  by: string;
+  by: Author;
   /** Milliseconds since 1970. */
   at: number;
   changed_at: number;
@@ -11436,7 +11436,7 @@ export interface Ops {
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
-  by: string;
+  by: Author;
   /** Milliseconds since 1970. */
   at: number;
   changed_at: number;
