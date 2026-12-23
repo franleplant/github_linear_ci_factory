@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-169 views and actions. 105 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+178 views and actions. 105 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -175,6 +175,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
 | Cancel run | Not on screen | `runs_cancel` | `plumbline runs cancel` |
+| Why it failed | Not on screen | `runs_explain` | `plumbline runs explain` |
 | Files of a run | Not on screen | `runs_files` | `plumbline runs files` |
 | Run | Not on screen | `runs_get` | `plumbline runs get` |
 | Runs | Not on screen | `runs_list` | `plumbline runs list` |
@@ -209,6 +210,17 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Save template | tickets | `templates_save` | `plumbline templates save` |
 | Save as template | tickets | `templates_save_ticket` | `plumbline templates save-ticket` |
 | Create from template | tickets | `templates_use` | `plumbline templates use` |
+
+## tests
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Assign test | Not on screen | `tests_assign` | `plumbline tests assign` |
+| History of a test | Not on screen | `tests_history` | `plumbline tests history` |
+| Test results | Not on screen | `tests_results` | `plumbline tests results` |
+| Set test aside | Not on screen | `tests_set_aside` | `plumbline tests set-aside` |
+| Count test again | Not on screen | `tests_take_back` | `plumbline tests take-back` |
+| Unreliable tests | Not on screen | `tests_unreliable` | `plumbline tests unreliable` |
 
 ## tickets
 
@@ -259,9 +271,11 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
+| Accept workflow | Not on screen | `workflows_accept` | `plumbline workflows accept` |
 | Check a workflow | Not on screen | `workflows_check` | `plumbline workflows check` |
 | Workflow | Not on screen | `workflows_get` | `plumbline workflows get` |
 | What it considered | Not on screen | `workflows_history` | `plumbline workflows history` |
+| Workflows in code | Not on screen | `workflows_in_code` | `plumbline workflows in-code` |
 | Workflows | Not on screen | `workflows_list` | `plumbline workflows list` |
 | Pause workflow | Not on screen | `workflows_pause` | `plumbline workflows pause` |
 | Receive a web request | Not on screen | `workflows_receive` | `plumbline workflows receive` |
