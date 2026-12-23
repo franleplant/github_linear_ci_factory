@@ -22,6 +22,8 @@
   --on-film: #17131f;
   /* The film on something round and solid. */
   --pearl: radial-gradient(circle at 35% 25%, #fff 0 8%, #fff0 36%), radial-gradient(circle at 62% 80%, #17131f55, #17131f00 60%), conic-gradient(from 210deg, #f7c9d9, #c9e6d6, #cfd6fb, #f6e3b4, #e8c4ef, #bfe7ea, #f7c9d9);
+  /* Laid over a pearl that carries a word. */
+  --pearl-clear: radial-gradient(closest-side, #f6f3fae6 35%, #f6f3fa00 85%);
   --on-text: light-dark(#ffffff, #0d0b11);
   --good: light-dark(#0f5c36, #7fdcab);
   --good-soft: light-dark(#cbe8d8, #14352a);

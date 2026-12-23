@@ -116,6 +116,28 @@ a.row-main:focus-visible { outline: none; }
 .row .meta { color: var(--muted); font-size: var(--small); }
 .row-end { display: flex; align-items: center; gap: var(--s3); }
 .row-actions { position: relative; display: flex; gap: var(--s1); }
+/* How sure something is. The more of the pearl is there, the surer. */
+.pearl { position: relative; display: inline-grid; place-items: center; flex: none; inline-size: 20px; block-size: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--edge); }
+.pearl::before { content: ""; inline-size: calc(100% * var(--solid)); block-size: calc(100% * var(--solid)); border-radius: 50%; background: var(--pearl); box-shadow: inset 0 0 0 0.5px var(--edge); }
+/* Two halves that came apart, so that it is told by its shape and not by red alone. */
+.pearl[data-broken="true"] { box-shadow: none; rotate: 24deg; }
+.pearl[data-broken="true"]::before, .pearl[data-broken="true"]::after { content: ""; position: absolute; inset: 0; inline-size: auto; block-size: auto; border-radius: 50%; background: var(--bad); box-shadow: none; }
+.pearl[data-broken="true"]::before { clip-path: polygon(0 0, 56% 0, 38% 38%, 60% 56%, 44% 100%, 0 100%); transform: translate(-7%, -5%); }
+.pearl[data-broken="true"]::after { clip-path: polygon(56% 0, 100% 0, 100% 100%, 44% 100%, 60% 56%, 38% 38%); transform: translate(9%, 7%) rotate(6deg); }
+.pearls { display: inline-flex; flex-wrap: wrap; gap: 5px; }
+
+/* What only a person can settle. The first is nearer than the others. */
+.need { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); padding: var(--s5); border-radius: var(--radius-large); background: var(--surface); }
+.need[data-first="true"] { background: var(--raised); box-shadow: var(--lift); }
+.need-from { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); color: var(--muted); font-size: var(--small); }
+.need-from > strong { color: var(--text); font-weight: 520; }
+.need > h2 { font-size: var(--large); overflow-wrap: anywhere; text-wrap: pretty; max-inline-size: 40ch; }
+.need[data-first="true"] > h2 { font-size: clamp(1.375rem, 1.2rem + 0.8vw, 1.75rem); font-weight: 320; line-height: 1.18; letter-spacing: -0.02em; }
+.need-why { display: grid; gap: var(--s2); max-inline-size: 60ch; color: var(--muted); overflow-wrap: anywhere; }
+.need-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-block-start: var(--s3); }
+.need-actions .button { min-block-size: 44px; padding-inline: 20px; }
+.need:not([data-first="true"]) .need-actions .button:not(.primary, .quiet) { background: var(--bg); }
+
 .copyable { display: flex; gap: var(--s2); align-items: stretch; }
 .copyable code { flex: 1; min-inline-size: 0; display: flex; align-items: center; padding: 6px 10px; border-radius: var(--radius); background: var(--sunk); font-family: var(--mono); font-size: var(--small); overflow-wrap: anywhere; user-select: all; }
 .copyable .button { inline-size: auto; }
