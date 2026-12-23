@@ -13,6 +13,7 @@ use kernel::*;
 use rules::flags::{self as rule, Decided, Decider};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use workflows::definition::Kind;
 use workflows::model::{Run, StepRun};
@@ -746,15 +747,52 @@ pub struct WatchIn {
 operation!(Watch: WatchIn => FlagPolicyChange, "flags.watch", "Change what is watched for", "Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.", NEEDS_PERSON);
 impl Command for Watch {
     fn run(tx: &mut Tx, i: WatchIn) -> Result<FlagPolicyChange, Fault> {
-        tx.require(&Scope::org(), Level::Manage)?;
         let reason = reason(&i.reason)?;
         let mut p = tx.get::<Policy>(&())?.unwrap_or_default();
         let c = FlagPolicyChange { policy: i.policy, by: tx.actor().author(), at: tx.now(), reason };
         p.changes.push(c.clone());
+        let version = p.changes.len() as u64;
+        let id = RULE.to_owned();
+        rulebook::saved(tx, rulebook::Saving { id, place: Scope::org(), version, reason: &c.reason, removed: false })?;
         tx.put(&p)?;
         tx.emit(&Scope::org(), "org", &Watching {})?;
         Ok(c)
     }
+}
+
+const RULE: &str = "flag_policy:org";
+/// What is watched for, for proposing a change and for the page that lists all rules.
+pub const RULES: rulebook::Kind = rulebook::Kind { name: "flag_policy", ops: &[Watch::NAME], about, set, now };
+
+fn read(input: &Value) -> Result<WatchIn, Fault> {
+    serde_json::from_value(input.clone())
+        .map_err(|e| Fault::invalid(format!("This does not say what to watch for: {e}.")))
+}
+fn about(_: &View, _: &str, input: &Value) -> Result<rulebook::About, Fault> {
+    let reads = reads(&read(input)?.policy);
+    Ok(rulebook::About { place: Scope::org(), rule: Some(RULE.into()), reads })
+}
+fn set(tx: &mut Tx, _: &str, input: Value) -> Result<String, Fault> {
+    Watch::run(tx, read(&input)?)?;
+    Ok(RULE.into())
+}
+fn now(v: &View, _: &rulebook::Rule) -> Result<rulebook::Reads, Fault> {
+    Ok(reads(&policy(v)?))
+}
+fn reads(p: &FlagPolicy) -> rulebook::Reads {
+    let mut says = vec![
+        if p.hold {
+            "Results of flagged work wait until a person has looked."
+        } else {
+            "Flagged work goes on, and its results go out."
+        }
+        .to_owned(),
+    ];
+    if p.other_than_sponsor {
+        says.push("Whoever answers for an agent involved cannot decide about its flags.".into());
+    }
+    says.extend(p.off.iter().map(|k| format!("Not flagged: {}.", k.title())));
+    rulebook::Reads { title: "Odd behavior of agents".into(), says, address: "/agents/flags/watched".into() }
 }
 
 /// Whether a run is a part of work that is held, so that it may not change anything outside now.

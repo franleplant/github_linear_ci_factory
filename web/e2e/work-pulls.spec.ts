@@ -3,7 +3,7 @@ import { expect, look, say, test } from "./film";
 import { Project } from "./git";
 import { Code, Machine } from "./machine";
 import { member } from "./person";
-import { Agent, goTo, open } from "./product";
+import { asSam, Agent, goTo, open } from "./product";
 import { claims, shop as proved } from "./shop";
 
 const shot = (page: Page, name: string) => page.screenshot({ path: `../evidence-out/pulls-${name}.png` });
@@ -79,7 +79,7 @@ async function shop(request: APIRequestContext, name: string, more: Record<strin
   const main = new Project(name);
   main.commit("Start the shop", { "src/cart.ts": cart(false), "src/util.ts": money + "\n" + util, "test/cart.test.ts": spec("300"), "package-lock.json": lock("1.0"), "README.md": "# Shop\n", ...more });
   main.git("push", "-q", "origin", "main");
-  await boss.use("code_set_rule", { repo, rule: { pattern: "main", push: "nobody", approvals: 1, review: { threads: true } } });
+  await asSam(request, "code_set_rule", { repo, rule: { pattern: "main", push: "nobody", approvals: 1, review: { threads: true } }, reason: "Someone else looks at every change." });
   const own = new Project(name, "Lin", lin.token);
   own.git("fetch", "-q", "origin");
   own.git("reset", "-q", "--hard", "origin/main");
@@ -389,6 +389,9 @@ test("the evidence a reviewer had seen is kept, and what counts since is told ap
   await page.getByRole("dialog").getByRole("textbox").fill("Two clerks can give back too much. See the failing claim.");
   await page.getByRole("dialog").getByRole("button", { name: "Request changes" }).click();
   await expect(page.getByRole("heading", { name: "From people" })).toHaveCount(1);
+  // The order of EV-1, now that someone wrote something.
+  const parts = page.locator(".evidence > section > header, .evidence > section > h2");
+  await expect(parts).toHaveText([/became weaker/, /^Intent/, /^Claims/, /^Before and after/, /^Critical code/, /^Impact/, /^From people/, /^Everything else/]);
   const review = page.getByRole("article", { name: "Review" }).first();
   await expect(review.getByText(/items of evidence counted then/)).toBeVisible();
   await expect(review.getByText(/that did not then/)).toHaveCount(0);
@@ -422,7 +425,7 @@ test("a failed check, missing evidence and conflicts are handed to an agent", as
   const place = `repo:${code.id}`;
   const kim = await Agent.at(request, "Kim", place);
   await boss.use("access_give", { place, to: { member: ana.id }, level: "manage" });
-  await boss.use("code_set_rule", { repo: code.id, rule: { pattern: "main", checks: ["test"], evidence: [{ paths: ["*.txt"], at_least: "tested" }], bypass: [{ member: ana.id }] } });
+  await asSam(request, "code_set_rule", { repo: code.id, rule: { pattern: "main", checks: ["test"], evidence: [{ paths: ["*.txt"], at_least: "tested" }], bypass: [{ member: ana.id }] }, reason: "Prices have to be proved." });
   await boss.use("workflows_turn_on", { workflow: (await boss.use("workflows_save", { place, text: checks })).id });
   const machine = await Machine.attach(boss, code);
   const own = new Project("cash-drawer", "Kim", kim.token);

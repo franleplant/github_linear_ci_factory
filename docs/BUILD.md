@@ -58,6 +58,10 @@ The rules for the merge queue, leases through review (TKT-24), and run states ar
 7. When the area is finished, promise its operations with `cargo xtask promise <area>`. From then on a change that breaks programs fails the checks. To end an operation, put it in `docs/api/leaving.json` and keep it for a year.
 8. Land it with `scripts/land.sh`.
 
+## Changing what is stored
+
+Tests read records that earlier releases stored, and fail if a change loses them. The message says what to do: usually `#[serde(default)]` on a new field, or `Registry::put_again` for a new index. Never edit or remove lines in `crates/sim/stored`. Before a release, `scripts/keep_stored.py` adds what is new.
+
 ## Recordings
 
 People watch these to decide whether to believe us, so they have to be easy to follow. One script is both a fast test and a film:

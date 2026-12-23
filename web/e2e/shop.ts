@@ -47,7 +47,7 @@ export class Shop {
     const repo = (await boss.use("code_create", { name, description: "Takes payments and gives them back" })).id;
     const ada = await Agent.at(request, "Ada", `repo:${repo}`);
     const runner = await Agent.at(request, "Runner", `repo:${repo}`);
-    await inPerson(page, "evidence_set_policy", { repo, settings: { trusted: [{ member: runner.id }] } });
+    await inPerson(page, "evidence_set_policy", { repo, settings: { trusted: [{ member: runner.id }] }, reason: "It runs our checks elsewhere." });
     return new Shop(repo, name, boss, ada, runner);
   }
 

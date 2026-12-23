@@ -558,6 +558,7 @@ function Settings() {
                   keep_days: f.get("days") ? Number(f.get("days")) : null,
                   trusted: trusted.map((member) => now.trusted?.find((x) => x.member === member) ?? { member }),
                 },
+                reason: String(f.get("reason")),
               })}
             >
               <CheckField name="matches" defaultChecked={now.matches_accepted ?? false} label={t("A reviewer has to accept that each check matches its claim")} hint={t("Always needed for changes that merge with nobody watching.")} />
@@ -578,6 +579,7 @@ function Settings() {
                 </ul>
               </div>
               <TextField name="days" type="number" label={t("Days to keep evidence")} hint={t("What justified a merge is kept for good. Without a number, everything is.")} defaultValue={now.keep_days ? String(now.keep_days) : ""} />
+              <TextField name="reason" label={t("Why")} hint={t("Whoever this stops reads it, so that they can tell what it is for.")} rows={2} required />
             </Form>
             {before.length > 0 && (
               <details className="fold">

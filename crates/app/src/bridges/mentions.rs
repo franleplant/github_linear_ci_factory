@@ -29,8 +29,8 @@ pub fn mentioned(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     }
     Ok(())
 }
-/// Whether a workflow says what happens here when this agent is mentioned.
-fn is_taken_care_of(v: &View, e: &Event, agent: &str) -> Result<bool, Fault> {
+/// Whether a workflow says what happens here when this agent is mentioned or asked.
+pub(super) fn is_taken_care_of(v: &View, e: &Event, agent: &str) -> Result<bool, Fault> {
     for w in v.by::<Workflow>("listens", &(&e.kind, &e.scope.0), None, usize::MAX)?.items {
         let d = version(v, &w.id, w.version)?.definition;
         if d.steps.iter().any(|s| s.kind() == Kind::Agent && s.agent.as_ref().is_some_and(|a| a.agent == agent)) {

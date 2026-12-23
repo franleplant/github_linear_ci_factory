@@ -166,6 +166,8 @@ pub struct Links {
     pub demands: fn(&View, &Change) -> Answer<Vec<Demand>>,
     /// Critical code that a change touches, by the marks on the branch it goes into (CODE-17).
     pub marked: fn(&View, &Change) -> Answer<Vec<Marked>>,
+    /// What runs the code that a change to these paths goes into, by name.
+    pub services: fn(&View, &Change, &[String]) -> Answer<Vec<Affected>>,
     /// The owners of these paths, by name.
     pub owners: fn(&View, &Change, &[String]) -> Answer<Vec<Affected>>,
     /// What a pull request still needs may have changed.

@@ -52,6 +52,7 @@ pub fn register(r: Registry) -> Registry {
         .command::<claims::Withdraw>()
         .command::<claims::Dispute>()
         .command::<claims::Ask>()
+        .command::<claims::StopAsking>()
         .command::<claims::Link>()
         .command::<claims::Unlink>()
         .command::<claims::AcceptMatch>()

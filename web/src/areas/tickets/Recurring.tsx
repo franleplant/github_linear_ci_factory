@@ -1,10 +1,11 @@
 // Tickets that a team creates on a schedule (PLAN-13).
 import { CalendarClock } from "lucide-react";
 import { useId, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Ops, Recurring as Schedule, Rhythm } from "../../api/ops.gen";
 import { list, plural, rich, t } from "../../text";
-import { Act, CheckField, Day, FormButton, Loaded, Notice, Reference, Tag, TextField, Who } from "../../ui";
+import { Act, CheckField, Day, FormButton, Loaded, Notice, ObjectPage, Reference, Section, Tag, TextField, Who } from "../../ui";
 import { TicketFields, fieldsOf } from "./fields";
 import { useFlow } from "./state";
 import type { Ticket } from "./types";
@@ -76,7 +77,7 @@ export function Repeat(p: { team: string; now?: Schedule; primary?: boolean }) {
       icon={now ? undefined : <CalendarClock aria-hidden="true" />}
       submit={t("Save")}
       input={(form): Ops["recurring.save"]["input"] => {
-        const { title, ...fields } = fieldsOf(form);
+        const { title, ...fields } = fieldsOf(form, flow);
         return { ...(now ? { schedule: now.id, paused: now.paused } : {}), team: p.team, title, set: fields, rhythm: rhythmOf(form), from: String(form.get("from")) || null, wait: Boolean(form.get("wait")) };
       }}
     >
@@ -88,13 +89,12 @@ export function Repeat(p: { team: string; now?: Schedule; primary?: boolean }) {
   );
 }
 
-function One(p: { schedule: Schedule }) {
+/** What is said about a schedule under its title, in a list and on its own page. */
+function About(p: { schedule: Schedule }) {
   const s = p.schedule;
   const last = s.made[0];
-  const { id: schedule, team, title, set, rhythm, from, wait } = s;
   return (
-    <li>
-      <h2 dir="auto">{s.title}</h2>
+    <>
       <p className="ticket-meta muted small">
         <span>{inWords(s.rhythm)}</span>
         {s.paused ? <Tag tone="wait">{t("Paused")}</Tag> : <span>{rich("next on {day}", { day: <Day key="day" day={s.next} /> })}</span>}
@@ -106,12 +106,68 @@ function One(p: { schedule: Schedule }) {
           <p dir="auto">{s.problem}</p>
         </Notice>
       )}
+    </>
+  );
+}
+function Actions(p: { schedule: Schedule; onRemoved?: () => void }) {
+  const { id: schedule, team, title, set, rhythm, from, wait, paused } = p.schedule;
+  return (
+    <>
+      <Repeat team={team} now={p.schedule} />
+      <Act op="recurring.save" input={{ schedule, team, title, set: set as object, rhythm, from, wait, paused: !paused }} label={paused ? t("Continue") : t("Pause")} />
+      <Act op="recurring.remove" input={{ schedule }} {...(p.onRemoved ? { onDone: p.onRemoved } : {})} />
+    </>
+  );
+}
+
+function One(p: { schedule: Schedule }) {
+  const s = p.schedule;
+  return (
+    <li>
+      <h2 dir="auto">
+        <Link to={`/tickets/repeating/${s.id}`}>{s.title}</Link>
+      </h2>
+      <About schedule={s} />
       <div className="fact-actions">
-        <Repeat team={s.team} now={s} />
-        <Act op="recurring.save" input={{ schedule, team, title, set: set as object, rhythm, from, wait, paused: !s.paused }} label={s.paused ? t("Continue") : t("Pause")} />
-        <Act op="recurring.remove" input={{ schedule }} />
+        <Actions schedule={s} />
       </div>
     </li>
+  );
+}
+
+/** One of them, with every ticket it made lately. */
+export function OneRepeating() {
+  const { id = "" } = useParams();
+  const go = useNavigate();
+  return (
+    <Loaded read={useRead("recurring.get", { schedule: id })}>
+      {(s) => {
+        const back = `/tickets/${s.team}/repeating`;
+        return (
+          <ObjectPage
+            subject={`schedule:${s.id}`}
+            title={s.title}
+            crumbs={[
+              { name: t("Tickets"), to: "/tickets" },
+              { name: t("Repeating"), to: back },
+            ]}
+            actions={<Actions schedule={s} onRemoved={() => void go(back)} />}
+          >
+            <About schedule={s} />
+            <Section title={t("Tickets it created")}>
+              {s.made.length === 0 && <p className="muted">{t("None yet.")}</p>}
+              <ul className="plain">
+                {s.made.map((x) => (
+                  <li key={x}>
+                    <Reference subject={`ticket:${x}`} />
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          </ObjectPage>
+        );
+      }}
+    </Loaded>
   );
 }
 
