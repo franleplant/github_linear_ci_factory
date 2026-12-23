@@ -14,6 +14,9 @@ test("suggestions know what is being written", () => {
   assert.deepEqual(at('may = { secrets = ["D'), { table: "may", key: "secrets", typed: "D", inText: true });
   assert.deepEqual(at('[[steps]]\nact = { op = "tickets.cr'), { table: "steps.act", key: "op", typed: "tickets.cr", inText: true });
   assert.deepEqual(at('[[steps]]\nafter = "'), { table: "steps", key: "after", typed: "", inText: true });
+  // A table in a table, also when one before it is closed.
+  assert.deepEqual(at('[[steps]]\nact = { op = "chat.post", input = { a = { b = 1 }, conversation = "cha'), { table: "steps.act.input", key: "conversation", typed: "cha", inText: true });
+  assert.deepEqual(at('[[steps]]\nact = { input = { team = "core" }, op = "tic'), { table: "steps.act", key: "op", typed: "tic", inText: true });
 });
 
 test("nothing is suggested inside a command", () => {

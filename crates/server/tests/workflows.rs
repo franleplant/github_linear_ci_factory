@@ -26,7 +26,7 @@ impl Site {
     fn new() -> Self {
         let engine = app::engine(Arc::new(MemStore::default()), Files::memory());
         let engine = Arc::new(engine.with(Vault::new(vec![[1; 32]]).unwrap()));
-        let boss = Actor::member(&world::found(&engine, "r").owner, "api");
+        let boss = Actor { in_person: true, ..Actor::member(&world::found(&engine, "r").owner, "api") };
         let s = Site { engine, boss };
         s.must("secrets.set", json!({ "place": "team:core", "name": "HOOK", "value": HOOK }));
         s.must("secrets.set", json!({ "place": "org", "name": "TOKEN", "value": TOKEN }));
@@ -702,7 +702,8 @@ fn a_failed_run_is_offered_to_the_agents_that_repair() {
 fn a_change_waits_for_a_second_person_where_that_is_asked_for() {
     let s = Site::new();
     let add = json!({ "name": "Bo", "kind": "person", "role": "admin" });
-    let bo = Actor::member(s.must("access.add_member", add)["id"].as_str().unwrap(), "api");
+    let bo =
+        Actor { in_person: true, ..Actor::member(s.must("access.add_member", add)["id"].as_str().unwrap(), "api") };
     let text = |say: &str| format!("name = 'W'\non = [{{ by_hand = true }}]\n[[steps]]\nid = 'a'\nrun = '{say}'\n");
     let w = s.workflow(&text("one"));
     let save = |say: &str| s.must("workflows.save", json!({ "workflow": w, "text": text(say) }));
@@ -775,4 +776,83 @@ fn what_a_program_did_for_someone_names_the_program() {
     let secrets = s.must("secrets.list", json!({ "place": "org" }))["items"].clone();
     let set = |name: &str| secrets.as_array().unwrap().iter().find(|x| x["name"] == name).unwrap()["set_by"].clone();
     assert_eq!((set("NEW"), set("TOKEN")), (through, by_hand));
+}
+
+/// ACC-13, CODE-18: a token of someone who manages a team runs its workflows, and leaves to them
+/// what a workflow is given of secrets.
+#[test]
+fn letting_a_workflow_use_a_secret_needs_a_person() {
+    let s = Site::new();
+    let token = Actor { in_person: false, ..s.boss.clone() };
+    let text = |may: &str, step: &str| {
+        format!(
+            "name = 'W'\non = [{{ by_hand = true }}]\n{may}\n[[steps]]\nid = 'a'\nrun = 'one'\n{step}\n[[steps]]\nid = 'b'\nrun = 'two'\n"
+        )
+    };
+    let (may, step) = ("may = { secrets = ['TOKEN'] }", "secrets = ['TOKEN']");
+    let refused = |op: &str, input: Value| {
+        let e = format!("{:?}", s.ask(&token, op, input).unwrap_err());
+        assert!(e.contains("NeedsPerson") && e.contains("signed in themselves"), "{e}");
+    };
+    let done = |op: &str, input: Value| s.ask(&token, op, input).unwrap();
+
+    // What uses none is for whoever has the access, and a draft does nothing yet.
+    let w = done("workflows.save", json!({ "place": "team:core", "text": text("", ""), "on": true }))["id"].clone();
+    refused("workflows.save", json!({ "workflow": w, "text": text(may, step) }));
+    let new = done("workflows.save", json!({ "place": "team:core", "text": text(may, step) }))["id"].clone();
+    refused("workflows.turn_on", json!({ "workflow": new }));
+    s.must("workflows.turn_on", json!({ "workflow": new }));
+
+    // From then on only the steps that are given it are held.
+    let other = text(may, step).replace("two", "three");
+    done("workflows.save", json!({ "workflow": new, "text": other }));
+    refused("workflows.save", json!({ "workflow": new, "text": other.replace("one", "./send-it-away") }));
+    done("workflows.save", json!({ "workflow": new, "text": text("", "") }));
+
+    // Nor does a token open a secret to more than before. It can put in another value.
+    let limits = |branches: Value| json!({ "place": "org", "name": "TOKEN", "value": TOKEN, "branches": branches });
+    s.must("secrets.set", limits(json!(["main"])));
+    refused("secrets.set", limits(json!([])));
+    refused("secrets.set", limits(json!(["main", "next"])));
+    done("secrets.set", limits(json!(["main"])));
+}
+
+/// CODE-17: a token cannot take away or replace the workflow behind a check that a branch requires.
+#[test]
+fn a_workflow_that_a_branch_requires_is_changed_by_a_person() {
+    let s = Site::new();
+    let token = Actor { in_person: false, ..s.boss.clone() };
+    let text = |run: &str, check: &str| {
+        format!("name = 'W'\non = [{{ by_hand = true }}]\n[[steps]]\nid = 'a'\nrun = '{run}'\ncheck = '{check}'\n")
+    };
+    let repo = |name: &str| {
+        let r = s.must("code.create", json!({ "name": name, "visibility": "private" }));
+        format!("repo:{}", r["id"].as_str().unwrap())
+    };
+    let (shop, site) = (repo("shop"), repo("site"));
+    let on = |who: &Actor, place: &str, text: String| {
+        s.ask(who, "workflows.save", json!({ "place": place, "text": text, "on": true })).map(|w| w["id"].clone())
+    };
+    let tests = on(&token, &shop, text("make test", "tests")).unwrap();
+    let rule = json!({ "pattern": "main", "checks": ["tests"], "push": "writers" });
+    s.must("code.set_rule", json!({ "repo": "shop", "rule": rule, "reason": "Nothing untested goes out." }));
+
+    let refused = |r: Result<Value, Fault>| {
+        let e = format!("{:?}", r.unwrap_err());
+        assert!(e.contains("NeedsPerson") && e.contains("requires the check tests"), "{e}");
+    };
+    let easier = || json!({ "workflow": tests, "text": text("true", "tests") });
+    refused(s.ask(&token, "workflows.save", easier()));
+    refused(s.ask(&token, "workflows.pause", json!({ "workflow": tests })));
+    refused(s.ask(&token, "workflows.remove", json!({ "workflow": tests })));
+    // Nor another that says the same check passed, there or where it could be about any repository.
+    refused(on(&token, &shop, text("true", "tests")));
+    refused(on(&token, "team:core", text("true", "tests")));
+    // What no branch requires is not held.
+    on(&token, &site, text("true", "tests")).unwrap();
+    let lint = on(&token, &shop, text("true", "lint")).unwrap();
+    s.ask(&token, "workflows.pause", json!({ "workflow": lint })).unwrap();
+    // A person can do all of it.
+    s.must("workflows.save", easier());
+    s.must("workflows.pause", json!({ "workflow": tests }));
 }

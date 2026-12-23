@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import type { Locator, Page } from "@playwright/test";
 import { expect, look, say, test } from "./film";
 import { Machine } from "./stand-in";
-import { Agent, goTo, open, signIn } from "./product";
+import { Agent, goTo, inPerson, open, signIn } from "./product";
 import { Repository } from "./repository";
 
 /** A workflow is a drawing first, and text for whoever prefers that. */
@@ -158,7 +158,7 @@ test("a deployment waits for approval, goes out in parts, and goes back", { tag:
   const workflow = items[0].id;
   // Deploying is more than a workflow in the code may do by itself.
   const { files } = await owner.use("workflows_in_code", { repo: repo.id });
-  if (files[0].waits) await owner.use("workflows_accept", { workflow, version: files[0].waits.version });
+  if (files[0].waits) await inPerson(page, "workflows_accept", { workflow, version: files[0].waits.version });
 
   await signIn(page);
   const deploy = async () => {
@@ -633,6 +633,7 @@ test("what is written is completed with what exists, and an earlier version is c
   const owner = Agent.owner(request);
   const secret = { place: "org", name: "BAKERY_KEY", value: "flour-and-water" };
   await owner.use("secrets_set", secret);
+  const ovens = await owner.use("chat_create_channel", { name: "ovens", purpose: "What is baking" });
   const text = (when: string) => `name = "Bake at night"\non = [{ schedule = "${when}", zone = "Etc/UTC" }]\n[[steps]]\nid = "bake"\nrun = "./bake"\n`;
   const w = await owner.use("workflows_save", { place: "org", text: text("0 3 * * *"), on: true });
   await owner.use("workflows_save", { workflow: w.id, text: text("0 5 * * *") });
@@ -650,6 +651,11 @@ test("what is written is completed with what exists, and an earlier version is c
   await say(page, "It also says at once what is still missing.");
   await look(page);
   await page.screenshot({ path: "../evidence-out/suggestions.png", fullPage: true });
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText('\n[[steps]]\nid = "tell"\nact = { op = "chat.post", input = { conversation = ');
+  await page.keyboard.type('"');
+  await page.getByRole("option", { name: /#ovens/ }).click();
+  await expect(box).toContainText(`"channel:${ovens.id}`);
   await page.getByRole("button", { name: "Undo all changes" }).click();
   await page.getByRole("link", { name: "Versions", exact: true }).click();
   await expect(page.getByText("What version 2 changed")).toBeVisible();
