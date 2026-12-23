@@ -67,7 +67,10 @@ impl Query for Pull {
         let Some(since) = i.since else {
             // Open ones, and then the closed ones.
             let (closed, after) = match i.after.as_deref() {
-                Some(a) => (a.starts_with('c'), Some(&a[1..]).filter(|a| !a.is_empty())),
+                Some(a) => match a.strip_prefix('c') {
+                    Some(rest) => (true, Some(rest).filter(|a| !a.is_empty())),
+                    None => (false, a.strip_prefix('o')),
+                },
                 None => (false, None),
             };
             let page = v.by::<Ticket>("listed", &(&i.team, closed), after, PAGE)?;

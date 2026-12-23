@@ -102,6 +102,10 @@ These are the decisions other parts rely on. Details belong to whoever builds th
 
 Files that decide how changes are judged are read from the branch being changed: `.forge/owners` or `CODEOWNERS`, `.forge/critical`, and `.forge/workflows/`. The folder's name carries no product name on purpose.
 
+**MCP, API, and command line.** Every operation in the registry is an MCP tool, an HTTP request, and a command, with nothing written for it by hand. Every other route is on one list, `doors()` in `crates/server`, with what an agent uses in its place. A client that follows a view is told when an event touches something the view read, and catches up from a position in the log. An operation that takes longer than a request starts a `work::Work`, answers with it, and does a part at a time from a timer.
+
+**Outgoing web requests.** `crates/outgoing` makes one delivery for each address in the commit of the event it tells about, so none is forgotten. It is sent from the outbox, with the authority of whoever set the address up, checked again when it is sent. The signing key of each address is derived from a key that the file store keeps for the server.
+
 **Merge queue.** The queue builds the exact commit that would land, tests it, and moves the branch to that commit and no other. The one function in `rules` that allows a protected branch to move takes the commit, the policy, and the passed checks for that commit. "Branch moved" and "pull request merged" are one commit in the log, so G1 and G2 are invariants of a single step.
 
 **Evidence.** Adapters turn a tool's output into one format with a strength decided by the kind of check and its result, never by the author (EV-8). Strength, headline, freshness, and support are functions in `rules`. Evidence names the commit and inputs it was produced from.

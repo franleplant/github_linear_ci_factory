@@ -195,7 +195,8 @@ async fn a_preview_changes_nothing_and_a_repeat_changes_nothing_more() {
     seen.add("team", "core");
     let ops: Vec<_> = s.engine.registry().ops.values().filter(|o| !o.is_query()).cloned().collect();
     let mut done = BTreeMap::new();
-    for step in 0..1500 {
+    // As many tries for each, however many operations there are.
+    for step in 0..50 * ops.len() {
         let op = &ops[step % ops.len()];
         let schema = Value::from(op.input.clone());
         let input = inputs::make(&mut rng, &seen, &schema, &schema, "");
