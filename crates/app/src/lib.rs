@@ -94,6 +94,17 @@ pub mod objects;
 
 #[cfg(test)]
 mod tests {
+    /// Workflows know the names, and the evidence area reads what they stand for.
+    #[test]
+    fn every_format_that_a_step_can_name_is_read() {
+        use evidence::format::Format;
+        for f in workflows::definition::FORMATS {
+            assert!(evidence::format::named(f).is_some(), "nothing reads {f}");
+        }
+        let schema = serde_json::to_string(&schemars::schema_for!(Format)).unwrap_or_default();
+        assert_eq!(schema.matches("\"const\"").count(), workflows::definition::FORMATS.len(), "{schema}");
+    }
+
     #[test]
     fn every_name_is_used_once_and_says_what_it_does() {
         let r = super::registry();
