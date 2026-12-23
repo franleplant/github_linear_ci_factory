@@ -12,7 +12,7 @@ const script: Line[] = [
   {
     thought: "It began with release 2.14, when a cart has no address.",
     uses: [
-      ["use", { operation: "tickets.create", input: { team: "shop", title: "Checkout fails when a cart has no address" } }],
+      ["use", { operation: "tickets.create", input: { team: "store", title: "Checkout fails when a cart has no address" } }],
       ["use", { operation: "@sentry.resolve_issue", input: issue }],
       ["remember", { text: "Checkout reads the address before it checks that there is one." }],
     ],
@@ -26,7 +26,7 @@ const script: Line[] = [
 /** A person with an account of their own, because only a person can accept what an agent remembers. */
 async function join(page: Page, owner: Agent, name: string, email: string): Promise<void> {
   await Keys.on(page);
-  await owner.use("access_invite", { email, role: "admin", place: "team:shop", level: "manage" });
+  await owner.use("access_invite", { email, role: "admin", place: "team:store", level: "manage" });
   await page.goto(/http\S+\/join\/\S+/.exec((await mail(email, /invited you/)).body)?.[0] ?? "");
   await say(page, `${name} looks after the shop. She joins with an account of her own.`);
   await signUp(page, name, email);
@@ -44,7 +44,7 @@ test("an error in Sentry starts an agent, which uses only what it was allowed th
     const address = await mind.start();
     const costs = { input: 1, output: 5 };
     provider = await owner.use("providers_connect", { kind: "compatible", name: "Models for errors", address, models: [{ name: "watcher-large", context: 100_000, output: 4000, costs }] });
-    await owner.use("access_create_team", { handle: "shop", name: "Shop" });
+    await owner.use("access_create_team", { handle: "store", name: "Store" });
     const at = await sentry.start();
 
     await join(page, owner, "Rosa Lind", "rosa@example.com");
@@ -67,17 +67,17 @@ test("an error in Sentry starts an agent, which uses only what it was allowed th
     await page.screenshot({ path: "../evidence-out/connection.png", fullPage: true });
 
     const agent = await owner.use("agents_save", {
-      text: 'name = "Error watcher"\nabout = "Looks at new errors"\ninstructions = "Find out what an error is about, and open a ticket."\nmemory = true\ntools = ["tickets.*", "@sentry.*"]\nmay = { write = ["team:shop"] }\nlimits = { dollars = 1 }',
+      text: 'name = "Error watcher"\nabout = "Looks at new errors"\nmodel = "watcher-large"\ninstructions = "Find out what an error is about, and open a ticket."\nmemory = true\ntools = ["tickets.*", "@sentry.*"]\nmay = { write = ["team:store"] }\nlimits = { dollars = 1 }',
     });
     const work = await owner.use("workflows_save", {
-      place: "team:shop",
+      place: "team:store",
       text: `name = "Look at new errors"
 [[on]]
 event = "connection.received"
 place = "connection:sentry"
 when = "event.data.kind == 'issue.created'"
 [may]
-write = ["team:shop"]
+write = ["team:store"]
 read = ["connection:sentry"]
 when_untrusted = ["tickets.create", "@sentry.*"]
 [[steps]]
@@ -120,7 +120,7 @@ agent = { agent = "Error watcher", task = "Look at Sentry issue {{ event.data.bo
     expect(sentry.heard.map((h) => h.method)).toEqual(["GET"]);
     expect(sentry.heard[0]?.key).toBe("Bearer a-key-made-in-sentry");
     expect(JSON.stringify(mind.heard)).not.toContain("a-key-made-in-sentry");
-    expect((await owner.use("runs_list", { place: "team:shop" })).items).toHaveLength(1);
+    expect((await owner.use("runs_list", { place: "team:store" })).items).toHaveLength(1);
 
     await open(page, `agents/a/${agent.agent.id}`);
     const memory = page.locator("section").filter({ has: page.getByRole("heading", { name: "Memory" }) });

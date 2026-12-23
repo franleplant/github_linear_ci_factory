@@ -278,7 +278,8 @@ fn any_change_to_history_shows() {
 #[test]
 fn an_outsider_cannot_tell_what_is_there() {
     let build = |secret: bool| {
-        let engine = app::engine(Arc::new(MemStore::default()), Files::memory());
+        let vault = workflows::vault::Vault::new(vec![[7; 32]]).unwrap();
+        let engine = app::engine(Arc::new(MemStore::default()), Files::memory()).with(vault);
         let w = world::found(&engine, "r");
         let boss = Actor::member(&w.owner, "api");
         let ask = |op: &str, input, now| world::ask(&engine, "r", &boss, op, input, None, now).unwrap().output;
@@ -290,6 +291,11 @@ fn an_outsider_cannot_tell_what_is_there() {
         ask("access.create_team", json!({ "name": "H", "handle": team, "visibility": "private" }), 1);
         let repo = if secret { "secret-code" } else { "other-code" };
         ask("code.create", json!({ "name": repo, "visibility": "private" }), 1);
+        ask(
+            "connections.connect",
+            json!({ "service": "jira", "id": team, "address": "https://x.example", "key": "a@b.c:key", "private": true }),
+            1,
+        );
         let t = ask("tickets.create", json!({ "team": team, "title": "Secret" }), 1)["id"].as_str().unwrap().to_owned();
         let text = "name = 'Secret'\n[[on]]\nby_hand = true\n[[steps]]\nid = 'a'\nrun = 'true'\n";
         let saved = ask("workflows.save", json!({ "place": format!("team:{team}"), "text": text }), 1);
@@ -307,7 +313,7 @@ fn an_outsider_cannot_tell_what_is_there() {
             let input = |[t, w, r]: [&str; 3]| {
                 json!({
                     "ticket": t, "other": t, "team": "hidden", "place": "team:hidden", "kind": "blocked_by", "epoch": 1,
-                    "workflow": w, "run": r, "at": 0, "ok": true, "text": "name = 'N'",
+                    "workflow": w, "run": r, "connection": "hidden", "tools": [], "at": 0, "ok": true, "text": "name = 'N'",
                     "title": "T", "name": "N", "handle": "new", "hash": "a".repeat(64), "to": { "member": guest }, "level": "read",
                     "repo": "secret-code", "rule": { "pattern": "main" }, "id": "none", "moves": [{ "name": "refs/heads/x" }],
                 })
