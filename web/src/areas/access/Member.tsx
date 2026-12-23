@@ -178,7 +178,7 @@ export function OneMember() {
                     <Row key={x} to={`/members/t/${x}`} title={teams.get(x) ?? x} meta={t("In the team")} />
                   ))}
                   {access.map((g) => (
-                    <Reached key={g.scope} place={g.scope} level={levels[g.level]} />
+                    <Reached key={g.scope} place={g.scope} level={levels[m.role === "guest" && g.level === "manage" ? "write" : g.level]} />
                   ))}
                 </Rows>
               )}
