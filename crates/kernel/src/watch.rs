@@ -6,7 +6,7 @@
 //! up in the same state. Two things are not covered: what depends on the time alone, and what a
 //! service such as the file store says.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
 /// Where an answer came from.
@@ -37,6 +37,42 @@ impl Footprint {
     pub fn is_touched(&self, written: &[Vec<u8>]) -> bool {
         self.log && !written.is_empty()
             || written.iter().any(|k| self.keys.contains(k) || self.scans.iter().any(|s| s.has(k)))
+    }
+}
+
+/// What the latest commits wrote, for an answer that was still being worked out when they came.
+#[derive(Default)]
+pub struct Lately {
+    /// Each with the version before and after it, in order and without a gap.
+    all: VecDeque<(u64, u64, Vec<Vec<u8>>)>,
+    keys: usize,
+}
+impl Lately {
+    /// How many keys it remembers at most. That is a minute of heavy use.
+    const MOST: usize = 100_000;
+
+    /// `written` is what the commits after version `from` up to `to` wrote, if it is known.
+    pub fn add(&mut self, from: u64, to: u64, written: Option<Vec<Vec<u8>>>) {
+        let written = written.filter(|_| from <= to);
+        if written.is_none() || self.all.back().is_some_and(|(_, last, _)| *last != from) {
+            (self.all, self.keys) = Default::default();
+        }
+        let Some(written) = written.filter(|_| from < to) else { return };
+        self.keys += written.len();
+        self.all.push_back((from, to, written));
+        while self.keys > Self::MOST {
+            let Some((.., first)) = self.all.pop_front() else { return };
+            self.keys -= first.len();
+        }
+    }
+    /// Whether an answer from version `at` may be another one at version `now`.
+    pub fn touches(&self, answer: &Footprint, at: u64, now: u64) -> bool {
+        if at >= now {
+            return false;
+        }
+        let known = self.all.front().is_some_and(|(from, ..)| *from <= at)
+            && self.all.back().is_some_and(|(_, to, _)| *to >= now);
+        !known || self.all.iter().any(|(_, to, written)| *to > at && answer.is_touched(written))
     }
 }
 
@@ -145,6 +181,29 @@ mod tests {
             // Nothing is left behind.
             each.keys().for_each(|id| many.remove(*id));
             prop_assert!(many.all.is_empty() && many.keys.is_empty() && many.scans.is_empty() && many.log.is_empty());
+        }
+    }
+    proptest! {
+        /// Commits are noted a few at a time, and sometimes nobody knows what they wrote.
+        #[test]
+        fn an_answer_that_came_late_is_kept_only_if_nothing_it_read_was_written_since(
+            commits in prop::collection::vec(prop::collection::vec(bytes(), 0..3), 1..12),
+            steps in prop::collection::vec((1..4_usize, prop::bool::weighted(0.9)), 1..12),
+            f in footprint(),
+            at in 0..12_usize,
+        ) {
+            let (mut lately, mut now, mut exact) = (Lately::default(), 0, true);
+            for (n, known) in steps {
+                let to = (now + n).min(commits.len());
+                lately.add(now as u64, to as u64, known.then(|| commits[now..to].concat()));
+                exact &= known;
+                now = to;
+            }
+            let at = at.min(now);
+            let said = lately.touches(&f, at as u64, now as u64);
+            prop_assert!(said || !f.is_touched(&commits[at..now].concat()));
+            // It is not careful without need: from the start on it knows everything.
+            prop_assert!(!exact || at > 0 || said == f.is_touched(&commits[..now].concat()));
         }
     }
     #[test]

@@ -71,6 +71,10 @@ impl Site {
         let who = Actor { in_person: op.ends_with("_rule"), ..self.boss.clone() };
         self.ask_as(&who, op, input)
     }
+    /// The owner with their own sign-in, and not through a token.
+    fn on_screen(&self, op: &str, input: Value) -> Result<Value, Fault> {
+        self.ask_as(&Actor { in_person: true, ..self.boss.clone() }, op, input)
+    }
     fn ask_as(&self, who: &Actor, op: &str, input: Value) -> Result<Value, Fault> {
         world::ask(&self.engine, "acme", who, op, input, None, server::now()).map(|r| r.output)
     }
@@ -623,6 +627,54 @@ fn a_push_is_judged_by_the_rules_for_the_branch() {
     assert!(e.contains("main is the default branch"), "{e}");
 }
 
+/// CODE-8: a rule can name who may push, and can be tried first, which refuses nothing and says what it
+/// would have refused, and why.
+#[test]
+fn a_rule_names_who_pushes_and_is_tried_before_it_refuses() {
+    let s = Site::new();
+    let ask = |op: &str, input: Value| s.ask(op, input).unwrap_or_else(|e| panic!("{op}: {e:?}"));
+    let place = format!("repo:{}", s.create("app", "organization")["id"].as_str().unwrap());
+    let ada = s.member("ada", &place, "write");
+    let bob = s.member("bob", &place, "write");
+    let a = s.local("a");
+    a.commit("a", "a");
+    a.git(&["push", "-q", &s.url("ada", "app"), "main"]);
+    let rule = |id: Option<&Value>, trial: bool| {
+        let named = json!({ "only": [{ "member": ada }] });
+        let r = json!({ "pattern": "main", "push": named, "linear": true, "report_only": trial });
+        ask("code.set_rule", json!({ "repo": "app", "id": id, "rule": r, "reason": "We agreed on it." }))["id"].clone()
+    };
+    let id = rule(None, true);
+    let trials = || ask("code.rules", json!({ "repo": "app" }))["trials"].clone();
+    assert_eq!(trials(), Value::Null);
+
+    a.commit("b", "b");
+    a.git(&["push", "-q", &s.url("ada", "app"), "main"]);
+    assert_eq!(trials(), Value::Null, "she may");
+    a.git(&["checkout", "-q", "-b", "side", "HEAD~1"]);
+    a.commit("c", "c");
+    a.git(&["checkout", "-q", "main"]);
+    a.git(&["merge", "-q", "--no-edit", "side"]);
+    let merge = a.git(&["rev-parse", "HEAD"]);
+    a.git(&["push", "-q", &s.url("bob", "app"), "main"]);
+    let t = trials()[0].clone();
+    assert_eq!((&t["rule"], &t["refused"]), (&id, &json!(1)));
+    let one = &t["latest"][0];
+    assert_eq!((&one["by"]["member"], &one["branch"], &one["commit"]), (&json!(bob), &json!("main"), &json!(merge)));
+    let short =
+        &merge[..one["missing"].to_string().split_once(" is a merge").unwrap().0.rsplit('"').next().unwrap().len()];
+    let why = json!(["Whoever pushed it may not push directly.", format!("{short} is a merge commit.")]);
+    assert_eq!(one["missing"], why);
+
+    // In force, the same is refused, and what the trial found is over.
+    rule(Some(&id), false);
+    assert_eq!(trials(), Value::Null);
+    a.commit("d", "d");
+    let e = a.try_git(&["push", &s.url("bob", "app"), "main"]).unwrap_err();
+    assert!(e.contains("You cannot push to main directly"), "{e}");
+    a.git(&["push", "-q", &s.url("ada", "app"), "main"]);
+}
+
 /// CI-19, G1.
 #[test]
 fn a_reported_check_counts_only_from_the_service_that_the_rule_names() {
@@ -722,6 +774,46 @@ fn owners_and_critical_code_come_from_files_in_the_repository() {
     let e = a.try_git(&["push", "origin", "main"]).unwrap_err();
     assert!(e.contains("main needs 2 approving reviews") && e.contains(".forge/critical"), "{e}");
     a.git(&["push", "-q", "origin", &format!("{charge}:refs/heads/topic")]);
+}
+
+/// ACC-13: a token of someone who manages everything is still a program.
+#[test]
+fn only_a_person_changes_the_rules_of_a_repository_that_has_code() {
+    let s = Site::new();
+    s.create("app", "organization");
+    let a = s.local("a");
+    a.git(&["remote", "add", "origin", &s.url("boss", "app")]);
+    // The first commits bring their rules with them.
+    a.commit("a", "a");
+    a.commit(".forge/owners", "* @boss\n");
+    a.git(&["push", "-q", "origin", "main"]);
+
+    let rule = json!({ "repo": "app", "rule": { "pattern": "main", "push": "writers", "signed": false }, "reason": "We agreed on it." });
+    let token = |op: &str, input: Value| s.ask_as(&s.boss, op, input);
+    let e = token("code.set_rule", rule.clone()).unwrap_err();
+    assert!(format!("{e:?}").contains("NeedsPerson"), "{e:?}");
+    let id = s.on_screen("code.set_rule", rule).unwrap()["id"].clone();
+    assert!(token("code.remove_rule", json!({ "repo": "app", "id": id, "reason": "Not needed." })).is_err());
+    assert_eq!(s.ask("code.rules", json!({ "repo": "app" })).unwrap()["rules"].as_array().unwrap().len(), 1);
+
+    for (file, text) in [(".forge/owners", ""), (".forge/critical", "a -- matters\n")] {
+        a.commit(file, text);
+        let e = a.try_git(&["push", "origin", "main"]).unwrap_err();
+        assert!(e.contains(file) && e.contains("Open a pull request"), "{e}");
+        // Elsewhere they decide nothing yet.
+        a.git(&["push", "-q", "-f", "origin", "main:refs/heads/topic"]);
+        // The same edit is refused to a program, and a person makes it.
+        let change =
+            json!({ "do": if file == ".forge/owners" { "write" } else { "add" }, "path": file, "text": "a -- why\n" });
+        let from = s.ask("code.commit", json!({ "repo": "app", "commit": "main" })).unwrap()["id"].clone();
+        let edit = json!({ "repo": "app", "branch": "main", "from": from, "message": "Rules", "changes": [change] });
+        assert!(s.ask("code.edit", edit.clone()).is_err());
+        s.on_screen("code.edit", edit).unwrap();
+        a.git(&["fetch", "-q"]);
+        a.git(&["reset", "-q", "--hard", "origin/main"]);
+    }
+    a.commit("a", "b");
+    a.git(&["push", "-q", "origin", "main"]);
 }
 
 #[test]
@@ -1612,6 +1704,70 @@ fn workflows_in_a_repository_follow_its_branches_and_cannot_widen_themselves() {
     push("main");
     assert_eq!(runs().len(), before);
     assert_eq!(ask("workflows.list", json!({ "place": place }))["items"], json!([]));
+}
+
+/// CODE-17, over real pushes: a pull request that edits a required check runs both versions on what it
+/// would leave, and its own is enough only after a person who manages the repository accepted it.
+#[test]
+fn an_edited_check_is_enough_for_its_pull_request_once_a_person_accepts_it() {
+    let s = Site::new();
+    let ask = |op: &str, input: Value| s.ask(op, input).unwrap_or_else(|e| panic!("{op}: {e:?}"));
+    let place = format!("repo:{}", s.create("shop", "private")["id"].as_str().unwrap());
+    let machine = ask("machines.add", json!({ "place": place, "name": "M", "hash": sha256_hex(b"key") }))["id"].clone();
+    let l = s.local("shop");
+    l.git(&["remote", "add", "origin", &s.url("boss", "shop")]);
+    let file = ".forge/workflows/test.toml";
+    let text = |command: &str| {
+        format!(
+            "name = 'Test'\non = [{{ event = 'pull.tried' }}]\n[[steps]]\nid = 'test'\nrun = '{command}'\n\
+             check = 'tests'\n"
+        )
+    };
+    l.commit(file, &text("make old-tests"));
+    l.git(&["push", "-q", "origin", "HEAD:main"]);
+    let rule =
+        json!({ "repo": "shop", "rule": { "pattern": "main", "checks": ["tests"] }, "reason": "We agreed on it." });
+    s.on_screen("code.set_rule", rule).unwrap();
+    // The new way to test comes with what it needs, so the old one cannot pass any more.
+    let dev = Actor::member(&s.member("dev", &place, "write"), "api");
+    let head = l.commit(file, &text("make new-tests"));
+    l.git(&["push", "-q", &s.url("dev", "shop"), "HEAD:tests"]);
+    let new = json!({ "repo": "shop", "branch": "tests", "title": "Test anew", "description": "The old tests go." });
+    let pull = s.ask_as(&dev, "pulls.create", new).unwrap()["pull"]["id"].clone();
+    s.settle();
+    let me = |mut input: Value| {
+        (input["machine"], input["key"]) = (machine.clone(), "key".into());
+        input
+    };
+    let mut ran = Vec::new();
+    while let Some(work) = Some(ask("machines.take", me(json!({})))["work"].clone()).filter(|w| !w.is_null()) {
+        let ok = work.to_string().contains("make new-tests");
+        let note = if ok { "" } else { "The command ended with code 2." };
+        let ended = json!({ "attempt": work["attempt"], "ok": ok, "note": note, "by_command": !ok });
+        ask("machines.finish", me(ended));
+        s.settle();
+        ran.push(ok);
+    }
+    ran.sort_unstable();
+    assert_eq!(ran, [false, true], "both versions say what they find");
+
+    let needed = || {
+        let all = ask("pulls.get", json!({ "pull": pull }))["needed"].as_array().unwrap().clone();
+        all.iter().map(|n| n["what"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    assert!(needed().contains(&"check_failed".to_owned()) && needed().contains(&"rules".to_owned()), "{:?}", needed());
+    let merge = json!({ "pull": pull, "head": head });
+    assert!(s.ask("pulls.merge", merge.clone()).is_err());
+    assert!(s.ask("pulls.accept_rules", merge.clone()).is_err(), "a token is not a person");
+    s.on_screen("pulls.accept_rules", merge.clone()).unwrap();
+    assert!(!needed().contains(&"check_failed".to_owned()), "{:?}", needed());
+    // The warning that a check was weakened is a separate question.
+    for n in ask("pulls.get", json!({ "pull": pull }))["needed"].as_array().unwrap() {
+        let mut i = n["resolve"]["input"].clone();
+        i["why"] = "The new tests cover more.".into();
+        s.on_screen(n["resolve"]["op"].as_str().unwrap(), i).unwrap();
+    }
+    assert_eq!(ask("pulls.merge", merge)["pull"]["state"], "merged");
 }
 
 /// CI-4, CI-7, CI-8, CI-9 and MQ-5: a result is used again only while nothing it depends on changed, a

@@ -43,7 +43,7 @@ plumbline access remove-from-team payments $GRACE
 
 ## Invite people
 
-People can be invited by email, or by a link. A guest sees only what they are invited to.
+People can be invited by email, or by a link. A guest sees only what they are invited to, and can read or write there, but not manage it.
 
 ```sh
 plumbline access invite --email sam@example.com

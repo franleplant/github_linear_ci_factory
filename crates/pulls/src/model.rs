@@ -530,6 +530,10 @@ events! {
         /// Has exactly those files.
         commit: Oid,
         tree: Oid,
+        /// The branch the change comes from, unless that is in another repository. Checks also run as
+        /// it defines them. It is not called `branch`, because these are not that branch's files: a
+        /// run on them must not get what only that branch may have.
+        source_branch: Option<String>,
         /// The last commit of the pull request.
         head: Oid,
         onto: Oid,

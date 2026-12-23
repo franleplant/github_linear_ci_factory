@@ -26,6 +26,7 @@ export function RepoPage(p: { repo: RepoView; at: "files" | "commits" | "branche
     { key: "branches", to: `${links.home(name)}/branches`, name: t("Branches") },
     { key: "releases", to: links.releases(name), name: t("Releases") },
     { key: "dependencies", to: `${links.home(name)}/dependencies`, name: t("Dependencies") },
+    { key: "workflows", to: links.workflows(p.repo.id), name: t("Workflows") },
     { key: "rules", to: `${links.home(name)}/rules`, name: t("Rules") },
     { key: "security", to: `${links.home(name)}/security`, name: t("Security") },
     { key: "settings", to: `${links.home(name)}/settings`, name: t("Settings") },

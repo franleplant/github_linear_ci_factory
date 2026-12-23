@@ -3100,6 +3100,18 @@ export type MadeBy = {
   /** It ran again after a failure, within the limit of the policy, and included the failing case where one was recorded (MQ-5). */
   retry?: boolean;
 };
+/** Something that a run made or changed. */
+export type MadeByRun = {
+  run: string;
+  /** Such as `ticket:k3f9`. */
+  subject: string;
+  place: Scope;
+  /** Whether the run made it. Otherwise it was there before, and the run did something to it. */
+  new: boolean;
+  /** What the run did to it, as kinds of events, each named once. */
+  did: (string)[];
+  at: number;
+};
 /** Where the words of a comment are now, in characters from the start. */
 export type Marked = {
   comment: string;
@@ -4871,6 +4883,17 @@ export type RuleStep = {
   /** This ended the rule. */
   removed: boolean;
 };
+/** What a version of a rule would have refused while it only reports. */
+export type RuleTrial = {
+  repo: string;
+  rule: string;
+  /** The version that this is about. Changing the rule starts again. */
+  version: number;
+  /** How many changes it would have refused. */
+  refused: number;
+  /** The latest of them, newest first. */
+  latest: (WouldRefuse)[];
+};
 export type RuleUsed = {
   id: string;
   version: number;
@@ -6484,6 +6507,17 @@ export type WouldDo = {
   cost: number;
   /** `cost` is what it cost on average lately, and not the most that it could. */
   usual: boolean;
+};
+/** A change to a branch that a rule on trial would have refused. */
+export type WouldRefuse = {
+  /** Milliseconds since 1970. */
+  at: number;
+  by: Author;
+  branch: string;
+  /** Where the branch went. Absent if it was deleted. */
+  commit?: Oid | null;
+  /** What was missing, in words. */
+  missing: (string)[];
 };
 /** Who wrote something, for readers who may not see the list of members, such as guests. */
 export type Writer = {
@@ -8863,7 +8897,7 @@ export interface Ops {
   /** The path of the file that introduces this folder, if it has one. */
   readme?: string | null;
 } };
-  /** Makes a copy that you manage, with all branches and tags. Change it as you like, and propose changes back with a pull request. Its workflows run when you push to it, but not for someone outside the organization. */
+  /** Makes a copy that you manage, with all branches and tags. A guest, or someone from outside, can push to theirs and delete it. Change it as you like, and propose changes back with a pull request. Its workflows run when you push to it, but not for someone outside the organization. */
   "code.fork": { input: {
   /** What to copy. */
   repo: string;
@@ -9148,6 +9182,8 @@ export interface Ops {
   id: string;
 }; output: {
   rules: (Rule)[];
+  /** What those that only report would have refused so far. */
+  trials?: (RuleTrial)[];
 } };
   /** What has to be true before branches change: who can push, checks, approvals, evidence, and the merge queue. */
   "code.rules": { input: {
@@ -9156,6 +9192,8 @@ export interface Ops {
   branch?: string | null;
 }; output: {
   rules: (Rule)[];
+  /** What those that only report would have refused so far. */
+  trials?: (RuleTrial)[];
 } };
   /** Searches the default branch of every repository you can read: text, regular expressions, file paths, and definitions by name. */
   "code.search": { input: {
@@ -14822,6 +14860,15 @@ export interface Ops {
   next?: number | null;
   cut: boolean;
 } };
+  /** The tickets, pull requests, messages and other things that a run made or changed, as far as you can see them. */
+  "runs.made": { input: {
+  run: string;
+  after?: string | null;
+}; output: {
+  items: (MadeByRun)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
   /** Opens a terminal in the environment of a step that has ended: the same image, code, files and services, but none of its secrets. Who opens it, and when, is recorded. */
   "runs.open_terminal": { input: {
   run: string;
@@ -18042,7 +18089,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.files": { title: "All files", about: "The paths of all files under a folder at a branch, tag or commit.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text","path":"text"} },
   "code.find_version": { title: "Find a branch or tag", about: "Branches and tags whose names contain some text, up to 50 of each.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","text":"text"} },
   "code.folder": { title: "Folder", about: "What is in a folder at a branch, tag or commit, and which commit last changed each thing.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text","path":"text"} },
-  "code.fork": { title: "Fork repository", about: "Makes a copy that you manage, with all branches and tags. Change it as you like, and propose changes back with a pull request. Its workflows run when you push to it, but not for someone outside the organization.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","name":"text","visibility":"text"} },
+  "code.fork": { title: "Fork repository", about: "Makes a copy that you manage, with all branches and tags. A guest, or someone from outside, can push to theirs and delete it. Change it as you like, and propose changes back with a pull request. Its workflows run when you push to it, but not for someone outside the organization.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","name":"text","visibility":"text"} },
   "code.forks": { title: "Forks", about: "The copies of a repository that you can read.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "code.get_release": { title: "One release", about: "A release with its notes, files, and the pull requests in it. Each pull request has the evidence for its change.", query: true, destructive: false, needs: ["repo","release"], fields: {"repo":"text","release":"text"} },
   "code.if_visibility": { title: "What a change of visibility means", about: "What would happen if a repository became public, visible to the organization, or private. Read this before you change it.", query: true, destructive: false, needs: ["repo","visibility"], fields: {"repo":"text","visibility":"text"} },
@@ -18347,6 +18394,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "runs.helpers": { title: "Who can fix it", about: "The workflows that let an agent look at a run that failed. Start one with workflows.start, and give it the run's identifier as the input called run.", query: true, destructive: false, needs: ["run"], fields: {"run":"text"} },
   "runs.list": { title: "Runs", about: "Runs of a workflow or of a place, newest first. All that you can see, if you name neither.", query: true, destructive: false, needs: [], fields: {"workflow":"text","place":"text","open":"flag","after":"text"} },
   "runs.log": { title: "Log", about: "What a step wrote, by line. Starts at its first error if asked, and can search.", query: true, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json","attempt":"json","from":"json","at_error":"flag","search":"text","limit":"json"} },
+  "runs.made": { title: "What a run made", about: "The tickets, pull requests, messages and other things that a run made or changed, as far as you can see them.", query: true, destructive: false, needs: ["run"], fields: {"run":"text","after":"text"} },
   "runs.open_terminal": { title: "Open terminal", about: "Opens a terminal in the environment of a step that has ended: the same image, code, files and services, but none of its secrets. Who opens it, and when, is recorded.", query: false, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json","minutes":"json","command_first":"flag"} },
   "runs.pause": { title: "Pause run", about: "Stops a run for now. What was being done starts again when it is resumed.", query: false, destructive: false, needs: ["run"], fields: {"run":"text"} },
   "runs.record_step": { title: "Say what happened", about: "For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.", query: false, destructive: false, needs: ["run","at","done"], fields: {"run":"text","at":"json","item":"json","done":"flag"} },
