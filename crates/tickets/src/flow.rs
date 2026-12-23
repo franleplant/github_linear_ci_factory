@@ -54,7 +54,8 @@ pub struct Target {
     /// Only tickets with this label.
     #[serde(default)]
     pub label: Option<String>,
-    /// Someone has to take it within this many hours.
+    /// Someone of the team has to respond within this many hours: take it, plan it, change it, or
+    /// write to whoever sent it.
     #[serde(default)]
     pub answer_hours: Option<u32>,
     /// It has to be closed within this many hours.
@@ -294,10 +295,18 @@ impl Command for SetFlow {
     fn run(tx: &mut Tx, flow: Flow) -> Result<Flow, Fault> {
         tx.require(&Scope::team(&flow.team), Level::Manage)?;
         flow.check()?;
-        let cycles = Flow::of(tx, &flow.team)?.cycles;
+        let Flow { cycles, targets, review_hours, .. } = Flow::of(tx, &flow.team)?;
         tx.put(&flow)?;
         if flow.cycles != cycles {
             crate::cycles::lay_out(tx, &flow)?;
+        }
+        if (&flow.targets, flow.review_hours) != (&targets, review_hours) {
+            for t in tx.by::<Ticket>("listed", &(&flow.team, false), None, usize::MAX)?.items {
+                crate::targets::set(tx, &t)?;
+                for pull in tx.by::<crate::model::Pull>("closes", &(&t.id,), None, 1_000)?.items {
+                    crate::targets::review(tx, &t, &pull)?;
+                }
+            }
         }
         crate::compact::due(tx, &flow.team, tx.now())?;
         tx.emit(&flow.scope(), &format!("team:{}", flow.team), &said::FlowChanged { team: flow.team.clone() })?;

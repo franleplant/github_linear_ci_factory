@@ -1,7 +1,7 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { t } from "../text";
-import { Repeated } from "./commands";
+import { Repeated, useCommand } from "./commands";
 import { prefs } from "./prefs";
 
 const target = (li: Element): HTMLElement | null => li.querySelector<HTMLElement>("a.row-main, button.row-main");
@@ -71,11 +71,19 @@ export function Tabs(p: { label: string; at: string; tabs: { to: string; name: s
   return (
     <nav className="tabs" aria-label={p.label}>
       {p.tabs.map((x) => (
-        <Link key={x.to} to={x.to} aria-current={x.to === p.at ? "page" : undefined}>
-          {x.name} {x.count !== undefined && <span className="count">{x.count}</span>}
-        </Link>
+        <Tab key={x.to} {...x} here={x.to === p.at} />
       ))}
     </nav>
+  );
+}
+/** Also in the command menu, unless it is the one being shown. */
+function Tab(p: { to: string; name: string; count?: number | undefined; here: boolean }) {
+  const go = useNavigate();
+  useCommand(p.here ? null : { id: `go:tab:${p.to}`, name: p.name, run: () => void go(p.to) });
+  return (
+    <Link to={p.to} aria-current={p.here ? "page" : undefined}>
+      {p.name} {p.count !== undefined && <span className="count">{p.count}</span>}
+    </Link>
   );
 }
 

@@ -39,6 +39,11 @@ export type Actor = {
   /** The only operations with which its run can still change anything once it is untrusted (FAC-14), as in [`Caps::operations`]. There is no such limit if this is absent. */
   when_untrusted?: (string)[] | null;
 };
+export type Age = {
+  /** Open for at least this many days, and less than the next. */
+  days: number;
+  open: Figure;
+};
 /** What an agent that Plumbline runs is, beside its member record, which says who it is and who answers for it. */
 export type Agent = {
   definition: AgentDefinition;
@@ -198,6 +203,14 @@ export type AgentWork = {
   requests: number;
   started_at: number;
   used: ModelTokens;
+};
+/** Another ticket that is like this one. */
+export type Alike = {
+  /** How much of what both titles say is the same, in percent. Rare words count more. */
+  percent: number;
+  /** The words that both have, as this ticket writes them. */
+  shared: (string)[];
+  ticket: Brief;
 };
 export type ApprovalGiven = {
   /** They asked for the work or sponsor it, which is allowed but worth knowing. */
@@ -643,6 +656,64 @@ export type Device = {
 };
 /** Why an approval does not count. */
 export type Discounted = "no_write" | "contributed" | "took_part" | "agent" | "same_sponsor" | "asked" | "outdated";
+export type Doc = {
+  /** Since when it is put away. */
+  archived_at?: number | null;
+  changed_at: number;
+  changed_by: Author;
+  created_at: number;
+  created_by: Author;
+  id: string;
+  marks: (Marked)[];
+  origin: Origin;
+  /** The team or project it belongs to, such as `team:core`. Its readers can read it. */
+  place: Scope;
+  /** Markdown. A reference such as `#k3f9a`, `pull:12` or `@name` is shown as a link with its current title and state. */
+  text: string;
+  title: string;
+  /** How many edits its text has had. */
+  version: number;
+};
+/** A document in a list. */
+export type DocBrief = {
+  archived: boolean;
+  changed_at: number;
+  changed_by: Author;
+  id: string;
+  open_comments: number;
+  place: Scope;
+  title: string;
+};
+export type DocComment = {
+  at: number;
+  by: Author;
+  document: string;
+  id: string;
+  origin: Origin;
+  place: Scope;
+  /** The words it was made on, as they were then. Nothing if it is on the whole document. */
+  quote?: string | null;
+  replies: (DocReply)[];
+  resolved?: Settled | null;
+  text: string;
+};
+/** One edit of a document's text. */
+export type DocEdit = {
+  at: number;
+  by: Author;
+  document: string;
+  origin: Origin;
+  place: Scope;
+  puts: (Put)[];
+  /** The version it led to. */
+  version: number;
+};
+export type DocReply = {
+  at: number;
+  by: Author;
+  origin: Origin;
+  text: string;
+};
 /** What a fact said before it was corrected. */
 export type Earlier = {
   at: number;
@@ -708,6 +779,17 @@ export type EvidenceDemand = {
   /** Changes to paths these patterns cover, such as `billing/**`. All changes, if empty. */
   paths?: (string)[];
 };
+/** Something said between the team and whoever submitted a ticket. */
+export type Exchange = {
+  at: number;
+  /** The member who wrote it for the team. Absent if the submitter did. */
+  by?: Author | null;
+  origin: Origin;
+  seq: number;
+  team: string;
+  text: string;
+  ticket: string;
+};
 /** A test that failed, and what it needs to fail in the same way again. */
 export type FailedCase = {
   /** The seed or the case that the test recorded, as it wrote it. */
@@ -716,6 +798,7 @@ export type FailedCase = {
   step: string;
   test: string;
 };
+export type Fate = "same" | "added" | "removed";
 export type FieldDef = {
   id: string;
   name: string;
@@ -723,6 +806,41 @@ export type FieldDef = {
   type: FieldType;
 };
 export type FieldType = "text" | "number" | "flag" | "date" | "choice" | "member";
+/** What can be set on a ticket, whether new or not. What is left out stays as it is. */
+export type Fields = {
+  /** A member's identifier. Someone who only assigns a ticket does not hold it. */
+  assignee?: string | null;
+  /** All of its acceptance criteria, one sentence each. Those whose words do not change keep their evidence. */
+  criteria?: (string)[] | null;
+  cycle?: string | null;
+  description?: string | null;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  estimate?: number | null;
+  /** The team's own fields. `null` clears one. */
+  fields?: Record<string, unknown> | null;
+  /** All of its labels. */
+  labels?: (string)[] | null;
+  milestone?: string | null;
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs?: (string)[] | null;
+  /** 0 is urgent, 4 is lowest. */
+  priority?: number | null;
+  project?: string | null;
+  /** What the ticket asks of its criteria before it is done. */
+  proof?: Proof | null;
+  /** Repositories the work is in. */
+  repositories?: (string)[] | null;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type?: string | null;
+};
+/** A number and the tickets behind it. */
+export type Figure = {
+  tickets: (string)[];
+  value: number;
+};
 export type File = {
   at: number;
   by: string;
@@ -774,6 +892,15 @@ export type Filter = {
   unassigned?: boolean;
   /** Only what waits on something. */
   waiting?: boolean;
+};
+/** A ticket that needs someone now, and why. */
+export type Flagged = {
+  due: number;
+  late: boolean;
+  promise: Promised;
+  /** The name of the team's target, or the pull request that waits. */
+  target: string;
+  ticket: Brief;
 };
 export type FlowAgent = {
   agent: string;
@@ -840,6 +967,8 @@ export type Forecast = {
 export type Found = {
   at: number;
   by: Author;
+  /** The places it was learned from, besides the one it is about. Only those who can read all of them see it, checked each time. */
+  came_from?: (Scope)[];
   /** When someone last said that it still holds, or corrected it. */
   confirmed_at: number;
   /** What it said before, latest first. */
@@ -854,6 +983,12 @@ export type Found = {
   text: string;
   /** It came from outside and nobody has accepted it. */
   untrusted: boolean;
+};
+/** What the page of a ticket shows about whoever sent it. */
+export type FromOutside = {
+  at: number;
+  email?: string | null;
+  said: (Exchange)[];
 };
 /** Access given to a member or a team. */
 export type Grant = {
@@ -1159,6 +1294,12 @@ export type MachineWork = {
   /** When it has to have ended, in milliseconds since 1970. */
   until: number;
   workflow: string;
+};
+/** Where the words of a comment are now, in characters from the start. */
+export type Marked = {
+  comment: string;
+  from: number;
+  to: number;
 };
 /** Who may push to a branch directly. Merging a pull request is not a push. */
 export type MayPush = "managers" | "writers" | {
@@ -1505,6 +1646,8 @@ export type Place = {
   scope: Scope;
   visibility: VisibilityName;
 };
+/** What a submitter is told about where their ticket is. Nothing about how the team works. */
+export type Progress = "started" | "done" | "received" | "planned" | "closed";
 export type Project = {
   /** Projects that have to be done before this one can be. */
   after: (string)[];
@@ -1548,6 +1691,7 @@ export type ProjectReport = {
   text: string;
 };
 export type ProjectState = "active" | "paused" | "done" | "cancelled" | "planned";
+export type Promised = "answer" | "resolve" | "review";
 /** What a ticket asks of its acceptance criteria before it is done. */
 export type Proof = "none" | "supported" | "accepted";
 export type Proposal = {
@@ -1680,6 +1824,12 @@ export type PullVersion = {
   pull: number;
   repo: string;
   why: VersionWhy;
+};
+/** At `at`, in characters of the text before the edit, takes out `remove` characters and puts in `insert`. */
+export type Put = {
+  at: number;
+  insert?: string;
+  remove?: number;
 };
 export type PutOffIn = {
   ticket: string;
@@ -1996,6 +2146,24 @@ export type ReadyMadeWorkflow = {
 };
 /** Why someone has the level they have, one step for each thing that decided it (ACC-7). */
 export type Reason = "role" | "visibility" | "given" | "team" | "own" | "not_member" | "nothing" | "sponsor" | "paused" | "asked_by" | "owner" | "helps" | "limit";
+export type Recurring = {
+  /** The first day, from which the rhythm is counted. */
+  from: string;
+  id: string;
+  /** The tickets it made, latest first, 20 at most. */
+  made: (string)[];
+  /** The next day on which a ticket is created. Days begin at midnight UTC. */
+  next: string;
+  origin: Origin;
+  owner: string;
+  paused: boolean;
+  rhythm: Rhythm;
+  set: unknown;
+  team: string;
+  title: string;
+  /** Skip a time while the ticket before is still open. */
+  wait: boolean;
+};
 /** Why something was not done, in words the person or agent asking can act on (MCP-8). */
 export type Refusal = {
   code: RefusalCode;
@@ -2033,6 +2201,12 @@ export type Remembered = {
   text: string;
   /** Written after reading something from outside that nobody had accepted. */
   untrusted: boolean;
+};
+export type Replace = {
+  /** A passage exactly as it is in the text. It has to be there once. */
+  find: string;
+  /** What to put there. Empty takes the passage out. */
+  with: string;
 };
 /** An exact version of a repository's contents. */
 export type RepoContents = {
@@ -2105,6 +2279,19 @@ export type ReviewRules = {
   same_sponsor?: boolean;
   /** Threads begun by people have to be resolved. */
   threads?: boolean;
+};
+export type Rhythm = {
+  days: number;
+} | {
+  weeks: {
+  every: number;
+  on: (number)[];
+};
+} | {
+  months: {
+  day: number;
+  every: number;
+};
 };
 export type RoleName = "owner" | "admin" | "member" | "guest" | "outsider";
 /** A rule as it is kept. Every version stays, so that a merge can always show what it was judged by (PR-17). */
@@ -2238,6 +2425,20 @@ export type RunWithin = {
 };
 /** A place with its own access: `org`, `team:…`, `repo:…`, `channel:…`, `member:…`. Everything stored is in exactly one, and access is never set on anything smaller. */
 export type Scope = string;
+/** How the plan changed after it began. */
+export type ScopeChange = {
+  added: Figure;
+  /** The work that was there at that time. */
+  before: number;
+  /** How much estimates of tickets in it went up. */
+  grew: Figure;
+  now: number;
+  removed: Figure;
+  /** How much they went down. */
+  shrank: Figure;
+  /** From when on it counts: the first day of the project or cycle, or its first ticket. */
+  since: number;
+};
 /** What can be seen of a secret. Its value cannot be read back by anyone. */
 export type Secret = {
   /** Only runs for these branches are given it, such as `main` or `release/*`. Any, if empty. */
@@ -2271,6 +2472,10 @@ export type SetStatusIn = {
   status: string;
   ticket: string;
 };
+export type Settled = {
+  at: number;
+  by: Author;
+};
 /** A wait, as shown to someone. */
 export type Shown = {
   id: string;
@@ -2279,6 +2484,18 @@ export type Shown = {
   /** The parent that the wait comes from, if it is not the ticket's own. */
   through?: string | null;
   title: string;
+};
+/** Edits that one person made without a long pause. */
+export type Sitting = {
+  /** Characters written and taken out. */
+  added: number;
+  /** When the last of them was made. */
+  at: number;
+  by: Author;
+  /** The version before them, and the one they led to. */
+  from: number;
+  removed: number;
+  to: number;
 };
 export type SortBy = "priority" | "created" | "updated" | "due" | "title" | "estimate";
 /** A place that was read before something was remembered. */
@@ -2292,6 +2509,15 @@ export type StatusDef = {
   /** Lower case, such as `ready_for_design`. Permanent, unlike the name. */
   id: string;
   name: string;
+};
+export type Stay = {
+  category: Category;
+  /** One in ten took longer than this many minutes. */
+  slow: number;
+  /** Those that finished in these weeks, the longest in this state first. */
+  tickets: (string)[];
+  /** Half of the stays were shorter than this many minutes, and half were longer. */
+  usual: number;
 };
 export type Step = {
   level: LevelName;
@@ -2428,10 +2654,23 @@ export type StepSplit = {
 export type StepState = "pending" | "running" | "waiting" | "succeeded" | "failed" | "skipped" | "cancelled" | "unknown";
 /** How strong evidence has to be, strongest first (EV-4). */
 export type Strength = "proved" | "checked_within_limits" | "tested" | "demonstrated" | "reviewed" | "asserted";
+/** A run of text and what became of it. */
+export type Stretch = {
+  fate: Fate;
+  text: string;
+};
 export type Subject = {
   member: string;
 } | {
   team: string;
+};
+/** Something to set, and the similar tickets it was taken from. */
+export type Suggested = {
+  because: (string)[];
+  of: number;
+  /** How many of the similar tickets speak for it, out of `of`. */
+  speaks: number;
+  value: string;
 };
 export type TagView = {
   /** Milliseconds since 1970. */
@@ -2443,7 +2682,7 @@ export type TagView = {
 };
 /** How soon some tickets must be answered or resolved (PLAN-12). */
 export type Target = {
-  /** Someone has to take it within this many hours. */
+  /** Someone of the team has to respond within this many hours: take it, plan it, change it, or write to whoever sent it. */
   answer_hours?: number | null;
   /** Only tickets of this type. */
   kind?: string | null;
@@ -2605,6 +2844,12 @@ export type TokenInfo = {
   member: string;
   name: string;
 };
+export type Told = {
+  at: number;
+  /** The team wrote it. Otherwise it is your own. */
+  from_team: boolean;
+  text: string;
+};
 /** What came of something the model wanted done. */
 export type ToolResult = {
   failed: boolean;
@@ -2722,6 +2967,33 @@ export type WaitStep = {
   minutes?: number | null;
   /** About the event awaited, as `event`. The run's own is `cause`. */
   when?: string | null;
+};
+/** What a ticket was promised, and whether that was kept. */
+export type Watch = {
+  due: number;
+  /** When it was flagged as at risk. */
+  flagged?: number | null;
+  /** When what was promised happened. */
+  kept?: number | null;
+  /** When it was missed. */
+  missed?: number | null;
+  promise: Promised;
+  since: number;
+  /** The name of the team's target, or the pull request that waits. */
+  target: string;
+  team: string;
+  ticket: string;
+};
+export type Week = {
+  by_agents: Figure;
+  by_people: Figure;
+  created: Figure;
+  finished: Figure;
+  /** When it began, in milliseconds since 1970. The last one ends now. */
+  from: number;
+  reopened: Figure;
+  /** The work that was finished, in estimates. A ticket without one counts as 1. */
+  work: Figure;
 };
 export type What = "folder" | "file" | "program" | "link" | "submodule";
 export type Which = {
@@ -4223,6 +4495,291 @@ export interface Ops {
   "cycles.list": { input: {
   team: string;
 }; output: (CycleStanding)[] };
+  /** Takes a document out of the lists, or brings it back. Nobody can write in it meanwhile, and links to it still work. */
+  "documents.archive": { input: {
+  /** `false` brings it back. */
+  archived: boolean;
+  document: string;
+}; output: Record<string, never> };
+  /** Comments on a passage of a document, or on all of it if you give no passage. Everyone who can read the document can comment. */
+  "documents.comment": { input: {
+  document: string;
+  /** In characters from the start. */
+  from?: number | null;
+  /** The passage exactly as it is in the text. Leave the rest out if you give this. */
+  quote?: string | null;
+  text: string;
+  to?: number | null;
+  /** The version of the text that `from` and `to` are counted in. */
+  version?: number | null;
+}; output: {
+  at: number;
+  by: Author;
+  document: string;
+  id: string;
+  origin: Origin;
+  place: Scope;
+  /** The words it was made on, as they were then. Nothing if it is on the whole document. */
+  quote?: string | null;
+  replies: (DocReply)[];
+  resolved?: Settled | null;
+  text: string;
+} };
+  /** What was written and what was taken out between two versions of a document. */
+  "documents.compare": { input: {
+  document: string;
+  from: number;
+  /** The text as it is now, if left out. */
+  to?: number | null;
+}; output: (Stretch)[] };
+  /** Creates a document for a team or a project, such as a specification. Everyone who can write there can write in it, at the same time. */
+  "documents.create": { input: {
+  project?: string | null;
+  /** The team it belongs to. Leave it out if you give a project. */
+  team?: string | null;
+  /** Markdown. */
+  text?: string;
+  title: string;
+}; output: {
+  /** Since when it is put away. */
+  archived_at?: number | null;
+  changed_at: number;
+  changed_by: Author;
+  created_at: number;
+  created_by: Author;
+  id: string;
+  marks: (Marked)[];
+  origin: Origin;
+  /** The team or project it belongs to, such as `team:core`. Its readers can read it. */
+  place: Scope;
+  /** Markdown. A reference such as `#k3f9a`, `pull:12` or `@name` is shown as a link with its current title and state. */
+  text: string;
+  title: string;
+  /** How many edits its text has had. */
+  version: number;
+} };
+  /** Changes the title, or replaces passages you quote. Works while others write in it: only what you quote is changed, and comments stay on their words. */
+  "documents.edit": { input: {
+  /** Goes at the end, as a paragraph of its own. */
+  append?: string | null;
+  document?: string;
+  /** Carried out one after another. */
+  replace?: (Replace)[];
+  /** All of the text anew. Prefer `replace`, which leaves alone what others write. */
+  text?: string | null;
+  title?: string | null;
+}; output: {
+  /** Since when it is put away. */
+  archived_at?: number | null;
+  changed_at: number;
+  changed_by: Author;
+  created_at: number;
+  created_by: Author;
+  id: string;
+  marks: (Marked)[];
+  origin: Origin;
+  /** The team or project it belongs to, such as `team:core`. Its readers can read it. */
+  place: Scope;
+  /** Markdown. A reference such as `#k3f9a`, `pull:12` or `@name` is shown as a link with its current title and state. */
+  text: string;
+  title: string;
+  /** How many edits its text has had. */
+  version: number;
+} };
+  /** The text of a document, its comments, and whether you can write in it. */
+  "documents.get": { input: {
+  document: string;
+}; output: {
+  can_write: boolean;
+  /** Oldest first. */
+  comments: (DocComment)[];
+  document: Doc;
+  /** The place it belongs to, by name. */
+  place_name: string;
+} };
+  /** Who wrote in a document and when, latest first. Edits by one person without a long pause are one entry. */
+  "documents.history": { input: {
+  /** Go on from here, with `next` of the answer before. */
+  before?: number | null;
+  document: string;
+}; output: {
+  /** There is more before this version. */
+  next?: number | null;
+  sittings: (Sitting)[];
+} };
+  /** Documents you can read, the one changed last first: all of them, or those of a team, of a project, or that mention an object. */
+  "documents.list": { input: {
+  /** Only those whose text refers to this, such as `ticket:k3f9a` or `pull:12`. */
+  about?: string | null;
+  after?: string | null;
+  /** Those that are put away, instead. */
+  archived?: boolean;
+  project?: string | null;
+  team?: string | null;
+}; output: {
+  items: (DocBrief)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Creates a ticket from a passage of a document. The passage becomes its description, and the document gets a link to the ticket behind it. */
+  "documents.make_ticket": { input: {
+  document: string;
+  /** In characters from the start. */
+  from?: number | null;
+  /** The passage exactly as it is in the text. Leave the rest out if you give this. */
+  quote?: string | null;
+  /** The team of the document or the one that leads its project, if left out. */
+  team?: string | null;
+  /** The first line of the passage, if left out. */
+  title?: string | null;
+  to?: number | null;
+  /** The version of the text that `from` and `to` are counted in. */
+  version?: number | null;
+}; output: {
+  assignee?: string | null;
+  category: Category;
+  /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
+  changed?: Record<string, number>;
+  /** How many times it has been claimed. */
+  claims: number;
+  closed_at?: number | null;
+  /** Someone completed it although something was missing (PLAN-10). */
+  completed_anyway?: boolean;
+  created_at: number;
+  created_by: Author;
+  /** The log position it was created at, which orders tickets of the same priority. */
+  created_seq: number;
+  criteria: (Criterion)[];
+  cycle?: string | null;
+  description: string;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  duplicate_of?: string | null;
+  /** In whatever unit the team uses. */
+  estimate?: number | null;
+  /** The team's own fields. */
+  fields: Record<string, unknown>;
+  hold?: Hold | null;
+  /** The status to go back to when a hold ends. */
+  home?: string;
+  id: string;
+  labels: (string)[];
+  /** The latest time it or a parent is put off until. 0 if neither is. */
+  later: number;
+  milestone?: string | null;
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs: (string)[];
+  /** Where its title, description and criteria came from (ACC-14). */
+  origin: Origin;
+  parent?: string | null;
+  /** 0 is urgent, 4 is lowest. */
+  priority: number;
+  project?: string | null;
+  proof: Proof;
+  /** Not to be started before this time, in milliseconds since 1970. */
+  put_off?: number | null;
+  /** Why it was closed, taken over, or completed anyway. */
+  reason?: string | null;
+  /** The log position at which it was last reopened. What merged before then no longer completes it. */
+  reopened?: number;
+  /** Repositories the work is in. */
+  repositories: (string)[];
+  /** How many cycles it was left over from (PLAN-5). */
+  rolled_over?: number;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  /** One of the team's statuses, within the category. */
+  status: string;
+  /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
+  summary?: string | null;
+  team: string;
+  /** Removed at this time, leaving a line on its parent (TKT-19). */
+  temporary_until?: number | null;
+  title: string;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type: string;
+  updated_at: number;
+  /** It waits on something unfinished. Kept up to date in the commit that changes what it waits on. */
+  waiting: boolean;
+} };
+  /** Answers a comment on a document. If it was settled, it is open again. */
+  "documents.reply": { input: {
+  comment: string;
+  text: string;
+}; output: {
+  at: number;
+  by: Author;
+  document: string;
+  id: string;
+  origin: Origin;
+  place: Scope;
+  /** The words it was made on, as they were then. Nothing if it is on the whole document. */
+  quote?: string | null;
+  replies: (DocReply)[];
+  resolved?: Settled | null;
+  text: string;
+} };
+  /** Puts a comment aside once it is dealt with, or opens it again. Whoever wrote it and everyone who can write in the document can do this. */
+  "documents.resolve": { input: {
+  comment: string;
+  /** `false` opens it again. */
+  resolved: boolean;
+}; output: {
+  at: number;
+  by: Author;
+  document: string;
+  id: string;
+  origin: Origin;
+  place: Scope;
+  /** The words it was made on, as they were then. Nothing if it is on the whole document. */
+  quote?: string | null;
+  replies: (DocReply)[];
+  resolved?: Settled | null;
+  text: string;
+} };
+  /** Makes the text of a document what it was at an earlier version. This is a new edit, so nothing is lost, and it can be taken back the same way. */
+  "documents.restore": { input: {
+  document: string;
+  version: number;
+}; output: {
+  /** Since when it is put away. */
+  archived_at?: number | null;
+  changed_at: number;
+  changed_by: Author;
+  created_at: number;
+  created_by: Author;
+  id: string;
+  marks: (Marked)[];
+  origin: Origin;
+  /** The team or project it belongs to, such as `team:core`. Its readers can read it. */
+  place: Scope;
+  /** Markdown. A reference such as `#k3f9a`, `pull:12` or `@name` is shown as a link with its current title and state. */
+  text: string;
+  title: string;
+  /** How many edits its text has had. */
+  version: number;
+} };
+  /** The edits of a document's text after a version, in order, to bring a copy up to date. */
+  "documents.since": { input: {
+  document: string;
+  version: number;
+}; output: {
+  /** At most 200. Ask again from the last one if there are more. */
+  edits: (DocEdit)[];
+  /** The version the text has now. */
+  version: number;
+} };
+  /** Carries out an edit made to a certain version of the text, as an editor does while someone types. If the text has changed since, take in the edits from documents.since first. To change a passage you can quote, use documents.edit. */
+  "documents.type": { input: {
+  document: string;
+  /** In order, without overlap, at most 1,000. */
+  puts: (Put)[];
+  /** The version of the text that the places are counted in. */
+  version: number;
+}; output: {
+  /** The version the text has now. */
+  version: number;
+} };
   /** Removes a file you uploaded and have not used anywhere. */
   "files.discard": { input: {
   file: string;
@@ -4307,6 +4864,71 @@ export interface Ops {
   /** Also goals that were reached or given up, and projects that are over. */
   over?: boolean;
 }; output: (Lane)[] };
+  /** How a team's work went: pace, time in each state, age of open work, work by people and by agents, reopened work, and how a plan changed. Every number comes with the tickets it counts. */
+  "insights.team": { input: {
+  /** The same for a cycle. */
+  cycle?: string | null;
+  /** Only tickets that are in this project now, and how its plan changed. */
+  project?: string | null;
+  team: string;
+  /** 1 to 52. 12 if left out. */
+  weeks?: number | null;
+}; output: {
+  ages: (Age)[];
+  /** What came into the plan and what left it. Only for a project or cycle. */
+  scope?: ScopeChange | null;
+  stays: (Stay)[];
+  /** The oldest first. */
+  weeks: (Week)[];
+} };
+  /** Adds something to what you sent through a public form. Needs only the code from when you sent it. */
+  "intake.add": { input: {
+  code: string;
+  text: string;
+}; output: Record<string, never> };
+  /** What a team's public form says. Anyone can read it, without signing in. */
+  "intake.form": { input: {
+  team: string;
+}; output: {
+  introduction: string;
+  name: string;
+  team: string;
+} };
+  /** Takes in one email for a team, for whoever runs the mail server. A new one becomes a ticket in triage. An answer to an update is added to its ticket. */
+  "intake.receive_mail": { input: {
+  /** Whom it is from, as checked by the mail server. */
+  from: string;
+  subject: string;
+  team: string;
+  text: string;
+  /** The address it was sent to, which is the one in the team's settings. */
+  to: string;
+}; output: Record<string, never> };
+  /** How something you sent through a public form stands, and what the team said about it. Needs only the code from when you sent it. */
+  "intake.status": { input: {
+  code: string;
+}; output: {
+  progress: Progress;
+  said: (Told)[];
+  sent_at: number;
+  team: string;
+  title: string;
+} };
+  /** Sends something to a team through its public form, without signing in. It lands in triage. Keep the code to see later how it stands. */
+  "intake.submit": { input: {
+  /** SHA-256, in hexadecimal, of a random code that you keep. */
+  code_hash: string;
+  /** Where to send updates, if you want them by email. Only the team sees it. */
+  email?: string | null;
+  team: string;
+  text?: string;
+  title: string;
+}; output: Record<string, never> };
+  /** Writes to whoever sent a ticket from outside. They see it with their link, and get it by email if they left an address. */
+  "intake.tell": { input: {
+  text: string;
+  ticket: string;
+}; output: Record<string, never> };
   /** Attaches one of your own machines to run commands and agents. Then start the runner program on it with the same key. */
   "machines.add": { input: {
   /** The group that steps ask for with `machines`. Empty if left out, for steps that do not ask. */
@@ -4465,6 +5087,8 @@ export interface Ops {
 }; output: {
   at: number;
   by: Author;
+  /** The places it was learned from, besides the one it is about. Only those who can read all of them see it, checked each time. */
+  came_from?: (Scope)[];
   /** When someone last said that it still holds, or corrected it. */
   confirmed_at: number;
   /** What it said before, latest first. */
@@ -4480,12 +5104,16 @@ export interface Ops {
 } };
   /** Changes what a saved fact says. What it said before is kept with it. */
   "memory.correct": { input: {
+  /** Places the correction was learned from. They are added to those it came from before, because what it said before stays with it. */
+  came_from?: (Scope)[];
   fact: string;
   source?: string | null;
   text: string;
 }; output: {
   at: number;
   by: Author;
+  /** The places it was learned from, besides the one it is about. Only those who can read all of them see it, checked each time. */
+  came_from?: (Scope)[];
   /** When someone last said that it still holds, or corrected it. */
   confirmed_at: number;
   /** What it said before, latest first. */
@@ -4505,6 +5133,8 @@ export interface Ops {
 }; output: {
   at: number;
   by: Author;
+  /** The places it was learned from, besides the one it is about. Only those who can read all of them see it, checked each time. */
+  came_from?: (Scope)[];
   /** When someone last said that it still holds, or corrected it. */
   confirmed_at: number;
   /** What it said before, latest first. */
@@ -4525,6 +5155,8 @@ export interface Ops {
 }; output: {
   at: number;
   by: Author;
+  /** The places it was learned from, besides the one it is about. Only those who can read all of them see it, checked each time. */
+  came_from?: (Scope)[];
   /** When someone last said that it still holds, or corrected it. */
   confirmed_at: number;
   /** What it said before, latest first. */
@@ -4540,6 +5172,8 @@ export interface Ops {
 } };
   /** Saves a lasting fact about a team's or repository's work, such as "the test database must be reset by hand". Search first, and correct what is there instead of saving it twice. */
   "memory.save": { input: {
+  /** Every other place you learned it from, such as `team:…`, `repo:…` or `channel:…`. Only those who can read all of them will see it. */
+  came_from?: (Scope)[];
   /** `team:…` or `repo:…`. */
   place: Scope;
   /** Where you learned it, such as `ticket:k3f9`. The run is noted by itself. */
@@ -4548,6 +5182,8 @@ export interface Ops {
 }; output: {
   at: number;
   by: Author;
+  /** The places it was learned from, besides the one it is about. Only those who can read all of them see it, checked each time. */
+  came_from?: (Scope)[];
   /** When someone last said that it still holds, or corrected it. */
   confirmed_at: number;
   /** What it said before, latest first. */
@@ -5778,6 +6414,46 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
+  /** The tickets a team creates on a schedule, by when the next one comes. */
+  "recurring.list": { input: {
+  team: string;
+}; output: (Recurring)[] };
+  /** Removes a schedule. The tickets it created stay. */
+  "recurring.remove": { input: {
+  schedule: string;
+}; output: Record<string, never> };
+  /** Creates a ticket like this one again and again, on the days you say. Give the identifier of a schedule to change it. */
+  "recurring.save": { input: {
+  /** The first day, `YYYY-MM-DD`. Today, if left out. */
+  from?: string | null;
+  paused?: boolean;
+  rhythm: Rhythm;
+  /** Changes this one. Leave it out for a new one. */
+  schedule?: string | null;
+  /** What else each ticket says. */
+  set?: Fields;
+  team: string;
+  title: string;
+  /** Skip a time while the ticket before is still open. */
+  wait?: boolean;
+}; output: {
+  /** The first day, from which the rhythm is counted. */
+  from: string;
+  id: string;
+  /** The tickets it made, latest first, 20 at most. */
+  made: (string)[];
+  /** The next day on which a ticket is created. Days begin at midnight UTC. */
+  next: string;
+  origin: Origin;
+  owner: string;
+  paused: boolean;
+  rhythm: Rhythm;
+  set: unknown;
+  team: string;
+  title: string;
+  /** Skip a time while the ticket before is still open. */
+  wait: boolean;
+} };
   /** Stops a run. Its cleanup steps still run. */
   "runs.cancel": { input: {
   run: string;
@@ -6880,6 +7556,10 @@ export interface Ops {
   /** It waits on something unfinished. Kept up to date in the commit that changes what it waits on. */
   waiting: boolean;
 } };
+  /** Tickets that are about to miss a target of the team or already did, and those whose pull request has waited on others for too long. The most pressing first. */
+  "tickets.flagged": { input: {
+  team: string;
+}; output: (Flagged)[] };
   /** One ticket with what it waits on, what waits on it, its parts, its pull requests, and where the work stands. */
   "tickets.get": { input: {
   /** The original text of a ticket that was summarized, which is left out otherwise. */
@@ -6893,9 +7573,13 @@ export interface Ops {
   compact: boolean;
   /** Done, although not all of its criteria are supported by evidence (PLAN-8). */
   done_without_support: boolean;
+  /** It was sent through the public form or by email, and this was said since (PLAN-15). */
+  from_outside?: FromOutside | null;
   /** The latest note for whoever works on it next. */
   note?: Note | null;
   parent?: Brief | null;
+  /** What it was promised by the team's targets, and whether that was kept (PLAN-12). */
+  promises: (Watch)[];
   /** Pull requests that close it. */
   pulls: (Pull)[];
   /** It can be started now. */
@@ -7535,6 +8219,26 @@ export interface Ops {
   /** Take the edit. Otherwise the ticket stays as it is. */
   take: boolean;
 }; output: Record<string, never> };
+  /** Tickets by their identifiers, in the order given. Those you cannot see are left out. */
+  "tickets.some": { input: {
+  /** 500 at most. */
+  tickets: (string)[];
+}; output: (Brief)[] };
+  /** What to do with a ticket, taken from similar ones in the team: whether it is probably a duplicate, who could take it, its labels and its priority. Each comes with the tickets it rests on. */
+  "tickets.suggest": { input: {
+  ticket: string;
+}; output: {
+  /** Probably the same thing, most alike first. */
+  duplicates: (Alike)[];
+  /** Labels that at least half of the similar tickets have. */
+  labels: (Suggested)[];
+  /** Who finished most of the similar tickets and is still here. */
+  owner?: Suggested | null;
+  /** The priority that most similar tickets have, 0 to 4. */
+  priority?: Suggested | null;
+  /** The tickets that owner, labels and priority were taken from. */
+  similar: (Alike)[];
+} };
   /** Writes a better summary of a closed ticket than the one made by itself. Readers get it instead of the full text, which stays available. */
   "tickets.summarize": { input: {
   summary: string;
@@ -8335,6 +9039,20 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "connections.services": { title: "Services to connect", about: "The outside services that can be connected, what each needs, and which tools agents then have.", query: true, destructive: false },
   "cycles.get": { title: "Cycle", about: "One cycle of a team, and how much is planned and finished in it. Use tickets.list with the cycle in the filter for its tickets.", query: true, destructive: false },
   "cycles.list": { title: "Cycles", about: "The cycles of a team, latest first: the ones to come, the current one, and those before it, with how much is planned and finished in each.", query: true, destructive: false },
+  "documents.archive": { title: "Put document away", about: "Takes a document out of the lists, or brings it back. Nobody can write in it meanwhile, and links to it still work.", query: false, destructive: false },
+  "documents.comment": { title: "Comment on document", about: "Comments on a passage of a document, or on all of it if you give no passage. Everyone who can read the document can comment.", query: false, destructive: false },
+  "documents.compare": { title: "Compare versions", about: "What was written and what was taken out between two versions of a document.", query: true, destructive: false },
+  "documents.create": { title: "New document", about: "Creates a document for a team or a project, such as a specification. Everyone who can write there can write in it, at the same time.", query: false, destructive: false },
+  "documents.edit": { title: "Edit document", about: "Changes the title, or replaces passages you quote. Works while others write in it: only what you quote is changed, and comments stay on their words.", query: false, destructive: false },
+  "documents.get": { title: "Document", about: "The text of a document, its comments, and whether you can write in it.", query: true, destructive: false },
+  "documents.history": { title: "History of document", about: "Who wrote in a document and when, latest first. Edits by one person without a long pause are one entry.", query: true, destructive: false },
+  "documents.list": { title: "Documents", about: "Documents you can read, the one changed last first: all of them, or those of a team, of a project, or that mention an object.", query: true, destructive: false },
+  "documents.make_ticket": { title: "New ticket from passage", about: "Creates a ticket from a passage of a document. The passage becomes its description, and the document gets a link to the ticket behind it.", query: false, destructive: false },
+  "documents.reply": { title: "Reply to comment", about: "Answers a comment on a document. If it was settled, it is open again.", query: false, destructive: false },
+  "documents.resolve": { title: "Settle comment", about: "Puts a comment aside once it is dealt with, or opens it again. Whoever wrote it and everyone who can write in the document can do this.", query: false, destructive: false },
+  "documents.restore": { title: "Go back to version", about: "Makes the text of a document what it was at an earlier version. This is a new edit, so nothing is lost, and it can be taken back the same way.", query: false, destructive: false },
+  "documents.since": { title: "Edits since", about: "The edits of a document's text after a version, in order, to bring a copy up to date.", query: true, destructive: false },
+  "documents.type": { title: "Type in document", about: "Carries out an edit made to a certain version of the text, as an editor does while someone types. If the text has changed since, take in the edits from documents.since first. To change a passage you can quote, use documents.edit.", query: false, destructive: false },
   "files.discard": { title: "Discard upload", about: "Removes a file you uploaded and have not used anywhere.", query: false, destructive: false },
   "files.get": { title: "File", about: "What a file is, and its contents if it is small. Larger files have an address to download from.", query: true, destructive: false },
   "files.put": { title: "Upload file", about: "Uploads a small file that only you can see, to then use in a message, comment or release. Larger files go to the upload address.", query: false, destructive: false },
@@ -8342,6 +9060,13 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "initiatives.edit": { title: "Edit initiative", about: "Changes what you give and leaves the rest.", query: false, destructive: false },
   "initiatives.get": { title: "Initiative", about: "A larger goal, every project that serves it, and how far they have come.", query: true, destructive: false },
   "initiatives.roadmap": { title: "Roadmap", about: "Every larger goal and its projects, with their dates, what each has to wait for, and when each is likely to be done.", query: true, destructive: false },
+  "insights.team": { title: "Insights", about: "How a team's work went: pace, time in each state, age of open work, work by people and by agents, reopened work, and how a plan changed. Every number comes with the tickets it counts.", query: true, destructive: false },
+  "intake.add": { title: "Add to message", about: "Adds something to what you sent through a public form. Needs only the code from when you sent it.", query: false, destructive: false },
+  "intake.form": { title: "Public form", about: "What a team's public form says. Anyone can read it, without signing in.", query: true, destructive: false },
+  "intake.receive_mail": { title: "Receive email", about: "Takes in one email for a team, for whoever runs the mail server. A new one becomes a ticket in triage. An answer to an update is added to its ticket.", query: false, destructive: false },
+  "intake.status": { title: "How it stands", about: "How something you sent through a public form stands, and what the team said about it. Needs only the code from when you sent it.", query: true, destructive: false },
+  "intake.submit": { title: "Send to team", about: "Sends something to a team through its public form, without signing in. It lands in triage. Keep the code to see later how it stands.", query: false, destructive: false },
+  "intake.tell": { title: "Tell submitter", about: "Writes to whoever sent a ticket from outside. They see it with their link, and get it by email if they left an address.", query: false, destructive: false },
   "machines.add": { title: "Attach machine", about: "Attaches one of your own machines to run commands and agents. Then start the runner program on it with the same key.", query: false, destructive: false },
   "machines.cache": { title: "Find cache", about: "For the runner program: the cache to start a step from, and whether it is exactly the one asked for.", query: true, destructive: false },
   "machines.errand": { title: "Next errand", about: "For the runner program: what the agent of a step it holds wants done next.", query: true, destructive: false },
@@ -8412,6 +9137,9 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "queue.resume": { title: "Resume merge queue", about: "Lets a paused queue go on where it was.", query: false, destructive: false },
   "queue.set": { title: "Change queue settings", about: "Sets how many entries are tested together, how long they wait for company, how often a failed check is tried again, and the other limits. Leave out what stays.", query: false, destructive: false },
   "queue.thaw": { title: "End freeze", about: "Lets the queue merge again before the freeze would have ended.", query: false, destructive: false },
+  "recurring.list": { title: "Repeating tickets", about: "The tickets a team creates on a schedule, by when the next one comes.", query: true, destructive: false },
+  "recurring.remove": { title: "Stop repeating", about: "Removes a schedule. The tickets it created stay.", query: false, destructive: true },
+  "recurring.save": { title: "Repeat a ticket", about: "Creates a ticket like this one again and again, on the days you say. Give the identifier of a schedule to change it.", query: false, destructive: false },
   "runs.cancel": { title: "Cancel run", about: "Stops a run. Its cleanup steps still run.", query: false, destructive: false },
   "runs.explain": { title: "Why it failed", about: "The likely cause of each failed step, with the log lines, tests and changed files that support it. It is a suggestion and can be wrong.", query: true, destructive: false },
   "runs.files": { title: "Files of a run", about: "The files that the steps of a run left behind, and until when each is kept.", query: true, destructive: false },
@@ -8448,6 +9176,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.context": { title: "Starting context", about: "What you need to begin on a ticket: what it asks for, where the work stands, what it waits on and is part of, decisions, guidance of its repositories, and what is remembered about them. You set how long it may be, and are told what was left out and how to get it.", query: true, destructive: false },
   "tickets.create": { title: "New ticket", about: "Creates a ticket in a team, ready to start unless you put it in the backlog. From someone without write access it waits in triage. While you hold another ticket, the new one is linked to it as found along the way.", query: false, destructive: false },
   "tickets.finish": { title: "Finish", about: "Marks a ticket you hold as done. Refused while something is missing, unless you manage the team and say why it is done anyway.", query: false, destructive: false },
+  "tickets.flagged": { title: "Needs someone now", about: "Tickets that are about to miss a target of the team or already did, and those whose pull request has waited on others for too long. The most pressing first.", query: true, destructive: false },
   "tickets.get": { title: "Ticket", about: "One ticket with what it waits on, what waits on it, its parts, its pull requests, and where the work stands.", query: true, destructive: false },
   "tickets.guidance": { title: "Repository guidance", about: "What a repository tells whoever works in it, in full.", query: true, destructive: false },
   "tickets.hand_back": { title: "Hand back for review", about: "Says that the open pull request for a ticket you hold is ready to be looked at again.", query: false, destructive: false },
@@ -8465,6 +9194,8 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.reopen": { title: "Reopen", about: "Opens a closed ticket again. What waited on it waits again.", query: false, destructive: false },
   "tickets.set_status": { title: "Change status", about: "Moves a ticket to one of the team's statuses. With write access you can plan it, put it in the backlog, or move it within its category. Any other move needs manage access, and stands until the next event.", query: false, destructive: false },
   "tickets.settle_conflict": { title: "Settle conflict", about: "Decides an edit made offline: take it, or keep what the ticket says now.", query: false, destructive: false },
+  "tickets.some": { title: "These tickets", about: "Tickets by their identifiers, in the order given. Those you cannot see are left out.", query: true, destructive: false },
+  "tickets.suggest": { title: "Suggestions", about: "What to do with a ticket, taken from similar ones in the team: whether it is probably a duplicate, who could take it, its labels and its priority. Each comes with the tickets it rests on.", query: true, destructive: false },
   "tickets.summarize": { title: "Summarize ticket", about: "Writes a better summary of a closed ticket than the one made by itself. Readers get it instead of the full text, which stays available.", query: false, destructive: false },
   "tickets.sync": { title: "Send offline edits", about: "Brings in what was done to tickets without a connection. Edits to different fields combine. An edit to a field that someone else changed meanwhile, or a link that would close a circle, is kept as a conflict to settle.", query: false, destructive: false },
   "tickets.take_over": { title: "Take over", about: "Ends someone's hold on a ticket and gives it to you or to someone you name. Needs manage access and a reason.", query: false, destructive: false },
@@ -8528,6 +9259,12 @@ export const events: Record<string, string> = {
   "cycle.ended": "A cycle of a team ended, and its unfinished tickets went on to the next.",
   "cycle.planned": "The coming cycles of a team were laid out, or changed.",
   "cycle.started": "A cycle of a team began.",
+  "document.archived": "A document was put away, or brought back.",
+  "document.changed": "The text of a document changed. While someone types, this comes several times a minute.",
+  "document.comment_resolved": "A comment on a document was settled, or opened again.",
+  "document.commented": "Someone commented on a document or replied to a comment.",
+  "document.created": "A document was created.",
+  "document.renamed": "A document has a new title.",
   "emergency.lifted": "An emergency stop was lifted. Runs it paused can be continued.",
   "emergency.stopped": "All agent activity in a place was stopped at once.",
   "initiative.changed": "A larger goal for projects was edited.",
@@ -8614,6 +9351,7 @@ export const events: Record<string, string> = {
   "test.unreliable": "A test passed and failed on the same contents for the first time.",
   "ticket.accepted": "A person said that a ticket's text can be relied on, although it came from outside.",
   "ticket.assigned": "A ticket was assigned to someone, or to no one.",
+  "ticket.at_risk": "A ticket is close to missing a target of its team.",
   "ticket.blocker_cancelled": "Something a ticket waited on was cancelled and will not be done.",
   "ticket.changed": "Someone edited a ticket.",
   "ticket.claimed": "Someone claimed a ticket and holds it.",
@@ -8622,6 +9360,7 @@ export const events: Record<string, string> = {
   "ticket.conflict_settled": "Someone decided what to do with an edit made offline.",
   "ticket.created": "A ticket was created.",
   "ticket.hold_expired": "A hold on a ticket ran out, so others can take it.",
+  "ticket.late": "A ticket missed a target of its team.",
   "ticket.linked": "A ticket was linked to another, or to something it waits on.",
   "ticket.moved": "A ticket changed status.",
   "ticket.moved_team": "A ticket moved from one team to another.",
@@ -8630,7 +9369,15 @@ export const events: Record<string, string> = {
   "ticket.ready": "What a ticket waited on has finished, so it can be started.",
   "ticket.released": "The holder gave a ticket back.",
   "ticket.reopened": "A closed ticket was opened again.",
+  "ticket.repeat_skipped": "A ticket was not created on its schedule, and why.",
+  "ticket.repeated": "A ticket was created on its schedule.",
+  "ticket.review_waits": "The pull request of a ticket has waited on others for longer than its team wants.",
+  "ticket.schedule_removed": "A ticket that repeated no longer does.",
+  "ticket.schedule_saved": "Someone set up a ticket that repeats, or changed it.",
   "ticket.step_removed": "A temporary ticket was removed, leaving a line on its parent.",
+  "ticket.submitted": "Someone outside the organization sent a ticket.",
+  "ticket.submitter_told": "The team told whoever submitted a ticket something.",
+  "ticket.submitter_wrote": "Whoever submitted a ticket added something.",
   "ticket.summarized": "A closed ticket was summarized, so that it costs less to read.",
   "ticket.support_changed": "The evidence for an acceptance criterion changed.",
   "ticket.taken_over": "Someone with manage access took a ticket over from its holder.",

@@ -2,6 +2,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, say } from "./film";
+import { Keys, mail, signUp } from "./person";
 
 export const org = process.env.E2E_ORG ?? "acme";
 const owner = process.env.E2E_TOKEN ?? "";
@@ -61,4 +62,20 @@ export class Agent {
     if (error || result.isError) throw new Error(error?.message ?? result.content[0].text);
     return result.structuredContent;
   }
+}
+
+/** A second person, at another screen: invited by email, joins, and may write in a team. */
+export async function joinAs(page: Page, request: APIRequestContext, name: string, team: string): Promise<void> {
+  const boss = Agent.owner(request);
+  const email = `${name.toLowerCase()}@example.com`;
+  await boss.use("access_invite", { email });
+  const link = /http\S+\/join\/\S+/.exec((await mail(email, /invited you/)).body)?.[0] ?? "";
+  await Keys.on(page);
+  await page.goto(link);
+  await signUp(page, name, email);
+  await page.getByRole("button", { name: `Join ${org}` }).click();
+  await expect(page.getByRole("navigation", { name: "Areas" }).filter({ visible: true })).toBeVisible();
+  const { items } = await boss.use("access_members", {});
+  const member = items.find((m: { name: string }) => m.name === name);
+  await boss.use("access_give", { place: `team:${team}`, to: { member: member.id }, level: "write" });
 }
