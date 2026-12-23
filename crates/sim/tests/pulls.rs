@@ -421,7 +421,7 @@ fn a_run_does_not_choose_who_approves_its_change() {
 fn an_agent_does_not_review_what_made_it_or_what_it_made() {
     let o = Org::new();
     let rule = json!({ "pattern": "main", "approvals": 2, "review": { "agents": "always", "same_sponsor": true } });
-    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule }));
+    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule, "reason": "To try it" }));
     let place = format!("repo:{}", o.repo);
     let save = |who: &Actor, id: Option<&Actor>, name: &str| {
         let text = format!("name = '{name}'\ninstructions = 'Help, says {}.'\n", who.member);
