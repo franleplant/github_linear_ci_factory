@@ -26,7 +26,7 @@ async function fix(shop: Shop): Promise<void> {
 }
 
 test("a change is judged by what shows that it works, and a failing case explains itself", { tag: "@film" }, async ({ page, request }) => {
-  const { shop, path } = await change(request, "shop");
+  const { shop, path } = await change(request, "refunds");
   await signIn(page);
   await say(page, "Ada, an agent, changed a shop so that a part of an order can be given back.");
   await open(page, path);
