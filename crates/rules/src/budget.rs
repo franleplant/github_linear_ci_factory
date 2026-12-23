@@ -1,0 +1,114 @@
+//! Money set aside before it is spent (G16, FAC-16). Amounts are in millionths of a dollar.
+//!
+//! A run draws on several budgets at once: its own, its workflow's, its team's, its
+//! organization's, and those of the run that started it. Something starts only if every one of
+//! them can cover the most it could cost.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub struct Budget {
+    pub limit: u64,
+    pub spent: u64,
+    /// For what is running now, and for cleanup.
+    pub aside: u64,
+}
+impl Budget {
+    pub fn new(limit: u64) -> Self {
+        Budget { limit, spent: 0, aside: 0 }
+    }
+    /// What can still be set aside.
+    pub fn left(&self) -> u64 {
+        self.limit.saturating_sub(self.spent).saturating_sub(self.aside)
+    }
+    pub fn is_sound(&self) -> bool {
+        self.spent.checked_add(self.aside).is_some_and(|used| used <= self.limit)
+    }
+
+    /// Before something starts: sets aside the most it can cost, or `None` if that does not fit.
+    #[must_use]
+    pub fn set_aside(self, most: u64) -> Option<Self> {
+        (most <= self.left()).then(|| Budget { aside: self.aside.saturating_add(most), ..self })
+    }
+
+    /// After it ended: `most` is what was set aside for it, and `cost` what it came to. A cost
+    /// above that is a defect in whoever measured it, and only `most` is counted.
+    #[must_use]
+    pub fn settle(self, most: u64, cost: u64) -> Self {
+        let held = most.min(self.aside);
+        Budget { aside: self.aside - held, spent: self.spent.saturating_add(cost.min(held)), ..self }
+    }
+
+    /// Changes the limit. It cannot go below what is already spent or set aside, because that
+    /// money is gone or promised. The answer then has the lowest limit there can be.
+    #[must_use]
+    pub fn with_limit(self, limit: u64) -> Self {
+        Budget { limit: limit.max(self.spent.saturating_add(self.aside)), ..self }
+    }
+}
+
+/// The most that `millis` of work can cost at `per_minute`, rounded up, so that what is set aside
+/// is never too little.
+pub fn cost(millis: u64, per_minute: u64) -> u64 {
+    let exact = (u128::from(millis) * u128::from(per_minute)).div_ceil(60_000);
+    u64::try_from(exact).unwrap_or(u64::MAX)
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    fn sound() -> Budget {
+        let b: Budget = kani::any();
+        kani::assume(b.is_sound());
+        b
+    }
+
+    /// G16. All cases of one step: spending and setting aside never pass the limit.
+    #[kani::proof]
+    fn a_budget_is_never_passed() {
+        let b = sound();
+        let (most, cost) = (kani::any(), kani::any());
+        if let Some(after) = b.set_aside(most) {
+            assert!(after.is_sound() && after.aside == b.aside + most);
+        }
+        assert!(b.settle(most, cost).is_sound());
+        assert!(b.with_limit(most).is_sound());
+    }
+
+    /// G16. All cases of one step: what was set aside comes back, less what it cost.
+    #[kani::proof]
+    fn set_aside_spent_and_left_add_up() {
+        let b = sound();
+        let (most, cost): (u64, u64) = (kani::any(), kani::any());
+        kani::assume(cost <= most);
+        if let Some(during) = b.set_aside(most) {
+            let after = during.settle(most, cost);
+            assert!(after.aside == b.aside && after.spent == b.spent + cost);
+            assert!(after.left() == b.left() - cost);
+        }
+    }
+
+    /// G16. Refused only when it does not fit.
+    #[kani::proof]
+    fn what_fits_is_not_refused() {
+        let b = sound();
+        let most: u64 = kani::any();
+        assert!(b.set_aside(most).is_some() == (most <= b.limit - b.spent - b.aside));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cost;
+    use proptest::prelude::*;
+
+    proptest! {
+        /// Kani cannot multiply 64 bits in reasonable time, so this one is tried with random amounts.
+        #[test]
+        fn a_shorter_run_never_costs_more_than_was_set_aside(a: u32, b: u32, rate: u32) {
+            let (short, long) = (u64::from(a.min(b)), u64::from(a.max(b)));
+            prop_assert!(cost(short, rate.into()) <= cost(long, rate.into()));
+            prop_assert!(cost(long, rate.into()) * 60_000 >= long * u64::from(rate));
+        }
+    }
+}

@@ -4,8 +4,11 @@
 //!   `Expect-Version: subject@version` and `Preview: true` say how.
 //! - `GET /api/{org}/follow?after=n`: what happens after log position `n`, or from now on, as server-sent events.
 //! - `POST /mcp/{org}?areas=a,b`: Model Context Protocol.
+//! - `POST /hooks/{org}/{workflow}/{name}`: another service starts a workflow. `X-Signature-256` or
+//!   `X-Hub-Signature-256` signs the body, and `X-Request-Id` or `X-GitHub-Delivery` lets a repeat count once.
 //! - `GET /api/catalog`: every operation and event.
 //! - `POST /files/{org}?name=…` with a file as the body, and `GET /files/{org}/{file}`. See [`crate::files`].
+//! - `/machines/{org}/files`: files of the steps that machines run. See [`crate::machines`].
 //! - `POST /sign-in/{org}` with `{"token": …}` and `POST /sign-out`: the browser's cookie.
 
 use crate::{catalog, mcp, now};
@@ -35,11 +38,13 @@ pub fn router(engine: Shared, web: Option<&FilePath>) -> Router {
         .route("/api/catalog", get(|State(e): State<Shared>| async move { Json(catalog::catalog(e.registry())) }))
         .route("/api/{org}/follow", get(follow))
         .route("/api/{org}/{op}", post(run))
+        .route("/hooks/{org}/{workflow}/{name}", post(hook))
         .route("/mcp/{org}", post(model_context))
         .route("/sign-in/{org}", post(sign_in))
         .route("/sign-out", post(|| async { with_cookie(json!({}), "", 0) }))
         .layer(DefaultBodyLimit::max(4 << 20))
         .merge(crate::files::routes())
+        .merge(crate::machines::routes())
         .with_state(engine);
     match web {
         // Addresses inside the web app are its own to understand.
@@ -131,6 +136,29 @@ async fn run(
     match work(move || e.run(&org, request, now())).await {
         Ok(r) => Json(json!({ "seq": r.seq, "output": r.output, "events": r.events, "repeated": r.repeated }))
             .into_response(),
+        Err(f) => fault(f),
+    }
+}
+
+async fn hook(
+    State(e): State<Shared>,
+    Path((org, workflow, name)): Path<(String, String, String)>,
+    h: HeaderMap,
+    body: String,
+) -> Response {
+    let first = |names: [&str; 2]| names.iter().find_map(|n| text(&h, n)).map(str::to_owned);
+    let signature = first(["x-signature-256", "x-hub-signature-256"]).unwrap_or_default();
+    let key = first(["x-request-id", "x-github-delivery"]).map(|id| format!("{workflow}/{name}/{id}"));
+    let request = Request {
+        actor: Actor::nobody("hook"),
+        op: "workflows.receive".into(),
+        input: json!({ "workflow": workflow, "name": name, "body": body, "signature": signature }),
+        key,
+        expect: None,
+        preview: false,
+    };
+    match work(move || e.run(&org, request, now())).await {
+        Ok(r) => (StatusCode::ACCEPTED, Json(r.output)).into_response(),
         Err(f) => fault(f),
     }
 }
