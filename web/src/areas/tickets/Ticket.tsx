@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { type Refused, useAct, useRead, useStart } from "../../api/client";
 import { type Category, type Happened, type LinkKind, type Ops, type Project, events } from "../../api/ops.gen";
 import { list, plural, rich, t } from "../../text";
-import { Act, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, Side, StatusMark, Tag, TextField, Time, Who, toast, useMembers } from "../../ui";
+import { Act, By, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, Side, StatusMark, Tag, TextField, Time, Who, toast, useMembers } from "../../ui";
 import { ConflictsOf } from "./Conflicts";
 import { AskForTickets } from "./Proposals";
 import { TicketFields, cleared, fieldsOf } from "./fields";
@@ -115,7 +115,7 @@ function LatestNote(p: { detail: Detail; mine: number | undefined }) {
               ),
           )}
           <p className="muted small">
-            <Who id={note.author} /> <Time at={note.at} />
+            <By of={note.author} /> <Time at={note.at} />
           </p>
         </div>
       ) : (
@@ -143,7 +143,7 @@ type Data = Record<string, string | number | boolean | string[] | null | undefin
 /** What happened, for the page of the ticket it happened to. `undefined` where another line already says it. */
 function sentence(h: Happened, ticket: string): ReactNode | undefined {
   const d = h.event.data as Data;
-  const by = h.actor.route === "system" ? null : <Who id={h.actor.member} client={h.actor.client} />;
+  const by = h.actor.route === "system" ? null : <By of={h.actor} />;
   const other = d.other && (d.ticket === ticket ? d.other : d.ticket);
   const link = other ? <Reference subject={`${d.kind === "pull_request" ? "pull" : d.kind === "run" || d.kind === "decision" ? d.kind : "ticket"}:${other}`} plain /> : null;
   switch (h.event.kind) {
@@ -163,7 +163,7 @@ function sentence(h: Happened, ticket: string): ReactNode | undefined {
     case "ticket.closed":
       return undefined;
     case "ticket.claimed":
-      return rich("{who} claimed it", { who: <Who id={String(d.holder)} client={h.actor.member === d.holder ? h.actor.client : null} /> });
+      return rich("{who} claimed it", { who: h.actor.member === d.holder ? by : <Who id={String(d.holder)} /> });
     case "ticket.taken_over":
       return rich("{who} took it over from {holder}", { who: by, holder: <Who id={String(d.from)} /> });
     case "ticket.released":
@@ -362,7 +362,7 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
           ...(x.estimate != null ? [[t("Estimate"), String(x.estimate)] as [string, ReactNode]] : []),
           ...(x.hold?.until ? [[t("Held until"), <Time key="until" at={x.hold.until} style="clock" />] as [string, ReactNode]] : []),
           ...(x.put_off ? [[t("Put off until"), <Time key="off" at={x.put_off} />] as [string, ReactNode]] : []),
-          [t("Added by"), <Who key="who" id={x.created_by} />],
+          [t("Added by"), <By key="who" of={x.created_by} />],
           [t("Added"), <Time key="when" at={x.created_at} />],
         ]}
       />

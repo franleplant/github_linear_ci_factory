@@ -4,7 +4,7 @@ import { useDeferredValue, useState } from "react";
 import { useRead } from "../../api/client";
 import type { Found } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { Act, FormButton, Loaded, Notice, Reference, Said, Tag, TextField, Time, Who } from "../../ui";
+import { Act, By, FormButton, Loaded, Notice, Reference, Said, Tag, TextField, Time } from "../../ui";
 
 export function Remember(p: { team: string }) {
   return (
@@ -29,12 +29,12 @@ function OneFact(p: { fact: Found }) {
       <Said text={x.text} />
       {retired && (
         <div className="muted small">
-          <p>{rich("{who} said {when} that it no longer holds:", { who: <Who key="who" id={retired.by} />, when: <Time key="when" at={retired.at} /> })}</p>
+          <p>{rich("{who} said {when} that it no longer holds:", { who: <By key="who" of={retired.by} />, when: <Time key="when" at={retired.at} /> })}</p>
           <Said text={retired.reason} />
         </div>
       )}
       <p className="ticket-meta muted small">
-        <Who id={x.by} />
+        <By of={x.by} />
         <span>{rich("confirmed {when}", { when: <Time key="when" at={x.confirmed_at} /> })}</span>
         {x.source && <Reference subject={x.source} plain />}
         {x.untrusted && <Tag tone="wait">{t("From outside, not accepted")}</Tag>}
@@ -63,7 +63,7 @@ function OneFact(p: { fact: Found }) {
               <li key={e.at}>
                 <Said text={e.text} />
                 <p className="muted small">
-                  <Who id={e.by} /> <Time at={e.at} />
+                  <By of={e.by} /> <Time at={e.at} />
                 </p>
               </li>
             ))}

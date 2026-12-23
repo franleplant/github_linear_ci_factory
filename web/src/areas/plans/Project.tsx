@@ -6,7 +6,7 @@ import { Link, useParams } from "react-router";
 import { useAct, useRead } from "../../api/client";
 import type { Category, DelayCause, Forecast, Health, Ops, ProjectState } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Day, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, RefusalText, Reference, Said, Section, SelectField, Share, Side, StatusMark, TextField, Time, Who } from "../../ui";
+import { By, Day, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Reference, RefusalText, Said, Section, SelectField, Share, Side, StatusMark, TextField, Time, Who } from "../../ui";
 import { TicketRows, dayName, isClosed } from "../tickets/state";
 import { ProjectFields, cleared, fieldsOf } from "./fields";
 import { Late, Standing, healths, isOver, likely, states } from "./state";
@@ -130,7 +130,7 @@ function Updates(p: { detail: Detail }) {
                 <StatusMark mark={h.mark} tone={h.tone}>
                   {h.name}
                 </StatusMark>
-                <Who id={u.by} />
+                <By of={u.by} />
                 <Time at={u.at} />
               </header>
               <Said text={u.text} />
