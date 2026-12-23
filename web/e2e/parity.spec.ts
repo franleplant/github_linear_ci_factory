@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { expect, test } from "@playwright/test";
+import { expect, say, test } from "./film";
 import { org, signIn } from "./product";
 
 const terminal = (command: string) =>
@@ -14,24 +14,25 @@ const terminal = (command: string) =>
     },
   });
 
-test("anyone can read the documentation and see what agents can do, without signing in", async ({ page }) => {
+test("anyone can read the documentation and see what agents can do, without signing in", { tag: "@film" }, async ({ page }) => {
   await page.goto("/");
+  await say(page, "Anyone can read how Plumbline works, without an account.");
   await page.getByRole("link", { name: "Read the documentation" }).click();
   await expect(page.getByRole("heading", { name: "Start here" })).toBeVisible();
+  await say(page, "One page lists everything on screen, and the same thing for an agent and for a terminal.");
   await page.getByRole("link", { name: "What agents can do" }).first().click();
   await expect(page.getByRole("heading", { name: "Left to a person" })).toBeAttached();
   await expect(page.getByRole("cell", { name: "tickets_claim_next", exact: true })).toBeVisible();
   await page.screenshot({ path: "../evidence-out/parity.png" });
-  await page.waitForTimeout(800);
 
-  await page.getByLabel("Search help").pressSequentially("circle refused", { delay: 40 });
+  await say(page, "The page is made from the product itself, so it cannot be out of date. Guides can be searched too.");
+  await page.getByLabel("Search help").fill("circle refused");
   await page.getByRole("link", { name: "Tickets, Plan work" }).click();
   await expect(page.getByRole("heading", { name: "Plan work" })).toBeVisible();
   await page.screenshot({ path: "../evidence-out/help.png" });
-  await page.waitForTimeout(800);
 });
 
-test("whatever is on screen can be copied as a call, and the call gives the same", async ({ page, context }) => {
+test("whatever is on screen can be copied as a call, and the call gives the same", { tag: "@film" }, async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await signIn(page);
   const nav = page.getByRole("navigation", { name: "Areas" }).filter({ visible: true });
@@ -41,24 +42,25 @@ test("whatever is on screen can be copied as a call, and the call gives the same
     await expect(page.getByRole("dialog").getByRole("heading", { name: "What it shows" })).toBeVisible();
   };
   await expect(nav.getByRole("link").first()).toBeVisible();
+  await say(page, "On every page, Sam can see how an agent would do the same.");
   // Every area, whichever there are.
   for (const link of await nav.getByRole("link").all()) {
     await link.click();
     await show();
-    await page.waitForTimeout(500);
     await page.keyboard.press("Escape");
   }
 
   await nav.getByRole("link", { name: "Members" }).click();
   await show();
+  await say(page, "The same page as a command. Sam copies it and runs it in a terminal, and gets the same members.");
   await page.getByText("Command line", { exact: true }).click();
   await page.getByRole("button", { name: "Copy request Members" }).click();
   await page.screenshot({ path: "../evidence-out/show-the-calls.png" });
-  await page.waitForTimeout(800);
   const command = await page.evaluate(() => navigator.clipboard.readText());
   expect(command).toBe("plumbline access members");
   expect(terminal(command)).toContain("Sam");
 
+  await say(page, "And as a request over MCP, for an agent.");
   await page.getByText("MCP", { exact: true }).click();
   await page.getByRole("button", { name: "Copy request Members" }).click();
   const request = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));

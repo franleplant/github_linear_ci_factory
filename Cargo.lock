@@ -33,6 +33,7 @@ name = "app"
 version = "0.1.0"
 dependencies = [
  "access",
+ "code",
  "docs",
  "files",
  "kernel",
@@ -358,6 +359,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
 
 [[package]]
+name = "code"
+version = "0.1.0"
+dependencies = [
+ "files",
+ "kernel",
+ "objects",
+ "rules",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "const-oid"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -639,6 +653,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
 
 [[package]]
+name = "foldhash"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
+
+[[package]]
 name = "form_urlencoded"
 version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -734,6 +754,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "githost"
+version = "0.1.0"
+dependencies = [
+ "app",
+ "code",
+ "files",
+ "kernel",
+ "objects",
+ "serde_json",
+ "sim",
+]
+
+[[package]]
 name = "half"
 version = "2.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -742,6 +775,15 @@ dependencies = [
  "cfg-if",
  "crunchy",
  "zerocopy",
+]
+
+[[package]]
+name = "hashbrown"
+version = "0.15.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1"
+dependencies = [
+ "foldhash",
 ]
 
 [[package]]
@@ -973,13 +1015,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "imara-diff"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2f01d462f766df78ab820dd06f5eb700233c51f0f4c2e846520eaf4ba6aa5c5c"
+dependencies = [
+ "hashbrown 0.15.5",
+ "memchr",
+]
+
+[[package]]
 name = "indexmap"
 version = "2.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
 dependencies = [
  "equivalent",
- "hashbrown",
+ "hashbrown 0.17.2",
 ]
 
 [[package]]
@@ -1207,6 +1259,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7216bd11cbda54ccabcab84d523dc93b858ec75ecfb3a7d89513fa22464da396"
 dependencies = [
  "objc2-core-foundation",
+]
+
+[[package]]
+name = "objects"
+version = "0.1.0"
+dependencies = [
+ "crc32fast",
+ "flate2",
+ "imara-diff",
+ "proptest",
+ "schemars",
+ "serde",
+ "sha1",
 ]
 
 [[package]]
@@ -1806,9 +1871,13 @@ dependencies = [
  "app",
  "axum",
  "base64 0.22.1",
+ "code",
  "files",
+ "flate2",
  "getrandom 0.3.4",
+ "githost",
  "kernel",
+ "objects",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -1819,6 +1888,17 @@ dependencies = [
  "tokio-util",
  "tower",
  "tower-http",
+]
+
+[[package]]
+name = "sha1"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.2.17",
+ "digest 0.10.7",
 ]
 
 [[package]]
@@ -1865,8 +1945,10 @@ version = "0.1.0"
 dependencies = [
  "access",
  "app",
+ "code",
  "files",
  "kernel",
+ "objects",
  "proptest",
  "schemars",
  "serde",

@@ -12,6 +12,7 @@ import { Toasts } from "../ui/toast";
 import { CommandMenu } from "./CommandMenu";
 import { PlumbMark } from "./Mark";
 import { SignIn } from "./SignIn";
+import { Standing } from "./Standing";
 import { Appearance, ForAgents, Shortcuts } from "./dialogs";
 import "./shell.css";
 
@@ -50,6 +51,7 @@ const TABS = 4;
 function SignedIn(p: { me: Member }) {
   const live = useLive();
   const main = useArrival();
+  const area = useLocation().pathname;
   const [open, setOpen] = useState<"find" | "keys" | "look" | "agents" | "more" | null>(null);
   const close = () => setOpen(null);
   useKeys();
@@ -107,6 +109,7 @@ function SignedIn(p: { me: Member }) {
             {t("Not connected. What you see may be out of date. It is tried again by itself.")}
           </p>
         )}
+        <Standing key={area.split("/")[1]}>
         <Suspense>
         <Routes>
           {areas.map((a) => (
@@ -129,6 +132,7 @@ function SignedIn(p: { me: Member }) {
           />
         </Routes>
         </Suspense>
+        </Standing>
       </main>
       <nav className="bar" aria-label={t("Areas")}>
         {areas.slice(0, TABS).map((a) => (

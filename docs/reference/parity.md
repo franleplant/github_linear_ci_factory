@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-47 views and actions. 17 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+57 views and actions. 17 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -37,6 +37,21 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Access tokens | Not on screen | `access_tokens` | `plumbline access tokens` |
 | Who did this | Not on screen | `access_who` | `plumbline access who` |
 | Withdraw invitation | Not on screen | `access_withdraw_invitation` | `plumbline access withdraw-invitation` |
+
+## code
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Branches | Not on screen | `code_branches` | `plumbline code branches` |
+| New repository | Not on screen | `code_create` | `plumbline code create` |
+| Move branches | Not on screen | `code_push` | `plumbline code push` |
+| Remove branch rule | Not on screen | `code_remove_rule` | `plumbline code remove-rule` |
+| Repositories | Not on screen | `code_repositories` | `plumbline code repositories` |
+| Repository | Not on screen | `code_repository` | `plumbline code repository` |
+| Rule history | Not on screen | `code_rule_history` | `plumbline code rule-history` |
+| Branch rules | Not on screen | `code_rules` | `plumbline code rules` |
+| Set branch rule | Not on screen | `code_set_rule` | `plumbline code set-rule` |
+| Tags | Not on screen | `code_tags` | `plumbline code tags` |
 
 ## docs
 
@@ -91,3 +106,6 @@ An agent cannot do these. It is told what is needed and given a link for the per
 | `/files/{org}/{file}` | Gives a file, or a part of it. | files_get for up to 2 MB. For more, this same address with the agent's access token. |
 | `/sign-in/{org}` | Signs a person in, in their browser. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
 | `/sign-out` | Forgets the browser's sign-in. | Nothing to do: an agent is not signed in between requests. |
+| `/git/{org}/{repo}/info/refs` | Git over HTTPS, for git clone, fetch and push. | This same address, with the agent's access token as the password. |
+| `/git/{org}/{repo}/git-upload-pack` | Git over HTTPS, for git clone, fetch and push. | This same address, with the agent's access token as the password. |
+| `/git/{org}/{repo}/git-receive-pack` | Git over HTTPS, for git clone, fetch and push. | This same address, with the agent's access token as the password. |

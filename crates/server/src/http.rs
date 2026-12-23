@@ -51,14 +51,22 @@ pub struct Door {
     pub what: &'static str,
     /// How an agent gets the same, or why MCP-3 leaves it to a person.
     pub instead: &'static str,
-    route: fn() -> MethodRouter<Shared>,
+    /// Absent where another part of the server answers, as `git` does.
+    route: Option<fn() -> MethodRouter<Shared>>,
 }
 
 pub const OPERATIONS: &str = "/api/v1/{org}/{op}";
 
 /// Every route apart from [`OPERATIONS`] and the web app's own files.
 pub fn doors() -> Vec<Door> {
-    let door = |path, what, instead, route| Door { path, what, instead, route };
+    let door =
+        |path, what, instead, route: fn() -> MethodRouter<Shared>| Door { path, what, instead, route: Some(route) };
+    let git = |path| Door {
+        path,
+        what: "Git over HTTPS, for git clone, fetch and push.",
+        instead: "This same address, with the agent's access token as the password.",
+        route: None,
+    };
     vec![
         door("/mcp/{org}", "Model Context Protocol.", "This is how agents reach every operation.", || {
             post(model_context)
@@ -96,6 +104,9 @@ pub fn doors() -> Vec<Door> {
             "Nothing to do: an agent is not signed in between requests.",
             || post(|| async { with_cookie(json!({}), "", 0) }),
         ),
+        git("/git/{org}/{repo}/info/refs"),
+        git("/git/{org}/{repo}/git-upload-pack"),
+        git("/git/{org}/{repo}/git-receive-pack"),
     ]
 }
 
@@ -110,7 +121,9 @@ pub fn router(engine: Arc<Engine>, web: Option<&FilePath>) -> Router {
 pub fn router_at(engine: Arc<Engine>, clock: Clock, web: Option<&FilePath>) -> Router {
     let mut r = Router::new().route(OPERATIONS, post(run));
     for d in doors() {
-        r = r.route(d.path, (d.route)());
+        if let Some(route) = d.route {
+            r = r.route(d.path, route());
+        }
     }
     // A route that takes more says so itself.
     let r = r.layer(DefaultBodyLimit::max(4 << 20)).with_state(Shared { engine, clock });

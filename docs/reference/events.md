@@ -23,6 +23,66 @@ Someone else became accountable for an agent.
 | `sponsor` | {member}\|{team} |  |
 
 
+## branch.deleted
+
+A branch was deleted.
+
+| Field | Value | |
+|---|---|---|
+| `branch` | text |  |
+| `from` | text |  |
+| `repo` | text |  |
+
+
+## branch.moved
+
+Commits were pushed or merged to a branch, or a branch was created.
+
+| Field | Value | |
+|---|---|---|
+| `branch` | text |  |
+| `from` | text | Optional. Absent when the branch is new. |
+| `repo` | text |  |
+| `rewritten` | yes or no | Commits that were on the branch no longer are. |
+| `to` | text |  |
+
+
+## branch_rule.changed
+
+A rule for branches was added, changed or removed.
+
+| Field | Value | |
+|---|---|---|
+| `checks_removed` | list of text | Checks that were required before and are not any more. |
+| `repo` | text |  |
+| `rule` | text |  |
+| `version` | number |  |
+
+
+## branch_rule.would_refuse
+
+A rule that only reports would have refused a change to a branch.
+
+| Field | Value | |
+|---|---|---|
+| `branch` | text |  |
+| `missing` | list of queue\|evidence\|{checks}\|{approvals}\|permission_to_push\|{no_merge_commit}\|history\|permission_to_delete\|{accepted_rules} |  |
+| `repo` | text |  |
+| `rule` | text |  |
+
+
+## check.reported
+
+A check passed or failed on an exact version of the code.
+
+| Field | Value | |
+|---|---|---|
+| `check` | text |  |
+| `passed` | yes or no |  |
+| `repo` | text |  |
+| `tree` | text |  |
+
+
 ## invitation.accepted
 
 Someone accepted an invitation.
@@ -98,6 +158,47 @@ A setting of the whole organization changed.
 | Field | Value | |
 |---|---|---|
 | `trusts_members` | yes or no |  |
+
+
+## repository.changed
+
+A repository was renamed, or its settings changed.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+
+
+## repository.created
+
+A repository was created.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+
+
+## tag.deleted
+
+A tag was deleted.
+
+| Field | Value | |
+|---|---|---|
+| `from` | text |  |
+| `repo` | text |  |
+| `tag` | text |  |
+
+
+## tag.moved
+
+A tag was created or moved.
+
+| Field | Value | |
+|---|---|---|
+| `from` | text | Optional. |
+| `repo` | text |  |
+| `tag` | text |  |
+| `to` | text |  |
 
 
 ## team.changed

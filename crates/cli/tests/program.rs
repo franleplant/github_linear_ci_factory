@@ -52,6 +52,10 @@ fn the_program_gives_the_same_results_as_the_api() {
     let (mut yes, mut no) = (0, 0);
     for step in 0..600 {
         let op = &ops[rng.below(ops.len())];
+        // Taking back the token in use would leave nothing but refusals.
+        if op.name == "access.revoke_token" {
+            continue;
+        }
         let schema = Value::from(op.input.clone());
         let (name, input) = if step == 0 {
             ("access.create_team", team.clone())
@@ -85,7 +89,7 @@ fn the_program_gives_the_same_results_as_the_api() {
         }
     }
     println!("{yes} carried out, {no} refused");
-    assert!(yes > 100 && no > 100);
+    assert!(yes > 100 && no > 100, "{yes} carried out, {no} refused");
     assert_eq!(by_hand.history(), by_program.history());
 }
 

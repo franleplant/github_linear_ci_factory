@@ -20,13 +20,15 @@ const offline = (): Refusal => ({ code: "offline", message: t("Plumbline cannot 
 
 async function send(path: string, body: unknown, headers: Record<string, string> = {}): Promise<unknown> {
   let response: Response;
+  let text: string;
   try {
     const init = { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) };
     response = await fetch(path, init);
+    // The connection can also end halfway through the answer.
+    text = await response.text();
   } catch {
     throw new Refused(offline());
   }
-  const text = await response.text();
   let answer: unknown;
   try {
     answer = JSON.parse(text);
@@ -151,16 +153,33 @@ export function useLive(): boolean {
       timer = setTimeout(() => void client.invalidateQueries(), 30);
     };
     // The server starts from the end of the log, and resumes from the last event after a break.
-    const source = new EventSource(`/api/v1/${org()}/follow`);
-    source.onmessage = refresh;
-    source.onopen = () => {
-      setLive(true);
-      refresh();
+    let source: EventSource | undefined;
+    const connect = () => {
+      source?.close();
+      source = new EventSource(`/api/v1/${org()}/follow`);
+      source.onmessage = refresh;
+      source.onopen = () => {
+        setLive(true);
+        refresh();
+      };
+      source.onerror = () => {
+        setLive(false);
+        // The browser tries again by itself, except after an answer it did not expect.
+        if (source?.readyState === EventSource.CLOSED) again = setTimeout(connect, 3000);
+      };
     };
-    source.onerror = () => setLive(false);
+    let again: ReturnType<typeof setTimeout> | undefined;
+    // A connection that went silent is only noticed late, so believe the device.
+    const lost = () => setLive(false);
+    connect();
+    addEventListener("online", connect);
+    addEventListener("offline", lost);
     return () => {
       clearTimeout(timer);
-      source.close();
+      clearTimeout(again);
+      removeEventListener("online", connect);
+      removeEventListener("offline", lost);
+      source?.close();
     };
   }, [client]);
   return live;

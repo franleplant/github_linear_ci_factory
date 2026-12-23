@@ -14,6 +14,9 @@ kernel = { path = "crates/kernel" }
 tickets = { path = "crates/tickets" }
 access = { path = "crates/access" }
 files = { path = "crates/files" }
+objects = { path = "crates/objects" }
+code = { path = "crates/code" }
+githost = { path = "crates/githost" }
 store-pg = { path = "crates/store-pg" }
 app = { path = "crates/app" }
 sim = { path = "crates/sim" }
@@ -24,6 +27,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 schemars = "1"
 sha2 = "0.10"
+sha1 = "0.10"
+flate2 = "1"
+crc32fast = "1"
+imara-diff = "0.2"
 base64 = "0.22"
 proptest = "1"
 postgres = "0.19"
