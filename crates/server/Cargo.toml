@@ -21,6 +21,7 @@ githost.workspace = true
 base64.workspace = true
 flate2.workspace = true
 access.workspace = true
+tickets.workspace = true
 store-pg.workspace = true
 cli.workspace = true
 outgoing.workspace = true

@@ -2451,6 +2451,7 @@ dependencies = [
  "sha2 0.10.9",
  "sim",
  "store-pg",
+ "tickets",
  "tokio",
  "tokio-stream",
  "tokio-util",
@@ -2717,6 +2718,7 @@ name = "tickets"
 version = "0.1.0"
 dependencies = [
  "kernel",
+ "proptest",
  "rules",
  "schemars",
  "serde",

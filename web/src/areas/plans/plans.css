@@ -4,13 +4,38 @@
 .delays { display: grid; gap: var(--s2); padding-inline-start: var(--s5); }
 .milestones, .updates { list-style: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
 .milestones > li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--s4); align-items: center; min-block-size: var(--row); border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
-.updates > li { display: grid; gap: var(--s2); padding-block: var(--s3); border-block-end: 1px solid var(--line); min-inline-size: 0; }
-.updates header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); font-size: var(--small); }
-.updates time { color: var(--muted); }
 .several { display: grid; gap: var(--s2); }
 .milestone-fields { display: grid; gap: var(--s3); justify-items: start; padding: 0; border: 0; min-inline-size: 0; }
 .milestone-fields legend { font-size: var(--small); font-weight: 560; padding: 0; }
-.milestone-row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s2) var(--s3); inline-size: 100%; }
-.milestone-row > .field:first-of-type { flex: 1 1 180px; }
 .cycle-when { inline-size: 64px; flex: none; }
 @media (max-width: 720px) { .milestones > li { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; padding-block: var(--s2); } }
+.insights, .week-figures { display: grid; gap: var(--s6); grid-template-columns: minmax(0, 1fr); }
+.week-figures { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--s5) var(--s6); }
+.weeks { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); align-content: end; }
+.weeks figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s4); }
+.weeks figcaption > :last-child { margin-inline-start: auto; }
+.legend { display: inline-flex; gap: var(--s3); font-size: var(--small); }
+.legend i { display: inline-block; inline-size: 10px; block-size: 10px; border-radius: 2px; }
+.week-bars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; block-size: 128px; border-block-end: 1px solid var(--edge); }
+.week-bars button { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 2px; padding: 0; border: 0; background: none; min-inline-size: 0; outline-offset: -2px; }
+.week-bars button:not(:disabled) { cursor: pointer; }
+.week-bars button:not(:disabled):hover { background: var(--sunk); }
+.week-bars button[aria-expanded="true"] { background: var(--chalk-soft); }
+.week-value { font-size: var(--tiny); color: var(--muted); text-align: center; visibility: hidden; min-block-size: 1.4em; }
+.week-bars button:is(:hover, :focus-visible, [aria-expanded="true"]) .week-value { visibility: visible; }
+.week-bar { display: flex; flex-direction: column; justify-content: end; gap: 2px; align-items: center; min-block-size: 0; }
+.week-bar i { display: block; inline-size: min(24px, 80%); min-block-size: 2px; }
+.week-bar i:first-child { border-start-start-radius: 4px; border-start-end-radius: 4px; }
+.week-bar i[data-part="0"], .legend i[data-part="0"] { background: var(--text); }
+.week-bar i[data-part="1"], .legend i[data-part="1"] { background: repeating-linear-gradient(135deg, var(--text) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px var(--text); }
+.week-days { display: flex; justify-content: space-between; }
+.lines-of { list-style: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.lines-of button { display: grid; grid-template-columns: minmax(0, 180px) minmax(40px, 1fr) minmax(48px, auto); align-items: center; gap: var(--s3); inline-size: 100%; min-block-size: var(--row); padding: 0; border: 0; border-block-end: 1px solid var(--line); background: none; text-align: start; color: inherit; }
+.lines-of button:not(:disabled) { cursor: pointer; }
+.lines-of button:not(:disabled):hover { background: var(--sunk); }
+.lines-of button[aria-expanded="true"] { background: var(--chalk-soft); }
+.lines-of button > :last-child { text-align: end; }
+.line-bar i { display: block; block-size: 10px; border-start-end-radius: 4px; border-end-end-radius: 4px; background: var(--text); }
+.behind { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); padding-inline-start: var(--s4); border-inline-start: 2px solid var(--chalk); }
+.behind > header { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+@media (forced-colors: active) { .week-bar i, .legend i, .line-bar i { forced-color-adjust: none; } }
