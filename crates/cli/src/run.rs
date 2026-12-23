@@ -281,15 +281,34 @@ fn areas(catalog: &Value) -> Vec<String> {
     all
 }
 
+/// Broken between words, so that a terminal does not break it inside one.
+fn wrapped(text: &str, indent: &str) -> String {
+    let (mut out, mut at) = (String::new(), 0);
+    for word in text.split_whitespace() {
+        let long = word.chars().count();
+        if at > 0 && at + 1 + long > PAGE {
+            out.push('\n');
+            at = 0;
+        }
+        out.push_str(if at == 0 { indent } else { " " });
+        out.push_str(word);
+        at += long + if at == 0 { indent.len() } else { 1 };
+    }
+    out.push('\n');
+    out
+}
+/// As wide as the narrowest terminal in common use.
+const PAGE: usize = 80;
+
 fn area_help(catalog: &Value, area: &str) -> Result<String> {
     let mut out = String::new();
     for op in catalog["ops"].as_array().into_iter().flatten() {
         let name = op["name"].as_str().unwrap_or_default();
         if name.split_once('.').is_some_and(|(a, _)| a == area) {
             out.push_str(&format!(
-                "  {PROGRAM} {}\n      {}\n",
+                "  {PROGRAM} {}\n{}",
                 command::words(name),
-                op["about"].as_str().unwrap_or_default()
+                wrapped(op["about"].as_str().unwrap_or_default(), "      ")
             ));
         }
     }
@@ -320,14 +339,14 @@ pub fn usage(op: &Value) -> String {
 fn op_help(op: &Value) -> String {
     let schema = &op["input"];
     let needed = command::needed(schema);
-    let mut out = format!("{}\n\n{}\n\n", op["about"].as_str().unwrap_or_default(), usage(op));
+    let mut out = format!("{}\n{}\n\n", wrapped(op["about"].as_str().unwrap_or_default(), ""), usage(op));
     for (f, s) in schema["properties"].as_object().into_iter().flatten() {
         let must = if needed.contains(&f.as_str()) { " Needed." } else { "" };
         let about = s["description"].as_str().unwrap_or_default().replace('\n', " ");
         let line = format!("  {} {}\n", command::option(f), command::takes(schema, s));
         out.push_str(&line);
         if !(about.is_empty() && must.is_empty()) {
-            out.push_str(&format!("      {}\n", format!("{about}{must}").trim()));
+            out.push_str(&wrapped(&format!("{about}{must}"), "      "));
         }
     }
     out.push_str(&format!("\nWith any command:\n{HOW}\n"));

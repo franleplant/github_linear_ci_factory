@@ -3,8 +3,8 @@ import { CopyPlus, Link2, Pencil } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { type Refused, useAct, useActNow, useRead, useStart } from "../../api/client";
-import { type Category, type Happened, type LinkKind, type Ops, type Project, events } from "../../api/ops.gen";
-import { list, plural, rich, t } from "../../text";
+import { type LinkKind, type Ops, type Project } from "../../api/ops.gen";
+import { plural, t } from "../../text";
 import { Act, By, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers } from "../../ui";
 import { ConflictsOf } from "./Conflicts";
 import { promiseFacts } from "./Flagged";
@@ -12,6 +12,7 @@ import { Exchange } from "./Outside";
 import { AskForTickets } from "./Proposals";
 import { Suggestions } from "./Triage";
 import { TicketFields, cleared, fieldsOf } from "./fields";
+import { sentence } from "./history";
 import { State, TicketRows, categories, cycleName, dayName, isClosed, priorities, useFlow } from "./state";
 import type { Detail, Ticket } from "./types";
 
@@ -141,65 +142,6 @@ function History(p: { ticket: string }) {
   );
 }
 const PAGE = 50;
-
-type Data = Record<string, string | number | boolean | string[] | null | undefined>;
-/** What happened, for the page of the ticket it happened to. `undefined` where another line already says it. */
-function sentence(h: Happened, ticket: string): ReactNode | undefined {
-  const d = h.event.data as Data;
-  const by = h.actor.route === "system" ? null : <By of={h.actor} />;
-  const other = d.other && (d.ticket === ticket ? d.other : d.ticket);
-  const link = other ? <Reference subject={`${d.kind === "pull_request" ? "pull" : d.kind === "run" || d.kind === "decision" ? d.kind : "ticket"}:${other}`} plain /> : null;
-  switch (h.event.kind) {
-    case "ticket.created":
-      return rich("{who} added it", { who: by });
-    case "ticket.changed":
-      return rich("{who} edited the {fields}", { who: by, fields: list((d.fields as string[]).map((f) => fieldNames[f] ?? f)) });
-    case "ticket.assigned":
-      return d.member ? rich("{who} assigned it to {member}", { who: by, member: <Who id={String(d.member)} /> }) : rich("{who} assigned it to nobody", { who: by });
-    case "ticket.moved": {
-      // These causes have an event of their own, which says more.
-      const told = ["claimed", "hold_ended", "taken_over", "reopened"];
-      if (told.includes(String(d.cause))) return undefined;
-      const to = categories[d.to as Category].name;
-      return by ? rich("{who} moved it to {status}", { who: by, status: to }) : t("It moved to {status} by itself", { status: to });
-    }
-    case "ticket.closed":
-      return undefined;
-    case "ticket.claimed":
-      return rich("{who} claimed it", { who: h.actor.member === d.holder ? by : <Who id={String(d.holder)} /> });
-    case "ticket.taken_over":
-      return rich("{who} took it over from {holder}", { who: by, holder: <Who id={String(d.from)} /> });
-    case "ticket.released":
-      return rich("{who} gave it back", { who: by });
-    case "ticket.hold_expired":
-      return rich("The hold of {who} ran out", { who: <Who id={String(d.holder)} /> });
-    case "ticket.noted":
-      return rich("{who} wrote a note", { who: by });
-    case "ticket.reopened":
-      return by ? rich("{who} opened it again", { who: by }) : t("It was opened again by itself");
-    case "ticket.linked":
-      return rich("{who} linked it with {other}", { who: by, other: link });
-    case "ticket.unlinked":
-      return rich("{who} removed the link with {other}", { who: by, other: link });
-    case "ticket.ready":
-      return t("What it waited on has finished");
-    default:
-      return t(events[h.event.kind] ?? h.event.kind);
-  }
-}
-const fieldNames: Record<string, string> = {
-  title: t("title"),
-  description: t("description"),
-  priority: t("priority"),
-  type: t("type"),
-  labels: t("labels"),
-  criteria: t("acceptance criteria"),
-  proof: t("evidence it needs"),
-  due: t("due date"),
-  start: t("start date"),
-  estimate: t("estimate"),
-  assignee: t("assignee"),
-};
 
 function Moments(p: { ticket: string; before: number | undefined; onMore?: (next: number) => void }) {
   const items = useRead("tickets.history", { ticket: p.ticket, ...(p.before ? { before: p.before } : {}) }).data ?? [];

@@ -50,7 +50,8 @@ fn the_program_gives_the_same_results_as_the_api() {
     let team = json!({ "name": "Core", "handle": "core" });
     seen.add("team", "core");
     let (mut yes, mut no) = (0, 0);
-    for step in 0..600 {
+    // Grows with the product, so that new operations do not crowd out the rest.
+    for step in 0..ops.len() * 3 {
         let op = &ops[rng.below(ops.len())];
         // Taking back the token in use would leave nothing but refusals.
         if op.name == "access.revoke_token" {
@@ -88,7 +89,7 @@ fn the_program_gives_the_same_results_as_the_api() {
             Err(e) => panic!("{e:?}"),
         }
     }
-    println!("{yes} carried out, {no} refused");
+    println!("{} operations, {yes} carried out, {no} refused", ops.len());
     assert!(yes > 100 && no > 100, "{yes} carried out, {no} refused");
     assert_eq!(by_hand.history(), by_program.history());
 }
@@ -148,7 +149,11 @@ fn every_command_has_help() {
         let help = s.run(&[area, action, "--help"]);
         // A field of the same name would take its place.
         assert_eq!(help.code, 0, "{}: {}", op.name, help.err);
-        assert!(help.out.starts_with(op.about), "{}", op.name);
+        let words = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(words(&help.out).starts_with(&words(op.about)), "{}", op.name);
+        // What is meant for reading is broken between words. A line to copy stays whole.
+        let long = help.out.lines().find(|l| l.chars().count() > 80 && !l.trim_start().starts_with(['-', 'p']));
+        assert_eq!(long, None, "{}", op.name);
         texts.push_str(&help.out);
     }
     assert!(!texts.contains("JSON\n      JSON"), "a field without a type");
