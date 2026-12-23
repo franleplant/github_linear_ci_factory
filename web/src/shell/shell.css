@@ -79,3 +79,14 @@
   .skip { transition: transform var(--quick); }
   @keyframes swing { from { rotate: 17deg; } to { rotate: -17deg; } }
 }
+
+/* What an agent asks a person to confirm. */
+.confirm {
+  display: grid;
+  gap: var(--s4);
+  max-inline-size: 40rem;
+}
+.confirm dd {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
