@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use tickets::dates;
 use tickets::model::{Block, Category, Ticket};
+use workflows::deploy;
 
 /// How many of each kind are looked at.
 const MOST: usize = 200;
@@ -20,7 +21,7 @@ const MOST: usize = 200;
 const MERGED: usize = 1000;
 
 pub fn desk() -> Desk {
-    Desk { needs, kinds: &["ticket", "pull", "decision"], doing, finished }
+    Desk { needs, kinds: &["ticket", "pull", "decision", "deployment"], doing, finished }
 }
 fn action(op: &str, input: Value) -> Action {
     Action { label: None, op: op.into(), input, then: None, recommended: false }
@@ -31,6 +32,7 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     let mut all = reviews(v, &me, teams)?;
     all.extend(decisions(v, &me)?);
     all.extend(conversations(v)?);
+    all.extend(deployments(v, &me)?);
     for p in v.by::<Pull>("author", &(&me, false), None, MOST)?.items {
         if p.needs_work && matches!(p.state, State::Open | State::Draft) {
             all.push(own(v, &me, p)?);
@@ -128,6 +130,35 @@ fn conversations(v: &View) -> Result<Vec<Need>, Fault> {
             due: None,
             since: first.at,
             actions: vec![action("chat.mark_read", json!({ "conversation": c.conversation, "upto": last.n }))],
+        });
+    }
+    Ok(all)
+}
+
+/// Deployments that they can approve, with the pull requests they bring.
+fn deployments(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    let mut all = Vec::new();
+    for d in deploy::to_approve(v)? {
+        let mut brings = Vec::new();
+        for b in deploy::detail(v, d.clone())?.brings {
+            let id = b.pull.strip_prefix("pull:").and_then(|id| id.parse::<u64>().ok());
+            brings.extend(id.map(|id| v.get::<Pull>(&id)).transpose()?.flatten().map(|p| p.title));
+        }
+        let say = |yes: bool| json!({ "deployment": d.id, "commit": d.contents.commit, "approve": yes });
+        let option = |label: &str, yes| Action { label: Some(label.into()), ..action("deployments.approve", say(yes)) };
+        all.push(Need {
+            about: deploy::subject(&d.id),
+            title: Some(format!("{} to {}", d.name, d.target)),
+            place: d.place.clone(),
+            kind: NeedKind::Decision,
+            what: "This deployment waits for someone to approve it.".into(),
+            said: Some(excerpt(&brings.join(", "), BEGINNING)).filter(|s| !s.is_empty()),
+            work: 0,
+            holds_up: Some(d.asked_by.member.clone()).into_iter().filter(|m| !m.is_empty() && m != me).collect(),
+            urgent: d.urgent,
+            due: None,
+            since: d.began_at.unwrap_or(d.created_at),
+            actions: vec![option("Approve", true), option("Refuse", false)],
         });
     }
     Ok(all)

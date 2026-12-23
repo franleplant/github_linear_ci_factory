@@ -11,9 +11,9 @@
 .needs > li > p, .needs > li > .about { padding-inline-start: 20px; }
 .needs > li > .actions { padding-inline-start: 20px; }
 .needs > li > .actions:empty { display: none; }
-.needs .status, .conditions .status { white-space: normal; align-items: baseline; }
+.needs .status, .conditions .status, .let-through .status { white-space: normal; align-items: baseline; }
 .needs .status > span, .conditions .status > span { color: var(--text); }
-.needs .status > svg, .conditions .status > svg { position: relative; inset-block-start: 2px; }
+.needs .status > svg, .conditions .status > svg, .let-through .status > svg { position: relative; inset-block-start: 2px; }
 .reviewers { gap: var(--s2); }
 .reviewers > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
 .reviewers > li > .act { margin-inline-start: auto; }
@@ -37,9 +37,10 @@
 .settled:hover { color: var(--text); }
 .one-line { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .program { border-block-end: 1px solid var(--line); }
-.program > summary { display: flex; align-items: center; gap: var(--s2); min-block-size: var(--row); cursor: pointer; }
+.program > summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-block-size: var(--row); cursor: pointer; }
 .program[open] { padding-block-end: var(--s4); }
 .program > :not(summary) { margin-block-start: var(--s3); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
+.program > summary > .one-line { flex-basis: 120px; }
 .pulls-requests > li { display: grid; gap: var(--s1); justify-items: start; }
 .rest { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s4); color: var(--muted); }
 .moments { gap: var(--s1); font-size: var(--small); }
