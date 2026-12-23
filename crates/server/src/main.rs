@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
-use store_pg::PgStore;
+use store_pg::{PgIndex, PgStore};
 use workflows::outside::Outside;
 use workflows::vault::Vault;
 
@@ -86,8 +86,12 @@ fn engine(files: &str, url: &str, key: Option<&str>, ssh: Ssh, post: Arc<Post>) 
         Some(bucket) => Files::new(bucket),
         None => Files::directory(files.as_ref()).map_err(|e| format!("Cannot use {files} for files: {e}"))?,
     };
+    let index = find::Indexed(Arc::new(PgIndex::new(
+        PgStore::open(&database).map_err(|e| format!("Cannot open the database: {e:?}"))?,
+    )));
     Ok(Arc::new(
         app::engine(Arc::new(store), files)
+            .with(index)
             .with(front)
             .with(vault)
             .with(outside)

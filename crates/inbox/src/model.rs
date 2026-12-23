@@ -52,6 +52,16 @@ same! {
     }
 }
 same! {
+    /// Who caused it.
+    Source as "NoticeSource" = rule::Source {
+        Person,
+        /// An agent, or a program acting for someone.
+        Agent,
+        /// Plumbline by itself: a check, a timer, a workflow.
+        Plumbline,
+    }
+}
+same! {
     Following as "Following" = rule::Following {
         On,
         /// Not followed, and taking part does not change that.
@@ -179,7 +189,8 @@ impl Record for Follow {
         Scope::member(&self.member)
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
-        let mut all = vec![index("subject", (&self.subject, &self.member))];
+        let mut all =
+            vec![index("subject", (&self.subject, &self.member)), index("latest", (&self.member, u64::MAX - self.at))];
         if let Some((repo, _)) = self.path() {
             all.push(index("path", (repo, &self.member)));
         }
@@ -225,4 +236,5 @@ macro_rules! events {
 events! {
     Changed "inbox.changed" "Something arrived in an inbox, came back, or was cleared." { member: String }
     FollowChanged "inbox.follow_changed" "Someone chose what they follow." { member: String }
+    SettingsChanged "inbox.settings_changed" "Someone chose what reaches them, and how." { member: String }
 }

@@ -25,6 +25,7 @@ access.workspace = true
 tickets.workspace = true
 identity.workspace = true
 inbox.workspace = true
+find.workspace = true
 workflows.workspace = true
 agents.workspace = true
 rules.workspace = true

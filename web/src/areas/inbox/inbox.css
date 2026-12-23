@@ -1,0 +1,45 @@
+.inbox-filter { display: inline-flex; align-items: center; gap: var(--s2); }
+.inbox-pages .rows { border-block-start: 1px solid var(--line); }
+.inbox-pages > * + * .rows { border-block-start: 0; }
+.inbox-item { align-items: start; padding-block: 10px; }
+.inbox-kind { flex: none; inline-size: 16px; block-size: 16px; margin-block-start: 3px; color: var(--muted); }
+.inbox-main { flex: 1; min-inline-size: 0; display: grid; gap: 2px; justify-items: start; }
+.inbox-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s3); }
+.inbox-title .row-main { flex: 0 1 auto; min-inline-size: 0; }
+.inbox-lines { list-style: none; padding: 0; display: grid; gap: 1px; color: var(--muted); font-size: var(--small); }
+.inbox-lines > li:first-child { color: var(--text); }
+.inbox-said { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); }
+.inbox-more { position: relative; color: var(--muted); }
+.inbox-item .row-end { flex: none; align-items: start; }
+.inbox-why { display: grid; justify-items: end; text-align: end; max-inline-size: 26ch; }
+/* Always there for a finger or a key, and out of the way of a mouse until it is over the row. */
+@media (hover: hover) {
+  .inbox-item .row-actions { opacity: 0.35; }
+  .inbox-item:is(:hover, :focus-within) .row-actions { opacity: 1; }
+}
+.inbox-times { display: grid; padding: var(--s2); }
+.inbox-times .option { border: 0; background: none; text-align: start; min-block-size: max(38px, var(--control)); }
+.inbox-times .option:is(:hover, :focus-visible) { background: var(--chalk-soft); }
+.inbox-time { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s3); padding: var(--s4) var(--s5) var(--s5); border-block-start: 1px solid var(--line); }
+
+.inbox-settings { display: grid; gap: var(--s5); max-inline-size: 760px; }
+.inbox-ways { inline-size: 100%; overflow-x: auto; }
+.inbox-ways table { inline-size: 100%; border-collapse: collapse; }
+.inbox-ways th { font-weight: 530; text-align: start; }
+.inbox-ways thead th { padding: var(--s2); font-size: var(--small); color: var(--muted); text-align: center; }
+.inbox-ways th[scope="colgroup"] { padding-block: var(--s4) var(--s1); font-weight: 620; }
+.inbox-ways th[scope="colgroup"] .small { font-weight: 450; margin-inline-start: var(--s2); }
+.inbox-ways th[scope="row"] { padding-inline-start: var(--s4); font-weight: 450; }
+.inbox-ways tbody tr:has(th[scope="row"]) { border-block-end: 1px solid var(--line); }
+.inbox-ways td { text-align: center; }
+.inbox-ways label { display: grid; place-items: center; min-block-size: var(--row); cursor: pointer; }
+.inbox-ways input { inline-size: 18px; block-size: 18px; accent-color: var(--chalk); }
+.inbox-daily { max-inline-size: 480px; }
+@media (max-width: 720px) {
+  .inbox-item { grid-template-columns: auto minmax(0, 1fr); }
+  .inbox-item > .inbox-main, .inbox-item > .row-end { grid-column: 2; }
+  .inbox-item .row-end { justify-content: space-between; align-items: center; }
+  .inbox-why { display: flex; flex-wrap: wrap; gap: 0 var(--s2); text-align: start; max-inline-size: none; }
+  .inbox-ways th[scope="row"] { padding-inline-start: 0; }
+  .inbox-ways thead th { padding-inline: 2px; }
+}

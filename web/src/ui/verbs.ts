@@ -13,6 +13,7 @@ export const verbs = {
   assign: { key: "a", starts: "Assign" },
   claim: { key: "i", starts: "Claim" },
   release: { key: "u", starts: "Release" },
+  clear: { key: "d", starts: "Clear" },
   finish: { key: "d", starts: "Finish" },
   approve: { key: "p", starts: "Approve" },
   rerun: { key: "x", starts: "Run again" },
