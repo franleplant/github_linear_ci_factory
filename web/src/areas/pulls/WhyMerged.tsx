@@ -43,7 +43,7 @@ export function WhyMerged(p: { detail: Detail }) {
   const by = <By of={landed.by} />;
   return (
     <Section title={t("Why it merged")}>
-      <p className="sentence">
+      <p className="pulls-sentence">
         {landed.automatic
           ? rich("It merged into {branch} by itself once nothing was missing, as {who} had asked", { branch: <span className="mono">{into}</span>, who: by })
           : rich("{who} merged it into {branch}", { branch: <span className="mono">{into}</span>, who: by })}{" "}
