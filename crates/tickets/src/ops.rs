@@ -208,8 +208,11 @@ fn ready(v: &View, team: &str, limit: usize) -> Result<Vec<Ticket>, Fault> {
     let mut found = Vec::new();
     // Holds that ran out, earliest first.
     let mut after = None;
+    // Usually the first one has not run out, so one is enough to see that none has.
+    let mut size = 1;
     'expired: loop {
-        let page = v.by::<Ticket>("held", &(team,), after.as_deref(), 100)?;
+        let page = v.by::<Ticket>("held", &(team,), after.as_deref(), size)?;
+        size = 100;
         for t in page.items {
             let t = t.at(v.now());
             if t.hold.is_some() {
