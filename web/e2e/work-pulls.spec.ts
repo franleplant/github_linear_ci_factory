@@ -337,7 +337,7 @@ test("a change is proposed from a copy of the repository", async ({ page, reques
   await expect(page.getByRole("button", { name: "Open pull request" })).toHaveCount(0);
 });
 
-test("critical code comes first with its reason, and its owners are suggested", async ({ page, request }) => {
+test("critical code comes first with its reason, and its owners are suggested", { tag: "@film" }, async ({ page, request }) => {
   const { boss, main, repo } = await shop(request, "kiosk", {
     ".forge/critical": "src/cart.ts#total -- It decides what people pay.\n",
     ".forge/owners": "src/cart.ts @core\n",
@@ -351,20 +351,23 @@ test("critical code comes first with its reason, and its owners are suggested", 
   const { pull } = await boss.use("pulls_create", { repo: "kiosk", branch: "discount", title: "Take a tenth off", description: "For the opening week." });
 
   await open(page, `pulls/${pull.id}`);
+  await say(page, "This change touches the total that people pay. Priya owns that code, so Priya is suggested as a reviewer.");
   const priyas = page.getByRole("listitem").filter({ hasText: "Priya Nair" });
   await expect(priyas.getByText("Owns 1 of them.")).toBeVisible();
   await tab(page, "Code").click();
   await expect(page.getByRole("heading", { name: "Critical code" })).toBeVisible();
+  await say(page, "The critical lines come first, before a much larger file, with the reason why they are critical.");
   await expect(page.locator("details.change").first()).toHaveAttribute("id", "file-src/cart.ts");
   await expect(file(page, "src/cart.ts").getByText("total is critical: It decides what people pay.")).toBeVisible();
   // Only the marked lines have the mark beside them.
   const marked = file(page, "src/cart.ts").locator('.code-line[data-marked="true"]');
   await expect(marked.filter({ hasText: "* 0.9" })).toHaveCount(1);
   await expect(marked.filter({ hasText: "receipt" })).toHaveCount(0);
+  await look(page);
   await shot(page, "critical");
 });
 
-test("the evidence a reviewer had seen is kept, and what counts since is told apart", async ({ page, request }) => {
+test("the evidence a reviewer had seen is kept, and what counts since is told apart", { tag: "@film" }, async ({ page, request }) => {
   const made = await proved(request, "refund-desk");
   await made.boss.use("access_give", { place: `repo:${made.shop.repo}`, to: { member: ana.id }, level: "manage" });
   const first = made.shop.push("first", "refund-a-part", "Give back a part of an order");
@@ -372,13 +375,15 @@ test("the evidence a reviewer had seen is kept, and what counts since is told ap
   await claims(made, `pull:${pull.id}`);
   await made.shop.submit("first", first);
 
-  // Evidence comes first, with what the pull request itself knows around it, each once.
   await open(page, `pulls/${pull.id}`);
+  await say(page, "A pull request opens on what it claims, and on what shows that this is true. One claim fails.");
+  // Evidence comes first, with what the pull request itself knows around it, each once.
   await expect(page.getByText("1 of 6 claims is failing on this version.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Intent" })).toHaveCount(1);
   await expect(page.getByText("Customers often return one thing out of several.")).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "From people" })).toHaveCount(0);
 
+  await say(page, "Ana asks for changes. The review keeps which evidence was there.");
   await page.getByRole("button", { name: "Request changes" }).click();
   await page.getByRole("dialog").getByRole("textbox").fill("Two clerks can give back too much. See the failing claim.");
   await page.getByRole("dialog").getByRole("button", { name: "Request changes" }).click();
@@ -386,11 +391,15 @@ test("the evidence a reviewer had seen is kept, and what counts since is told ap
   const review = page.getByRole("article", { name: "Review" }).first();
   await expect(review.getByText(/items of evidence counted then/)).toBeVisible();
   await expect(review.getByText(/that did not then/)).toHaveCount(0);
+  await review.scrollIntoViewIfNeeded();
+  await say(page, "The agent fixes it, and the checks run again.");
   await made.shop.submit("second", made.shop.push("second", "refund-a-part", "Read and pay out in one step"));
   await expect(page.getByText("5 of 6 claims are supported on this version")).toBeVisible();
   await expect(review.getByText(/items count now that did not then/)).toBeVisible();
   await review.getByText(/items of evidence counted then/).click();
   await expect(review.getByRole("link", { name: /never_more_than/ }).first()).toBeVisible();
   await review.scrollIntoViewIfNeeded();
+  await say(page, "Ana sees what counted before, and how much is new since then.");
+  await look(page);
   await shot(page, "seen");
 });
