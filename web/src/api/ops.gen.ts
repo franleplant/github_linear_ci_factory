@@ -2459,6 +2459,8 @@ export type Recurring = {
   owner: string;
   /** The tickets it made, latest first, 20 at most. */
   made: (string)[];
+  /** Why no ticket came the last time, if something has to be changed first. */
+  problem?: string | null;
   origin: Origin;
 };
 /** Why something was not done, in words the person or agent asking can act on (MCP-8). */
@@ -7873,6 +7875,8 @@ export interface Ops {
   owner: string;
   /** The tickets it made, latest first, 20 at most. */
   made: (string)[];
+  /** Why no ticket came the last time, if something has to be changed first. */
+  problem?: string | null;
   origin: Origin;
 } };
   /** Stops a run. Its cleanup steps still run. */
