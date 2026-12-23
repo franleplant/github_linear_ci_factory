@@ -12,6 +12,7 @@
 //! This crate knows no other area. How an item becomes a ticket or a message is a [`Target`], which
 //! the `app` crate gives.
 
+pub mod fetch;
 pub mod item;
 pub mod model;
 pub mod ops;
@@ -27,9 +28,11 @@ pub fn register(r: Registry) -> Registry {
     ops::register(r)
         .event::<model::Moved>()
         .effect(read::READ, read::on_read)
+        .effect(fetch::FETCH, fetch::on_fetched)
         .effect(write::WRITE, |_, _, _| Ok(()))
         .effect(write::ACCEPT, |_, _, _| Ok(()))
         .worker("imports: reading", read::work)
+        .worker("imports: files", fetch::work)
         .worker("imports: writing", write::work)
         .worker("imports: accepting", write::accepting)
 }
@@ -43,13 +46,14 @@ pub trait Target: Send + Sync {
     /// What was made of an item before, in the same fields. Nothing if it is gone.
     fn now(&self, v: &View, what: What, subject: &str) -> Result<Option<Value>, Fault>;
     /// Makes it, or changes what was made before. Gives what it is called here, such as `ticket:k3f9`.
-    /// `at` is when it began there.
+    /// `at` is when it began there, and `data` what was read, unless a person decides about it later.
     fn save(
         &self,
         tx: &mut Tx,
         to: &write::Into,
         what: What,
         at: u64,
+        data: Option<&item::Data>,
         old: Option<&str>,
         new: Value,
     ) -> Result<String, Fault>;
@@ -57,8 +61,17 @@ pub trait Target: Send + Sync {
     fn remove(&self, tx: &mut Tx, what: What, subject: &str) -> Result<bool, Fault>;
     /// The place and the exact content of what was made, if it holds any that needs accepting.
     fn content(&self, v: &View, what: What, subject: &str) -> Result<Option<(Scope, trust::Origin)>, Fault>;
+    /// Whether what cannot be read item by item is here, such as the commits of a repository.
+    fn ready(&self, tx: &mut Tx, to: &write::Into) -> Result<Ready, Fault>;
+    /// All of it was written.
+    fn done(&self, tx: &mut Tx, to: &write::Into) -> Result<(), Fault>;
     /// The member who has this address, looked up in the log of the accounts.
     fn account(&self, v: &View, email: &str) -> Result<Option<String>, Fault>;
+}
+pub enum Ready {
+    Yes,
+    /// Not yet, and what is in the way, if anything is.
+    No(Option<String>),
 }
 /// What the engine is given.
 pub struct Targets(pub Box<dyn Target>);

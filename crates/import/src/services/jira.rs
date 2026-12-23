@@ -2,7 +2,7 @@
 //! come first, each a project here with its versions as milestones, then the sprints of each board,
 //! then the issues with what is in them.
 
-use super::{Out, Trouble, adf, day, linear::is_name, when};
+use super::{Out, Trouble, adf, closed_off, day, linear::is_name, when};
 use crate::item::*;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -233,6 +233,10 @@ fn search(o: &Out, which: &str, cursor: &str, most: usize) -> Result<Value, Trou
 fn issue(o: &Out, i: &Value, of: &Fields, out: &mut Batch, people: &mut People) -> Result<(), Trouble> {
     let f = &i["fields"];
     let (key, name) = (id(&i["id"]), text(&i["key"]));
+    if !f["security"].is_null() {
+        out.missed.push(closed_off(&name, None));
+        return Ok(());
+    }
     let status = some(&f["status"]["name"]);
     let lower = status.as_deref().unwrap_or_default().to_lowercase();
     let resolution = some(&f["resolution"]["name"]);
@@ -332,6 +336,10 @@ fn issue(o: &Out, i: &Value, of: &Fields, out: &mut Batch, people: &mut People) 
         }
     }
     for c in said {
+        if !c["visibility"].is_null() || c["jsdPublic"] == false {
+            out.missed.push(closed_off(&name, Some("a comment")));
+            continue;
+        }
         let body = adf::markdown(&c["body"]);
         out.items.push(Item {
             key: format!("comment {}", id(&c["id"])),
@@ -340,7 +348,7 @@ fn issue(o: &Out, i: &Value, of: &Fields, out: &mut Batch, people: &mut People) 
             by: people.one(&c["author"]),
             at: time(&c["created"]).unwrap_or(at),
             mentions: mentions(o, &body),
-            data: Data::Comment { on: key.clone(), under: None, text: body },
+            data: Data::Comment(Comment { on: key.clone(), text: body, ..Comment::default() }),
         });
     }
     Ok(())

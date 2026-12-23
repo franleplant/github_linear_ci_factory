@@ -104,6 +104,29 @@ impl Query for Sources {
     fn run(_: &View, _: Nothing) -> Result<ImportSources, Fault> {
         let one = |from: Service| {
             match from {
+            Service::GitHub | Service::GitLab => ImportSource {
+                from,
+                name: from.name().into(),
+                brings: vec![
+                    What::Repository,
+                    What::Project,
+                    What::Ticket,
+                    What::Pull,
+                    What::Review,
+                    What::Comment,
+                    What::Link,
+                    What::Release,
+                ],
+                how: if from == Service::GitHub {
+                    "Make a personal access token on GitHub, under Settings, Developer settings. It only has to read these repositories: contents, issues, pull requests and metadata."
+                } else {
+                    "Make a personal access token on GitLab, under Preferences, Access tokens. It needs read_api and read_repository."
+                }
+                .into(),
+                files: vec![],
+                asks: vec![Asks::Within, Asks::Key, Asks::Address],
+                within: "The repositories, such as acme/shop.".into(),
+            },
             Service::Linear => ImportSource {
                 from,
                 name: from.name().into(),
@@ -188,8 +211,21 @@ impl Command for Start {
             }
             address = Some(match i.from {
                 Service::Jira => place_of(given(i.address))?,
+                Service::GitHub => match given(i.address) {
+                    None => crate::services::github::ADDRESS.into(),
+                    some => place_of(some)?,
+                },
+                Service::GitLab => match given(i.address) {
+                    None => crate::services::gitlab::ADDRESS.into(),
+                    some => place_of(some)?,
+                },
                 _ => given(i.address).unwrap_or_else(|| crate::services::linear::ADDRESS.into()),
             });
+            let repository = |w: &String| w.split('/').filter(|p| !p.is_empty()).count() >= 2;
+            let code = matches!(i.from, Service::GitHub | Service::GitLab);
+            if code && (within.is_empty() || !within.iter().all(repository)) {
+                return Err(Fault::invalid("Say which repositories, each with its owner, such as acme/shop."));
+            }
             if i.from == Service::Jira && user.is_none() {
                 return Err(Fault::invalid("Give the email address of the account in Jira that made the token."));
             }
@@ -233,6 +269,7 @@ impl Command for Start {
             accepted: None,
             elsewhere: None,
             next: (0, 0, 0),
+            began: 0,
         };
         if let Some(k) = key {
             keep(tx, &new, &k)?;
@@ -249,7 +286,7 @@ fn keep(tx: &mut Tx, i: &Import, key: &str) -> Result<(), Fault> {
 }
 /// The address of a site, without what comes after it.
 fn place_of(address: Option<String>) -> Result<String, Fault> {
-    let wrong = || Fault::invalid("Give the address of your Jira, such as https://shop.atlassian.net.");
+    let wrong = || Fault::invalid("Give the address as you see it in the browser, such as https://shop.atlassian.net.");
     let a = address.ok_or_else(wrong)?;
     let site = a.strip_prefix("https://").unwrap_or(&a).split('/').next().unwrap_or_default();
     if site.is_empty() || site.contains(['@', ' ', '?', '#']) {
@@ -453,6 +490,9 @@ impl Command for Begin {
                 e.count, e.import
             );
             return Err(Fault::conflict(m).with(e));
+        }
+        if i.next == (0, 0, 0) {
+            i.began = tx.now();
         }
         enter(tx, &mut i, State::Writing)?;
         write::ask(tx, &i)?;

@@ -527,7 +527,8 @@ pub fn subject(repo: &Repo, name: &str) -> String {
 /// Keeps a commit under a name of Plumbline's own, such as `refs/pull/12/head`, so that it can be
 /// fetched and is not cleared away. Not for branches or tags.
 pub fn keep(tx: &mut Tx, repo: &Repo, name: &str, to: Option<Oid>) -> Result<(), Fault> {
-    if !name.starts_with("refs/pull/") && !name.starts_with("refs/queue/") {
+    let own = ["refs/pull/", "refs/queue/", mirror::ARRIVED];
+    if !own.iter().any(|o| name.starts_with(o)) {
         return Err(Fault::Broken(format!("{name} is not a name to keep commits under")));
     }
     save(tx, repo, name, to, &Through::Push)

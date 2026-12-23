@@ -1,20 +1,23 @@
 //! Making what was read, a few items in each commit.
 
-use crate::Targets;
-use crate::item::{Item, Missed, Person, What};
+use crate::item::{Data, Item, Missed, Person, What};
 use crate::model::*;
+use crate::{Ready, Targets};
 use files::store::Files;
 use kernel::outbox::Effect;
 use kernel::*;
 use rules::sync::{Settled, Side, settle};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
 
 pub const WRITE: &str = "imports.write";
 pub const ACCEPT: &str = "imports.accept";
 const HOLD: u64 = 2 * 60_000;
 /// Items in one commit.
 const FEW: usize = 40;
+/// How often it looks whether what it waits for is there.
+const AGAIN_IN: u64 = 3000;
 /// After every phase, tickets and comments are looked at once more, now that all they mention is
 /// here, and then what is no longer there.
 const AGAIN: u8 = What::PHASES;
@@ -62,6 +65,33 @@ impl Into {
         }
         let called = v.get::<Called>(&(self.import.id.clone(), key.to_owned()))?;
         Ok(called.map(|c| found(c.key)).transpose()?.flatten().map(|a| a.subject))
+    }
+    /// The key for the service, to be sealed again for something else that reads from it.
+    pub fn key(&self, v: &View) -> Result<Option<String>, Fault> {
+        crate::read::key(v, &self.import)
+    }
+    /// The repositories that came with this, each with what was read about it.
+    pub fn repositories(&self, v: &View) -> Result<Vec<(String, crate::item::Repository)>, Fault> {
+        let mut out = Vec::new();
+        for c in v.list::<Chunk>(&(&self.import.id, u64::from(What::Repository.phase())), None, usize::MAX)?.items {
+            for item in serde_json::from_slice::<Vec<Item>>(&v.service::<Files>()?.read(&c.hash)?)? {
+                if let (Data::Repository(r), Some(s)) = (item.data, self.subject(v, &item.key)?) {
+                    out.push((s, r));
+                }
+            }
+        }
+        Ok(out)
+    }
+    /// The files among these that were brought from there, by their hash.
+    pub fn files(&self, v: &View, all: &[(String, String)]) -> Result<BTreeMap<String, files::store::Kept>, Fault> {
+        let mine = v.list::<Carried>(&(&self.import.id,), None, usize::MAX)?.items;
+        let kept = mine.into_iter().filter_map(|c| c.kept).filter(|k| all.iter().any(|a| a.1 == k.0));
+        Ok(kept.map(|(hash, size, media)| (hash.clone(), files::store::Kept { hash, size, media })).collect())
+    }
+    /// The contents of a file from there, if it could be brought.
+    pub fn file(&self, v: &View, url: &str) -> Result<Option<files::store::Kept>, Fault> {
+        let c = v.get::<Carried>(&(self.import.id.clone(), url.to_owned()))?;
+        Ok(c.and_then(|c| c.kept).map(|(hash, size, media)| files::store::Kept { hash, size, media }))
     }
     /// Text of an item, with links to what it mentions.
     pub fn text(&self, v: &View, item: &Item, text: &str) -> Result<String, Fault> {
@@ -130,8 +160,11 @@ struct Next {
     at: At,
 }
 pub fn ask(tx: &mut Tx, i: &Import) -> Result<(), Fault> {
+    after(tx, i, 0)
+}
+fn after(tx: &mut Tx, i: &Import, at: u64) -> Result<(), Fault> {
     let next = Next { import: i.id.clone(), round: i.round, at: i.next };
-    tx.effect(WRITE, &place(), serde_json::to_value(next)?, 0).map(drop)
+    tx.effect(WRITE, &place(), serde_json::to_value(next)?, at).map(drop)
 }
 
 pub fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
@@ -162,8 +195,25 @@ fn step(tx: &mut Tx, n: &Next, few: usize, left: Option<&(usize, String)>) -> Re
         return Ok(Value::Null);
     }
     let (pass, chunk, from) = i.next;
+    if i.next == (0, 0, 0) && crate::fetch::next(tx, &i)? {
+        return Ok(Value::Null);
+    }
     if pass == GONE {
         return gone(tx, i);
+    }
+    if (chunk, from) == (0, 0) && pass == What::Pull.phase() {
+        let wait = match tx.service::<Targets>()?.0.ready(tx, &Into { import: i.clone() })? {
+            Ready::Yes => None,
+            Ready::No(why) => Some(why),
+        };
+        if let Some(why) = wait {
+            if i.problem != why {
+                i.problem = why;
+                tx.put(&i)?;
+            }
+            return after(tx, &i, tx.now() + AGAIN_IN).map(|()| Value::Null);
+        }
+        i.problem = None;
     }
     let phase = pass % What::PHASES;
     let found = tx.get::<Chunk>(&(i.id.clone(), phase.into(), chunk.into()))?;
@@ -249,13 +299,13 @@ fn one(tx: &mut Tx, to: &Into, item: &Item) -> Result<Became, Fault> {
     for name in &item.names {
         let c = Called { import: id.clone(), name: name.clone(), key: item.key.clone() };
         // Names are for finding what a text means, and in a text a comment has none.
-        if what == What::Ticket && tx.get::<Called>(&c.key())?.as_ref() != Some(&c) {
+        if matches!(what, What::Ticket | What::Pull) && tx.get::<Called>(&c.key())?.as_ref() != Some(&c) {
             tx.put(&c)?;
         }
     }
     let Some(mut a) = old else {
         let around = Around::before(tx, to, item)?;
-        let subject = target.save(tx, to, what, item.at, None, Value::Object(theirs.clone()))?;
+        let subject = target.save(tx, to, what, item.at, Some(&item.data), None, Value::Object(theirs.clone()))?;
         around.after(tx)?;
         let ours = target.now(tx, what, &subject)?.unwrap_or_default();
         tx.put(&Arrived {
@@ -324,13 +374,14 @@ fn one(tx: &mut Tx, to: &Into, item: &Item) -> Result<Became, Fault> {
         tx.put(&a)?;
         return Ok(Became::Same);
     }
-    write(tx, to, &mut a, now, new)?;
+    write(tx, to, Some(&item.data), &mut a, now, new)?;
     Ok(Became::Changed)
 }
 /// Saves `new` over `now`, and remembers what came of it.
 fn write(
     tx: &mut Tx,
     to: &Into,
+    data: Option<&Data>,
     a: &mut Arrived,
     now: Map<String, Value>,
     new: Map<String, Value>,
@@ -338,7 +389,7 @@ fn write(
     let target = &tx.service::<Targets>()?.0;
     let same_text = target.content(tx, a.what, &a.subject)?.map(|c| c.1.hash) == a.hash;
     // A link that becomes another kind is another one.
-    a.subject = target.save(tx, to, a.what, a.at, Some(&a.subject), Value::Object(new.clone()))?;
+    a.subject = target.save(tx, to, a.what, a.at, data, Some(&a.subject), Value::Object(new.clone()))?;
     let after = target.now(tx, a.what, &a.subject)?.unwrap_or_default();
     for (field, v) in new {
         // What was taken, and what changed because of it. What someone wrote here stays theirs.
@@ -381,6 +432,7 @@ fn gone(tx: &mut Tx, mut i: Import) -> Result<Value, Fault> {
     let page = tx.by::<Arrived>("round", &(&i.id,), None, FEW)?.items;
     let old: Vec<Arrived> = page.into_iter().filter(|a| a.round < i.round).collect();
     if old.is_empty() {
+        tx.service::<Targets>()?.0.done(tx, &Into { import: i.clone() })?;
         for c in tx.list::<Chunk>(&(&i.id,), None, usize::MAX)?.items {
             tx.remove(&c)?;
         }
@@ -422,7 +474,7 @@ pub fn decide(tx: &mut Tx, i: Import, c: Conflict, take: bool) -> Result<(), Fau
     if take {
         let mut new = now.clone();
         new.insert(c.field.clone(), c.theirs.clone());
-        tx.from_outside(|tx| write(tx, &Into { import: i }, &mut a, now, new))?;
+        tx.from_outside(|tx| write(tx, &Into { import: i }, None, &mut a, now, new))?;
     } else {
         tx.put(&a)?;
     }

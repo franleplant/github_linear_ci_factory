@@ -7,23 +7,28 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "snake_case")]
 #[schemars(rename = "ImportedWhat")]
 pub enum What {
+    Repository,
     Project,
     Cycle,
     Ticket,
+    Pull,
+    Release,
     Comment,
+    Review,
     Link,
 }
 impl What {
     /// What has to be there before it. Lower ones are written first.
     pub const fn phase(self) -> u8 {
         match self {
-            What::Project | What::Cycle => 0,
+            What::Repository | What::Project | What::Cycle => 0,
             What::Ticket => 1,
-            What::Comment => 2,
-            What::Link => 3,
+            What::Pull | What::Release => 2,
+            What::Comment | What::Review => 3,
+            What::Link => 4,
         }
     }
-    pub const PHASES: u8 = 4;
+    pub const PHASES: u8 = 5;
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -47,12 +52,23 @@ pub struct Item {
     pub data: Data,
 }
 impl Item {
+    /// Files that have to be here before it can be written.
+    pub fn files(&self) -> &[Attached] {
+        match &self.data {
+            Data::Release(r) => &r.files,
+            _ => &[],
+        }
+    }
     pub fn what(&self) -> What {
         match self.data {
+            Data::Repository(_) => What::Repository,
+            Data::Pull(_) => What::Pull,
+            Data::Review(_) => What::Review,
+            Data::Release(_) => What::Release,
             Data::Project(_) => What::Project,
             Data::Cycle(_) => What::Cycle,
             Data::Ticket(_) => What::Ticket,
-            Data::Comment { .. } => What::Comment,
+            Data::Comment(_) => What::Comment,
             Data::Link { .. } => What::Link,
         }
     }
@@ -66,7 +82,15 @@ impl Item {
             Data::Ticket(t) => t.title.clone(),
             Data::Project(p) => p.name.clone(),
             Data::Cycle(c) => format!("{}, {} to {}", self.label(), c.start, c.end),
-            Data::Comment { text, .. } => text.clone(),
+            Data::Comment(c) => c.text.clone(),
+            Data::Repository(r) => r.name.clone(),
+            Data::Pull(p) => p.title.clone(),
+            Data::Review(r) => match (r.text.is_empty(), r.verdict) {
+                (false, _) => r.text.clone(),
+                (true, Verdict::Approve) => "Approved".into(),
+                (true, _) => "Asked for changes".into(),
+            },
+            Data::Release(r) => r.title.clone(),
             Data::Link { from, to, kind } => format!("{from} {} {to}", kind.words()),
         };
         let line = t.lines().next().unwrap_or_default();
@@ -77,22 +101,123 @@ impl Item {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Data {
+    Repository(Repository),
+    Pull(Box<Pull>),
+    Review(Review),
+    Release(Release),
     Project(Project),
     Cycle(Cycle),
     Ticket(Box<Ticket>),
-    Comment {
-        /// The ticket.
-        on: String,
-        /// The comment it answers.
-        #[serde(default)]
-        under: Option<String>,
-        text: String,
-    },
-    Link {
-        from: String,
-        to: String,
-        kind: Link,
-    },
+    Comment(Comment),
+    Link { from: String, to: String, kind: Link },
+}
+
+/// What someone said about something.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Comment {
+    /// The key of what it is about.
+    pub on: String,
+    /// The comment it answers.
+    pub under: Option<String>,
+    pub text: String,
+    /// The lines of a pull request that it is about.
+    pub lines: Option<Lines>,
+    /// Nothing more has to be done about it.
+    pub settled: bool,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Lines {
+    pub path: String,
+    /// As they were before the change.
+    pub before: bool,
+    pub from: u32,
+    pub to: u32,
+    pub commit: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Repository {
+    pub name: String,
+    pub description: String,
+    pub private: bool,
+    pub archived: bool,
+    /// Without any commit.
+    pub empty: bool,
+    /// Its address for Git.
+    pub from: String,
+    /// Where the commits of its pull requests are, such as `refs/pull/*/head`.
+    pub pulls: String,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PullCourse {
+    Draft,
+    Open,
+    Merged,
+    Closed,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Pull {
+    /// The key of the repository.
+    pub repo: String,
+    pub title: String,
+    pub description: String,
+    pub course: PullCourse,
+    /// With whose copy it is in before it, such as `ada:fix`, if it is not in the repository.
+    pub branch: String,
+    pub into: String,
+    pub head: String,
+    pub merged: Option<Merged>,
+    pub closed_at: Option<u64>,
+    /// The keys of tickets that are done when it merges.
+    pub closes: Vec<String>,
+    /// Who was asked to review it and did not yet.
+    pub reviewers: Vec<String>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Merged {
+    pub commit: String,
+    /// Where the target branch was before, if it took over several commits as they are.
+    #[serde(default)]
+    pub before: Option<String>,
+    pub at: u64,
+    pub by: Option<String>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Verdict {
+    Approve,
+    RequestChanges,
+    Comment,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Review {
+    /// The key of the pull request.
+    pub on: String,
+    pub verdict: Verdict,
+    pub text: String,
+    /// What they looked at.
+    pub commit: String,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Release {
+    /// The key of the repository.
+    pub repo: String,
+    pub tag: String,
+    pub title: String,
+    pub notes: String,
+    pub early: bool,
+    /// Nothing for a draft.
+    pub published_at: Option<u64>,
+    pub files: Vec<Attached>,
+}
+/// A file there, which is brought here before what it belongs to.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Attached {
+    pub url: String,
+    pub name: String,
+    pub size: Option<u64>,
 }
 
 /// How a project is doing.

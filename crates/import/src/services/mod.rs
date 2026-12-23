@@ -3,9 +3,12 @@
 
 pub mod adf;
 pub mod beads;
+pub mod github;
+pub mod gitlab;
 pub mod jira;
 pub mod linear;
 
+use crate::item::Missed;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::Value;
@@ -43,6 +46,11 @@ impl Out<'_> {
     pub fn basic(&self) -> String {
         format!("Basic {}", STANDARD.encode(format!("{}:{}", self.user, self.key)))
     }
+    /// What to say for a file at this address. Nothing if that is not the service itself.
+    pub fn for_files(&self, url: &str) -> Option<String> {
+        let own = url.strip_prefix(&self.address).is_some_and(|rest| rest.starts_with('/'));
+        (own && !self.key.is_empty()).then(|| format!("Bearer {}", self.key))
+    }
     pub fn get(&self, path: &str, headers: &[(&str, &str)]) -> Result<Answer, Trouble> {
         self.call("GET", path, headers, None)
     }
@@ -70,6 +78,16 @@ impl Out<'_> {
             body,
         };
         self.network.call(&ask).map_err(|e| Trouble::Later(e.why))
+    }
+}
+
+/// Something that only some people see there, where everyone who sees the ticket would see it.
+pub fn closed_off(key: &str, part: Option<&str>) -> Missed {
+    Missed {
+        key: key.into(),
+        part: part.map(Into::into),
+        why: "Only some people see it there, and everyone in the team would see it here.".into(),
+        instead: Some("Copy it to a place here that only the same people see.".into()),
     }
 }
 

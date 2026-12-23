@@ -43,6 +43,18 @@ Projects come with their milestones, which are the versions of a project in Jira
 
 Files stay in the other service for now, and are listed as not imported.
 
+## GitHub and GitLab
+
+A repository comes with everything around it: its commits, branches and tags, issues, pull requests with their reviews and comments on lines, and releases with their files. Milestones become projects. Give a key that may read it, and name each repository with its owner: `plumbline imports start github core --key TOKEN --within acme/shop`, or `gitlab` instead. For one on your own servers, add `--address https://github.shop.example`.
+
+Tickets go to the team you name, and each repository is made new. One that is private there is private here, and only whoever imports it can open it at first. The others are visible to the whole organization, and to nobody outside it.
+
+- A pull request gets a new number here, and `#12` in a text becomes a link to the right one.
+- An approval that was given there is shown, and does not count. Ask for a new one before you merge.
+- A pull request from someone's own copy of the repository arrives as it is now. New commits there do not.
+- While the import runs, the branches follow the other service. Once it has ended they are yours, and nothing here changes anything there.
+- Confidential issues and internal notes in GitLab stay there. So do pictures in texts, wikis, discussions and settings. The report lists them.
+
 ## Who is who
 
 People are matched to members by email address. Match others yourself, or leave them: someone who is not a member still shows as the author of what they wrote, and gets no access.

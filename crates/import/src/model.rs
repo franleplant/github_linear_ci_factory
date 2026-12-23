@@ -14,14 +14,20 @@ pub fn place() -> Scope {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Service {
+    #[serde(rename = "github")]
+    GitHub,
+    #[serde(rename = "gitlab")]
+    GitLab,
     Linear,
     Jira,
     Beads,
 }
 impl Service {
-    pub const ALL: [Service; 3] = [Service::Linear, Service::Jira, Service::Beads];
+    pub const ALL: [Service; 5] = [Service::GitHub, Service::GitLab, Service::Linear, Service::Jira, Service::Beads];
     pub fn name(self) -> &'static str {
         match self {
+            Service::GitHub => "GitHub",
+            Service::GitLab => "GitLab",
             Service::Linear => "Linear",
             Service::Jira => "Jira",
             Service::Beads => "Beads",
@@ -96,6 +102,8 @@ pub struct Import {
     /// How many of the items it found were already brought in by another import, and by which.
     pub elsewhere: Option<Elsewhere>,
     pub next: At,
+    /// When writing began this time.
+    pub began: u64,
 }
 /// Another import that brought some of the same.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -157,6 +165,34 @@ impl Record for Chunk {
     }
     fn scope(&self) -> Scope {
         place()
+    }
+}
+
+/// A file of the other service, by its address there. What was kept of it lasts, so that a
+/// repeated import does not bring it again.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Carried {
+    pub import: String,
+    pub url: String,
+    pub name: String,
+    /// What it belongs to, as people know it there.
+    pub of: String,
+    pub wanted: bool,
+    /// Its SHA-256, size and media type. Nothing if it could not be brought.
+    pub kept: Option<(String, u64, String)>,
+}
+impl Record for Carried {
+    const TABLE: &'static str = "import_file";
+    const WRITE: Level = Level::Manage;
+    type Key = (String, String);
+    fn key(&self) -> Self::Key {
+        (self.import.clone(), self.url.clone())
+    }
+    fn scope(&self) -> Scope {
+        place()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        if self.wanted { vec![index("wanted", (&self.import,))] } else { vec![] }
     }
 }
 

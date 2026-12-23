@@ -31,7 +31,17 @@ import {
 import { ImportState } from "./state";
 import "./imports.css";
 
-const whats: Record<ImportedWhat, string> = { project: t("Projects"), cycle: t("Cycles"), ticket: t("Tickets"), comment: t("Comments"), link: t("Links between tickets") };
+const whats: Record<ImportedWhat, string> = {
+  repository: t("Repositories"),
+  project: t("Projects"),
+  cycle: t("Cycles"),
+  ticket: t("Tickets"),
+  pull: t("Pull requests"),
+  release: t("Releases"),
+  comment: t("Comments"),
+  review: t("Reviews"),
+  link: t("Links between tickets"),
+};
 const busy = (i: Pick<Import, "state">): boolean => i.state === "reading" || i.state === "writing";
 
 /** One file, sent as soon as it is chosen. The form gets its identifier. */
@@ -283,8 +293,12 @@ function Detail(p: { of: Import; tab: string }) {
             <span>
               <Reference subject={c.subject} /> <span className="mono muted">{c.label}</span> <span className="muted">{c.field}</span>
             </span>
-            <blockquote dir="auto">{plain(c.ours)}</blockquote>
-            <blockquote dir="auto">{plain(c.theirs)}</blockquote>
+            <Facts
+              facts={[
+                [t("Here"), <span key="ours" dir="auto">{plain(c.ours)}</span>],
+                [t("There"), <span key="theirs" dir="auto">{plain(c.theirs)}</span>],
+              ]}
+            />
             <span className="actions">
               <Act op="imports.settle_conflict" input={{ import: i.id, key: c.key, field: c.field, take: "ours" }} label={t("Keep ours")} done={t("It stays as it is here")} />
               <Act op="imports.settle_conflict" input={{ import: i.id, key: c.key, field: c.field, take: "theirs" }} label={t("Use theirs")} done={t("Changed here")} />

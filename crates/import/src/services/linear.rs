@@ -268,7 +268,7 @@ fn comment(n: &Value, out: &mut Batch, people: &mut People) {
         by: people.author(&n["user"], &n["externalUser"], &n["botActor"]),
         at: time(&n["createdAt"]).unwrap_or(0),
         mentions: mentions(&text_),
-        data: Data::Comment { on, under: some(&n["parentId"]), text: text_ },
+        data: Data::Comment(Comment { on, under: some(&n["parentId"]), text: text_, ..Comment::default() }),
     });
 }
 fn relation(n: &Value, teams: &[String]) -> Option<Item> {

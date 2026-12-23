@@ -44,6 +44,10 @@ pub struct Mirror {
     pub sealed: Option<String>,
     /// Patterns for the branches it is for. All branches, and tags as well, if empty.
     pub branches: Vec<String>,
+    /// Where the commits of pull requests are there, such as `refs/pull/*/head`, if they are to come
+    /// as well. They are kept under [`ARRIVED`].
+    #[serde(default)]
+    pub pulls: Option<String>,
     /// It works with their access, and stops when they lose it.
     pub set_by: String,
     pub set_at: u64,
@@ -79,16 +83,27 @@ impl Mirror {
     }
     /// Whether it is for this branch or tag, given by its whole name.
     pub fn covers(&self, name: &str) -> bool {
+        if self.number(name).is_some() {
+            return true;
+        }
         match name.strip_prefix(HEADS) {
             Some(b) => self.branches.is_empty() || self.branches.iter().any(|p| matches(p, b)),
             None => self.branches.is_empty() && name.starts_with(TAGS),
         }
+    }
+    /// Of a pull request there, if this is the name for its commits.
+    pub fn number<'a>(&self, name: &'a str) -> Option<&'a str> {
+        let (before, after) = self.pulls.as_ref()?.split_once('*')?;
+        let n = name.strip_prefix(before)?.strip_suffix(after)?;
+        (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).then_some(n)
     }
     /// What a secret is sealed for. Kept anywhere else, it cannot be read.
     fn purpose(repo: &str, d: Direction, url: &str, user: &str) -> String {
         format!("mirror:{repo}:{}:{user}@{url}", d.name())
     }
 }
+/// Names for the commits of pull requests on another host.
+pub const ARRIVED: &str = "refs/arrived/";
 pub(crate) fn host(url: &str) -> &str {
     url.split('/').nth(2).unwrap_or(url)
 }
@@ -232,7 +247,11 @@ pub fn arrived(tx: &mut Tx, job: &Job, pack: Option<Pack>, moves: &[Move]) -> Re
     let mut left = Vec::new();
     tx.from_outside(|tx| {
         for m in moves {
-            match gate::move_ref(tx, &repo, m, &Through::Outside) {
+            let moved = match mirror.number(&m.name) {
+                Some(n) => gate::keep(tx, &repo, &format!("{ARRIVED}{n}"), m.to),
+                None => gate::move_ref(tx, &repo, m, &Through::Outside),
+            };
+            match moved {
                 Ok(()) => {
                     match m.to {
                         Some(to) => mirror.known.insert(m.name.clone(), to),
@@ -250,8 +269,8 @@ pub fn arrived(tx: &mut Tx, job: &Job, pack: Option<Pack>, moves: &[Move]) -> Re
 }
 
 /// For setting one up.
-pub(crate) fn set(tx: &mut Tx, repo: &Repo, new: NewMirror) -> Result<Mirror, Fault> {
-    let NewMirror { direction, url, user, secret, branches } = new;
+pub(crate) fn set(tx: &mut Tx, repo: &Repo, by: &str, new: NewMirror) -> Result<Mirror, Fault> {
+    let NewMirror { direction, url, user, secret, branches, pulls } = new;
     let old = get(tx, &repo.id, direction)?;
     let same = old.as_ref().filter(|o| o.url == url && o.user == user);
     let purpose = Mirror::purpose(&repo.id, direction, &url, &user);
@@ -265,7 +284,8 @@ pub(crate) fn set(tx: &mut Tx, repo: &Repo, new: NewMirror) -> Result<Mirror, Fa
         direction,
         sealed,
         branches,
-        set_by: tx.actor().member.clone(),
+        pulls,
+        set_by: by.into(),
         set_at: tx.now(),
         turn: old.as_ref().map_or(0, |o| o.turn),
         wanted: 0,
@@ -290,4 +310,5 @@ pub(crate) struct NewMirror {
     pub user: String,
     pub secret: Option<String>,
     pub branches: Vec<String>,
+    pub pulls: Option<String>,
 }

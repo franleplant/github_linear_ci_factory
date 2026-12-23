@@ -129,7 +129,10 @@ impl Mirrors {
         }
         let mut new: Vec<(&String, &Oid)> = theirs
             .iter()
-            .filter(|(name, id)| m.known.get(*name) != Some(id) || here.get(name.as_str()) != Some(id))
+            // The commits of pull requests are under other names here, and nobody else moves those.
+            .filter(|(name, id)| {
+                m.known.get(*name) != Some(id) || (m.number(name).is_none() && here.get(name.as_str()) != Some(id))
+            })
             .collect();
         // The first branch in an empty repository says which one is the main one.
         new.sort_by_key(|(name, _)| Some(*name) != default.as_ref());

@@ -2,15 +2,15 @@
 //! with where to go on.
 
 use crate::Targets;
-use crate::item::{Batch, Item, Missed, What};
+use crate::item::{Attached, Batch, Item, Missed, What};
 use crate::model::*;
-use crate::services::{Out, Trouble, beads, jira, linear};
+use crate::services::{Out, Trouble, beads, github, gitlab, jira, linear};
 use crate::write::matched;
 use files::store::Files;
 use kernel::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use workflows::outside::Outside;
 use workflows::vault::Vault;
 
@@ -24,7 +24,7 @@ const CHUNK: usize = 200;
 /// In place of where to go on: everything is read, and has to be put in order.
 const ORDER: &str = "in order";
 /// Links are in none.
-const ORDERED: [u8; 3] = [What::Cycle.phase(), What::Ticket.phase(), What::Comment.phase()];
+const ORDERED: [u8; 4] = [What::Cycle.phase(), What::Ticket.phase(), What::Pull.phase(), What::Comment.phase()];
 
 #[derive(Serialize, Deserialize)]
 struct Asked {
@@ -48,6 +48,8 @@ struct Found {
     /// Each with their account here, if their address belongs to one.
     people: Vec<(crate::item::Person, Option<String>)>,
     missed: Vec<Missed>,
+    /// Files that are to come here, with what they belong to.
+    files: Vec<(Attached, String)>,
     next: Option<String>,
 }
 
@@ -72,6 +74,22 @@ pub fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
     engine.finish_effect(realm, &e, result, now).map(|_| true)
 }
 
+/// The way to the service of an import.
+pub fn out<'a>(engine: &'a Engine, realm: &str, i: &Import, now: u64) -> Result<Out<'a>, Fault> {
+    let look = |v: &View| v.as_system("the key is only sent to the service", |v| key(v, i));
+    Ok(Out {
+        network: &*engine.service::<Outside>()?.0,
+        address: i.address.clone().unwrap_or_default(),
+        key: engine.look(realm, Actor::nobody("system"), now, look)?.0.unwrap_or_default(),
+        user: i.user.clone().unwrap_or_default(),
+    })
+}
+/// What opens the service, for whoever sends it there.
+pub fn key(v: &View, i: &Import) -> Result<Option<String>, Fault> {
+    let k = v.get::<Key>(&i.id)?;
+    k.map(|k| v.service::<Vault>()?.open(&bound(i), &k.sealed)).transpose()
+}
+
 /// The outer error is worth another try, the inner one is for whoever started the import.
 fn batch(
     engine: &Engine,
@@ -80,21 +98,21 @@ fn batch(
     after: Option<&str>,
     now: u64,
 ) -> Result<Result<Batch, Trouble>, Fault> {
-    let look = |v: &View| {
-        v.as_system("the key is only sent to the service", |v| {
-            let k = v.get::<Key>(&i.id)?;
-            k.map(|k| v.service::<Vault>()?.open(&bound(i), &k.sealed)).transpose()
-        })
-    };
-    let out = || {
-        Ok::<_, Fault>(Out {
-            network: &*engine.service::<Outside>()?.0,
-            address: i.address.clone().unwrap_or_default(),
-            key: engine.look(realm, Actor::nobody("system"), now, look)?.0.unwrap_or_default(),
-            user: i.user.clone().unwrap_or_default(),
-        })
-    };
+    let out = || out(engine, realm, i, now);
     match i.from {
+        Service::GitHub | Service::GitLab => {
+            let look = |v: &View| {
+                v.as_system("only who is known already", |v| {
+                    let all = v.list::<Seen>(&(&i.id,), None, usize::MAX)?.items;
+                    Ok(all.into_iter().map(|s| s.person).collect::<BTreeSet<_>>())
+                })
+            };
+            let known = engine.look(realm, Actor::nobody("system"), now, look)?.0;
+            Ok(match i.from {
+                Service::GitLab => gitlab::read(&out()?, &i.within, &known, after),
+                _ => github::read(&out()?, &i.within, &known, after),
+            })
+        }
         Service::Linear => Ok(linear::read(&out()?, &i.within, after)),
         Service::Jira => Ok(jira::read(&out()?, &i.within, after)),
         Service::Beads => {
@@ -110,8 +128,10 @@ fn keep(engine: &Engine, b: Batch, now: u64) -> Result<Found, Fault> {
     let mut counts = BTreeMap::new();
     let mut phases: BTreeMap<u8, Vec<Item>> = BTreeMap::new();
     let mut keys = Vec::new();
+    let mut carried = Vec::new();
     for item in b.items {
         *counts.entry(item.what()).or_default() += 1;
+        carried.extend(item.files().iter().map(|f| (f.clone(), item.label())));
         if item.what() == What::Ticket {
             keys.push(item.key.clone());
         }
@@ -132,7 +152,7 @@ fn keep(engine: &Engine, b: Batch, now: u64) -> Result<Found, Fault> {
         })
     };
     let people = engine.look(op::ACCOUNTS, Actor::nobody("system"), now, look)?.0;
-    Ok(Found { chunks, counts, keys, people, missed: b.missed, next: b.next })
+    Ok(Found { chunks, counts, keys, people, missed: b.missed, files: carried, next: b.next })
 }
 
 fn put(files: &Files, phase: u8, items: &[Item]) -> Result<Vec<(u8, String, u32)>, Fault> {
@@ -160,7 +180,15 @@ fn order(engine: &Engine, realm: &str, i: &Import, now: u64) -> Result<Found, Fa
         all.sort_by(|a, b| (a.at, &a.key).cmp(&(b.at, &b.key)));
         chunks.extend(put(files, phase, &all)?);
     }
-    Ok(Found { chunks, counts: BTreeMap::new(), keys: vec![], people: vec![], missed: vec![], next: None })
+    Ok(Found {
+        chunks,
+        counts: BTreeMap::new(),
+        keys: vec![],
+        people: vec![],
+        missed: vec![],
+        files: vec![],
+        next: None,
+    })
 }
 
 pub fn on_read(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), Fault> {
@@ -197,6 +225,12 @@ pub fn on_read(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), Fault
     }
     for m in f.missed {
         miss(tx, &mut i, m)?;
+    }
+    for (file, of) in f.files {
+        let c = Carried { import: i.id.clone(), url: file.url, name: file.name, of, wanted: true, kept: None };
+        if tx.get::<Carried>(&c.key())?.is_none_or(|c| c.kept.is_none()) {
+            tx.put(&c)?;
+        }
     }
     for key in f.keys {
         let all = tx.by::<Arrived>("key", &(&key,), None, 20)?.items;

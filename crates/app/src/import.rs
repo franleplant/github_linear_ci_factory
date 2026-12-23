@@ -1,10 +1,12 @@
 //! What imported items become in each area.
 
 use crate::objects::Product;
-use ::import::item::{Course, Data, Item, Link, Stage, What};
+use ::import::item::{Course, Data, Item, Link, PullCourse, Stage, Verdict, What};
 use ::import::write::Into;
-use ::import::{Target, Targets};
+use ::import::{Ready, Target, Targets};
+use code::arrive::{self as repositories, ArrivingRelease, Fetched, Source};
 use kernel::*;
+use pulls::arrive::{self as proposals, ArrivingReview, LinesThere, MergedThere};
 use serde_json::{Value, json};
 use tickets::arrive::plans::{self, ArrivingCycle, ArrivingProject};
 use tickets::arrive::{self, Arriving, Beginning};
@@ -57,6 +59,35 @@ fn writer(tx: &mut Tx, to: &Into, item: &Item) -> Result<String, Fault> {
 fn id(subject: &str) -> &str {
     subject.split_once(':').map_or(subject, |(_, id)| id)
 }
+/// `review:12/345`, a review of pull request 12.
+fn review(subject: &str) -> Result<(u64, u64), Fault> {
+    let ids = id(subject).split_once('/').and_then(|(p, r)| Some((p.parse().ok()?, r.parse().ok()?)));
+    ids.ok_or_else(|| Fault::Broken(format!("no review: {subject}")))
+}
+fn pull(subject: &str) -> Result<u64, Fault> {
+    id(subject).parse().map_err(|_| Fault::Broken(format!("no pull request: {subject}")))
+}
+/// `release:repository/release`.
+fn release(subject: &str) -> Result<(&str, &str), Fault> {
+    id(subject).split_once('/').ok_or_else(|| Fault::Broken(format!("no release: {subject}")))
+}
+/// What it was made of has to be here.
+fn needed(to: &Into, v: &View, key: &str, what: &str) -> Result<String, Fault> {
+    let s =
+        to.subject(v, key)?.ok_or_else(|| Fault::conflict(format!("The {what} it belongs to was not imported.")))?;
+    Ok(id(&s).to_owned())
+}
+/// A change that a comment proposes, as GitHub and GitLab write it in the text.
+fn suggested(text: &str) -> Option<String> {
+    let (_, rest) = text.split_once("```suggestion")?;
+    // GitLab says after it how many lines it is about.
+    let (_, rest) = rest.split_once('\n')?;
+    if rest.starts_with("```") {
+        return Some(String::new());
+    }
+    rest.split_once("\n```").map(|(s, _)| s.replace('\r', ""))
+}
+
 /// `link:` with the kind and both tickets.
 fn ends(subject: &str) -> Result<LinkIn, Fault> {
     let all: Vec<&str> = id(subject).split(' ').collect();
@@ -87,6 +118,72 @@ impl Target for Areas {
             Ok::<_, Fault>(key.as_ref().map(|k| to.subject(tx, k)).transpose()?.flatten().map(|s| id(&s).to_owned()))
         };
         match &item.data {
+            Data::Repository(r) => Ok(serde_json::to_value(repositories::Arriving {
+                name: r.name.clone(),
+                description: r.description.clone(),
+            })?),
+            Data::Pull(p) => {
+                let tickets = p.closes.iter().map(|k| planned(tx, &Some(k.clone()))).collect::<Result<Vec<_>, _>>()?;
+                let merged = match &p.merged {
+                    Some(m) => Some(MergedThere {
+                        commit: m.commit.clone(),
+                        before: m.before.clone(),
+                        at: m.at,
+                        by: m.by.as_ref().map(|b| to.member(tx, b)).transpose()?.unwrap_or_default(),
+                    }),
+                    None => None,
+                };
+                let mut reviewers = Vec::new();
+                for r in &p.reviewers {
+                    reviewers.extend(to.matched(tx, r)?);
+                }
+                Ok(serde_json::to_value(proposals::Arriving {
+                    by: writer(tx, to, item)?,
+                    repo: needed(to, tx, &p.repo, "repository")?,
+                    title: p.title.clone(),
+                    description: to.text(tx, item, &p.description)?,
+                    state: match p.course {
+                        PullCourse::Draft => pulls::State::Draft,
+                        PullCourse::Open => pulls::State::Open,
+                        PullCourse::Merged => pulls::State::Merged,
+                        PullCourse::Closed => pulls::State::Closed,
+                    },
+                    branch: p.branch.clone(),
+                    into: p.into.clone(),
+                    head: p.head.clone(),
+                    closes: tickets.into_iter().flatten().collect(),
+                    reviewers,
+                    merged,
+                    closed_at: p.closed_at,
+                })?)
+            }
+            Data::Review(r) => Ok(serde_json::to_value(ArrivingReview {
+                pull: pull(&needed(to, tx, &r.on, "pull request")?)?,
+                by: writer(tx, to, item)?,
+                verdict: match r.verdict {
+                    Verdict::Approve => pulls::model::Verdict::Approve,
+                    Verdict::RequestChanges => pulls::model::Verdict::RequestChanges,
+                    Verdict::Comment => pulls::model::Verdict::Comment,
+                },
+                text: to.text(tx, item, &r.text)?,
+                head: r.commit.clone(),
+            })?),
+            Data::Release(r) => {
+                let mut files = Vec::new();
+                for f in &r.files {
+                    files.extend(to.file(tx, &f.url)?.map(|k| (f.name.clone(), k.hash)));
+                }
+                Ok(serde_json::to_value(ArrivingRelease {
+                    by: writer(tx, to, item)?,
+                    repo: needed(to, tx, &r.repo, "repository")?,
+                    tag: r.tag.clone(),
+                    title: r.title.clone(),
+                    notes: to.text(tx, item, &r.notes)?,
+                    early: r.early,
+                    published_at: r.published_at,
+                    files,
+                })?)
+            }
             Data::Project(p) => {
                 let lead = p.lead.as_ref().map(|l| to.matched(tx, l)).transpose()?.flatten();
                 let one = |m: &::import::item::Milestone| projects::Milestone {
@@ -138,17 +235,17 @@ impl Target for Areas {
                     closed_at: t.closed_at,
                 })?)
             }
-            Data::Comment { on, under, text } => {
-                let on = to.subject(tx, on)?;
+            Data::Comment(c) => {
+                let on = to.subject(tx, &c.on)?;
                 let on = on.ok_or_else(|| Fault::conflict("What it was written on was not imported."))?;
-                let under = under.as_ref().map(|u| to.subject(tx, u)).transpose()?.flatten();
+                let under = c.under.as_ref().map(|u| to.subject(tx, u)).transpose()?.flatten();
                 let answered = under.map(|u| chat::spot::message_by_id(tx, id(&u))).transpose()?.flatten();
                 // An answer to an answer is in the same thread.
                 let conversation = answered.map_or(on, |m| match m.conversation.starts_with("thread:") {
                     true => m.conversation,
                     false => format!("thread:{}", m.id),
                 });
-                let (text, by) = (to.text(tx, item, text)?, writer(tx, to, item)?);
+                let (text, by) = (to.text(tx, item, &c.text)?, writer(tx, to, item)?);
                 Ok(serde_json::to_value(chat::arrive::Arriving { conversation, text, by })?)
             }
             Data::Link { from, to: other, kind: k } => {
@@ -169,6 +266,16 @@ impl Target for Areas {
 
     fn now(&self, v: &View, what: What, subject: &str) -> Result<Option<Value>, Fault> {
         Ok(match what {
+            What::Repository => repositories::now(v, id(subject))?.map(serde_json::to_value).transpose()?,
+            What::Pull => proposals::now(v, pull(subject)?)?.map(serde_json::to_value).transpose()?,
+            What::Review => {
+                let (p, r) = review(subject)?;
+                proposals::review(v, p, r)?.map(serde_json::to_value).transpose()?
+            }
+            What::Release => {
+                let (repo, r) = release(subject)?;
+                repositories::release(v, repo, r)?.map(serde_json::to_value).transpose()?
+            }
             What::Project => plans::project(v, id(subject))?.map(serde_json::to_value).transpose()?,
             What::Cycle => plans::cycle(v, id(subject))?.map(serde_json::to_value).transpose()?,
             What::Ticket => arrive::now(v, id(subject))?.map(serde_json::to_value).transpose()?,
@@ -187,11 +294,38 @@ impl Target for Areas {
         to: &Into,
         what: What,
         at: u64,
+        data: Option<&Data>,
         old: Option<&str>,
         new: Value,
     ) -> Result<String, Fault> {
         let import = to.import.id.clone();
         match what {
+            What::Repository => {
+                let a: repositories::Arriving = serde_json::from_value(new)?;
+                let private = matches!(data, Some(Data::Repository(r)) if r.private);
+                Ok(format!("repo:{}", repositories::save(tx, old.map(id), &to.import.by, private, a)?))
+            }
+            What::Pull => {
+                let a: proposals::Arriving = serde_json::from_value(new)?;
+                let b = proposals::Beginning { import, by: to.author(tx, &a.by)?, at };
+                let old = old.map(pull).transpose()?;
+                Ok(pulls::model::subject(proposals::save(tx, old, &b, a)?))
+            }
+            What::Review => {
+                let a: ArrivingReview = serde_json::from_value(new)?;
+                let b = proposals::Beginning { import, by: to.author(tx, &a.by)?, at };
+                let (p, old) = (a.pull, old.map(review).transpose()?.map(|r| r.1));
+                Ok(format!("review:{p}/{}", proposals::save_review(tx, old, &b, a)?))
+            }
+            What::Release => {
+                let a: ArrivingRelease = serde_json::from_value(new)?;
+                let by = to.author(tx, &a.by)?;
+                let repo = a.repo.clone();
+                let old = old.map(release).transpose()?.map(|r| r.1);
+                let all = to.files(tx, &a.files)?;
+                let kept = |hash: &str| all.get(hash).cloned();
+                Ok(format!("release:{repo}/{}", repositories::save_release(tx, old, by, at, a, &kept)?))
+            }
             What::Project => {
                 let a: ArrivingProject = serde_json::from_value(new)?;
                 let by = to.author(tx, &a.by)?;
@@ -206,7 +340,20 @@ impl Target for Areas {
             What::Comment => {
                 let a: chat::arrive::Arriving = serde_json::from_value(new)?;
                 let by = to.author(tx, &a.by)?;
-                let id = chat::arrive::save::<Product>(tx, old.map(id), &import, by, at, a)?;
+                let (on, text) = (a.conversation.clone(), a.text.clone());
+                let id = chat::arrive::save::<Product>(tx, old.map(id), &import, by.clone(), at, a)?;
+                if let (true, Some(Data::Comment(c))) = (on.starts_with("pull:"), data) {
+                    let b = proposals::Beginning { import, by, at };
+                    let there = |l: &::import::item::Lines| LinesThere {
+                        path: l.path.clone(),
+                        before: l.before,
+                        from: l.from,
+                        to: l.to,
+                        commit: l.commit.clone(),
+                    };
+                    let lines = c.lines.as_ref().map(there);
+                    proposals::thread(tx, pull(&on)?, &id, &b, lines.as_ref(), suggested(&text), c.settled)?;
+                }
                 Ok(format!("message:{id}"))
             }
             What::Link => {
@@ -253,11 +400,40 @@ impl Target for Areas {
     fn content(&self, v: &View, what: What, subject: &str) -> Result<Option<(Scope, Origin)>, Fault> {
         let id = id(subject).to_owned();
         Ok(match what {
+            What::Repository => None,
+            What::Pull => v.get::<pulls::Pull>(&pull(subject)?)?.map(|p| (p.scope(), p.origin)),
+            What::Review => v.get::<pulls::model::Review>(&review(subject)?)?.map(|r| (r.scope(), r.origin)),
+            What::Release => {
+                let (repo, r) = release(subject)?;
+                v.get::<code::releases::Release>(&(repo.to_owned(), r.to_owned()))?.map(|r| (r.scope(), r.origin))
+            }
             What::Project => v.get::<Project>(&id)?.map(|p| (p.scope(), p.origin)),
             What::Ticket => v.get::<Ticket>(&id)?.map(|t| (t.scope(), t.origin)),
             What::Comment => chat::spot::message_by_id(v, &id)?.map(|m| (m.place, m.origin)),
             What::Cycle | What::Link => None,
         })
+    }
+
+    fn ready(&self, tx: &mut Tx, to: &Into) -> Result<Ready, Fault> {
+        for (repo, there) in to.repositories(tx)? {
+            if there.empty {
+                continue;
+            }
+            let secret = to.key(tx)?;
+            let from = Source { url: there.from, user: "x-access-token".into(), secret, pulls: there.pulls };
+            match repositories::fetch(tx, id(&repo), &to.import.by, to.import.began, from)? {
+                Fetched::Yes => {}
+                Fetched::No(why) => return Ok(Ready::No(why)),
+            }
+        }
+        Ok(Ready::Yes)
+    }
+
+    fn done(&self, tx: &mut Tx, to: &Into) -> Result<(), Fault> {
+        for (repo, _) in to.repositories(tx)? {
+            repositories::stop(tx, id(&repo))?;
+        }
+        Ok(())
     }
 
     fn account(&self, v: &View, email: &str) -> Result<Option<String>, Fault> {

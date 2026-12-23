@@ -35,7 +35,7 @@ struct Issue {
     external_ref: Option<String>,
     labels: Option<Vec<String>>,
     dependencies: Option<Vec<Dependency>>,
-    comments: Option<Vec<Comment>>,
+    comments: Option<Vec<Said>>,
     ephemeral: bool,
     is_template: bool,
 }
@@ -51,7 +51,7 @@ struct Dependency {
 }
 #[derive(Deserialize, Default)]
 #[serde(default)]
-struct Comment {
+struct Said {
     id: serde_json::Value,
     author: String,
     text: String,
@@ -202,7 +202,7 @@ fn issue(i: Issue, out: &mut Batch, seen: &mut BTreeSet<String>) {
             by: person(&c.author),
             at: when(&c.created_at).unwrap_or(at),
             mentions: mentions_of(&c.text, &prefix),
-            data: Data::Comment { on: i.id.clone(), under: None, text: c.text },
+            data: Data::Comment(Comment { on: i.id.clone(), text: c.text, ..Comment::default() }),
         });
     }
     let mut left = Vec::new();

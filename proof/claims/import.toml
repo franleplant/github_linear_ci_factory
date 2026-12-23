@@ -87,3 +87,21 @@ covers = "code"
 file = "crates/sim/tests/imports/services.rs"
 check = "a_key_goes_only_to_its_service_and_nobody_reads_it_back"
 limits = "Linear only, and the operations that show an import."
+
+[[claim]]
+supports = ["ADM-4", "ADM-6"]
+claim = "A repository from GitHub arrives with its commits, branches, tags, issues, milestones, pull requests, reviews, comments on lines and releases with their files. A merged pull request still shows what it changed, an approval given there does not count here, and repeating the import adds nothing twice."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/moving_in.rs"
+check = "a_repository_moves_here_from_github_with_all_that_belongs_to_it"
+limits = "One small repository. The commits come over HTTP from Git's own server, and the rest from a made-up GitHub. Its questions were compared by hand with GitHub's published schema. Not tried with the real service. Pictures in texts, discussions, wikis and settings do not come along, and the report says so."
+
+[[claim]]
+supports = ["ADM-4", "ADM-6"]
+claim = "A project from GitLab arrives with its commits, issues, merge requests, approvals, comments on lines and releases. Confidential issues and internal notes stay there, and are listed."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/moving_in.rs"
+check = "a_repository_moves_here_from_gitlab_without_what_was_only_for_some"
+limits = "One small project. The commits come over HTTP from Git's own server, and the rest from a made-up GitLab that answers as its documentation says. Not tried with the real service."

@@ -14,13 +14,15 @@ use ureq::http::{Request, Response, Uri};
 use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 use ureq::{Agent, Body, Error, SendBody, Timeout};
-use workflows::outside::{Answer, Ask, Network, PATIENCE, Unanswered};
+use workflows::outside::{Answer, Ask, Fetched, Network, PATIENCE, Unanswered};
 
 /// The most of an answer that is read.
 const MOST: u64 = 1 << 20;
 
 pub struct Internet {
     agent: Agent,
+    /// For files, which take as long as they take.
+    slow: Agent,
     inside: BTreeSet<String>,
 }
 
@@ -28,7 +30,8 @@ impl Internet {
     /// `inside` are the host names that may be in this network.
     pub fn new(inside: BTreeSet<String>) -> Self {
         let agent = guarded(inside.clone(), Duration::from_millis(PATIENCE), false);
-        Internet { agent, inside }
+        let slow = guarded(inside.clone(), Duration::from_secs(1500), false);
+        Internet { agent, slow, inside }
     }
 }
 /// A client that reaches the internet, and in this network only the names in `inside`.
@@ -192,8 +195,8 @@ pub fn before_sending(e: &Error) -> bool {
     }
 }
 
-impl Network for Internet {
-    fn call(&self, ask: &Ask) -> Result<Answer, Unanswered> {
+impl Internet {
+    fn send(&self, agent: &Agent, ask: &Ask) -> Result<Response<Body>, Unanswered> {
         let failed =
             |e: Error| Unanswered { may_have_arrived: !before_sending(&e), why: format!("The call failed: {e}.") };
         // Only a name in this network can be reached without TLS, because there may be no certificate for it.
@@ -207,10 +210,23 @@ impl Network for Internet {
             request = request.header(name, value);
         }
         let answer = match &ask.body {
-            Some(b) => request.body(b.clone()).map_err(Error::Http).and_then(|r| self.agent.run(r)),
-            None => request.body(()).map_err(Error::Http).and_then(|r| self.agent.run(r)),
+            Some(b) => request.body(b.clone()).map_err(Error::Http).and_then(|r| agent.run(r)),
+            None => request.body(()).map_err(Error::Http).and_then(|r| agent.run(r)),
         };
-        let mut answer = answer.map_err(failed)?;
+        answer.map_err(failed)
+    }
+}
+impl Network for Internet {
+    fn fetch(&self, ask: &Ask) -> Result<Fetched, Unanswered> {
+        let answer = self.send(&self.slow, ask)?;
+        let location = answer.headers().get("location").and_then(|v| v.to_str().ok()).map(Into::into);
+        let status = answer.status().as_u16();
+        // How much is taken is for whoever asks.
+        let body = answer.into_body().into_with_config().limit(u64::MAX).reader();
+        Ok(Fetched { status, location, body: Box::new(body) })
+    }
+    fn call(&self, ask: &Ask) -> Result<Answer, Unanswered> {
+        let mut answer = self.send(&self.agent, ask)?;
         let media = answer.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or_default().to_owned();
         let headers = answer.headers().iter();
         let headers = headers.filter_map(|(n, v)| Some((n.as_str().to_owned(), v.to_str().ok()?.to_owned()))).collect();

@@ -53,6 +53,8 @@ ureq = { workspace = true, features = ["json"] }
 [dev-dependencies]
 docs.workspace = true
 sim.workspace = true
+chat.workspace = true
+pulls.workspace = true
 tower.workspace = true
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 axum = { workspace = true, features = ["form"] }
