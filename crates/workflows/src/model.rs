@@ -294,6 +294,9 @@ pub struct Run {
     /// lends its access.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_by: Option<String>,
+    /// Where its result will be read, if it sees only what everyone there may see (CHAT-8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audience: Option<Scope>,
     /// It is help for another run, and stays within what that could do (FAC-10).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub within: Option<Within>,

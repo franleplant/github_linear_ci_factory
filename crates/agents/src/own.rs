@@ -137,6 +137,21 @@ pub fn start(tx: &mut Tx, t: Task) -> Result<Result<Run, String>, Fault> {
         give(tx, &m, &a, &t.place, Start { inputs, ..t.start })
     })
 }
+/// Tells an agent more while it works on what [`start`] gave it, and says whether it was in time.
+/// The caller decided that whoever writes may.
+pub fn tell(tx: &mut Tx, run: &str, by: &str, text: &str, untrusted: bool) -> Result<bool, Fault> {
+    let Some(mut s) = tx.get::<Session>(&(run.to_owned(), 0, 0))? else { return Ok(false) };
+    let over = tx.get::<StepRun>(&(run.to_owned(), 0, 0))?.is_none_or(|s| s.state.is_over());
+    if over || s.phase == work::Phase::Ended || s.told.len() >= 50 {
+        return Ok(false);
+    }
+    if untrusted {
+        tx.mark_untrusted(run);
+    }
+    s.told.push(work::Told { by: by.to_owned(), text: expr::cut(text.trim(), LONGEST) });
+    tx.put(&s)?;
+    Ok(true)
+}
 /// Gives an agent a task at a place. The caller decided that this is allowed.
 fn give(tx: &mut Tx, m: &Member, a: &Agent, place: &Scope, s: Start) -> Result<Result<Run, String>, Fault> {
     let w = workflow(tx, m, a, place)?;
@@ -269,6 +284,7 @@ pub(crate) fn help(tx: &mut Tx, s: &Session, what: &Use) -> Result<Result<Helper
         inputs: task(part),
         contents: run.contents.clone(),
         asked_by: run.asked_by.clone(),
+        audience: run.audience.clone(),
         untrusted: run.untrusted || tx.is_untrusted_run(&s.run)?,
         within: Some(Within {
             at: s.at,

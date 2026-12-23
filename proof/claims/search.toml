@@ -108,7 +108,7 @@ limits = "One story, with one ticket."
 
 [[claim]]
 supports = ["NAV-6"]
-claim = "On screen, each statement of an answer leads to its sources, one without a source is left out, and a question that nothing answers gets that as its answer. A question can also be asked from the box that finds things."
+claim = "On screen, each statement of an answer leads to its sources, one without a source is left out, and a question that nothing answers gets that as its answer. A question can also be asked from the box that finds things, and is then about the ticket on screen."
 level = "tested"
 covers = "code"
 file = "web/e2e/work-questions.spec.ts"

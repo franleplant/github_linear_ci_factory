@@ -2,7 +2,7 @@
 
 use ::evidence::format::{Exit, Format};
 use ::evidence::intake::Produced;
-use ::evidence::links::{Affected, Change, Counting, Criterion, Demand, Does, Links, Repository};
+use ::evidence::links::{Affected, Change, Counting, Criterion, Demand, Does, Links, Marked, Repository};
 use ::evidence::model::{Made, Said, Strength};
 use ::evidence::{standing, uses};
 use ::pulls::Pull;
@@ -10,7 +10,7 @@ use ::pulls::others::{Evidence as Shown, Unmet};
 use code::model::{ChangeKind, HEADS, Ref, Repo, Rule};
 use files::store::Kept;
 use kernel::*;
-use objects::{Oid, Source};
+use objects::{Mode, Oid, Source, diff};
 use std::collections::BTreeMap;
 use tickets::model::Ticket;
 use tickets::ops::{CreateIn, Fields};
@@ -48,6 +48,7 @@ pub fn links() -> Links {
             Ok(all.into_iter().filter_map(now).map(|(test, a)| (test, said(a))).collect())
         },
         demands,
+        marked,
         owners,
         touched: |tx, on| pull(on).map_or(Ok(()), |id| ::pulls::life::touched(tx, id)),
         supported: |tx, ticket, criterion, supported, accepted| {
@@ -212,8 +213,55 @@ fn does(k: ChangeKind) -> Does {
         ChangeKind::CriticalCode => Does::CriticalCode,
     }
 }
-fn owners(_: &View, _: &Change, _: &[String]) -> Result<Vec<Affected>, Fault> {
-    Ok(vec![])
+/// By the marks on the branch it goes into, since a change must not decide this about itself.
+fn marked(v: &View, c: &Change) -> Result<Vec<Marked>, Fault> {
+    let Some(target) = c.target else { return Ok(vec![]) };
+    let s = code::packs::Reader::open(v, &c.repo)?;
+    let marks = code::critical::read(&s, target)?;
+    if marks.marks.is_empty() {
+        return Ok(vec![]);
+    }
+    let tree = |c: Oid| s.commit(c).map(|c| c.tree).map_err(code::packs::fault);
+    let changes = diff::trees(&s, c.base.map(tree).transpose()?, Some(tree(c.head)?));
+    let changes = changes.and_then(|all| diff::with_moves(&s, all)).map_err(code::packs::fault)?;
+    let mut out = Vec::new();
+    for m in marks.touched(&s, &changes)? {
+        let now = changes.iter().find(|c| c.path == m.path).and_then(|c| c.after);
+        let left = match now {
+            Some((Mode::File | Mode::Executable, id)) => {
+                marks.places(&s, &m.path, &s.blob(id).map_err(code::packs::fault)?)?.contains(&m)
+            }
+            other => other.is_some(),
+        };
+        let lines = m.lines.map(|l| (l.from, l.to));
+        out.push(Marked { path: m.path, name: m.symbol, lines, gone: !left, why: m.reason });
+    }
+    Ok(out)
+}
+fn owners(v: &View, c: &Change, paths: &[String]) -> Result<Vec<Affected>, Fault> {
+    let Some(target) = c.target else { return Ok(vec![]) };
+    let s = code::packs::Reader::open(v, &c.repo)?;
+    let tree = s.commit(target).map_err(code::packs::fault)?.tree;
+    let mut out = Vec::new();
+    for (who, files) in code::owners::read(v, &s, tree)?.split(paths.iter().map(String::as_str)) {
+        let name = v.as_system("names in a file that the reader can read", |v| {
+            Ok(match &who {
+                Subject::Member(m) => v.get::<Member>(m)?.map(|m| m.name),
+                Subject::Team(t) => v.get::<Place>(&Scope::team(t).0)?.map(|p| p.name),
+            })
+        })?;
+        let Some(name) = name else { continue };
+        let mut files = files.into_iter();
+        let first = files.next().unwrap_or_default();
+        let why = match files.len() {
+            0 => format!("Owns {first}"),
+            1 => format!("Owns {first} and 1 more path that this changes"),
+            n => format!("Owns {first} and {n} more paths that this changes"),
+        };
+        let (kind, id) = who.parts();
+        out.push(Affected { place: format!("{kind}:{id}"), name, why });
+    }
+    Ok(out)
 }
 fn ticket(tx: &mut Tx, team: &str, repo: &str, title: &str, text: &str) -> Result<String, Fault> {
     let set = Fields {

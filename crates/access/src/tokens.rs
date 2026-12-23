@@ -105,7 +105,7 @@ impl Command for AddToken {
             return Err(Fault::conflict("This token already exists."));
         }
         let me = tx.actor().clone();
-        if me.asked_by.is_some() || me.run.is_some() {
+        if me.asked_by.is_some() || me.audience.is_some() || me.run.is_some() {
             return Err(forbidden("A run cannot create access tokens that outlive it."));
         }
         tx.require(&Scope::member(&me.member), Level::Write)?;
