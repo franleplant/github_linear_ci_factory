@@ -1,6 +1,6 @@
 //! What is stored about workflows, runs, steps, checks and money.
 
-use crate::definition::{Definition, Kind, Limits};
+use crate::definition::{Definition, Kind, Limits, Size};
 use kernel::record::index;
 use kernel::{EventType, Record, Scope};
 use rules::budget;
@@ -9,7 +9,7 @@ use rules::runs;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[allow(clippy::trivially_copy_pass_by_ref)]
 fn is_false(b: &bool) -> bool {
@@ -88,6 +88,10 @@ pub struct Workflow {
     /// The file in its repository that says what it is, if it is kept there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    /// The agent whose own work it is, given to it directly and not by a workflow that someone wrote.
+    /// Plumbline keeps it in step with the agent, so nobody edits it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub of_agent: Option<String>,
     /// The event kinds it listens to, and where.
     pub listens: Vec<(String, Scope)>,
     /// Events that matched while it was paused.
@@ -241,6 +245,9 @@ pub struct Run {
     /// lends its access.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_by: Option<String>,
+    /// It is help for another run, and stays within what that could do (FAC-10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub within: Option<Within>,
     /// It has executed or read untrusted content (ACC-14).
     pub untrusted: bool,
     /// Its version is one that only a branch has, and not the one in force.
@@ -270,6 +277,19 @@ pub struct Run {
     /// When it next looks at its own time limits.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alarm: Option<u64>,
+}
+/// What the agent could do that asked for help.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "RunWithin")]
+pub struct Within {
+    /// Which step of the run that caused this one asked for it.
+    pub at: u64,
+    pub item: u64,
+    /// That agent, and everyone who limited it.
+    pub helps: Vec<String>,
+    pub caps: Vec<kernel::Caps>,
+    /// What could still be changed after reading something untrusted.
+    pub when_untrusted: BTreeSet<String>,
 }
 impl Record for Run {
     const TABLE: &'static str = "run";
@@ -318,6 +338,9 @@ pub struct Hold {
     pub runner: String,
     /// When another runner may take the step if this one says nothing.
     pub until: u64,
+    /// When the machine was given to the step. It is paid for from then on.
+    #[serde(default)]
+    pub since: u64,
     /// The access token the step works with. It ends with the hold.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
@@ -353,6 +376,12 @@ pub struct StepRun {
     pub offered: Option<u64>,
     /// The machines it asks for, or empty for any.
     pub machines: String,
+    /// How large its machine is, if its agent wanted a larger one than the step names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<Size>,
+    /// A budget that pays for its machine besides the run's: that of the agent that wanted it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub also_pays: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hold: Option<Hold>,
     /// The machine that has or had the current attempt.
@@ -374,6 +403,9 @@ pub struct StepRun {
     /// The run it started.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub child: Option<String>,
+    /// It is an agent's, and waits until people or other agents are done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rest: Option<Rest>,
     /// The decision it asked for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decision: Option<String>,
@@ -384,6 +416,14 @@ pub struct StepRun {
     /// The run whose result this is, when a repeat kept what had succeeded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reused_from: Option<String>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "StepRest")]
+pub struct Rest {
+    /// Milliseconds it still had to work when it began to wait.
+    pub left: u64,
+    /// What it waited for happened, so it goes on as soon as its run does.
+    pub over: bool,
 }
 impl StepRun {
     pub fn lease(&self) -> Option<Lease<String>> {
@@ -401,7 +441,7 @@ impl Record for StepRun {
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         let mut all = Vec::new();
-        if let (StepState::Pending, Some(seq)) = (self.state, self.offered) {
+        if let (StepState::Pending | StepState::Running, Some(seq)) = (self.state, self.offered) {
             all.push(index("offered", (&self.machines, seq)));
         }
         if let (StepState::Running, Some(h)) = (self.state, &self.hold) {
@@ -631,6 +671,7 @@ events! {
     RunEnded "run.finished" "A run succeeded, failed, or was cancelled." { run: String, workflow: String, state: RunState }
     StepMoved "step.changed" "A step of a run started, ended, or is waiting." { run: String, step: String, item: u64, state: StepState }
     StepWorks "step.agent" "A run handed a step to an agent, or handed it back after a pause." { run: String, at: u64, item: u64, attempt: u64 }
+    Errand "step.errand" "A machine did what an agent wanted done on it." { run: String, at: u64, item: u64, attempt: u64, number: u64 }
     StepAsks "step.asks" "A run asked for a decision and waits for it." { run: String, at: u64, item: u64, attempt: u64 }
     CheckEnded "check.finished" "A check gave a result about an exact version." { repo: String, commit: String, name: String, passed: bool, run: Option<String> }
     TestUnreliable "test.unreliable" "A test passed and failed on the same contents for the first time." { workflow: String, step: String, run: String }

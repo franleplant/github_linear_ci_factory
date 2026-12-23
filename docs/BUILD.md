@@ -55,7 +55,8 @@ The rules for the merge queue, leases through review (TKT-24), and run states ar
 4. Run `cargo xtask generate`, then build the screen from `web/src/ui` as [INTERFACE.md](INTERFACE.md) says, with a recording in `web/e2e`.
 5. Write `docs/guide/<area>.md` with an example of each operation in a `sh` block, and generate again. The examples are run against the product, and a missing one fails the checks. `docs/guide/tickets.md` shows the form.
 6. Add `proof/claims/<area>.toml`.
-7. Land it with `scripts/land.sh`.
+7. When the area is finished, promise its operations with `cargo xtask promise <area>`. From then on a change that breaks programs fails the checks. To end an operation, put it in `docs/api/leaving.json` and keep it for a year.
+8. Land it with `scripts/land.sh`.
 
 ## Recordings
 
@@ -89,21 +90,19 @@ scripts/record.sh e2e/tickets.spec.ts   # the ones tagged @film, at a human pace
 ```sh
 scripts/check.sh            # everything
 scripts/check.sh rust web   # some of it
-scripts/land.sh 12          # ask GitHub to check and merge pull request 12
+scripts/land.sh 12          # check what pull request 12 touches, and merge it
+scripts/land.sh 12 rust e2e # the same with these checks
 ```
 
-`land.sh` keeps the promise Plumbline's own queue makes: main only moves to contents that were tested exactly as they land. Use it for every merge, with no other route to main.
+Everything runs on your own machine. There is no CI at GitHub, no line, and nobody to wait for.
 
-- **It labels the pull request `land`, and GitHub Actions does the rest** (`.github/workflows/land.yml`, `scripts/line.py`). You do not have to wait. You hear from GitHub when it is merged, or from a comment that says why not.
-- **Its own checks on GitHub have to pass first.** If they fail, push a fix. The label stays, so what you push lands once it passes. Take the label off to stop that.
-- **Everyone ready is tested together.** Each becomes one merge commit on top of the one before, every check runs on the last one, and main moves to it in one step.
-- **When they fail together,** the first half goes next by itself, and so on until the one at fault is alone. That one gets a comment and loses its label.
-- **A conflict with main** gets a comment too. Merge main, resolve it, and run `land.sh` again. It then gets the label `land-first`: while its new checks run, those that conflict with it wait, unless they lost before too, so that nobody loses again and again.
-- **A change to `.github/workflows` lands from your machine,** because GitHub lets no workflow change workflows. `land.sh` sees that by itself. Then stay in the same turn until it has ended, because a cloud session that goes quiet is put to sleep. Leave the checkout and the pull request's description alone meanwhile. `LAND_HERE=1` does the same for any pull request, if Actions does not work. How that goes is in `scripts/land.py`.
-- **A check is not repeated on files it already passed on.** `kani` and the models and proofs in `spec` are slow and read few files, listed in `reads` in `scripts/check.sh`. If you make one of them read something else, add it there, or a change to it could land unchecked.
-- **`postgres` and `e2e` run alone**, because they wait for real time to pass. The rest run side by side. `speed` measures 1,000 claims on main after landing and never stops a merge.
+- **`land.sh` brings main in,** runs the checks for what you touched, pushes, and merges. If main moves meanwhile it brings that in too, without checking again. It names the files when there is a conflict: merge main, resolve it, and run it again.
+- **`e2e` only runs when you name it.** When you change a screen, run its own scripts first, or name `e2e`.
+- **Main can break when two changes meet.** All checks run on main again and again, and what they find is fixed there. That never stops you from merging: when a check fails and main fails it too, name only the other checks.
+- **With `REUSE=1` a check is not repeated on files it already passed on.** `kani` and the models and proofs in `spec` are slow and read few files, listed in `reads` in `scripts/check.sh`. If you make one of them read something else, add it there, or a change to it could go unchecked.
+- **`postgres` and `e2e` run alone**, because they wait for real time to pass. The rest run side by side. `speed` measures 1,000 claims and only runs when named.
 
-The scripts enter one pinned environment by themselves when Nix is installed, and CI runs the same one. For a shell in it, run `nix develop`. The first time takes about a minute.
+The scripts enter one pinned environment by themselves when Nix is installed. For a shell in it, run `nix develop`. The first time takes about a minute.
 
 | Pinned in | What |
 |---|---|

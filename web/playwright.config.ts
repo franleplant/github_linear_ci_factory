@@ -12,12 +12,13 @@ export default defineConfig({
   projects: [
     // Whoever installs Plumbline: everything else needs their account and organization.
     { name: "setup", testMatch: "setup.spec.ts" },
-    { name: "scripts", testIgnore: ["setup.spec.ts", "every-view.spec.ts", "browsers.spec.ts"], workers: 1, dependencies: ["setup"] },
-    { name: "every view", testMatch: "every-view.spec.ts", dependencies: ["scripts"] },
+    { name: "scripts", testIgnore: ["setup.spec.ts", "crawl.spec.ts", "every-view.spec.ts", "browsers.spec.ts"], workers: 1, dependencies: ["setup"] },
+    { name: "crawl", testMatch: "crawl.spec.ts", dependencies: ["scripts"] },
+    { name: "every view", testMatch: "every-view.spec.ts", dependencies: ["crawl"] },
     // The engines behind the main browsers (QUAL-7). Chrome and Edge share the one used above.
-    { name: "Firefox", testMatch: "browsers.spec.ts", dependencies: ["scripts"], use: { browserName: "firefox", channel: "", permissions: [] } },
-    { name: "Safari", testMatch: "browsers.spec.ts", dependencies: ["scripts"], use: { browserName: "webkit", channel: "", permissions: [] } },
-    { name: "iPhone", testMatch: "browsers.spec.ts", dependencies: ["scripts"], use: { ...devices["iPhone 15"], channel: "", permissions: [], video: "off" } },
+    { name: "Firefox", testMatch: "browsers.spec.ts", dependencies: ["crawl"], use: { browserName: "firefox", channel: "", permissions: [] } },
+    { name: "Safari", testMatch: "browsers.spec.ts", dependencies: ["crawl"], use: { browserName: "webkit", channel: "", permissions: [] } },
+    { name: "iPhone", testMatch: "browsers.spec.ts", dependencies: ["crawl"], use: { ...devices["iPhone 15"], channel: "", permissions: [], video: "off" } },
   ],
   use: {
     // The browser people use, and not its smaller stand-in for scripts.

@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: providers
 
-Everything that can be done with providers.
+Everything that can be done with providers. [The guide](../guide/providers.md) explains how it fits together.
 
 ## Connect model provider
 
@@ -22,7 +22,7 @@ It takes:
 | `name` | text | Optional. |
 | `address` | text | Optional. Where it is reached, such as `https://models.example.com/v1`. The Claude API's own if left out. |
 | `key` | text | Optional. For the Claude API, an API key from the Claude Console. Leave out to keep the one there is, or if your service asks for none. |
-| `models` | list of {name, title, context, output, costs, long} | Optional. The models agents can use. Known already for the Claude API. |
+| `models` | list of {name, title, context, output, costs, long, sees} | Optional. The models agents can use. Known already for the Claude API. |
 
 It answers:
 
@@ -32,12 +32,17 @@ It answers:
 | `name` | text |  |
 | `kind` | anthropic\|compatible |  |
 | `address` | text | Where it is reached. |
-| `models` | list of {name, title, context, output, costs, long} |  |
+| `models` | list of {name, title, context, output, costs, long, sees} |  |
 | `has_key` | yes or no |  |
 | `connected_by` | text |  |
 | `since` | number | The position in the log at which it was connected. Earlier ones are preferred. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it answers again. |
 
+```sh
+plumbline providers connect compatible --provider $OWN --name "House models"
+OWN=$(plumbline providers connect compatible --name "Our own" --address https://models.example.com/v1 --models '[{"name": "house-model", "title": "House model", "context": 128000, "output": 8000}]' --only id)
+CLAUDE=$(plumbline providers connect anthropic --name "Claude" --key an-api-key --only id)
+```
 
 ## Disconnect model provider
 
@@ -65,12 +70,15 @@ It answers:
 | `name` | text |  |
 | `kind` | anthropic\|compatible |  |
 | `address` | text | Where it is reached. |
-| `models` | list of {name, title, context, output, costs, long} |  |
+| `models` | list of {name, title, context, output, costs, long, sees} |  |
 | `has_key` | yes or no |  |
 | `connected_by` | text |  |
 | `since` | number | The position in the log at which it was connected. Earlier ones are preferred. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it answers again. |
 
+```sh
+plumbline providers disconnect $OWN
+```
 
 ## Model providers
 
@@ -90,3 +98,7 @@ It answers:
 |---|---|---|
 | `items` | list of {id, name, kind, address, models, has_key, connected_by, since, trouble} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
+
+```sh
+plumbline providers list
+```

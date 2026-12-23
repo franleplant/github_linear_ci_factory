@@ -4,6 +4,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods)]
 
+use agents::talk::{Minds, Turn};
 use files::store::Files;
 use githost::Host;
 use kernel::log::sha256_hex;
@@ -11,6 +12,7 @@ use kernel::store::MemStore;
 use kernel::{Actor, Engine, Fault};
 use serde_json::{Value, json};
 use server::mail::Post;
+use sim::script::Script;
 use sim::world;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -20,6 +22,8 @@ use workflows::vault::Vault;
 
 /// Google's copy of Docker Hub, which does not count how often it is asked.
 const ALPINE: &str = "mirror.gcr.io/library/alpine:3.20";
+/// Small, and with Git.
+const GIT: &str = "mirror.gcr.io/library/buildpack-deps:bookworm-scm";
 const REDIS: &str = "mirror.gcr.io/library/redis:7-alpine";
 const KEY: &str = "the-key-of-this-machine";
 const TOKEN: &str = "npm_0123456789abcdef";
@@ -29,6 +33,7 @@ struct Site {
     folder: PathBuf,
     at: String,
     boss: Actor,
+    model: Arc<Script>,
     machine: String,
     runner: Mutex<Child>,
     _runtime: tokio::runtime::Runtime,
@@ -48,8 +53,9 @@ impl Site {
         let folder = Path::new("/var/tmp").join(format!("runner-site-{}-{name}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let files = Files::directory(&folder.join("files")).unwrap();
+        let model = Arc::new(Script::default());
         let engine = app::engine(Arc::new(MemStore::default()), files);
-        let engine = Arc::new(engine.with(Vault::new(vec![[1; 32]]).unwrap()));
+        let engine = Arc::new(engine.with(Vault::new(vec![[1; 32]]).unwrap()).with(Minds(model.clone())));
         let boss = Actor::member(&world::found(&engine, "acme").owner, "api");
         let host = Host::new(engine.clone(), &folder.join("copies")).unwrap();
         let app = server::http::router(engine.clone(), None).merge(server::git::routes(engine.clone(), Arc::new(host)));
@@ -57,12 +63,12 @@ impl Site {
         let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
         let at = listener.local_addr().unwrap().to_string();
         runtime.spawn(async { axum::serve(listener, app).await.unwrap() });
-        server::upkeep::start(&engine, Post::new(None, None, None).unwrap());
+        server::upkeep::start(&engine, Post::new(None, None, None).unwrap().into());
         let machine = json!({ "place": "org", "name": "M", "hash": sha256_hex(KEY.as_bytes()) });
         let machine = world::ask(&engine, "acme", &boss, "machines.add", machine, None, server::now()).unwrap();
         let machine = machine.output["id"].as_str().unwrap().to_owned();
         let runner = Mutex::new(start(&at, &machine, &kept));
-        let s = Site { engine, folder, at, boss, machine, runner, _runtime: runtime };
+        let s = Site { engine, folder, at, boss, model, machine, runner, _runtime: runtime };
         s.must("access.add_token", json!({ "name": "boss", "hash": sha256_hex(b"boss") }));
         s.must("secrets.set", json!({ "place": "org", "name": "TOKEN", "value": TOKEN }));
         s
@@ -112,6 +118,9 @@ impl Site {
     }
     /// Puts files in a repository, and gives the commit as a run is told about it.
     fn push(&self, repo: &str, files: &[(&str, &str)]) -> Value {
+        self.push_seen_by("private", repo, files)
+    }
+    fn push_seen_by(&self, visibility: &str, repo: &str, files: &[(&str, &str)]) -> Value {
         let at = self.folder.join(repo);
         let git = |args: &[&str]| {
             let mut c = Command::new("git");
@@ -122,7 +131,7 @@ impl Site {
             String::from_utf8(o.stdout).unwrap().trim().to_owned()
         };
         if !at.exists() {
-            self.must("code.create", json!({ "name": repo, "visibility": "private" }));
+            self.must("code.create", json!({ "name": repo, "visibility": visibility }));
             std::fs::create_dir_all(&at).unwrap();
             git(&["init", "-q", "-b", "main"]);
             git(&["remote", "add", "origin", &format!("http://me:boss@{}/git/acme/{repo}", self.at)]);
@@ -149,12 +158,78 @@ fn step(r: &Value, n: usize) -> &Value {
     &r["steps"][n]
 }
 
+/// EV-6, EV-8, EV-11: what tools write in a step becomes evidence about the version it ran on.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn what_a_step_keeps_becomes_evidence() {
+    let s = Site::new("evidence");
+    const TLC: &str = include_str!("../../../web/e2e/shop/evidence/second/tlc.txt");
+    const CFG: &str = include_str!("../../../web/e2e/shop/evidence/second/Till.cfg");
+    let code = s.push("shop", &[("tlc.txt", TLC), ("Till.cfg", CFG)]);
+    let repo = code["repo"].as_str().unwrap();
+    let claim = |text: &str, check: &str| {
+        let c = s.must("evidence.add_claim", json!({ "repo": repo, "text": text }))["id"].clone();
+        s.must("evidence.link", json!({ "repo": repo, "claim": c, "check": check, "reading": "What it says." }));
+    };
+    claim("A till adds up", "JUnit/s::adds_up");
+    claim("Never more than was paid", "TLC/Till.NeverMoreThanPaid");
+    let w = s.workflow(&format!(
+        r#"
+name = "Check"
+on = [{{ by_hand = true }}]
+[[steps]]
+id = "test"
+image = "{ALPINE}"
+retries = 1
+env = {{ ATTEMPT = "{{{{ run.attempt }}}}" }}
+keep = [{{ path = "junit.xml", format = "junit" }}, {{ path = "out/*", format = "tlc", about = "model" }}]
+run = '''
+mkdir -p out && cp tlc.txt Till.cfg out/
+result=""
+test "$ATTEMPT" != 1 || result="<failure message='not yet'/>"
+echo "<testsuite name='s' tests='1'><testcase classname='s' name='adds_up'>$result</testcase></testsuite>" > junit.xml
+test "$ATTEMPT" != 1
+'''
+"#
+    ));
+    let run = s.start(&w, &code);
+    let r = s.ended(&run);
+    assert_eq!(r["run"]["state"], "succeeded", "{r}\n{}", s.log(&run, 0));
+    let batches = s.must("evidence.list", json!({ "repo": repo }))["batches"].clone();
+    let batches = batches.as_array().unwrap();
+    assert_eq!(batches.len(), 4, "two of each attempt: {batches:?}");
+    for b in batches {
+        assert_eq!((&b["source"]["run"]["run"], &b["commit"]), (&run, &code["commit"]), "{b}");
+        assert_eq!(b["source"]["run"]["environment"], ALPINE);
+    }
+    let on = json!({ "repo": repo });
+    let all = s.must("evidence.properties", on)["properties"].clone();
+    let of = |text: &str| all.as_array().unwrap().iter().find(|p| p["claim"]["text"] == text).unwrap().clone();
+    let tested = of("A till adds up");
+    assert_eq!((&tested["standing"]["supported"], &tested["standing"]["strength"]), (&json!(true), &json!("tested")));
+    // Checked, and still only asserted: it is about a model, and nothing ties that to the code.
+    let model = of("Never more than was paid");
+    assert_eq!(model["support"][0]["result"]["ended"], "passed", "{model}");
+    assert_eq!(
+        (&model["standing"]["supported"], &model["support"][0]["why_not"]),
+        (&json!(false), &json!("model_only"))
+    );
+
+    // One action makes it again.
+    let id = tested["support"][0]["result"]["id"].clone();
+    let again = s.must("evidence.repeat", json!({ "evidence": id }))["run"].clone();
+    assert_ne!(again, run);
+    s.ended(&again);
+    assert_eq!(s.must("evidence.list", json!({ "repo": repo }))["batches"].as_array().unwrap().len(), 8);
+}
+
 /// CI-1, CI-6, CI-10, WF-11: code in, output and files out, and a secret that is never shown.
 #[test]
 #[ignore = "fetches container images: scripts/check.sh runner"]
 fn a_step_gets_the_code_and_later_steps_get_what_it_made() {
     let s = Site::new("files");
-    let code = s.push("payments", &[("src/a.txt", "from the repository\n"), ("build.sh", "echo built > out/app\n")]);
+    let sources = [("src/a.txt", "from the repository\n"), ("build.sh", "echo built > out/app\n")];
+    let code = s.push_seen_by("organization", "payments", &sources);
     let w = s.workflow(&format!(
         r#"
 name = "Build"
@@ -179,7 +254,7 @@ echo "leak=$TOKEN" >> "$OUTPUT"
 ticket='{{"team":"core","title":"From a step"}}'
 {{ printf 'POST %s/api/v1/%s/tickets.create HTTP/1.1\r\nAuthorization: Bearer %s\r\n' "$FORGE_URL" "$FORGE_ORG" "$FORGE_TOKEN"
   printf 'Content-Type: application/json\r\nContent-Length: %s\r\n\r\n%s' "${{#ticket}}" "$ticket"; sleep 1; }} |
-  nc 127.0.0.1 3128 | grep "From a step"
+  nc 127.0.0.1 3128 > answer; grep -o "read something in secrets" answer || true; grep "From a step" answer
 '''
 [[steps]]
 id = "use"
@@ -218,6 +293,12 @@ exit 3
         (&step(&r, 1)["state"], &step(&r, 1)["note"]),
         (&json!("failed"), &json!("The command ended with code 3."))
     );
+
+    // FAC-27: if fewer people can read the code than the team, a ticket there would tell the others.
+    let run = s.start(&w, &s.push("secrets", &sources));
+    assert_eq!(step(&s.ended(&run), 0)["state"], "failed");
+    let log = s.log(&run, 0);
+    assert!(log.contains("read something in secrets"), "{log}");
 }
 
 /// WF-12, CI-3: a step reaches only what the workflow names, and sees nothing of its machine.
@@ -488,4 +569,89 @@ run = '''
     assert_eq!(first["message"], "too late");
     let history = s.must("tests.history", which);
     assert_eq!(history["results"].as_array().unwrap().len(), 3, "{history}");
+}
+
+/// FAC-3, FAC-5, FAC-13, FAC-15: an agent changes code on a machine of its own, as itself, and what it
+/// started goes on running while it thinks.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn an_agent_works_on_code_and_pushes_it() {
+    let s = Site::new("agent");
+    let code = s.push("shop", &[("src/a.txt", "one\ntwo\n"), ("AGENTS.md", "Write in lower case.\n")]);
+    let model = json!({ "name": "big", "context": 200_000, "output": 4000, "sees": true });
+    s.must(
+        "providers.connect",
+        json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "a-secret-key", "models": [model] }),
+    );
+    let repo = code["repo"].as_str().unwrap();
+    let agent = format!(
+        "name = 'Coder'\ninstructions = 'Change code.'\nhands = ['read', 'change', 'run']\nmachine = {{ image = '{GIT}' }}\nmay = {{ write = ['repo:{repo}'] }}"
+    );
+    s.must("agents.save", json!({ "text": agent }));
+    let run = |c: &str| ("run", json!({ "command": c }));
+    let png = "printf '\\211PNG\\r\\n\\032\\nrest' > shot.png";
+    s.model.says(vec![
+        vec![("read", json!({ "path": "." })), ("search", json!({ "text": "tw" }))],
+        vec![
+            ("edit", json!({ "path": "src/a.txt", "old": "two", "new": "three" })),
+            ("edit", json!({ "path": "src/a.txt", "old": "missing", "new": "x" })),
+            ("write", json!({ "path": "out/new.txt", "text": "made\n" })),
+            ("read", json!({ "path": "../../etc/passwd" })),
+        ],
+        vec![
+            run("git add src && git commit -qm Change && git push -q origin HEAD:refs/heads/fix && git log -1 --format='by %an'"),
+            run("(while true; do date +%s%N > /tmp/tick; sleep 0.1; done) > /dev/null 2>&1 &"),
+            run("echo token $FORGE_TOKEN; exit 4"),
+            ("run", json!({ "command": "sleep 60 & sleep 61", "seconds": 1 })),
+        ],
+        vec![
+            run("a=$(cat /tmp/tick); sleep 0.5; test $a != $(cat /tmp/tick) && echo ticks; cat /proc/[0-9]*/cmdline | tr '\\0' ' ' | grep -c 'sleep 6[01]'"),
+            run(png),
+            ("read", json!({ "path": "/work/shot.png" })),
+            run("curl -sS https://example.com"),
+        ],
+        vec![("finish", json!({ "outcome": "done", "summary": "Changed it.", "produced": ["branch:fix"] }))],
+    ]);
+    let w = s.workflow(&format!(
+        r#"
+name = "Change"
+on = [{{ by_hand = true }}]
+may = {{ write = ["repo:{repo}"] }}
+[[steps]]
+id = "change"
+keep = [{{ path = "out/**" }}]
+[steps.agent]
+agent = "Coder"
+task = "Change it."
+"#
+    ));
+    let id = s.start(&w, &code);
+    let r = s.ended(&id);
+    let log = s.log(&id, 0);
+    assert_eq!(step(&r, 0)["state"], "succeeded", "{r}\n{log}");
+    let heard = s.model.heard.lock().unwrap();
+    assert!(heard[0].system.contains("Write in lower case."), "{}", heard[0].system);
+    let results: Vec<_> = heard[4]
+        .turns
+        .iter()
+        .filter_map(|t| if let Turn::Results(all) = t { Some(all) } else { None })
+        .flatten()
+        .collect();
+    let said: Vec<(&str, bool)> = results.iter().map(|d| (d.text.as_str(), d.failed)).collect();
+    assert_eq!(said[0], (".git/\nAGENTS.md\nsrc/", false));
+    assert_eq!(said[1], ("src/a.txt:2: two\n", false));
+    assert_eq!(said[2], ("Changed src/a.txt in 1 place.", false));
+    assert!(said[3].1 && said[3].0.contains("does not contain"), "{said:?}");
+    assert!(said[5].1 && said[5].0.contains("leads out of the folder"), "{said:?}");
+    assert_eq!(said[6], ("by Coder\n", false));
+    assert_eq!(said[7], ("(It wrote nothing.)", false));
+    assert_eq!(said[8], ("token ***\n\n(It ended with code 4.)", true));
+    assert!(said[9].1 && said[9].0.contains("still ran after 1 seconds"), "{said:?}");
+    assert!(said[10].0.starts_with("ticks") && said[10].0.contains("\n0\n"), "{said:?}");
+    assert_eq!(results[12].picture.as_ref().unwrap().media, "image/png");
+    assert!(said[13].1 && log.contains("Blocked a connection to example.com"), "{said:?}\n{log}");
+    let branch = s.must("code.branches", json!({ "repo": "shop" })).to_string();
+    assert!(branch.contains("fix"), "{branch}");
+    let files = s.must("runs.files", json!({ "run": id })).to_string();
+    assert!(files.contains("out/new.txt"), "{files}");
 }

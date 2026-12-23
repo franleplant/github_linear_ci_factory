@@ -1,0 +1,326 @@
+// Describing an agent, as a form or as text. Both are always the same agent (FAC-1).
+import { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router";
+import { titleOf, useRead } from "../../api/client";
+import type { AgentDefinition, AgentHand, AgentProblem, Effort, MachineSize, Ops } from "../../api/ops.gen";
+import { fromServer, t } from "../../text";
+import { Form, Loaded, Notice, Page } from "../../ui";
+import { Choose, Labelled, Line, Tick } from "./fields";
+import { areaName, areas } from "./tools";
+
+type Provider = Ops["providers.list"]["output"]["items"][number];
+
+export const effortNames: Record<Effort, string> = {
+  low: t("A little, for simple work"),
+  medium: t("As usual"),
+  high: t("Thoroughly"),
+  xhigh: t("Very thoroughly"),
+  max: t("As much as it can, which costs most"),
+};
+export const levelNames = { read: t("can read"), write: t("can change"), manage: t("can manage") };
+type Level = keyof typeof levelNames;
+
+/** Whole areas, or single operations in them. */
+function Tools(p: { tools: string[]; onChange: (tools: string[]) => void }) {
+  const has = (x: string) => p.tools.includes(x);
+  const set = (x: string, on: boolean) => p.onChange(on ? [...p.tools, x] : p.tools.filter((y) => y !== x));
+  const connected = (useRead("connections.list", {}).data?.items ?? []).map((c) => ({
+    area: `@${c.id}`,
+    name: c.name,
+    whole: t("Everything that is allowed there, also what is added later"),
+    all: c.tools.map((x) => ({ op: `@${c.id}.${x.name}`, title: x.about })),
+  }));
+  const own = areas.map(({ area, all }) => ({ area, name: areaName(area), whole: t("Everything here, also what is added later"), all: all.map((op) => ({ op: op as string, title: titleOf(op) })) }));
+  return (
+    <div className="tools">
+      {[...connected, ...own].map((g) => {
+        const whole = `${g.area}.*`;
+        const some = g.all.filter((x) => has(x.op)).length;
+        return (
+          <details key={g.area}>
+            <summary>
+              {g.name}
+              <span className="small muted">{has(whole) ? t("everything") : some > 0 && t("{n} of {all}", { n: some, all: g.all.length })}</span>
+            </summary>
+            <label className="check-line">
+              <input
+                type="checkbox"
+                checked={has(whole)}
+                onChange={(e) => p.onChange([...p.tools.filter((x) => x.split(".")[0] !== g.area), ...(e.target.checked ? [whole] : [])])}
+              />
+              <strong>{g.whole}</strong>
+            </label>
+            {!has(whole) &&
+              g.all.map(({ op, title }) => (
+                <label key={op} className="check-line">
+                  <input type="checkbox" checked={has(op)} onChange={(e) => set(op, e.target.checked)} />
+                  <span>{title}</span>
+                  <span className="mono small muted">{op}</span>
+                </label>
+              ))}
+          </details>
+        );
+      })}
+    </div>
+  );
+}
+
+function Places(p: { d: AgentDefinition; onChange: (may: AgentDefinition["may"]) => void }) {
+  const teams = useRead("access.teams", {}).data?.items ?? [];
+  const may = p.d.may ?? {};
+  const levels: Level[] = ["read", "write", "manage"];
+  const chosen = (scope: string) => levels.findLast((l) => may[l]?.includes(scope)) ?? "";
+  const set = (scope: string, level: string) =>
+    p.onChange({ ...may, ...Object.fromEntries(levels.map((l) => [l, [...(may[l] ?? []).filter((s) => s !== scope), ...(l === level ? [scope] : [])]])) });
+  const known = new Map(teams.map((x) => [x.scope as string, x.name]));
+  for (const s of levels.flatMap((l) => may[l] ?? [])) if (!known.has(s)) known.set(s, s);
+  return (
+    <ul className="places">
+      {[...known].map(([scope, name]) => (
+        <li key={scope}>
+          <span dir="auto">{name}</span>
+          <select aria-label={t("Access to {place}", { place: name })} value={chosen(scope)} onChange={(e) => set(scope, e.target.value)}>
+            <option value="">{t("no access")}</option>
+            {levels.map((l) => (
+              <option key={l} value={l}>
+                {levelNames[l]}
+              </option>
+            ))}
+          </select>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const handNames: [AgentHand, string][] = [
+  ["read", t("Read and search files")],
+  ["change", t("Change files, and push them where it may change code")],
+  ["run", t("Run commands")],
+];
+const sizes: { value: MachineSize; name: string }[] = [
+  { value: "small", name: t("Small: 2 processors, 4 GB") },
+  { value: "medium", name: t("Medium: 4 processors, 8 GB") },
+  { value: "large", name: t("Large: 8 processors, 16 GB") },
+];
+/** Without anything to do on it, there is no machine to describe. */
+const withHands = (d: AgentDefinition, hands: AgentHand[]): Partial<AgentDefinition> => ({ hands, machine: hands.length > 0 ? (d.machine ?? {}) : {} });
+
+const number = (text: string): number | null => (text.trim() === "" ? null : Number(text));
+
+/** Other agents it can ask, by name (FAC-10). */
+function Helpers(p: { d: AgentDefinition; onChange: (helpers: string[]) => void }) {
+  const chosen = p.d.helpers ?? [];
+  const known = (useRead("agents.list", {}).data?.items ?? []).filter((a) => !a.outside).map((a) => a.member.name);
+  const all = [...new Set([...known, ...chosen])].filter((n) => n !== p.d.name);
+  if (all.length === 0) return <p className="muted">{t("There are no other agents yet.")}</p>;
+  return all.map((name) => <Tick key={name} label={name} value={chosen.includes(name)} onChange={(on) => p.onChange(on ? [...chosen, name] : chosen.filter((n) => n !== name))} />);
+}
+
+function Fields(p: { d: AgentDefinition; providers: Provider[]; problems: AgentProblem[]; onChange: (d: AgentDefinition) => void }) {
+  const { d } = p;
+  const hands = d.hands ?? [];
+  const set = (more: Partial<AgentDefinition>) => p.onChange({ ...d, ...more });
+  const problem = (field: string) => p.problems.find((x) => x.field === field)?.message;
+  const models = p.providers.flatMap((x) => x.models.map((m) => ({ value: m.name, name: m.title || m.name, by: x.name })));
+  const model = (field: "model" | "fallback", none: string) => (id: string) => (
+    <select id={id} value={d[field] ?? ""} onChange={(e) => set({ [field]: e.target.value || null })}>
+      <option value="">{none}</option>
+      {d[field] && !models.some((m) => m.value === d[field]) && <option value={d[field]}>{d[field]}</option>}
+      {models.map((m) => (
+        <option key={`${m.by} ${m.value}`} value={m.value}>
+          {m.name} ({m.by})
+        </option>
+      ))}
+    </select>
+  );
+  const limit = (field: "dollars" | "dollars_a_month" | "requests", least: string, step: string) => (id: string) => (
+    <input id={id} type="number" min={least} step={step} value={d.limits?.[field] ?? ""} onChange={(e) => set({ limits: { ...d.limits, [field]: number(e.target.value) } })} />
+  );
+  return (
+    <div className="agent-fields">
+      <Labelled label={t("Name")} problem={problem("name")}>
+        {(id) => <input id={id} dir="auto" required maxLength={60} value={d.name} onChange={(e) => set({ name: e.target.value })} />}
+      </Labelled>
+      <Labelled label={t("What it is for")} hint={t("One sentence, for people who choose an agent.")} problem={problem("about")}>
+        {(id) => <input id={id} dir="auto" value={d.about ?? ""} onChange={(e) => set({ about: e.target.value })} />}
+      </Labelled>
+      <Labelled label={t("Instructions")} hint={t("How it should work, in plain words. It reads this before every task. The task itself comes from the workflow.")} problem={problem("instructions")}>
+        {(id) => <textarea id={id} dir="auto" required rows={10} value={d.instructions ?? ""} onChange={(e) => set({ instructions: e.target.value })} />}
+      </Labelled>
+      <div className="side-by-side">
+        <Labelled label={t("Model")} problem={problem("model")}>
+          {model("model", t("The first one connected"))}
+        </Labelled>
+        <Labelled label={t("If that does not answer")} problem={problem("fallback")}>
+          {model("fallback", t("It stops"))}
+        </Labelled>
+        <Labelled label={t("How much it thinks")}>
+          {(id) => (
+            <select id={id} value={d.effort ?? "medium"} onChange={(e) => set({ effort: e.target.value as Effort })}>
+              {Object.entries(effortNames).map(([value, name]) => (
+                <option key={value} value={value}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          )}
+        </Labelled>
+      </div>
+      <fieldset>
+        <legend>{t("What it can use")}</legend>
+        <p className="hint">{t("Give it only what its work needs. It is told when something is refused.")}</p>
+        <Tools tools={d.tools ?? []} onChange={(tools) => set({ tools })} />
+        {problem("tools") && <p className="refusal">{problem("tools")}</p>}
+      </fieldset>
+      <fieldset>
+        <legend>{t("A machine of its own")}</legend>
+        <p className="hint">{t("An isolated container, only while it needs one. It reaches no address that its workflow does not name.")}</p>
+        {handNames.map(([hand, name]) => (
+          <Tick key={hand} label={name} value={hands.includes(hand)} onChange={(on) => set(withHands(d, on ? [...hands, hand] : hands.filter((h) => h !== hand)))} />
+        ))}
+        {hands.length > 0 && (
+          <div className="side-by-side">
+            <Line label={t("Container image")} hint={t("With the programs it needs. The usual one if left empty.")} mono value={d.machine?.image ?? ""} onChange={(image) => set({ machine: { ...d.machine, image: image || null } })} />
+            <Choose label={t("Size")} value={d.machine?.size ?? "small"} options={sizes} onChange={(size) => set({ machine: { ...d.machine, size } })} />
+          </div>
+        )}
+        {problem("machine") && <p className="refusal">{problem("machine")}</p>}
+      </fieldset>
+      <fieldset>
+        <legend>{t("Where")}</legend>
+        <Places d={d} onChange={(may) => set({ may: may ?? {} })} />
+        <details>
+          <summary>{t("After it read something from outside")}</summary>
+          <p className="hint">{t("What it can still change then, when it was given a task directly. In a workflow, the workflow says.")}</p>
+          <Tools tools={d.may?.when_untrusted ?? []} onChange={(when_untrusted) => set({ may: { ...d.may, when_untrusted } })} />
+          {problem("may.when_untrusted") && <p className="refusal">{problem("may.when_untrusted")}</p>}
+        </details>
+      </fieldset>
+      <fieldset>
+        <legend>{t("Memory")}</legend>
+        <Tick label={t("Keeps what it learns for later tasks")} value={d.memory ?? false} onChange={(memory) => set({ memory })} />
+        <p className="hint">{t("On its page, people see, correct and remove what it remembers from places that they can read.")}</p>
+      </fieldset>
+      <fieldset>
+        <legend>{t("Who can help it")}</legend>
+        <p className="hint">{t("It can give parts of its work to these agents. They can do no more than it can, and what they cost counts as its own.")}</p>
+        <Helpers d={d} onChange={(helpers) => set({ helpers })} />
+        {problem("helpers") && <p className="refusal">{problem("helpers")}</p>}
+      </fieldset>
+      <fieldset>
+        <legend>{t("Limits")}</legend>
+        <div className="side-by-side">
+          <Labelled label={t("One task, in dollars")} problem={problem("limits.dollars")}>
+            {limit("dollars", "0", "any")}
+          </Labelled>
+          <Labelled label={t("30 days, in dollars")} problem={problem("limits.dollars_a_month")}>
+            {limit("dollars_a_month", "0", "any")}
+          </Labelled>
+          <Labelled label={t("Requests to its model in one task")} problem={problem("limits.requests")}>
+            {limit("requests", "1", "1")}
+          </Labelled>
+        </div>
+        <p className="hint">{t("Work pauses before a limit is passed, and can go on once it is raised.")}</p>
+      </fieldset>
+    </div>
+  );
+}
+
+/** The form goes with the text it came from, so that comments and order in it stay. */
+type Draft = { by: "form"; definition: AgentDefinition; text?: string } | { by: "text"; text: string };
+const given = (d: Draft) => (d.by === "text" ? { text: d.text } : { definition: d.definition, ...(d.text === undefined ? {} : { text: d.text }) });
+
+/** The form and the text of one agent. What is changed in one is worked out for the other by the server. */
+function Editor(p: { agent?: string; version?: number; start: Draft; onDone: (agent: string) => void; onCancel: () => void }) {
+  const [draft, setDraft] = useState(p.start);
+  // Asked about a little after the last key, not after each.
+  const [asked, setAsked] = useState(p.start);
+  useEffect(() => {
+    const timer = setTimeout(() => setAsked(draft), 250);
+    return () => clearTimeout(timer);
+  }, [draft]);
+  const checked = useRead("agents.check", given(asked)).data;
+  const providers = useRead("providers.list", {}).data?.items ?? [];
+  const current = asked === draft ? checked : undefined;
+  const problems = (checked?.problems ?? []).map((x) => ({ ...x, message: fromServer(x.message) }));
+  // Someone may ask for the other one before the server has worked it out. It opens once it has.
+  const [wanted, setWanted] = useState<Draft["by"]>();
+  const show = (by: Draft["by"]) => {
+    setAsked(draft);
+    setWanted(by);
+  };
+  useEffect(() => {
+    if (!wanted || !current) return;
+    if (wanted === "text" && draft.by === "form") setDraft({ by: "text", text: current.text });
+    if (wanted === "form" && draft.by === "text" && current.definition) setDraft({ by: "form", definition: current.definition, text: draft.text });
+    setWanted(undefined);
+  }, [wanted, current, draft]);
+  return (
+    <>
+      <div className="switch" role="group" aria-busy={!current} aria-label={t("How to edit")}>
+        <button type="button" className="button" aria-pressed={draft.by === "form"} disabled={draft.by === "text" && current !== undefined && !current.definition} onClick={() => show("form")}>
+          {t("Form")}
+        </button>
+        <button type="button" className="button" aria-pressed={draft.by === "text"} onClick={() => show("text")}>
+          {t("Text")}
+        </button>
+      </div>
+      <Form
+        op="agents.save"
+        submit={p.agent ? t("Save") : t("Create agent")}
+        {...(p.agent && p.version !== undefined ? { editing: { subject: `member:${p.agent}`, version: p.version } } : {})}
+        input={() => ({ ...(p.agent ? { agent: p.agent } : {}), ...given(draft) })}
+        onDone={(x) => p.onDone(x.agent.id)}
+        onCancel={p.onCancel}
+      >
+        {draft.by === "form" ? (
+          <Fields d={draft.definition} providers={providers} problems={problems} onChange={(definition) => setDraft({ ...draft, definition })} />
+        ) : (
+          <div className="field">
+            <label htmlFor="agent-text">{t("The agent as text")}</label>
+            <textarea id="agent-text" className="mono source" dir="ltr" rows={24} spellCheck={false} value={draft.text} onChange={(e) => setDraft({ by: "text", text: e.target.value })} />
+            {problems.length > 0 && (
+              <ul className="problems" role="status">
+                {problems.map((x) => (
+                  <li key={`${x.field} ${x.message}`}>{x.line ? t("Line {n}: {what}", { n: x.line, what: x.message }) : x.message}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </Form>
+    </>
+  );
+}
+
+const blank: AgentDefinition = { name: "", instructions: "", tools: [], may: {}, limits: { dollars: 5 }, memory: true };
+
+export function NewAgent() {
+  const go = useNavigate();
+  return (
+    <Page title={t("New agent")} crumbs={[{ name: t("Agents"), to: "/agents/all" }]}>
+      <Editor start={{ by: "form", definition: blank }} onDone={(id) => void go(`/agents/a/${id}`)} onCancel={() => void go("/agents/all")} />
+    </Page>
+  );
+}
+
+export function EditAgent() {
+  const { id = "" } = useParams();
+  const go = useNavigate();
+  const read = useRead("agents.get", { agent: id });
+  const back = () => void go(`/agents/a/${id}`);
+  return (
+    <Page title={read.data?.member.name ?? t("Edit agent")} crumbs={[{ name: t("Agents"), to: "/agents/all" }]}>
+      <Loaded read={read}>
+        {(x) =>
+          x.agent && x.text ? (
+            <Editor agent={id} version={x.at} start={{ by: "form", definition: x.agent.definition, text: x.text }} onDone={back} onCancel={back} />
+          ) : (
+            <Notice title={t("This agent cannot be edited here")}>{t("It works outside Plumbline, or it has access to places you cannot see.")}</Notice>
+          )
+        }
+      </Loaded>
+    </Page>
+  );
+}

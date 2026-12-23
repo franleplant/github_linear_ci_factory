@@ -1,0 +1,47 @@
+import type { ReactNode } from "react";
+import { Route, Routes } from "react-router";
+import { t } from "../../text";
+import { Page, Tabs } from "../../ui";
+import { EditAgent, NewAgent } from "./Editor";
+import { NewWorkflow, OneWorkflow } from "./Builder";
+import { Flow } from "./Flow";
+import { AgentList, OneAgent } from "./List";
+import { Models } from "./Models";
+import { Connections, OneConnection } from "./Connections";
+import { Ready } from "./Ready";
+import "./agents.css";
+
+/** What the pages of this area have in common. */
+export function AreaPage(p: { at: string; actions?: ReactNode; children: ReactNode }) {
+  const tabs = [
+    { to: "/agents", name: t("Flow of work") },
+    { to: "/agents/all", name: t("Agents") },
+    { to: "/agents/ready", name: t("Ready-made") },
+    { to: "/agents/connections", name: t("Connections") },
+    { to: "/agents/models", name: t("Models") },
+  ];
+  return (
+    <Page title={t("Agents")} wide actions={p.actions} tabs={<Tabs label={t("Which part")} at={p.at} tabs={tabs} />}>
+      {p.children}
+    </Page>
+  );
+}
+
+export function Agents() {
+  return (
+    <Routes>
+      <Route index element={<Flow />} />
+      <Route path="run/:run" element={<Flow />} />
+      <Route path="all" element={<AgentList />} />
+      <Route path="new" element={<NewAgent />} />
+      <Route path="a/:id" element={<OneAgent />} />
+      <Route path="a/:id/edit" element={<EditAgent />} />
+      <Route path="w/new" element={<NewWorkflow />} />
+      <Route path="w/:id" element={<OneWorkflow />} />
+      <Route path="ready" element={<Ready />} />
+      <Route path="connections" element={<Connections />} />
+      <Route path="connections/:id" element={<OneConnection />} />
+      <Route path="models" element={<Models />} />
+    </Routes>
+  );
+}

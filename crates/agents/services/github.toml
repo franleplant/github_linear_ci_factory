@@ -1,0 +1,75 @@
+name = "GitHub"
+about = "Issues, pull requests, code and checks of repositories on GitHub"
+address = "https://api.github.com"
+own = "For GitHub Enterprise Server, such as https://github.example.com/api/v3."
+key = "A fine-grained access token, made on GitHub under Settings, Developer settings, with only the repositories and rights that agents need."
+auth = ["authorization", "Bearer {key}"]
+[headers]
+accept = "application/vnd.github+json"
+x-github-api-version = "2022-11-28"
+
+[events]
+setup = "On GitHub, open the repository's or organization's settings, Webhooks, and add one with this address, the content type application/json, and this secret."
+signature = "x-hub-signature-256"
+how = "hmac"
+kind = ["header:x-github-event", "body:action"]
+delivery = "header:x-github-delivery"
+examples = ["issues.opened", "pull_request.opened", "check_run.completed", "push"]
+
+[[tools]]
+name = "search_issues"
+about = "Finds issues and pull requests with GitHub's own search, such as repo:owner/name is:open crash."
+path = "/search/issues?per_page=20&q={{ query }}"
+input = { query = "What to search for." }
+keep = ["total_count", "items", "number", "title", "state", "html_url", "repository_url", "user", "login", "created_at", "labels", "name"]
+[[tools]]
+name = "get_issue"
+about = "Shows an issue or pull request with its text."
+path = "/repos/{{ owner }}/{{ repo }}/issues/{{ number }}"
+input = { owner = "Whose repository it is.", repo = "The repository's name.", number = "Its number." }
+keep = ["number", "title", "body", "state", "html_url", "user", "login", "created_at", "closed_at", "labels", "name", "comments"]
+[[tools]]
+name = "list_comments"
+about = "Shows what was said on an issue or pull request."
+path = "/repos/{{ owner }}/{{ repo }}/issues/{{ number }}/comments?per_page=50"
+input = { owner = "Whose repository it is.", repo = "The repository's name.", number = "The issue's number." }
+keep = ["user", "login", "body", "created_at", "html_url"]
+[[tools]]
+name = "create_issue"
+about = "Opens an issue."
+changes = true
+method = "POST"
+path = "/repos/{{ owner }}/{{ repo }}/issues"
+input = { owner = "Whose repository it is.", repo = "The repository's name.", title = "A title.", body = "What it says, in Markdown." }
+body = { title = "{{ title }}", body = "{{ body }}" }
+keep = ["number", "html_url"]
+[[tools]]
+name = "comment"
+about = "Writes a comment on an issue or pull request."
+changes = true
+method = "POST"
+path = "/repos/{{ owner }}/{{ repo }}/issues/{{ number }}/comments"
+input = { owner = "Whose repository it is.", repo = "The repository's name.", number = "The issue's number.", body = "What to say, in Markdown." }
+body = { body = "{{ body }}" }
+keep = ["html_url"]
+[[tools]]
+name = "close_issue"
+about = "Closes an issue."
+changes = true
+method = "PATCH"
+path = "/repos/{{ owner }}/{{ repo }}/issues/{{ number }}"
+input = { owner = "Whose repository it is.", repo = "The repository's name.", number = "The issue's number." }
+body = { state = "closed" }
+keep = ["number", "state", "html_url"]
+[[tools]]
+name = "changed_files"
+about = "Shows what a pull request changes, file by file."
+path = "/repos/{{ owner }}/{{ repo }}/pulls/{{ number }}/files?per_page=50"
+input = { owner = "Whose repository it is.", repo = "The repository's name.", number = "The pull request's number." }
+keep = ["filename", "status", "additions", "deletions", "patch"]
+[[tools]]
+name = "checks"
+about = "Shows how the checks of a commit or branch went."
+path = "/repos/{{ owner }}/{{ repo }}/commits/{{ ref }}/check-runs?per_page=50"
+input = { owner = "Whose repository it is.", repo = "The repository's name.", ref = "A commit, branch or tag." }
+keep = ["check_runs", "name", "status", "conclusion", "html_url", "completed_at"]

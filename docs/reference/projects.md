@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: projects
 
-Everything that can be done with projects.
+Everything that can be done with projects. [The guide](../guide/projects.md) explains how it fits together.
 
 ## New project
 
@@ -50,6 +50,11 @@ It answers:
 | `ended_at` | number | Optional. |
 | `origin` | {hash, untrusted} |  |
 
+```sh
+NEXT=$(plumbline projects create "Checkout in the app" --teams core --after $PROJECT --only id)
+PROJECT=$(plumbline projects create "Faster checkout" --teams core --goal "Paying takes one page" --target 2030-06-28 --milestones '[{"name": "Try it with ten shops", "date": "2030-05-31"}]' --only id)
+PIX=$(plumbline projects create "Pay with Pix" --teams core --initiative $GOAL --target 2030-09-27 --only id)
+```
 
 ## Edit project
 
@@ -100,6 +105,11 @@ It answers:
 | `ended_at` | number | Optional. |
 | `origin` | {hash, untrusted} |  |
 
+```sh
+plumbline projects edit $NEXT --state cancelled
+plumbline projects edit $PROJECT --after $NEXT   # refused
+plumbline projects edit $PROJECT --clear target
+```
 
 ## Project
 
@@ -133,6 +143,9 @@ It answers:
 | `untrusted` | yes or no | Its text came from outside, and nobody here has accepted it. |
 | `version` | number |  |
 
+```sh
+plumbline projects get $PROJECT
+```
 
 ## Projects
 
@@ -161,6 +174,10 @@ It answers:
 | `items` | list of {project, percent, tickets, forecast, likely_late} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline projects list --over
+plumbline projects list --team core
+```
 
 ## Post update
 
@@ -192,6 +209,9 @@ It answers:
 | `text` | text |  |
 | `origin` | {hash, untrusted} |  |
 
+```sh
+plumbline projects post-update $PROJECT at_risk "The form is ready. Remembering cards waits for a review."
+```
 
 ## Tickets of project
 
@@ -210,3 +230,7 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `project` | text |  |
+
+```sh
+plumbline projects tickets $PROJECT
+```

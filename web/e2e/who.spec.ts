@@ -2,7 +2,7 @@
 // organization without a team.
 import { createHash, randomBytes } from "node:crypto";
 import { expect, say, test } from "./film";
-import { Agent, open, org, signIn } from "./product";
+import { Agent, open, org, signIn, goTo } from "./product";
 
 /** A picture as a person would choose from their disk. */
 const picture = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAEAAAABAAgMAAADXB5lNAAAACVBMVEXpxGrnb1EmRlPPz/XoAAAArUlEQVR42s2TPQoDIRBGX2QLySmsc5+ElDnKHCfkQEtKL5B2sZIU6jiBFRbSaKF8j2+G+cHTi9/jmBQs9b1xEetYYbUhWYCHAW+AzQDptwPIJTwqSAUkBbGArEBqMVJBblXGUS+piTRyxCZydzzhbLt1DkJQIHgE8SDHZ5oQJNmJZYjRhtxhk382J6oOFxas2HX4JvzIoTDsLWoBCFcAPlqH7zkLcD3FvL9hFvAFoFUkxkH88/gAAAAASUVORK5CYII=", "base64");
@@ -20,7 +20,7 @@ test("an agent is a member with a sponsor, and stops when nobody answers for it"
   await signIn(page);
 
   await say(page, "Agents are members. Each has a sponsor, who answers for what it does.");
-  await page.getByRole("link", { name: "Members" }).first().click();
+  await goTo(page, "Members");
   await page.getByRole("button", { name: "Add agent" }).click();
   await page.getByLabel("Name").fill("Iris");
   await page.getByLabel("What it is for").fill("Keeps dependencies up to date.");
@@ -104,7 +104,7 @@ test("a limited token does only what it was made for, and the log shows who and 
   await expect(row).toHaveCount(0);
   expect((await ask("tickets.ready", { team: "payments" })).status()).toBe(401);
 
-  await page.getByRole("link", { name: "Organization" }).click();
+  await goTo(page, "Organization");
   await page.getByRole("link", { name: "Audit log" }).click();
   await expect(page.getByText("Unaltered")).toBeVisible();
   // Sam did this in person, and the scripts before through a token, which has a name.

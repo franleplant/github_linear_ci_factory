@@ -1,0 +1,309 @@
+//! Evidence, connected to code, pull requests, tickets and runs.
+
+use ::evidence::format::{Exit, Format};
+use ::evidence::intake::Produced;
+use ::evidence::links::{Affected, Change, Criterion, Demand, Links, Repository};
+use ::evidence::model::{Made, Said, Strength};
+use ::evidence::{standing, uses};
+use ::pulls::Pull;
+use ::pulls::others::{Evidence as Shown, Unmet};
+use code::model::{HEADS, Ref, Repo, Rule};
+use files::store::Kept;
+use kernel::*;
+use objects::{Oid, Source};
+use std::collections::BTreeMap;
+use tickets::model::Ticket;
+use tickets::ops::{CreateIn, Fields};
+use workflows::engine::Doing;
+use workflows::kept::Artifact;
+use workflows::ops::{Repeat, RepeatIn};
+use workflows::results::{Aside, Unsteady};
+
+pub fn links() -> Links {
+    Links {
+        repository,
+        code: |v, repo| Ok(Box::new(code::packs::Reader::open(v, repo)?)),
+        resolve,
+        change,
+        open,
+        addressing: |v, ticket| {
+            let all = v.by::<tickets::model::Pull>("closes", &(ticket,), None, usize::MAX)?.items;
+            let all = all.into_iter().filter(|p| p.counts && p.state != tickets::model::PullState::Closed);
+            Ok(all.map(|p| format!("pull:{}", p.id)).collect())
+        },
+        landed: |v, repo, c| {
+            let found = v.by::<Pull>("landed", &(repo, c.to_string()), None, 1)?.items;
+            Ok(found.first().map(Pull::subject))
+        },
+        criteria,
+        criterion,
+        set_aside: |v, repo| {
+            let place = Scope::repo(repo);
+            let all = v.by::<Unsteady>("place", &(&place.0,), None, usize::MAX)?.items;
+            let now = |u: Unsteady| u.aside.filter(|a| a.until > v.now()).map(|a| (u.test, a));
+            // It takes write access to set one aside, so its reason can be relied on.
+            let origin = |why: &str| Origin { hash: kernel::log::sha256_hex(why.as_bytes()), untrusted: None };
+            let said = |a: Aside| Said { by: a.by, at: a.at, origin: origin(&a.reason), why: a.reason };
+            Ok(all.into_iter().filter_map(now).map(|(test, a)| (test, said(a))).collect())
+        },
+        demands,
+        owners,
+        touched: |tx, on| pull(on).map_or(Ok(()), |id| ::pulls::life::touched(tx, id)),
+        supported: |tx, ticket, criterion, supported, accepted| {
+            tickets::outside::support_changed(tx, ticket, criterion, supported, accepted)
+        },
+        ticket,
+        repeat: |tx, run, _| Ok(Repeat::run(tx, RepeatIn { run: run.to_owned(), from_failed: false })?.id),
+    }
+}
+
+fn tip(v: &View, repo: &Repo, branch: &str) -> Result<Option<Oid>, Fault> {
+    Ok(v.get::<Ref>(&(repo.id.clone(), format!("{HEADS}{branch}")))?.map(|r| r.target()))
+}
+fn repository(v: &View, which: &str) -> Result<Repository, Fault> {
+    let r = code::ops::find(v, which)?;
+    Ok(Repository { head: tip(v, &r, &r.default_branch)?, id: r.id, name: r.name, default_branch: r.default_branch })
+}
+fn resolve(v: &View, repo: &str, name: &str) -> Result<Oid, Fault> {
+    let repo = code::ops::find(v, repo)?;
+    if let Some(c) = tip(v, &repo, name)? {
+        return Ok(c);
+    }
+    let reader = repo.reader(v)?;
+    let mut found = match v.get::<Ref>(&(repo.id.clone(), format!("{}{name}", code::model::TAGS)))? {
+        Some(t) => Some(t.target()),
+        None if name.len() >= 7 && name.bytes().all(|b| b.is_ascii_hexdigit()) => {
+            let all = reader.starting(&name.to_lowercase(), 2)?;
+            // Two that begin the same way are nobody's guess to make.
+            all.first().copied().filter(|_| all.len() == 1)
+        }
+        None => None,
+    };
+    // A tag can stand for another one before it comes to a commit.
+    for _ in 0..10 {
+        let Some(id) = found else { break };
+        match reader.kind(id)? {
+            Some(objects::Kind::Commit) => return Ok(id),
+            Some(objects::Kind::Tag) => {
+                found = Some(reader.need(id).and_then(|o| o.tag()).map_err(code::packs::fault)?.target);
+            }
+            _ => break,
+        }
+    }
+    Err(Fault::not_found("such commit, branch or tag"))
+}
+
+fn pull(on: &str) -> Option<u64> {
+    on.strip_prefix("pull:")?.parse().ok()
+}
+/// A pull request as evidence sees it. Its own version is its last commit.
+fn change(v: &View, on: &str) -> Result<Option<Change>, Fault> {
+    let Some(p) = pull(on).map(|id| v.get::<Pull>(&id)).transpose()?.flatten() else { return Ok(None) };
+    of(v, &p).map(Some)
+}
+fn of(v: &View, p: &Pull) -> Result<Change, Fault> {
+    let mut producers: Vec<String> = p.contributors.iter().map(|c| c.member.clone()).collect();
+    producers.push(p.author.member.clone());
+    producers.sort();
+    producers.dedup();
+    // Once it merged, the target branch has it, and the two no longer part anywhere.
+    let tried = match &p.landed {
+        Some(_) => p.trial.clone(),
+        None => ::pulls::change::trial(v, p)?,
+    };
+    Ok(Change {
+        subject: p.subject(),
+        repo: p.repo.clone(),
+        base: tried.as_ref().and_then(|t| t.base),
+        head: p.head,
+        target: p.landed.as_ref().map(|l| l.before).or(tried.as_ref().map(|t| t.onto)),
+        together: tried.and_then(|t| t.commit),
+        producers,
+        open: !p.state.is_finished(),
+    })
+}
+fn open(v: &View, repo: &str) -> Result<Vec<String>, Fault> {
+    let all = v.by::<Pull>("repo", &(repo, false), None, usize::MAX)?.items;
+    Ok(all.iter().map(Pull::subject).collect())
+}
+/// What keeps a pull request from merging, as far as evidence goes.
+pub fn lacks(v: &View, p: &Pull, rules: &[Rule]) -> Result<Shown, Fault> {
+    // Nobody looks at it again before it merges.
+    let found = ::evidence::policy::lacks(v, &of(v, p)?, p.auto.is_some())?;
+    // What holds for every change is said with the first rule that can refuse a merge.
+    let first = rules.iter().find(|r| !r.rule.report_only).map(|r| r.id.clone());
+    let mut unmet: BTreeMap<String, Vec<Unmet>> = BTreeMap::new();
+    for l in found.missing {
+        let Some(rule) = l.rule.or_else(|| first.clone()) else { continue };
+        unmet.entry(rule).or_default().push(Unmet { text: l.text, resolve: l.resolve, needs_person: l.needs_person });
+    }
+    Ok(Shown { unmet, shown: found.shown })
+}
+
+fn criteria(v: &View, on: &str) -> Result<Vec<Criterion>, Fault> {
+    let Some(p) = pull(on).map(|id| v.get::<Pull>(&id)).transpose()?.flatten() else { return Ok(vec![]) };
+    let mut out = Vec::new();
+    for id in p.closes.iter().filter(|_| p.links_count) {
+        for c in v.get::<Ticket>(id)?.into_iter().flat_map(|t| t.criteria) {
+            out.push(Criterion { ticket: id.clone(), id: c.id, text: c.text });
+        }
+    }
+    Ok(out)
+}
+fn criterion(v: &View, ticket: &str, id: &str) -> Result<Option<String>, Fault> {
+    let t = v.get::<Ticket>(&ticket.to_owned())?;
+    Ok(t.and_then(|t| t.criteria.into_iter().find(|c| c.id == id)).map(|c| c.text))
+}
+
+fn strength(s: code::model::Strength) -> Strength {
+    use code::model::Strength as S;
+    match s {
+        S::Proved => Strength::Proved,
+        S::CheckedWithinLimits => Strength::CheckedWithinLimits,
+        S::Tested => Strength::Tested,
+        S::Demonstrated => Strength::Demonstrated,
+        S::Reviewed => Strength::Reviewed,
+        S::Asserted => Strength::Asserted,
+    }
+}
+fn demands(v: &View, c: &Change) -> Result<Vec<Demand>, Fault> {
+    if c.subject.starts_with("repo:") {
+        return Ok(vec![]);
+    }
+    let repo = code::ops::find(v, &c.repo)?;
+    let rules = code::gate::rules_for(v, &repo, &repo.default_branch)?;
+    let mut out = Vec::new();
+    for r in rules.into_iter().filter(|r| !r.rule.report_only) {
+        out.extend(r.rule.evidence.into_iter().map(|d| Demand {
+            rule: r.id.clone(),
+            paths: d.paths,
+            at_least: strength(d.at_least),
+            before_and_after: d.before_and_after,
+        }));
+    }
+    Ok(out)
+}
+fn owners(_: &View, _: &Change, _: &[String]) -> Result<Vec<Affected>, Fault> {
+    Ok(vec![])
+}
+fn ticket(tx: &mut Tx, team: &str, repo: &str, title: &str, text: &str) -> Result<String, Fault> {
+    let set = Fields {
+        description: Some(text.into()),
+        kind: Some("bug".into()),
+        repositories: Some(vec![repo.into()]),
+        ..Fields::default()
+    };
+    let i: CreateIn = serde_json::from_value(serde_json::json!({ "team": team, "title": title }))?;
+    Ok(tickets::ops::create(tx, CreateIn { set, ..i }, false)?.id)
+}
+
+pub fn connect(r: Registry) -> Registry {
+    r.reaction(react)
+}
+/// What a step kept and said how to read becomes evidence about the version it ran on, in the same
+/// commit that ends the step.
+fn step_ended(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let text = |f: &str| e.data[f].as_str().unwrap_or_default();
+    let exit = match text("state") {
+        "succeeded" => Exit::Success,
+        "failed" => Exit::Failure,
+        _ => return Ok(()),
+    };
+    let doing = Doing::load(tx, text("run"))?;
+    let item = e.data["item"].as_u64().unwrap_or(0);
+    let Some(i) = doing.steps.iter().position(|s| s.id == text("step") && s.item == item) else { return Ok(()) };
+    let s = &doing.steps[i];
+    let kept = tx.list::<Artifact>(&(&s.run, s.at, s.item), None, usize::MAX)?.items;
+    let kept: Vec<_> = kept.into_iter().filter(|a| a.attempt == s.attempt && a.format.is_some()).collect();
+    let (Some(on), false) = (&doing.run.contents, kept.is_empty()) else { return Ok(()) };
+    let Ok(commit) = on.commit.parse::<Oid>() else { return Ok(()) };
+    if code::packs::Reader::open(tx, &on.repo)?.commit(commit).is_err() {
+        return Ok(());
+    }
+    let step = doing.step(i)?;
+    for (format, model, files) in together(&kept) {
+        ::evidence::intake::produced(
+            tx,
+            Produced {
+                repo: on.repo.clone(),
+                commit,
+                made: Made {
+                    run: s.run.clone(),
+                    step: s.id.clone(),
+                    command: step.run.clone().unwrap_or_default(),
+                    environment: step.image.clone(),
+                    model,
+                    retry: s.attempt > 1,
+                },
+                // A command can read the whole repository, so any change to it can matter.
+                inputs: None,
+                format,
+                exit,
+                files,
+                by: doing.workflow.owner.clone(),
+            },
+        )?;
+    }
+    Ok(())
+}
+type Output = (Format, bool, Vec<(String, Kept)>);
+/// Each output with the files that go with it: the settings of a model checker, or the recordings
+/// that a list names. Any other output stands alone.
+fn together(kept: &[Artifact]) -> Vec<Output> {
+    let mut out = Vec::new();
+    for a in kept {
+        let Some(format) = a.format.as_deref().and_then(::evidence::format::named) else { continue };
+        let goes_along = |a: &Artifact| match format {
+            Format::Tlc => a.name.ends_with(".cfg"),
+            Format::Evidence => !a.name.ends_with(".json"),
+            _ => false,
+        };
+        // More than is read is still kept as a file of the run.
+        if goes_along(a) || a.size > ::evidence::format::LARGEST {
+            continue;
+        }
+        let others = kept.iter().filter(|b| b.format == a.format && b.about == a.about && goes_along(b));
+        // With several models in one step, each has its settings beside it under the same name.
+        let stem = |a: &Artifact| a.name.rsplit_once('.').map_or(a.name.clone(), |(s, _)| s.to_owned());
+        let own: Vec<_> = others.clone().filter(|b| format != Format::Tlc || stem(b) == stem(a)).collect();
+        let along = if own.is_empty() { others.collect() } else { own };
+        let file = |a: &Artifact| {
+            let name = a.name.rsplit('/').next().unwrap_or(&a.name).to_owned();
+            (name, Kept { hash: a.hash.clone(), size: a.size, media: a.media.clone() })
+        };
+        let files = std::iter::once(a).chain(along).map(file).collect();
+        out.push((format, a.about.as_deref() == Some("model"), files));
+    }
+    out
+}
+
+fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    if e.kind == "step.changed" {
+        return tx.as_system("what a step made is recorded by Plumbline and not by a member", |tx| step_ended(tx, e));
+    }
+    if matches!(e.kind.as_str(), "pull.created" | "pull.updated" | "pull.edited") {
+        let on = format!("pull:{}", e.data["pull"].as_u64().unwrap_or_default());
+        return tx.as_system("tickets are told whoever changed it", |tx| standing::moved(tx, &on));
+    }
+    if e.kind == "pull.merged" {
+        let on = format!("pull:{}", e.data["pull"].as_u64().unwrap_or_default());
+        return tx.as_system("what a merge relied on is kept, whoever merged", |tx| {
+            ::evidence::ops::merged(tx, &on).map(|_| ())
+        });
+    }
+    if e.kind != "branch.moved" {
+        return Ok(());
+    }
+    tx.as_system("what a push means for evidence is not the pusher's choice", |tx| {
+        let id = e.data["repo"].as_str().unwrap_or_default().to_owned();
+        let Some(repo) = tx.get::<Repo>(&id)? else { return Ok(()) };
+        if e.data["branch"] != repo.default_branch.as_str() {
+            return Ok(());
+        }
+        let commit = |f: &str| e.data[f].as_str().and_then(|s| s.parse::<Oid>().ok());
+        if let Some(to) = commit("to") {
+            uses::main_moved(tx, &id, commit("from"), to)?;
+        }
+        standing::main_moved(tx, &id)
+    })
+}
