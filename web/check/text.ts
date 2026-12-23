@@ -184,8 +184,8 @@ if (process.argv[1] === import.meta.filename) {
       for (const text of sentences(code)) {
         texts.add(text);
         for (const w of wordsIn(text)) problems.push(`crates/${crate}/src/${f}: ${w}`);
-    }
       }
+    }
   for (const [s, file] of subjects) problems.push(`${file}: no event is about "${s}", so changes to it would not be noticed. Use the subject that the operation gives to tx.emit.`);
   for (const [op, { title, about }] of Object.entries(ops)) {
     texts.add(title);
