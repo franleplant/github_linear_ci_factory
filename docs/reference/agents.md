@@ -37,6 +37,9 @@ It answers:
 | `at` | number |  |
 | `seq` | number |  |
 
+```sh
+plumbline agents accept-memory $TRIAGE k3f9a   # refused
+```
 
 ## Add ready-made workflow
 
@@ -303,6 +306,9 @@ It answers:
 | `at` | number |  |
 | `seq` | number |  |
 
+```sh
+plumbline agents correct-memory $TRIAGE k3f9a "Payments are in the repository shop"   # refused
+```
 
 ## Write from a description
 

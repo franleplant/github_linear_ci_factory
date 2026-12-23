@@ -1,0 +1,18 @@
+[package]
+name = "connect"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+
+[dependencies]
+kernel.workspace = true
+rules.workspace = true
+workflows.workspace = true
+sha2.workspace = true
+base64.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true

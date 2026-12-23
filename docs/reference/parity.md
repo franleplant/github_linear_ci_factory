@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-497 views and actions. 436 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+498 views and actions. 437 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -38,7 +38,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Become sponsor | access | `access_set_sponsor` | `plumbline access set-sponsor` |
 | Single sign-on | access | `access_single_sign_on` | `plumbline access single-sign-on` |
 | Team | access | `access_team` | `plumbline access team` |
-| Teams | access, agents, chat, everywhere, evidence, home, outgoing, plans, pulls, tickets | `access_teams` | `plumbline access teams` |
+| Teams | access, agents, chat, everywhere, evidence, home, outgoing, plans, programs, pulls, tickets | `access_teams` | `plumbline access teams` |
 | Access tokens | access | `access_tokens` | `plumbline access tokens` |
 | Who did this | access, everywhere | `access_who` | `plumbline access who` |
 | Withdraw invitation | access | `access_withdraw_invitation` | `plumbline access withdraw-invitation` |
@@ -339,17 +339,6 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | File | Not on screen | `files_get` | `plumbline files get` |
 | Upload file | Not on screen | `files_put` | `plumbline files put` |
 
-## flags
-
-| View or action | On screen | MCP | Command line |
-|---|---|---|---|
-| Accept a repaired version | agents | `flags_accept` | `plumbline flags accept` |
-| Decide about a flag | agents | `flags_decide` | `plumbline flags decide` |
-| Flag | agents | `flags_get` | `plumbline flags get` |
-| Flags on the work of agents | agents | `flags_list` | `plumbline flags list` |
-| Change what is watched for | agents | `flags_watch` | `plumbline flags watch` |
-| What is watched for | agents | `flags_watched` | `plumbline flags watched` |
-
 ## home
 
 | View or action | On screen | MCP | Command line |
@@ -444,6 +433,18 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Send all that failed again | outgoing | `outgoing_repeat_failed` | `plumbline outgoing repeat-failed` |
 | Send a test | outgoing | `outgoing_try` | `plumbline outgoing try` |
 
+## programs
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Approve program | programs | `programs_approve` | `plumbline programs approve` |
+| Connected programs | programs | `programs_list` | `plumbline programs list` |
+| Look up a program | programs | `programs_look_up` | `plumbline programs look-up` |
+| Disconnect program | programs | `programs_remove` | `plumbline programs remove` |
+| A program that asks for access | programs | `programs_review` | `plumbline programs review` |
+| Allowed programs | programs | `programs_rules` | `plumbline programs rules` |
+| Set allowed programs | programs | `programs_set_rules` | `plumbline programs set-rules` |
+
 ## projects
 
 | View or action | On screen | MCP | Command line |
@@ -494,7 +495,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | New pull request | pulls | `pulls_create` | `plumbline pulls create` |
 | Changed lines | pulls | `pulls_diff` | `plumbline pulls diff` |
 | Edit pull request | pulls | `pulls_edit` | `plumbline pulls edit` |
-| Pull request | agents, pulls, queue | `pulls_get` | `plumbline pulls get` |
+| Pull request | pulls, queue | `pulls_get` | `plumbline pulls get` |
 | Ask an agent | pulls | `pulls_hand_over` | `plumbline pulls hand-over` |
 | History | pulls | `pulls_history` | `plumbline pulls history` |
 | Pull requests | evidence, pulls, queue | `pulls_list` | `plumbline pulls list` |
@@ -725,9 +726,6 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Accept change to rules. Accepts exactly one change to a file that decides what automation may do, such as a workflow that asks for more than it had. A person who manages the repository has to do this. Until then the earlier version stays in force.
 - Transfer repository. Makes a code with which someone in another organization can take a repository over, within 7 days. Once they do, it is theirs: code, branches, releases and rules move, old addresses lead there, and nobody here can change it. Pull requests and tickets stay here, and open pull requests are closed.
 - Take over repository. Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here.
-- Accept a repaired version. After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. Any other version stays held.
-- Decide about a flag. Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.
-- Change what is watched for. Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.
 - Accept commits from outside. Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.
 - Accept change to rules. Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.
 - Show to everyone. Puts a comment by a program or agent among those of people, with your name on it.
@@ -750,6 +748,12 @@ An agent cannot do these. It is told what is needed and given a link for the per
 | `/machines/{org}/files/{file}` | A machine gets a file or cache that its step uses. | Only a machine that holds the step can use it, with its own key. An agent reads what was kept from the run. |
 | `/sign-in/{org}` | Signs a person in, in their browser. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
 | `/sign-out` | Forgets the browser's sign-in. | Nothing to do: an agent is not signed in between requests. |
+| `/.well-known/oauth-protected-resource/mcp/{org}` | Tells a program where to ask for access. | The same: programs read it by themselves. |
+| `/.well-known/oauth-authorization-server/oauth/{org}` | Tells a program how to ask for access. | The same: programs read it by themselves. |
+| `/oauth/{org}/authorize` | Takes a person to the page where they decide about a program. | programs_review and programs_approve do what that page does. |
+| `/oauth/{org}/token` | Gives a connected program its next access token. | The same: programs use it by themselves. |
+| `/oauth/{org}/register` | Registers a program that has no page about itself. | The same: programs use it by themselves. |
+| `/oauth/{org}/revoke` | Lets a program give up its access. | The same, or programs_remove. |
 | `/git/{org}/{repo}/info/refs` | Git over HTTPS, for git clone, fetch and push. | This same address, with the agent's access token as the password. |
 | `/git/{org}/{repo}/git-upload-pack` | Git over HTTPS, for git clone, fetch and push. | This same address, with the agent's access token as the password. |
 | `/git/{org}/{repo}/git-receive-pack` | Git over HTTPS, for git clone, fetch and push. | This same address, with the agent's access token as the password. |

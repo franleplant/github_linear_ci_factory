@@ -193,7 +193,7 @@ test("a change the page had not heard of is not overwritten by saving", async ({
   const made = await boss.use("tickets_create", { team: "core", title: "Speed up the search", description: "It takes three seconds." });
   const ticket = made.ticket?.id ?? made.id;
   const now = async () => (await boss.use("tickets_get", { ticket })).ticket;
-  await page.route("**/follow", (r) => r.abort());
+  await page.route("**/follow?*", (r) => r.abort());
   await signIn(page);
   await open(page, `at/ticket:${ticket}`);
   const description = page.getByRole("textbox", { name: "Description" });

@@ -132,6 +132,9 @@ pub struct Out {
     pub browser: bool,
     pub email: bool,
     pub summary: bool,
+    /// They do not want to be disturbed before this time, so no email goes out earlier.
+    #[serde(default)]
+    pub quiet_until: u64,
 }
 impl Record for Out {
     const TABLE: &'static str = "inbox_out";
@@ -180,9 +183,18 @@ fn timer(tx: &mut Tx, member: &str, due: u64) -> Result<u64, Fault> {
     Ok(due)
 }
 
-/// Puts a line on its way, and says by which routes it goes.
-pub(crate) fn send(tx: &mut Tx, member: &str, about: &str, line: &Line, source: Source) -> Result<Routes, Fault> {
-    let by = chosen(tx, member)?.of(line.kind, source);
+/// Puts a line on its way, and says by which routes it goes. In someone's quiet time it goes to
+/// their inbox, and nothing calls them to it: an email waits, and the browser is left out.
+pub(crate) fn send(
+    tx: &mut Tx,
+    member: &str,
+    about: &str,
+    line: &Line,
+    source: Source,
+    quiet_until: u64,
+) -> Result<Routes, Fault> {
+    let mut by = chosen(tx, member)?.of(line.kind, source);
+    by.browser &= quiet_until <= tx.now();
     let Routes { app, browser, email, summary } = by;
     // An agent has no browser and no mailbox.
     let is_person = tx.get::<Member>(&member.to_owned())?.is_some_and(|m| m.is_active_person());
@@ -190,13 +202,14 @@ pub(crate) fn send(tx: &mut Tx, member: &str, about: &str, line: &Line, source: 
         return Ok(by);
     }
     // Someone may be told the same twice, as one of a team and by name.
-    let out =
-        Out { member: member.into(), about: about.into(), line: line.clone(), source, app, browser, email, summary };
+    let (line, to) = (line.clone(), member.to_owned());
+    let out = Out { member: to, about: about.into(), line, source, app, browser, email, summary, quiet_until };
     tx.put(&out)?;
     let (now, old) = (tx.now(), going(tx, member)?);
     let mut g = old.clone();
-    if email && g.email.is_none() {
-        g.email = Some(timer(tx, member, now.saturating_add(GATHER))?);
+    let due = now.saturating_add(GATHER).max(quiet_until);
+    if email && g.email.is_none_or(|at| at > due) {
+        g.email = Some(timer(tx, member, due)?);
     }
     if browser && g.stale.is_none() {
         g.stale = Some(timer(tx, member, now.saturating_add(FRESH))?);
@@ -255,7 +268,7 @@ pub fn go(tx: &mut Tx, which: &Value) -> Result<(), Fault> {
     for (is_summary, due) in [(false, email), (true, summary)] {
         let mut lines: Vec<_> = all
             .iter()
-            .filter(|o| due && if is_summary { o.summary } else { o.email })
+            .filter(|o| due && if is_summary { o.summary } else { o.email && o.quiet_until <= now })
             // They may have chosen otherwise since.
             .filter(|o| {
                 let now = c.of(o.line.kind, o.source);
@@ -271,10 +284,13 @@ pub fn go(tx: &mut Tx, which: &Value) -> Result<(), Fault> {
             tx.effect(MAIL, &Scope::member(&member), serde_json::to_value(letter)?, now)?;
         }
     }
-    let mut next: Option<u64> = None;
+    let (mut next, mut later): (Option<u64>, Option<u64>) = (None, None);
     for mut o in all {
         let before = o.clone();
-        o.email &= !email;
+        if o.email && email {
+            o.email = o.quiet_until > now;
+            later = if o.email { Some(later.map_or(o.quiet_until, |l| l.min(o.quiet_until))) } else { later };
+        }
         o.summary &= !summary;
         if o.browser && stale {
             let until = o.line.at.saturating_add(FRESH);
@@ -284,6 +300,9 @@ pub fn go(tx: &mut Tx, which: &Value) -> Result<(), Fault> {
         if o != before {
             o.save(tx)?;
         }
+    }
+    if let Some(at) = later {
+        g.email = Some(timer(tx, &member, at)?);
     }
     if let Some(at) = next {
         g.stale = Some(timer(tx, &member, at)?);

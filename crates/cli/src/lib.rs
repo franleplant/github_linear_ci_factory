@@ -9,6 +9,7 @@ pub mod config;
 mod offline;
 pub mod run;
 pub mod show;
+mod sign_in;
 
 pub use run::{Io, run};
 
