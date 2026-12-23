@@ -269,6 +269,9 @@ pub struct ForRun {
     pub run: String,
     /// Who asked for the run, whose access also limits it.
     pub asked_by: Option<String>,
+    /// See [`Actor::owner`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
 }
 impl Token {
     /// Names the token without helping anyone to use it.
@@ -340,6 +343,10 @@ pub struct Actor {
     /// workflow leaves this empty and records who asked in the run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_by: Option<String>,
+    /// Who answers for the workflow in which an agent does this, if it is not the member. A workflow
+    /// never does more than its owner could, whichever agent works in it (ACC-12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
     /// From the token, the workflow and the run.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub caps: Vec<Caps>,
@@ -364,6 +371,7 @@ impl Actor {
         Actor {
             member: id.into(),
             asked_by: None,
+            owner: None,
             caps: Vec::new(),
             route: route.into(),
             client: None,
@@ -404,6 +412,8 @@ pub enum Reason {
     Paused,
     /// An agent never does more for someone than they could do.
     AskedBy,
+    /// A workflow never does more than the person or agent who answers for it.
+    Owner,
     /// The access token, workflow or run is limited.
     Limit,
 }
@@ -533,10 +543,12 @@ pub(crate) fn decide(state: &State, actor: &Actor, scope: &Scope) -> Result<Deci
         limits.push(s.level);
         steps.push(step);
     };
-    for id in [Some(&actor.member), actor.asked_by.as_ref()].into_iter().flatten() {
+    let others = [(actor.asked_by.as_ref(), Reason::AskedBy), (actor.owner.as_ref(), Reason::Owner)];
+    for (id, reason) in [(Some(&actor.member), Reason::Own)].into_iter().chain(others) {
+        let Some(id) = id else { continue };
         if *id != actor.member {
             let (s, step) = own(state, id, scope)?;
-            limit(s, Step { reason: Reason::AskedBy, through: Some(Subject::Member(id.clone())), ..step });
+            limit(s, Step { reason, through: Some(Subject::Member(id.clone())), ..step });
         }
         if let Some(agent) = state.get::<Member>(id)?.filter(Member::is_agent) {
             let (s, step) = sponsor_of(state, &agent, scope)?;

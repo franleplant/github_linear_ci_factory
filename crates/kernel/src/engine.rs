@@ -262,8 +262,9 @@ impl Engine {
                     });
                 }
                 let client = Some(t.client());
-                let (run, asked_by) = t.for_run.map_or((None, None), |r| (Some(r.run), r.asked_by));
-                Ok(Actor { client, caps: t.caps, run, asked_by, ..Actor::member(&t.member, route) })
+                let (run, asked_by, owner) =
+                    t.for_run.map_or((None, None, None), |r| (Some(r.run), r.asked_by, r.owner));
+                Ok(Actor { client, caps: t.caps, run, asked_by, owner, ..Actor::member(&t.member, route) })
             }
             None => Err(Fault::refuse(
                 RefusalCode::SignIn,

@@ -1,10 +1,12 @@
+use agents::talk::Minds;
 use files::store::Files;
 use githost::Host;
 use kernel::log::sha256_hex;
 use kernel::{Engine, Fault};
+use models::Providers;
 use network::Internet;
 use server::{git, http, now, upkeep};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -24,8 +26,11 @@ SECRETS_KEY seals the secrets of workflows: 64 hexadecimal digits, the same on e
 it, put the new one first and the old one after a comma. If it is not set, a key is made and kept in
 the directory for files, as secrets.key. Without the key, secrets have to be entered again.
 
-REACH_INSIDE lists host names in this server's own network that workflows may call if they say so,
-separated by commas. They can reach none otherwise.
+REACH_INSIDE lists host names in this server's own network, separated by commas. Workflows may call
+them if they say so, and a model of your own can be served there. Nothing else inside is reached.
+
+Keys of model providers are not set here. Someone who manages the organization enters them under
+Agents, Models.
 
 DATABASE_URL is the address of a Postgres 15 or later, such as postgres://plumbline@localhost/plumbline.";
 
@@ -34,10 +39,12 @@ fn engine(files: &str) -> Result<Arc<Engine>, String> {
     let store = PgStore::open(&url).map_err(|e| format!("Cannot open the database: {e:?}"))?;
     let vault = vault(files.as_ref())?;
     let inside = std::env::var("REACH_INSIDE").unwrap_or_default();
-    let inside = inside.split(',').map(|h| h.trim().to_owned()).filter(|h| !h.is_empty()).collect();
+    let inside: BTreeSet<String> =
+        inside.split(',').map(|h| h.trim().to_owned()).filter(|h| !h.is_empty()).collect();
+    let minds = Minds(Arc::new(Providers::new(inside.clone())));
     let outside = Outside(Arc::new(Internet::new(inside)));
     let files = Files::directory(files.as_ref()).map_err(|e| format!("Cannot use {files} for files: {e}"))?;
-    Ok(Arc::new(app::engine(Arc::new(store), files).with(vault).with(outside)))
+    Ok(Arc::new(app::engine(Arc::new(store), files).with(vault).with(outside).with(minds)))
 }
 
 fn vault(files: &Path) -> Result<Vault, String> {
