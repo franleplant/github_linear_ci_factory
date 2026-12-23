@@ -9,7 +9,7 @@ const quote = (text: string) => (/^[\w\-./:@%+=,]+$/.test(text) ? text : `'${tex
 export function asCommand(op: string, fields: Record<string, Kind>, input: object): string {
   const words = op.replace(".", " ").replaceAll("_", "-").split(" ");
   const odd: Record<string, unknown> = {};
-  for (const [field, value] of Object.entries(input).sort(([a], [b]) => (a < b ? -1 : 1))) {
+  for (const [field, value] of Object.entries(input)) {
     const option = `--${field.replaceAll("_", "-")}`;
     const say = (text: string) => (text.startsWith("--") ? words.push(`${option}=${text}`) : words.push(option, text));
     const kind = fields[field];
