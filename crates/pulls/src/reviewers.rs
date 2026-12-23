@@ -30,7 +30,7 @@ fn could(v: &View, p: &Pull, member: &str) -> Result<Option<Member>, Fault> {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
-pub struct Suggested {
+pub struct SuggestedReviewer {
     pub member: String,
     /// Merged pull requests that changed the same files, which they wrote or approved.
     pub knows: u32,
@@ -42,7 +42,7 @@ pub struct Suggested {
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct SuggestOut {
     /// Best first, 5 at most.
-    pub reviewers: Vec<Suggested>,
+    pub reviewers: Vec<SuggestedReviewer>,
 }
 operation!(Suggest: Which => SuggestOut, "pulls.suggest_reviewers", "Suggest reviewers", "People who know the files a pull request changes and are not too busy with other reviews, with the reasons.");
 impl Query for Suggest {
@@ -61,7 +61,7 @@ impl Query for Suggest {
             })?;
             let asked = p.reviewers.iter().any(|a| a.who == Subject::Member(member.clone()));
             if let Some(waiting) = s.filter(|_| !asked) {
-                out.push(Suggested { member, knows, files, waiting });
+                out.push(SuggestedReviewer { member, knows, files, waiting });
             }
         }
         // Each review they still owe weighs as much as one file they know.

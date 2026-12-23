@@ -22,7 +22,7 @@ pub struct Which {
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct Changed {}
 
-fn check_title(title: &str) -> Result<String, Fault> {
+pub fn check_title(title: &str) -> Result<String, Fault> {
     let title = title.trim();
     if title.is_empty() || title.chars().count() > 500 {
         return Err(Fault::invalid("A title has 1 to 500 characters."));
@@ -176,6 +176,10 @@ fn apply(tx: &mut Tx, t: &mut Ticket, title: Option<String>, f: Fields) -> Resul
             t.fields.remove(&id);
         } else {
             flow.check_field(&id, &v)?;
+            let person = flow.fields.iter().any(|d| d.id == id && d.kind == crate::flow::FieldType::Member);
+            if person && !tx.get::<Member>(&v.as_str().unwrap_or_default().to_owned())?.is_some_and(|m| m.active) {
+                return Err(Fault::not_found("such active member"));
+            }
             t.fields.insert(id, v);
         }
     }
@@ -360,7 +364,10 @@ pub fn create_as(tx: &mut Tx, i: CreateIn, inside: bool, known_as: Option<String
     }
     let save = |tx: &mut Tx| {
         tx.put(&t)?;
-        life::record_new(tx, &t)
+        life::record_new(tx, &t)?;
+        crate::triage::titled(tx, &t)?;
+        crate::insights::planned(tx, None, &t)?;
+        crate::targets::set(tx, &t)
     };
     if inside {
         save(tx)?;
@@ -425,6 +432,10 @@ pub struct Detail {
     /// Its text is from outside the team, or from a run that read such text, and nobody here has
     /// accepted it (ACC-14).
     pub untrusted: bool,
+    /// What it was promised by the team's targets, and whether that was kept (PLAN-12).
+    pub promises: Vec<crate::targets::Watch>,
+    /// It was sent through the public form or by email, and this was said since (PLAN-15).
+    pub from_outside: Option<crate::intake::FromOutside>,
     /// Pass as `expect` when changing the ticket, to be refused if it changed in between.
     pub version: u64,
 }
@@ -489,6 +500,8 @@ impl Query for Get {
             note: if compact { None } else { v.list::<Note>(&(&id,), None, 1)?.items.pop() },
             compact,
             done_without_support,
+            promises: crate::targets::of(v, &id)?,
+            from_outside: crate::intake::of(v, &id)?,
             untrusted: !v.is_trusted(&ticket.scope(), &ticket.origin)?,
             version: v.version(&ticket.subject())?,
             ticket,
@@ -647,7 +660,7 @@ impl Command for Update {
 }
 pub fn update(tx: &mut Tx, i: UpdateIn) -> Result<Ticket, Fault> {
     let mut t = mine(tx, &i.ticket)?;
-    let assignee = t.assignee.clone();
+    let (old, assignee) = (t.clone(), t.assignee.clone());
     let before = serde_json::to_value(&t)?;
     for name in &i.clear {
         match name.as_str() {
@@ -676,6 +689,18 @@ pub fn update(tx: &mut Tx, i: UpdateIn) -> Result<Ticket, Fault> {
         t.origin = tx.origin(&t.scope(), &t.content(), Some(&t.origin))?;
     }
     tx.put(&t)?;
+    if t.title != old.title {
+        crate::triage::titled(tx, &t)?;
+    }
+    crate::insights::planned(tx, Some(&old), &t)?;
+    if (t.priority, &t.kind, &t.labels) != (old.priority, &old.kind, &old.labels) && !t.category.is_closed() {
+        crate::targets::set(tx, &t)?;
+    }
+    let actor = tx.actor().clone();
+    // Whoever corrects their own ticket has not answered it.
+    if actor.member != t.created_by.member {
+        crate::targets::answered(tx, &t, &actor)?;
+    }
     if t.assignee != assignee {
         let e = said::Assigned { ticket: t.id.clone(), member: t.assignee.clone() };
         tx.emit(&t.scope(), &t.subject(), &e)?;
@@ -691,13 +716,14 @@ pub fn update(tx: &mut Tx, i: UpdateIn) -> Result<Ticket, Fault> {
 
 /// A change that follows from something else and that nobody typed. Call as the system.
 pub fn edit(tx: &mut Tx, mut t: Ticket, f: impl FnOnce(&mut Ticket)) -> Result<(), Fault> {
-    let before = serde_json::to_value(&t)?;
+    let (old, before) = (t.clone(), serde_json::to_value(&t)?);
     f(&mut t);
     let fields = differences(tx, &mut t, &before)?;
     if fields.is_empty() {
         return Ok(());
     }
     tx.put(&t)?;
+    crate::insights::planned(tx, Some(&old), &t)?;
     tx.emit(&t.scope(), &t.subject(), &said::Changed { ticket: t.id.clone(), fields })
 }
 

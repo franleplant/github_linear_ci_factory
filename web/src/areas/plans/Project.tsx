@@ -8,6 +8,7 @@ import type { Category, DelayCause, Forecast, Health, Ops, ProjectState } from "
 import { plural, t } from "../../text";
 import { By, Day, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Reference, RefusalText, Said, Section, SelectField, Share, Side, StatusMark, TextField, Time, Who } from "../../ui";
 import { TicketRows, dayName, isClosed } from "../tickets/state";
+import { DocumentRows, NewDocument } from "../documents/Documents";
 import { ProjectFields, cleared, fieldsOf } from "./fields";
 import { Late, Standing, healths, isOver, likely, states } from "./state";
 
@@ -142,6 +143,15 @@ function Updates(p: { detail: Detail }) {
   );
 }
 
+function Papers(p: { project: string }) {
+  const all = useRead("documents.list", { project: p.project }).data?.items ?? [];
+  return (
+    <Section title={t("Documents")} actions={<NewDocument at={`project:${p.project}`} />}>
+      {all.length > 0 ? <DocumentRows label={t("Documents")} documents={all} /> : <p className="muted">{t("Nothing is written down yet. A specification says what the tickets together should achieve.")}</p>}
+    </Section>
+  );
+}
+
 export function OneProject() {
   const { id = "" } = useParams();
   const change = useAct("projects.edit");
@@ -161,6 +171,7 @@ export function OneProject() {
             <Menu
               key="state"
               label={t("Change state")}
+              keys="s"
               className="inline-choice"
               button={states[x.state].name}
               choices={(Object.keys(states) as ProjectState[]).map((s) => ({ name: states[s].name, chosen: s === x.state, run: () => change.mutate({ project: id, state: s }) }))}
@@ -203,6 +214,7 @@ export function OneProject() {
             {!isOver(x) && <Outlook detail={d} />}
             <Milestones detail={d} />
             <Updates detail={d} />
+            <Papers project={id} />
             {open.length > 0 && (
               <Section title={t("Open tickets")}>
                 <TicketRows label={t("Open tickets")} tickets={open} />

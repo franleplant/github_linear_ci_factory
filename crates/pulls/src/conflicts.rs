@@ -167,7 +167,7 @@ pub enum Choice {
     There,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
-pub struct Settled {
+pub struct SettledFile {
     pub path: String,
     pub choice: Choice,
 }
@@ -178,7 +178,7 @@ pub struct SettleIn {
     pub head: Oid,
     pub onto: Oid,
     /// An answer for every conflict.
-    pub files: Vec<Settled>,
+    pub files: Vec<SettledFile>,
 }
 operation!(Settle: SettleIn => Done, "pulls.settle_conflicts", "Settle conflicts", "Decides what each file in conflict should have in it, and commits that to the pull request's branch, joined with the target branch.");
 impl Command for Settle {
