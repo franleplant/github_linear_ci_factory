@@ -200,7 +200,7 @@ export function Facts(p: { facts: [string, ReactNode][] }) {
 
 /**
  * A part of an object with its own permanent address: a comment, an evidence item, a log line
- * (NAV-9). Opening the address scrolls to it and marks it.
+ * (NAV-9). Opening the address unfolds it, scrolls to it and marks it.
  */
 export function Anchored(p: { subject: string; part: string; label: string; children: ReactNode }) {
   const here = decodeURIComponent(useLocation().hash.slice(1)) === p.part;
@@ -212,6 +212,8 @@ export function Anchored(p: { subject: string; part: string; label: string; chil
       ref={(e) => {
         if (here && e && !e.dataset.shown) {
           e.dataset.shown = "yes";
+          // It may be folded away, such as what programs said, or what was settled.
+          for (let fold = e.closest("details"); fold; fold = fold.parentElement?.closest("details") ?? null) fold.open = true;
           e.scrollIntoView({ block: "center" });
         }
       }}
