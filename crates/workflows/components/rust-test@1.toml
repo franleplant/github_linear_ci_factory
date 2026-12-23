@@ -1,0 +1,24 @@
+name = "Test a Rust workspace"
+about = "Runs cargo test for every package"
+help = """
+Add index.crates.io and static.crates.io to may.reach. If the repository has a rust-toolchain file, add static.rust-lang.org too.
+"""
+on = [{ called = true }]
+inputs = [
+  { name = "folder", about = "Where Cargo.toml is", default = "." },
+  { name = "rust", about = "The version of Rust", default = "1" },
+]
+
+[may]
+reach = ["index.crates.io", "static.crates.io"]
+
+[[steps]]
+id = "test"
+image = "docker.io/library/rust:{{ inputs.rust }}"
+env = { FOLDER = "{{ inputs.folder }}" }
+run = """
+cd "$FOLDER"
+cargo test --workspace
+"""
+minutes = 30
+cache = [{ name = "cargo", paths = ["/usr/local/cargo/registry"] }]

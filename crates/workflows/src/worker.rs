@@ -15,6 +15,7 @@ pub fn act(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
     match prepare(engine, realm, &a, now)? {
         None => {}
         Some(Err(why)) => fail(engine, realm, a, why, now)?,
+        Some(Ok(request)) if request.preview => rehearse(engine, realm, a, request, now)?,
         Some(Ok(request)) => {
             let (before, after) = (a.clone(), a.clone());
             let done = engine.run_within(
@@ -44,6 +45,24 @@ pub fn act(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
     Ok(true)
 }
 
+/// In a test: finds out whether it would be allowed and what it would answer, and changes nothing.
+fn rehearse(engine: &Engine, realm: &str, a: Attempt, request: Request, now: u64) -> Result<(), Fault> {
+    let output = match engine.run(realm, request, now) {
+        Ok(reply) => reply.output,
+        Err(Fault::Refused(r)) => return fail(engine, realm, a, format!("It would be refused: {}", r.message), now),
+        Err(Fault::Store(e)) => return Err(Fault::Store(e)),
+        Err(Fault::Broken(e)) => {
+            fail(engine, realm, a, "Something is wrong inside Plumbline.".into(), now)?;
+            return Err(Fault::Broken(e));
+        }
+    };
+    engine.system(realm, "workflows.step_tested", now, move |tx| {
+        let note = "Not done, because this is a test. It would be allowed, and this is what it would answer.";
+        Ok(finish_step(tx, &a, true, output, note)?.into())
+    })?;
+    Ok(())
+}
+
 fn fail(engine: &Engine, realm: &str, a: Attempt, why: String, now: u64) -> Result<(), Fault> {
     engine.system(realm, "workflows.step_failed", now, move |tx| {
         Ok(finish_step(tx, &a, false, json!({ "refused": why }), &why)?.into())
@@ -64,7 +83,7 @@ fn prepare(engine: &Engine, realm: &str, a: &Attempt, now: u64) -> Result<Option
                 input,
                 key: None,
                 expect: None,
-                preview: false,
+                preview: doing.steps[i].would.is_some(),
             })))
         })
     };

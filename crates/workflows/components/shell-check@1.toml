@@ -1,0 +1,19 @@
+name = "Check shell scripts"
+about = "Finds common mistakes in shell scripts"
+help = """
+Runs ShellCheck on every file in the folder that ends in .sh. It needs nothing from the network.
+"""
+on = [{ called = true }]
+inputs = [
+  { name = "folder", about = "Where to look", default = "." },
+  { name = "least", about = "What is serious enough to fail", kind = "choice", options = ["error", "warning", "info", "style"], default = "warning" },
+]
+
+[[steps]]
+id = "look"
+image = "docker.io/koalaman/shellcheck-alpine:v0.10.0"
+env = { FOLDER = "{{ inputs.folder }}", LEAST = "{{ inputs.least }}" }
+run = """
+find "$FOLDER" -name '*.sh' -type f -exec shellcheck --severity="$LEAST" {} +
+"""
+minutes = 5

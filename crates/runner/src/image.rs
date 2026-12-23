@@ -31,15 +31,17 @@ pub struct Image {
 pub struct Images {
     dir: PathBuf,
     users: Users,
+    /// Where to look first for what is on Docker Hub, which counts how often it is asked.
+    mirror: Option<String>,
     /// What each name meant when it was last looked up. Locked while an image is fetched, so that
     /// steps that need the same one fetch it once.
     known: Mutex<BTreeMap<String, (String, Instant)>>,
 }
 impl Images {
-    pub fn open(dir: &Path, users: Users) -> Result<Images> {
+    pub fn open(dir: &Path, users: Users, mirror: Option<String>) -> Result<Images> {
         fs::create_dir_all(dir).while_(format!("Making {}", dir.display()))?;
         open_to(dir)?;
-        Ok(Images { dir: dir.to_owned(), users, known: Mutex::default() })
+        Ok(Images { dir: dir.to_owned(), users, mirror, known: Mutex::default() })
     }
 
     pub fn get(&self, name: &str, go_on: &dyn Fn() -> bool) -> Result<Image> {
@@ -47,15 +49,16 @@ impl Images {
         if name.is_empty() || name.starts_with('-') || name.contains(|c: char| c.is_whitespace() || c.is_control()) {
             return Err(Trouble::Failed(format!("{name:?} is not the name of an image.")));
         }
-        let from = format!("docker://{name}");
         let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         let digest = match (name.split_once('@'), known.get(name)) {
             (Some((_, d)), _) => d.to_owned(),
             (None, Some((d, at))) if at.elapsed() < FRESH => d.clone(),
             (None, _) => {
-                let mut c = Command::new("skopeo");
-                c.args(["inspect", "--no-tags", "--format", "{{.Digest}}", &from]);
-                let out = run(&mut c, &format!("Looking up the image {name}"), go_on)?;
+                let out = self.from(name, |from| {
+                    let mut c = Command::new("skopeo");
+                    c.args(["inspect", "--no-tags", "--format", "{{.Digest}}", from]);
+                    run(&mut c, &format!("Looking up the image {name}"), go_on)
+                })?;
                 String::from_utf8_lossy(&out.stdout).lines().last().unwrap_or_default().trim().to_owned()
             }
         };
@@ -74,6 +77,17 @@ impl Images {
         read(&at, digest)
     }
 
+    /// Asks each place that has the image, until one answers. They all have the same under one digest.
+    fn from<T>(&self, name: &str, ask: impl Fn(&str) -> Result<T>) -> Result<T> {
+        if let (Some(m), Some(rest)) = (&self.mirror, name.strip_prefix("docker.io/")) {
+            match ask(&format!("docker://{m}/{rest}")) {
+                Err(Trouble::Failed(_)) => {}
+                done => return done,
+            }
+        }
+        ask(&format!("docker://{name}"))
+    }
+
     fn unpack(&self, name: &str, digest: &str, to: &Path, go_on: &dyn Fn() -> bool) -> Result<()> {
         let new = self.dir.join("new");
         // Left over from a runner that was ended in the middle.
@@ -90,10 +104,12 @@ impl Images {
             _ => plain,
         };
         let place = format!("oci:{}:image", new.join("packed").display());
-        let mut c = Command::new("skopeo");
-        // Which images to trust is decided by the workflow, which names them.
-        c.args(["--insecure-policy", "copy", "--quiet", &format!("docker://{plain}@{digest}"), &place]);
-        run(&mut c, &format!("Fetching the image {name}"), go_on)?;
+        self.from(&format!("{plain}@{digest}"), |from| {
+            let mut c = Command::new("skopeo");
+            // Which images to trust is decided by the workflow, which names them.
+            c.args(["--insecure-policy", "copy", "--quiet", from, &place]);
+            run(&mut c, &format!("Fetching the image {name}"), go_on)
+        })?;
 
         let mut c = Command::new("umoci");
         c.args(["unpack", "--image"]).arg(format!("{}:image", new.join("packed").display()));

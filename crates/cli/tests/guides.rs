@@ -180,6 +180,7 @@ fn examples(text: &str) -> impl Iterator<Item = &str> {
 const NOT_YET: &[(&str, &str)] = &[
     ("account.cancel_recovery", "needs someone recovering the account, and nobody is"),
     ("tickets.hand_back", "needs a pull request, and there are none yet"),
+    ("checks.report", "needs a repository with files in it, and guides push nothing"),
     ("pulls.approve", "needs a change by someone else, and only one person is here"),
     ("queue.allow_try", "needs a change that failed too often, and nothing fails here"),
     ("queue.let_cases_go", "needs a test that failed and is gone, and nothing fails here"),
@@ -191,6 +192,7 @@ const NOT_YET: &[(&str, &str)] = &[
     ("code.undismiss_vulnerability", "needs one that was dismissed"),
     ("machines.errand", "needs an agent at work on a machine"),
     ("machines.errand_done", "needs an agent at work on a machine"),
+    ("deployments.approve", "a person approves it with their own sign-in"),
     ("agents.tell", "needs an agent at work, and here it finishes at once"),
     ("agents.set_limit", "needs an agent at work, and here it finishes at once"),
     ("agents.correct_memory", "needs something that an agent remembers"),
@@ -202,8 +204,7 @@ const NOT_YET: &[(&str, &str)] = &[
 /// What arrived before its guide was written: an operation, or a whole area when it ends with a
 /// dot. The guides are not complete until this is empty, and an entry goes as soon as it has an
 /// example. New areas do not belong here.
-const OWED: &[&str] =
-    &["chat.", "decisions.", "deployments.", "targets.", "usage.", "budgets.list", "workflows.language"];
+const OWED: &[&str] = &["chat.", "decisions."];
 
 fn owed(op: &str) -> bool {
     OWED.iter().any(|o| *o == op || (o.ends_with('.') && op.starts_with(o)))

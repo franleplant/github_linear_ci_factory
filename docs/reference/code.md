@@ -495,7 +495,7 @@ It answers:
 ```sh
 plumbline code create web --description "The shop's website" --visibility private
 REPO=$(plumbline code create web --visibility private --only id)
-WEB=$(plumbline code create shop --only id)
+SHOP=$(plumbline code create shop --visibility private --only id)
 ```
 
 ## New release
@@ -819,9 +819,9 @@ It answers:
 | `branch` | text |  |
 
 ```sh
+FIRST=$(plumbline code edit shop "Begin" '[{"do": "add", "path": "deploy", "text": "echo Deployed\n"}]' --only commit)
+SECOND=$(plumbline code edit shop "Say more" '[{"do": "write", "path": "deploy", "text": "echo Deployed again\n"}]' --from $FIRST --only commit)
 BASE=$(plumbline code edit shop "Write down the prices" '[{"do": "add", "path": "prices.toml", "text": "coffee = 12\ntea = 9\n"}]' --only commit)
-NEXT=$(PLUMBLINE_TOKEN=$SECRET plumbline code edit shop "Tea pays for the new cups" '[{"do": "write", "path": "prices.toml", "text": "coffee = 12\ntea = 11\n"}]' --from $BASE --new-branch tea --only commit)
-FIRST=$(plumbline code edit shop "Begin" '[{"do": "add", "path": "src/prices.py", "text": "def tea(cups):\n    return 9 * cups\n"}]' --only commit)
 ```
 
 ## Edit release
@@ -1684,7 +1684,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `rules` | list of {id, repo, version, pattern, report_only, push, queue, checks, evidence, approvals, critical, review, method, linear, signed, allow_rewrite, allow_delete, bypass, set_by, set_at, removed} |  |
+| `rules` | list of {id, repo, version, pattern, report_only, push, queue, checks, reported, evidence, approvals, critical, review, method, linear, signed, allow_rewrite, allow_delete, bypass, set_by, set_at, removed} |  |
 
 ```sh
 plumbline code rule-history web $RULE
@@ -1713,7 +1713,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `rules` | list of {id, repo, version, pattern, report_only, push, queue, checks, evidence, approvals, critical, review, method, linear, signed, allow_rewrite, allow_delete, bypass, set_by, set_at, removed} |  |
+| `rules` | list of {id, repo, version, pattern, report_only, push, queue, checks, reported, evidence, approvals, critical, review, method, linear, signed, allow_rewrite, allow_delete, bypass, set_by, set_at, removed} |  |
 
 ```sh
 plumbline code rules web --branch main
@@ -1840,7 +1840,7 @@ It takes:
 |---|---|---|
 | `repo` | text |  |
 | `id` | text | Optional. The rule to change. A new one, if left out. |
-| `rule` | {pattern, report_only, push, queue, checks, evidence, approvals, critical, review, method, linear, signed, allow_rewrite, allow_delete, bypass} |  |
+| `rule` | {pattern, report_only, push, queue, checks, reported, evidence, approvals, critical, review, method, linear, signed, allow_rewrite, allow_delete, bypass} |  |
 
 It answers:
 
@@ -1854,6 +1854,7 @@ It answers:
 | `push` | managers\|writers\|{only}\|nobody | Optional. |
 | `queue` | yes or no | Optional. The merge queue is the only way in. |
 | `checks` | list of text | Optional. Checks that have to pass on exactly the contents the branch would have. |
+| `reported` | list of {check, by} | Optional. Checks that another service runs and reports, which have to pass on exactly those contents too. |
 | `evidence` | list of {paths, kinds, at_least, before_and_after} | Optional. |
 | `approvals` | number | Optional. How many approvals a pull request needs. |
 | `critical` | {approvals, evidence} | Optional. What it asks for as well when a change touches critical code. |

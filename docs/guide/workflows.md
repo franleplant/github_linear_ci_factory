@@ -66,6 +66,12 @@ act = { op = "tickets.create", input = { team = "core", title = "Look here" } }
 plumbline workflows rewrite team:core - --definition '{"name": "Tell everyone", "on": [{"by_hand": true}], "steps": [{"id": "tell", "act": {"op": "tickets.create", "input": {"team": "core", "title": "Look here"}}}]}' < note.toml
 ```
 
+Everything the text can have, with what it is for, is there as a JSON schema for editors and agents:
+
+```sh
+plumbline workflows language
+```
+
 ## Start it by hand
 
 ```sh
@@ -84,6 +90,56 @@ plumbline workflows save --workflow $FLOW - < follow-up.toml
 plumbline workflows versions $FLOW
 plumbline workflows get $FLOW --version 1
 plumbline workflows list --place team:core
+```
+
+## Try it without doing it
+
+This shows what a workflow would do for something that happened, or for a made-up event. Each step only says what it would do and cost. The attempts are kept apart from its runs.
+
+```sh
+plumbline workflows past $FLOW
+plumbline workflows try $FLOW --inputs '{"what": "the new checkout"}'
+plumbline workflows tests $FLOW
+```
+
+## Have changes looked at first
+
+With this on, a change to a workflow that is on waits until someone other than its author accepts it. The version before stays in force until then.
+
+```toml
+# follow-up-2.toml
+name = "Follow up on cancelled tickets"
+on = [{ by_hand = true }]
+inputs = [{ name = "what", default = "a cancelled ticket" }]
+may = { write = ["team:core"] }
+
+[[steps]]
+id = "create"
+act = { op = "tickets.create", input = { team = "core", title = "Ask about {{ inputs.what }}" } }
+```
+
+```sh
+plumbline workflows review $FLOW true
+plumbline workflows save --workflow $FLOW - < follow-up-2.toml
+plumbline workflows decline $FLOW 3
+plumbline workflows review $FLOW false
+```
+
+## Start from the files of a repository
+
+Plumbline looks at the files and proposes a workflow that tests them. Nothing is saved until you save it.
+
+```sh
+REPO=$(plumbline code create shop --visibility private --only id)
+plumbline workflows propose $REPO
+```
+
+## See what is broken
+
+Each problem says since when a step fails, and in how many runs.
+
+```sh
+plumbline workflows problems --place team:core
 ```
 
 ## Why did it start, or not?

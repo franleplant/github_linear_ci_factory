@@ -103,7 +103,7 @@ function Leaving(p: { w: Waiting; again: (reaches?: number) => void; edit: () =>
           <bdi className="author">{me?.name}</bdi>
           {!w.problem && slow && <span className="muted small">{t("Not sent yet. It will be, as soon as Plumbline can be reached.")}</span>}
         </p>
-        <Said text={w.input.text} />
+        <Said text={w.input.text} lines />
         {w.input.files.length > 0 && <p className="muted small">{plural(w.input.files.length, { one: "{n} file", other: "{n} files" })}</p>}
         {w.problem && (
           <div className="not-sent" role="alert">
