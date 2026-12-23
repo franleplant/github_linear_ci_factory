@@ -30,6 +30,7 @@ const states: Record<QueueEntryState, { mark: Mark; name: string; tone?: Tone }>
 };
 export const causes: Record<QueueRemovalCause, string> = {
   check_failed: t("A check failed"),
+  untried: t("A test that failed before was not tried again"),
   timed_out: t("Its test took too long"),
   conflict: t("It conflicts with what is ahead"),
   nothing_left: t("Nothing was left to merge"),
@@ -38,7 +39,7 @@ export const causes: Record<QueueRemovalCause, string> = {
   branch_gone: t("The branch is gone"),
   by_hand: t("Someone took it out"),
 };
-const isFailure = (c?: QueueRemovalCause): boolean => c === "check_failed" || c === "timed_out" || c === "conflict";
+const isFailure = (c?: QueueRemovalCause): boolean => c === "check_failed" || c === "untried" || c === "timed_out" || c === "conflict";
 
 export function EntryState(p: { row: Pick<QueueRow, "entry"> }) {
   const { state, removal } = p.row.entry;
@@ -88,8 +89,17 @@ function OneCheck(p: { check: QueueCheckShown; test: QueueTestShown; tries?: boo
         <ol className="queue-tries">
           {tries.map((x, i) => (
             <li key={`${x.run} ${x.at}`}>
-              {x.silent ? t("Try {n} ended without a result", { n: i + 1 }) : x.passed ? t("Try {n} passed", { n: i + 1 }) : t("Try {n} failed", { n: i + 1 })} <Time at={x.at} />{" "}
+              {x.silent ? t("Try {n} ended without a result", { n: i + 1 }) : x.passed ? t("Try {n} passed", { n: i + 1 }) : x.untried?.length ? t("Try {n} passed without what failed before", { n: i + 1 }) : t("Try {n} failed", { n: i + 1 })} <Time at={x.at} />{" "}
               <Reference subject={`run:${x.run}`} />
+              {x.untried?.length ? (
+                <ul className="queue-untried" aria-label={t("Not tried again")}>
+                  {x.untried.map((name) => (
+                    <li key={name}>
+                      <bdi className="mono">{name}</bdi>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </li>
           ))}
         </ol>

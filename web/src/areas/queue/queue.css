@@ -54,3 +54,4 @@
   .queue-line > .row > .row-main { flex-basis: calc(100% - 2ch - var(--s3)); }
   .queue-line > .row > .status, .queue-line > .row > .meta { margin-inline-start: 0; padding-inline-start: calc(2ch + var(--s3)); }
 }
+.queue-untried { list-style: none; padding: 0; padding-inline-start: 16px; }

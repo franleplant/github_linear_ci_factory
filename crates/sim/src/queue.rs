@@ -708,6 +708,7 @@ impl Sim {
                     self.t.timed_out += 1;
                 }
                 Cause::Changed | Cause::ByHand | Cause::BranchGone => panic!("{why}: nobody did that"),
+                Cause::Untried => panic!("{why}: no test names what it tried here"),
             }
         }
         self.m.seen.insert(e.id.clone());

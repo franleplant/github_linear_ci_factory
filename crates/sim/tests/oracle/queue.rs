@@ -283,6 +283,7 @@ pub fn compare(seed: u64, oracle: &mut Oracle, seen: &mut Seen) {
             16 => {
                 let r = s.ask(&s.boss, "queue.allow_try", json!({ "pull": s.pulls[i].id, "reason": "The machines." }));
                 tell("merge.allow_try", r.is_ok(), "merge.allow_try", json!({ "pr": name }));
+                seen.entry("one more try").or_default()[0] += usize::from(r.is_ok());
             }
             // Some run finds a case that fails.
             11 if rng.one_in(3) => {
@@ -290,8 +291,13 @@ pub fn compare(seed: u64, oracle: &mut Oracle, seen: &mut Seen) {
                 if state["pull"]["state"] != "merged" && !checks.is_empty() {
                     let of = *checks.iter().nth(rng.below(checks.len())).unwrap();
                     let case = format!("case{step}");
-                    let f =
-                        Failure { pull: s.pulls[i].id, repo: s.repo.clone(), workflow: of.into(), run: case.clone() };
+                    let f = Failure {
+                        pull: s.pulls[i].id,
+                        repo: s.repo.clone(),
+                        workflow: of.into(),
+                        run: case.clone(),
+                        at: s.now,
+                    };
                     s.system(move |tx| tx.put(&f).map(|()| Value::Null));
                     s.pulls[i].cases.insert((of, case.clone()));
                     tell("merge.record_case", true, "merge.record_case", json!({ "pr": name, "case": case }));

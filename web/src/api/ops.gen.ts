@@ -1135,7 +1135,7 @@ export type QueueRemoval = {
   with: (number)[];
 };
 /** Why an entry left without merging. */
-export type QueueRemovalCause = "check_failed" | "timed_out" | "branch_gone" | "conflict" | "nothing_left" | "policy" | "changed" | "by_hand";
+export type QueueRemovalCause = "check_failed" | "timed_out" | "branch_gone" | "untried" | "conflict" | "nothing_left" | "policy" | "changed" | "by_hand";
 /** An entry, and where it stands. */
 export type QueueRow = {
   entry: QueueEntry;
@@ -1282,6 +1282,8 @@ export type QueueTry = {
   run: string;
   /** Its run ended without saying anything about the check. */
   silent?: boolean;
+  /** Tests that failed before for a pull request, and that this run neither passed nor failed although it was asked to. It does not count as a pass then. The first of them, by name. */
+  untried?: (string)[];
 };
 export type QueueVerdict = "untested" | "testing" | "passed" | "failed";
 /** A pull request in an entry, at the version that was queued. */
@@ -3637,6 +3639,8 @@ export interface Ops {
   failed_before: number;
   /** After how many times it is refused until its contents change. */
   limit?: number | null;
+  /** Tests that failed before and kept it out because they were not tried again, by name, the first 20. They have to pass, or `queue.let_cases_go` accepts that they are gone. */
+  lost: (string)[];
   /** Its place in line, from 1. Absent once it is out. */
   place?: number | null;
   pulls: (QueuePull)[];
@@ -3671,6 +3675,8 @@ export interface Ops {
   failed_before: number;
   /** After how many times it is refused until its contents change. */
   limit?: number | null;
+  /** Tests that failed before and kept it out because they were not tried again, by name, the first 20. They have to pass, or `queue.let_cases_go` accepts that they are gone. */
+  lost: (string)[];
   /** Its place in line, from 1. Absent once it is out. */
   place?: number | null;
   pulls: (QueuePull)[];
@@ -3752,6 +3758,16 @@ export interface Ops {
   items: (QueueRow)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** Accepts that tests which failed before for a pull request can no longer be tried, for example because they were removed on purpose. The pull request can then be queued without them. If one of them fails again later, it has to pass again. */
+  "queue.let_cases_go": { input: {
+  pull: number;
+  /** Kept on record. */
+  reason: string;
+}; output: {
+  pull: number;
+  /** The tests, by name. */
+  tests: (string)[];
 } };
   /** The branches that change only through a merge queue, with how many entries wait in each. */
   "queue.list": { input: {
@@ -3848,6 +3864,8 @@ export interface Ops {
   failed_before: number;
   /** After how many times it is refused until its contents change. */
   limit?: number | null;
+  /** Tests that failed before and kept it out because they were not tried again, by name, the first 20. They have to pass, or `queue.let_cases_go` accepts that they are gone. */
+  lost: (string)[];
   /** Its place in line, from 1. Absent once it is out. */
   place?: number | null;
   pulls: (QueuePull)[];
@@ -6406,6 +6424,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "queue.freeze": { title: "Freeze merging", about: "Merges nothing through the queue until a time you set. Testing goes on, so whatever passed merges when the freeze ends.", query: false, destructive: false },
   "queue.get": { title: "Merge queue", about: "The merge queue of a branch: who is in line and why, what is being tested on top of what, when each should merge, and what happened last.", query: true, destructive: false },
   "queue.history": { title: "Queue history", about: "What merged through a queue and what left it, newest first, with the reasons.", query: true, destructive: false },
+  "queue.let_cases_go": { title: "Accept lost tests", about: "Accepts that tests which failed before for a pull request can no longer be tried, for example because they were removed on purpose. The pull request can then be queued without them. If one of them fails again later, it has to pass again.", query: false, destructive: false },
   "queue.list": { title: "Merge queues", about: "The branches that change only through a merge queue, with how many entries wait in each.", query: true, destructive: false },
   "queue.measures": { title: "Queue measures", about: "How a merge queue did over a time: how long merging took, how much failed and why, how often entries were tested again, and what it cost.", query: true, destructive: false },
   "queue.pause": { title: "Pause merge queue", about: "Stops testing and merging until someone resumes the queue. Everyone keeps their place, and tests that run already go on.", query: false, destructive: false },
@@ -6539,6 +6558,7 @@ export const events: Record<string, string> = {
   "pull.tried": "The files a pull request would leave on its target branch are ready for checks to run on.",
   "pull.updated": "A pull request has new commits.",
   "queue.added": "A pull request, or a stack of them, was added to a merge queue.",
+  "queue.cases_let_go": "Someone accepted that tests which failed before for a pull request can no longer be tried again.",
   "queue.changed": "Someone changed how a merge queue works.",
   "queue.explained": "It was found out which other pull request an entry did not go together with.",
   "queue.frozen": "Merging through a queue was frozen for a time. Testing goes on.",

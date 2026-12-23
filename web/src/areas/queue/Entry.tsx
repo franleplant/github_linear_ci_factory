@@ -1,4 +1,4 @@
-import { ArrowUpDown, LogOut, RotateCcw } from "lucide-react";
+import { ArrowUpDown, LogOut, RotateCcw, Unlink } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useParams } from "react-router";
 import { useRead } from "../../api/client";
@@ -48,6 +48,21 @@ function Again(p: { row: Detail }) {
       <FormButton op="queue.allow_try" icon={<RotateCcw aria-hidden="true" />} input={(form) => ({ pull: pull.id, reason: String(form.get("reason")) })}>
         <p>{t("It can then be queued once more with the same contents. If that fails too, it has to change.")}</p>
         <TextField name="reason" label={t("Reason")} hint={t("Such as a failure of the machines that run checks. It is kept on record.")} maxLength={1000} required />
+      </FormButton>
+    );
+  const lost = p.row.lost;
+  if (lost.length > 0 && pull.head === top?.head)
+    return (
+      <FormButton op="queue.let_cases_go" icon={<Unlink aria-hidden="true" />} input={(form) => ({ pull: pull.id, reason: String(form.get("reason")) })}>
+        <p>{t("These tests failed before, and the last run did not try them again. Accept this only if they are gone on purpose. It can then be queued without them.")}</p>
+        <ul>
+          {lost.map((name) => (
+            <li key={name}>
+              <bdi className="mono">{name}</bdi>
+            </li>
+          ))}
+        </ul>
+        <TextField name="reason" label={t("Reason")} hint={t("Such as what replaced them. It is kept on record.")} maxLength={1000} required />
       </FormButton>
     );
   return <Act op="queue.add" input={{ pull: pull.id, head: pull.head, stack: p.row.pulls.length > 1 }} label={t("Queue again")} icon={RotateCcw} primary={pull.head !== top?.head} />;

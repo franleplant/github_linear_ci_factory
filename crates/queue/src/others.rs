@@ -1,6 +1,7 @@
 //! What the queue asks of whatever runs checks. Areas do not depend on each other, so `crates/app`
 //! fills these in. Each is called as the system.
 
+use crate::model::Case;
 use kernel::*;
 
 /// A run that ended, and the version it ran on.
@@ -14,6 +15,7 @@ pub struct Ended {
 
 /// The new run, or why there is none.
 type Again = Result<Result<String, String>, Fault>;
+type Cases = Result<Vec<Case>, Fault>;
 
 #[derive(Clone, Copy)]
 pub struct Others {
@@ -29,6 +31,9 @@ pub struct Others {
     /// Whether a run tried again everything that failed before for a pull request, in the workflow
     /// it is a run of (MQ-5). Nothing, if nothing failed there.
     pub covers: fn(&View, run: &str, pull: u64) -> Result<Option<bool>, Fault>,
+    /// What failed before for a pull request in the workflow of this run, or earlier in this very
+    /// run, and was not tried again by the steps that ended. `check` is one that the run just gave.
+    pub untried: fn(&View, run: &str, check: &str, pull: u64) -> Cases,
     /// The runs on a version, by identifier.
     pub runs: fn(&View, repo: &str, commit: &str) -> Result<Vec<String>, Fault>,
 }
@@ -41,6 +46,7 @@ impl Default for Others {
             stop: |_, _, _| Ok(()),
             cost: |_, _, _| Ok(0),
             covers: |_, _, _| Ok(None),
+            untried: |_, _, _, _| Ok(vec![]),
             runs: |_, _, _| Ok(vec![]),
         }
     }

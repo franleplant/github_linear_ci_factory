@@ -369,6 +369,31 @@ fn a_stack_lands_in_one_move_or_not_at_all() {
     }
 }
 
+/// MQ-8: one repository waits for another.
+#[test]
+fn one_that_waits_for_another_repository_enters_after_that_merged() {
+    let o = Org::new(json!({ "retries": 0 }));
+    let api = o.ok(&o.boss, "code.create", json!({ "name": "api" }))["id"].as_str().unwrap().to_owned();
+    let to = |branch, from, parents: &[Oid], files: &[(&str, &str)]| {
+        let p = Pushing { repo: &api, branch, from, parents, files };
+        world::push(&o.engine, &o.files, "r", &o.boss, &p, o.now.get()).unwrap()
+    };
+    let main = to("main", None, &[], &[("b", "1")]);
+    let there = to("call", None, &[main], &[("b", "2")]);
+    let input = json!({ "repo": api, "branch": "call", "title": "T", "description": "D" });
+    let first = o.ok(&o.boss, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
+    let p = o.propose("x", &[("x", "1")]);
+    o.ok(&o.boss, "pulls.edit", json!({ "pull": p.0, "after": [first] }));
+    assert!(o.no(&o.boss, "pulls.edit", json!({ "pull": first, "after": [p.0] })).contains("circle"));
+    let add = json!({ "pull": p.0, "head": p.1 });
+    assert!(o.no(&o.boss, "queue.add", add.clone()).contains(&format!("Pull request {first} has to merge first")));
+    o.ok(&o.boss, "pulls.merge", json!({ "pull": first, "head": there }));
+    let e = o.queue(p);
+    o.wait(5);
+    o.run(&[]);
+    assert_eq!(o.entry(&e)["entry"]["state"], "merged");
+}
+
 /// MQ-6, MQ-10.
 #[test]
 fn the_order_changes_only_for_a_reason_and_only_so_much() {
@@ -552,4 +577,151 @@ fn a_queue_is_as_private_as_its_repository() {
     let eve = o.add("Eve", None);
     let hidden = o.no(&eve, "queue.get", json!({ "repo": private["id"] }));
     assert_eq!(hidden, o.no(&eve, "queue.get", json!({ "repo": "nothing" })));
+}
+
+/// Everything together with real workflow runs, where a machine says how each step went.
+struct Machine<'a>(&'a Org, Value);
+impl Machine<'_> {
+    fn attach(o: &Org) -> Machine<'_> {
+        let text = "name = 'Test'\non = [{ event = 'queue.testing' }]\n[[steps]]\nid = 'test'\nrun = 'make test'\n\
+                    check = 'test'\nkeep = [{ path = 'r.xml', format = 'junit' }]\n";
+        let place = format!("repo:{}", o.repo);
+        let w = o.ok(&o.boss, "workflows.save", json!({ "place": place, "text": text }))["id"].clone();
+        o.ok(&o.boss, "workflows.turn_on", json!({ "workflow": w }));
+        let hash = kernel::log::sha256_hex(b"key");
+        let id = o.ok(&o.boss, "machines.add", json!({ "place": place, "name": "M", "hash": hash }))["id"].clone();
+        Machine(o, id)
+    }
+    fn ask(&self, op: &str, mut input: Value) -> Value {
+        input["machine"] = self.1.clone();
+        input["key"] = "key".into();
+        self.0.ok(&Actor::nobody("api"), op, input)
+    }
+    fn settle(&self) {
+        let o = self.0;
+        while ["workflows.queue", "pulls.look", "queue.look"]
+            .iter()
+            .any(|t| o.engine.ring("r", t, o.now.get()).unwrap())
+        {}
+    }
+    fn take(&self) -> Value {
+        self.settle();
+        let work = self.ask("machines.take", json!({}))["work"].clone();
+        assert!(work.is_object(), "there is nothing to do");
+        work
+    }
+    /// A step took half a minute, left these results, and ended.
+    fn end(&self, work: &Value, ok: bool, cases: &str) {
+        let o = self.0;
+        o.now.set(o.now.get() + MINUTE / 2);
+        let xml = format!("<testsuite name='cart'>{cases}</testsuite>");
+        let kept = o.files.put(&mut xml.as_bytes()).unwrap();
+        let me: workflows::runners::SignedIn =
+            serde_json::from_value(json!({ "machine": self.1, "key": "key" })).unwrap();
+        let a: workflows::engine::Attempt = serde_json::from_value(work["attempt"].clone()).unwrap();
+        let sent = move |tx: &mut Tx| workflows::kept::keep(tx, &me, &a, "r.xml", 0, &kept);
+        o.engine.act("r", "machines.send", Actor::nobody("api"), o.now.get(), sent).unwrap();
+        self.ask("machines.finish", json!({ "attempt": work["attempt"], "ok": ok, "note": "", "by_command": !ok }));
+        self.settle();
+    }
+}
+fn sums(seed: u64, ok: bool) -> String {
+    let bad = if ok { "" } else { "<failure message='expected 2'/>" };
+    format!("<testcase name='sums'><properties><property name='seed' value='{seed}'/></properties>{bad}</testcase>")
+}
+
+/// MQ-5, MQ-12.
+#[test]
+fn what_failed_once_is_tried_again_each_time_it_is_queued() {
+    let o = Org::new(json!({ "retries": 1, "wait_minutes": 0 }));
+    let m = Machine::attach(&o);
+    let p = o.propose("x", &[("x", "1")]);
+    let first = o.queue(p);
+    let work = m.take();
+    assert_eq!(work["cases"], Value::Null);
+    m.end(&work, false, &sums(42, false));
+    // The queue tries once more, with the seed that failed, and it fails again.
+    let again = m.take();
+    assert_eq!(again["cases"][0]["seed"], "42", "{again}");
+    assert_eq!(again["contents"], work["contents"]);
+    m.end(&again, false, &sums(42, false));
+    let e = o.entry(&first);
+    assert_eq!((&e["entry"]["state"], &e["entry"]["removal"]["cause"]), (&json!("removed"), &json!("check_failed")));
+
+    // Queued again with other contents, the seed is tried from the start.
+    let next = o.push(&o.boss, "x", Some(p.1), &[p.1], &[("a", "1"), ("x", "2")]);
+    let second = o.queue((p.0, next));
+    let work = m.take();
+    assert_ne!(again["contents"], work["contents"]);
+    assert_eq!(work["cases"][0]["seed"], "42", "{work}");
+    m.end(&work, true, &(sums(42, true) + &sums(8, true)));
+    assert_eq!(o.entry(&second)["entry"]["state"], "merged");
+    let all = o.ok(&o.boss, "queue.measures", json!({ "repo": o.repo }))["all"].clone();
+    assert!(all["cost"].as_u64() > Some(0), "{all}");
+    assert_eq!((&all["merged"], &all["removed"], &all["failed"]), (&json!(1), &json!(1), &json!(1)));
+}
+
+/// MQ-5, EV-10: a command that says it passed does not make up for a case that it left out.
+#[test]
+fn a_pass_that_leaves_out_what_failed_does_not_count() {
+    let o = Org::new(json!({ "retries": 3, "wait_minutes": 0 }));
+    let m = Machine::attach(&o);
+    let ada = o.add("Ada", Some("write"));
+    let p = o.propose("x", &[("x", "1")]);
+    let ask = json!({ "pull": p.0, "reason": "We removed that test on purpose." });
+    let first = o.queue(p);
+    m.end(&m.take(), false, &sums(42, false));
+    // Passing with another seed is no pass, and trying the same contents again would not help.
+    m.end(&m.take(), true, &sums(7, true));
+    let left = |e: &str| {
+        let all = o.entry(e);
+        let e = &all["entry"];
+        assert_eq!((&e["state"], &e["removal"]["cause"]), (&json!("removed"), &json!("untried")), "{e}");
+        assert_eq!(e["removal"]["about"], json!(["cart > sums"]));
+        assert_eq!(all["lost"], json!(["cart > sums"]));
+    };
+    left(&first);
+    let none = m.ask("machines.take", json!({}));
+    assert_eq!(none["work"], Value::Null, "nothing is tried a third time");
+
+    // Nor does a change that takes the test away, until someone accepts that.
+    let next = o.push(&o.boss, "x", Some(p.1), &[p.1], &[("a", "1"), ("x", "2")]);
+    let second = o.queue((p.0, next));
+    m.end(&m.take(), true, "<testcase name='adds'/>");
+    left(&second);
+    o.no(&ada, "queue.let_cases_go", ask.clone());
+    assert_eq!(o.ok(&o.boss, "queue.let_cases_go", ask.clone())["tests"], json!(["cart > sums"]));
+    assert_eq!(o.entry(&second)["lost"], json!([]));
+    o.no(&o.boss, "queue.let_cases_go", ask.clone());
+    let third = o.queue((p.0, next));
+    let work = m.take();
+    assert_eq!(work["cases"], Value::Null, "{work}");
+    // If it fails after all, it has to pass from then on.
+    m.end(&work, false, &sums(42, false));
+    let work = m.take();
+    assert_eq!(work["cases"][0]["seed"], "42", "{work}");
+    m.end(&work, true, "<testcase name='adds'/>");
+    left(&third);
+    o.ok(&o.boss, "queue.let_cases_go", ask.clone());
+    let fourth = o.queue((p.0, next));
+    m.end(&m.take(), true, "<testcase name='adds'/>");
+    assert_eq!(o.entry(&fourth)["entry"]["state"], "merged");
+    assert!(o.no(&o.boss, "queue.let_cases_go", ask).contains("No test has to be let go"));
+}
+
+/// MQ-5.
+#[test]
+fn a_run_that_ends_without_a_result_is_one_try() {
+    let o = Org::new(json!({ "retries": 1, "wait_minutes": 0 }));
+    let m = Machine::attach(&o);
+    let p = o.propose("x", &[("x", "1")]);
+    let e = o.queue(p);
+    let work = m.take();
+    o.ok(&o.boss, "runs.cancel", json!({ "run": work["attempt"]["run"] }));
+    let work = m.take();
+    m.end(&work, true, &sums(1, true));
+    let e = o.entry(&e);
+    assert_eq!(e["entry"]["state"], "merged", "{e}");
+    let tries = e["tests"][0]["test"]["checks"][0]["tries"].clone();
+    assert_eq!((&tries[0]["silent"], &tries[1]["passed"]), (&json!(true), &json!(true)), "{tries}");
 }

@@ -180,6 +180,8 @@ pub struct Queued {
 pub enum Cause {
     CheckFailed,
     TimedOut,
+    /// Its checks passed without trying again a case that failed before.
+    Untried,
     /// It does not go together with what is ahead of it.
     Conflict,
     /// The branch, or something ahead, has everything in it already.
@@ -348,6 +350,10 @@ pub struct Try {
     /// Its run ended without saying anything about the check.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub silent: bool,
+    /// Tests that failed before for a pull request, and that this run neither passed nor failed
+    /// although it was asked to. It does not count as a pass then. The first of them, by name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub untried: Vec<String>,
     /// Milliseconds since 1970.
     pub at: u64,
 }
@@ -384,6 +390,10 @@ impl Check {
     /// The run that shows that it passed, if it did.
     pub fn passed_in(&self) -> Option<String> {
         self.before.clone().or_else(|| self.tries.iter().find(|t| t.passed).map(|t| t.run.clone()))
+    }
+    /// What its last try left out, if that is why it did not pass.
+    pub fn left_out(&self) -> Option<&Vec<String>> {
+        self.tries.last().map(|t| &t.untried).filter(|u| !u.is_empty())
     }
     /// It failed and then passed on the same contents (MQ-5).
     pub fn is_unreliable(&self) -> bool {
@@ -545,12 +555,51 @@ pub struct Failure {
     pub repo: String,
     pub workflow: String,
     pub run: String,
+    /// Milliseconds since 1970.
+    pub at: u64,
 }
 impl Record for Failure {
     const TABLE: &'static str = "queue_failure";
     type Key = (u64, String, String);
     fn key(&self) -> Self::Key {
         (self.pull, self.workflow.clone(), self.run.clone())
+    }
+    fn scope(&self) -> Scope {
+        Scope::repo(&self.repo)
+    }
+}
+
+/// A test that failed for a pull request, with the case or seed if it gave one.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Case {
+    pub workflow: String,
+    pub step: String,
+    pub test: String,
+    pub seed: Option<String>,
+}
+impl Case {
+    /// Short, however long the name of the test is.
+    pub fn key(&self) -> String {
+        let all = serde_json::json!([self.workflow, self.step, self.test, self.seed]);
+        kernel::log::sha256_hex(all.to_string().as_bytes())
+    }
+}
+/// Someone accepted that a case which failed before can no longer be tried (EV-10, MQ-5). If the
+/// same case fails again later, it has to pass again.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LetGo {
+    pub repo: String,
+    pub pull: u64,
+    pub case: Case,
+    pub by: String,
+    pub reason: String,
+    pub at: u64,
+}
+impl Record for LetGo {
+    const TABLE: &'static str = "queue_let_go";
+    type Key = (u64, String);
+    fn key(&self) -> Self::Key {
+        (self.pull, self.case.key())
     }
     fn scope(&self) -> Scope {
         Scope::repo(&self.repo)
@@ -617,6 +666,7 @@ events! {
     Explained "queue.explained" "It was found out which other pull request an entry did not go together with." { repo: String, branch: String, entry: String, with: Vec<u64> }
     Moved "queue.moved" "An entry's priority changed, or it was put ahead of all others." AUDITED { repo: String, branch: String, entry: String, pulls: Vec<u64>, priority: Priority, urgent: bool }
     TryAllowed "queue.try_allowed" "Someone allowed one more try for a pull request that failed too often in a merge queue." AUDITED { repo: String, branch: String, pull: u64 }
+    CasesLetGo "queue.cases_let_go" "Someone accepted that tests which failed before for a pull request can no longer be tried again." AUDITED { repo: String, pull: u64, count: u64 }
     Paused "queue.paused" "A merge queue was paused. It tests and merges nothing." AUDITED { repo: String, branch: String }
     Resumed "queue.resumed" "A paused merge queue goes on." AUDITED { repo: String, branch: String }
     Frozen "queue.frozen" "Merging through a queue was frozen for a time. Testing goes on." AUDITED { repo: String, branch: String, until: u64 }

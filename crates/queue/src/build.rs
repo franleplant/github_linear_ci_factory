@@ -14,6 +14,9 @@ use pulls::change;
 use pulls::ready::{self, Asking, Item, Standing, What};
 use std::collections::BTreeSet;
 
+/// How many tests are named where all of them would be too many.
+pub const NAMED: usize = 20;
+
 /// The rules in force for a branch, without those that only report.
 pub fn rules(v: &View, repo: &Repo, branch: &str) -> Result<Vec<Rule>, Fault> {
     let mut all = gate::rules_for(v, repo, branch)?;
@@ -35,13 +38,13 @@ pub fn checks_for(v: &View, t: &Test, names: Vec<String>) -> Result<Vec<Check>, 
     for name in names {
         let known = v.get::<checks::CheckResult>(&(t.repo.clone(), tree.clone(), name.clone()))?;
         let known = match known.filter(|k| k.passed) {
-            Some(k) if counts(v, t, &k.run, k.at)? => Some(k.run),
+            Some(k) if judge(v, t, &name, &k.run, k.at)? == Pass::Counts => Some(k.run),
             _ => None,
         };
         let tries = last.and_then(|o| o.checks.iter().find(|c| c.name == name)).map(|c| c.tries.clone());
         let mut tries: Vec<Try> = tries.unwrap_or_default();
         for i in (0..tries.len()).rev() {
-            if tries[i].passed && !counts(v, t, &tries[i].run, tries[i].at)? {
+            if tries[i].passed && judge(v, t, &name, &tries[i].run, tries[i].at)? != Pass::Counts {
                 tries.remove(i);
             }
         }
@@ -50,19 +53,37 @@ pub fn checks_for(v: &View, t: &Test, names: Vec<String>) -> Result<Vec<Check>, 
     Ok(out)
 }
 
-/// Whether a pass counts for a test. Whatever failed before in the same workflow, for a pull
-/// request in the test, has to have been tried again since that was queued (MQ-5).
-pub fn counts(v: &View, t: &Test, run: &str, at: u64) -> Result<bool, Fault> {
+/// What a check that passed is worth to a test.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Pass {
+    Counts,
+    /// The run was not told of everything that failed before, so another one is.
+    Again,
+    /// The run was told and did not try these, for this entry. Another would not either.
+    Untried(String, Vec<String>),
+}
+/// Whatever failed before in the same workflow, for a pull request in the test, has to have passed
+/// since that was queued (MQ-5).
+pub fn judge(v: &View, t: &Test, check: &str, run: &str, at: u64) -> Result<Pass, Fault> {
     for id in &t.entries {
         let e = crate::line::entry(v, id)?;
         for q in &e.pulls {
             match (others(v)?.covers)(v, run, q.pull)? {
-                Some(all) if !all || at < e.at => return Ok(false),
+                Some(all) if !all || at < e.at => return Ok(Pass::Again),
                 _ => {}
             }
         }
     }
-    Ok(true)
+    for id in &t.entries {
+        for q in &crate::line::entry(v, id)?.pulls {
+            let left = (others(v)?.untried)(v, run, check, q.pull)?;
+            if !left.is_empty() {
+                let names: BTreeSet<String> = left.into_iter().map(|c| c.test).collect();
+                return Ok(Pass::Untried(id.clone(), names.into_iter().take(NAMED).collect()));
+            }
+        }
+    }
+    Ok(Pass::Counts)
 }
 /// What a pull request changes by itself, on top of `below` (MQ-5).
 pub fn own(v: &View, repo: &Repo, below: Oid, head: Oid) -> Result<String, Fault> {

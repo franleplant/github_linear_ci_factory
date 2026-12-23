@@ -442,6 +442,11 @@ impl Working {
                 (Cause::TimedOut, text, waiting, vec![])
             }
             Some(Trouble::Refused { why }) => (Cause::Policy, why.clone(), vec![], vec![]),
+            None if t.checks.iter().all(|c| c.verdict(self.retries()) != Verdict::Failed || c.left_out().is_some()) => {
+                let cases = t.checks.iter().filter_map(Check::left_out).flatten().cloned().collect();
+                let why = untried(&failed, cases);
+                (why.cause, why.text, why.about, vec![])
+            }
             None => {
                 let text = format!("{} failed on what would have been on {branch}.", listed(&failed));
                 (Cause::CheckFailed, text, failed, vec![])
@@ -478,8 +483,15 @@ impl Working {
         for c in &t.checks {
             let at = c.tries.iter().find(|t| t.passed).map_or(tx.now(), |t| t.at);
             // Something failed for one of them in the meantime, in some other run.
-            if !build::counts(tx, &t, &c.passed_in().unwrap_or_default(), at)? {
-                return self.dissolve(tx, 0, "A test that failed before has to pass first.");
+            match build::judge(tx, &t, &c.name, &c.passed_in().unwrap_or_default(), at)? {
+                build::Pass::Counts => {}
+                build::Pass::Again => {
+                    return self.dissolve(tx, 0, "A test that failed before has to pass first.");
+                }
+                build::Pass::Untried(id, cases) => {
+                    let why = untried(std::slice::from_ref(&c.name), cases);
+                    return self.take_out(tx, &id, Removal { test: Some(t.id.clone()), ..why });
+                }
             }
         }
         let rules = gate::rules_for(tx, &self.repo, &t.branch)?;
@@ -704,6 +716,15 @@ pub(crate) fn announce(tx: &mut Tx, t: &Test, pulls: Vec<u64>) -> Result<(), Fau
         tx.emit(&t.scope(), &t.subject(), &e)
     }
 }
+/// Its checks passed, without these cases that failed before (MQ-5).
+fn untried(checks: &[String], cases: Vec<String>) -> Removal {
+    let text = format!(
+        "{} passed without trying again what failed before: {}. Bring that test back, or have someone with manage access accept that it can no longer be tried.",
+        listed(checks),
+        listed(&cases)
+    );
+    Removal { about: cases, ..removal(Cause::Untried, text) }
+}
 /// Ends a test that has a result, and gives whether it passed.
 pub(crate) fn settle_test(tx: &mut Tx, t: &mut Test, retries: u32) -> Result<Option<bool>, Fault> {
     let passed = match t.verdict(retries) {
@@ -849,13 +870,18 @@ pub fn is_ours(v: &View, repo: &str, commit: &str) -> Result<bool, Fault> {
 pub fn result(tx: &mut Tx, repo: &str, commit: &str, check: &str, passed: bool, run: &str) -> Result<(), Fault> {
     for mut t in live(tx, repo, commit)? {
         let (scope, at) = (t.scope(), tx.now());
-        let counts = !passed || build::counts(tx, &t, run, at)?;
+        let worth = if passed { build::judge(tx, &t, check, run, at)? } else { build::Pass::Counts };
         let Some(c) = t.checks.iter_mut().find(|c| c.name == check) else { continue };
         let before = c.is_unreliable();
-        if counts {
-            c.tries.push(Try { run: run.into(), passed, silent: false, at });
-        } else {
-            c.redo = Some(run.into());
+        let counts = worth == build::Pass::Counts;
+        match worth {
+            build::Pass::Again => c.redo = Some(run.into()),
+            build::Pass::Counts => c.tries.push(Try { run: run.into(), passed, silent: false, untried: vec![], at }),
+            build::Pass::Untried(_, untried) => {
+                c.tries.push(Try { run: run.into(), passed: false, silent: false, untried, at });
+                // Trying the same contents again would leave out the same.
+                c.over = true;
+            }
         }
         let unreliable = c.is_unreliable() && !before;
         let retries = settings(tx, &t.repo, &t.branch)?.retries;
@@ -893,7 +919,7 @@ pub fn run_ended(tx: &mut Tx, run: &str) -> Result<(), Fault> {
         let (retries, at) = (line.settings.retries, tx.now());
         let open = |c: &&mut Check| c.verdict(retries) == Verdict::Testing;
         for c in t.checks.iter_mut().filter(|c| r.silent.contains(&c.name)).filter(open) {
-            c.tries.push(Try { run: run.into(), passed: false, silent: true, at });
+            c.tries.push(Try { run: run.into(), passed: false, silent: true, untried: vec![], at });
         }
         let again = |c: &Check| {
             let last = c.tries.last().is_some_and(|t| !t.passed && t.run == run);

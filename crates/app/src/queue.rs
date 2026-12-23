@@ -2,7 +2,7 @@
 //! workflows run the checks.
 
 use ::pulls::model::Version;
-use ::queue::model::{Failure, Test, Testing};
+use ::queue::model::{Case, Failure, LetGo, Test, Testing};
 use ::queue::others::{Ended, Others};
 use kernel::*;
 use std::collections::BTreeSet;
@@ -11,7 +11,7 @@ use workflows::model::{Cause, Check, Contents, FailedCase, Money, Run, RunEnded,
 use workflows::results;
 
 pub fn others() -> Others {
-    Others { ended, again, stop, cost, covers, runs }
+    Others { ended, again, stop, cost, covers, untried, runs }
 }
 pub fn connect(r: Registry) -> Registry {
     r.reaction(remember)
@@ -114,18 +114,38 @@ fn remember(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         return Ok(());
     }
     for pull in about(tx, &run, &c)? {
-        let f = Failure { pull, repo: c.repo.clone(), workflow: run.workflow.clone(), run: run.id.clone() };
+        let f =
+            Failure { pull, repo: c.repo.clone(), workflow: run.workflow.clone(), run: run.id.clone(), at: tx.now() };
         tx.put(&f)?;
     }
     Ok(())
 }
-/// Everything that failed for a pull request in a workflow, in runs other than one.
+/// Everything that failed for a pull request in a workflow, in runs other than one, unless someone
+/// has accepted since that it can no longer be tried.
 fn failed(v: &View, pull: u64, workflow: &str, but: &str) -> Result<Vec<FailedCase>, Fault> {
     let mut all = Vec::new();
     for f in v.list::<Failure>(&(pull, workflow), None, usize::MAX)?.items.iter().filter(|f| f.run != but) {
-        all.extend(results::failed(v, &f.run)?);
+        for c in results::failed(v, &f.run)? {
+            if v.get::<LetGo>(&(pull, named(workflow, &c).key()))?.is_none_or(|l| l.at < f.at) {
+                all.push(c);
+            }
+        }
     }
     Ok(all)
+}
+/// What failed for a pull request, or in an earlier try within this run, and was not tried again.
+fn untried(v: &View, run: &str, check: &str, pull: u64) -> Result<Vec<Case>, Fault> {
+    let Some(r) = v.get::<Run>(&run.to_owned())? else { return Ok(vec![]) };
+    let mut cases: BTreeSet<FailedCase> = failed(v, pull, &r.workflow, "")?.into_iter().collect();
+    // It is kept in mind only once the run has ended.
+    if v.get::<Failure>(&(pull, r.workflow.clone(), r.id.clone()))?.is_none() {
+        cases.extend(results::failed(v, &r.id)?);
+    }
+    let left = results::untried(v, &r, check, cases.into_iter().collect())?;
+    Ok(left.iter().map(|c| named(&r.workflow, c)).collect())
+}
+fn named(workflow: &str, c: &FailedCase) -> Case {
+    Case { workflow: workflow.into(), step: c.step.clone(), test: c.test.clone(), seed: c.seed.clone() }
 }
 /// What has to pass again in a run on a version that the queue tests.
 pub fn cases(v: &View, workflow: &str, c: &Contents) -> Result<Vec<FailedCase>, Fault> {

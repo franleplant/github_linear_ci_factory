@@ -16,7 +16,7 @@ use pulls::ready::{self, Asking};
 use pulls::{Pull, State as PullState};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 macro_rules! operation {
     ($name:ident: $in:ty => $out:ty, $op:literal, $title:literal, $about:literal $(, $flag:ident)*) => {
@@ -41,6 +41,7 @@ pub fn register(r: Registry) -> Registry {
         .command::<Add>()
         .command::<Remove>()
         .command::<AllowTry>()
+        .command::<LetCasesGo>()
         .command::<Prioritize>()
         .command::<Pause>()
         .command::<Resume>()
@@ -417,6 +418,9 @@ pub struct Detail {
     pub limit: Option<u32>,
     /// Why it cannot be queued again with these contents, if it cannot. `queue.allow_try` lets it.
     pub too_often: Option<String>,
+    /// Tests that failed before and kept it out because they were not tried again, by name, the
+    /// first 20. They have to pass, or `queue.let_cases_go` accepts that they are gone.
+    pub lost: Vec<String>,
 }
 fn detail(v: &View, e: Entry) -> Result<Detail, Fault> {
     let settings = line::settings(v, &e.repo, &e.branch)?;
@@ -455,7 +459,12 @@ fn detail(v: &View, e: Entry) -> Result<Detail, Fault> {
     };
     let row = row.map_or_else(|| ended(v, e), Ok)?;
     let tests = tests.into_iter().map(|t| shown(v, t, settings.retries)).collect::<Result<_, _>>()?;
-    Ok(Detail { row, tests, failed_before, limit, too_often })
+    let mut names = BTreeSet::new();
+    for q in &row.entry.pulls {
+        names.extend(lost(v, &row.entry, q.pull)?.into_iter().map(|c| c.test));
+    }
+    let lost = names.into_iter().take(build::NAMED).collect();
+    Ok(Detail { row, tests, failed_before, limit, too_often, lost })
 }
 operation!(One: OneIn => Detail, "queue.entry", "Queue entry", "One entry of a merge queue: where it stands and why, every test it was in, and everything that happened to it.");
 impl Query for One {
@@ -671,6 +680,62 @@ impl Command for AllowTry {
         let e = TryAllowed { repo: p.repo.clone(), branch, pull: p.id };
         tx.emit(&Scope::repo(&p.repo), &p.subject(), &e)?;
         Ok(Allowed { pull: p.id, head: p.head })
+    }
+}
+
+operation!(LetCasesGo: LetCasesGoIn => CasesGone, "queue.let_cases_go", "Accept lost tests", "Accepts that tests which failed before for a pull request can no longer be tried, for example because they were removed on purpose. The pull request can then be queued without them. If one of them fails again later, it has to pass again.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "QueueLetCasesGoIn")]
+pub struct LetCasesGoIn {
+    pub pull: u64,
+    /// Kept on record.
+    pub reason: String,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "QueueCasesGone")]
+pub struct CasesGone {
+    pub pull: u64,
+    /// The tests, by name.
+    pub tests: Vec<String>,
+}
+/// What failed before for a pull request and kept its entry out of the branch because it was not
+/// tried again, unless someone has accepted that since.
+fn lost(v: &View, e: &Entry, pull: u64) -> Result<BTreeSet<Case>, Fault> {
+    let mut all = BTreeSet::new();
+    let why = e.removal.as_ref().filter(|r| r.cause == Cause::Untried);
+    let Some(t) = why.and_then(|r| r.test.as_ref()).map(|t| v.get::<Test>(t)).transpose()?.flatten() else {
+        return Ok(all);
+    };
+    // Whoever sees the entry sees the names of these tests on it. The runs may be hidden from them.
+    v.as_system("what the queue asked its runs to try again", |v| {
+        for c in &t.checks {
+            for run in c.tries.iter().map(|t| &t.run).chain(&c.before) {
+                all.extend((others(v)?.untried)(v, run, &c.name, pull)?);
+            }
+        }
+        Ok(all)
+    })
+}
+impl Command for LetCasesGo {
+    fn run(tx: &mut Tx, i: LetCasesGoIn) -> Result<CasesGone, Fault> {
+        let p = pulls::model::get(tx, i.pull)?;
+        tx.require(&Scope::repo(&p.repo), Level::Manage)?;
+        let reason = reason(&i.reason, "accepting this")?;
+        let last = tx.by::<Entry>("pull", &(p.id, true), None, usize::MAX)?.items.into_iter().max_by_key(|e| e.at);
+        let cases = last.map(|e| lost(tx, &e, p.id)).transpose()?.unwrap_or_default();
+        if cases.is_empty() {
+            return Err(Fault::conflict(
+                "No test has to be let go. This is for a pull request that left the queue because a test which failed before was not tried again.",
+            ));
+        }
+        let (by, at) = (tx.actor().member.clone(), tx.now());
+        let tests: BTreeSet<String> = cases.iter().map(|c| c.test.clone()).collect();
+        let e = CasesLetGo { repo: p.repo.clone(), pull: p.id, count: cases.len() as u64 };
+        for case in cases {
+            tx.put(&LetGo { repo: p.repo.clone(), pull: p.id, case, by: by.clone(), reason: reason.clone(), at })?;
+        }
+        tx.emit(&Scope::repo(&p.repo), &p.subject(), &e)?;
+        Ok(CasesGone { pull: p.id, tests: tests.into_iter().collect() })
     }
 }
 
