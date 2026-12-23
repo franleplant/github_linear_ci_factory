@@ -51,11 +51,9 @@ pub fn whoever_carried_it(answer: &Value) -> Value {
     const BY_WHOM: [&str; 7] = ["client", "client_name", "automatic", "device", "this", "by_person", "from_people"];
     fn without(v: Value) -> Value {
         match v {
-            Value::Object(o) => o
-                .into_iter()
-                .filter(|(k, _)| !BY_WHOM.contains(&k.as_str()))
-                .map(|(k, v)| (k, without(v)))
-                .collect(),
+            Value::Object(o) => {
+                o.into_iter().filter(|(k, _)| !BY_WHOM.contains(&k.as_str())).map(|(k, v)| (k, without(v))).collect()
+            }
             Value::Array(a) => a.into_iter().map(without).collect(),
             other => other,
         }
