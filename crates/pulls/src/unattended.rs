@@ -7,7 +7,7 @@
 use crate::change;
 use crate::files::{FileKind, kind_of};
 use crate::model::*;
-use crate::others::others;
+use crate::others::{About, others};
 use code::Repo;
 use code::gate;
 use code::model::{EvidenceDemand, Rule};
@@ -219,7 +219,7 @@ impl Touched {
 
 /// Why a policy does not cover a pull request. It does if there is no reason. Call it as the
 /// system.
-fn why_not(v: &View, l: &Policy, p: &Pull, t: &Touched, untrusted: bool) -> Result<Vec<WhyNot>, Fault> {
+fn why_not(v: &View, l: &Policy, p: &Pull, t: &Touched, untrusted: bool, about: About) -> Result<Vec<WhyNot>, Fault> {
     let limits = &l.limits;
     let covered = |patterns: &[String], path: &str| patterns.iter().any(|x| names::matches(x, path));
     let outside: Vec<String> = t
@@ -239,7 +239,7 @@ fn why_not(v: &View, l: &Policy, p: &Pull, t: &Touched, untrusted: bool) -> Resu
             set_at: l.set_at,
             removed: false,
         };
-        let found = (others(v)?.evidence)(v, p, std::slice::from_ref(&asks))?;
+        let found = (others(v)?.evidence)(v, p, std::slice::from_ref(&asks), about)?;
         unmet = found.unmet.get(&l.id).cloned().unwrap_or_default();
     }
     let person = v.get::<Member>(&l.set_by)?.is_some_and(|m| m.is_active_person());
@@ -317,14 +317,14 @@ pub(crate) fn that_covers(v: &View, p: &Pull) -> Result<Option<Policy>, Fault> {
     let Some(t) = of_pull(v, p)? else { return Ok(None) };
     let untrusted = untrusted(v, p)?;
     for l in all {
-        if why_not(v, &l, p, &t, untrusted)?.is_empty() {
+        if why_not(v, &l, p, &t, untrusted, About::Merge)?.is_empty() {
             return Ok(Some(l));
         }
     }
     Ok(None)
 }
 /// The policy under which a pull request is about to merge, as it is now, or why it cannot.
-pub(crate) fn still(v: &View, p: &Pull, under: &Under) -> Result<Result<Policy, String>, Fault> {
+pub(crate) fn still(v: &View, p: &Pull, under: &Under, about: About) -> Result<Result<Policy, String>, Fault> {
     let gone = "The policy that let this merge by itself is gone.".to_owned();
     let Some(l) = v.get::<Policy>(&(p.repo.clone(), under.id.clone()))?.filter(|l| !l.removed) else {
         return Ok(Err(gone));
@@ -335,7 +335,7 @@ pub(crate) fn still(v: &View, p: &Pull, under: &Under) -> Result<Result<Policy, 
     let Some(t) = of_pull(v, p)? else {
         return Ok(Err("It has nothing in common with its branch, so nobody can say what it changes.".into()));
     };
-    let why = why_not(v, &l, p, &t, untrusted(v, p)?)?;
+    let why = why_not(v, &l, p, &t, untrusted(v, p)?, about)?;
     let text: Vec<&str> = why.iter().map(|w| w.text.as_str()).collect();
     Ok(if why.is_empty() { Ok(l) } else { Err(format!("It cannot merge by itself any more. {}", text.join(" "))) })
 }
@@ -418,7 +418,7 @@ fn tried(v: &View, repo: &Repo, limits: &Limits) -> Result<Tried, Fault> {
     for (p, landed) in merged.filter_map(|p| p.landed.clone().map(|l| (p, l))).take(LOOKED_AT) {
         let t = touched(&s, landed.before, landed.commit)?;
         // Someone may have accepted it since. Then nobody had.
-        let mut why_not = why_not(v, &l, &p, &t, p.content.untrusted.is_some())?;
+        let mut why_not = why_not(v, &l, &p, &t, p.content.untrusted.is_some(), About::Merge)?;
         why_not.retain(|w| w.what != StoppedBy::SetBy);
         let reverted = !v.by::<Pull>("reverts", &(p.id,), None, usize::MAX)?.items.iter().all(|r| r.landed.is_none());
         past.push(Past { pull: p.id, would: why_not.is_empty(), why_not, reverted });
@@ -586,7 +586,7 @@ impl Query for Why {
             let t = if all.is_empty() { None } else { of_pull(v, &p)? };
             for l in all {
                 let why_not = match &t {
-                    Some(t) => why_not(v, &l, &p, t, untrusted(v, &p)?)?,
+                    Some(t) => why_not(v, &l, &p, t, untrusted(v, &p)?, About::Merge)?,
                     None => vec![],
                 };
                 out.push(Judged { policy: l.id, version: l.version, mode: l.limits.mode, why_not });

@@ -55,11 +55,14 @@ fn mark(rng: &mut Rng, v: &mut Value, field: &str, word: &str) {
     }
 }
 
-/// A model that is always done at once.
+/// A model that is done at once, and repeats every word it was told. It cannot give away more than
+/// that, so what it says is only hidden from someone if something it read is.
 struct Model;
 impl Models for Model {
-    fn answer(&self, _: &agents::talk::Ask) -> Result<Answer, Failure> {
-        let input = json!({ "outcome": "done", "summary": "hush0", "produced": [] });
+    fn answer(&self, ask: &agents::talk::Ask) -> Result<Answer, Failure> {
+        let told = words(&format!("{} {:?}", ask.system, ask.turns));
+        let summary = told.iter().fold(String::from("Done."), |all, w| format!("{all} hush{w}"));
+        let input = json!({ "outcome": "done", "summary": summary, "produced": [] });
         let blocks = vec![Block::Use(Use { id: "a".into(), name: "finish".into(), input })];
         let raw = Raw { kind: Kind::Compatible, content: json!(blocks) };
         let used = Used { input: 10, output: 10, cache_read: 0, cache_write: 0 };

@@ -924,6 +924,8 @@ export type CheckShown = {
   same_inputs: boolean;
   /** It was made from the files as they would be once this change is merged. */
   together: boolean;
+  /** It describes the change's own version, and counts for the one the merge queue tested, because a run does not repeat it (MQ-2). */
+  carried?: boolean;
   /** It failed on these contents, and a retry within the limit passed. */
   after_retry: boolean;
   /** The same contents gave different results. */
@@ -970,6 +972,8 @@ export type ClaimExamined = {
   /** The claim's words they looked at, as a hash. */
   of: string;
   counts: boolean;
+  /** It describes the change's own version, and counts for the one the merge queue tested (MQ-2). */
+  carried?: boolean;
   why_not?: WhyNotCounted | null;
 };
 /** A check is evidence for a claim. */
@@ -2525,6 +2529,7 @@ export type JudgedChange = {
   target?: Oid | null;
   /** A commit with the files as they would be once merged, if that was tried. Checks run on it, so what they say about it counts for this version of the change as well. */
   together?: Oid | null;
+  stage?: JudgedStage;
   /** Everyone who contributed to it, who therefore cannot review it (PR-6). */
   producers: (string)[];
   /** It has not been merged or closed. */
@@ -2538,6 +2543,8 @@ export type JudgedClaim = {
   support: (ClaimSupport)[];
   reviews: (ClaimExamined)[];
 };
+/** Where a change is on its way to being merged, which decides what its evidence has to describe. */
+export type JudgedStage = "proposed" | "entering" | "tested";
 export type Judgement = {
   better: Better;
   by: string;
@@ -2548,6 +2555,8 @@ export type KindOfChange = "public_interface" | "stored_data" | "permissions" | 
 export type Landed = {
   /** What the branch moved to. */
   commit: Oid;
+  /** What the merge queue tested, if it went through one: the last commit of its group. Its evidence is about this version, apart from what carried over (MQ-2). */
+  tested?: Oid | null;
   /** Where the branch was. Reverting goes back over exactly this. */
   before: Oid;
   method: Method;
@@ -4179,6 +4188,8 @@ export type QueueTest = {
   rest_of?: string | null;
   /** Why what is in it cannot be relied on, if it cannot (ACC-14). */
   untrusted?: Untrusted | null;
+  /** Its checks may have passed, and runs still have to make evidence again that the rules ask for (MQ-2). */
+  proving?: boolean;
   /** In millionths of a dollar. */
   cost: number;
 };
@@ -4212,6 +4223,10 @@ export type QueueTrouble = "timed_out" | {
 };
 } | "nothing_left" | "commits" | {
   refused: {
+  why: string;
+};
+} | {
+  evidence: {
   why: string;
 };
 };

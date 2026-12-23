@@ -26,6 +26,11 @@ export function Ended(p: { of: Pick<CheckShown, "ended" | "inconsistent"> }) {
   );
 }
 
+/** It counted in the merge queue for a version that it does not describe (MQ-2). */
+export function Carried(p: { commit: string }) {
+  return <Tag>{t("About the change by itself, at {commit}", { commit: p.commit.slice(0, 7) })}</Tag>;
+}
+
 /** Its state, tool and origin, in one line. */
 export function ResultLine(p: { of: CheckShown; strength?: boolean }) {
   const r = p.of;
@@ -44,6 +49,7 @@ export function ResultLine(p: { of: CheckShown; strength?: boolean }) {
       {"reported" in r.source && <Tag>{r.source.reported.from ? t("Reported from {place}", { place: r.source.reported.from }) : t("Reported")}</Tag>}
       {!r.current && <Tag tone="wait">{t("Out of date")}</Tag>}
       {r.current && r.same_inputs && <Tag>{t("Same inputs as {commit}", { commit: r.commit.slice(0, 7) })}</Tag>}
+      {r.carried && <Carried commit={r.commit} />}
       {r.after_retry && <Tag tone="wait">{t("Passed after retry")}</Tag>}
       {r.partial && <Tag tone="wait">{t("Not every case")}</Tag>}
     </div>

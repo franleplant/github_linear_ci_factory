@@ -48,8 +48,9 @@ test("without a model the box still finds pages, and says that it cannot answer"
   await page.locator(".bar").getByRole("button", { name: "Find" }).click();
   const box = page.getByRole("combobox", { name: "Find, do or ask" });
   await box.fill("Who feeds the parrot?");
-  await expect(page.getByText("Questions are answered once an administrator has connected a model.")).toBeVisible();
+  await expect(page.getByText("To ask or tell in your own words, an administrator has to connect a model.")).toBeVisible();
   await expect(page.getByRole("option", { name: /^Ask/ })).toHaveCount(0);
+  await expect(page.getByRole("option", { name: /^Do/ })).toHaveCount(0);
   await box.fill("members");
   await box.press("Enter");
   await expect(page.getByRole("heading", { name: "Members", exact: true })).toBeVisible();

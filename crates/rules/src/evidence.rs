@@ -222,6 +222,11 @@ impl Standing {
 pub fn counts_in_queue(repeatable: bool, on_entering: Evidence, combined: Evidence) -> bool {
     if repeatable { combined.counts() } else { on_entering.counts() }
 }
+/// The part of [`counts_in_queue`] that depends on the version: which of the two a piece of evidence
+/// has to describe to be current there.
+pub fn current_in_queue(repeatable: bool, own_version: bool, combined: bool) -> bool {
+    if repeatable { combined } else { own_version }
+}
 
 #[cfg(kani)]
 mod proofs {
@@ -429,6 +434,18 @@ mod proofs {
         }
         if counts_in_queue(false, entered, combined) {
             assert!(entered.current);
+        }
+    }
+
+    /// MQ-2. Choosing the version for one piece of evidence is the same as the rule about both.
+    #[kani::proof]
+    fn evidence_in_the_queue_describes_the_version_it_has_to() {
+        let (e, own, combined, repeatable) = (evidence(), kani::any(), kani::any(), kani::any());
+        let on = |current| Evidence { current, ..e };
+        let chosen = on(current_in_queue(repeatable, own, combined));
+        assert_eq!(chosen.counts(), counts_in_queue(repeatable, on(own), on(combined)));
+        if repeatable && !combined {
+            assert!(!chosen.counts() && !chosen.contradicts());
         }
     }
 }

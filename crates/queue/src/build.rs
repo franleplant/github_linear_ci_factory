@@ -226,11 +226,30 @@ pub fn keeps_out(i: &Item) -> bool {
     }
 }
 
+fn asking(e: &Entry, tested: Option<Oid>) -> Asking {
+    let waived_by = e.bypass.as_ref().map(|b| b.by.member.clone());
+    Asking { waived_by, unattended: e.automatic, queue: true, tested }
+}
+/// What evidence is still missing about a combined version (MQ-2).
+pub fn unproved(v: &View, t: &Test) -> Result<Vec<String>, Fault> {
+    let mut all = Vec::new();
+    for id in &t.entries {
+        let e = crate::line::entry(v, id)?;
+        let asking = asking(&e, Some(t.commit));
+        for q in &e.pulls {
+            let s = ready::standing(v, &as_queued(v, &e, q)?, &asking)?;
+            all.extend(s.items.into_iter().filter(|i| i.what == What::Evidence).map(|i| i.text));
+        }
+    }
+    all.dedup();
+    Ok(all)
+}
+
 /// Confirms everything the policy asks apart from checks (MQ-7): what each pull request of an
 /// entry has, or what is missing.
-pub fn confirm(v: &View, e: &Entry) -> Result<Result<Vec<(Pull, Standing)>, String>, Fault> {
-    let asking =
-        Asking { waived_by: e.bypass.as_ref().map(|b| b.by.member.clone()), unattended: e.automatic, queue: true };
+/// With `tested`, evidence has to be about that commit, unless it carries over (MQ-2).
+pub fn confirm(v: &View, e: &Entry, tested: Option<Oid>) -> Result<Result<Vec<(Pull, Standing)>, String>, Fault> {
+    let asking = asking(e, tested);
     if v.level_for(&e.by, &Scope::repo(&e.repo))? < Level::Write {
         return Ok(Err("Whoever queued it no longer has write access.".into()));
     }
