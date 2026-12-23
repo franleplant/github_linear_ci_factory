@@ -329,7 +329,7 @@ level = "tested"
 covers = "code"
 file = "crates/runner/tests/steps.rs"
 check = "a_cache_is_used_until_what_it_depends_on_changes"
-limits = "One cache of one folder. See the next claim for untrusted runs."
+limits = "One cache of one folder. Untrusted runs are covered by a claim of their own."
 
 [[claim]]
 supports = ["LIFE-5", "CI-15"]
