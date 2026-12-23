@@ -33,10 +33,13 @@ const cases = (failing: string[]) =>
 
 test("a workflow is written with help, runs live, fails, and is run again from the failure", { tag: "@film" }, async ({ page, request }) => {
   const owner = Agent.owner(request);
-  const machine = await Machine.attach(request, owner, "builder-1");
+  // A team of its own, so that the machine gets no work of other scripts.
+  await owner.use("access_create_team", { name: "Storefront", handle: "storefront" });
+  const machine = await Machine.attach(request, owner, "builder-1", "team:storefront");
   await signIn(page);
   await say(page, "Sam wants the shop to be built and tested by itself.");
   await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Workflows" }).click();
+  await open(page, "workflows/all?in=team:storefront");
   await page.getByRole("link", { name: "New workflow" }).click();
   const text = page.getByRole("textbox", { name: "The workflow as text" });
   await expect(page.getByText("No mistakes found")).toBeVisible();
@@ -121,7 +124,7 @@ const RELEASE = ".forge/workflows/release.toml";
 
 test("a deployment waits for approval, goes out in parts, and goes back", { tag: "@film" }, async ({ page, request }) => {
   const owner = Agent.owner(request);
-  const repo = await Repository.create(owner, "shop");
+  const repo = await Repository.create(owner, "boutique");
   const place = `repo:${repo.id}`;
   const machine = await Machine.attach(request, owner, "deployer", place, "deploy");
   await owner.use("targets_set", { place, name: "production", url: "https://shop.example", policy: { approvals: 1, own: true, branches: ["main"] } });
