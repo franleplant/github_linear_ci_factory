@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use server::doors::Doors;
 use server::front::Front;
 use server::mail::Post;
+use server::pictures::Camera;
 use sim::script::Script;
 use sim::world;
 use std::path::{Path, PathBuf};
@@ -68,12 +69,12 @@ impl Site {
         let engine = Arc::new(
             engine.with(Vault::new(vec![[1; 32]]).unwrap()).with(front).with(doors).with(Minds(model.clone())),
         );
-        let boss = Actor::member(&world::found(&engine, "acme").owner, "api");
+        let boss = Actor { in_person: true, ..Actor::member(&world::found(&engine, "acme").owner, "api") };
         let host = Host::new(engine.clone(), &folder.join("copies")).unwrap();
         let app = server::http::router(engine.clone(), None).merge(server::git::routes(engine.clone(), Arc::new(host)));
         let app = app.layer(axum::middleware::from_fn_with_state(engine.clone(), server::doors::before));
         runtime.spawn(async { axum::serve(listener, app).await.unwrap() });
-        server::upkeep::start(&engine, Post::new(None, None, None).unwrap().into());
+        server::upkeep::start(&engine, Post::new(None, None, None).unwrap().into(), Camera::new(Some("off")));
         let machine = json!({ "place": "org", "name": "M", "hash": sha256_hex(KEY.as_bytes()) });
         let machine = world::ask(&engine, "acme", &boss, "machines.add", machine, None, server::now()).unwrap();
         let machine = machine.output["id"].as_str().unwrap().to_owned();
@@ -276,6 +277,7 @@ cat src/a.txt
 mkdir -p out/deep
 sh build.sh
 echo two > out/deep/two
+echo "The key is $TOKEN" > out/report.txt
 echo "$GREETING as $(id -u) on $COMMIT"
 echo "secret $TOKEN and $(echo -n "x$TOKEN" | base64)"
 echo "also $TOKEN" >&2
@@ -315,7 +317,10 @@ exit 3
     assert_eq!(step(&r, 0)["output"], json!({ "made": "out/app", "leak": "***" }));
     let files = s.must("runs.files", json!({ "run": run }));
     let names: Vec<_> = files["items"].as_array().unwrap().iter().map(|f| f["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["out/app", "out/deep/two"]);
+    assert_eq!(names, ["out/app", "out/deep/two", "out/report.txt"]);
+    // What a step keeps can be read by more people than may use its secrets.
+    let hidden = json!({ "hash": sha256_hex(b"The key is ***\n") });
+    assert_eq!(s.must("origin.find", hidden)["items"].as_array().unwrap().len(), 1);
 
     // CI-11: anyone who has the file can find out what made it, and check that with other tools.
     let hash = sha256_hex(b"built\n");
@@ -485,6 +490,91 @@ echo global >> /etc/apk/mine
     assert!(log.contains("The cache deps is from an earlier version") && log.contains("had oneand global."), "{log}");
     let log = go(&other);
     assert!(log.contains("up to date") && log.contains("had onetwoand global"), "{log}");
+}
+
+/// CI-4, EV-9, G6: a step that says what it depends on is given nothing else of the repository.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn a_step_is_given_only_what_it_says_it_depends_on() {
+    let s = Site::new("only");
+    let code =
+        s.push("shop", &[("src/a b.txt", "one"), ("src/deep/c", "two"), ("Makefile", "all:"), ("README.md", "words")]);
+    let w = s.workflow(&format!(
+        r#"
+name = "Only"
+on = [{{ by_hand = true }}]
+[[steps]]
+id = "a"
+image = "{ALPINE}"
+reuse = ["src", "Make*"]
+run = "find . -type f | sort | tr '\\n' '|'; echo; cat 'src/a b.txt'; ls -a | tr '\\n' ' '"
+"#
+    ));
+    let run = s.start(&w, &code);
+    let (r, log) = (s.ended(&run), s.log(&run, 0));
+    assert_eq!(step(&r, 0)["state"], "succeeded", "{r}\n{log}");
+    assert!(log.contains("./Makefile|./src/a b.txt|./src/deep/c|") && log.contains("one"), "{log}");
+    assert!(!log.contains("README.md") && !log.contains(".git "), "{log}");
+    assert!(log.contains("Checked out 3 files of"), "{log}");
+}
+
+/// CI-4, EV-9: a result that is used again is evidence about the new version too, also when it
+/// depends on what another step made.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn evidence_of_a_result_used_again_counts_for_the_new_version() {
+    let s = Site::new("again");
+    let first = s.push("shop", &[("src/a", "one"), ("README.md", "words")]);
+    let repo = first["repo"].as_str().unwrap();
+    let claim = s.must("evidence.add_claim", json!({ "repo": repo, "text": "It adds up" }))["id"].clone();
+    let link = json!({ "repo": repo, "claim": claim, "check": "JUnit/s::adds_up", "reading": "It adds." });
+    s.must("evidence.link", link);
+    let w = s.workflow(&format!(
+        r#"
+name = "Again"
+on = [{{ by_hand = true }}]
+[[steps]]
+id = "make"
+image = "{ALPINE}"
+reuse = ["src/**"]
+keep = [{{ path = "made" }}]
+run = "cp src/a made"
+[[steps]]
+id = "test"
+image = "{ALPINE}"
+take = ["make"]
+reuse = ["Makefile"]
+keep = [{{ path = "r.xml", format = "junit" }}]
+run = '''
+cat made
+echo '<testsuite name="s"><testcase classname="s" name="adds_up"/></testsuite>' > r.xml
+'''
+"#
+    ));
+    let stands = || {
+        let all = s.must("evidence.properties", json!({ "repo": repo }))["properties"].clone();
+        (all[0]["standing"]["supported"].clone(), all[0]["support"][0]["result"].clone())
+    };
+    let go = |code: &Value| {
+        let run = s.start(&w, code);
+        let r = s.ended(&run);
+        assert_eq!(r["run"]["state"], "succeeded", "{r}\n{}{}", s.log(&run, 0), s.log(&run, 1));
+        r
+    };
+    let made = go(&first)["run"]["id"].clone();
+    assert_eq!(stands().0, true);
+
+    let words = s.push("shop", &[("README.md", "other words")]);
+    // What it takes from another step comes from files that it does not name.
+    assert_eq!(stands().0, false);
+    let r = go(&words);
+    assert_eq!(step(&r, 1)["reused_from"], made, "{r}");
+    let (supported, result) = stands();
+    assert_eq!((&supported, &result["current"]), (&json!(true), &json!(true)), "{result}");
+
+    let code = s.push("shop", &[("src/a", "two")]);
+    assert_eq!(stands().0, false);
+    assert_eq!(step(&go(&code), 1)["reused_from"], Value::Null);
 }
 
 /// LIFE-5, CI-15: what is stopped really ends, and a step survives the loss of its machine.

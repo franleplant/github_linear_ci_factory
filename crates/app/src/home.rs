@@ -21,7 +21,12 @@ const MOST: usize = 200;
 const MERGED: usize = 1000;
 
 pub fn desk() -> Desk {
-    Desk { needs, kinds: &["ticket", "pull", "decision", "deployment"], doing, finished }
+    Desk {
+        needs,
+        kinds: &["ticket", "pull", "decision", "deployment", "flag", "rule", "rule_proposal"],
+        doing,
+        finished,
+    }
 }
 fn action(op: &str, input: Value) -> Action {
     Action { label: None, op: op.into(), input, then: None, recommended: false }
@@ -32,6 +37,8 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     let mut all = reviews(v, &me, teams)?;
     all.extend(decisions(v, &me)?);
     all.extend(conversations(v)?);
+    all.extend(flags(v)?);
+    all.extend(rules(v, &me)?);
     all.extend(deployments(v, &me)?);
     for p in v.by::<Pull>("author", &(&me, false), None, MOST)?.items {
         if p.needs_work && matches!(p.state, State::Open | State::Draft) {
@@ -82,7 +89,7 @@ fn decisions(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             what: what.into(),
             said: None,
             work: open(v, tickets)?.len() as u64,
-            holds_up: Some(d.asked_by).into_iter().filter(|m| m != me).collect(),
+            holds_up: Some(d.asked_by.member).into_iter().filter(|m| m != me).collect(),
             urgent: day.is_some_and(|day| day <= dates::of(v.now())),
             due: day.map(dates::text),
             since: d.asked_at,
@@ -90,6 +97,73 @@ fn decisions(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         });
     }
     Ok(all)
+}
+
+/// Flags on work of agents that they may decide about. They have to look at what happened first.
+fn flags(v: &View) -> Result<Vec<Need>, Fault> {
+    let open = <agents::flags::List as Query>::run(v, agents::flags::FlagsIn { run: None, decided: false })?.items;
+    let need = |f: agents::flags::FlagOut| Need {
+        about: format!("flag:{}", f.flag.id),
+        title: Some(f.flag.kind.title().into()),
+        place: f.flag.place,
+        kind: NeedKind::Request,
+        what: if f.holds {
+            "What came of this work waits until a person has looked."
+        } else {
+            "A person should look at what happened."
+        }
+        .into(),
+        said: None,
+        work: 0,
+        holds_up: if f.holds { f.flag.agents.into_iter().collect() } else { vec![] },
+        urgent: false,
+        due: None,
+        since: f.flag.at,
+        actions: vec![],
+    };
+    Ok(open.into_iter().filter(|f| f.can_decide).map(need).collect())
+}
+
+/// Proposed rules that they can agree to, and rules that nobody stands behind any more.
+fn rules(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    let all = <rulebook::List as Query>::run(v, rulebook::RulesIn { place: None })?;
+    let mut needs = Vec::new();
+    for p in all.proposed.into_iter().filter(|p| p.can_agree) {
+        let input = json!({ "proposal": p.proposal.id, "version": p.proposal.version });
+        let agree = Action { label: Some("Agree".into()), ..action("rules.agree", input) };
+        needs.push(Need {
+            about: p.proposal.subject(),
+            title: Some(p.reads.title),
+            place: p.proposal.place,
+            kind: NeedKind::Request,
+            what: "This rule was proposed. It counts only if you or someone else who can set it agrees.".into(),
+            // What it asks for, so that nobody agrees to a rule that they have not read.
+            said: Some(format!("{}\n\n{}", p.reads.says.join(" "), excerpt(&p.proposal.reason, BEGINNING))),
+            work: 0,
+            holds_up: Some(p.proposal.by.member).into_iter().filter(|m| m != me).collect(),
+            urgent: false,
+            due: None,
+            since: p.proposal.at,
+            actions: vec![agree],
+        });
+    }
+    for r in all.rules.into_iter().filter(|r| r.to_confirm && r.can_change) {
+        needs.push(Need {
+            about: r.rule.subject(),
+            title: Some(r.reads.title),
+            what: "Nobody stands behind this rule any more. Keep it, with a reason, or end it.".into(),
+            said: None,
+            kind: NeedKind::Request,
+            work: 0,
+            holds_up: vec![],
+            urgent: false,
+            due: None,
+            since: r.rule.last().map_or(0, |s| s.at),
+            place: r.rule.place,
+            actions: vec![],
+        });
+    }
+    Ok(needs)
 }
 
 /// Conversations where something was said to them that they have not read. What is unread but was

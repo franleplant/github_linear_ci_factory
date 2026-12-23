@@ -14,6 +14,7 @@ pulls.workspace = true
 kernel.workspace = true
 objects.workspace = true
 rules.workspace = true
+rulebook.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 schemars.workspace = true

@@ -7,7 +7,7 @@ mod common;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use common::{How, NEW, OLD, Side, Way, secret};
+use common::{How, NEW, OLD, Side, Way, secret, session};
 use serde_json::{Value, json};
 use sim::inputs::{self, Seen};
 use sim::rng::Rng;
@@ -339,7 +339,7 @@ async fn requests_that_break_the_standard_are_refused_as_it_says() {
     assert_eq!(send(r).await.0, 200);
     let mut r = request("owner", NEW, &list);
     r.headers_mut().remove("authorization");
-    r.headers_mut().insert("cookie", format!("session=r.{}", secret("owner")).parse().unwrap());
+    r.headers_mut().insert("cookie", format!("account={}", session("owner")).parse().unwrap());
     let answer = s.router_send(r).await;
     assert_eq!(answer.status(), 401);
     assert!(answer.headers().contains_key("www-authenticate"));

@@ -1,11 +1,11 @@
-import { MessageSquareWarning, PenLine, Play, Scale, ShieldCheck, Signature, Trash2, Undo2 } from "lucide-react";
-import { type ReactNode, useState } from "react";
-import { Link } from "react-router";
+import { ChevronRight, MessageSquareWarning, PenLine, Play, Scale, ShieldCheck, Signature, Trash2, Undo2 } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+import { Link, useLocation } from "react-router";
 import type { Author, ClaimSource, ClaimSupport, JudgedClaim, OtherEvidence } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
 import { Act, Anchored, By, CheckField, Dialog, Form, Menu, Picker, Reference, SelectField, StatusMark, Tag, TextField, Time, type Choice, useMembers, Who } from "../../ui";
-import { Bounds, Failure, ResultLine, Statement, checkNames } from "./Result";
-import { Headline, Weight } from "./strength";
+import { Bounds, Carried, Failure, ResultLine, Statement, checkNames } from "./Result";
+import { Headline } from "./strength";
 import { levels, named, strengths, whyNot } from "./words";
 
 /** Who a claim comes from, which decides who can take it away (EV-3). */
@@ -193,7 +193,7 @@ function Forms(p: About & { asking: Asking | undefined; close: () => void }) {
   );
 }
 
-/** A claim on the line: what it says, how it stands, and what shows it (EV-3 to EV-7, EV-26). */
+/** A claim: what it says, how it stands, and what shows it (EV-3 to EV-7, EV-26). */
 export function Claim(p: About & { here: string; /** On a page of its own, which already has the claim as its title. */ alone?: boolean }) {
   const { claim, standing, state, reviews } = p.of;
   const [asking, setAsking] = useState<Asking>();
@@ -212,72 +212,89 @@ export function Claim(p: About & { here: string; /** On a page of its own, which
         ]
       : []),
   ];
+  // What is settled is one line. What someone may have to look at is open: a claim that does not hold
+  // or is only said, one that something speaks against, and one whose match with its check nobody has accepted yet (EV-26).
+  const against = standing.failing || p.of.support.some((s) => s.result?.ended === "failed" && s.result.current);
+  const settled = standing.supported && standing.matched && !against && !state.disputed && !state.wanted;
+  const asked = decodeURIComponent(useLocation().hash.slice(1)) === `claim:${claim.id}`;
+  const [open, setOpen] = useState(!settled || Boolean(p.alone));
+  useEffect(() => {
+    if (asked || against) setOpen(true);
+  }, [asked, against]);
   const how = standing.failing ? "failing" : standing.supported ? "supported" : "open";
   return (
     <li className="claim" data-how={how}>
       <Anchored subject={p.here} part={`claim:${claim.id}`} label={claim.text}>
-        <div className="claim-head">
-          <Weight strength={standing.strength} failing={standing.failing} />
-          <div>
+        <details className="claim-fold" open={open} onToggle={(e) => e.target === e.currentTarget && setOpen(e.currentTarget.open)}>
+          <summary className="claim-head">
             {!p.alone && <h3 dir="auto">{claim.text}</h3>}
-            <div className="claim-line">
-              <Headline standing={standing} plain />
-              <From from={claim.from} by={claim.by} />
+            <Headline standing={standing} />
+            <ChevronRight aria-hidden="true" className="flip" />
+          </summary>
+          <p className="claim-from">
+            <From from={claim.from} by={claim.by} />
+          </p>
+          {state.disputed && (
+            <div className="aside" data-tone="wait">
+              <StatusMark mark="warn" tone="wait">
+                {t("Disputed")}
+              </StatusMark>
+              <By of={state.disputed.by} />
+              <span dir="auto">{state.disputed.why}</span>
+              <Act op="evidence.dispute_claim" input={{ repo: p.repo, claim: claim.id, undo: true, why: "" }} label={t("Take back the dispute")} icon={Undo2} />
             </div>
-          </div>
-          <Menu label={t("More for this claim")} choices={choices} />
-        </div>
-        {state.disputed && (
-          <div className="aside" data-tone="wait">
-            <StatusMark mark="warn" tone="wait">
-              {t("Disputed")}
-            </StatusMark>
-            <By of={state.disputed.by} />
-            <span dir="auto">{state.disputed.why}</span>
-            <Act op="evidence.dispute_claim" input={{ repo: p.repo, claim: claim.id, undo: true, why: "" }} label={t("Take back the dispute")} icon={Undo2} />
-          </div>
-        )}
-        {state.wanted && (
-          <div className="aside">
-            <span>{rich("{who} asks for this to be at least {level}", { who: <By of={state.wanted.by} />, level: strengths[state.wanted.at_least].toLowerCase() })}</span>
-            {state.wanted.assignee && <span className="from">{rich("from {who}", { who: <Who id={state.wanted.assignee} /> })}</span>}
-            <span dir="auto">{state.wanted.why}</span>
-          </div>
-        )}
-        {first ? (
-          <Supporting {...p} s={first} />
-        ) : (
-          reviews.length === 0 && (
-            <div className="bare-claim">
-              <p className="muted">{t("Nothing shows this yet. It is only said.")}</p>
-              <button type="button" className="button" onClick={() => setAsking("link")}>
-                {t("Link a check")}
-              </button>
-              <button type="button" className="button" onClick={() => setAsking("ask")}>
-                {t("Ask for evidence")}
-              </button>
+          )}
+          {state.wanted && (
+            <div className="aside">
+              <span>{rich("{who} asks for this to be at least {level}", { who: <By of={state.wanted.by} />, level: strengths[state.wanted.at_least].toLowerCase() })}</span>
+              {state.wanted.assignee && <span className="from">{rich("from {who}", { who: <Who id={state.wanted.assignee} /> })}</span>}
+              <span dir="auto">{state.wanted.why}</span>
+              {state.wanted.run && <Reference subject={`run:${state.wanted.run}`} />}
+              {state.wanted.not_started && (
+                <StatusMark mark="warn" tone="wait">
+                  <span dir="auto">{state.wanted.not_started}</span>
+                </StatusMark>
+              )}
+              <Act op="evidence.stop_asking" input={{ repo: p.repo, claim: claim.id }} label={t("Stop asking")} icon={Undo2} />
             </div>
-          )
-        )}
-        {rest.length > 0 && (
-          <details className="fold">
-            <summary>{plural(rest.length, { one: "{n} more check", other: "{n} more checks" })}</summary>
-            {rest.map((s) => (
-              <Supporting key={s.link.check} {...p} s={s} />
-            ))}
-          </details>
-        )}
-        {reviews.map((r) => (
-          <div key={r.id} className="aside" data-tone={r.holds ? undefined : "bad"}>
-            <StatusMark mark={r.holds ? "done" : "failed"} {...(r.holds ? {} : { tone: "bad" as const })}>
-              {r.holds ? t("Reviewed, and it holds") : t("Reviewed, and it does not hold")}
-            </StatusMark>
-            <By of={r.said.by} />
-            <Time at={r.said.at} />
-            <span dir="auto">{r.said.why}</span>
-            {r.why_not && <span className="muted">{whyNot[r.why_not]}</span>}
-          </div>
-        ))}
+          )}
+          {first ? (
+            <Supporting {...p} s={first} />
+          ) : (
+            reviews.length === 0 && (
+              <div className="bare-claim">
+                <p className="muted">{t("Nothing shows this yet. It is only said.")}</p>
+                <button type="button" className="button" onClick={() => setAsking("link")}>
+                  {t("Link a check")}
+                </button>
+                <button type="button" className="button" onClick={() => setAsking("ask")}>
+                  {t("Ask for evidence")}
+                </button>
+              </div>
+            )
+          )}
+          {rest.length > 0 && (
+            <details className="fold">
+              <summary>{plural(rest.length, { one: "{n} more check", other: "{n} more checks" })}</summary>
+              {rest.map((s) => (
+                <Supporting key={s.link.check} {...p} s={s} />
+              ))}
+            </details>
+          )}
+          {reviews.map((r) => (
+            <div key={r.id} className="aside" data-tone={r.holds ? undefined : "bad"}>
+              <StatusMark mark={r.holds ? "done" : "failed"} {...(r.holds ? {} : { tone: "bad" as const })}>
+                {r.holds ? t("Reviewed, and it holds") : t("Reviewed, and it does not hold")}
+              </StatusMark>
+              <By of={r.said.by} />
+              <Time at={r.said.at} />
+              <span dir="auto">{r.said.why}</span>
+              {r.carried && <Carried commit={r.commit} />}
+              {r.why_not && <span className="muted">{whyNot[r.why_not]}</span>}
+            </div>
+          ))}
+        </details>
+        <Menu label={t("More for this claim")} choices={choices} />
       </Anchored>
       <Forms {...p} asking={asking} close={() => setAsking(undefined)} />
     </li>

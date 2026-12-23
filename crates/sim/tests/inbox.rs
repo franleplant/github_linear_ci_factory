@@ -435,6 +435,27 @@ fn home_puts_whoever_is_held_up_first_and_forgets_what_is_done() {
 }
 
 #[test]
+fn whoever_answers_for_many_agents_sees_those_at_work_and_how_many_more_there_are() {
+    let o = Org::new();
+    let agents: Vec<Actor> = (0..60).map(|i| o.add(&format!("Agent {i}"), "agent")).collect();
+    // Whichever way the ids are sorted, one of them comes late.
+    let first = agents.iter().min_by_key(|a| a.member.clone()).unwrap();
+    let last = agents.iter().max_by_key(|a| a.member.clone()).unwrap();
+    for (i, a) in [first, last].into_iter().enumerate() {
+        o.give("team:core", a, "write");
+        let input = json!({ "team": "core", "title": format!("Task {i}") });
+        let ticket = o.ok(&o.boss, "tickets.create", input)["id"].clone();
+        o.ok(a, "tickets.claim", json!({ "ticket": ticket }));
+    }
+    let home = o.ok(&o.boss, "home.show", json!({}));
+    let shown = home["agents"].as_array().unwrap();
+    assert_eq!((shown.len(), &home["more_agents"]), (50, &json!(10)));
+    let busy: Vec<_> = shown.iter().filter(|a| a["work"] != json!([])).map(|a| a["agent"].as_str().unwrap()).collect();
+    assert_eq!(busy, [first.member.as_str(), last.member.as_str()]);
+    assert_eq!((&shown[0]["agent"], &shown[1]["agent"]), (&json!(first.member), &json!(last.member)));
+}
+
+#[test]
 fn what_landed_since_the_last_visit_is_shown_until_the_next() {
     let o = Org::new();
     // Only those who were given access can see it.
@@ -976,4 +997,48 @@ fn a_deployment_asks_whoever_can_approve_it_and_is_where_a_trace_ends() {
             .len()
     };
     assert_eq!((found(&bo), found(&cy)), (3, 0));
+}
+
+#[test]
+fn a_proposed_rule_waits_for_whoever_manages_the_place_and_its_proposer_hears_what_came_of_it() {
+    let o = Org::new();
+    let (repo, _) = o.repo();
+    let (bot, ada) = (o.add("Bot", "agent"), o.add("Ada", "person"));
+    for m in [&bot, &ada] {
+        o.give(&format!("repo:{repo}"), m, "write");
+    }
+    let input = json!({ "repo": repo, "rule": { "pattern": "main", "approvals": 1 } });
+    let p = json!({ "op": "code.set_rule", "input": input, "reason": "Two mistakes got in" });
+    let p = o.ok(&bot, "rules.propose", p);
+    let about = format!("rule_proposal:{}", p["id"].as_str().unwrap());
+    let about = is(&about, &["This rule was proposed. It counts only if a person agrees."]);
+    assert_eq!((o.inbox(&o.boss), o.inbox(&ada)), (vec![about.clone()], vec![]));
+
+    // On Now it says what it asks for and why, and agreeing there puts it in force.
+    let shown = |who: &Actor| {
+        let home = o.ok(who, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+        home.into_iter().filter(|n| n["about"].as_str().unwrap().starts_with("rule")).collect::<Vec<_>>()
+    };
+    assert!(shown(&ada).is_empty());
+    let need = shown(&o.boss)[0].clone();
+    assert_eq!((&need["about"], &need["holds_up"]), (&json!(about.0), &json!([bot.member])));
+    let said = need["said"].as_str().unwrap();
+    assert!(said.contains("One approval is needed.") && said.contains("Two mistakes got in"), "{said}");
+    let agree = &need["actions"][0];
+    o.ok(&o.boss, agree["op"].as_str().unwrap(), agree["input"].clone());
+    assert_eq!((shown(&o.boss), o.inbox(&o.boss)), (vec![], vec![]));
+    let heard = is(&about.0, &["A person agreed to the rule that you proposed. It counts now."]);
+    assert_eq!(o.inbox(&bot), vec![heard]);
+
+    // Whoever it stops asks about it, and hears the answer.
+    let rule = o.ok(&o.boss, "rules.list", json!({}))["rules"][0]["id"].as_str().unwrap().to_owned();
+    let rule = if rule.contains(':') { rule } else { format!("branch_rule:{rule}") };
+    let r = o.ok(&ada, "rules.question", json!({ "rule": rule, "text": "For documentation too?" }));
+    assert_eq!(o.inbox(&o.boss)[0].1, ["Someone asked about this rule."]);
+    let answer = json!({ "rule": rule, "question": r["questions"][0]["id"], "text": "Yes." });
+    o.ok(&o.boss, "rules.answer", answer);
+    assert_eq!(
+        (o.inbox(&o.boss), &o.inbox(&ada)[0].1[0]),
+        (vec![], &"Your question about this rule was answered.".to_owned())
+    );
 }

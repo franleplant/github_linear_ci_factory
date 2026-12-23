@@ -86,11 +86,17 @@ struct Browser {
     passkey: Option<Authenticator>,
     /// The key that repeating a request goes by.
     key: Option<&'static str>,
+    /// An access token, if this is a program and not a browser.
+    token: Option<String>,
 }
 type Answer = (StatusCode, HeaderMap, String);
 impl Browser {
     fn new(site: &Arc<Site>) -> Self {
-        Browser { site: site.clone(), cookies: BTreeMap::new(), passkey: None, key: None }
+        Browser { site: site.clone(), cookies: BTreeMap::new(), passkey: None, key: None, token: None }
+    }
+    /// A program with an access token, which has no cookies.
+    fn program(site: &Arc<Site>, secret: &str) -> Self {
+        Browser { token: Some(secret.into()), ..Browser::new(site) }
     }
     async fn send(&mut self, method: &str, path: &str, kind: &str, body: String) -> Answer {
         let cookies: Vec<String> = self.cookies.iter().map(|(k, v)| format!("{k}={v}")).collect();
@@ -98,6 +104,9 @@ impl Browser {
         r = r.header("origin", ORIGIN).header("content-type", kind).header("user-agent", "Test browser");
         if let Some(key) = self.key {
             r = r.header("idempotency-key", key);
+        }
+        if let Some(token) = &self.token {
+            r = r.header("authorization", format!("Bearer {token}"));
         }
         let r = server::http::router(self.site.engine.clone(), None).oneshot(r.body(Body::from(body)).unwrap());
         let r = r.await.unwrap();
@@ -313,8 +322,7 @@ async fn devices_are_signed_out_at_once_and_a_token_is_never_the_person() {
     let secret = "s".repeat(40);
     let hash = sha256_hex(secret.as_bytes());
     phone.op("red", "access.add_token", json!({ "name": "Tool", "hash": hash })).await;
-    let mut tool = Browser::new(&site);
-    tool.ok("/sign-in/red", json!({ "token": secret })).await;
+    let mut tool = Browser::program(&site, &secret);
     assert_eq!(tool.op("red", "account.me", json!({})).await["name"], "Ana");
     for (op, input) in [
         ("account.delete", json!({})),
@@ -361,8 +369,7 @@ async fn a_person_confirms_what_a_program_asked_for_and_the_program_learns_it() 
     ana.create("red").await;
     let secret = "s".repeat(40);
     ana.op("red", "access.add_token", json!({ "name": "Tool", "hash": sha256_hex(secret.as_bytes()) })).await;
-    let mut tool = Browser::new(&site);
-    tool.ok("/sign-in/red", json!({ "token": secret })).await;
+    let mut tool = Browser::program(&site, &secret);
     tool.key = Some("asked-once");
     let hash = sha256_hex(b"another code");
     let provider = json!({ "oidc": { "issuer": "http://localhost:1", "client": "plumbline" } });

@@ -104,7 +104,7 @@ pub fn read(
     rest: &[String],
     schema: &Value,
     how: &mut How,
-    read_all: &mut dyn FnMut() -> Result<String, String>,
+    read_all: &mut dyn FnMut() -> Result<Vec<u8>, String>,
 ) -> Result<(Value, usize), String> {
     let mut input = Map::new();
     let mut in_order = needed(schema).into_iter();
@@ -154,11 +154,12 @@ pub fn read(
             "only" => how.only = Some(value("the name of a field")?),
             "key" => how.key = Some(value("any new text")?),
             "expect" => how.expect = Some(value("OBJECT@VERSION")?),
-            "input" => {
+            // The second name is for an operation that has a field called `input`.
+            "input" | "all-fields" => {
                 let text = value("JSON, or a dash")?;
-                let text = if text == "-" { read_all()? } else { text };
-                let given: Value = serde_json::from_str(&text).map_err(|e| format!("--input is not JSON: {e}"))?;
-                let Value::Object(given) = given else { return Err("--input has to be a JSON object.".into()) };
+                let text = if text == "-" { text_of(read_all()?)? } else { text };
+                let given: Value = serde_json::from_str(&text).map_err(|e| format!("--{name} is not JSON: {e}"))?;
+                let Value::Object(given) = given else { return Err(format!("--{name} has to be a JSON object.")) };
                 input.extend(given);
             }
             _ => {
@@ -172,16 +173,26 @@ pub fn read(
     Ok((input.into(), at))
 }
 
+fn text_of(bytes: Vec<u8>) -> Result<String, String> {
+    String::from_utf8(bytes).map_err(|_| "Standard input has to be text here.".into())
+}
+
 /// A dash stands for all of standard input, without the line break that ends a file. That keeps a
-/// secret out of the list of commands, and lets a longer text come from a file.
+/// secret out of the list of commands, and lets a longer text come from a file. A field that takes
+/// a file gets it whole and as it is.
 fn give(
     input: &mut Map<String, Value>,
     schema: &Value,
     field: &str,
     text: &str,
-    read_all: &mut dyn FnMut() -> Result<String, String>,
+    read_all: &mut dyn FnMut() -> Result<Vec<u8>, String>,
 ) -> Result<(), String> {
-    let all = if text == "-" { Some(read_all()?) } else { None };
+    let file = schema["properties"][field]["contentEncoding"] == "base64";
+    if text == "-" && file {
+        input.insert(field.into(), crate::run::base64(&read_all()?).into());
+        return Ok(());
+    }
+    let all = if text == "-" { Some(text_of(read_all()?)?) } else { None };
     let text = all.as_deref().map_or(text, |t| t.strip_suffix("\r\n").or(t.strip_suffix('\n')).unwrap_or(t));
     let v = match kind(schema, &schema["properties"][field]) {
         Kind::Text => json!(text),
@@ -220,6 +231,11 @@ pub fn plain(v: &Value) -> Value {
     }
 }
 
+/// The option that takes any fields as JSON.
+pub fn as_json(schema: &Value) -> &'static str {
+    if schema["properties"]["input"].is_null() { "--input" } else { "--all-fields" }
+}
+
 /// The words of the command that asks for the same thing.
 pub fn arguments(op: &str, schema: &Value, input: &Value) -> Vec<String> {
     let mut out: Vec<String> = words(op).split(' ').map(Into::into).collect();
@@ -253,7 +269,7 @@ pub fn arguments(op: &str, schema: &Value, input: &Value) -> Vec<String> {
         }
     }
     if !odd.is_empty() {
-        out.extend(["--input".into(), Value::from(odd).to_string()]);
+        out.extend([as_json(schema).into(), Value::from(odd).to_string()]);
     }
     out
 }

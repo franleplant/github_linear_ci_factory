@@ -37,6 +37,7 @@ test("a person says what they want, and gets an agent and a workflow to look at 
   const mind = new Mind(
     (turn, messages) => {
       const all = JSON.stringify(messages);
+      if (all.includes("Mondays instead")) return propose(workflow("Release writer").replace("* * 5", "* * 1"), "It starts on Mondays now.");
       if (all.includes("every Friday")) return propose(workflow("Release writer"), "Every Friday at nine, Release writer sums up the week.");
       if (all.includes("Thank whoever")) return propose(agent("Thank whoever helped.\n"), "It now thanks people too.");
       return propose(turn === 0 ? agent("").replace("tickets.list", "tickets.lost") : agent(""), "It reads finished tickets in Words and writes down what changed. It can change nothing.");
@@ -44,13 +45,15 @@ test("a person says what they want, and gets an agent and a workflow to look at 
     filming ? 4000 : 200,
   );
   const address = await mind.start();
+  const owner = Agent.owner(request);
+  let connected: { id: string } | undefined;
   try {
-    const owner = Agent.owner(request);
     await owner.use("access_create_team", { handle: "words", name: "Words" });
-    await owner.use("providers_connect", { kind: "compatible", name: "Writers", address, key: "a-key-that-is-sealed", models: [{ name: "writer-large", context: 200_000, output: 16_000, costs: { input: 1, output: 5 } }] });
+    connected = await owner.use("providers_connect", { kind: "compatible", name: "Writers", address, key: "a-key-that-is-sealed", models: [{ name: "writer-large", context: 200_000, output: 16_000, costs: { input: 1, output: 5 } }] });
     const pick = async () => {
-      const model = page.getByLabel("Model that writes it");
-      if (await model.count()) await model.selectOption("writer-large");
+      // It is asked only where there is a choice, and appears when the models have arrived.
+      const { items } = await owner.use("providers_list", {});
+      if (items.flatMap((x: { models: unknown[] }) => x.models).length > 1) await page.getByLabel("Model that writes it").selectOption("writer-large");
     };
 
     await signIn(page);
@@ -93,7 +96,22 @@ test("a person says what they want, and gets an agent and a workflow to look at 
     await page.getByRole("button", { name: "Create workflow" }).click();
     await expect(page.getByRole("button", { name: "Turn on" })).toBeVisible();
     await say(page, "And it does nothing until Sam turns it on.");
+
+    const made = (await owner.use("workflows_list", {})).items.find((w: { name: string }) => w.name === "Weekly news");
+    await open(page, `workflows/w/${made?.id}/text`);
+    await page.getByText("Say it in your own words").click();
+    await describe.getByLabel("Say what should change").fill("Start on Mondays instead.");
+    await pick();
+    await describe.getByRole("button", { name: "Change it" }).click();
+    await expect(describe.getByText("It starts on Mondays now.")).toBeVisible({ timeout: filming ? 60_000 : 15_000 });
+    await page.getByRole("button", { name: "Text", exact: true }).click();
+    await expect(page.getByRole("textbox", { name: "The workflow as text" })).toContainText("0 9 * * 1");
+    await page.screenshot({ path: "../evidence-out/described-change.png", fullPage: true });
+    await say(page, "Its page takes changes the same three ways: drawn, written, or said.");
+    await page.getByRole("button", { name: "Save workflow" }).click();
+    await expect(page.getByText("Saved as version 2")).toBeVisible();
   } finally {
+    if (connected) await owner.use("providers_disconnect", { provider: connected.id });
     mind.stop();
   }
 });

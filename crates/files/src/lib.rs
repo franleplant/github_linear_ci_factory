@@ -30,7 +30,7 @@ pub struct File {
     pub size: u64,
     /// SHA-256 of the contents.
     pub hash: String,
-    pub by: String,
+    pub by: kernel::Author,
     pub at: u64,
 }
 impl Record for File {
@@ -90,7 +90,7 @@ pub fn add(tx: &mut Tx, name: &str, kept: &Kept) -> Result<File, Fault> {
         media: kept.media.clone(),
         size: kept.size,
         hash: kept.hash.clone(),
-        by: me,
+        by: tx.actor().author(),
         at: tx.now(),
     };
     tx.put(&f)?;
@@ -133,6 +133,7 @@ pub struct PutIn {
     /// Such as `before.png`.
     pub name: String,
     /// The contents, in base64. At most 2 MB; send a larger file to `POST /files/{organization}?name=…`.
+    #[schemars(extend("contentEncoding" = "base64"))]
     pub base64: String,
 }
 impl Operation for Put {

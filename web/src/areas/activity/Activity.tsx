@@ -41,9 +41,11 @@ function Told(p: { subject: string; changes: Change[] }) {
     return sentence === undefined ? [] : [{ c, i, sentence, named: own !== undefined }];
   });
   if (said.length === 0) return null;
+  // Bookkeeping that nobody did, on something without a page, leads nowhere and says nothing.
+  if (!kind && p.changes.every((c) => c.route === "system")) return null;
   return (
     <li>
-      <Reference subject={p.subject} />
+      {kind && <Reference subject={p.subject} />}
       <ol>
         {said.map(({ c, i, sentence, named }) => (
           <li key={`${c.seq}:${i}`}>
@@ -51,7 +53,7 @@ function Told(p: { subject: string; changes: Change[] }) {
             <span className="sentence">{sentence}</span>
             {c.untrusted && <Tag tone="wait">{t("Untrusted")}</Tag>}
             <Through route={c.route} askedBy={c.asked_by} suggested={c.suggested} />
-            <Time at={c.at} />
+            <Time at={c.at} style="age" />
           </li>
         ))}
       </ol>

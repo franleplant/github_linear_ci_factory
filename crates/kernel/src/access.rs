@@ -3,7 +3,7 @@
 use crate::op::{Fault, RefusalCode};
 use crate::record::{Record, index, primary};
 use crate::trust::Origin;
-use crate::tx::{State, untrusted_run};
+use crate::tx::{State, View, untrusted_run};
 use rules::access as rule;
 use rules::access::{Level, Standing};
 use schemars::JsonSchema;
@@ -56,6 +56,9 @@ pub struct Member {
     /// The agent or person that created this agent. An agent cannot raise one it created (ACC-12).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_by: Option<String>,
+    /// Other agents that changed what this agent is. They stay here when someone changes it again.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub changed_by: BTreeSet<String>,
     /// The person's account, which is how they sign in. Agents have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
@@ -64,7 +67,17 @@ pub struct Member {
 }
 impl Member {
     pub fn new(id: String, name: String, kind: MemberKind, role: rule::Role) -> Self {
-        Member { id, name, kind, role, sponsor: None, created_by: None, account: None, active: true }
+        Member {
+            id,
+            name,
+            kind,
+            role,
+            sponsor: None,
+            created_by: None,
+            changed_by: BTreeSet::new(),
+            account: None,
+            active: true,
+        }
     }
     /// How the name is written after an @: lower case, with dashes for spaces. Several members can
     /// have the same one.
@@ -104,6 +117,23 @@ impl Record for Member {
         }
         all
     }
+}
+
+/// An agent, with every agent that added it or changed what it is, directly or through others. No one
+/// for a person. Two agents with any of these in common are never independent of each other (PR-6).
+/// Read it as the system.
+pub fn makers(v: &View, member: &str) -> Result<BTreeSet<String>, Fault> {
+    let mut all = BTreeSet::new();
+    let mut next = vec![member.to_owned()];
+    while let Some(id) = next.pop() {
+        if all.contains(&id) {
+            continue;
+        }
+        let Some(m) = v.get::<Member>(&id)?.filter(Member::is_agent) else { continue };
+        next.extend(m.created_by.into_iter().chain(m.changed_by));
+        all.insert(id);
+    }
+    Ok(all)
 }
 
 /// What holds for a whole organization. There is one.
@@ -296,8 +326,33 @@ impl Caps {
     pub fn allows(&self, operation: &str) -> bool {
         self.operations.as_ref().is_none_or(|all| lists(all, operation))
     }
-    pub(crate) fn at(&self, scope: &Scope) -> Level {
+    pub fn at(&self, scope: &Scope) -> Level {
         self.places.get(scope).copied().unwrap_or(self.elsewhere)
+    }
+    /// Both limits at once.
+    #[must_use]
+    pub fn and(&self, other: &Caps) -> Caps {
+        let operations = match (&self.operations, &other.operations) {
+            (Some(a), Some(b)) => Some(in_both(a, b)),
+            (a, b) => a.as_ref().or(b.as_ref()).cloned(),
+        };
+        self.merge(other, operations, |a, b| rule::narrowed(a, &[b]))
+    }
+    /// What at least one of them allows. For operations that is not said place by place, so give
+    /// this only limits that people have.
+    #[must_use]
+    pub fn or(&self, other: &Caps) -> Caps {
+        let operations = match (&self.operations, &other.operations) {
+            (Some(a), Some(b)) => Some(a | b),
+            _ => None,
+        };
+        self.merge(other, operations, |a, b| rules::authors::together(&[a, b]))
+    }
+    fn merge(&self, other: &Caps, operations: Option<BTreeSet<String>>, both: impl Fn(Level, Level) -> Level) -> Caps {
+        let elsewhere = both(self.elsewhere, other.elsewhere);
+        let all: BTreeSet<&Scope> = self.places.keys().chain(other.places.keys()).collect();
+        let places = all.into_iter().map(|p| (p.clone(), both(self.at(p), other.at(p))));
+        Caps { elsewhere, places: places.filter(|(_, l)| *l != elsewhere).collect(), operations }
     }
 }
 
@@ -387,7 +442,9 @@ impl Record for Client {
 }
 
 /// Who did something, to keep on what they made and show beside it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(from = "Kept")]
+#[schemars(!from)]
 pub struct Author {
     pub member: String,
     /// The program that did it for them. It is then shown as done by that program, and never as
@@ -397,6 +454,27 @@ pub struct Author {
     /// The run it came from (ACC-5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
+}
+/// How a record may have kept it: some kept only the member before programs were shown.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Kept {
+    Member(String),
+    Whole {
+        member: String,
+        #[serde(default)]
+        client: Option<String>,
+        #[serde(default)]
+        run: Option<String>,
+    },
+}
+impl From<Kept> for Author {
+    fn from(k: Kept) -> Self {
+        match k {
+            Kept::Member(member) => Author { member, client: None, run: None },
+            Kept::Whole { member, client, run } => Author { member, client, run },
+        }
+    }
 }
 impl Record for Token {
     const TABLE: &'static str = "token";
@@ -698,6 +776,24 @@ pub(crate) fn decide(state: &State, actor: &Actor, scope: &Scope) -> Result<Deci
     standing.level = rule::narrowed(standing.level, &limits);
     standing.inside &= standing.level > Level::None;
     Ok(Decided { standing, steps })
+}
+
+/// Everything that `actor` may do at this moment, to limit later what they leave behind (CODE-18). A
+/// place that is made afterwards is not in it, nor one that nobody described, unless `also` names it.
+pub(crate) fn could(state: &State, actor: &Actor, also: &[Scope]) -> Result<Caps, Fault> {
+    let mut all: BTreeSet<Scope> = state.list::<Place>(&())?.into_iter().map(|p| p.scope).collect();
+    all.extend(also.iter().cloned());
+    all.extend([Scope::org(), Scope::member(&actor.member)]);
+    let mut can = Caps::only(Level::None);
+    for scope in all {
+        let level = decide(state, actor, &scope)?.standing.level;
+        if level > Level::None {
+            can.places.insert(scope, level);
+        }
+    }
+    let anything = Caps::only(Level::Manage);
+    can.operations = actor.caps.iter().fold(anything, |a, b| a.and(b)).operations;
+    Ok(can)
 }
 
 /// Refuses someone who cannot act at all now, or whose token does not cover the operation.

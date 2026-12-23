@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./film";
 import { Mind } from "./mind";
 import { member } from "./person";
-import { Agent, open, signIn } from "./product";
+import { Agent, inPerson, open, signIn } from "./product";
 import { Repository } from "./repository";
 import { claims, shop } from "./shop";
 import { Machine } from "./stand-in";
@@ -97,11 +97,17 @@ test("a person reads and replies from a phone, and decides what an agent waits f
   });
   await place(page, "Now").tap();
   const asked = page.locator(".home-row", { hasText: "It freezes tonight" });
-  await asked.scrollIntoViewIfNeeded();
-  await shot(page, "decision");
-  await asked.getByRole("button", { name: /^Cover the plants/ }).tap();
-  await expect(asked).toHaveCount(0);
   await fits(page, "the first screen");
+  await asked.getByRole("link").tap();
+  // It opens in place of the list. An option is chosen first, and then given as the answer.
+  await expect(page.getByRole("article")).toContainText("Free, and the basil may not live");
+  await page.getByRole("radio", { name: "Cover the plants" }).tap();
+  await expect(page.getByRole("radio", { name: "Cover the plants" })).toBeChecked();
+  await shot(page, "decision");
+  await fits(page, "the decision");
+  await page.getByRole("button", { name: "Answer Cover the plants" }).tap();
+  await expect(page.getByRole("heading", { name: "Agents wait for you" }).or(page.getByRole("heading", { name: "Yours, and holding nobody up" })).or(page.getByText("Nobody waits for you")).first()).toBeVisible();
+  await expect(asked).toHaveCount(0);
 });
 
 test("a person takes and finishes work from a phone's first screen", async ({ page, request }) => {
@@ -112,10 +118,12 @@ test("a person takes and finishes work from a phone's first screen", async ({ pa
   await signIn(page);
   await open(page, "home");
   const waiting = page.locator(".home-row", { hasText: "Oil the hinges" });
-  await waiting.getByRole("button", { name: /^Claim/ }).tap();
-  await expect(waiting).toContainText("You are working on this ticket.");
+  await waiting.getByRole("link").tap();
+  const settling = page.getByRole("article");
+  await settling.getByRole("button", { name: /^Claim/ }).tap();
+  await expect(settling).toContainText("You are working on this ticket.");
   await shot(page, "now");
-  await waiting.getByRole("button", { name: /^Finish/ }).tap();
+  await settling.getByRole("button", { name: /^Finish/ }).tap();
   await expect(waiting).toHaveCount(0);
 });
 
@@ -226,7 +234,7 @@ test("a person looks into a failed run from a phone, starts it again, and lets a
   repo.push("Open the kiosk", { ".forge/workflows/release.toml": release, "deploy.sh": "echo deploy" });
   const { files } = await boss.use("workflows_in_code", { repo: repo.id });
   const workflow = (await boss.use("workflows_list", { place: at })).items.find((w: { id: string }) => w.id !== tests).id;
-  if (files[0].waits) await boss.use("workflows_accept", { workflow, version: files[0].waits.version });
+  if (files[0].waits) await inPerson(page, "workflows_accept", { workflow, version: files[0].waits.version });
   await open(page, `workflows/w/${workflow}`);
   await page.getByRole("button", { name: "Start" }).tap();
   await page.getByRole("link", { name: "The kiosk to production" }).tap();

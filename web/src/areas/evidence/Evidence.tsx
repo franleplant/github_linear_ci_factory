@@ -1,7 +1,7 @@
 import { BookCheck, FolderGit2 } from "lucide-react";
 import { useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
-import { fileUrl, useRead } from "../../api/client";
+import { fileUrl, useAll, useRead } from "../../api/client";
 import type { ClaimPoint, Ops } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
 import { Act, By, CheckField, Facts, Form, FormButton, Loaded, More, Notice, ObjectPage, Page, Picker, Reference, Row, Rows, Section, Side, StatusMark, Tabs, Tag, TextField, Time, type Crumb, useMembers, Who } from "../../ui";
@@ -24,7 +24,7 @@ const at = (repo: string): Crumb => ({ name: repo, to: `/evidence/r/${repo}` });
 const useName = (repo: string): string => useRead("code.repository", { repo }).data?.name ?? repo;
 
 function Repositories() {
-  const read = useRead("code.repositories", {});
+  const read = useAll("code.repositories", {});
   return (
     <Page title={t("Evidence")}>
       <Loaded
@@ -322,7 +322,7 @@ function Report() {
 
 function Compare() {
   const { repo = "" } = useParams();
-  const branches = useRead("code.branches", { repo });
+  const branches = useAll("code.branches", { repo });
   const go = useNavigate();
   return (
     <Page title={useName(repo)} crumbs={[home]} tabs={<RepoTabs repo={repo} />}>
@@ -383,7 +383,7 @@ function Change() {
 }
 /** What is proposed to a repository, as a way to its evidence. */
 function Proposed(p: { repo: string }) {
-  const read = useRead("pulls.list", { repo: p.repo });
+  const read = useAll("pulls.list", { repo: p.repo });
   if (!read.data?.items.length) return null;
   return (
     <Section title={t("Pull requests")}>
@@ -558,6 +558,7 @@ function Settings() {
                   keep_days: f.get("days") ? Number(f.get("days")) : null,
                   trusted: trusted.map((member) => now.trusted?.find((x) => x.member === member) ?? { member }),
                 },
+                reason: String(f.get("reason")),
               })}
             >
               <CheckField name="matches" defaultChecked={now.matches_accepted ?? false} label={t("A reviewer has to accept that each check matches its claim")} hint={t("Always needed for changes that merge with nobody watching.")} />
@@ -578,6 +579,7 @@ function Settings() {
                 </ul>
               </div>
               <TextField name="days" type="number" label={t("Days to keep evidence")} hint={t("What justified a merge is kept for good. Without a number, everything is.")} defaultValue={now.keep_days ? String(now.keep_days) : ""} />
+              <TextField name="reason" label={t("Why")} hint={t("Whoever this stops reads it, so that they can tell what it is for.")} rows={2} required />
             </Form>
             {before.length > 0 && (
               <details className="fold">

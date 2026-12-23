@@ -2,7 +2,7 @@ import { CornerDownRight, FileText, Lock, MessageSquare, Pin, Smile } from "luci
 import { Fragment, type KeyboardEvent, type ReactNode, createContext, useContext, useState } from "react";
 import { Button, Dialog as Box, DialogTrigger, Popover } from "react-aria-components";
 import { Link, useNavigate } from "react-router";
-import { Refused, fileUrl, useRead, useStart } from "../../api/client";
+import { Refused, fileUrl, useAll, useStart } from "../../api/client";
 import type { Card, OpName, Ops, MessageShown } from "../../api/ops.gen";
 import { clock, plural, rich, t } from "../../text";
 import { Asked, Avatar, type Choice, Dialog, Emoji, Form, Menu, Preview, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, type Tone, copyLink, toast, useEmoji, useKinds } from "../../ui";
@@ -20,7 +20,7 @@ export function useDo() {
 }
 
 /** Posted by a workflow, or by a program for a person, and not written by a person or agent (CHAT-14). */
-export const posted = (m: MessageShown): boolean => Boolean(m.run) || (m.automatic && Boolean(m.client) && m.author.kind === "person");
+export const posted = (m: MessageShown): boolean => Boolean(m.workflow) || (m.automatic && Boolean(m.client) && m.author.kind === "person");
 
 /** Where the thread under a message is. */
 export const threadPath = (m: Pick<MessageShown, "id" | "channel" | "shows">): string =>
@@ -229,7 +229,7 @@ export function Content(p: { m: MessageShown }) {
         );
       })}
       {(m.became?.length ?? 0) > 0 && (
-        <p className="became small">
+        <p className="became small finger">
           <CornerDownRight aria-hidden="true" className="flip" />
           <span className="muted">{t("Became")}</span>
           {m.became?.map((o) => (
@@ -244,13 +244,14 @@ export function Content(p: { m: MessageShown }) {
 /** Who wrote it, on whose behalf, and with what (ACC-4, ACC-11, CHAT-14). */
 export function Byline(p: { m: MessageShown }) {
   const { m } = p;
-  const asked = useRead("access.members", {}, Boolean(m.asked_by)).data?.items.find((x) => x.id === m.asked_by);
+  const asked = useAll("access.members", {}, Boolean(m.asked_by)).data?.items.find((x) => x.id === m.asked_by);
   return (
     <>
       <bdi className="author">{m.author.name}</bdi>
-      {m.author.kind === "agent" ? <Tag>{t("Agent")}</Tag> : m.run && <Tag>{t("Workflow")}</Tag>}
+      {m.author.kind === "agent" && <Tag>{t("Agent")}</Tag>}
+      {m.workflow && <Tag>{t("Workflow")}</Tag>}
       {posted(m) && m.client_name && <span className="muted small">{rich("with {program}", { program: <bdi key="p">{m.client_name}</bdi> })}</span>}
-      {asked && <span className="muted small">{rich("for {person}", { person: <bdi key="p">{asked.name}</bdi> })}</span>}
+      {asked && asked.id !== m.by && <span className="muted small">{rich("for {person}", { person: <bdi key="p">{asked.name}</bdi> })}</span>}
       {m.urgent && <Tag tone="wait">{t("Urgent")}</Tag>}
       {m.origin.untrusted && <Tag tone="wait">{t("Untrusted")}</Tag>}
     </>
@@ -259,7 +260,7 @@ export function Byline(p: { m: MessageShown }) {
 
 /** A ticket or a document made from what was said (CHAT-7). */
 function Make(p: { m: MessageShown; what: "ticket" | "document"; onClose: () => void }) {
-  const teams = useRead("access.teams", {});
+  const teams = useAll("access.teams", {});
   const go = useNavigate();
   const options = teams.data?.items.map((x) => ({ value: x.scope.slice("team:".length), name: x.name })) ?? [];
   const replies = p.m.thread?.replies ?? 0;
@@ -363,7 +364,7 @@ export function Message(p: { m: MessageShown; place: Place; head: boolean; here?
   // The buttons of a message are beside it with the right arrow, so that Tab does not have to pass
   // six of them for every message.
   const keys = (e: KeyboardEvent<HTMLElement>) => {
-    const buttons = [...e.currentTarget.querySelectorAll<HTMLElement>(":scope > .tools :is(button, a)")].filter((b) => b.checkVisibility());
+    const buttons = [...e.currentTarget.querySelectorAll<HTMLElement>(":scope > .chat-tools :is(button, a)")].filter((b) => b.checkVisibility());
     const at = buttons.indexOf(e.target as HTMLElement);
     const rtl = document.documentElement.dir === "rtl";
     if ((at >= 0 || e.target === e.currentTarget) && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {

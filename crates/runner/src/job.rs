@@ -13,7 +13,7 @@ use base64::Engine as _;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, VecDeque};
 use std::fs;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,6 +23,7 @@ use std::time::{Duration, Instant};
 use workflows::definition::{CacheOf, Kind, Service};
 use workflows::doors::DoorKind;
 use workflows::engine::OUTPUT;
+use workflows::expr::fits;
 use workflows::hide::Hider;
 use workflows::kept::Found;
 use workflows::model::FailedCase;
@@ -173,6 +174,26 @@ fn attempt(
         Err(e) => Err(e),
     }
 }
+/// Copies a text file without the secrets of the step (G14). Gives false for one that is not text:
+/// changing a program or a picture would break it.
+fn hide_in(from: &Path, to: &Path, hide: &[String]) -> std::io::Result<bool> {
+    let mut from = BufReader::new(fs::File::open(from)?);
+    if from.fill_buf()?.contains(&0) {
+        return Ok(false);
+    }
+    let mut hider = Hider::new(hide.iter().map(String::as_str)).map_err(std::io::Error::other)?;
+    let mut to = BufWriter::new(fs::File::create(to)?);
+    let mut buffer = vec![0; 256 << 10];
+    loop {
+        match from.read(&mut buffer)? {
+            0 => break,
+            n => to.write_all(&hider.feed(&buffer[..n]))?,
+        }
+    }
+    to.write_all(&hider.finish())?;
+    to.flush()?;
+    Ok(true)
+}
 /// A log is only waited for as long as a result would be.
 fn go_on_for(since: Instant) -> bool {
     since.elapsed() < Duration::from_secs(7 * 24 * 3600)
@@ -277,7 +298,7 @@ impl Step<'_> {
         drop(pod);
 
         let Some(status) = ended else {
-            self.keep(&room.0)?;
+            self.keep(&room.0, hide)?;
             self.save_all(&room.0, &caches)?;
             return Ok(Value::Null);
         };
@@ -295,7 +316,7 @@ impl Step<'_> {
             })
         };
         // Also after a failure, when results and recordings are needed most.
-        self.keep(&room.0)?;
+        self.keep(&room.0, hide)?;
         if result.is_ok() {
             self.save_all(&room.0, &caches)?;
         }
@@ -337,10 +358,35 @@ impl Step<'_> {
         let address = |url: &str| format!("{url}/git/{}/{}", self.here.org, c.repo);
         git(&["init", "--quiet", "--initial-branch", "main"])?;
         git(&["fetch", "--quiet", "--depth", "1", "--", &address(&self.here.url), &c.commit])?;
+        if !self.w.only.is_empty() {
+            let all = git(&["ls-tree", "-r", "-z", "--name-only", "FETCH_HEAD"])?.stdout;
+            let names: Vec<&[u8]> = all.split(|b| *b == 0).filter(|n| self.is_given(n)).collect();
+            let list = room.join("given");
+            fs::write(&list, names.join(&0)).while_(&doing)?;
+            folder::own(&list, self.here.users.root()).while_(&doing)?;
+            if !names.is_empty() {
+                let from = format!("--pathspec-from-file={}", list.display());
+                git(&["--literal-pathspecs", "checkout", "--quiet", &from, "--pathspec-file-nul", "FETCH_HEAD"])?;
+            }
+            // Everything else is in there too.
+            run(confined(self.here.users, &work).args(["rm", "-rf", ".git"]), &doing, self.go_on)?;
+            fs::remove_file(&list).while_(&doing)?;
+            let count = match names.len() {
+                1 => "1 file".to_owned(),
+                n => format!("{n} files"),
+            };
+            self.note(&format!("Checked out {} of {}, which is what this step depends on", count, c.commit));
+            return Ok(());
+        }
         git(&["checkout", "--quiet", "--detach", "FETCH_HEAD"])?;
         git(&["remote", "add", "origin", &address(&self.here.url_inside())])?;
         self.note(&format!("Checked out {}", c.commit));
         Ok(())
+    }
+    /// Whether the command gets to see this file of the repository.
+    fn is_given(&self, name: &[u8]) -> bool {
+        let only = &self.w.only;
+        !name.is_empty() && (only.is_empty() || only.iter().any(|p| fits(p, &String::from_utf8_lossy(name))))
     }
     /// Copies what Git knows or would add, as it is now, with the last commit to compare to.
     fn copy(&self, room: &Path, c: &OnDisk) -> Result<()> {
@@ -362,7 +408,7 @@ impl Step<'_> {
             let name = Path::new::<std::ffi::OsStr>(std::os::unix::ffi::OsStrExt::from_bytes(name));
             !name.as_os_str().is_empty() && c.folder.join(name).symlink_metadata().is_ok()
         };
-        let mut names: Vec<&[u8]> = list.stdout.split(|b| *b == 0).filter(there).collect();
+        let mut names: Vec<&[u8]> = list.stdout.split(|b| *b == 0).filter(there).filter(|n| self.is_given(n)).collect();
         names.sort_unstable();
         names.dedup();
         let count = names.len();
@@ -373,7 +419,7 @@ impl Step<'_> {
         let mut tar = ours("tar", &c.folder);
         tar.args(["--create", "--no-recursion", "--null", "--verbatim-files-from", "--files-from"]).arg(&names_at);
         run(tar.arg("--file").arg(&packed), &doing, self.go_on)?;
-        if c.commit.is_some() {
+        if c.commit.is_some() && self.w.only.is_empty() {
             let copy = near.join("git");
             let from = format!("file://{}", c.folder.display());
             let mut git = ours("git", &near);
@@ -440,7 +486,7 @@ impl Step<'_> {
         folder::own(&to, root).while_(&doing)
     }
     /// Keeps what the step leaves behind.
-    fn keep(&self, room: &Path) -> Result<()> {
+    fn keep(&self, room: &Path, hide: &[String]) -> Result<()> {
         let work = room.join("work");
         for (n, k) in self.w.keep.iter().enumerate() {
             let doing = format!("Keeping {}", k.path);
@@ -450,6 +496,8 @@ impl Step<'_> {
             }
             for name in &found {
                 let at = folder::inside(&work, name).while_(&doing)?;
+                let clean = room.join("clean");
+                let at = if hide_in(&at, &clean, hide).while_(&doing)? { clean } else { at };
                 let what = [("keep", n.to_string()), ("name", name.clone())];
                 let what = what.each_ref().map(|(k, v)| (*k, v.as_str()));
                 again(self.go_on, || self.s.send(&self.w.attempt, &what, &at)).map_err(|e| match e {

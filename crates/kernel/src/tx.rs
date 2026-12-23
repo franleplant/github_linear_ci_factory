@@ -370,6 +370,11 @@ impl<'a> View<'a> {
     pub fn level_for(&self, actor: &Actor, scope: &Scope) -> Result<Level, Fault> {
         Ok(access::decide(self.state, actor, scope)?.standing.level)
     }
+    /// Everything that whoever acts may do at this moment, to limit later what they leave behind, such
+    /// as a workflow. Only for keeping: it says where they have access.
+    pub fn could(&self, also: &[Scope]) -> Result<access::Caps, Fault> {
+        access::could(self.state, &self.actor, also)
+    }
     /// Refuses what a member may not do now with this operation, for something that is carried out
     /// after they asked. It counts as a change, also for a run that read something from outside.
     pub fn may_do(&self, actor: &Actor, operation: &str) -> Result<(), Fault> {
@@ -608,6 +613,11 @@ impl<'a> View<'a> {
     pub fn list<R: Record>(&self, prefix: &impl KeyPart, after: Option<&str>, limit: usize) -> Result<Page<R>, Fault> {
         self.state.pages(primary_prefix::<R>(prefix), after, limit, false, &|r| self.can_see(r))
     }
+    /// Like [`View::list`] of everything, beginning at the first record whose key comes after `from`.
+    pub fn list_from<R: Record>(&self, from: &impl KeyPart, limit: usize) -> Result<Page<R>, Fault> {
+        let from = hex(&primary_prefix::<R>(from));
+        self.state.pages(primary_prefix::<R>(&()), Some(&from), limit, false, &|r| self.can_see(r))
+    }
     /// Whether anything has this key, seen or not. Only for choosing a new identifier.
     pub fn is_taken<R: Record>(&self, key: &R::Key) -> Result<bool, Fault> {
         Ok(self.state.get::<R>(key)?.is_some())
@@ -778,6 +788,18 @@ impl<'a> Tx<'a> {
         }
         self.put_acceptance(scope, content, set_by.into(), How::Policy { set_by: set_by.into() })
     }
+    /// Accepts exact content that an import brought, because `by` accepted the import (ACC-14). They
+    /// have to be a person who still administers the organization.
+    pub fn accept_import(&mut self, scope: &Scope, content: &Origin, import: &str, by: &str) -> Result<(), Fault> {
+        let who = self.state.get::<Member>(&by.to_owned())?;
+        let level = access::decide(self.state, &Actor::member(by, "system"), &Scope::org())?.standing.level;
+        if !who.is_some_and(|m| m.is_active_person()) || level < Level::Manage {
+            return Err(Fault::conflict(
+                "Whoever accepted this import no longer administers the organization. Someone who does can accept it.",
+            ));
+        }
+        self.put_acceptance(scope, content, by.into(), How::Import { import: import.into() })
+    }
     fn put_acceptance(&mut self, scope: &Scope, content: &Origin, by: String, how: How) -> Result<(), Fault> {
         let a = Acceptance { place: scope.clone(), hash: content.hash.clone(), by, at: self.now(), how };
         self.as_system("whether it may be accepted was decided just before", |tx| tx.put(&a))
@@ -804,7 +826,10 @@ impl<'a> Tx<'a> {
         for (name, parts) in r.indexes() {
             self.state.put_raw(entry::<R>(name, &parts, &key), Some(key.clone()));
         }
-        self.state.put_raw(key, Some(serde_json::to_vec(r)?));
+        let value = serde_json::to_vec(r)?;
+        #[cfg(feature = "stored")]
+        crate::stored::note(r, &value);
+        self.state.put_raw(key, Some(value));
         self.forget_levels::<R>();
         Ok(())
     }

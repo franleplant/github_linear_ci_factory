@@ -4,6 +4,7 @@
 //! `model` holds what is stored. `life` moves tickets and `links` works out what they wait on, both
 //! by the rules in `crates/rules`. `outside` is what other areas report. The rest are operations.
 
+pub mod arrive;
 pub mod bulk;
 pub mod compact;
 pub mod context;
@@ -115,6 +116,7 @@ pub fn register(r: Registry) -> Registry {
         .query::<targets::ListFlagged>()
         .query::<triage::Suggest>()
         .command::<recurring::Save>()
+        .query::<recurring::Get>()
         .query::<recurring::List>()
         .command::<recurring::Remove>()
         .query::<insights::Report>()

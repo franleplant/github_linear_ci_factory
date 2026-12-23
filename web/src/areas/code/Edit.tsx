@@ -7,6 +7,7 @@ import { Refused, upload, useRead } from "../../api/client";
 import type { FileEdit, Ops, RepoView } from "../../api/ops.gen";
 import { plural, t } from "../../text";
 import { Dialog, Form, Loaded, Notice, RefusalText, Said, TextField, toast } from "../../ui";
+import { ForkButton } from "./Settings";
 import { PathLinks, RepoPage, useAt } from "./parts";
 import * as links from "./links";
 
@@ -17,6 +18,7 @@ export const canWrite = (repo: RepoView): boolean => (repo.access === "write" ||
 /** The branch someone is looking at. Undefined at a tag or commit, where nothing can be changed. */
 export function useBranch(repo: RepoView, at: string | undefined) {
   const name = at ?? repo.default_branch;
+  // The first page begins with the name itself, if there is such a branch.
   const read = useRead("code.branches", { repo: repo.id, starting: name }, canWrite(repo) && !repo.empty);
   // What another host decides is only looked at here.
   return read.data?.items.find((b) => b.name === name && !b.decided_by);
@@ -33,6 +35,7 @@ const slug = (text: string): string =>
 /** Says what the change is for and where it goes, and makes the commit. */
 function SaveForm(p: { repo: RepoView; branch: Branch; from: string; changes: () => FileEdit[]; title: string; ready?: boolean; onCancel?: () => void; onSaved: (made: Ops["code.edit"]["output"]) => void }) {
   const go = useNavigate();
+  const said = useRef({ title: "", why: "" });
   const { repo, branch } = p;
   return (
     <Form
@@ -42,6 +45,7 @@ function SaveForm(p: { repo: RepoView; branch: Branch; from: string; changes: ()
       input={(form) => {
         const title = String(form.get("title")).trim() || p.title;
         const why = String(form.get("why")).trim();
+        said.current = { title, why };
         const to = String(form.get("branch")).trim();
         return { repo: repo.id, branch: branch.name, from: p.from, message: why ? `${title}\n\n${why}` : title, changes: p.changes(), ...(to && to !== branch.name ? { new_branch: to } : {}) };
       }}
@@ -50,7 +54,8 @@ function SaveForm(p: { repo: RepoView; branch: Branch; from: string; changes: ()
         p.onSaved(made);
         if (made.branch === branch.name) return toast({ text: t("Saved to {branch}", { branch: made.branch }) });
         toast({ text: t("Saved to the new branch {branch}", { branch: made.branch }) });
-        void go(links.compare(repo.name, branch.name, made.branch));
+        // What was said here is where the pull request starts from.
+        void go(links.propose(repo, made.branch, branch.name), { state: said.current });
       }}
     >
       <TextField name="title" label={t("What this changes")} defaultValue={p.title} required maxLength={200} />
@@ -61,7 +66,7 @@ function SaveForm(p: { repo: RepoView; branch: Branch; from: string; changes: ()
         mono
         required
         defaultValue={branch.protected ? slug(p.title) : branch.name}
-        hint={branch.protected ? t("Rules protect {branch}, so this goes on a new branch. Propose it from there.", { branch: branch.name }) : t("Write another name to put this on a new branch and leave {branch} as it is.", { branch: branch.name })}
+        hint={branch.protected ? t("Rules protect {branch}, so this goes on a new branch. You can then propose it as a pull request.", { branch: branch.name }) : t("Write another name to put this on a new branch, leave {branch} as it is, and propose the change as a pull request.", { branch: branch.name })}
       />
     </Form>
   );
@@ -191,7 +196,8 @@ export function Edit(p: { repo: RepoView; add?: boolean }) {
   if (!canWrite(repo))
     body = (
       <Notice title={t("You can read this repository, not change it")}>
-        <p>{t("Someone who manages it can give you write access.")}</p>
+        <p>{t("Make a copy of your own, change that, and propose the change from there. Or ask someone who manages it for write access.")}</p>
+        <ForkButton repo={repo} then={(name) => links.view(p.add ? "add" : "edit", name, path, at)} />
       </Notice>
     );
   else if (p.add) body = branch && <Editing repo={repo} branch={branch} path={path ? `${path}/` : ""} from={branch.commit} text="" isNew />;

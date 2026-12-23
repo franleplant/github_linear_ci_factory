@@ -45,7 +45,7 @@ pub struct AgentVersion {
     pub number: u64,
     /// As it was written, with its comments.
     pub text: String,
-    pub by: String,
+    pub by: kernel::Author,
     pub at: u64,
 }
 impl Record for AgentVersion {
@@ -153,6 +153,10 @@ pub(crate) fn answers_for(v: &View, agent: &Member) -> Result<bool, Fault> {
 }
 /// Whether the actor may change what an agent is. Never an agent for itself or one it made
 /// (ACC-12), and never a run that read something from outside.
+/// What an agent is limited to by what it is now, for the workflows that it had a part in (CODE-18).
+pub fn limits(v: &View, agent: &str) -> Result<Option<Caps>, Fault> {
+    Ok(v.get::<Agent>(&agent.to_owned())?.map(|a| a.definition.caps()))
+}
 fn may_change(v: &View, agent: &Member) -> Result<bool, Fault> {
     let actor = v.actor();
     let Some(me) = v.get::<Member>(&actor.member)?.filter(|m| m.active) else { return Ok(false) };
@@ -232,14 +236,17 @@ impl Command for Save {
             }
             None => (create(tx, &me, &d, i.sponsor)?, None),
         };
-        if m.name != d.name.trim() || i.agent.is_none() {
-            let m = Member { name: d.name.trim().to_owned(), ..m.clone() };
-            tx.as_system("whether they may was decided above", |tx| tx.put(&m))?;
+        let mut now = Member { name: d.name.trim().to_owned(), ..m.clone() };
+        if me.is_agent() && i.agent.is_some() {
+            now.changed_by.insert(me.id.clone());
+        }
+        if now != m || i.agent.is_none() {
+            tx.as_system("whether they may was decided above", |tx| tx.put(&now))?;
         }
         let waits_for = give(tx, &m, old.as_ref().map(|a| &a.definition), &d)?;
         budget(tx, &m.id, old.as_ref().map(|a| &a.definition), &d)?;
         let a = Agent { id: m.id.clone(), version: old.map_or(1, |a| a.version + 1), definition: d };
-        let v = AgentVersion { agent: a.id.clone(), number: a.version, text, by: me.id, at: tx.now() };
+        let v = AgentVersion { agent: a.id.clone(), number: a.version, text, by: tx.actor().author(), at: tx.now() };
         tx.as_system("whether they may was decided above", |tx| {
             tx.put(&v)?;
             tx.put(&a)
@@ -431,7 +438,7 @@ impl Query for Get {
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct AgentVersionLine {
     pub number: u64,
-    pub by: String,
+    pub by: kernel::Author,
     pub at: u64,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]

@@ -2,22 +2,29 @@
 
 use ::evidence::format::{Exit, Format};
 use ::evidence::intake::Produced;
-use ::evidence::links::{Affected, Change, Counting, Criterion, Demand, Does, Links, Marked, Repository};
+use ::evidence::links::{
+    Affected, Behind, Change, Counting, Criterion, Demand, Does, Links, Marked, Repository, Stage,
+};
 use ::evidence::model::{Made, Said, Strength};
 use ::evidence::{standing, uses};
 use ::pulls::Pull;
-use ::pulls::others::{Evidence as Shown, Unmet};
+use ::pulls::others::{About, Evidence as Shown, Unmet};
+use ::queue::model::Testing;
 use code::model::{ChangeKind, HEADS, Ref, Repo, Rule};
+use code::ops::releases::{GetRelease, WhichRelease};
 use files::store::Kept;
 use kernel::*;
 use objects::{Mode, Oid, Source, diff};
 use std::collections::BTreeMap;
 use tickets::model::Ticket;
 use tickets::ops::{CreateIn, Fields};
-use workflows::engine::Doing;
+use workflows::definition::Trigger;
+use workflows::engine::{self, Doing};
 use workflows::kept::Artifact;
+use workflows::model::{Run, Status, Workflow};
 use workflows::ops::{Repeat, RepeatIn};
 use workflows::results::{Aside, Unsteady};
+use workflows::{deploy, doors};
 
 pub fn links() -> Links {
     Links {
@@ -26,6 +33,7 @@ pub fn links() -> Links {
         resolve,
         change,
         open,
+        behind,
         addressing: |v, ticket| {
             let all = v.by::<tickets::model::Pull>("closes", &(ticket,), None, usize::MAX)?.items;
             let all = all.into_iter().filter(|p| p.counts && p.state != tickets::model::PullState::Closed);
@@ -50,11 +58,13 @@ pub fn links() -> Links {
         demands,
         marked,
         owners,
+        services,
         touched: |tx, on| pull(on).map_or(Ok(()), |id| ::pulls::life::touched(tx, id)),
         supported: |tx, ticket, criterion, supported, accepted| {
             tickets::outside::support_changed(tx, ticket, criterion, supported, accepted)
         },
         ticket,
+        repeats_in_queue,
         repeat: |tx, run, _| Ok(Repeat::run(tx, RepeatIn { run: run.to_owned(), from_failed: false })?.id),
     }
 }
@@ -101,9 +111,10 @@ fn pull(on: &str) -> Option<u64> {
 /// A pull request as evidence sees it. Its own version is its last commit.
 fn change(v: &View, on: &str) -> Result<Option<Change>, Fault> {
     let Some(p) = pull(on).map(|id| v.get::<Pull>(&id)).transpose()?.flatten() else { return Ok(None) };
-    of(v, &p).map(Some)
+    let about = p.landed.as_ref().and_then(|l| l.tested).map_or(About::Merge, About::Tested);
+    of(v, &p, about).map(Some)
 }
-fn of(v: &View, p: &Pull) -> Result<Change, Fault> {
+fn of(v: &View, p: &Pull, about: About) -> Result<Change, Fault> {
     let mut producers: Vec<String> = p.contributors.iter().map(|c| c.member.clone()).collect();
     producers.push(p.author.member.clone());
     producers.sort();
@@ -119,19 +130,61 @@ fn of(v: &View, p: &Pull) -> Result<Change, Fault> {
         base: tried.as_ref().and_then(|t| t.base),
         head: p.head,
         target: p.landed.as_ref().map(|l| l.before).or(tried.as_ref().map(|t| t.onto)),
-        together: tried.and_then(|t| t.commit),
+        together: match about {
+            About::Tested(c) => Some(c),
+            _ => tried.and_then(|t| t.commit),
+        },
+        stage: match about {
+            About::Merge => Stage::Proposed,
+            About::Queue => Stage::Entering,
+            About::Tested(_) => Stage::Tested,
+        },
         producers,
         open: !p.state.is_finished(),
     })
+}
+/// Each of these can bring pull requests that the reader has no access to. Those stay out.
+fn behind(v: &View, of: &str) -> Result<Option<Behind>, Fault> {
+    let (runs, all) = match of.split_once(':') {
+        Some(("deployment", id)) => {
+            let d = deploy::Get::run(v, deploy::WhichDeployment { deployment: id.into() })?;
+            let runs = std::iter::once(d.deployment.run).chain(d.deployment.runs.into_iter().map(|r| r.run));
+            (runs.collect(), d.brings.into_iter().map(|b| b.pull).collect())
+        }
+        Some(("preview", id)) => {
+            let d = doors::Get::run(v, doors::WhichDoor { preview: id.into() })?;
+            (vec![d.from], vec![d.about])
+        }
+        Some(("release", id)) => {
+            let (repo, release) = id.split_once('/').ok_or_else(|| Fault::not_found("such release"))?;
+            let which = WhichRelease { repo: repo.into(), release: release.into() };
+            (vec![], GetRelease::run(v, which)?.pulls.into_iter().map(|p| p.subject).collect::<Vec<_>>())
+        }
+        _ => return Ok(None),
+    };
+    let mut changes = Vec::new();
+    for on in all {
+        if let Some(id) = pull(&on)
+            && v.get::<Pull>(&id)?.is_some()
+        {
+            changes.push(on);
+        }
+    }
+    Ok(Some(Behind { runs, changes }))
 }
 fn open(v: &View, repo: &str) -> Result<Vec<String>, Fault> {
     let all = v.by::<Pull>("repo", &(repo, false), None, usize::MAX)?.items;
     Ok(all.iter().map(Pull::subject).collect())
 }
 /// What keeps a pull request from merging, as far as evidence goes.
-pub fn lacks(v: &View, p: &Pull, rules: &[Rule]) -> Result<Shown, Fault> {
+pub fn lacks(v: &View, p: &Pull, rules: &[Rule], about: About) -> Result<Shown, Fault> {
+    // A policy for merging without a person asks for evidence too, and is no rule of the branch.
+    let repo = code::ops::find(v, &p.repo)?;
+    let of_branch: Vec<String> = code::gate::rules_for(v, &repo, &p.into)?.into_iter().map(|r| r.id).collect();
+    let more: Vec<Demand> = rules.iter().filter(|r| !of_branch.contains(&r.id)).flat_map(demanded).collect();
     // Nobody looks at it again before it merges.
-    let found = ::evidence::policy::lacks(v, &of(v, p)?, p.auto.is_some())?;
+    let unattended = p.auto.is_some() || !more.is_empty();
+    let found = ::evidence::policy::lacks(v, &of(v, p, about)?, unattended, more)?;
     // What holds for every change is said with the first rule that can refuse a merge.
     let first = rules.iter().find(|r| !r.rule.report_only).map(|r| r.id.clone());
     let mut unmet: BTreeMap<String, Vec<Unmet>> = BTreeMap::new();
@@ -190,17 +243,17 @@ fn demands(v: &View, c: &Change) -> Result<Vec<Demand>, Fault> {
     let pulled = pull(&c.subject).map(|id| v.get::<Pull>(&id)).transpose()?.flatten();
     let into = pulled.map_or_else(|| repo.default_branch.clone(), |p| p.into);
     let rules = code::gate::rules_for(v, &repo, &into)?;
-    let mut out = Vec::new();
-    for r in rules.into_iter().filter(|r| !r.rule.report_only) {
-        out.extend(r.rule.evidence.into_iter().map(|d| Demand {
-            rule: r.id.clone(),
-            paths: d.paths,
-            kinds: d.kinds.into_iter().map(does).collect(),
-            at_least: strength(d.at_least),
-            before_and_after: d.before_and_after,
-        }));
-    }
-    Ok(out)
+    Ok(rules.iter().filter(|r| !r.rule.report_only).flat_map(demanded).collect())
+}
+fn demanded(r: &Rule) -> Vec<Demand> {
+    let one = |d: &code::model::EvidenceDemand| Demand {
+        rule: r.id.clone(),
+        paths: d.paths.clone(),
+        kinds: d.kinds.iter().copied().map(does).collect(),
+        at_least: strength(d.at_least),
+        before_and_after: d.before_and_after,
+    };
+    r.rule.evidence.iter().map(one).collect()
 }
 fn does(k: ChangeKind) -> Does {
     match k {
@@ -263,6 +316,25 @@ fn owners(v: &View, c: &Change, paths: &[String]) -> Result<Vec<Affected>, Fault
     }
     Ok(out)
 }
+/// Where code of this repository is live now, as far as the reader may see it. Words about the code
+/// do not change what runs.
+fn services(v: &View, c: &Change, paths: &[String]) -> Result<Vec<Affected>, Fault> {
+    let is_words = |p: &String| p.starts_with("docs/") || p.ends_with(".md");
+    if paths.iter().all(is_words) {
+        return Ok(vec![]);
+    }
+    let mut out = Vec::new();
+    for t in v.list::<deploy::Target>(&(), None, usize::MAX)?.items {
+        let live = t.live.as_ref().map(|d| v.get::<deploy::Deployment>(d)).transpose()?.flatten();
+        let Some(live) = live.filter(|d| d.contents.repo == c.repo) else { continue };
+        out.push(Affected {
+            place: format!("deployment:{}", live.id),
+            name: t.name,
+            why: format!("Runs this repository's code, from {}", live.name),
+        });
+    }
+    Ok(out)
+}
 fn ticket(tx: &mut Tx, team: &str, repo: &str, title: &str, text: &str) -> Result<String, Fault> {
     let set = Fields {
         description: Some(text.into()),
@@ -272,6 +344,32 @@ fn ticket(tx: &mut Tx, team: &str, repo: &str, title: &str, text: &str) -> Resul
     };
     let i: CreateIn = serde_json::from_value(serde_json::json!({ "team": team, "title": title }))?;
     Ok(tickets::ops::create(tx, CreateIn { set, ..i }, false)?.id)
+}
+
+/// Whether the merge queue has a step of a run done again on what it tests: its workflow, or one
+/// that led to it, starts when the queue has something to test. Conditions of the workflow are not
+/// looked at, because they depend on a version that does not exist yet.
+fn repeats_in_queue(v: &View, run: &str, step: &str) -> Result<bool, Fault> {
+    let mut next = Some(run.to_owned());
+    let mut has_step = false;
+    // Chains of runs are bounded (WF-13).
+    while let Some(r) = next.map(|id| v.get::<Run>(&id)).transpose()?.flatten() {
+        let Some(w) = v.get::<Workflow>(&r.workflow)?.filter(|w| w.status == Status::On) else { return Ok(false) };
+        let d = engine::version(v, &w.id, w.version)?.definition;
+        has_step |= d.steps.iter().any(|s| s.id == step);
+        if !has_step {
+            return Ok(false);
+        }
+        let place = r.contents.as_ref().map(|c| Scope::repo(&c.repo));
+        let starts = |t: &Trigger| {
+            t.event.as_deref() == Some(Testing::KIND) && Some(t.place.as_ref().unwrap_or(&w.place)) == place.as_ref()
+        };
+        if d.on.iter().any(starts) {
+            return Ok(true);
+        }
+        next = r.cause.run;
+    }
+    Ok(false)
 }
 
 pub fn connect(r: Registry) -> Registry {
@@ -294,14 +392,36 @@ fn step_ended(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     let item = e.data["item"].as_u64().unwrap_or(0);
     let Some(i) = doing.steps.iter().position(|s| s.id == text("step") && s.item == item) else { return Ok(()) };
     let s = &doing.steps[i];
-    let kept = tx.list::<Artifact>(&(&s.run, s.at, s.item), None, usize::MAX)?.items;
-    let kept: Vec<_> = kept.into_iter().filter(|a| a.attempt == s.attempt && a.format.is_some()).collect();
+    let step = doing.step(i)?;
+    // The runner gives such a command only the files it names. What other steps made comes from
+    // other files, so that is left out here.
+    let others = !step.take.is_empty()
+        || step.each.is_some()
+        || step.env.values().any(|v| serde_json::to_string(v).is_ok_and(|v| v.contains("steps.")));
+    let inputs = Some(step.reuse.clone()).filter(|r| !r.is_empty() && !others);
+    let (run, kept, attempt) = match &s.reused_from {
+        None => {
+            let kept = tx.list::<Artifact>(&(&s.run, s.at, s.item), None, usize::MAX)?.items;
+            (s.run.clone(), kept, s.attempt)
+        }
+        // What this step depends on is as it was then, so what was found then holds here (CI-4).
+        Some(from) => {
+            let of_then = tx.get::<Run>(from)?.and_then(|r| r.contents);
+            if inputs.is_some() || of_then == doing.run.contents {
+                return Ok(());
+            }
+            let theirs = tx.list::<Artifact>(&(from,), None, usize::MAX)?.items;
+            let kept: Vec<_> = theirs.into_iter().filter(|a| a.step == s.id && a.item == s.item).collect();
+            let last = kept.iter().map(|a| a.attempt).max().unwrap_or_default();
+            (from.clone(), kept, last)
+        }
+    };
+    let kept: Vec<_> = kept.into_iter().filter(|a| a.attempt == attempt && a.format.is_some()).collect();
     let (Some(on), false) = (&doing.run.contents, kept.is_empty()) else { return Ok(()) };
     let Ok(commit) = on.commit.parse::<Oid>() else { return Ok(()) };
     if code::packs::Reader::open(tx, &on.repo)?.commit(commit).is_err() {
         return Ok(());
     }
-    let step = doing.step(i)?;
     for (format, model, files) in together(&kept) {
         ::evidence::intake::produced(
             tx,
@@ -309,19 +429,18 @@ fn step_ended(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
                 repo: on.repo.clone(),
                 commit,
                 made: Made {
-                    run: s.run.clone(),
+                    run: run.clone(),
                     step: s.id.clone(),
                     command: step.run.clone().unwrap_or_default(),
                     environment: step.image.clone(),
                     model,
-                    retry: s.attempt > 1,
+                    retry: attempt > 1,
                 },
-                // A command can read the whole repository, so any change to it can matter.
-                inputs: None,
+                inputs: inputs.clone(),
                 format,
                 exit,
                 files,
-                by: Author { member: doing.workflow.owner.clone(), client: None, run: Some(s.run.clone()) },
+                by: Author { member: doing.workflow.owner.clone(), client: None, run: Some(run.clone()) },
             },
         )?;
     }

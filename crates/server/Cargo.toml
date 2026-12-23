@@ -23,6 +23,7 @@ workflows.workspace = true
 network.workspace = true
 agents.workspace = true
 models.workspace = true
+evidence.workspace = true
 files.workspace = true
 githost.workspace = true
 base64.workspace = true
@@ -39,6 +40,7 @@ outgoing.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 axum.workspace = true
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 tokio.workspace = true
 tokio-stream.workspace = true
 tokio-util.workspace = true
@@ -54,6 +56,7 @@ lettre = { version = "0.11", default-features = false, features = ["builder", "s
 ureq = { workspace = true, features = ["json"] }
 
 [dev-dependencies]
+postgres.workspace = true
 docs.workspace = true
 sim.workspace = true
 tower.workspace = true

@@ -131,6 +131,15 @@ pub fn on_check(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     })
 }
 
+/// Whether a rule for branches asks for a check of this name, in this repository or in any.
+pub fn is_required(v: &View, repo: Option<&str>, name: &str) -> Result<bool, Fault> {
+    let rules = match repo {
+        Some(r) => v.list::<code::model::Rule>(&(r,), None, usize::MAX)?,
+        None => v.list::<code::model::Rule>(&(), None, usize::MAX)?,
+    };
+    Ok(rules.items.iter().any(|r| !r.removed && !r.rule.report_only && r.rule.checks.iter().any(|c| c == name)))
+}
+
 /// Another service has said how its check went (CI-19).
 pub fn on_reported(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     let (Some(passed), true) = (e.data["passed"].as_bool(), e.kind == CheckReceived::KIND) else { return Ok(()) };
@@ -190,6 +199,20 @@ impl Code for Trust {
         }
         let bytes = code.blob(e.id).map_err(damaged)?;
         Ok((bytes.len() <= LARGEST).then(|| String::from_utf8_lossy(&bytes).into_owned()))
+    }
+    fn agreed(&self, v: &View, repo: &str, commit: &str) -> Result<Vec<CodeFile>, Fault> {
+        v.as_system("what the queue tests follows the changes that were accepted", |v| {
+            let all = v.by::<queue::model::Test>("commit", &(repo, commit), None, usize::MAX)?.items;
+            let Some(t) = all.into_iter().rfind(|t| !t.redefined.is_empty()) else { return Ok(Vec::new()) };
+            let Some(r) = v.get::<Repo>(&t.repo)? else { return Ok(Vec::new()) };
+            if is_outside(v, &r)? {
+                return Ok(Vec::new());
+            }
+            let tip = ::pulls::change::tip(v, &r, &t.branch)?;
+            let mut files = read(v, &r, tip, t.commit)?;
+            files.retain(|f| t.redefined.contains(&f.path));
+            Ok(files)
+        })
     }
     fn cases(&self, v: &View, workflow: &str, contents: &Contents) -> Result<Vec<FailedCase>, Fault> {
         crate::queue::cases(v, workflow, contents)

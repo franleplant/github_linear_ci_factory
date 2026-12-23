@@ -30,6 +30,8 @@ pub(crate) const ABOUT: &str = "\n\nThis is a rehearsal of a task from the past.
     had been done, and report as you always would.";
 pub(crate) const NOT_SENT: &str = "Rehearsed, so nothing was sent. Go on as if it had worked.";
 pub(crate) const NOT_KEPT: &str = "Rehearsed, so your memory stays as it was.";
+pub(crate) const NOBODY: &str =
+    "Nobody is asked in a rehearsal. Say what you would have asked, and go on with the option you recommend.";
 pub(crate) const NO_HELP: &str = "Other agents do not help in a rehearsal. Do this part yourself.";
 
 /// The most tasks if nobody says how many.
@@ -82,7 +84,7 @@ pub struct Comparison {
     /// The versions that are compared.
     pub first: u64,
     pub second: u64,
-    pub by: String,
+    pub by: kernel::Author,
     pub at: u64,
     pub tasks: Vec<Pair>,
 }
@@ -101,7 +103,7 @@ pub struct Pair {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Judgement {
     pub better: Better,
-    pub by: String,
+    pub by: kernel::Author,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -206,7 +208,7 @@ impl Command for Compare {
             agent: m.id.clone(),
             first: i.first,
             second: i.second,
-            by: me.member,
+            by: me.author(),
             at: tx.now(),
             tasks,
         };
@@ -352,7 +354,7 @@ pub struct ComparisonOut {
     pub agent: String,
     pub first: u64,
     pub second: u64,
-    pub by: String,
+    pub by: kernel::Author,
     pub at: u64,
     /// How many tasks both versions finished. Only these count.
     pub counted: u32,
@@ -480,7 +482,7 @@ pub struct ComparisonLine {
     pub first: u64,
     pub second: u64,
     pub tasks: usize,
-    pub by: String,
+    pub by: kernel::Author,
     pub at: u64,
 }
 operation!(List: ComparisonsIn => Comparisons, "agents.comparisons", "Comparisons of an agent", "Which versions of an agent were compared with each other, the latest first.");
@@ -512,7 +514,7 @@ operation!(Judge: JudgeIn => Comparison, "agents.judge", "Judge a task", "Says w
 impl Command for Judge {
     fn run(tx: &mut Tx, i: JudgeIn) -> Result<Comparison, Fault> {
         let mut c = tx.get::<Comparison>(&i.comparison)?.ok_or_else(|| Fault::not_found("such comparison"))?;
-        let by = tx.actor().member.clone();
+        let by = tx.actor().author();
         let task = c.tasks.iter_mut().find(|t| t.past == i.task).ok_or_else(|| Fault::not_found("such task"))?;
         for run in [&task.first, &task.second] {
             let r = tx.get::<Run>(run)?.ok_or_else(|| Fault::not_found("such task"))?;

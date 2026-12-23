@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-537 views and actions. 500 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+574 views and actions. 533 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -38,7 +38,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Become sponsor | access | `access_set_sponsor` | `plumbline access set-sponsor` |
 | Single sign-on | access | `access_single_sign_on` | `plumbline access single-sign-on` |
 | Team | access | `access_team` | `plumbline access team` |
-| Teams | access, agents, chat, everywhere, evidence, home, outgoing, plans, programs, pulls, tickets, workflows | `access_teams` | `plumbline access teams` |
+| Teams | access, agents, chat, everywhere, evidence, home, imports, outgoing, plans, programs, pulls, tickets, workflows | `access_teams` | `plumbline access teams` |
 | Access tokens | access | `access_tokens` | `plumbline access tokens` |
 | Who did this | access, everywhere | `access_who` | `plumbline access who` |
 | Withdraw invitation | access | `access_withdraw_invitation` | `plumbline access withdraw-invitation` |
@@ -116,7 +116,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Catch up | chat | `chat_catch_up` | `plumbline chat catch-up` |
 | Changes in a conversation | chat | `chat_changes` | `plumbline chat changes` |
 | Channel details | chat | `chat_channel` | `plumbline chat channel` |
-| Channels | agents, chat | `chat_channels` | `plumbline chat channels` |
+| Channels | agents, chat, workflows | `chat_channels` | `plumbline chat channels` |
 | Connect a shared channel | chat | `chat_connect_channel` | `plumbline chat connect-channel` |
 | New channel | chat | `chat_create_channel` | `plumbline chat create-channel` |
 | Delete message | chat | `chat_delete` | `plumbline chat delete` |
@@ -279,7 +279,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Answer | chat | `decisions_answer` | `plumbline decisions answer` |
 | Ask for a decision | chat | `decisions_ask` | `plumbline decisions ask` |
 | Decision | chat | `decisions_get` | `plumbline decisions get` |
-| Decisions | chat | `decisions_list` | `plumbline decisions list` |
+| Decisions | chat, tickets | `decisions_list` | `plumbline decisions list` |
 | Withdraw | chat | `decisions_withdraw` | `plumbline decisions withdraw` |
 
 ## deployments
@@ -328,7 +328,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Evidence of a run or ticket | evidence | `evidence_about` | `plumbline evidence about` |
+| Evidence behind something | evidence | `evidence_about` | `plumbline evidence about` |
 | Accept match | evidence | `evidence_accept_match` | `plumbline evidence accept-match` |
 | Accept report against claim | evidence | `evidence_accept_report` | `plumbline evidence accept-report` |
 | Accept weakened check | evidence | `evidence_accept_warning` | `plumbline evidence accept-warning` |
@@ -343,17 +343,28 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Evidence of a repository | evidence | `evidence_list` | `plumbline evidence list` |
 | Open ticket for failing case | evidence | `evidence_open_ticket` | `plumbline evidence open-ticket` |
 | Add or remove critical code | evidence | `evidence_pick_code` | `plumbline evidence pick-code` |
+| Pictures of a recording | Not on screen | `evidence_pictures` | `plumbline evidence pictures` |
 | Evidence settings | evidence | `evidence_policy` | `plumbline evidence policy` |
 | Property catalog | evidence | `evidence_properties` | `plumbline evidence properties` |
 | Make evidence again | evidence | `evidence_repeat` | `plumbline evidence repeat` |
 | Results of one report | evidence | `evidence_results` | `plumbline evidence results` |
 | Review claim | evidence | `evidence_review_claim` | `plumbline evidence review-claim` |
 | Change evidence settings | evidence | `evidence_set_policy` | `plumbline evidence set-policy` |
+| Stop asking for stronger evidence | evidence | `evidence_stop_asking` | `plumbline evidence stop-asking` |
 | Send evidence | Not on screen | `evidence_submit` | `plumbline evidence submit` |
 | Take back match | evidence | `evidence_take_back_match` | `plumbline evidence take-back-match` |
 | Unlink check from claim | Not on screen | `evidence_unlink` | `plumbline evidence unlink` |
 | Evidence | evidence | `evidence_view` | `plumbline evidence view` |
 | Withdraw claim | evidence | `evidence_withdraw_claim` | `plumbline evidence withdraw-claim` |
+
+## exchanges
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Correct what a word means | agents | `exchanges_explain` | `plumbline exchanges explain` |
+| One exchange between agents | agents | `exchanges_get` | `plumbline exchanges get` |
+| What agents told each other | agents | `exchanges_list` | `plumbline exchanges list` |
+| Retell an exchange in plain words | agents | `exchanges_retell` | `plumbline exchanges retell` |
 
 ## files
 
@@ -363,6 +374,17 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | File | Not on screen | `files_get` | `plumbline files get` |
 | Upload file | Not on screen | `files_put` | `plumbline files put` |
 
+## flags
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Accept a repaired version | agents | `flags_accept` | `plumbline flags accept` |
+| Decide about a flag | agents | `flags_decide` | `plumbline flags decide` |
+| Flag | agents | `flags_get` | `plumbline flags get` |
+| Flags on the work of agents | agents | `flags_list` | `plumbline flags list` |
+| Change what is watched for | agents | `flags_watch` | `plumbline flags watch` |
+| What is watched for | agents | `flags_watched` | `plumbline flags watched` |
+
 ## home
 
 | View or action | On screen | MCP | Command line |
@@ -370,6 +392,26 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | How much needs you | home | `home_count` | `plumbline home count` |
 | Look at what needs you | home | `home_look` | `plumbline home look` |
 | Now | home | `home_show` | `plumbline home show` |
+
+## imports
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Accept import | imports | `imports_accept` | `plumbline imports accept` |
+| Import | imports | `imports_begin` | `plumbline imports begin` |
+| Import conflicts | imports | `imports_conflicts` | `plumbline imports conflicts` |
+| Import | imports | `imports_get` | `plumbline imports get` |
+| What was found | imports | `imports_items` | `plumbline imports items` |
+| Imports | imports | `imports_list` | `plumbline imports list` |
+| Match person | imports | `imports_match_person` | `plumbline imports match-person` |
+| Not imported | imports | `imports_missed` | `plumbline imports missed` |
+| Imported from | Not on screen | `imports_of` | `plumbline imports of` |
+| People in an import | imports | `imports_people` | `plumbline imports people` |
+| Repeat import | imports | `imports_repeat` | `plumbline imports repeat` |
+| Settle conflict | imports | `imports_settle_conflict` | `plumbline imports settle-conflict` |
+| Import sources | imports | `imports_sources` | `plumbline imports sources` |
+| Read import | imports | `imports_start` | `plumbline imports start` |
+| Stop import | imports | `imports_stop` | `plumbline imports stop` |
 
 ## inbox
 
@@ -473,7 +515,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Close preview | workflows | `previews_close` | `plumbline previews close` |
 | Enter preview | Not on screen | `previews_enter` | `plumbline previews enter` |
 | Preview | workflows | `previews_get` | `plumbline previews get` |
-| Previews | workflows | `previews_list` | `plumbline previews list` |
+| Previews | evidence, workflows | `previews_list` | `plumbline previews list` |
 | Start preview again | workflows | `previews_start_again` | `plumbline previews start-again` |
 
 ## programs
@@ -538,10 +580,10 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | New pull request | pulls | `pulls_create` | `plumbline pulls create` |
 | Changed lines | pulls | `pulls_diff` | `plumbline pulls diff` |
 | Edit pull request | pulls | `pulls_edit` | `plumbline pulls edit` |
-| Pull request | pulls, queue | `pulls_get` | `plumbline pulls get` |
+| Pull request | agents, pulls, queue | `pulls_get` | `plumbline pulls get` |
 | Ask an agent | pulls | `pulls_hand_over` | `plumbline pulls hand-over` |
 | History | pulls | `pulls_history` | `plumbline pulls history` |
-| Pull requests | evidence, pulls, queue | `pulls_list` | `plumbline pulls list` |
+| Pull requests | evidence, pulls, queue, tickets | `pulls_list` | `plumbline pulls list` |
 | Mark as viewed | pulls | `pulls_mark_viewed` | `plumbline pulls mark-viewed` |
 | Merge | pulls | `pulls_merge` | `plumbline pulls merge` |
 | Show to everyone | pulls | `pulls_promote_comment` | `plumbline pulls promote-comment` |
@@ -596,9 +638,24 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
+| Repeating ticket | tickets | `recurring_get` | `plumbline recurring get` |
 | Repeating tickets | tickets | `recurring_list` | `plumbline recurring list` |
 | Stop repeating | tickets | `recurring_remove` | `plumbline recurring remove` |
 | Repeat a ticket | tickets | `recurring_save` | `plumbline recurring save` |
+
+## rules
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Agree to a proposed rule | agents | `rules_agree` | `plumbline rules agree` |
+| Change a proposed rule | Not on screen | `rules_amend` | `plumbline rules amend` |
+| Answer a question about a rule | agents | `rules_answer` | `plumbline rules answer` |
+| Confirm a rule | agents | `rules_confirm` | `plumbline rules confirm` |
+| Decline a proposed rule | agents | `rules_decline` | `plumbline rules decline` |
+| One rule | agents | `rules_get` | `plumbline rules get` |
+| Rules | agents | `rules_list` | `plumbline rules list` |
+| Propose a rule | Not on screen | `rules_propose` | `plumbline rules propose` |
+| Question a rule | agents | `rules_question` | `plumbline rules question` |
 
 ## runs
 
@@ -609,7 +666,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Files of a run | workflows | `runs_files` | `plumbline runs files` |
 | Run | agents, workflows | `runs_get` | `plumbline runs get` |
 | Who can fix it | workflows | `runs_helpers` | `plumbline runs helpers` |
-| Runs | workflows | `runs_list` | `plumbline runs list` |
+| Runs | tickets, workflows | `runs_list` | `plumbline runs list` |
 | Log | workflows | `runs_log` | `plumbline runs log` |
 | Open terminal | workflows | `runs_open_terminal` | `plumbline runs open-terminal` |
 | Pause run | agents, workflows | `runs_pause` | `plumbline runs pause` |
@@ -767,7 +824,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Remove workflow | workflows | `workflows_remove` | `plumbline workflows remove` |
 | Replay event | workflows | `workflows_replay` | `plumbline workflows replay` |
 | Ask for a second person | workflows | `workflows_review` | `plumbline workflows review` |
-| Change a workflow as data | agents | `workflows_rewrite` | `plumbline workflows rewrite` |
+| Change a workflow as data | agents, workflows | `workflows_rewrite` | `plumbline workflows rewrite` |
 | Save workflow | agents, workflows | `workflows_save` | `plumbline workflows save` |
 | Start | workflows | `workflows_start` | `plumbline workflows start` |
 | Take over | workflows | `workflows_take_over` | `plumbline workflows take-over` |
@@ -794,10 +851,24 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Judge a task. Says which version did a task better, after reading what both did. That counts instead of how the agents say it went.
 - Accept change to rules. Accepts exactly one change to a file that decides what automation may do, such as a workflow that asks for more than it had. A person who manages the repository has to do this. Until then the earlier version stays in force.
 - Transfer repository. Makes a code with which someone in another organization can take a repository over, within 7 days. Once they do, it is theirs: code, branches, releases and rules move, old addresses lead there, and nobody here can change it. Pull requests and tickets stay here, and open pull requests are closed.
+- Remove branch rule. Ends a rule, with a reason. The branches it covered can then change without it. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.
+- Set branch rule. Adds a rule for branches, or changes one, with a reason. All rules that cover a branch apply together. Only a person can do this. Anyone else can propose it with `rules.propose`.
 - Take over repository. Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here.
+- Approve deployment. Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.
+- Correct what a word means. Corrects how a retelling explains a word that agents made up. It stays when the exchange is retold again.
+- Accept a repaired version. After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. Any other version stays held.
+- Decide about a flag. Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.
+- Change what is watched for. Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.
+- Accept import. Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.
 - Accept commits from outside. Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.
 - Accept change to rules. Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.
 - Show to everyone. Puts a comment by a program or agent among those of people, with your name on it.
+- Remove policy for merging without a person. Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.
+- Set policy for merging without a person. Lets changes merge with no person involved, within limits on what they touch, how large and risky they are, their evidence, and who made them. It takes away nothing that the branch asks for. Try it first: a preview says what it means. Only a person can set it. Anyone else can propose it with `rules.propose`.
+- Agree to a proposed rule. Makes a proposed rule count from now on, exactly as you read it. Refused if its text changed since, or the rule that it changes did.
+- Confirm a rule. Says that a rule should stay as it is, and that you stand behind it from now on. For rules whose person is gone, and those that were brought in without a reason.
+- Say what happened. For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.
+- Accept workflow. Accepts a change to a workflow that waits, and until then the earlier version runs. Where nothing waits, it accepts the version in force as it stands: the agents and people who made it no longer limit it, and what you may do at this moment does.
 - Confirm what a policy reserves for a person.
 
 ## Addresses that are not operations
@@ -807,6 +878,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 | `/mcp/{org}` | Model Context Protocol. | This is how agents reach every operation. |
 | `/api/v1/{org}/follow` | What happens, as it happens, for keeping a page current. | Follow a resource with subscriptions/listen. |
 | `/api/catalog` | Every operation and event. | tools/list and resources/templates/list. |
+| `/api/catalog/{area}` | The operations of one area, for a program that carries out one command. | tools/list with the areas it wants in the address. |
 | `/api/openapi.json` | The HTTP API in the form that tools for programmers read. | tools/list, which describes the same operations. |
 | `/files/{org}` | Takes a file of any size. | files_put for up to 2 MB. For more, this same address with the agent's access token. |
 | `/files/{org}/{file}` | Gives a file, or a part of it. | files_get for up to 2 MB. For more, this same address with the agent's access token. |
@@ -815,8 +887,6 @@ An agent cannot do these. It is told what is needed and given a link for the per
 | `/connections/{org}/{connection}` | A connected service says that something happened there. It signs what it sends. | Only the service itself can sign it. An agent reads what arrived with connections_get. |
 | `/machines/{org}/files` | A machine keeps a file or cache of the step it is running. | Only a machine that holds the step can use it, with its own key. An agent reads what was kept from the run. |
 | `/machines/{org}/files/{file}` | A machine gets a file or cache that its step uses. | Only a machine that holds the step can use it, with its own key. An agent reads what was kept from the run. |
-| `/sign-in/{org}` | Signs a person in, in their browser. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
-| `/sign-out` | Forgets the browser's sign-in. | Nothing to do: an agent is not signed in between requests. |
 | `/.well-known/oauth-protected-resource/mcp/{org}` | Tells a program where to ask for access. | The same: programs read it by themselves. |
 | `/.well-known/oauth-authorization-server/oauth/{org}` | Tells a program how to ask for access. | The same: programs read it by themselves. |
 | `/oauth/{org}/authorize` | Takes a person to the page where they decide about a program. | programs_review and programs_approve do what that page does. |

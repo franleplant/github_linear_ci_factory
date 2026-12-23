@@ -2,7 +2,7 @@
 import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll } from "../../api/client";
 import { type Run, events } from "../../api/ops.gen";
 import { duration, fromServer, number, rich, t } from "../../text";
 import { By, Menu, SelectField, Tag, useNow } from "../../ui";
@@ -12,8 +12,8 @@ export const percent = (n: number): string => number(n / 100, { style: "percent"
 export type Where = { scope: string; name: string };
 /** Everywhere a workflow, a machine or a secret can belong: the organization, teams and repositories. */
 export function usePlaces(): Where[] {
-  const teams = useRead("access.teams", {}).data?.items ?? [];
-  const repos = useRead("code.repositories", {}).data?.items ?? [];
+  const teams = useAll("access.teams", {}).data?.items ?? [];
+  const repos = useAll("code.repositories", {}).data?.items ?? [];
   return [{ scope: "org", name: t("Organization") }, ...teams.map((p) => ({ scope: p.scope, name: p.name })), ...repos.map((r) => ({ scope: `repo:${r.id}`, name: r.name }))];
 }
 export function PlaceName(p: { scope: string }) {
@@ -64,6 +64,8 @@ export function PlaceField(p: { hint?: string }) {
 
 /** Amounts are kept in millionths of a dollar. */
 export function dollars(millionths: number): string {
+  // Nobody can use the digits of less than a tenth of a cent.
+  if (millionths > 0 && millionths < 1000) return t("under {amount}", { amount: number(0.001, { style: "currency", currency: "USD", maximumFractionDigits: 3 }) });
   const small = millionths > 0 && millionths < 995_000;
   return number(millionths / 1e6, { style: "currency", currency: "USD", ...(small ? { maximumSignificantDigits: 2 } : {}) });
 }

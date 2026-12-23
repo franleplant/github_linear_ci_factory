@@ -46,8 +46,9 @@ export function useCommand(c: Command | null): void {
   }, [id, name, keys, repeated]);
 }
 
+/** A box to tick takes no letters. */
 const typing = (e: KeyboardEvent): boolean =>
-  e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches("input, textarea, select, [role=textbox]"));
+  e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches("input:not([type=radio], [type=checkbox]), textarea, select, [role=textbox]"));
 
 /** Listens for the keys of every command. Mounted once, by the shell. */
 export function useKeys(): void {

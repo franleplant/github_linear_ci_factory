@@ -1,12 +1,13 @@
 // What needs someone now, whoever is held up first (NAV-2). The server decides the order. Rows
-// under one heading hold up the same: people, agents, other work, or nobody.
-import { Bot, CircleHelp } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
-import { Link, Navigate } from "react-router";
-import { useRead, useStart } from "../../api/client";
+// under one heading hold up the same: people, agents, other work, or nobody. The one that is open
+// is beside the list, with everything it takes to settle it.
+import { ChevronLeft, CircleHelp } from "lucide-react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
+import { useAll, useRead, useStart } from "../../api/client";
 import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
-import { Act, Day, Loaded, Notice, Page, Rows, Said, Section, StatusMark, Tag, Time, Who, useKind, useMembers } from "../../ui";
+import { Act, Day, Keys, Loaded, Notice, Page, Rows, Said, Section, StatusMark, Tag, Time, Who, useCommand, useKind, useMembers, useNames } from "../../ui";
 import "./home.css";
 
 const headings = () => ({
@@ -33,142 +34,254 @@ function Title(p: { about: string; title: string | null | undefined }) {
     <span className="row-main">{title}</span>
   );
 }
-function Line(p: { about: string; title: string | null | undefined; what: string; more?: ReactNode; end?: ReactNode; since: number; actions?: ReactNode; under?: ReactNode }) {
+function Line(p: { about: string; title: string | null | undefined; what: string; more?: ReactNode; end?: ReactNode; since: number }) {
   const { kind } = useKind(p.about);
   const Icon = kind?.icon ?? CircleHelp;
   return (
     <li className="row home-row">
       <Icon aria-label={kind?.name} className="home-kind" />
-      <div className="home-main">
-        <Title about={p.about} title={p.title} />
-        <p className="home-what">
-          <span dir="auto">{fromServer(p.what)}</span>
-          {p.more}
-        </p>
-        {p.under}
-      </div>
-      <span className="row-end">
+      <Title about={p.about} title={p.title} />
+      <span className="meta home-age">
+        <Time at={p.since} style="age" />
+      </span>
+      <span className="home-what">
         {p.end}
-        <span className="meta">
-          <Time at={p.since} />
-        </span>
-        {p.actions && <span className="row-actions">{p.actions}</span>}
+        <span dir="auto">{fromServer(p.what)}</span>
+        {p.more}
       </span>
     </li>
   );
 }
 
-/** What settles something, right in its line. What has to be looked at first is opened instead. */
-function Actions(p: { need: Need }) {
-  const { about, actions, kind, title } = p.need;
-  const { kind: is, id } = useKind(about);
-  const of = title ?? id;
-  if (kind === "review" && is)
-    return (
-      <Link className="button" to={is.to(id)}>
-        {t("Review")} <bdi className="unseen">{of}</bdi>
-      </Link>
-    );
-  // The server says which operation it is, and has checked that it takes this.
-  return actions.map((a: NeedAction) => (
-    <Act key={`${a.op} ${a.label ?? ""}`} op={a.op as OpName} input={a.input as Ops[OpName]["input"]} of={of} {...(a.label ? { label: a.label } : {})} />
-  ));
-}
+const keyOf = (n: Need): string => `${n.kind}-${n.about}`;
+const wide = () => matchMedia("(min-width: 1001px)").matches;
 
-/** The options of a decision, each with what happens then. The answer counts at once, as in Talk. */
-function Options(p: { need: Need }) {
-  return (
-    <ul className="home-options">
-      {p.need.actions.map((a: NeedAction) => (
-        <li key={JSON.stringify(a.input)}>
-          <Act op={a.op as OpName} input={a.input as Ops[OpName]["input"]} label={a.label ?? ""} of={p.need.title ?? ""} primary={a.recommended === true} />
-          <span className="muted small">
-            {a.recommended && <>{t("Recommended")}. </>}
-            <bdi>{a.then}</bdi>
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-const SHOWN = 3;
-function NeedRow(p: { need: Need }) {
+/** One thing that needs someone. It opens beside the list, or on a phone in place of it. */
+function NeedRow(p: { need: Need; here: boolean; onAgain: () => void }) {
   const { need } = p;
-  const more = need.holds_up.length - SHOWN;
-  const page = useKind(need.about).kind;
-  const chooses = need.kind === "decision" && need.actions.length > 0;
+  const { kind, id } = useKind(need.about);
+  const go = useNavigate();
+  const name = useNames();
+  // In one line, without anything in it to press.
+  const said = need.said?.replace(/@member:([\w-]+)/g, (_, m: string) => name(m)).replace(/\s+/g, " ");
+  const to = `?need=${encodeURIComponent(keyOf(need))}`;
+  const Icon = kind?.icon ?? CircleHelp;
   return (
-    <Line
-      about={need.about}
-      title={need.title}
-      what={need.what}
-      since={need.since}
-      actions={!chooses && ((need.kind === "review" && page) || need.actions.length > 0) && <Actions need={need} />}
-      under={
-        <>
-          {need.said && (
-            <blockquote className="home-said">
-              <Said text={need.said} />
-            </blockquote>
-          )}
-          {chooses && <Options need={need} />}
-        </>
-      }
-      more={
-        <>
-          {need.holds_up.slice(0, SHOWN).map((m) => (
-            <Who key={m} id={m} />
-          ))}
-          {more > 0 && <span>{plural(more, { one: "and {n} more", other: "and {n} more" })}</span>}
-          {need.work > 0 && <span>{plural(need.work, { one: "{n} ticket waits for it", other: "{n} tickets wait for it" })}</span>}
-        </>
-      }
-      end={
-        <>
-          {need.urgent && (
-            <StatusMark mark="warn" tone="bad">
-              {t("Urgent")}
-            </StatusMark>
-          )}
-          {need.due && (
-            <Tag>
-              {t("Due")} <Day day={need.due} />
-            </Tag>
-          )}
-        </>
-      }
-    />
+    <li className="row home-row">
+      <Icon aria-label={kind?.name} className="home-kind" />
+      <Link
+        className="row-main"
+        to={to}
+        aria-current={p.here || undefined}
+        // Going down the list with the keyboard opens each one, where there is room beside it.
+        onFocus={() => wide() && !p.here && void go(to, { replace: true })}
+        onClick={(e) => {
+          if (!wide() || !p.here || e.metaKey || e.ctrlKey) return;
+          e.preventDefault();
+          if (e.detail === 0) p.onAgain();
+        }}
+      >
+        <span className="name" dir="auto">
+          {need.title ?? id}
+        </span>
+      </Link>
+      <span className="meta home-age">
+        <Time at={need.since} style="age" />
+      </span>
+      <span className="home-what">
+        {need.urgent && (
+          <StatusMark mark="warn" tone="bad">
+            {t("Urgent")}
+          </StatusMark>
+        )}
+        <span dir="auto">{fromServer(need.what)}</span>
+      </span>
+      {said && (
+        <span className="home-brief" dir="auto">
+          {said}
+        </span>
+      )}
+    </li>
   );
 }
 
-function Needs(p: { home: Now }) {
+/** The options of a decision, each with what happens then. An answer is final, so one is chosen first and then given. */
+function Options(p: { need: Need }) {
+  const { actions } = p.need;
+  const [at, setAt] = useState(() => Math.max(0, actions.findIndex((a) => a.recommended)));
+  const box = useRef<HTMLDivElement>(null);
+  const chosen = actions[at];
+  if (!chosen) return null;
+  const choose = (i: number) => {
+    setAt(i);
+    box.current?.querySelectorAll("input")[i]?.focus();
+  };
+  return (
+    <div
+      ref={box}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" || e.nativeEvent.isComposing || !(e.target instanceof HTMLInputElement)) return;
+        e.preventDefault();
+        box.current?.querySelector<HTMLElement>(".home-do .button")?.click();
+      }}
+    >
+      <ul className="home-options" role="radiogroup" aria-labelledby="home-open-title">
+        {actions.map((a: NeedAction, i) => (
+          <Option key={JSON.stringify(a.input)} action={a} n={i + 1} chosen={i === at} onChoose={() => choose(i)} />
+        ))}
+      </ul>
+      <div className="home-do">
+        <Act op={chosen.op as OpName} input={chosen.input as Ops[OpName]["input"]} of={chosen.label ?? ""} primary />
+        <Open about={p.need.about} />
+      </div>
+    </div>
+  );
+}
+function Option(p: { action: NeedAction; n: number; chosen: boolean; onChoose: () => void }) {
+  const { action, n } = p;
+  const name = action.label ?? "";
+  const keys = n < 10 ? String(n) : undefined;
+  const id = useId();
+  useCommand({ id: `choose:${n}`, name: t("Choose: {option}", { option: name }), ...(keys ? { keys } : {}), run: p.onChoose });
+  return (
+    <li role="none">
+      <label>
+        <input type="radio" name="option" checked={p.chosen} onChange={p.onChoose} aria-describedby={id} />
+        <bdi className="name">{name}</bdi>
+        {keys && <Keys keys={keys} />}
+      </label>
+      <p id={id} className="muted">
+        {action.recommended && <>{t("Recommended")}. </>}
+        <bdi>{action.then}</bdi>
+      </p>
+    </li>
+  );
+}
+
+/** The page of what it is about. */
+function Open(p: { about: string; primary?: boolean; label?: string }) {
+  const { kind, id } = useKind(p.about);
+  if (!kind) return null;
+  return (
+    <Link className={p.primary ? "button primary" : "button"} to={kind.to(id)}>
+      {p.label ?? t("Open")}
+    </Link>
+  );
+}
+
+/** What needs someone, with all it takes to settle it. */
+function NeedOpen(p: { need: Need }) {
+  const { need } = p;
+  const { kind, id } = useKind(need.about);
+  const chooses = need.kind === "decision" && need.actions.length > 0;
+  // A change is looked at before it is approved.
+  const review = need.kind === "review";
+  return (
+    <article className="home-open" aria-labelledby="home-open-title">
+      <p className="home-line">
+        <Link className="icon-button home-back" to="." aria-label={t("Back to the list")}>
+          <ChevronLeft aria-hidden="true" />
+        </Link>
+        {kind && <span>{kind.name}</span>}
+        <Time at={need.since} />
+        {need.urgent && (
+          <StatusMark mark="warn" tone="bad">
+            {t("Urgent")}
+          </StatusMark>
+        )}
+        {need.due && (
+          <Tag>
+            {t("Due")} <Day day={need.due} />
+          </Tag>
+        )}
+      </p>
+      <h2 id="home-open-title" dir="auto">
+        {need.title ?? id}
+      </h2>
+      <p>{fromServer(need.what)}</p>
+      {need.said && (
+        <blockquote className="home-said">
+          <Said text={need.said} />
+        </blockquote>
+      )}
+      {chooses ? (
+        <Options need={need} />
+      ) : (
+        <div className="home-do">
+          {/* The server says which operation it is, and has checked that it takes this. */}
+          {!review &&
+            need.actions.map((a: NeedAction, i) => (
+              <Act key={`${a.op} ${a.label ?? ""}`} op={a.op as OpName} input={a.input as Ops[OpName]["input"]} primary={i === 0} {...(a.label ? { label: a.label } : {})} />
+            ))}
+          <Open about={need.about} {...(review ? { label: t("Review") } : {})} primary={review || need.actions.length === 0} />
+        </div>
+      )}
+      {(need.holds_up.length > 0 || need.work > 0) && (
+        <dl className="home-holds">
+          <dt>{t("Waiting for you")}</dt>
+          <dd>
+            {need.holds_up.map((m) => (
+              <Who key={m} id={m} />
+            ))}
+            {need.work > 0 && <span>{plural(need.work, { one: "{n} ticket waits for it", other: "{n} tickets wait for it" })}</span>}
+          </dd>
+        </dl>
+      )}
+    </article>
+  );
+}
+
+type Group = { held: Held; needs: Need[] };
+function useGroups(needs: Need[]): Group[] {
   const members = useMembers();
-  const { needs, more } = p.home;
   const held = (n: Need): Held => {
     if (n.holds_up.some((m) => members.get(m)?.kind !== "agent")) return "people";
     if (n.holds_up.length) return "agents";
     return n.work > 0 ? "work" : "nobody";
   };
+  return (Object.keys(headings()) as Held[]).map((h) => ({ held: h, needs: needs.filter((n) => held(n) === h) })).filter((g) => g.needs.length > 0);
+}
+
+/**
+ * The one that is open. It stays while others come and go above it, so nobody answers something
+ * else than what they were reading. Once it is settled, the one that took its place opens.
+ */
+function useOpen(needs: Need[]): { need: Need | undefined; asked: boolean } {
+  const [query] = useSearchParams();
+  const asked = query.get("need");
+  const last = useRef<{ key: string; index: number; asked: string | null } | null>(null);
+  const key = last.current?.asked === asked ? last.current.key : asked;
+  let index = needs.findIndex((n) => keyOf(n) === key);
+  if (index < 0) index = Math.min(last.current?.index ?? 0, needs.length - 1);
+  const need = needs[index];
+  if (need) last.current = { key: keyOf(need), index, asked };
+  return { need, asked: asked !== null && needs.some((n) => keyOf(n) === asked) };
+}
+
+function Needs(p: { groups: Group[]; more: number; open: Need | undefined }) {
   const all = headings();
+  const box = useRef<HTMLDivElement>(null);
+  const key = p.open && keyOf(p.open);
+  const before = useRef(key);
+  // What was settled took the focus with it. The next one gets it, so the keyboard goes on from there.
+  useEffect(() => {
+    if (before.current !== key && document.activeElement === document.body && wide()) box.current?.querySelector<HTMLElement>("[aria-current]")?.focus();
+    before.current = key;
+  }, [key]);
+  const enter = () => document.querySelector<HTMLElement>(".home-open :is(input:checked, .home-do .button)")?.focus();
   return (
-    <>
-      {(Object.keys(all) as Held[]).map((h) => {
-        const rows = needs.filter((n) => held(n) === h);
-        return (
-          rows.length > 0 && (
-            <Section key={h} title={all[h]}>
-              <Rows label={all[h]}>
-                {rows.map((n) => (
-                  <NeedRow key={`${n.about} ${n.kind}`} need={n} />
-                ))}
-              </Rows>
-            </Section>
-          )
-        );
-      })}
-      {more > 0 && <p className="muted">{plural(more, { one: "{n} more needs you after these.", other: "{n} more need you after these." })}</p>}
-    </>
+    <div ref={box} className="home-needs">
+      {p.groups.map((g) => (
+        <Section key={g.held} title={all[g.held]}>
+          <Rows label={all[g.held]}>
+            {g.needs.map((n) => (
+              <NeedRow key={keyOf(n)} need={n} here={keyOf(n) === key} onAgain={enter} />
+            ))}
+          </Rows>
+        </Section>
+      ))}
+      {p.more > 0 && <p className="muted">{plural(p.more, { one: "{n} more needs you after these.", other: "{n} more need you after these." })}</p>}
+    </div>
   );
 }
 
@@ -177,29 +290,51 @@ function Agent(p: { now: AgentNow }) {
     <li className="home-agent">
       <h3>
         <Who id={p.now.agent} />
-        {p.now.work.length === 0 && <span className="muted small">{t("Doing nothing right now")}</span>}
       </h3>
-      {p.now.work.length > 0 && (
-        <Rows label={t("What it is doing")}>
-          {p.now.work.map((w) => (
-            <Line
-              key={w.about}
-              about={w.about}
-              title={w.title}
-              what={w.what}
-              since={w.since}
-              end={
-                w.stuck && (
-                  <StatusMark mark="paused" tone="wait">
-                    {t("Stuck")}
-                  </StatusMark>
-                )
-              }
-            />
-          ))}
-        </Rows>
-      )}
+      <Rows label={t("What it is doing")}>
+        {p.now.work.map((w) => (
+          <Line
+            key={w.about}
+            about={w.about}
+            title={w.title}
+            what={w.what}
+            since={w.since}
+            end={
+              w.stuck && (
+                <StatusMark mark="paused" tone="wait">
+                  {t("Stuck")}
+                </StatusMark>
+              )
+            }
+          />
+        ))}
+      </Rows>
     </li>
+  );
+}
+
+/** Those at work, each with what it does. Of the others only how many there are, because nobody has to act on them. */
+function Agents(p: { home: Now }) {
+  const working = p.home.agents.filter((a) => a.work.length > 0);
+  const others = p.home.agents.length - working.length + p.home.more_agents;
+  // They come with those at work first, so what is not shown is idle unless all that is shown works.
+  const idle = working.length < p.home.agents.length || p.home.more_agents === 0;
+  return (
+    <Section title={t("Your agents")}>
+      {working.length > 0 && (
+        <ul className="home-agents">
+          {working.map((a) => (
+            <Agent key={a.agent} now={a} />
+          ))}
+        </ul>
+      )}
+      {others > 0 && (
+        <p className="muted">
+          {idle ? plural(others, { one: "{n} agent is doing nothing right now.", other: "{n} agents are doing nothing right now." }) : plural(others, { one: "There is {n} more.", other: "There are {n} more." })}{" "}
+          <Link to="/agents/all">{t("See all agents")}</Link>
+        </p>
+      )}
+    </Section>
   );
 }
 
@@ -242,36 +377,38 @@ function useVisit() {
 export function Home() {
   const read = useRead("home.show", {});
   useVisit();
-  const teams = useRead("access.teams", {});
+  const teams = useAll("access.teams", {});
   // Nothing was set up yet, and that starts with a team.
   if (teams.data?.items.length === 0) return <Navigate to="/tickets" replace />;
   return (
-    <Page title={t("Now")}>
-      <Loaded read={read}>
-        {(home) => (
-          <div className="home">
-            {home.needs.length > 0 ? (
-              <Needs home={home} />
-            ) : (
-              <Notice title={t("Nobody waits for you")}>
-                <p>
-                  {t("Decisions, reviews and tickets that need you appear here, whoever is held up first.")} <Link to="/tickets">{t("Find something to work on")}</Link>
-                </p>
-              </Notice>
-            )}
-            {home.landed.length > 0 && <Landed home={home} />}
-            {home.agents.length > 0 && (
-              <Section title={t("Your agents")} actions={<Bot aria-hidden="true" className="home-kind" />}>
-                <ul className="home-agents">
-                  {home.agents.map((a) => (
-                    <Agent key={a.agent} now={a} />
-                  ))}
-                </ul>
-              </Section>
-            )}
-          </div>
-        )}
-      </Loaded>
+    <Page title={t("Now")} wide>
+      <Loaded read={read}>{(home) => <Shown home={home} />}</Loaded>
     </Page>
+  );
+}
+
+function Shown(p: { home: Now }) {
+  const { home } = p;
+  const groups = useGroups(home.needs);
+  const { need, asked } = useOpen(groups.flatMap((g) => g.needs));
+  return (
+    <div className="home" data-open={asked}>
+      <div className="home-list">
+        <Needs groups={groups} more={home.more} open={need} />
+        {home.landed.length > 0 && <Landed home={home} />}
+        {home.agents.length > 0 && <Agents home={home} />}
+      </div>
+      {need ? (
+        <NeedOpen key={keyOf(need)} need={need} />
+      ) : (
+        <div className="home-open home-nothing">
+          <Notice title={t("Nobody waits for you")}>
+            <p>
+              {t("Decisions, reviews and tickets that need you appear here, whoever is held up first.")} <Link to="/tickets">{t("Find something to work on")}</Link>
+            </p>
+          </Notice>
+        </div>
+      )}
+    </div>
   );
 }

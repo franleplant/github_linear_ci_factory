@@ -61,13 +61,15 @@ impl Site {
         runtime.spawn(async { axum::serve(listener, app).await.unwrap() });
         let door = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
         let ssh = door.local_addr().unwrap().port();
-        runtime.spawn(server::ssh::serve(door, engine.clone(), host.clone(), address, key));
+        runtime.spawn(server::ssh::serve(std::future::pending(), door, engine.clone(), host.clone(), address, key));
         let s = Site { engine, folder, at, boss, ssh, mirrors, host, _runtime: runtime };
         s.ask("access.add_token", json!({ "name": "boss", "hash": sha256_hex(b"boss") })).unwrap();
         s
     }
     fn ask(&self, op: &str, input: Value) -> Result<Value, Fault> {
-        self.ask_as(&self.boss, op, input)
+        // Rules are set on screen, by a person.
+        let who = Actor { in_person: op.ends_with("_rule"), ..self.boss.clone() };
+        self.ask_as(&who, op, input)
     }
     fn ask_as(&self, who: &Actor, op: &str, input: Value) -> Result<Value, Fault> {
         world::ask(&self.engine, "acme", who, op, input, None, server::now()).map(|r| r.output)
@@ -275,7 +277,7 @@ fn a_fork_is_its_owners_and_keeps_up_with_the_original() {
     assert_eq!(ask("code.branches", json!({ "repo": "open" }))["items"].as_array().unwrap().len(), 1);
     // It gives them nothing else.
     for (op, input) in [
-        ("code.set_rule", json!({ "repo": "far-open", "rule": { "pattern": "main" } })),
+        ("code.set_rule", json!({ "repo": "far-open", "rule": { "pattern": "main" }, "reason": "We agreed on it." })),
         ("code.archive", json!({ "repo": "far-open" })),
         (
             "access.give",
@@ -373,7 +375,10 @@ fn a_mirror_follows_another_host_and_leaves_the_rest_alone() {
     assert!(e.contains("main is decided by localhost"), "{e}");
     assert!(d.try_git(&["push", "origin", "main:new"]).is_err());
     let rule = |pattern: &str| {
-        s.ask("code.set_rule", json!({ "repo": "down", "rule": { "pattern": pattern, "push": "nobody" } }))
+        s.ask(
+            "code.set_rule",
+            json!({ "repo": "down", "rule": { "pattern": pattern, "push": "nobody" }, "reason": "We agreed on it." }),
+        )
     };
     assert!(format!("{:?}", rule("main").unwrap_err()).contains("cannot be protected here"));
     rule("*").unwrap();
@@ -412,7 +417,7 @@ fn a_mirror_follows_another_host_and_leaves_the_rest_alone() {
     assert_eq!((&m["state"], &m["known"]), (&json!("in_step"), &json!(1)), "{m}");
     ask(
         "code.remove_rule",
-        json!({ "repo": "down", "id": ask("code.rules", json!({ "repo": "down" }))["rules"][0]["id"] }),
+        json!({ "repo": "down", "id": ask("code.rules", json!({ "repo": "down" }))["rules"][0]["id"], "reason": "We agreed on it." }),
     );
     d.git(&["push", "-q", "origin", "HEAD:ours"]);
     assert!(d.try_git(&["push", "-f", "origin", "main"]).is_err());
@@ -572,7 +577,8 @@ fn a_push_is_judged_by_the_rules_for_the_branch() {
     let first = a.commit("a", "a");
     a.git(&["remote", "add", "origin", &s.url("ada", "app")]);
     a.git(&["push", "-q", "origin", "main"]);
-    let rule = |r: Value| s.ask("code.set_rule", json!({ "repo": "app", "rule": r })).unwrap();
+    let rule =
+        |r: Value| s.ask("code.set_rule", json!({ "repo": "app", "rule": r, "reason": "We agreed on it." })).unwrap();
     rule(json!({ "pattern": "main", "checks": ["test"], "push": "writers" }));
 
     let second = a.commit("b", "b");
@@ -631,9 +637,9 @@ fn a_reported_check_counts_only_from_the_service_that_the_rule_names() {
     a.git(&["remote", "add", "origin", &s.url("ada", "app")]);
     a.git(&["push", "-q", "origin", "main"]);
     let rule = json!({ "pattern": "main", "reported": [{ "check": "licenses", "by": scanner }] });
-    s.ask("code.set_rule", json!({ "repo": "app", "rule": rule })).unwrap();
+    s.ask("code.set_rule", json!({ "repo": "app", "rule": rule, "reason": "We agreed on it." })).unwrap();
     let unknown = json!({ "pattern": "main", "reported": [{ "check": "licenses", "by": "nobody" }] });
-    assert!(s.ask("code.set_rule", json!({ "repo": "app", "rule": unknown })).is_err());
+    assert!(s.ask("code.set_rule", json!({ "repo": "app", "rule": unknown, "reason": "We agreed on it." })).is_err());
 
     let commit = a.commit("b", "b");
     let missing = "These checks have not passed on exactly this version: licenses (reported)";
@@ -702,7 +708,7 @@ fn owners_and_critical_code_come_from_files_in_the_repository() {
 
     // A rule asks for more where a change touches it, and not elsewhere.
     let rule = json!({ "pattern": "main", "push": "writers", "critical": { "approvals": 2 } });
-    s.ask("code.set_rule", json!({ "repo": "app", "rule": rule })).unwrap();
+    s.ask("code.set_rule", json!({ "repo": "app", "rule": rule, "reason": "We agreed on it." })).unwrap();
     a.git(&["remote", "set-url", "origin", &s.url("ada", "app")]);
     a.commit("src/pay.rs", &moved.replace("What it costs", "The price"));
     a.commit("docs/a.md", "b\n");
@@ -1453,7 +1459,7 @@ fn an_edit_on_screen_is_one_commit_that_git_finds_signed() {
         let said = says(edit(json!({ "from": now, "message": "No", "changes": changes })));
         assert!(said.contains(why), "{said}");
     }
-    let rules = json!({ "repo": "app", "rule": { "pattern": "main", "push": "nobody" } });
+    let rules = json!({ "repo": "app", "rule": { "pattern": "main", "push": "nobody" }, "reason": "We agreed on it." });
     s.ask("code.set_rule", rules).unwrap();
     let said = says(edit(json!({ "from": now, "message": "No", "changes": [add("d", "d")] })));
     assert!(said.contains("open a pull request"), "{said}");
@@ -1500,7 +1506,7 @@ fn commits_and_tags_show_who_signed_them() {
     s.ask("code.add_key", json!({ "name": "Mine", "key": public })).unwrap_err();
 
     // A branch that takes only signed commits.
-    s.ask("code.set_rule", json!({ "repo": "app", "rule": { "pattern": "main", "push": "writers", "signed": true } }))
+    s.ask("code.set_rule", json!({ "repo": "app", "rule": { "pattern": "main", "push": "writers", "signed": true }, "reason": "We agreed on it." }))
         .unwrap();
     a.git(&["commit", "-q", "--allow-empty", "-m", "Forgot to sign"]);
     let said = a.try_git(&["push", "-q", "origin", "main"]).unwrap_err();
@@ -1565,7 +1571,14 @@ fn workflows_in_a_repository_follow_its_branches_and_cannot_widen_themselves() {
     assert_eq!(runs()[0], (wide.clone(), 1));
     let waits = ask("workflows.in_code", json!({ "repo": repo }))["files"][0]["waits"].clone();
     assert_eq!(waits["widens"], json!(["It could reach example.com."]));
-    let accept = |version: &Value| s.ask("workflows.accept", json!({ "workflow": w, "version": version }));
+    let person = Actor { in_person: true, ..Actor::member(&s.boss.member, "web") };
+    let accept = |version: &Value| {
+        let input = json!({ "workflow": w, "version": version });
+        world::ask(&s.engine, "acme", &person, "workflows.accept", input, None, server::now()).map(|r| r.output)
+    };
+    // The same person's token does not count as them (ACC-11).
+    let input = json!({ "workflow": w, "version": waits["version"] });
+    assert!(format!("{:?}", s.ask("workflows.accept", input)).contains("NeedsPerson"));
     assert!(accept(&json!(2)).is_err());
     assert_eq!(accept(&waits["version"]).unwrap()["version"], waits["version"]);
 
@@ -1583,7 +1596,6 @@ fn workflows_in_a_repository_follow_its_branches_and_cannot_widen_themselves() {
     let now = blob("HEAD");
     l.commit(file, &text("five", "may = { reach = ['example.com', 'example.org'] }"));
     push("try");
-    let person = Actor { in_person: true, ..Actor::member(&s.boss.member, "web") };
     let change = json!({ "repo": "shop", "path": file, "from": now, "to": blob("HEAD") });
     world::insist(&s.engine, "acme", &person, "code.accept", change, "accept", server::now()).unwrap();
     push("main");
@@ -1683,6 +1695,15 @@ fn results_are_used_again_tried_again_and_explained() {
     let step = &again["steps"][0];
     assert_eq!((&again["run"]["state"], &step["reused_from"]), (&json!("succeeded"), &first["run"]["id"]), "{again}");
     assert_eq!(ask("runs.files", json!({ "run": again["run"]["id"] }))["items"][0]["name"], "r.xml");
+    // So what it found is still current on this version, without anything having run.
+    let stands = |claim: &Value| {
+        let all = ask("evidence.properties", json!({ "repo": repo }))["properties"].clone();
+        let c = all.as_array().unwrap().iter().find(|p| p["claim"]["id"] == *claim).unwrap().clone();
+        (c["standing"]["supported"].clone(), c["support"][0]["result"]["current"].clone())
+    };
+    let claim = ask("evidence.add_claim", json!({ "repo": repo, "text": "A cart sums" }))["id"].clone();
+    ask("evidence.link", json!({ "repo": repo, "claim": claim, "check": "JUnit/sums", "reading": "It sums." }));
+    assert_eq!(stands(&claim), (json!(true), json!(true)));
     // Whoever repeats it wants it done.
     ask("runs.rerun", json!({ "run": again["run"]["id"] }));
     while s.engine.ring("acme", "workflows.queue", server::now()).unwrap() {}
@@ -1691,6 +1712,7 @@ fn results_are_used_again_tried_again_and_explained() {
     // Something it depends on changed, and broke it.
     l.commit("src/cart.ts", "two");
     let broken = push();
+    assert_eq!(stands(&claim), (json!(false), json!(false)));
     work(false, "src/cart.ts(7,1): error TS1: bad\n", &fail(7));
     let why = ask("runs.explain", json!({ "run": broken["run"]["id"] }));
     let _ = &why;
@@ -1719,7 +1741,7 @@ fn a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy() {
     let place = format!("repo:{}", repo.as_str().unwrap());
     let eve = ask("access.add_member", json!({ "name": "Eve", "kind": "person" }))["id"].as_str().unwrap().to_owned();
     ask("access.give", json!({ "place": place, "to": { "member": eve }, "level": "manage" }));
-    let eve = Actor::member(&eve, "api");
+    let eve = Actor { in_person: true, ..Actor::member(&eve, "api") };
     let as_eve =
         |op: &str, input: Value| world::ask(&s.engine, "acme", &eve, op, input, None, server::now()).map(|r| r.output);
     let machine = ask("machines.add", json!({ "place": place, "name": "M", "hash": sha256_hex(b"key") }))["id"].clone();
@@ -1785,7 +1807,9 @@ fn a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy() {
     // Someone has to let the workflow do this at all.
     push("main");
     let kept = ask("workflows.in_code", json!({ "repo": repo }))["files"][0].clone();
-    ask("workflows.accept", json!({ "workflow": kept["workflow"], "version": kept["waits"]["version"] }));
+    let person = Actor { in_person: true, ..Actor::member(&s.boss.member, "web") };
+    let accept = json!({ "workflow": kept["workflow"], "version": kept["waits"]["version"] });
+    world::ask(&s.engine, "acme", &person, "workflows.accept", accept, None, server::now()).unwrap();
     l.commit("a", "1");
     push("main");
     let first = head();
@@ -1798,7 +1822,9 @@ fn a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy() {
 
     // Not by whoever asked for it, nor by an agent, nor for another version than the one they saw.
     assert_eq!(now()["busy"]["state"], "approval");
-    assert!(format!("{:?}", s.ask("deployments.approve", approve(&first))).contains("someone else has to approve"));
+    assert!(format!("{:?}", s.ask("deployments.approve", approve(&first))).contains("NeedsPerson"));
+    let own = world::ask(&s.engine, "acme", &person, "deployments.approve", approve(&first), None, server::now());
+    assert!(format!("{:?}", own.map(|r| r.output)).contains("someone else has to approve"));
     assert!(as_eve("deployments.approve", approve("another")).is_err());
     as_eve("deployments.approve", approve(&first)).unwrap();
     ring();
@@ -1985,7 +2011,7 @@ fn a_merge_queue_waits_for_what_another_service_reports() {
     a.git(&["remote", "add", "origin", &s.url("boss", "app")]);
     a.git(&["push", "-q", "origin", "main"]);
     let rule = json!({ "pattern": "main", "queue": true, "reported": [{ "check": "licenses", "by": scanner }] });
-    ask("code.set_rule", json!({ "repo": "app", "rule": rule }));
+    ask("code.set_rule", json!({ "repo": "app", "rule": rule, "reason": "We agreed on it." }));
     let mut tested = Vec::new();
     for (branch, state) in [("good", "passed"), ("bad", "failed")] {
         a.git(&["checkout", "-q", "-b", branch, "main"]);

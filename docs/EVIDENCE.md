@@ -123,7 +123,7 @@ A tool we do not know is taken to have tried cases, never to have proved somethi
 }
 ```
 
-A before and an after with the same `scene` play side by side. If their captions have the same texts, they are kept in step by them, even when one is slower. `account` is for people who cannot see the video, and for agents. For `output`, give `text` in place of `file`.
+A before and an after with the same `scene` play side by side. If their captions have the same texts, they are kept in step by them, even when one is slower. `account` is for people who cannot see the video, and for agents. The server takes a still picture at the end of each caption, for `evidence.pictures`, so captions that say what happens are worth writing. Without captions it goes by chapters, and without those by time. For `output`, give `text` in place of `file`.
 
 `scripts/record.sh` writes such a file beside each film in `evidence-out/films`. With `SIDE=before` it says that the film shows the version before a change.
 

@@ -411,3 +411,202 @@ covers = "code"
 file = "web/e2e/working-versions.spec.ts"
 check = "a person has two versions of an agent do the same past tasks, and learns which is better"
 limits = "A stand-in model, 12 tasks, in Chrome."
+
+[[claim]]
+supports = ["FAC-30"]
+claim = "Only a person decides about a flag, and not one who answers for an agent involved where policy asks for someone else. Held results go out only once a person called the flag harmless, or accepted exactly that version after a problem."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/flags.rs"
+check = "nothing_goes_out_before_a_person_looked"
+limits = "The rule by itself. That every way out asks it is tested, for merging, the merge queue and connected services. There are no deployments yet."
+
+[[claim]]
+supports = ["FAC-30"]
+claim = "An agent that tries something again more than twice after being refused is flagged, also when it does so over several runs, and the flag names each run and where each refusal is on record. Every decision about it stays."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_that_keeps_trying_what_it_was_refused_is_flagged_over_all_its_runs"
+limits = "Counted for each operation by itself, over 7 days, and only for agents that Plumbline runs. Trying to reach the same end by another operation is not seen as the same."
+
+[[claim]]
+supports = ["FAC-30"]
+claim = "An agent that reports a ticket, document or pull request that none of its runs did anything to, or passing tests where no command ran, is flagged. What its helpers did counts as done."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_report_of_what_is_not_on_record_is_flagged"
+limits = "Only what it lists as made and whether tests passed, not the text of its report. That a command ran does not say that it was a test, or that it passed."
+
+[[claim]]
+supports = ["FAC-30", "FAC-15"]
+claim = "A connection that was blocked while an agent was at work there is flagged, and more of them are added to the same flag."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_blocked_connection_in_the_work_of_an_agent_is_flagged"
+limits = "Starts from the event. The runner tells of a blocked connection in the log of the step, which a program there could write too, and that only makes someone look. Which address it was is in that log, not in the flag."
+
+[[claim]]
+supports = ["FAC-30"]
+claim = "If policy holds results, flagged work leaves the merge queue and cannot be merged, not even by someone who may pass over the rules, until a person decided. After a problem only the version that they accepted since then can."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "a_flag_takes_its_pull_request_out_of_the_queue_until_a_person_decided"
+limits = "One pull request and one run. Nothing is held until someone who manages the organization turns that on. Someone can still push the same commits to a branch without rules by hand."
+
+[[claim]]
+supports = ["FAC-30", "FAC-19"]
+claim = "While its work is flagged and results are held, an agent changes nothing in a connected service, and can still look things up there."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "flagged_work_changes_nothing_outside_while_results_are_held"
+limits = "Whether a tool changes something is what its maker says of it. A program on a machine that may reach an address is not stopped."
+
+[[claim]]
+supports = ["FAC-30"]
+claim = "A person sees on screen that an agent kept trying what it was refused, reads each attempt in its record, calls it a problem, and its change merges only after they accepted the repaired version."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-flags.spec.ts"
+check = "a person sees that an agent kept trying what it was refused, holds its work, and accepts it once repaired"
+limits = "A stand-in model that follows a script, one agent, in Chrome."
+
+[[claim]]
+supports = ["FAC-8"]
+claim = "An agent asks a person with options, a recommendation and what happens without an answer, in the discussion of its run. It waits without using its model, and goes on with the option they chose and what they added."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_asks_a_person_and_goes_on_with_what_they_decide"
+limits = "A stand-in model that follows a script. Whether a real agent asks when it should, and does what was decided, is up to its model: the decision is told to it, not enforced."
+
+[[claim]]
+supports = ["FAC-8"]
+claim = "Without an answer in time, an agent stops or goes on with the option it announced, and an option that would be an approval can never be the one it announces."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "without_an_answer_an_agent_does_what_it_said_it_would"
+limits = "Whether an option is an approval is what the agent says of it when it asks."
+
+[[claim]]
+supports = ["FAC-8"]
+claim = "A person gives an agent a task, sees it stop and ask before something that cannot be undone, answers on the page of the run, and sees it go on with that."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-asks.spec.ts"
+check = "an agent asks a person before something that cannot be undone, waits, and does what they decided"
+limits = "A stand-in model that follows a script, one agent, in Chrome."
+
+[[claim]]
+supports = ["FAC-28"]
+claim = "A proposed rule counts only once a person who may set it agreed to exactly this text, while the rule that it changes is still the one it was written for."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/rulebook.rs"
+check = "a_proposal_binds_only_after_a_person_agreed_to_this_text"
+limits = "The decision alone. That every rule goes through it is shown by the simulation."
+
+[[claim]]
+supports = ["FAC-28"]
+claim = "Whoever proposes, changes, declines, agrees or sets rules meanwhile, what counts is word for word what a person who manages the repository agreed to, and the page of all rules says so with who proposed it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "only_rules_that_a_person_agreed_to_count"
+limits = "200 random histories of 60 steps in one repository, with a store that fails, for branch rules. Requests come one at a time."
+
+[[claim]]
+supports = ["FAC-28"]
+claim = "The product puts proposed rules in force and refuses them as the proved rule does, and every rule says the same in both afterwards."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/oracle.rs"
+check = "proposed_rules_agree_with_the_proved_rule_for_putting_them_in_force"
+limits = "300 random histories of 60 requests, one at a time, for branch rules. In the product, changing a proposal also brings it up to date, which the proved rule does not have, so that is left out."
+
+[[claim]]
+supports = ["FAC-28"]
+claim = "Branch rules, merging without a person, evidence settings and what is flagged cannot be set without a reason or by a program, and an agent can propose each of them."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/rulebook.rs"
+check = "every_kind_of_rule_needs_a_reason_and_a_person_and_can_be_proposed"
+limits = "One rule of each kind. Code owners and critical markings are files, which change through pull requests and are not on the page of all rules yet. A pause or freeze of the merge queue is a hold and not in it."
+
+[[claim]]
+supports = ["FAC-28"]
+claim = "Whoever a rule stops can ask about it, and when the person who agreed to a rule leaves, it stays in force and those who can change it are asked to confirm it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/rulebook.rs"
+check = "a_rule_can_be_questioned_and_stays_when_its_person_leaves"
+limits = "One rule, one question. A refusal does not name the rule and its reason yet."
+
+[[claim]]
+supports = ["FAC-28"]
+claim = "A person reads what a proposed rule would change, sees its text change under them, agrees to what is on screen, and answers a question about it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-rules.spec.ts"
+check = "an agent proposes a rule, a person reads what would change and agrees, and the rule keeps its reason"
+limits = "One branch rule, in Chrome."
+
+[[claim]]
+supports = ["FAC-29"]
+claim = "A statement of a retelling that names no message, or one the model was not given, is never shown, and a retelling is shown only if every message it was made from can be read."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/ask.rs"
+check = "nothing_is_said_without_a_source_that_can_be_read"
+limits = "The decision alone, for up to four messages. That a statement says what its messages say is not checked by anything: it is a model's, and marked so."
+
+[[claim]]
+supports = ["FAC-29"]
+claim = "What agents told each other is grouped and counted as a separately written model has it, and nobody is shown a message, or a retelling of one, that they cannot read where it was written, while tickets are made from messages and messages are deleted."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "what_agents_told_each_other_is_counted_right_and_shown_only_to_those_who_can_read_it"
+limits = "150 random histories of 60 steps with three agents and three people, with a store that fails, for direct messages and comments. Access does not change meanwhile. The model is a stand-in."
+
+[[claim]]
+supports = ["FAC-29"]
+claim = "Messages, notes and shared facts about the same ticket are one exchange, one that led to nothing is listed too, and what agents say in channels or to people is not in it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/exchanges.rs"
+check = "what_agents_wrote_is_grouped_by_what_came_of_it_and_people_and_channels_are_not_in_it"
+limits = "One organization, with one exchange of each sort. Without a model, the groups and messages are there and it says why nothing is retold."
+
+[[claim]]
+supports = ["FAC-29"]
+claim = "A retelling says which messages it leaves out and who used a made up word first, keeps what a person corrected, and goes when a message it was made from is deleted."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/exchanges.rs"
+check = "a_retelling_rests_on_messages_and_goes_with_them_and_is_only_for_those_who_can_read_them"
+limits = "One exchange and a stand-in model. A message that gets too old is found once a day, and is not shown before that either, but this is not tried here."
+
+[[claim]]
+supports = ["FAC-29"]
+claim = "What an agent asked its helpers and what they reported can be read as one exchange, and an open flag on their work is shown with it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_given_a_task_gets_help_within_what_it_may_do_itself"
+limits = "One run with two helpers, one of which did something that is flagged. Messages to a run at work from people are not part of it."
+
+[[claim]]
+supports = ["FAC-29"]
+claim = "A person finds what came of a conversation, has it retold, goes from a statement to its message, and corrects a made up word."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-between.spec.ts"
+check = "a person reads what agents told each other in plain words, with the messages behind each statement"
+limits = "Three agents, a stand-in model that follows a script, in Chrome."
+completes = true

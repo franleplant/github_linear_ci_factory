@@ -364,7 +364,8 @@ pub struct Step {
     pub preview: Option<Preview>,
     /// Files in the repository that the command depends on, such as `src/**`. If they and everything
     /// else it is given are as in an earlier run, that result is used again. Name all of them: the
-    /// command can read others, but a change to those is not noticed.
+    /// command is given these files and no others, and no Git history. Evidence that it makes stays
+    /// current while they are the same.
     #[serde(default, skip_serializing_if = "is_default")]
     pub reuse: Vec<String>,
 
@@ -448,7 +449,8 @@ pub struct Step {
     /// Runs when everything else has ended, also after a failure or when the run is cancelled.
     #[serde(default, skip_serializing_if = "is_default")]
     pub cleanup: bool,
-    /// Reports its result as a check with this name, for the version the run is about.
+    /// Reports its result as a check with this name, for the version the run is about. The workflow
+    /// of a repository reports only about that repository.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check: Option<String>,
 }
@@ -531,6 +533,26 @@ pub struct Service {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seconds: Option<u64>,
 }
+/// The kinds of result that are read when a step keeps them. The evidence area reads each, which a
+/// test in `app` compares.
+pub const FORMATS: [&str; 16] = [
+    "lean",
+    "tlc",
+    "kani",
+    "junit",
+    "cargo_test",
+    "go_test",
+    "lcov",
+    "cobertura",
+    "go_cover",
+    "mutation",
+    "sarif",
+    "go_bench",
+    "pytest_benchmark",
+    "hyperfine",
+    "axe",
+    "evidence",
+];
 /// Files to keep, with what they are if they can be read as results.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -541,7 +563,9 @@ pub struct Keep {
     /// 30 if left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub days: Option<u64>,
-    /// The kind of result, such as `junit`, `lcov`, `kani` or `lean`.
+    /// The kind of result: `lean`, `tlc`, `kani`, `junit`, `cargo_test`, `go_test`, `lcov`,
+    /// `cobertura`, `go_cover`, `mutation`, `sarif`, `go_bench`, `pytest_benchmark`, `hyperfine`,
+    /// `axe`, or `evidence` for any other tool. Then it counts as evidence for the version it ran on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
     /// `code`, or `model` for a proof about a model of the code.
@@ -1197,6 +1221,12 @@ fn step_problems(c: &mut Checker, s: &Step, before: &BTreeSet<String>, known: &K
     }
     if s.keep.iter().any(|k| !is_inside(&k.path)) {
         c.say("keep", "Give a path inside the step's folder, without .. and not starting with /.");
+    }
+    for f in s.keep.iter().filter_map(|k| k.format.as_deref()).filter(|f| !FORMATS.contains(f)) {
+        c.say("keep", format!("Nothing reads the format {f}. Use one of {}, or leave it out.", FORMATS.join(", ")));
+    }
+    if s.keep.iter().filter_map(|k| k.about.as_deref()).any(|a| a != "code" && a != "model") {
+        c.say("keep", "What a result is about is code or model.");
     }
     if s.keep.iter().any(|k| k.days.is_some_and(|d| d == 0 || d > 400)) {
         c.say("keep", "Files are kept for 1 to 400 days.");

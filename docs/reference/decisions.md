@@ -34,7 +34,7 @@ It answers:
 | `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |
 | `deadline` | number | Optional. |
 | `on_silence` | stop\|wait\|{take} |  |
-| `asked_by` | text |  |
+| `asked_by` | {member, client, run} |  |
 | `asked_at` | number |  |
 | `conversation` | text |  |
 | `message` | text |  |
@@ -45,7 +45,7 @@ It answers:
 | `instead_of` | text | Optional. An earlier decision that this one replaces. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
-| `closed_by` | text | Optional. |
+| `closed_by` | {member, client, run} | Optional. |
 | `closed_at` | number | Optional. |
 | `comment` | text | Optional. |
 
@@ -92,7 +92,7 @@ It answers:
 | `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |
 | `deadline` | number | Optional. |
 | `on_silence` | stop\|wait\|{take} |  |
-| `asked_by` | text |  |
+| `asked_by` | {member, client, run} |  |
 | `asked_at` | number |  |
 | `conversation` | text |  |
 | `message` | text |  |
@@ -103,7 +103,7 @@ It answers:
 | `instead_of` | text | Optional. An earlier decision that this one replaces. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
-| `closed_by` | text | Optional. |
+| `closed_by` | {member, client, run} | Optional. |
 | `closed_at` | number | Optional. |
 | `comment` | text | Optional. |
 
@@ -175,6 +175,7 @@ It answers:
 ```sh
 plumbline decisions list --about ticket:$TICKET
 plumbline decisions list --mine
+plumbline decisions list
 ```
 
 ## Withdraw
@@ -206,7 +207,7 @@ It answers:
 | `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |
 | `deadline` | number | Optional. |
 | `on_silence` | stop\|wait\|{take} |  |
-| `asked_by` | text |  |
+| `asked_by` | {member, client, run} |  |
 | `asked_at` | number |  |
 | `conversation` | text |  |
 | `message` | text |  |
@@ -217,7 +218,7 @@ It answers:
 | `instead_of` | text | Optional. An earlier decision that this one replaces. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
-| `closed_by` | text | Optional. |
+| `closed_by` | {member, client, run} | Optional. |
 | `closed_at` | number | Optional. |
 | `comment` | text | Optional. |
 

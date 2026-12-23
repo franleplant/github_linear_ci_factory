@@ -15,7 +15,7 @@ export function sentence(h: Happened, ticket: string): ReactNode | undefined {
     case "ticket.created":
       return rich("{who} added it", { who: by });
     case "ticket.changed":
-      return rich("{who} edited the {fields}", { who: by, fields: list((d.fields as string[]).map((f) => fieldNames[f] ?? f)) });
+      return rich("{who} edited the {fields}", { who: by, fields: list((d.fields as string[]).map(fieldName)) });
     case "ticket.assigned":
       return d.member ? rich("{who} assigned it to {member}", { who: by, member: <Who id={String(d.member)} /> }) : rich("{who} assigned it to nobody", { who: by });
     case "ticket.moved": {
@@ -49,7 +49,9 @@ export function sentence(h: Happened, ticket: string): ReactNode | undefined {
       return t(events[h.event.kind] ?? h.event.kind);
   }
 }
-export const fieldNames: Record<string, string> = {
+/** The team's own fields are known by an identifier made from their name. */
+export const fieldName = (f: string): string => fieldNames[f] ?? f.replace(/^fields\./, "").replaceAll("_", " ");
+const fieldNames: Record<string, string> = {
   title: t("title"),
   description: t("description"),
   priority: t("priority"),

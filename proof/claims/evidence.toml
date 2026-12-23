@@ -304,7 +304,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/evidence.rs"
 check = "marked_code_is_always_shown_and_owners_are_named"
-limits = "One owner, who is a member. Services that a change affects are not worked out."
+limits = "One owner, who is a member."
 
 [[claim]]
 supports = ["EV-18"]
@@ -424,7 +424,7 @@ level = "tested"
 covers = "code"
 file = "crates/runner/tests/steps.rs"
 check = "what_a_step_keeps_becomes_evidence"
-limits = "The real runner and one container image. Two formats. A step can read the whole repository, so any new commit puts its evidence out of date."
+limits = "The real runner and one container image. Two formats. What a step says it depends on is tried in its own test."
 
 [[claim]]
 supports = ["EV-3", "EV-22", "EV-26", "TKT-3"]
@@ -478,7 +478,7 @@ level = "demonstrated"
 covers = "code"
 file = "web/e2e/what-holds.spec.ts"
 check = "a ticket shows how what it asks for stands, wherever that is shown"
-limits = "One ticket and one pull request. Runs give their evidence to agents, and have no page yet. Releases, deployments and chat do not show evidence yet."
+limits = "One ticket and one pull request."
 
 [[claim]]
 supports = ["EV-8", "ACC-11"]
@@ -515,7 +515,7 @@ level = "demonstrated"
 covers = "code"
 file = "web/e2e/what-holds.spec.ts"
 check = "a change is judged by what shows that it works, and a failing case explains itself"
-limits = "One change that has all of these. It has no comments from people, which come with the page of pull requests."
+limits = "One change that has all of these. Comments from people are in the claim about the page of a pull request."
 
 [[claim]]
 supports = ["EV-13"]
@@ -562,3 +562,144 @@ covers = "code"
 file = "web/e2e/what-holds.spec.ts"
 check = "evidence is shared in a conversation, and read and played there"
 limits = "One recording and one failing case in Chromium. A link to a moment opens the recording from its start in a conversation. Claims from tickets have no card."
+
+[[claim]]
+supports = ["EV-24", "CI-13", "CI-14", "CODE-12"]
+claim = "A deployment, a preview and a release show how the claims of the changes in them stand, and only to those who may read the code."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "what_was_made_from_changes_shows_their_evidence"
+limits = "One change with one claim. The deployment and the preview are records written by the test, and not made by a run. Of a longer list, the first 10 changes are judged and the rest counted."
+
+[[claim]]
+supports = ["EV-24", "CI-14", "CODE-12"]
+claim = "An open preview is offered beside the evidence of its pull request, and a release says what shows each change in it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "a change is tried beside its evidence, and its release says what shows that it works"
+limits = "One pull request, in Chromium. A script stands in for the machine that serves the preview."
+
+[[claim]]
+supports = ["EV-22"]
+claim = "A person who is asked for evidence is told until it is there, and whoever asked can stop asking. Something weaker does not settle it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "a_person_asked_for_evidence_is_told_until_it_is_there"
+limits = "One claim of one pull request."
+
+[[claim]]
+supports = ["EV-22"]
+claim = "An agent that is asked for evidence starts to work for whoever asked, once, and only people with write access can ask it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "an_agent_asked_for_evidence_starts_to_work"
+limits = "The model does not answer here. What an agent does with the task is tried elsewhere."
+
+[[claim]]
+supports = ["EV-22"]
+claim = "Someone asks an agent for evidence on the page, follows its work, and the request is settled once a check that ran supports the claim."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "an agent is asked for evidence and supplies it, and what was asked for is settled by what ran"
+limits = "A script plays the agent, and it links a test that is there already. Whether a real model writes a good check is not shown."
+completes = true
+
+[[claim]]
+supports = ["G6", "EV-9", "CI-4"]
+claim = "A command that says which files it depends on is given those files of the repository and nothing else."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_step_is_given_only_what_it_says_it_depends_on"
+limits = "One image. A command that fetches the repository over the network by itself is not stopped, and what else it fetches can change."
+
+[[claim]]
+supports = ["G6", "EV-9"]
+claim = "Every file that such a command is given is compared before its evidence counts as current for another version."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "what_a_command_is_given_is_what_is_compared"
+limits = "All patterns and paths of up to three parts from a short list."
+
+[[claim]]
+supports = ["G6", "EV-9", "CI-4"]
+claim = "Evidence stays current while the files that its step depends on are the same, and is out of date once one changes."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "results_are_used_again_tried_again_and_explained"
+limits = "One step and three pushes."
+completes = true
+
+[[claim]]
+supports = ["G6", "EV-9", "CI-4"]
+claim = "A result that is used again is evidence about the new version too, also after a step that was itself used again."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "evidence_of_a_result_used_again_counts_for_the_new_version"
+limits = "Two steps."
+
+[[claim]]
+supports = ["EV-18"]
+claim = "What runs the repository's code is named as likely affected, only to those who may see it, and not for changes to words alone."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "services_that_run_the_code_are_named_as_affected"
+limits = "The deployments are records written by the test. Everything that runs the repository's code is named, without finding out which part of the code it uses. What runs outside of Plumbline is not known."
+
+[[claim]]
+supports = ["EV-18", "EV-24", "CI-13"]
+claim = "A run and a deployment show their evidence on their own pages, and a later change says that production runs this code."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "a run and what it deployed show their evidence, and the next change says what it may affect"
+limits = "One run in Chromium. A script stands in for the machine that does the steps."
+completes = true
+
+[[claim]]
+supports = ["EV-1"]
+claim = "Once people wrote something, it stands between impact and everything else, and the other parts keep their order."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-pulls.spec.ts"
+check = "the evidence a reviewer had seen is kept, and what counts since is told apart"
+limits = "One review, on one change that has every part."
+completes = true
+
+[[claim]]
+supports = ["EV-3"]
+claim = "A property of a repository is the same claim on every change, with one history. Whoever made a change can dispute it and not withdraw it, and someone who manages the repository can."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "a_claim_keeps_its_source_and_its_name_across_changes"
+limits = "Two pull requests. Claims of tickets and reviewers are tried in tests of their own."
+completes = true
+
+[[claim]]
+supports = ["EV-17"]
+claim = "A difference between measurements is called real only when it is outside of their variation, and as unknown when there are too few."
+level = "tested"
+covers = "code"
+file = "crates/evidence/src/measure.rs"
+check = "a_difference_is_real_only_outside_of_the_variation"
+limits = "Six pairs. Measurements that drift during a run are not told apart from a change."
+
+[[claim]]
+supports = ["EV-17"]
+claim = "Two halves of the same noisy measurements are called different at most twice in 2,000 tries."
+level = "tested"
+covers = "code"
+file = "crates/evidence/src/measure.rs"
+check = "noise_is_seldom_taken_for_a_difference"
+limits = "Ten evenly spread values on each side. Real noise can have rare large values."
+completes = true

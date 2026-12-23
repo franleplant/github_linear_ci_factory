@@ -15,7 +15,9 @@ convert = { path = "crates/convert" }
 kernel = { path = "crates/kernel" }
 tickets = { path = "crates/tickets" }
 access = { path = "crates/access" }
+import = { path = "crates/import" }
 inbox = { path = "crates/inbox" }
+exchanges = { path = "crates/exchanges" }
 find = { path = "crates/find" }
 identity = { path = "crates/identity" }
 files = { path = "crates/files" }
@@ -40,6 +42,7 @@ server = { path = "crates/server" }
 sim = { path = "crates/sim" }
 work = { path = "crates/work" }
 outgoing = { path = "crates/outgoing" }
+rulebook = { path = "crates/rulebook" }
 activity = { path = "crates/activity" }
 connect = { path = "crates/connect" }
 docs = { path = "crates/docs" }

@@ -9,7 +9,6 @@ use crate::live::Live;
 use crate::pages::{Asking, Pages};
 use crate::who::{who, who_runs};
 use crate::{Clock, auth, catalog, describe, follow, mcp, oauth, scim, sso};
-use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -25,7 +24,6 @@ use std::sync::Arc;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::set_header::{SetResponseHeader, SetResponseHeaderLayer};
 
-pub(crate) const COOKIE: &str = "session";
 /// The page that shows a repository's own view of evidence. The web app puts it in a frame.
 const FRAME: &str = "frame.html";
 /// What a view that others wrote may do there: run what it brought along, as nobody, and nothing over
@@ -103,6 +101,16 @@ pub fn doors() -> Vec<Door> {
             get(|State(s): State<Shared>| async move { Json(catalog::catalog(s.engine.registry())) })
         }),
         Door::new(
+            "/api/catalog/{area}",
+            "The operations of one area, for a program that carries out one command.",
+            "tools/list with the areas it wants in the address.",
+            || {
+                get(|State(s): State<Shared>, Path(area): Path<String>| async move {
+                    Json(catalog::area(s.engine.registry(), &area))
+                })
+            },
+        ),
+        Door::new(
             "/api/openapi.json",
             "The HTTP API in the form that tools for programmers read.",
             "tools/list, which describes the same operations.",
@@ -153,18 +161,6 @@ pub fn doors() -> Vec<Door> {
             "A machine gets a file or cache that its step uses.",
             "Only a machine that holds the step can use it, with its own key. An agent reads what was kept from the run.",
             crate::machines::fetching,
-        ),
-        Door::new(
-            "/sign-in/{org}",
-            "Signs a person in, in their browser.",
-            "Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request.",
-            || post(sign_in),
-        ),
-        Door::new(
-            "/sign-out",
-            "Forgets the browser's sign-in.",
-            "Nothing to do: an agent is not signed in between requests.",
-            || post(|| async { with_cookie(json!({}), "", 0) }),
         ),
         Door::new(
             "/.well-known/oauth-protected-resource/mcp/{org}",
@@ -535,32 +531,6 @@ fn sign_in_first(f: Fault, how: &str) -> Response {
         r.headers_mut().insert(header::WWW_AUTHENTICATE, how);
     }
     r
-}
-
-#[derive(Deserialize)]
-struct SignIn {
-    token: String,
-}
-async fn sign_in(State(s): State<Shared>, Path(org): Path<String>, Json(i): Json<SignIn>) -> Response {
-    let (secret, realm, now) = (i.token.clone(), org.clone(), s.now());
-    match work(move || s.engine.sign_in(&realm, &secret, "web", now)).await {
-        Ok(_) => with_cookie(json!({}), &format!("{org}.{}", i.token), 60 * 60 * 24 * 30),
-        Err(f) => fault(f),
-    }
-}
-
-/// The page itself cannot read the cookie, and other sites cannot make the browser send it.
-fn with_cookie(body: Value, value: &str, seconds: u32) -> Response {
-    let cookie = format!("{COOKIE}={value}; HttpOnly; SameSite=Strict; Path=/; Max-Age={seconds}");
-    match HeaderValue::from_str(&cookie) {
-        Ok(v) => {
-            let mut r = Response::new(Body::from(body.to_string()));
-            r.headers_mut().insert(header::SET_COOKIE, v);
-            r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
-            r
-        }
-        Err(_) => fault(Fault::invalid("That is not an access token.")),
-    }
 }
 
 #[cfg(test)]

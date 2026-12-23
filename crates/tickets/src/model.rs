@@ -468,6 +468,12 @@ pub struct Outside {
     pub finished: bool,
     /// How it ended, such as the answer that was chosen.
     pub outcome: Option<String>,
+    /// The objects it is about, such as `ticket:k3f9a`.
+    #[serde(default)]
+    pub about: Vec<String>,
+    /// Where words in it came from. Absent for a run, whose name is that of its workflow.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
 }
 impl Record for Outside {
     const TABLE: &'static str = "ticket_outside";
@@ -477,6 +483,12 @@ impl Record for Outside {
     }
     fn scope(&self) -> Scope {
         self.scope.clone()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        self.about.iter().map(|a| index("about", (a, self.kind.name(), &self.id))).collect()
+    }
+    fn origins(&self) -> Vec<&Origin> {
+        self.origin.iter().collect()
     }
 }
 
@@ -614,6 +626,7 @@ pub mod said {
     use super::{Category, Cause};
     crate::events! {
         Created "ticket.created" "A ticket was created." { ticket: String }
+        Imported "ticket.imported" "An import brought a ticket from another service, or changes to it." { ticket: String, import: String }
         Changed "ticket.changed" "Someone edited a ticket." { ticket: String, fields: Vec<String> }
         Assigned "ticket.assigned" "A ticket was assigned to someone, or to no one." { ticket: String, member: Option<String> }
         Moved "ticket.moved" "A ticket changed status." { ticket: String, from: Category, to: Category, status: String, cause: Cause }

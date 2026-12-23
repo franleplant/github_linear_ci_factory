@@ -96,6 +96,7 @@ dependencies = [
  "base64 0.22.1",
  "kernel",
  "proptest",
+ "rulebook",
  "rules",
  "schemars",
  "serde",
@@ -175,14 +176,17 @@ dependencies = [
  "convert",
  "docs",
  "evidence",
+ "exchanges",
  "files",
  "find",
+ "import",
  "inbox",
  "kernel",
  "objects",
  "outgoing",
  "pulls",
  "queue",
+ "rulebook",
  "rules",
  "serde_json",
  "tickets",
@@ -725,6 +729,8 @@ dependencies = [
  "agents",
  "app",
  "axum",
+ "base64 0.22.1",
+ "code",
  "docs",
  "files",
  "getrandom 0.3.4",
@@ -777,6 +783,7 @@ dependencies = [
  "kernel",
  "objects",
  "packages",
+ "rulebook",
  "rules",
  "schemars",
  "search",
@@ -1491,11 +1498,24 @@ dependencies = [
  "kernel",
  "objects",
  "roxmltree",
+ "rulebook",
  "rules",
  "schemars",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "exchanges"
+version = "0.1.0"
+dependencies = [
+ "find",
+ "kernel",
+ "rules",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -2110,6 +2130,19 @@ checksum = "2f01d462f766df78ab820dd06f5eb700233c51f0f4c2e846520eaf4ba6aa5c5c"
 dependencies = [
  "hashbrown 0.15.5",
  "memchr",
+]
+
+[[package]]
+name = "import"
+version = "0.1.0"
+dependencies = [
+ "files",
+ "jiff",
+ "kernel",
+ "rules",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -3172,6 +3205,7 @@ dependencies = [
  "kernel",
  "objects",
  "proptest",
+ "rulebook",
  "rules",
  "schemars",
  "serde",
@@ -3186,6 +3220,7 @@ dependencies = [
  "kernel",
  "objects",
  "pulls",
+ "rulebook",
  "rules",
  "schemars",
  "serde",
@@ -3428,6 +3463,17 @@ dependencies = [
  "signature 3.0.0",
  "spki 0.8.1",
  "zeroize",
+]
+
+[[package]]
+name = "rulebook"
+version = "0.1.0"
+dependencies = [
+ "kernel",
+ "rules",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -3897,9 +3943,11 @@ dependencies = [
  "code",
  "connect",
  "docs",
+ "evidence",
  "files",
  "find",
  "flate2",
+ "futures-util",
  "getrandom 0.3.4",
  "githost",
  "hmac 0.12.1",
@@ -3915,6 +3963,7 @@ dependencies = [
  "objects",
  "outgoing",
  "packages",
+ "postgres",
  "rcgen",
  "ring",
  "roxmltree",
@@ -4068,6 +4117,7 @@ dependencies = [
  "chat",
  "code",
  "evidence",
+ "exchanges",
  "files",
  "find",
  "hmac 0.12.1",

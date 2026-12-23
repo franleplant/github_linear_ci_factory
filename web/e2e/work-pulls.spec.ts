@@ -3,7 +3,7 @@ import { expect, look, say, test } from "./film";
 import { Project } from "./git";
 import { Code, Machine } from "./machine";
 import { member } from "./person";
-import { Agent, goTo, open } from "./product";
+import { asSam, Agent, goTo, open } from "./product";
 import { claims, shop as proved } from "./shop";
 
 const shot = (page: Page, name: string) => page.screenshot({ path: `../evidence-out/pulls-${name}.png` });
@@ -79,7 +79,7 @@ async function shop(request: APIRequestContext, name: string, more: Record<strin
   const main = new Project(name);
   main.commit("Start the shop", { "src/cart.ts": cart(false), "src/util.ts": money + "\n" + util, "test/cart.test.ts": spec("300"), "package-lock.json": lock("1.0"), "README.md": "# Shop\n", ...more });
   main.git("push", "-q", "origin", "main");
-  await boss.use("code_set_rule", { repo, rule: { pattern: "main", push: "nobody", approvals: 1, review: { threads: true } } });
+  await asSam(request, "code_set_rule", { repo, rule: { pattern: "main", push: "nobody", approvals: 1, review: { threads: true } }, reason: "Someone else looks at every change." });
   const own = new Project(name, "Lin", lin.token);
   own.git("fetch", "-q", "origin");
   own.git("reset", "-q", "--hard", "origin/main");
@@ -200,7 +200,7 @@ test("an agent proposes a change, a person judges it, and it merges by itself", 
 });
 
 test("pull requests build on each other, and conflicts are settled in the browser", { tag: "@film" }, async ({ page, request }) => {
-  const { boss, lin, repo, main, own } = await shop(request, "stall");
+  const { boss, lin, repo, main, own } = await shop(request, "stall-front");
   own.git("checkout", "-q", "-b", "prices");
   own.commit("Give prices a file of their own", { "src/cart.ts": cart(false).replace("./util", "./money"), "src/money.ts": money, "src/util.ts": util });
   own.git("checkout", "-q", "-b", "receipt");
@@ -338,12 +338,13 @@ test("a change is proposed from a copy of the repository", async ({ page, reques
   await expect(page.getByRole("button", { name: "Open pull request" })).toHaveCount(0);
 });
 
-test("critical code comes first with its reason, and its owners are suggested", { tag: "@film" }, async ({ page, request }) => {
+test("critical code comes first with its reason, and its owners are asked", { tag: "@film" }, async ({ page, request }) => {
   const { boss, main, repo } = await shop(request, "fruit-stand", {
     ".forge/critical": "src/cart.ts#total -- It decides what people pay.\n",
     ".forge/owners": "src/cart.ts @core\n",
   });
   await boss.use("access_add_to_team", { team: "core", member: priya.id });
+  await boss.use("pulls_set_team_reviews", { team: "core", each: 1, skip: [ana.id] });
   await boss.use("access_give", { place: `repo:${repo}`, to: { member: priya.id }, level: "write" });
   main.git("checkout", "-q", "-b", "discount");
   const more = Array.from({ length: 40 }, (_, i) => `export const step${i} = ${i};`).join("\n");
@@ -352,9 +353,9 @@ test("critical code comes first with its reason, and its owners are suggested", 
   const { pull } = await boss.use("pulls_create", { repo: "fruit-stand", branch: "discount", title: "Take a tenth off", description: "For the opening week." });
 
   await open(page, `pulls/${pull.id}`);
-  await say(page, "This change touches the total that people pay. Priya owns that code, so Priya is suggested as a reviewer.");
+  await say(page, "This change touches the total that people pay. The team Core owns that code, so it was asked by itself, and gave the review to Priya.");
   const priyas = page.getByRole("listitem").filter({ hasText: "Priya Nair" });
-  await expect(priyas.getByText("Owns 1 of them.")).toBeVisible();
+  await expect(priyas.getByText("owns some of these files")).toBeVisible();
   await tab(page, "Code").click();
   await expect(page.getByRole("heading", { name: "Critical code" })).toBeVisible();
   await say(page, "The critical lines come first, before a much larger file, with the reason why they are critical.");
@@ -389,6 +390,9 @@ test("the evidence a reviewer had seen is kept, and what counts since is told ap
   await page.getByRole("dialog").getByRole("textbox").fill("Two clerks can give back too much. See the failing claim.");
   await page.getByRole("dialog").getByRole("button", { name: "Request changes" }).click();
   await expect(page.getByRole("heading", { name: "From people" })).toHaveCount(1);
+  // The order of EV-1, now that someone wrote something.
+  const parts = page.locator(".evidence > section > header, .evidence > section > h2");
+  await expect(parts).toHaveText([/became weaker/, /^Intent/, /^Claims/, /^Before and after/, /^Critical code/, /^Impact/, /^From people/, /^Everything else/]);
   const review = page.getByRole("article", { name: "Review" }).first();
   await expect(review.getByText(/items of evidence counted then/)).toBeVisible();
   await expect(review.getByText(/that did not then/)).toHaveCount(0);
@@ -418,14 +422,14 @@ check = "test"
 
 test("a failed check, missing evidence and conflicts are handed to an agent", async ({ page, request }) => {
   const boss = Agent.owner(request);
-  const code = await Code.create(boss, "till", { "drawers.txt": "coins\n", "open.sh": "for x in *.txt; do\n  cat $x\ndone\n", "check.sh": "grep -q notes drawers.txt || { echo 'Nowhere to put notes.'; exit 1; }\n" });
+  const code = await Code.create(boss, "cash-drawer", { "drawers.txt": "coins\n", "open.sh": "for x in *.txt; do\n  cat $x\ndone\n", "check.sh": "grep -q notes drawers.txt || { echo 'Nowhere to put notes.'; exit 1; }\n" });
   const place = `repo:${code.id}`;
   const kim = await Agent.at(request, "Kim", place);
   await boss.use("access_give", { place, to: { member: ana.id }, level: "manage" });
-  await boss.use("code_set_rule", { repo: code.id, rule: { pattern: "main", checks: ["test"], evidence: [{ paths: ["*.txt"], at_least: "tested" }], bypass: [{ member: ana.id }] } });
-  await boss.use("workflows_turn_on", { workflow: (await boss.use("workflows_save", { place, text: checks })).id });
+  await asSam(request, "code_set_rule", { repo: code.id, rule: { pattern: "main", checks: ["test"], evidence: [{ paths: ["*.txt"], at_least: "tested" }], bypass: [{ member: ana.id }] }, reason: "Prices have to be proved." });
+  await asSam(request, "workflows_turn_on", { workflow: (await boss.use("workflows_save", { place, text: checks })).id });
   const machine = await Machine.attach(boss, code);
-  const own = new Project("till", "Kim", kim.token);
+  const own = new Project("cash-drawer", "Kim", kim.token);
   own.git("fetch", "-q", "origin");
   own.git("checkout", "-q", "-b", "cards", "origin/main");
   // One file with a change that matters, and one where only spaces differ.

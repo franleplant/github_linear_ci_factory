@@ -2,15 +2,19 @@
 //! its kind here.
 
 use ::evidence::glance::{self, Glance};
+use ::pulls::model::Review;
 use ::pulls::{Pull, State};
 use access::model::MemberAdded;
 use chat::{Card, CardAction, Objects, Tone};
 use kernel::{Command, Fault, Level, Member, MemberKind, Record, Role, Scope, Tx, View};
 use serde_json::json;
+use tickets::cycles::Cycle;
 use tickets::documents;
+use tickets::documents::Doc;
 use tickets::flow::Flow;
 use tickets::model::{Category, Ticket};
 use tickets::ops::{Create, CreateIn, Fields};
+use tickets::projects::{Health, Initiative, Project, ProjectState};
 use tickets::proposals::{Proposal, ProposalState};
 use tickets::templates::Template;
 use workflows::model::{Run, RunState, run_subject};
@@ -76,6 +80,45 @@ fn template_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
     }))
 }
 
+/// An object with nothing to do to it from here.
+fn plain(object: String, kind: &str, title: String, (state, tone): (&str, Tone), path: String) -> Option<Card> {
+    Some(Card { object, kind: kind.into(), title, state: state.into(), tone, path, actions: Vec::new() })
+}
+fn document_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
+    let Some(d) = v.get::<Doc>(&id.to_owned())? else { return Ok(None) };
+    let state = if d.archived_at.is_some() { ("Put away", Tone::Off) } else { ("", Tone::Off) };
+    Ok(plain(format!("document:{id}"), "Document", d.title, state, format!("/docs/d/{id}")))
+}
+fn project_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
+    let Some(p) = v.get::<Project>(&id.to_owned())? else { return Ok(None) };
+    // How it goes says more than that it goes.
+    let state = match (p.state, p.health) {
+        (ProjectState::Planned, _) => ("Planned", Tone::Off),
+        (ProjectState::Active, Some(Health::AtRisk)) => ("At risk", Tone::Waiting),
+        (ProjectState::Active, Some(Health::OffTrack)) => ("Off track", Tone::Waiting),
+        (ProjectState::Active, Some(Health::OnTrack)) => ("On track", Tone::Active),
+        (ProjectState::Active, None) => ("Active", Tone::Active),
+        (ProjectState::Paused, _) => ("Paused", Tone::Off),
+        (ProjectState::Done, _) => ("Done", Tone::Done),
+        (ProjectState::Cancelled, _) => ("Cancelled", Tone::Off),
+    };
+    Ok(plain(format!("project:{id}"), "Project", p.name, state, format!("/plans/p/{id}")))
+}
+fn initiative_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
+    let Some(i) = v.get::<Initiative>(&id.to_owned())? else { return Ok(None) };
+    let state = if i.over { ("Over", Tone::Done) } else { ("Active", Tone::Active) };
+    Ok(plain(format!("initiative:{id}"), "Initiative", i.name, state, format!("/plans/i/{id}")))
+}
+fn cycle_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
+    let Some(c) = v.get::<Cycle>(&id.to_owned())? else { return Ok(None) };
+    let state = if c.ended.is_some() { ("Over", Tone::Done) } else { ("", Tone::Off) };
+    let title = format!("Cycle {}, {} to {}", c.number, c.start, c.end);
+    Ok(plain(format!("cycle:{id}"), "Cycle", title, state, format!("/plans/c/{id}")))
+}
+/// The page of each kind that has one, and the kind.
+const PAGES: [(&str, &str); 4] =
+    [("/docs/d/", "document"), ("/plans/p/", "project"), ("/plans/i/", "initiative"), ("/plans/c/", "cycle")];
+
 /// Pull requests count up from 1.
 fn is_number(s: &str) -> bool {
     (1..=7).contains(&s.len()) && !s.starts_with('0') && s.bytes().all(|b| b.is_ascii_digit())
@@ -83,7 +126,22 @@ fn is_number(s: &str) -> bool {
 fn pull(v: &View, id: &str) -> Result<Option<Pull>, Fault> {
     if is_number(id) { v.get::<Pull>(&id.parse().unwrap_or_default()) } else { Ok(None) }
 }
-fn pull_card(p: Pull) -> Card {
+/// Whether to offer this reader to approve it from elsewhere: they may, none of the work is theirs,
+/// and they have not yet. What came from outside is approved only on its own page, because there
+/// approving also accepts it, and whoever does that has to see what it is.
+fn can_approve(v: &View, p: &Pull) -> Result<bool, Fault> {
+    let me = &v.actor().member;
+    if p.state != State::Open
+        || p.content.untrusted.is_some()
+        || p.is_author(me)
+        || p.contributors.iter().any(|c| c.member == *me)
+    {
+        return Ok(false);
+    }
+    let mine = |r: &Review| r.by.member == *me && r.head == p.head && r.set_aside.is_none();
+    Ok(v.level(&p.scope())? >= Level::Write && !v.list::<Review>(&(p.id,), None, usize::MAX)?.items.iter().any(mine))
+}
+fn pull_card(v: &View, p: Pull) -> Result<Card, Fault> {
     let (state, tone) = match p.state {
         State::Draft => ("Draft", Tone::Off),
         State::Open if p.needs_work => ("Needs work", Tone::Waiting),
@@ -92,15 +150,24 @@ fn pull_card(p: Pull) -> Card {
         State::Merged => ("Merged", Tone::Done),
         State::Closed => ("Closed", Tone::Off),
     };
-    Card {
+    let mut actions = Vec::new();
+    if can_approve(v, &p)? {
+        // Exactly the version that the card was about. If there is a newer one, it says nothing about that.
+        actions.push(CardAction {
+            op: "pulls.approve".into(),
+            label: "Approve".into(),
+            input: json!({ "pull": p.id, "head": p.head }),
+        });
+    }
+    Ok(Card {
         object: p.subject(),
         kind: "Pull request".into(),
         title: p.title,
         state: state.into(),
         tone,
         path: format!("/pulls/{}", p.id),
-        actions: vec![],
-    }
+        actions,
+    })
 }
 
 /// What evidence or a claim says. The web app plays it below its card.
@@ -121,7 +188,19 @@ fn evidence_card(object: &str, kind: &str, page: &str, g: Glance) -> Card {
 }
 
 impl Objects for Product {
-    const KINDS: &'static [&'static str] = &["ticket", "run", "proposal", "template", "pull", "evidence", "claim"];
+    const KINDS: &'static [&'static str] = &[
+        "ticket",
+        "run",
+        "proposal",
+        "template",
+        "pull",
+        "evidence",
+        "claim",
+        "document",
+        "project",
+        "initiative",
+        "cycle",
+    ];
 
     fn place(v: &View, object: &str) -> Result<Option<Scope>, Fault> {
         match object.split_once(':') {
@@ -130,6 +209,10 @@ impl Objects for Product {
             Some(("template", id)) => Ok(v.get::<Template>(&id.to_owned())?.map(|t| t.scope())),
             Some(("run", id)) => Ok(v.get::<Run>(&id.to_owned())?.map(|r| r.place)),
             Some(("pull", id)) => Ok(pull(v, id)?.map(|p| p.scope())),
+            Some(("document", id)) => Ok(v.get::<Doc>(&id.to_owned())?.map(|d| d.scope())),
+            Some(("project", id)) => Ok(v.get::<Project>(&id.to_owned())?.map(|p| p.scope())),
+            Some(("initiative", id)) => Ok(v.get::<Initiative>(&id.to_owned())?.map(|i| i.scope())),
+            Some(("cycle", id)) => Ok(v.get::<Cycle>(&id.to_owned())?.map(|c| c.scope())),
             Some(("evidence", id)) => Ok(glance::result(v, id)?.map(|g| g.scope)),
             Some(("claim", id)) => Ok(glance::claim(v, id)?.map(|g| g.scope)),
             _ => Ok(None),
@@ -142,7 +225,11 @@ impl Objects for Product {
             Some(("run", id)) => return run_card(v, id),
             Some(("proposal", id)) => return proposal_card(v, id),
             Some(("template", id)) => return template_card(v, id),
-            Some(("pull", id)) => return Ok(pull(v, id)?.map(pull_card)),
+            Some(("pull", id)) => return pull(v, id)?.map(|p| pull_card(v, p)).transpose(),
+            Some(("document", id)) => return document_card(v, id),
+            Some(("project", id)) => return project_card(v, id),
+            Some(("initiative", id)) => return initiative_card(v, id),
+            Some(("cycle", id)) => return cycle_card(v, id),
             Some(("evidence", id)) => {
                 let g = glance::result(v, id)?;
                 return Ok(g.map(|g| evidence_card(object, "Evidence", &format!("e/{id}"), g)));
@@ -213,6 +300,10 @@ impl Objects for Product {
             let known = name.split_once(':').is_some_and(|(kind, _)| Self::KINDS.contains(&kind));
             return (known && chat::text::is_object(name)).then(|| name.to_owned());
         }
+        let page = PAGES.iter().find_map(|(at, kind)| Some(format!("{kind}:{}", path.split_once(at)?.1)));
+        if let Some(object) = page {
+            return chat::text::is_object(&object).then_some(object);
+        }
         if let Some((_, rest)) = path.split_once("/pulls/") {
             let n = rest.split('/').next().filter(|n| is_number(n))?;
             return Some(format!("pull:{n}"));
@@ -252,13 +343,23 @@ mod tests {
         for word in ["#k3f9x", "/acme/at/ticket:k3f9x", "https://plumb.example/tickets/t/k3f9x?tab=log"] {
             assert_eq!(Product::written(word), Some("ticket:k3f9x".into()), "{word}");
         }
+        assert_eq!(Product::written("https://plumb.example/docs/d/k3f9x"), Some("document:k3f9x".into()));
+        assert_eq!(Product::written("/plans/c/core-12"), Some("cycle:core-12".into()));
         for word in ["#12", "/acme/at/pull:12", "https://plumb.example/acme/pulls/12/code?since=2"] {
             assert_eq!(Product::written(word), Some("pull:12".into()), "{word}");
         }
         let film = "https://plumb.example/acme/at/evidence:fq364nv1ag1b.0#play:refund@12.5";
         assert_eq!(Product::written(film), Some("evidence:fq364nv1ag1b.0".into()));
-        for word in ["#general", "#012", "#12345678", "/acme/pulls/new", "/acme/at/other:k3f9x", "/tickets/t/", "k3f9x"]
-        {
+        for word in [
+            "#general",
+            "#012",
+            "#12345678",
+            "/acme/pulls/new",
+            "/acme/at/other:k3f9x",
+            "/tickets/t/",
+            "/docs/d/",
+            "k3f9x",
+        ] {
             assert_eq!(Product::written(word), None, "{word}");
         }
     }

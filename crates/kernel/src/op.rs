@@ -183,6 +183,7 @@ pub struct Registry {
     pub effects: BTreeMap<&'static str, OnResult>,
     pub timers: BTreeMap<&'static str, OnDue>,
     pub workers: BTreeMap<&'static str, Worker>,
+    pub(crate) put_again: BTreeMap<&'static str, crate::again::Step>,
     /// Two things registered under one name. Checked by a test over the whole product.
     pub duplicates: Vec<&'static str>,
 }

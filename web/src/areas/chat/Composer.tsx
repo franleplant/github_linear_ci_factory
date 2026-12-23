@@ -1,6 +1,6 @@
 import { AtSign, CalendarClock, CircleHelp, Paperclip, SendHorizontal, Siren, Smile, X } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
-import { type Refused, upload, useRead, useStart } from "../../api/client";
+import { type Refused, upload, useAll, useStart } from "../../api/client";
 import type { File as Kept } from "../../api/ops.gen";
 import { fullTime, plural, t } from "../../text";
 import { Avatar, Dialog, Emoji, Menu, RefusalText, toast, useEmoji } from "../../ui";
@@ -13,9 +13,9 @@ type Offer = { key: string; insert: string; name: string; note?: string; icon: R
 
 /** What can follow an @ or a colon, by what was typed so far. */
 function useOffers(find: { sign: string; text: string } | null): Offer[] {
-  const members = useRead("access.members", {});
-  const groups = useRead("chat.groups", {});
-  const teams = useRead("access.teams", {});
+  const members = useAll("access.members", {});
+  const groups = useAll("chat.groups", {});
+  const teams = useAll("access.teams", {});
   const own = [...useEmoji().keys()];
   return useMemo(() => {
     if (!find) return [];
@@ -273,7 +273,7 @@ export function Composer(p: { conversation: string; label: string; inThread?: bo
           </label>
         )}
         <span className="send">
-          {ready && <Menu label={t("Send later")} className="icon-button" button={<CalendarClock aria-hidden="true" />} choices={choices} />}
+          {ready && <Menu className="icon-button" button={<><CalendarClock aria-hidden="true" /><span className="unseen">{t("Send later")}</span></>} choices={choices} />}
           <button type="button" className="button primary" disabled={!ready} onClick={send}>
             <SendHorizontal aria-hidden="true" className="flip" />
             {t("Send")}

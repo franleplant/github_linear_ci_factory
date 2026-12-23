@@ -43,6 +43,7 @@ const whyNot: Record<Discounted, string> = {
   no_write: t("Does not count, because they cannot write here"),
   contributed: t("Does not count, because some of the commits are theirs"),
   took_part: t("Does not count, because they took part in making it"),
+  related: t("Does not count, because one of these agents added or changed the other, or the same agent made both"),
   agent: t("Does not count, because the branch asks for a person here"),
   same_sponsor: t("Does not count, because the same person stands behind it and the change"),
   asked: t("Does not count, because they asked for the work"),

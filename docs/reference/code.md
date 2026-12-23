@@ -9,6 +9,8 @@ Who owns a file, and which parts of it are critical and why, by what the same ve
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `code_about_path` |
@@ -30,12 +32,17 @@ It answers:
 | `owners` | list of {member}\|{team} |  |
 | `critical` | list of {path, reason, symbol, lines} | The parts of it that are critical. |
 
+```sh
+plumbline code about-path shop prices/total.py
+```
 
 ## Accept change to rules
 
 Accepts exactly one change to a file that decides what automation may do, such as a workflow that asks for more than it had. A person who manages the repository has to do this. Until then the earlier version stays in force.
 
 A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -63,10 +70,15 @@ It answers:
 | `by` | {member, client, run} |  |
 | `at` | number | Milliseconds since 1970. |
 
+```sh
+plumbline code accept shop .forge/workflows/deploy.toml   # refused
+```
 
 ## Add key
 
 Adds a public key. Commits signed with it show who signed them, and an SSH key also lets you clone, fetch and push over SSH. A key belongs to one member.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -92,16 +104,21 @@ It answers:
 | `key` | text | The public key itself. |
 | `names` | list of text | How signatures refer to it. |
 | `added_at` | number | Milliseconds since 1970, as is the other. |
-| `added_by` | text |  |
+| `added_by` | {member, client, run} |  |
 | `removed_at` | number | Optional. Absent while it counts. |
 | `last_used` | number | Optional. When someone last connected to Git with it, to within an hour. |
 | `caps` | list of {elsewhere, places, operations} | Optional. What connecting with it is limited to: the same as the access token it was added with. |
 | `until` | number | Optional. Connecting with it ends with the access token it was added with. |
 
+```sh
+KEY=$(plumbline code add-key "My laptop" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIItNTRxb45nrZbehk1vhYKuNMm+d698hhgWXhn++hMLF" --only fingerprint)
+```
 
 ## Allow credential
 
 Lets one credential be in the repository, with a reason that stays on record. For one that was replaced, or that opens nothing. Needs manage access.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -127,10 +144,15 @@ It answers:
 | `at` | number | Milliseconds since 1970. |
 | `allowed` | {by, at, reason} | Optional. |
 
+```sh
+plumbline code allow-secret shop k3f9ak3f9ak3f9ak "Only for a test"   # refused
+```
 
 ## Archive repository
 
 Keeps a repository as it is: it can be read and not changed, until someone opens it again.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -161,6 +183,9 @@ It answers:
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
 
+```sh
+plumbline code archive my-website
+```
 
 ## Repositories on their way
 
@@ -168,18 +193,25 @@ The repositories you took over from other organizations lately, and whether they
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `code_arrivals` |
 | Command line | `plumbline code arrivals` |
 | API | `POST /api/v1/ORGANIZATION/code.arrivals` |
 
+```sh
+plumbline code arrivals
+```
 
 ## Who wrote each line
 
 For each line of a file, the commit that wrote it, also where the file has moved since.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -214,6 +246,8 @@ A repository's branches, by name, with the commit each is at.
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `code_branches` |
@@ -244,6 +278,8 @@ plumbline code branches web
 
 Makes the code for taking over a repository useless. Nothing changes if nobody used it yet.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `code_cancel_transfer` |
@@ -256,12 +292,17 @@ It takes:
 |---|---|---|
 | `repo` | text | Its name or identifier. |
 
+```sh
+plumbline code cancel-transfer website
+```
 
 ## Commit
 
 One commit: its message, who wrote it, who signed it, and which files it changed.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -301,6 +342,8 @@ The lines of one file that a commit changed, against its first parent.
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `code_commit_diff` |
@@ -336,6 +379,8 @@ The commits that led to a branch, tag or commit, newest first. With a path, only
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `code_commits` |
@@ -363,6 +408,7 @@ It answers:
 ```sh
 LAST=$(plumbline code commits web --only items.0.id)
 plumbline code commits web --at cakes --path shop/menu.toml
+COMMIT=$(plumbline code commits web --only items.0.id)
 ```
 
 ## Compare
@@ -370,6 +416,8 @@ plumbline code commits web --at cakes --path shop/menu.toml
 What one branch, tag or commit has that another does not: commits, and the files that differ.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -408,6 +456,8 @@ How far a branch of a fork is behind the original, and what only the fork has.
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `code_compare_fork` |
@@ -430,10 +480,15 @@ It answers:
 | `behind` | number | Commits the copy does not have yet. At most 10,000 are counted. |
 | `ahead` | number | Commits only the copy has. |
 
+```sh
+plumbline code compare-fork my-website
+```
 
 ## New repository
 
 Creates an empty repository, with you managing it. Push to it with Git, or add files here.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -470,12 +525,14 @@ It answers:
 ```sh
 plumbline code create web --description "The shop's website" --visibility private
 REPO=$(plumbline code create web --visibility private --only id)
-plumbline code create shop
+SHOP=$(plumbline code create shop --visibility private --only id)
 ```
 
 ## New release
 
 Releases a version of the repository, with a tag, notes and files to download. Makes the tag if there is none. Everyone who can read the repository sees it, unless it is a draft.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -515,12 +572,17 @@ It answers:
 | `published_at` | number | Optional. Absent for a draft, which only those who can write see. |
 | `origin` | {hash, untrusted} |  |
 
+```sh
+plumbline code create-release shop v1.0 --title "The first menu" --notes "Tea." --files $FILE --at main --draft
+```
 
 ## Critical code
 
 What the repository marks as critical in .forge/critical, each with the reason: files, definitions by name, or lines. Changes to it can need more approvals and stronger evidence.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -542,12 +604,17 @@ It answers:
 | `marks` | list of {line, pattern, part, reason} |  |
 | `problems` | list of {line, text} |  |
 
+```sh
+plumbline code critical shop
+```
 
 ## Delete repository
 
 Takes a repository away from everyone, with its pull requests, tickets and releases. Those who managed it can restore it for 30 days. Then it is gone for good.
 
 Has consequences that are hard to undo. Preview it first.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -572,12 +639,17 @@ It answers:
 | `at` | number | Milliseconds since 1970, as is the other. |
 | `until` | number | Until when it can be restored. |
 
+```sh
+plumbline code delete website website
+```
 
 ## Delete release
 
 Deletes a release with its notes and files. The tag and the commits stay.
 
 Has consequences that are hard to undo. Preview it first.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -592,6 +664,9 @@ It takes:
 | `repo` | text |  |
 | `release` | text | Its tag, or its identifier. |
 
+```sh
+plumbline code delete-release shop v1.0
+```
 
 ## Deleted repositories
 
@@ -599,18 +674,25 @@ Repositories deleted in the last 30 days that you can restore.
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `code_deleted` |
 | Command line | `plumbline code deleted` |
 | API | `POST /api/v1/ORGANIZATION/code.deleted` |
 
+```sh
+plumbline code deleted
+```
 
 ## Dependencies
 
 The packages that the default branch uses, with their versions and licenses, from the lock files in it. Reads Cargo, npm, pnpm, Yarn, Go, Python, Ruby, PHP, NuGet, Gradle and Maven files.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -638,12 +720,17 @@ It answers:
 | `files` | list of {path, packages, unreadable} | Those that were read, on the default branch. |
 | `reading` | yes or no | The code changed, and this is from before. |
 
+```sh
+plumbline code dependencies shop
+```
 
 ## Changed lines
 
 The lines of one file that differ between two branches, tags or commits.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -680,6 +767,8 @@ plumbline code diff web cakes shop/menu.toml --directly
 
 Says that a known vulnerability does no harm in this repository, with a reason that stays on record. It stays dismissed when the version changes. Needs write access.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `code_dismiss_vulnerability` |
@@ -711,12 +800,17 @@ It answers:
 | `gone_at` | number | Optional. Since when no vulnerable version is used any more. |
 | `dismissed` | {by, at, reason} | Optional. |
 
+```sh
+plumbline code dismiss-vulnerability shop GHSA-0000-0000-0000 "We never open files with it."   # refused
+```
 
 ## Draft release notes
 
 Writes a first version of the notes for a release, from the pull requests and tickets merged since the one before. Saves nothing.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -740,10 +834,15 @@ It answers:
 | `since` | text | Optional. The tag of the release before it. Absent for the first one. |
 | `notes` | text | Markdown, from the titles of what was merged since. |
 
+```sh
+plumbline code draft-notes shop v1.0
+```
 
 ## Edit files
 
 Changes, adds, moves and deletes files as one signed commit, on a branch or on a new one. The rules for the branch apply, as with git push. To propose a change, give new_branch and open a pull request from it.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -769,10 +868,17 @@ It answers:
 | `commit` | text |  |
 | `branch` | text |  |
 
+```sh
+FIRST=$(plumbline code edit shop "Begin" '[{"do": "add", "path": "deploy", "text": "echo Deployed\n"}]' --only commit)
+SECOND=$(plumbline code edit shop "Say more" '[{"do": "write", "path": "deploy", "text": "echo Deployed again\n"}]' --from $FIRST --only commit)
+BASE=$(plumbline code edit shop "Write down the prices" '[{"do": "add", "path": "prices.toml", "text": "coffee = 12\ntea = 9\n"}]' --only commit)
+```
 
 ## Edit release
 
 Changes the title, notes and files of a release, or publishes a draft. The tag of a published release stays as it is.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -812,10 +918,15 @@ It answers:
 | `published_at` | number | Optional. Absent for a draft, which only those who can write see. |
 | `origin` | {hash, untrusted} |  |
 
+```sh
+plumbline code edit-release shop v1.0 v1.0 --title "The first menu" --notes "Tea, and only tea." --files $FILE --publish
+```
 
 ## Edit repository
 
 Renames a repository, or changes its description or default branch. Links and Git addresses with the old name keep working.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -849,12 +960,17 @@ It answers:
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
 
+```sh
+plumbline code edit-repository web --name website --description "What visitors see"
+```
 
 ## File
 
 One file at a branch, tag or commit, with its text.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -893,6 +1009,8 @@ Files that someone has locked because changes to them cannot be merged, such as 
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `code_file_locks` |
@@ -905,12 +1023,17 @@ It takes:
 |---|---|---|
 | `repo` | text |  |
 
+```sh
+plumbline code file-locks shop
+```
 
 ## All files
 
 The paths of all files under a folder at a branch, tag or commit.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -944,6 +1067,8 @@ Branches and tags whose names contain some text, up to 50 of each.
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `code_find_version` |
@@ -973,6 +1098,8 @@ plumbline code find-version web --text cak
 What is in a folder at a branch, tag or commit, and which commit last changed each thing.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1005,6 +1132,8 @@ plumbline code folder web --path shop
 
 Makes a copy that you manage, with all branches and tags. Change it as you like, and propose changes back with a pull request. Its workflows run when you push to it, but not for someone outside the organization.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `code_fork` |
@@ -1036,12 +1165,17 @@ It answers:
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
 
+```sh
+plumbline code fork website --name my-website
+```
 
 ## Forks
 
 The copies of a repository that you can read.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1055,12 +1189,17 @@ It takes:
 |---|---|---|
 | `repo` | text | Its name or identifier. |
 
+```sh
+plumbline code forks website
+```
 
 ## One release
 
 A release with its notes, files, and the pull requests in it. Each pull request has the evidence for its change.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1094,12 +1233,17 @@ It answers:
 | `published_at` | number | Optional. Absent for a draft, which only those who can write see. |
 | `origin` | {hash, untrusted} |  |
 
+```sh
+plumbline code get-release shop v1.0
+```
 
 ## What a change of visibility means
 
 What would happen if a repository became public, visible to the organization, or private. Read this before you change it.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1126,12 +1270,17 @@ It answers:
 | `forks` | number | Copies that stay as open as they are now. |
 | `invited` | number | How many members and teams are invited, who keep their access. |
 
+```sh
+plumbline code if-visibility website organization
+```
 
 ## Keys
 
 The public keys a member signs commits and connects to Git over SSH with, also those removed since. Everyone in the organization can see them.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1145,10 +1294,15 @@ It takes:
 |---|---|---|
 | `member` | text | Optional. Whose. Yours if left out. |
 
+```sh
+plumbline code keys
+```
 
 ## Lock file
 
 Tells others that you are changing a file that cannot be merged. Git LFS then keeps them from pushing changes to it.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1173,12 +1327,17 @@ It answers:
 | `member` | text |  |
 | `at` | number | Milliseconds since 1970. |
 
+```sh
+LOCK=$(plumbline code lock-file shop logo.png --only id)
+```
 
 ## Look up name
 
 Where a name is defined and where it is used, for Rust, TypeScript, JavaScript, Python, Go, Java and Lean. Goes by names and not by types, so it lists every definition with that name, the likeliest first.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1202,10 +1361,15 @@ It answers:
 | `used` | list of {repo, repo_name, commit, path, lines, more, symbol} | Where else it is written in code, in this repository. |
 | `more` | yes or no | There are more uses than are listed. |
 
+```sh
+plumbline code look-up shop tea --path src/orders.py
+```
 
 ## Mirror now
 
 Brings a mirror in step now, without waiting for the next time.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1231,17 +1395,22 @@ It answers:
 | `known` | number | How many branches and tags are in step. |
 | `tried_at` | number | Optional. Milliseconds since 1970, as are the other times. |
 | `good_at` | number | Optional. |
-| `set_by` | text |  |
+| `set_by` | {member, client, run} |  |
 | `problem` | text | Optional. What went wrong, and what to do. For those who can write. |
 | `url` | text | Optional. The whole address, for those who manage the repository. |
 | `user` | text | Optional. |
 
+```sh
+plumbline code mirror-now my-website to
+```
 
 ## Mirrors
 
 The other Git hosts a repository is kept in step with, in which direction, and whether that works.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1255,6 +1424,9 @@ It takes:
 |---|---|---|
 | `repo` | text | Its name or identifier. |
 
+```sh
+plumbline code mirrors my-website
+```
 
 ## Transfer repository
 
@@ -1263,6 +1435,8 @@ Makes a code with which someone in another organization can take a repository ov
 Has consequences that are hard to undo. Preview it first.
 
 A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1286,12 +1460,17 @@ It answers:
 | `at` | number | Milliseconds since 1970, as is the other. |
 | `until` | number | When the code stops working. |
 
+```sh
+plumbline code offer-transfer website $HASH website   # refused
+```
 
 ## Offered transfer
 
 Whether a repository can be taken over by another organization right now, and who offered that. For those who manage it.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1305,12 +1484,17 @@ It takes:
 |---|---|---|
 | `repo` | text | Its name or identifier. |
 
+```sh
+plumbline code offered-transfer website
+```
 
 ## Code owners
 
 Who owns which files, as said by .forge/owners or CODEOWNERS on a branch. The last line that covers a file decides. Owners are asked to review changes to it.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1334,12 +1518,17 @@ It answers:
 | `problems` | list of {line, text} |  |
 | `unowned` | number | How many files have no owner. |
 
+```sh
+plumbline code owners shop
+```
 
 ## Move branches
 
 Creates, moves or deletes branches and tags, to commits that are already in the repository. The rules for each branch apply, as with git push.
 
 Has consequences that are hard to undo. Preview it first.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1373,6 +1562,8 @@ The versions of a repository that were released, with notes, files, and the pull
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `code_releases` |
@@ -1391,12 +1582,17 @@ It answers:
 |---|---|---|
 | `items` | list of {id, repo, tag, title, notes, files, early, commit, since, pulls, made_by, made_at, published_at, origin} | Drafts come first, for those who can write. Then the newest. |
 
+```sh
+plumbline code releases shop
+```
 
 ## Remove key
 
 Stops recognizing a key, also for connecting to Git. Commits signed with it stay, and say that the key was removed. Administrators can remove anyone's.
 
 Has consequences that are hard to undo. Preview it first.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1420,18 +1616,25 @@ It answers:
 | `key` | text | The public key itself. |
 | `names` | list of text | How signatures refer to it. |
 | `added_at` | number | Milliseconds since 1970, as is the other. |
-| `added_by` | text |  |
+| `added_by` | {member, client, run} |  |
 | `removed_at` | number | Optional. Absent while it counts. |
 | `last_used` | number | Optional. When someone last connected to Git with it, to within an hour. |
 | `caps` | list of {elsewhere, places, operations} | Optional. What connecting with it is limited to: the same as the access token it was added with. |
 | `until` | number | Optional. Connecting with it ends with the access token it was added with. |
 
+```sh
+plumbline code remove-key $KEY
+```
 
 ## Remove branch rule
 
-Ends a rule. The branches it covered can then change without it. What it said stays on record.
+Ends a rule, with a reason. The branches it covered can then change without it. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.
 
 Has consequences that are hard to undo. Preview it first.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1445,9 +1648,10 @@ It takes:
 |---|---|---|
 | `repo` | text |  |
 | `id` | text |  |
+| `reason` | text | Why it is not needed any more. |
 
 ```sh
-plumbline code remove-rule web $RULE
+plumbline code remove-rule web $RULE "Nobody needs it any more"   # refused
 ```
 
 ## Repositories
@@ -1455,6 +1659,8 @@ plumbline code remove-rule web $RULE
 The repositories you can read, by name.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1484,6 +1690,8 @@ plumbline code repositories
 One repository: its settings, who can see it, and what you can do in it.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1523,6 +1731,8 @@ SHOP=$(plumbline code repository shop --only id)
 
 Brings a deleted repository back as it was, with everyone's access.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `code_restore` |
@@ -1552,12 +1762,17 @@ It answers:
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
 
+```sh
+plumbline code restore $WEB
+```
 
 ## Rule history
 
 Every version of a branch rule, oldest first, with who set it and when.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1588,6 +1803,8 @@ What has to be true before branches change: who can push, checks, approvals, evi
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `code_rules` |
@@ -1608,6 +1825,7 @@ It answers:
 | `rules` | list of {id, repo, version, pattern, report_only, push, queue, checks, reported, evidence, approvals, critical, review, method, linear, signed, allow_rewrite, allow_delete, bypass, set_by, set_at, removed} |  |
 
 ```sh
+RULE=$(plumbline code rules web --only rules.0.id)
 plumbline code rules web --branch main
 ```
 
@@ -1616,6 +1834,8 @@ plumbline code rules web --branch main
 Searches the default branch of every repository you can read: text, regular expressions, file paths, and definitions by name.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1638,12 +1858,18 @@ It answers:
 | `next` | text | Optional. Give it as `after` for more. Absent if everything was looked through. |
 | `waiting` | list of text | Repositories that are not ready to be searched yet, which takes a moment after the first push. |
 
+```sh
+plumbline code search "tea path:src"
+plumbline code search "symbol:order"
+```
 
 ## Credentials in code
 
 Keys, tokens and passwords that are in the repository's history, with where they came in. The credentials themselves are not shown. Replace each at the service it is for, because everyone who can read the code has it.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1663,12 +1889,17 @@ It answers:
 |---|---|---|
 | `items` | list of {repo, id, seen, at, allowed, from} | Those that need something done come first. |
 
+```sh
+plumbline code secrets shop
+```
 
 ## Set mirror
 
 Keeps a repository in step with one on another Git host. With `from`, the other host decides: its branches cannot be changed or protected here. With `to`, everything the branches contain is sent there. Large files kept with Git LFS stay where they are.
 
 Has consequences that are hard to undo. Preview it first.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1698,17 +1929,24 @@ It answers:
 | `known` | number | How many branches and tags are in step. |
 | `tried_at` | number | Optional. Milliseconds since 1970, as are the other times. |
 | `good_at` | number | Optional. |
-| `set_by` | text |  |
+| `set_by` | {member, client, run} |  |
 | `problem` | text | Optional. What went wrong, and what to do. For those who can write. |
 | `url` | text | Optional. The whole address, for those who manage the repository. |
 | `user` | text | Optional. |
 
+```sh
+plumbline code set-mirror my-website to https://git.example.com/acme/website.git --user sam --secret TOKEN-FROM-THERE
+```
 
 ## Set branch rule
 
-Adds a rule for branches, or changes one. All rules that cover a branch apply together. Every change is recorded.
+Adds a rule for branches, or changes one, with a reason. All rules that cover a branch apply together. Only a person can do this. Anyone else can propose it with `rules.propose`.
 
 Has consequences that are hard to undo. Preview it first.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1723,6 +1961,7 @@ It takes:
 | `repo` | text |  |
 | `id` | text | Optional. The rule to change. A new one, if left out. |
 | `rule` | {pattern, report_only, push, queue, checks, reported, evidence, approvals, critical, review, method, linear, signed, allow_rewrite, allow_delete, bypass} |  |
+| `reason` | text | Why it is there, for whoever it stops. |
 
 It answers:
 
@@ -1747,14 +1986,12 @@ It answers:
 | `allow_rewrite` | yes or no | Optional. Let a push take commits off the branch. |
 | `allow_delete` | yes or no | Optional. |
 | `bypass` | list of {member}\|{team} | Optional. Who may merge without the approvals or evidence, or ahead of others in the queue, giving a reason. Nobody can merge without the checks. |
-| `set_by` | text |  |
+| `set_by` | {member, client, run} |  |
 | `set_at` | number | Milliseconds since 1970. |
 | `removed` | yes or no | Optional. This version ended the rule. |
 
 ```sh
-plumbline code set-rule web '{"pattern": "main", "checks": ["test"], "approvals": 2, "report_only": true}' --id $RULE
-RULE=$(plumbline code set-rule web '{"pattern": "main", "checks": ["test"], "approvals": 1}' --only id)
-plumbline code set-rule web '{"pattern": "main", "queue": true, "checks": ["test"]}'
+plumbline code set-rule web '{"pattern": "main", "checks": ["test"], "approvals": 2, "report_only": true}' "To see what two approvals would stop" --id $RULE   # refused
 ```
 
 ## Change visibility
@@ -1762,6 +1999,8 @@ plumbline code set-rule web '{"pattern": "main", "queue": true, "checks": ["test
 Makes a repository public, visible to the organization, or private. Look at code.if_visibility first: what others have copied while it was open stays with them.
 
 Has consequences that are hard to undo. Preview it first.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1789,6 +2028,9 @@ It answers:
 | `forks` | number | Copies that stay as open as they are now. |
 | `invited` | number | How many members and teams are invited, who keep their access. |
 
+```sh
+plumbline code set-visibility website organization website
+```
 
 ## Git over SSH
 
@@ -1796,18 +2038,25 @@ Where to connect for Git over SSH, and the fingerprint of the server's key. Empt
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `code_ssh` |
 | Command line | `plumbline code ssh` |
 | API | `POST /api/v1/ORGANIZATION/code.ssh` |
 
+```sh
+plumbline code ssh
+```
 
 ## Stop mirror
 
 Ends a mirror. What was copied stays on both sides. Branches that the other host decided can be changed and protected here from now on.
 
 Has consequences that are hard to undo. Preview it first.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1822,10 +2071,15 @@ It takes:
 | `repo` | text |  |
 | `direction` | from\|to |  |
 
+```sh
+plumbline code stop-mirror my-website to
+```
 
 ## Sync fork
 
 Brings what is new in the original to a branch of your copy. If the copy has commits of its own there, the two are merged.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1848,12 +2102,17 @@ It answers:
 | `from` | text | Optional. Where it is now, as far as you know. Absent if it does not exist. The move is refused if it has moved since. |
 | `to` | text | Optional. Where it should be. Absent to delete it. |
 
+```sh
+plumbline code sync-fork my-website
+```
 
 ## Tags
 
 A repository's tags, by name, with what each says and who signed it.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1886,6 +2145,8 @@ Brings a repository here from another organization, with the code that someone w
 
 A person has to confirm it with their own sign-in.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `code_take_over` |
@@ -1910,10 +2171,15 @@ It answers:
 | `at` | number | Milliseconds since 1970. |
 | `state` | arrived\|on_its_way\|refused |  |
 
+```sh
+plumbline code take-over acme.$SECRET website   # refused
+```
 
 ## Open archived repository
 
 Lets an archived repository be changed again.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1944,10 +2210,15 @@ It answers:
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
 
+```sh
+plumbline code unarchive my-website
+```
 
 ## Take back dismissal
 
 Puts a dismissed vulnerability back among those that need something done. Needs write access.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1979,10 +2250,15 @@ It answers:
 | `gone_at` | number | Optional. Since when no vulnerable version is used any more. |
 | `dismissed` | {by, at, reason} | Optional. |
 
+```sh
+plumbline code undismiss-vulnerability shop GHSA-0000-0000-0000   # refused
+```
 
 ## Unlock file
 
 Lets others change the file again.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -2008,12 +2284,17 @@ It answers:
 | `member` | text |  |
 | `at` | number | Milliseconds since 1970. |
 
+```sh
+plumbline code unlock-file shop $LOCK
+```
 
 ## Known vulnerabilities
 
 Published vulnerabilities in the versions of packages that the default branch uses, with the version that fixes each. Compared again every hour with what was published since, and whenever the code changes. Needs write access.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -2035,3 +2316,7 @@ It answers:
 | `stands` | list of {ecosystem, at, problem} | How far what is published is known, for each place that packages come from. |
 | `checking` | yes or no | Something changed, and is not compared yet. |
 | `has_packages` | yes or no | Whether any file names packages. |
+
+```sh
+plumbline code vulnerabilities shop
+```

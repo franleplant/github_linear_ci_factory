@@ -380,6 +380,18 @@ The words of a claim, or where it applies, changed.
 | `claim` | text |  |
 
 
+## claim.evidence_settled
+
+Stronger evidence that someone asked for is there, or is not asked for any more.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+| `on` | text | Optional. |
+| `supplied` | yes or no |  |
+
+
 ## claim.evidence_wanted
 
 Someone asked for stronger evidence for a claim.
@@ -765,6 +777,39 @@ Someone accepted that a change weakens a check.
 | `warning` | text |  |
 
 
+## exchange.retold
+
+Retelling what agents told each other began or ended.
+
+| Field | Value | |
+|---|---|---|
+| `exchange` | text |  |
+
+
+## flag.changed
+
+A person decided about a flag, or accepted a version after a problem.
+
+| Field | Value | |
+|---|---|---|
+| `flag` | text |  |
+
+
+## flag.raised
+
+Something that agents did was flagged for a person to look at.
+
+| Field | Value | |
+|---|---|---|
+| `flag` | text |  |
+| `about` | insisted\|reached\|claimed |  |
+
+
+## flag.watching
+
+A person changed what is flagged, or what a flag holds up.
+
+
 ## group.changed
 
 A group that can be mentioned was changed or deleted.
@@ -772,6 +817,16 @@ A group that can be mentioned was changed or deleted.
 | Field | Value | |
 |---|---|---|
 | `group` | text |  |
+
+
+## import.moved
+
+An import was started, is ready to look at, began to write, stopped, finished or failed.
+
+| Field | Value | |
+|---|---|---|
+| `import` | text |  |
+| `state` | writing\|done\|failed\|reading\|ready\|stopped |  |
 
 
 ## inbox.changed
@@ -1019,6 +1074,17 @@ Messages reached the end of the time they are kept, and were removed.
 |---|---|---|
 | `conversation` | text |  |
 | `upto` | number |  |
+
+
+## message.imported
+
+An import brought a message from another service, or a change to it.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+| `import` | text |  |
 
 
 ## message.mentioned
@@ -1927,6 +1993,48 @@ Someone said that a known vulnerability does no harm in a repository.
 | `vulnerability` | text |  |
 
 
+## rule.changed
+
+A person set, changed, confirmed or ended a rule.
+
+| Field | Value | |
+|---|---|---|
+| `rule` | text |  |
+| `version` | number |  |
+| `ended` | yes or no |  |
+
+
+## rule.proposal_closed
+
+A proposed rule was agreed to, declined or taken back.
+
+| Field | Value | |
+|---|---|---|
+| `proposal` | text |  |
+| `agreed` | yes or no |  |
+
+
+## rule.proposed
+
+Someone proposed a rule, or changed the text of a proposal. It binds nobody yet.
+
+| Field | Value | |
+|---|---|---|
+| `proposal` | text |  |
+| `version` | number |  |
+
+
+## rule.questioned
+
+Someone asked about a rule, or was answered.
+
+| Field | Value | |
+|---|---|---|
+| `rule` | text |  |
+| `question` | text |  |
+| `answered` | yes or no |  |
+
+
 ## run.changed
 
 A run was queued, started, or is waiting, paused or stopping.
@@ -2056,6 +2164,17 @@ A run asked for a decision and waits for it.
 | `at` | number |  |
 | `item` | number |  |
 | `attempt` | number |  |
+
+
+## step.blocked
+
+A machine blocked a connection to an address that the step may not reach.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `at` | number |  |
+| `item` | number |  |
 
 
 ## step.changed
@@ -2354,6 +2473,16 @@ A hold on a ticket ran out, so others can take it.
 | `holder` | text |  |
 
 
+## ticket.imported
+
+An import brought a ticket from another service, or changes to it.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `import` | text |  |
+
+
 ## ticket.late
 
 A ticket missed a target of its team.
@@ -2417,6 +2546,17 @@ The holder wrote down where the work stands.
 | Field | Value | |
 |---|---|---|
 | `ticket` | text |  |
+
+
+## ticket.promise_kept
+
+What a ticket was flagged for happened, or is not wanted any more.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `promise` | answer\|resolve\|review |  |
+| `target` | text |  |
 
 
 ## ticket.ready
@@ -2675,6 +2815,18 @@ A step of a workflow failed that did not fail before. It is said once, and not a
 | `owner` | text |  |
 
 
+## workflow.changed_by_agent
+
+An agent turned on a workflow, or changed one that is on. Whoever answers for the workflow is told.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `agent` | text |  |
+| `owner` | text |  |
+| `new` | yes or no |  |
+
+
 ## workflow.declined
 
 A change to a workflow that waited was declined. The version before it stays in force.
@@ -2715,6 +2867,16 @@ A workflow was paused. It starts nothing until it is resumed.
 | Field | Value | |
 |---|---|---|
 | `workflow` | text |  |
+
+
+## workflow.paused_with_agent
+
+A workflow was paused because an agent that added or changed it is paused or gone. It goes on with the agent, or when a person accepts or takes over the workflow.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `agent` | text |  |
 
 
 ## workflow.removed

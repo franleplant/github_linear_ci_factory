@@ -1,7 +1,7 @@
 import type { APIRequestContext } from "@playwright/test";
 import { expect, look, say, test } from "./film";
 import { Code, type Files, Machine } from "./machine";
-import { Agent, open, signIn, goTo } from "./product";
+import { asSam, Agent, open, signIn, goTo } from "./product";
 
 /** A small shop. `check.sh` runs everything that adds up a price, for real. */
 const shop: Files = {
@@ -24,10 +24,10 @@ async function start(request: APIRequestContext, name: string, settings: object,
   const me = (await boss.use("access_me", {})).id;
   const code = await Code.create(boss, name, files);
   const rule = { pattern: "main", queue: true, checks: ["test"], bypass: [{ member: me }] };
-  await boss.use("code_set_rule", { repo: code.id, rule });
-  await boss.use("queue_set", { repo: code.id, ...settings });
+  await asSam(request, "code_set_rule", { repo: code.id, rule, reason: "Changes used to break each other." });
+  await asSam(request, "queue_set", { repo: code.id, ...settings, reason: "It suits how we work." });
   const { id } = await boss.use("workflows_save", { place: `repo:${code.id}`, text });
-  await boss.use("workflows_turn_on", { workflow: id });
+  await asSam(request, "workflows_turn_on", { workflow: id });
   const machine = await Machine.attach(boss, code);
   const propose = async (branch: string, title: string, change: Files, from?: string, into = "main") => {
     const head = code.push(branch, change, title, from);
@@ -99,7 +99,7 @@ test("a bad combination never lands, and only the one responsible leaves the que
 
   await say(page, "Its author now uses the new name and pushes.");
   const head = s.code.push("receipt", { "pages/receipt.sh": ". ./price.sh\n[ \"$(sum 4 5)\" = 9 ]\n" }, "Use sum", "origin/main");
-  await s.boss.use("queue_set", { repo: s.code.id, least: 1 });
+  await asSam(request, "queue_set", { repo: s.code.id, least: 1, reason: "Only this one is left." });
   await expect.poll(async () => (await s.boss.use("pulls_get", { pull: receipt.id })).pull.head).toBe(head);
   await page.reload();
   await page.getByRole("button", { name: "Queue again" }).click();
@@ -171,6 +171,8 @@ test("an urgent fix goes ahead, and the queue can be paused and frozen for all t
   await open(page, s.queue);
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByRole("spinbutton", { name: "Largest group" }).fill("4");
+  await page.getByLabel("Why").fill("Many small changes arrive at once");
+  await say(page, "How the queue works is a rule, so a person sets it and says why.");
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByText("Settings saved")).toBeVisible();
   await page.getByRole("link", { name: "Measures" }).click();
@@ -286,8 +288,78 @@ test("a test that failed once has to pass, and leaving it out does not help", { 
   s.code.remove();
 });
 
+const trying = (on: string) => `
+name = "Prices"
+about = "Tries prices, and writes down how each one went."
+on = [{ event = "branch.moved", when = "event.data.branch != 'main'" }${on}]
+[[steps]]
+id = "prepare"
+run = "true"
+[[steps]]
+id = "try"
+run = "sh check.sh"
+needs = ["prepare"]
+keep = [{ path = "results.xml", format = "junit" }]
+`;
+
+test("what a machine can show is shown again for what lands, and what a person read carries over", { tag: "@film" }, async ({ page, request }) => {
+  const s = await start(request, "lamp-till", { retries: 1 }, { ...prices, "total.sh": "echo $(($1 * 2))\n" });
+  const { id: workflow } = await s.boss.use("workflows_save", { place: `repo:${s.code.id}`, text: trying("") });
+  await s.boss.use("workflows_turn_on", { workflow });
+  const p = await s.propose("add", "Add prices instead of doubling", { "total.sh": "echo $(($1 + $1))\n" });
+  const claims = async (text: string) => (await s.boss.use("evidence_add_claim", { on: `pull:${p.id}`, text })).id as string;
+  const claim = await claims("The total is right for every price that is tried");
+  await s.boss.use("evidence_link", { repo: s.code.id, claim, check: "JUnit/adds up", reading: "Each price is added twice, and compared." });
+  const words = await claims("The code reads better than before");
+  const reader = await Agent.at(request, "Reader", `repo:${s.code.id}`);
+  await reader.use("evidence_review_claim", { on: `pull:${p.id}`, claim: words, holds: true, why: "I read both versions." });
+  expect(await s.machine.work()).toBe(true);
+  expect(await s.machine.work()).toBe(true);
+  // The branch moves on meanwhile, and from now on it asks for evidence.
+  const [old] = (await s.boss.use("code_rules", { repo: s.code.id })).rules;
+  const rule = (more: object) => asSam(request, "code_set_rule", { repo: s.code.id, id: old.id, rule: { pattern: "main", ...more }, reason: "Prices have to be proved." });
+  await rule({});
+  s.code.push("main", { "about.txt": "We sell lamps\n" }, "Say what the shop sells");
+  await rule({ queue: true, checks: ["test"], evidence: [{ paths: [], at_least: "tested" }] });
+
+  await signIn(page);
+  await open(page, s.queue);
+  await say(page, "This branch asks for evidence. One pull request has some: a test tried prices, and someone read the code.");
+  await page.getByRole("button", { name: "Add to merge queue" }).first().click();
+  await page.getByRole("combobox", { name: "Pull request" }).fill("Add prices");
+  await page.getByRole("option", { name: /Add prices/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Add to merge queue" }).click();
+  await expect(page.getByRole("dialog")).toContainText("nothing makes this evidence again");
+  await say(page, "It cannot enter. The queue lands a combined version, and nothing would try the prices again on that one.");
+  await page.screenshot({ path: "../evidence-out/queue-evidence-refused.png" });
+  await s.boss.use("workflows_save", { workflow, text: trying(`, { event = "queue.testing" }`) });
+  await say(page, "Now the workflow that tries prices starts for the queue too, and the pull request can enter.");
+  await page.getByRole("dialog").getByRole("button", { name: "Add to merge queue" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(p.title);
+  expect(await s.machine.work()).toBe(true);
+  expect(await s.machine.work()).toBe(true);
+  await expect(page.locator(".queue-why")).toContainText("still being made again");
+  await say(page, "The check passed on what will land. The queue still waits for the prices to be tried there.");
+  await page.screenshot({ path: "../evidence-out/queue-evidence-again.png", fullPage: true });
+  expect(await s.machine.work()).toBe(true);
+  await expect(page.getByText("Merged as").first()).toBeVisible();
+  await say(page, "They were tried again and passed, so it merged.");
+
+  await page.getByRole("link", { name: `Evidence for #${p.id}` }).click();
+  const [tried, read] = [page.locator(".claim").filter({ hasText: "for every price" }), page.locator(".claim").filter({ hasText: "reads better" })];
+  await expect(tried).toBeVisible();
+  await expect(tried).not.toContainText("About the change by itself");
+  await expect(read).toContainText(`About the change by itself, at ${p.head.slice(0, 7)}`);
+  // Captions are at the bottom.
+  await read.evaluate((e) => e.scrollIntoView({ block: "start" }));
+  await say(page, "The test describes what merged. What the reader said is about the change by itself, and the label says so.");
+  await page.screenshot({ path: "../evidence-out/queue-evidence-carried.png", fullPage: true });
+  await look(page);
+  s.code.remove();
+});
+
 test("the page of a pull request says that the queue took it out, and why", async ({ page, request }) => {
-  const s = await start(request, "kiosk", { most: 1, least: 1, wait_minutes: 0, retries: 0 });
+  const s = await start(request, "newsstand", { most: 1, least: 1, wait_minutes: 0, retries: 0 });
   const p = await s.propose("broken", "Show the stock", { "pages/stock.sh": "exit 1\n" });
   await signIn(page);
   await open(page, `pulls/${p.id}`);

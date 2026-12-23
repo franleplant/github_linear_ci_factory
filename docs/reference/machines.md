@@ -7,6 +7,8 @@ Everything that can be done with machines. [The guide](../guide/machines.md) exp
 
 Attaches one of your own machines to run commands and agents. Then start the runner program on it with the same key.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `machines_add` |
@@ -46,6 +48,8 @@ For the runner program: the cache to start a step from, and whether it is exactl
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `machines_cache` |
@@ -79,6 +83,8 @@ For the runner program: what the agent of a step it holds wants done next.
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `machines_errand` |
@@ -100,10 +106,15 @@ It answers:
 | `errand` | {number, what} | Optional. Nothing for now if absent. Ask again soon. |
 | `done` | yes or no | The agent is done. Keep what the step keeps, and finish it. |
 
+```sh
+plumbline machines errand $MACHINE $KEY "$ATTEMPT"   # refused
+```
 
 ## Errand done
 
 For the runner program: what came of something an agent wanted done.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -130,10 +141,15 @@ It answers:
 |---|---|---|
 | `counted` | yes or no | False if nobody waits for this answer any more. |
 
+```sh
+plumbline machines errand-done $MACHINE $KEY "$ATTEMPT" 0 "All tests passed"   # refused
+```
 
 ## Finish step
 
 For the runner program: says how a step went. Only the current holder's answer counts.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -171,6 +187,8 @@ For the server: whether this machine may hold lines open for visitors, and for w
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `machines_line` |
@@ -206,7 +224,7 @@ It answers:
 | `contents` | {repo, commit} | Optional. |
 | `run` | text | The run that keeps it open. |
 | `port` | number | Where the step serves, for a preview. |
-| `opened_by` | text |  |
+| `opened_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number |  |
 | `started_seq` | number | When it was last started. Of the same, the one that was started last stays. |
@@ -226,6 +244,8 @@ plumbline machines line $MACHINE $KEY "$ATTEMPT"
 The machines attached to a place, whether each is answering, and what it is doing. Of every place you can see, if you name none.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -255,6 +275,8 @@ plumbline machines list --place org
 
 For the runner program: what it does can now be visited.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `machines_ready` |
@@ -279,6 +301,8 @@ Detaches a machine. What it was doing is given to another.
 
 Has consequences that are hard to undo. Preview it first.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `machines_remove` |
@@ -298,6 +322,8 @@ plumbline machines remove $OLD
 ## Still working
 
 For the runner program: keeps its hold on a step, and learns whether to go on.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -327,6 +353,8 @@ plumbline machines renew $MACHINE $KEY "$ATTEMPT"
 ## Write to the log
 
 For the runner program: adds to the log of a step it holds, in whole lines.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -360,6 +388,8 @@ For the runner program: the values of the secrets of a step it holds. They are n
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `machines_secrets` |
@@ -388,6 +418,8 @@ plumbline machines secrets $MACHINE $KEY "$ATTEMPT"
 
 For the runner program: takes the next step, held for a minute at a time.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `machines_take` |
@@ -407,7 +439,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `work` | {attempt, workflow, name, kind, command, setup, env, image, size, services, keep, take, cache, split, door, cases, secrets, reach, contents, until, hold_until} | Optional. |
+| `work` | {attempt, workflow, name, kind, command, setup, env, image, size, services, keep, take, cache, split, door, cases, secrets, reach, contents, only, until, hold_until} | Optional. |
 
 ```sh
 ATTEMPT=$(plumbline machines take $MACHINE $KEY --only work.attempt)
@@ -419,6 +451,8 @@ FAILING=$(plumbline machines take $TESTS $KEY --only work.attempt)
 For the runner program: whether there is work this machine could take.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

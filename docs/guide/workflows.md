@@ -49,6 +49,29 @@ Whoever first turns it on is accountable for it, and it can never do more than t
 plumbline workflows take-over $FLOW
 ```
 
+A program that changes workflows, such as an editor, can hand over the changed definition as data, and get the text back with comments and order kept:
+
+```toml
+# note.toml
+# Tells the team.
+name = "Tell"
+on = [{ by_hand = true }]
+
+[[steps]]
+id = "tell"
+act = { op = "tickets.create", input = { team = "core", title = "Look here" } }
+```
+
+```sh
+plumbline workflows rewrite team:core - --definition '{"name": "Tell everyone", "on": [{"by_hand": true}], "steps": [{"id": "tell", "act": {"op": "tickets.create", "input": {"team": "core", "title": "Look here"}}}]}' < note.toml
+```
+
+Everything the text can have, with what it is for, is there as a JSON schema for editors and agents:
+
+```sh
+plumbline workflows language
+```
+
 ## Start it by hand
 
 ```sh
@@ -101,6 +124,17 @@ plumbline workflows save --workflow $FLOW - < follow-up-2.toml
 plumbline workflows decline $FLOW 3
 plumbline workflows review $FLOW false
 ```
+
+## What agents and others change
+
+A workflow never becomes a way to do more than you may. Each change to one that is on is kept with what whoever made it could do at that moment, and the workflow stays within that:
+
+- If the workflow can do something that you may not, your change waits until a person who may do it accepts it. Several people can accept it together, each for their part. `waits.beyond` says what is still missing.
+- Any agent that turned on or changed a workflow limits it from then on, to what that agent could do then and may do now. The workflow pauses with the agent. The person who answers for the agent is accountable for what it adds.
+- A component brings its agents and limits to every workflow that uses it.
+- What a run changes after it read something from outside always waits for a person.
+
+`workflows get` shows who that is, and what the text allows and does not happen, under `authors`. A person ends it by accepting the workflow as it stands, on its page. From then on, what that person may do at that moment is the limit. Someone who gets more access later has to accept again for the workflow to use it.
 
 ## Start from the files of a repository
 
@@ -156,11 +190,13 @@ id = "note"
 act = { op = "tickets.create", input = { team = "core", title = "Look at release {{ event.data.body.version }}" } }
 ```
 
+It uses a secret, so a person has to turn it on, signed in to Plumbline. An access token cannot.
+
 ```sh
 SHARED=$(openssl rand -hex 32)
 printf %s $SHARED | plumbline secrets set team:core SHOP --value -
 HOOK=$(plumbline workflows save --place team:core - --only id < deployed.toml)
-plumbline workflows turn-on $HOOK
+plumbline workflows turn-on $HOOK   # refused, so do it on its page
 ```
 
 It then sends `POST https://YOUR_SERVER/hooks/YOUR_ORGANIZATION/WORKFLOW/deployed`, with the signature in `X-Hub-Signature-256`. Services that already sign requests for GitHub work without changes. Try it yourself:
@@ -196,13 +232,13 @@ git commit -m "Tell the shop about each change"
 git push origin HEAD:main
 ```
 
-This one may reach another service. A change that lets a workflow do more than before waits until a person who manages the repository accepts exactly that version.
+This one may reach another service. A change that lets a workflow do more than before waits until a person who manages the repository accepts exactly that version, on the page of the workflow.
 
 ```sh
 plumbline workflows in-code $WEB
 PUBLISH=$(plumbline workflows in-code $WEB --only files.0.workflow)
 VERSION=$(plumbline workflows in-code $WEB --only files.0.waits.version)
-plumbline workflows accept $PUBLISH $VERSION
+plumbline workflows accept $PUBLISH $VERSION   # refused, so do it on its page
 ```
 
 ## Let it publish what it reads in private

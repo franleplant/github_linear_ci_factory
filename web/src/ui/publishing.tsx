@@ -1,6 +1,6 @@
 // Which workflows may publish what they read in a restricted place, and where (FAC-27).
 import { useState } from "react";
-import { useRead } from "../api/client";
+import { useAll, useRead } from "../api/client";
 import type { Scope } from "../api/ops.gen";
 import { t } from "../text";
 import { Act } from "./act";
@@ -9,14 +9,14 @@ import { Row, Rows } from "./list";
 import { Section } from "./page";
 import { Loaded } from "./states";
 import { Time } from "./time";
-import { Who } from "./who";
+import { By } from "./who";
 
 const OUTSIDE = "outside";
 
 /** Teams and repositories to choose from, by name. */
 export function usePlaces(): { value: Scope; name: string; note: string }[] {
-  const teams = useRead("access.teams", {}).data?.items ?? [];
-  const repos = useRead("code.repositories", {}).data?.items ?? [];
+  const teams = useAll("access.teams", {}).data?.items ?? [];
+  const repos = useAll("code.repositories", {}).data?.items ?? [];
   return [
     ...teams.map((x) => ({ value: x.scope, name: x.name, note: t("Team") })),
     ...repos.map((r) => ({ value: `repo:${r.id}`, name: r.name, note: t("Repository") })),
@@ -26,7 +26,7 @@ export function usePlaces(): { value: Scope; name: string; note: string }[] {
 function Choose(p: { from: Scope }) {
   const places = usePlaces();
   const [home, setHome] = useState<Scope>("org");
-  const workflows = useRead("workflows.list", { place: home }).data?.items ?? [];
+  const workflows = useAll("workflows.list", { place: home }).data?.items ?? [];
   const homes = [{ value: "org", name: t("The organization") }, ...places];
   return (
     <>
@@ -67,7 +67,7 @@ export function PlacePublishing(p: { place: Scope; restricted: boolean; canManag
                       title={workflow}
                       meta={
                         <>
-                          {t("may publish to {place}", { place: to })} · <Who id={x.by} />{" "}
+                          {t("may publish to {place}", { place: to })} · <By of={x.by} />{" "}
                           <Time at={x.at} />
                         </>
                       }

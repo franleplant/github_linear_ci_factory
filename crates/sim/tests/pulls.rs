@@ -124,6 +124,38 @@ fn a_ticket_follows_its_pull_request_and_a_pull_request_waits_for_its_ticket() {
     assert_eq!((&why["automatic"], &why["by"]["member"]), (&json!(true), &json!(o.boss.member)));
 }
 
+/// TKT-7, G5: a stack waits from the bottom up, so tickets must not make its lower parts wait for
+/// the upper ones, in whatever order all of that comes about.
+#[test]
+fn a_stack_and_its_tickets_never_wait_for_each_other_in_a_circle() {
+    for lower_first in [true, false] {
+        let o = Org::new();
+        let (low, high) = (o.ticket("Low"), o.ticket("High"));
+        let block = json!({ "ticket": low, "other": high, "kind": "blocked_by" });
+        let open = |branch: &str, into: &str, closes: &str| {
+            let input = json!({ "repo": o.repo, "branch": branch, "into": into, "title": branch, "description": "D", "closes": [closes] });
+            o.at(10, &o.boss, "pulls.create", input).map(|p| p["pull"]["id"].as_u64().unwrap())
+        };
+        let a = o.push(&o.boss, "one", None, &[o.main], &[("a", "1"), ("b", "1")]);
+        o.push(&o.boss, "two", None, &[a], &[("a", "1"), ("b", "1"), ("c", "1")]);
+        if lower_first {
+            let one = open("one", "main", &low).unwrap();
+            open("two", "one", &high).unwrap();
+            // What the lower one closes would wait for what the upper one closes.
+            let refused = o.no(&o.boss, "tickets.link", block);
+            assert!(refused.message.contains("circle"), "{}", refused.message);
+            assert_eq!(o.get(one)["pull"]["closes"], json!([low]));
+        } else {
+            open("two", "one", &high).unwrap();
+            o.ok(&o.boss, "tickets.link", block);
+            // Only with the lower one is there a stack, so that is where the circle would close.
+            let refused = open("one", "main", &low).unwrap_err();
+            assert!(refused.message.contains("circle"), "{}", refused.message);
+            open("one", "main", &o.ticket("Another")).unwrap();
+        }
+    }
+}
+
 #[test]
 fn links_to_hidden_tickets_are_neither_made_nor_shown() {
     let o = Org::new();
@@ -190,7 +222,7 @@ fn what_comes_from_outside_merges_only_after_a_person_read_exactly_that() {
     o.settle();
     assert_eq!(o.get(q)["pull"]["state"], "open");
     let rule = json!({ "pattern": "main", "review": { "allow_untrusted": true } });
-    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule }));
+    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule, "reason": "We agreed on it." }));
     o.settle();
     assert_eq!(o.get(q)["pull"]["state"], "merged");
 }
@@ -261,7 +293,7 @@ fn a_merge_says_why_it_was_allowed() {
     let ada = o.add("Ada", "person", Some("write"));
     let rule = json!({ "pattern": "main", "approvals": 1, "checks": ["test"], "method": "squash",
         "bypass": [{ "member": o.boss.member }] });
-    let rule = o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule }));
+    let rule = o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule, "reason": "We agreed on it." }));
     let (p, head) = o.propose(&ada, "one", json!({}));
     assert_eq!(o.needs(p), ["check_waiting", "approvals"]);
     // The review keeps what it was about, and what the reviewer saw stays the version they judged.
@@ -291,7 +323,11 @@ fn a_merge_says_why_it_was_allowed() {
     let refused = bypass(&o.boss).unwrap_err();
     assert!(refused.message.contains("check"), "a waiver is not for checks: {}", refused.message);
     let other = json!({ "pattern": "main", "approvals": 1, "bypass": [{ "member": o.boss.member }] });
-    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "id": rule["id"], "rule": other }));
+    o.ok(
+        &o.boss,
+        "code.set_rule",
+        json!({ "repo": o.repo, "id": rule["id"], "rule": other, "reason": "We agreed on it." }),
+    );
     let landed = bypass(&o.boss).unwrap()["pull"]["landed"].clone();
     assert_eq!(landed["bypass"], json!({ "by": o.boss.author(), "reason": "It is on fire." }));
     assert_eq!((&landed["met"][0]["waived"], &landed["rules"][0]["version"]), (&json!(true), &json!(2)));
@@ -318,7 +354,7 @@ fn someone_who_took_part_does_not_approve_it() {
     let ada = o.add("Ada", "person", Some("write"));
     let (maker, other) = (o.add("Maker", "agent", Some("write")), o.add("Other", "agent", Some("write")));
     let rule = json!({ "pattern": "main", "approvals": 1, "review": { "agents": "always", "same_sponsor": true } });
-    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule }));
+    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule, "reason": "We agreed on it." }));
     let making = Actor { run: Some("r1".into()), ..maker };
     let (p, head) = o.propose(&making, "one", json!({}));
     let not = |who: &Actor| {
@@ -346,7 +382,7 @@ fn a_run_does_not_choose_who_approves_its_change() {
     let o = Org::new();
     let [maker, other] = ["Maker", "Other"].map(|n| o.add(n, "agent", Some("write")));
     let rule = json!({ "pattern": "main", "approvals": 1, "review": { "agents": "always", "same_sponsor": true } });
-    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule }));
+    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule, "reason": "Owners look." }));
     let place = format!("repo:{}", o.repo);
     let flow = |name: &str, on: &str| {
         let text = format!("name = '{name}'\non = [{on}]\n[[steps]]\nid = 'x'\nrun = 'make'\n");
@@ -377,6 +413,58 @@ fn a_run_does_not_choose_who_approves_its_change() {
     let cause = o.ok(&o.boss, "runs.get", json!({ "run": review["id"] }))["run"]["cause"].clone();
     assert_eq!((&cause["by"], cause["run"].as_str()), (&json!("event"), making.run.as_deref()));
     assert_eq!(not(&within(&other, review)), Value::Null);
+    assert!(o.needs(p).is_empty());
+}
+
+/// PR-6: an agent cannot bring its own reviewer, however generous the branch's rules are.
+#[test]
+fn an_agent_does_not_review_what_made_it_or_what_it_made() {
+    let o = Org::new();
+    let rule = json!({ "pattern": "main", "approvals": 2, "review": { "agents": "always", "same_sponsor": true } });
+    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule, "reason": "To try it" }));
+    let place = format!("repo:{}", o.repo);
+    let save = |who: &Actor, id: Option<&Actor>, name: &str| {
+        let text = format!("name = '{name}'\ninstructions = 'Help, says {}.'\n", who.member);
+        let mut i = json!({ "text": text });
+        if let Some(a) = id {
+            i["agent"] = json!(a.member);
+        }
+        let id_is_new = id.is_none();
+        let id = o.ok(who, "agents.save", i)["agent"]["id"].as_str().unwrap().to_owned();
+        if id_is_new {
+            o.ok(&o.boss, "access.give", json!({ "place": place, "to": { "member": id }, "level": "write" }));
+            // Only those who manage the organization can add agents.
+            if name.starts_with("Lead") || name == "Free" {
+                o.ok(&o.boss, "access.set_role", json!({ "member": id, "role": "admin" }));
+            }
+        }
+        Actor::member(&id, "web")
+    };
+    let lead = save(&o.boss, None, "Lead");
+    let below = save(&lead, None, "Lead below");
+    let [maker, other] = ["Maker", "Other"].map(|n| save(&lead, None, n));
+    let deep = save(&below, None, "Deep");
+    let [free, changed, also_free] = ["Free", "Changed", "Also free"].map(|n| save(&o.boss, None, n));
+    save(&lead, Some(&changed), "Changed");
+    // What a person writes later does not take it back.
+    save(&o.boss, Some(&changed), "Changed");
+
+    let (p, head) = o.propose(&maker, "one", json!({}));
+    let not = |who: &Actor| {
+        o.ok(who, "pulls.approve", json!({ "pull": p, "head": head }));
+        let all = o.get(p)["approvals"].as_array().unwrap().clone();
+        all.iter().find(|a| a["by"]["member"] == json!(who.member)).unwrap()["not"].clone()
+    };
+    for who in [&lead, &other, &deep, &changed] {
+        assert_eq!(not(who), "related");
+    }
+    assert_eq!(not(&free), Value::Null);
+    assert_eq!(o.needs(p), ["approvals"]);
+    // Reviewers have to be independent of each other too.
+    save(&free, None, "Helper of Free");
+    let q = save(&free, None, "Second of Free");
+    assert_eq!(not(&q), "related");
+    assert_eq!(not(&also_free), Value::Null);
     assert!(o.needs(p).is_empty());
 }
 
@@ -497,7 +585,7 @@ fn critical_code_needs_the_approvals_that_its_rule_asks_for() {
     };
     let main = write(o.main, None, ".forge/critical", "money/** -- moves money\n");
     let rule = json!({ "pattern": "main", "approvals": 1, "critical": { "approvals": 2 } });
-    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule }));
+    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule, "reason": "We agreed on it." }));
     let propose = |branch: &str, path: &str| {
         let head = write(main, Some(branch), path, "new");
         let input = json!({ "repo": o.repo, "branch": branch, "title": "A change", "description": "Why." });
@@ -581,7 +669,7 @@ fn those_above_follow_when_a_lower_one_changes_or_merges() {
         let o = Org::new();
         let (ada, bo) = (o.add("Ada", "person", Some("write")), o.add("Bo", "person", Some("write")));
         let rule = json!({ "pattern": "main", "method": method });
-        o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule }));
+        o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule, "reason": "We agreed on it." }));
         let a = o.push(&ada, "a", None, &[o.main], &[("a", "1"), ("low", "1")]);
         let b = o.push(&bo, "b", None, &[a], &[("a", "1"), ("low", "1"), ("mid", "1")]);
         o.push(&bo, "c", None, &[b], &[("a", "1"), ("low", "1"), ("mid", "1"), ("top", "1")]);
@@ -663,7 +751,7 @@ fn reverting_takes_back_one_change_and_nothing_after_it() {
     for method in ["merge", "squash", "rebase"] {
         let o = Org::new();
         let rule = json!({ "pattern": "main", "method": method });
-        o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule }));
+        o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule, "reason": "We agreed on it." }));
         let done = o.ticket("Done");
         let (p, head) = o.propose(&o.boss, "one", json!({ "closes": [done] }));
         o.no(&o.boss, "pulls.revert", json!({ "pull": p, "reason": "Too early." }));
@@ -692,7 +780,7 @@ fn a_comment_stays_with_its_lines_and_its_suggestion_becomes_a_commit() {
     let o = Org::new();
     let (ada, bot) = (o.add("Ada", "person", Some("write")), o.add("Bot", "agent", Some("write")));
     let rule = json!({ "pattern": "main", "review": { "threads": true } });
-    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule }));
+    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule, "reason": "We agreed on it." }));
     let head = o.push(&ada, "one", None, &[o.main], &[("a", "one\ntwo\nthree\nfour\n")]);
     let p = o.open(&ada, "one", "main");
     let on =
@@ -835,6 +923,69 @@ fn reviews_go_to_those_who_know_the_files_and_have_time() {
     let asked = ask(q);
     assert_eq!((asked.as_array().unwrap().len(), &asked[0]["team"]), (1, &json!("r")));
     assert!(free.iter().any(|m| asked[0]["who"] == json!({ "member": m })), "{asked}");
+}
+
+/// CODE-9: owners do not have to be asked by hand.
+#[test]
+fn owners_are_asked_to_review_changes_to_their_files_and_each_only_once() {
+    let mut o = Org::new();
+    let [ada, bo, cy] = ["Ada", "Bo", "Cy"].map(|n| o.add(n, "person", Some("write")));
+    let bot = o.add("Bot", "agent", Some("write"));
+    let boss = &o.boss;
+    for (team, member) in [("ops", &cy), ("solo", &ada)] {
+        o.ok(boss, "access.create_team", json!({ "name": team, "handle": team }));
+        o.ok(boss, "access.add_to_team", json!({ "team": team, "member": member.member }));
+        // Whoever makes a team is in it.
+        o.ok(boss, "access.remove_from_team", json!({ "team": team, "member": boss.member }));
+    }
+    let owners = "*.md @bo\n*.rs @ada @bot @solo\n*.sh @ops\nfree.md\n";
+    o.main = o.push(boss, "main", Some(o.main), &[o.main], &[("a", "1"), (".forge/owners", owners)]);
+    let boss = &o.boss;
+    let push = |from: Option<Oid>, on: Oid, more: &[(&str, &str)]| {
+        let files = [&[("a", "1"), (".forge/owners", owners)][..], more].concat();
+        o.push(&ada, "work", from, &[on], &files)
+    };
+    let member = |who: &Actor| json!({ "member": who.member });
+    let asked = |p: u64| {
+        let all = o.get(p)["pull"]["reviewers"].as_array().unwrap().clone();
+        let mut all: Vec<Value> = all.into_iter().map(|r| r["who"].clone()).collect();
+        all.sort_by_key(Value::to_string);
+        all
+    };
+    let sorted = |mut all: Vec<Value>| {
+        all.sort_by_key(Value::to_string);
+        all
+    };
+
+    // A draft asks nobody. Once it is ready, owners are asked, but not Ada or a team of only Ada,
+    // who made it. The last line that covers a file decides, so nobody owns `free.md`.
+    let first = push(None, o.main, &[("x.rs", "1"), ("free.md", "1")]);
+    let input = json!({ "repo": o.repo, "branch": "work", "title": "Work", "description": "Why.", "draft": true });
+    let p = o.ok(&ada, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
+    assert_eq!(asked(p), [] as [Value; 0]);
+    o.ok(&ada, "pulls.ready", json!({ "pull": p }));
+    assert_eq!(asked(p), [member(&bot)]);
+
+    // New commits reach files of others.
+    let second = push(Some(first), first, &[("x.rs", "1"), ("free.md", "1"), ("run.sh", "1"), ("b.md", "1")]);
+    assert_eq!(asked(p), sorted(vec![member(&bot), member(&bo), json!({ "team": "ops" })]));
+
+    // Whoever looks at what it may affect sees them too.
+    let v = o.ok(boss, "evidence.view", json!({ "on": format!("pull:{p}") }));
+    let affected = v["impact"]["affected"].as_array().unwrap();
+    let mut names: Vec<_> = affected.iter().map(|a| a["name"].as_str().unwrap()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["Ada", "Bo", "Bot", "ops", "solo"], "{v}");
+
+    // A request that was taken back stays so.
+    o.ok(boss, "pulls.ask_review", json!({ "pull": p, "who": [member(&bo)], "take_back": true }));
+    push(Some(second), second, &[("x.rs", "2"), ("free.md", "1"), ("run.sh", "1"), ("b.md", "2")]);
+    assert_eq!(asked(p), sorted(vec![member(&bot), json!({ "team": "ops" })]));
+
+    // The branch it goes into decides, not what the change says about owners.
+    let head = o.push(&cy, "grab", None, &[o.main], &[("a", "1"), (".forge/owners", "* @ops\n"), ("c.md", "1")]);
+    let q = o.open(&cy, "grab", "main");
+    assert_eq!((o.head(q), asked(q)), (head, vec![member(&bo)]));
 }
 
 #[test]
@@ -1005,7 +1156,11 @@ fn the_work_of_a_workflow_is_measured_by_what_became_of_it() {
 
 impl Org {
     fn policy(&self, limits: Value) -> Value {
-        self.ok(&self.boss, "pulls.set_unattended", json!({ "repo": self.repo, "policy": limits }))
+        self.ok(
+            &self.boss,
+            "pulls.set_unattended",
+            json!({ "repo": self.repo, "policy": limits, "reason": "We agreed on it." }),
+        )
     }
     fn state(&self, pull: u64) -> String {
         self.settle();
@@ -1037,7 +1192,11 @@ fn a_policy_merges_only_what_it_covers_and_says_why() {
     };
     // Whoever does not manage the repository sets none, and a program turns none on.
     for who in [&ana, &Actor { in_person: false, ..o.boss.clone() }] {
-        o.no(who, "pulls.set_unattended", json!({ "repo": o.repo, "policy": limits("on") }));
+        o.no(
+            who,
+            "pulls.set_unattended",
+            json!({ "repo": o.repo, "policy": limits("on"), "reason": "We agreed on it." }),
+        );
     }
     // One that reports merges nothing, and says that this is all that is in the way.
     let set = o.policy(limits("report"));
@@ -1045,13 +1204,13 @@ fn a_policy_merges_only_what_it_covers_and_says_why() {
     assert!(set["tried"]["consequences"].to_string().contains("no approval"));
     let id = set["policy"]["id"].clone();
     let turn = |mode: &str| {
-        let i = json!({ "repo": o.repo, "id": id, "policy": limits(mode) });
+        let i = json!({ "repo": o.repo, "id": id, "policy": limits(mode), "reason": "We agreed on it." });
         o.ok(&o.boss, "pulls.set_unattended", i)
     };
     turn("on");
     assert_eq!(o.state(before), "merged");
     let landed = o.get(before)["pull"]["landed"].clone();
-    let by = json!({ "unattended": { "policy": id, "version": 2, "set_by": o.boss.member } });
+    let by = json!({ "unattended": { "policy": id, "version": 2, "set_by": { "member": o.boss.member } } });
     assert!(landed["met"].as_array().unwrap().iter().any(|m| m["what"] == by), "{landed}");
     assert_eq!(landed["automatic"], true);
 
@@ -1073,13 +1232,13 @@ fn a_policy_merges_only_what_it_covers_and_says_why() {
     }
     // What decides how changes are judged never merges like this, whatever the policy says.
     let all = json!({ "pattern": "main", "mode": "on", "risk": "high" });
-    let i = json!({ "repo": o.repo, "id": id, "policy": all });
+    let i = json!({ "repo": o.repo, "id": id, "policy": all, "reason": "We agreed on it." });
     o.ok(&o.boss, "pulls.set_unattended", i.clone());
     let rules = o.change(&bot, "rules", &[(".forge/owners", "* @x")]);
     assert_eq!((o.state(rules), o.stops(rules)), ("open".into(), vec!["rules".into()]));
 
     // It takes away nothing that the branch asks for, and goes on when that is there.
-    let rule = json!({ "repo": o.repo, "rule": { "pattern": "main", "approvals": 1 } });
+    let rule = json!({ "repo": o.repo, "rule": { "pattern": "main", "approvals": 1 }, "reason": "We agreed on it." });
     o.ok(&o.boss, "code.set_rule", rule);
     let p = o.change(&bot, "seen", &[("src/8.rs", "x")]);
     assert_eq!((o.state(p), o.needs(p)), ("open".into(), vec!["approvals".into()]));
@@ -1099,7 +1258,7 @@ fn a_policy_merges_only_what_it_covers_and_says_why() {
     assert_eq!(o.stops(q), ["set_by"]);
     o.ok(&ana, "pulls.approve", json!({ "pull": q, "head": o.head(q) }));
     assert_eq!(o.state(q), "open");
-    o.ok(&o.boss, "pulls.remove_unattended", json!({ "repo": o.repo, "id": id }));
+    o.ok(&o.boss, "pulls.remove_unattended", json!({ "repo": o.repo, "id": id, "reason": "We agreed on it." }));
     assert_eq!(o.ok(&ana, "pulls.unattended", json!({ "repo": o.repo }))["items"], json!([]));
 }
 
@@ -1183,7 +1342,7 @@ fn what_an_agent_holds_up_is_let_go_by_whoever_could_approve_it() {
     // Where agents' approvals count, an agent can too.
     let again = ask(&bot);
     let rule = json!({ "pattern": "main", "approvals": 1, "review": { "agents": "always", "same_sponsor": true } });
-    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule }));
+    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule, "reason": "We agreed on it." }));
     assert_eq!(may(&other), json!([again]));
 }
 
@@ -1248,7 +1407,11 @@ fn whatever_a_merge_makes_is_signed() {
         edit("main", Some(method), &format!("{method}-new"));
         edit("main", None, &format!("{method}-meanwhile"));
         let rule = json!({ "pattern": "main", "signed": true, "method": method });
-        let set = o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "id": rule_id, "rule": rule }));
+        let set = o.ok(
+            &o.boss,
+            "code.set_rule",
+            json!({ "repo": o.repo, "id": rule_id, "rule": rule, "reason": "We agreed on it." }),
+        );
         rule_id = set["id"].clone();
         let p = o.open(&o.boss, method, "main");
         assert!(o.needs(p).is_empty(), "{method}: {:?}", o.needs(p));
@@ -1257,4 +1420,66 @@ fn whatever_a_merge_makes_is_signed() {
         let back = o.ok(&o.boss, "pulls.revert", json!({ "pull": p, "reason": "Not now." }));
         assert_eq!(state(back["pull"]["from"]["branch"].as_str().unwrap()), "by_plumbline", "{method}");
     }
+}
+
+/// CHAT-5 and CHAT-6: a pull request in a channel is approved, and talked about, from there.
+#[test]
+fn a_pull_request_is_approved_and_talked_about_from_a_channel() {
+    let o = Org::new();
+    let (ada, ben) = (o.add("Ada", "person", Some("write")), o.add("Ben", "person", Some("write")));
+    let cat = o.add("Cat", "person", Some("read"));
+    let guest = o.ok(&o.boss, "access.add_member", json!({ "name": "Gus", "kind": "person", "role": "guest" }));
+    let gus = person(guest["id"].as_str().unwrap());
+    let (p, head) = o.propose(&ada, "one", json!({}));
+    let (it, page) = (format!("pull:{p}"), json!({ "pull": p }));
+    let card = |who: &Actor| o.ok(who, "chat.previews", json!({ "objects": [it] }))["cards"][0].clone();
+    let offered = |who: &Actor| card(who)["actions"].clone();
+
+    // Offered to those who may, except whoever made it.
+    assert_eq!((offered(&ada), offered(&cat), card(&gus)), (json!([]), json!([]), Value::Null));
+    let approve = offered(&ben)[0].clone();
+    assert_eq!((&approve["op"], &approve["input"]["head"]), (&json!("pulls.approve"), &json!(head)));
+
+    // A button that was drawn for an earlier version does not approve the newer one.
+    let next = o.push(&ada, "one", Some(head), &[head], &[("a", "1"), ("one", "newer")]);
+    let _ = o.at(10, &ben, "pulls.approve", approve["input"].clone());
+    let given = |o: &Org| o.ok(&ben, "pulls.get", page.clone())["approvals"].clone();
+    assert!(given(&o).as_array().unwrap().iter().all(|a| a["head"] != json!(next)), "{}", given(&o));
+    let approve = offered(&ben)[0].clone();
+    assert_eq!(approve["input"]["head"], json!(next));
+    o.ok(&ben, "pulls.approve", approve["input"].clone());
+    assert_eq!(given(&o).as_array().unwrap().last().unwrap()["by"]["member"], json!(ben.member));
+    // Once is enough.
+    assert_eq!(offered(&ben), json!([]));
+
+    // What is said on its page and in the channel is one conversation, for those who may read it.
+    let input = json!({ "name": "general", "members": [ben.member, gus.member] });
+    let channel = o.ok(&ada, "chat.create_channel", input)["id"].clone();
+    let shown = o.ok(&ada, "chat.show_discussion", json!({ "channel": channel, "object": it }))["id"].clone();
+    let thread = format!("thread:{}", shown.as_str().unwrap());
+    o.ok(&ada, "chat.post", json!({ "conversation": it, "text": "From its page" }));
+    o.ok(&ben, "chat.post", json!({ "conversation": thread, "text": "From the channel" }));
+    let read = o.ok(&ada, "chat.read", json!({ "conversation": it }));
+    let texts: Vec<&Value> = read["messages"].as_array().unwrap().iter().map(|m| &m["text"]).collect();
+    assert_eq!(texts, ["From its page", "From the channel"]);
+    let seen = o.ok(&gus, "chat.read", json!({ "conversation": format!("channel:{}", channel.as_str().unwrap()) }));
+    assert_eq!(seen["messages"][0]["private"], true);
+    assert!(!seen.to_string().contains(&it), "{seen}");
+    for at in [&it, &thread] {
+        o.no(&gus, "chat.read", json!({ "conversation": at }));
+    }
+}
+
+/// What came from outside is accepted by approving it, so that is only offered where it is shown.
+#[test]
+fn what_comes_from_outside_is_not_approved_from_a_channel() {
+    let o = Org::new();
+    let eve = o.add("Eve", "person", None);
+    let own = o.ok(&eve, "code.create", json!({ "name": "fork" }))["id"].as_str().unwrap().to_owned();
+    o.push_to(&own, &eve, "main", None, &[], &[("a", "1")]);
+    o.push_to(&own, &eve, "gift", None, &[o.main], &[("a", "1"), ("gift", "new")]);
+    let input = json!({ "repo": o.repo, "from_repo": own, "branch": "gift", "title": "A gift", "description": "D" });
+    let p = o.ok(&eve, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
+    let cards = o.ok(&o.boss, "chat.previews", json!({ "objects": [format!("pull:{p}")] }));
+    assert_eq!((&cards["cards"][0]["title"], &cards["cards"][0]["actions"]), (&json!("A gift"), &json!([])));
 }

@@ -75,7 +75,7 @@ impl Fact {
         format!("memory:{}", self.id)
     }
     /// Whether the reader can read everything it came from (TKT-16, FAC-18).
-    fn readable(&self, v: &View) -> Result<bool, Fault> {
+    pub fn readable(&self, v: &View) -> Result<bool, Fault> {
         for place in &self.came_from {
             if v.level(place)? < Level::Read {
                 return Ok(false);

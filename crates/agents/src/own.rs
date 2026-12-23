@@ -108,6 +108,7 @@ fn workflow(tx: &mut Tx, m: &Member, a: &Agent, place: &Scope, rehearsal: bool) 
         uses: Vec::new(),
         shared: false,
         repairs: false,
+        held: false,
     };
     let text = workflows::definition::write(&d).map_err(|why| Fault::Broken(format!("agents: {why}")))?;
     tx.put(&Version { workflow: id, number: w.version, place: place.clone(), text, definition: d, by, at: tx.now() })?;
@@ -145,7 +146,7 @@ pub fn start(tx: &mut Tx, t: Task) -> Result<Result<Run, String>, Fault> {
 }
 /// Tells an agent more while it works on what [`start`] gave it, and says whether it was in time.
 /// The caller decided that whoever writes may.
-pub fn tell(tx: &mut Tx, run: &str, by: &str, text: &str, untrusted: bool) -> Result<bool, Fault> {
+pub fn tell(tx: &mut Tx, run: &str, by: Author, text: &str, untrusted: bool) -> Result<bool, Fault> {
     let Some(mut s) = tx.get::<Session>(&(run.to_owned(), 0, 0))? else { return Ok(false) };
     let over = tx.get::<StepRun>(&(run.to_owned(), 0, 0))?.is_none_or(|s| s.state.is_over());
     if over || s.phase == work::Phase::Ended || s.told.len() >= 50 {
@@ -154,7 +155,7 @@ pub fn tell(tx: &mut Tx, run: &str, by: &str, text: &str, untrusted: bool) -> Re
     if untrusted {
         tx.mark_untrusted(run);
     }
-    s.told.push(work::Told { by: by.to_owned(), text: expr::cut(text.trim(), LONGEST) });
+    s.told.push(work::Told { by, text: expr::cut(text.trim(), LONGEST) });
     tx.put(&s)?;
     Ok(true)
 }
@@ -275,7 +276,9 @@ pub(crate) fn help(tx: &mut Tx, s: &Session, what: &Use) -> Result<Result<Helper
         );
     }
     let Some(me) = work::actor(tx, s)? else { return Ok(Err("You were removed.".into())) };
-    let mut helps = me.helps;
+    let doing = Doing::load(tx, &s.run)?;
+    // Those that wait for this, and not those that only made the workflow what it is.
+    let mut helps = doing.run.within.as_ref().map(|w| w.helps.clone()).unwrap_or_default();
     helps.push(me.member);
     helps.sort();
     helps.dedup();
@@ -286,7 +289,7 @@ pub(crate) fn help(tx: &mut Tx, s: &Session, what: &Use) -> Result<Result<Helper
     if aside == 0 || aside > s.rest() {
         return Ok(Err("You do not have that much left to spend. Give less, or do it yourself.".into()));
     }
-    let run = Doing::load(tx, &s.run)?.run;
+    let run = doing.run.clone();
     let cause = Cause {
         by: StartedBy::Workflow,
         event: run.cause.event.clone(),
@@ -307,9 +310,10 @@ pub(crate) fn help(tx: &mut Tx, s: &Session, what: &Use) -> Result<Result<Helper
             at: s.at,
             item: s.item,
             helps,
-            caps: me.caps,
+            caps: doing.own_caps(me.caps),
             when_untrusted: me.when_untrusted.unwrap_or_default(),
         }),
+        under: doing.under(),
         draws,
         most: Some(aside),
         ..Start::new(cause)
@@ -355,7 +359,7 @@ pub(crate) fn on_heard(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
         _ => (format!("{} did not do it. {}", r.name, r.note), true),
     };
     let spent = tx.get::<Money>(&id)?.map_or(0, |m| m.spent);
-    work::heard(tx, &w.session, Heard { id, text, failed, aside: w.aside, spent })
+    work::heard(tx, &w.session, Heard { id, text, failed, aside: w.aside, spent, stop: false })
 }
 
 /// Rings when a step ended that perhaps had helpers.

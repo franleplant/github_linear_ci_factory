@@ -2,7 +2,7 @@
 import { Archive, ArchiveRestore, Check, FilePlus, History as Clock, Pencil, RotateCcw } from "lucide-react";
 import { Suspense, lazy, useState } from "react";
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router";
-import { useAct, useRead } from "../../api/client";
+import { useAct, useAll, useRead } from "../../api/client";
 import type { DocBrief, DocComment, Ops, Sitting } from "../../api/ops.gen";
 import { plural, t } from "../../text";
 import { Act, Anchored, By, Dialog, Form, FormButton, Loaded, Notice, ObjectPage, Page, RefusalText, Row, Rows, Said, Section, SelectField, Side, Tabs, Tag, TextField, Time } from "../../ui";
@@ -23,7 +23,7 @@ const projectOf = (place: string): string | undefined => (place.startsWith("proj
 export function NewDocument(p: { at?: string; primary?: boolean }) {
   const go = useNavigate();
   const teams = useTeams();
-  const projects = useRead("projects.list", {}, !p.at).data?.items ?? [];
+  const projects = useAll("projects.list", {}, !p.at).data?.items ?? [];
   const places = [
     ...teams.map((x) => ({ value: `team:${x.value}`, name: x.name })),
     ...projects.map((x) => ({ value: `project:${x.project.id}`, name: t("{name}, a project", { name: x.project.name }) })),
@@ -58,7 +58,7 @@ export function DocumentRows(p: { label: string; documents: DocBrief[] }) {
             <span className="ticket-meta">
               {d.open_comments > 0 && <span>{plural(d.open_comments, { one: "1 comment", other: "{n} comments" })}</span>}
               <By of={d.changed_by} />
-              <Time at={d.changed_at} />
+              <Time at={d.changed_at} style="age" />
             </span>
           }
         />
@@ -70,7 +70,7 @@ export function DocumentRows(p: { label: string; documents: DocBrief[] }) {
 function All() {
   const [search] = useSearchParams();
   const archived = search.has("away");
-  const read = useRead("documents.list", { archived });
+  const read = useAll("documents.list", { archived });
   return (
     <Page
       title={t("Documents")}

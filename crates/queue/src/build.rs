@@ -8,6 +8,7 @@ use code::gate;
 use code::model::{Method, Rule};
 use code::packs::fault;
 use kernel::*;
+use objects::object::Mode;
 use objects::{Oid, Source, walk};
 use pulls::Pull;
 use pulls::change;
@@ -187,6 +188,41 @@ pub fn put_on(
     Ok(Ok(parts))
 }
 
+/// The workflow files that differ between two commits.
+fn workflows(s: &impl Source, from: Option<Oid>, to: Oid) -> Result<BTreeSet<String>, Fault> {
+    let folder = |c: Oid| -> Result<Option<Oid>, Fault> {
+        let tree = s.commit(c).map_err(fault)?.tree;
+        let found = walk::at_path(s, tree, gate::WORKFLOWS).map_err(fault)?;
+        Ok(found.filter(|f| f.mode == Mode::Folder).map(|f| f.id))
+    };
+    let (old, new) = (from.map(folder).transpose()?.flatten(), folder(to)?);
+    if old == new {
+        return Ok(BTreeSet::new());
+    }
+    let all = objects::diff::trees(s, old, new).map_err(fault)?;
+    Ok(all.into_iter().map(|c| format!("{}/{}", gate::WORKFLOWS, c.path)).collect())
+}
+/// The workflow files that count in a test of `commit` as they are there. The branch's own count
+/// instead if any of the pull requests in it changes one and nobody accepted that (CODE-17).
+pub fn redefined(v: &View, repo: &Repo, branch: &str, commit: Oid, pulls: &[u64]) -> Result<Vec<String>, Fault> {
+    let s = repo.reader(v)?;
+    let Some(tip) = change::tip(v, repo, branch)? else { return Ok(vec![]) };
+    let mut all = workflows(&s, Some(tip), commit)?;
+    for id in pulls {
+        if all.is_empty() {
+            break;
+        }
+        let p = pulls::model::get(v, *id)?;
+        if p.rules_accepted.as_ref().is_none_or(|a| a.head != p.head) {
+            let base = walk::merge_bases(&s, tip, p.head).map_err(fault)?.first().copied();
+            for path in workflows(&s, base, p.head)? {
+                all.remove(&path);
+            }
+        }
+    }
+    Ok(all.into_iter().collect())
+}
+
 /// Which of these pull requests change the same places as one entry.
 pub fn at_odds(v: &View, repo: &Repo, e: &Entry, others: &[Queued]) -> Result<Vec<u64>, Fault> {
     let s = repo.reader(v)?;
@@ -213,6 +249,7 @@ pub fn keeps_out(i: &Item) -> bool {
         | What::Rules
         | What::Untrusted
         | What::Policy
+        | What::Flagged
         | What::Threads
         | What::Before => true,
         What::Conflicts
@@ -225,11 +262,30 @@ pub fn keeps_out(i: &Item) -> bool {
     }
 }
 
+fn asking(e: &Entry, tested: Option<Oid>) -> Asking {
+    let waived_by = e.bypass.as_ref().map(|b| b.by.member.clone());
+    Asking { waived_by, unattended: e.automatic, queue: true, tested }
+}
+/// What evidence is still missing about a combined version (MQ-2).
+pub fn unproved(v: &View, t: &Test) -> Result<Vec<String>, Fault> {
+    let mut all = Vec::new();
+    for id in &t.entries {
+        let e = crate::line::entry(v, id)?;
+        let asking = asking(&e, Some(t.commit));
+        for q in &e.pulls {
+            let s = ready::standing(v, &as_queued(v, &e, q)?, &asking)?;
+            all.extend(s.items.into_iter().filter(|i| i.what == What::Evidence).map(|i| i.text));
+        }
+    }
+    all.dedup();
+    Ok(all)
+}
+
 /// Confirms everything the policy asks apart from checks (MQ-7): what each pull request of an
 /// entry has, or what is missing.
-pub fn confirm(v: &View, e: &Entry) -> Result<Result<Vec<(Pull, Standing)>, String>, Fault> {
-    let asking =
-        Asking { waived_by: e.bypass.as_ref().map(|b| b.by.member.clone()), unattended: e.automatic, queue: true };
+/// With `tested`, evidence has to be about that commit, unless it carries over (MQ-2).
+pub fn confirm(v: &View, e: &Entry, tested: Option<Oid>) -> Result<Result<Vec<(Pull, Standing)>, String>, Fault> {
+    let asking = asking(e, tested);
     if v.level_for(&e.by, &Scope::repo(&e.repo))? < Level::Write {
         return Ok(Err("Whoever queued it no longer has write access.".into()));
     }

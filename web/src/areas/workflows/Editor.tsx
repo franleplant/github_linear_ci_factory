@@ -9,7 +9,7 @@ import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { useEffect, useMemo, useRef } from "react";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import { type OpName, type WorkflowProblem, events, ops } from "../../api/ops.gen";
 import { fromServer, t } from "../../text";
 import { useMembers } from "../../ui";
@@ -27,14 +27,15 @@ const look = [EditorView.lineWrapping, lineNumbers(), StreamLanguage.define(toml
 type Values = Record<string, () => Completion[]>;
 /** What exists here that a field can name, by the field's path. */
 function useValues(place: string, writes: boolean): Values {
-  const secrets = useRead("secrets.list", { place }).data?.items;
+  const secrets = useAll("secrets.list", { place }).data?.items;
   const targets = useRead("targets.list", { place }).data?.targets;
-  const others = useRead("workflows.list", {}).data?.items;
+  const others = useAll("workflows.list", {}).data?.items;
   const components = useRead("components.list", {}, writes).data?.items;
   const agents = useRead("agents.list", {}, writes).data?.items;
+  const channels = useAll("chat.channels", {}, writes).data?.items;
   const members = useMembers();
   const places = usePlaces();
-  // Labels are not kept anywhere but on tickets.
+  // Labels are not kept anywhere but on tickets. The first page is enough for a suggestion.
   const team = (place.startsWith("team:") ? place : places.find((x) => x.scope.startsWith("team:"))?.scope)?.slice("team:".length);
   const tickets = useRead("tickets.list", { team: team ?? "", limit: 500 }, writes && Boolean(team)).data?.items;
   return useMemo(() => {
@@ -58,6 +59,7 @@ function useValues(place: string, writes: boolean): Values {
       "steps.deploy.to": target,
       "steps.ask.of": member,
       "steps.act.op": () => (Object.keys(ops) as OpName[]).filter((o) => !ops[o].query).map((label) => ({ label, detail: t(ops[label].title), info: t(ops[label].about) })),
+      "steps.act.input.conversation": () => (channels ?? []).filter((c) => c.name).map((c) => ({ label: `channel:${c.id}`, detail: c.purpose, displayLabel: `#${c.name}` })),
       "steps.act.input.team": own("team:"),
       "steps.act.input.repo": own("repo:"),
       "steps.workflow.id": () => (others ?? []).map((w) => ({ label: w.id, detail: w.name, displayLabel: w.name })),
@@ -66,7 +68,7 @@ function useValues(place: string, writes: boolean): Values {
       "steps.act.input.labels": () => [...new Set((tickets ?? []).flatMap((x) => x.labels))].sort().map((label) => ({ label })),
       "on.zone": () => Intl.supportedValuesOf("timeZone").map((label) => ({ label })),
     };
-  }, [secrets, targets, others, components, agents, tickets, members.size, places.length]);
+  }, [secrets, targets, others, components, agents, tickets, channels, members.size, places.length]);
 }
 
 function suggest(schema: Schema | undefined, values: Values) {

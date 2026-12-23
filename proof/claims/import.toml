@@ -60,3 +60,66 @@ covers = "code"
 file = "crates/sim/tests/convert.rs"
 check = "pipelines_of_a_repository_become_workflows_that_can_be_saved"
 limits = "One repository with two pipelines and one file that cannot be read."
+
+[[claim]]
+supports = ["ADM-6", "ADM-7"]
+claim = "When a field can change both here and in another service, a value that somebody changed is never replaced without asking, and two different changes are always a conflict."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/sync.rs"
+check = "no_change_is_ever_replaced_unseen"
+limits = "All values of one byte, for one field. That imports ask this rule for every field is tested."
+
+[[claim]]
+supports = ["ADM-6"]
+claim = "Once a value was taken from the other service, looking again finds nothing more to do."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/sync.rs"
+check = "taking_it_twice_changes_nothing_more"
+limits = "All values of one byte, for one field."
+
+[[claim]]
+supports = ["ADM-4", "ACC-11"]
+claim = "Tickets from Beads keep their author, dates, state, links, comments and mentions of each other. People are matched to members by address, others appear as authors without access, and nobody is notified."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/imports.rs"
+check = "everything_arrives_as_it_was_there"
+limits = "One small export, written by hand. Beads only: the other services that ADM-4 names are not imported yet."
+
+[[claim]]
+supports = ["ADM-6"]
+claim = "An import that is stopped, or whose server fails at any commit, ends with the same tickets, comments, links and report as one that was never interrupted, and nothing arrives twice."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/imports.rs"
+check = "an_import_that_is_interrupted_anywhere_ends_as_one_that_was_not"
+limits = "12 random exports of 20 to 80 issues, each imported and then repeated with another version, with a fault in one of four commits. One worker at a time."
+
+[[claim]]
+supports = ["ADM-6"]
+claim = "Repeating an import brings in what changed there, adds nothing twice, keeps what was changed here, and leaves it to a person where both changed the same field."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/imports.rs"
+check = "repeating_brings_what_changed_there_and_keeps_what_changed_here"
+limits = "Chosen cases."
+
+[[claim]]
+supports = ["ACC-14", "ADM-4"]
+claim = "What an import brings is untrusted until an administrator accepts it in person, for all of it or only for what members with write access wrote, and what others changed since is not included."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/imports.rs"
+check = "what_arrives_counts_as_written_outside_until_a_person_accepts_it"
+limits = "Chosen cases. The export has no authors with write access, so accepting only members accepts nothing here."
+
+[[claim]]
+supports = ["ADM-6", "ACC-1"]
+claim = "Only administrators can start, look at, or change an import."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/imports.rs"
+check = "only_an_administrator_imports_and_only_they_see_it"
+limits = "One member without that access, for each operation that names an import."

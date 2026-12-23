@@ -1,7 +1,7 @@
 import { Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, Route, Routes, useParams } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll } from "../../api/client";
 import { t } from "../../text";
 import { Loaded, Notice, Page, Row, Rows, Tabs, Tag } from "../../ui";
 import { Budgets } from "./Budgets";
@@ -37,6 +37,9 @@ const views: Record<string, { name: string; show: () => ReactNode }> = {
   usage: { name: t("Usage"), show: () => <Usage /> },
 };
 
+/** What is set up once. */
+const rare = new Set(["components", "machines", "secrets", "budgets", "usage"]);
+
 function List() {
   const { view = "runs" } = useParams();
   const where = useWhere();
@@ -58,7 +61,7 @@ function List() {
         <Tabs
           label={t("What to show")}
           at={inPlace(`/workflows/${known}`, where)}
-          tabs={Object.entries(views).map(([path, x]) => ({ to: inPlace(`/workflows/${path}`, where), name: x.name }))}
+          tabs={Object.entries(views).map(([path, x]) => ({ to: inPlace(`/workflows/${path}`, where), name: x.name, rare: rare.has(path) }))}
         />
       }
     >
@@ -79,7 +82,7 @@ function Runs() {
 
 function All() {
   const place = useWhere();
-  const read = useRead("workflows.list", place ? { place } : {});
+  const read = useAll("workflows.list", place ? { place } : {});
   const failing = useFailing(place);
   const none = (
     <Notice title={t("No workflows here yet")}>

@@ -162,13 +162,13 @@ fn carry_out(args: &[String], io: &mut Io) -> Result<()> {
             follow(&|| sign_in::current(io.env), given["after"].as_u64(), how.json, io.out)
         }
         [area] | [area, "help"] => {
-            let catalog = sign_in::current(io.env)?.catalog()?;
+            let catalog = sign_in::current(io.env)?.area(area)?;
             say(&area_help(&catalog, area)?);
             Ok(())
         }
         [area, action, ..] => {
             let client = sign_in::current(io.env)?;
-            let catalog = client.catalog()?;
+            let catalog = client.area(area)?;
             let name = format!("{area}.{}", action.replace('-', "_"));
             let ops = catalog["ops"].as_array().cloned().unwrap_or_default();
             let Some(op) = ops.iter().find(|o| o["name"] == name.as_str()) else {
@@ -224,12 +224,16 @@ pub(crate) fn random() -> Result<String> {
     Ok(hex(&random))
 }
 pub(crate) fn base64url(bytes: &[u8]) -> String {
-    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    base64(bytes).trim_end_matches('=').replace('+', "-").replace('/', "_")
+}
+pub(crate) fn base64(bytes: &[u8]) -> String {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::new();
     for three in bytes.chunks(3) {
         let n = three.iter().fold(0_usize, |n, b| n << 8 | usize::from(*b)) << (8 * (3 - three.len()));
         let letter = |i: usize| char::from(LETTERS[n >> (18 - 6 * i) & 63]);
         out.extend((0..=three.len()).map(letter));
+        out.extend((three.len()..3).map(|_| '='));
     }
     out
 }
@@ -258,10 +262,10 @@ pub(crate) fn unescaped(text: &str) -> String {
 pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
-fn read_all(input: &mut dyn BufRead) -> std::result::Result<String, String> {
-    let mut text = String::new();
-    input.read_to_string(&mut text).map_err(|e| e.to_string())?;
-    Ok(text)
+fn read_all(input: &mut dyn BufRead) -> std::result::Result<Vec<u8>, String> {
+    let mut all = Vec::new();
+    input.read_to_end(&mut all).map_err(|e| e.to_string())?;
+    Ok(all)
 }
 fn events(v: &Value) -> String {
     let of = |e: &Value| {
@@ -271,6 +275,9 @@ fn events(v: &Value) -> String {
 }
 
 fn areas(catalog: &Value) -> Vec<String> {
+    if let Some(all) = catalog["areas"].as_array() {
+        return all.iter().filter_map(|a| Some(a.as_str()?.to_owned())).collect();
+    }
     let mut all: Vec<String> = catalog["ops"]
         .as_array()
         .into_iter()
@@ -372,6 +379,17 @@ impl Client {
     }
     pub(crate) fn catalog(&self) -> Result<Value> {
         self.get("/api/catalog")
+    }
+    /// Only what one area can do, which is a small part of it all.
+    fn area(&self, area: &str) -> Result<Value> {
+        if !area.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b)) {
+            return self.catalog();
+        }
+        match self.get(&format!("/api/catalog/{area}")) {
+            // A server from before this was there.
+            Err(Failed::Refused(_)) => self.catalog(),
+            other => other,
+        }
     }
     pub(crate) fn get(&self, path: &str) -> Result<Value> {
         self.answered(self.http.get(format!("{}{path}", self.to.url)).call())

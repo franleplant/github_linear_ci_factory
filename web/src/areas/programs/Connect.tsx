@@ -2,7 +2,7 @@
 import { Plug } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-import { type Secret, issuer, org, secret, useAct, useRead } from "../../api/client";
+import { type Secret, issuer, org, secret, useAct, useAll, useRead } from "../../api/client";
 import type { ProgramView } from "../../api/ops.gen";
 import { rich, t } from "../../text";
 import { Form, Loaded, Notice, Page, RefusalText, SelectField } from "../../ui";
@@ -39,7 +39,7 @@ export function Connect() {
     ...(scope === null ? {} : { scope }),
   };
   const review = useRead("programs.review", asking, true, (r) => r.looking);
-  const teams = useRead("access.teams", {});
+  const teams = useAll("access.teams", {});
   const lookUp = useAct("programs.look_up");
   const unknown = Boolean(review.data && !review.data.program && !review.data.looking && !review.data.problem);
   const { mutate, isIdle } = lookUp;

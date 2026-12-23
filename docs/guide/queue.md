@@ -4,7 +4,7 @@ A merge queue merges changes one after another, each tested exactly as it will l
 
 ## Give a branch a queue
 
-A rule of the repository does it. Name the checks that have to pass.
+A rule of the repository does it, which a person sets or agrees to. Name the checks that have to pass.
 
 ```sh
 plumbline code create web --visibility private
@@ -12,7 +12,8 @@ git clone $SERVER/git/acme/web
 cd web
 git commit --allow-empty -m "Begin"
 git push origin HEAD:main
-plumbline code set-rule web '{"pattern": "main", "queue": true, "checks": ["test"]}'
+plumbline rules propose code.set_rule '{"repo": "web", "rule": {"pattern": "main", "queue": true, "checks": ["test"]}}' "Changes used to break each other"
+# A person agrees to it in Plumbline, under Agents, Rules.
 plumbline queue list
 ```
 
@@ -87,8 +88,11 @@ plumbline queue let-cases-go $PULL "They tested the old page"   # refused, as no
 ## Tune it
 
 ```sh
-plumbline queue set web --most 10 --wait-minutes 5 --retries 1
+plumbline rules propose queue.set '{"repo": "web", "most": 10, "wait_minutes": 5, "retries": 1}' "Many small changes arrive at once"
+plumbline queue set web --most 10 --reason "Many small changes arrive at once"   # refused, as a person has to confirm it
 plumbline queue measures web --days 30
 ```
+
+How often a failed check is tried again decides what counts as passed, so these settings are rules. A person who manages the repository changes them on the queue's Settings tab, or agrees to a proposal under Agents, Rules.
 
 The measures show how long merging took, how much failed and why, and what it cost.
