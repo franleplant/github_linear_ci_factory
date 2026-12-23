@@ -41,14 +41,28 @@ web() {
   (cd web && npm run -s build)
 }
 e2e() { scripts/e2e.sh; }
-spec() { if [ -x spec/check.sh ]; then spec/check.sh; else echo "spec/check.sh is not here yet"; fi; }
+spec() {
+  # The models and proofs are slow and read few files. The mark sits next to the oracle they build,
+  # so that skipping them never leaves an oracle from another version.
+  local models mark=spec/lean/.lake/passed
+  models=$(key models)
+  if [ -n "${REUSE:-}" ] && [ -n "$models" ] && [ "$(cat "$mark" 2>/dev/null)" = "$models" ]; then
+    echo "== models and proofs passed before on exactly these files"
+  else
+    rm -f "$mark"
+    spec/check.sh
+    if [ -n "$models" ] && [ "$(key models)" = "$models" ]; then echo "$models" >"$mark"; fi
+  fi
+  # The product answers the way the proved ticket rules do.
+  ORACLE="$PWD/spec/lean/.lake/build/bin/oracle" cargo test -q -p sim --test oracle -- --ignored
+}
 evidence() { cargo xtask evidence; }
 
-# What the slow checks read. The others may read anything.
+# What the slow checks read. The others may read anything, and so may the rest of spec.
 reads() {
   case "$1" in
     kani) echo crates/rules Cargo.toml Cargo.lock rust-toolchain.toml clippy.toml flake.nix flake.lock scripts/check.sh ;;
-    spec) echo spec PRODUCT.md flake.nix flake.lock scripts/check.sh ;;
+    models) echo spec PRODUCT.md flake.nix flake.lock scripts/check.sh ;;
     *) echo . ;;
   esac
 }

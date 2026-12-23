@@ -58,15 +58,18 @@ export function plural(n: number, forms: Partial<Record<Intl.LDMLPluralRule, str
 
 /** The same as `t`, where what is filled in can be a link or another element. */
 export function rich(source: string, values: Record<string, ReactNode>): ReactNode[] {
-  return translated(source)
-    .split(/\{(\w+)\}/)
-    .map((part, i) => (i % 2 ? values[part] : part));
+  // In a made-up language each piece is marked by itself, because each is a text of its own.
+  const parts = (code in PSEUDO ? accented(source) : translated(source)).split(/\{(\w+)\}/);
+  return parts.map((part, i) => (i % 2 ? values[part] : code in PSEUDO && part ? `⟦${part}⟧` : part));
 }
 
 const locale = (): string | undefined => (code === "en" || code in PSEUDO ? navigator.language : code);
 
 export const number = (n: number, options?: Intl.NumberFormatOptions): string => new Intl.NumberFormat(locale(), options).format(n);
-export const list = (items: string[]): string => new Intl.ListFormat(locale() ?? "en", { type: "conjunction" }).format(items);
+export const list = (items: string[]): string => {
+  const all = new Intl.ListFormat(locale() ?? "en", { type: "conjunction" }).format(items);
+  return code in PSEUDO ? `⟦${all}⟧` : all;
+};
 
 /** The full moment, in the viewer's time zone, which it names. */
 export const fullTime = (at: number): string =>
