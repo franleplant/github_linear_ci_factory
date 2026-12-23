@@ -1,0 +1,46 @@
+name = "Jira"
+about = "Issues and comments in Jira Cloud"
+own = "The address of your site, such as https://example.atlassian.net."
+key = "Your email address, a colon, and an API token, such as ana@example.com:TOKEN. Make the token at id.atlassian.com under Security. Agents then do what that account can."
+auth = ["authorization", "Basic {base64}"]
+[headers]
+accept = "application/json"
+
+[events]
+setup = "In Jira, an administrator opens Settings, System, WebHooks, and makes one with this address and this secret."
+signature = "x-hub-signature"
+how = "hmac"
+kind = ["body:webhookEvent"]
+delivery = "header:x-atlassian-webhook-identifier"
+examples = ["jira:issue_created", "jira:issue_updated", "comment_created"]
+
+[[tools]]
+name = "search_issues"
+about = "Finds issues with JQL, such as project = SHOP AND status != Done ORDER BY created DESC."
+path = "/rest/api/3/search/jql?maxResults=20&fields=summary,status,priority,assignee,created,issuetype&jql={{ jql }}"
+input = { jql = "The query. It has to limit the search, such as to a project." }
+keep = ["issues", "key", "fields", "summary", "status", "name", "priority", "assignee", "displayName", "created", "issuetype", "nextPageToken"]
+[[tools]]
+name = "get_issue"
+about = "Shows an issue with its text and comments."
+path = "/rest/api/2/issue/{{ issue }}?fields=summary,description,status,priority,assignee,created,comment,issuetype"
+input = { issue = "Its key, such as SHOP-12." }
+keep = ["key", "fields", "summary", "description", "status", "name", "priority", "assignee", "author", "displayName", "created", "comment", "comments", "body", "issuetype"]
+[[tools]]
+name = "create_issue"
+about = "Creates an issue in a project."
+changes = true
+method = "POST"
+path = "/rest/api/2/issue"
+input = { project = "The project's key, such as SHOP.", type = "Such as Task or Bug.", summary = "A title.", description = "What it says." }
+body = { fields = { project = { key = "{{ project }}" }, issuetype = { name = "{{ type }}" }, summary = "{{ summary }}", description = "{{ description }}" } }
+keep = ["key"]
+[[tools]]
+name = "comment"
+about = "Writes a comment on an issue."
+changes = true
+method = "POST"
+path = "/rest/api/2/issue/{{ issue }}/comment"
+input = { issue = "The issue's key, such as SHOP-12.", body = "What to say." }
+body = { body = "{{ body }}" }
+keep = ["id", "created"]

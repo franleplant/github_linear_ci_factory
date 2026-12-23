@@ -12,7 +12,18 @@ fn body(ask: &Ask) -> Value {
     for t in &ask.turns {
         match t {
             Turn::Told(t) => messages.push(json!({ "role": "user", "content": t })),
-            Turn::Results(all) => messages.extend(all.iter().map(result)),
+            Turn::Results(all) => {
+                messages.extend(all.iter().map(result));
+                // The answer to a tool can only be text here, so pictures follow it.
+                let shown = all.iter().filter_map(|d| d.picture.as_ref().filter(|_| ask.sees).map(|p| (d, p)));
+                messages.extend(shown.map(|(d, p)| {
+                    let url = format!("data:{};base64,{}", p.media, p.data);
+                    json!({ "role": "user", "content": [
+                        { "type": "text", "text": format!("The picture {}", d.text) },
+                        { "type": "image_url", "image_url": { "url": url } },
+                    ] })
+                }));
+            }
             Turn::Model { raw, .. } if raw.kind == Kind::Compatible => messages.push(raw.content.clone()),
             Turn::Model { blocks, .. } => messages.push(said(blocks)),
         }

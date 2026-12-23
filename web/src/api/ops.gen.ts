@@ -1,6 +1,10 @@
 // Written by `cargo xtask generate` from the operation registry. Do not edit.
 import type { Kind } from "./command";
 
+export type AcceptedBy = {
+  member: string;
+  at: number;
+};
 /** An independent reviewer accepted that a check matches a claim (EV-26). It holds for exactly what they saw. */
 export type AcceptedMatch = {
   by: string;
@@ -49,6 +53,8 @@ export type Actor = {
   asked_by?: string | null;
   /** Who answers for the workflow in which an agent does this, if it is not the member. A workflow never does more than its owner could, whichever agent works in it (ACC-12). */
   owner?: string | null;
+  /** The members whose work this is a part of: an agent that asked another one for help, and who answers for its workflow. A helper never does more than any of them could (FAC-10). */
+  helps?: (string)[];
   /** From the token, the workflow and the run. */
   caps?: (Caps)[];
   /** `web`, `mcp`, `api`, `cli`, `git`, `run`, or `system`. */
@@ -61,8 +67,12 @@ export type Actor = {
   run?: string | null;
   /** This run has executed or read untrusted content, so what it produces is untrusted (ACC-14). */
   untrusted?: boolean;
+  /** The only operations with which its run can still change anything once it is untrusted (FAC-14), as in [`Caps::operations`]. There is no such limit if this is absent. */
+  when_untrusted?: (string)[] | null;
   /** The person confirmed this themselves with their own sign-in (ACC-11). Never set for a token, a connected client or an agent. */
   in_person?: boolean;
+  /** The person who approved exactly this operation with exactly this input, in a run that has to ask (FAC-9, FAC-27). Only set by Plumbline, on what it then carries out. */
+  approved_by?: string | null;
 };
 /** An address as it is shown. */
 export type AddressView = {
@@ -116,12 +126,37 @@ export type AgentDefinition = {
   fallback?: string | null;
   /** How much it thinks before it acts. */
   effort?: Effort;
-  /** What it can use: operations such as `tickets.comment`, or `tickets.*` for a whole area. */
+  /** What it can use: operations such as `tickets.comment`, or `tickets.*` for a whole area. Tools of a connected service are written `@sentry.get_issue` or `@sentry.*`. */
   tools?: (string)[];
   may?: AgentPermissions;
+  /** Keeps what it learns for later tasks. Its sponsor, and whoever can read what that came from, can see, correct and remove it. */
+  memory?: boolean;
+  /** The agents it can ask for help, by name. They work for it, and can do no more than it can. */
+  helpers?: (string)[];
+  /** What it can do on a machine of its own. It gets one only while it uses it. */
+  hands?: (AgentHand)[];
+  /** What that machine is like. */
+  machine?: AgentMachine;
   limits?: AgentLimits;
   /** How it should work. It reads this before every task. */
   instructions?: string;
+};
+/** A file in a repository that says how to work there. */
+export type AgentGuide = {
+  repo: string;
+  path: string;
+  /** The version it was read from. */
+  commit: string;
+};
+export type AgentHand = "read" | "change" | "run";
+/** Another agent at work on a part of it. */
+export type AgentHelp = {
+  run: string;
+  agent: string;
+  task: string;
+  state: RunState;
+  /** In millionths of a dollar. */
+  cost: number;
 };
 export type AgentLimits = {
   /** The most one task may cost. What the workflow's step says counts too. */
@@ -139,6 +174,11 @@ export type AgentListed = {
   outside: boolean;
   /** Nobody answers for it now, so it can do nothing. */
   paused: boolean;
+};
+export type AgentMachine = {
+  /** The container image with the programs it needs. The runner's own if left out. A workflow's step can name another. */
+  image?: string | null;
+  size?: MachineSize;
 };
 /** One part of an agent's plan, which people watch it by (FAC-6). */
 export type AgentMilestone = {
@@ -166,6 +206,8 @@ export type AgentPermissions = {
   write?: (Scope)[];
   /** Places it can manage, which few agents need. */
   manage?: (Scope)[];
+  /** What it can still change after it has read something from outside that nobody accepted, when it was given a task directly: operations such as `tickets.comment`. In a workflow, that says. */
+  when_untrusted?: (string)[];
 };
 export type AgentPhase = "ready" | "thinking" | "acting" | "ended";
 /** Something wrong with a definition, and where. */
@@ -183,6 +225,12 @@ export type AgentStep = {
   /** The most this step may cost, in dollars, within the run's limit. The run's limit if left out. */
   dollars?: number | null;
 };
+/** The emergency stop of a place (FAC-17). */
+export type AgentStop = {
+  place: Scope;
+  by: string;
+  at: number;
+};
 export type AgentVersionLine = {
   number: number;
   by: string;
@@ -196,9 +244,13 @@ export type AgentWork = {
   phase: AgentPhase;
   /** Its plan, which is what to watch it by. */
   plan: (AgentMilestone)[];
+  /** The files in repositories that told it how to work there. */
+  guidance: (AgentGuide)[];
+  /** Other agents that it asked for help, in the order it did. */
+  helpers: (AgentHelp)[];
   /** What it is doing now, in a few words. */
   now: string;
-  /** In millionths of a dollar. */
+  /** In millionths of a dollar, with what its helpers cost or may still cost. */
   cost: number;
   limit: number;
   used: ModelTokens;
@@ -209,6 +261,8 @@ export type AgentWork = {
   started_at: number;
   ended_at?: number | null;
   can_steer: boolean;
+  /** How it went, once it ended. */
+  outcome?: AgentOutcome | null;
 };
 /** Another ticket that is like this one. */
 export type Alike = {
@@ -394,7 +448,7 @@ export type Brief = {
   created_at: number;
   updated_at: number;
   closed_at?: number | null;
-  fields: Record<string, never>;
+  fields: Record<string, unknown>;
 };
 export type Brought = {
   id: Oid;
@@ -842,6 +896,38 @@ export type ConflictPart = {
 };
 };
 export type ConflictWhy = "lines" | "not_text" | "deleted_here" | "deleted_there" | "moved_apart" | "in_the_way" | "kind";
+/** What can be seen of a connection. Its key and its secret cannot be read back by anyone. */
+export type Connection = {
+  /** Its short name, as in `@sentry.get_issue` and `connection:sentry`. */
+  id: string;
+  /** Which kind of service it is, such as `sentry`. */
+  service: string;
+  name: string;
+  /** Where it is reached. Nothing for email. */
+  address?: string | null;
+  tools: (ConnectionTool)[];
+  has_key: boolean;
+  /** Only those who can read the connection can read what is in the service. Agents may then tell it what all of them can read. If not, a run that read something that is not public can tell it nothing. */
+  inside: boolean;
+  connected_by: string;
+  at: number;
+  /** The last time it sent something, if it ever did. */
+  heard_at?: number | null;
+  /** The last thing that went wrong with it, in words, until it works again. */
+  trouble?: string | null;
+};
+export type ConnectionTool = {
+  name: string;
+  about: string;
+  /** It changes something there. For an MCP server, this is what the server says. */
+  changes: boolean;
+  /** Agents can use it. */
+  allowed: boolean;
+  /** The server describes it differently than when it was allowed, so that has to be done again. */
+  differs?: boolean;
+  /** What it takes, as a JSON schema. */
+  input: unknown;
+};
 export type ConsideredEvent = {
   id: string;
   workflow: string;
@@ -903,7 +989,7 @@ export type CreateIn = {
   /** What someone needs to be able to do to take it, such as `rust` or `design`. */
   needs?: (string)[] | null;
   /** The team's own fields. `null` clears one. */
-  fields?: Record<string, never> | null;
+  fields?: Record<string, unknown> | null;
   /** All of its acceptance criteria, one sentence each. Those whose words do not change keep their evidence. */
   criteria?: (string)[] | null;
   /** What the ticket asks of its criteria before it is done. */
@@ -1441,7 +1527,7 @@ export type Fields = {
   /** What someone needs to be able to do to take it, such as `rust` or `design`. */
   needs?: (string)[] | null;
   /** The team's own fields. `null` clears one. */
-  fields?: Record<string, never> | null;
+  fields?: Record<string, unknown> | null;
   /** All of its acceptance criteria, one sentence each. Those whose words do not change keep their evidence. */
   criteria?: (string)[] | null;
   /** What the ticket asks of its criteria before it is done. */
@@ -1549,6 +1635,54 @@ export type Flagged = {
   due: number;
   late: boolean;
 };
+export type FlowAgent = {
+  agent: string;
+  at?: string | null;
+};
+export type FlowCount = {
+  succeeded: number;
+  failed: number;
+  cancelled: number;
+  /** In millionths of a dollar. */
+  cost: number;
+};
+export type FlowDay = {
+  /** The end of these 24 hours. The last one ends now. */
+  until: number;
+  ended: FlowCount;
+};
+export type FlowItem = {
+  run: string;
+  stage: FlowStage;
+  state: RunState;
+  place: Scope;
+  /** What it is about, such as `ticket:k3f9`. */
+  about?: string | null;
+  /** Why it is where it is, in words. */
+  note: string;
+  /** The agents working on it now, and what each is at, if you may see that. */
+  agents: (FlowAgent)[];
+  /** Since when it is at this stage, or when it was created. */
+  since: number;
+  /** In millionths of a dollar. */
+  cost: number;
+};
+export type FlowLane = {
+  workflow: string;
+  name: string;
+  /** The agent, if this is what one was asked to do directly. */
+  agent?: string | null;
+  place: Scope;
+  /** What the place is called. Left out for the whole organization. */
+  place_name?: string | null;
+  /** Open work, oldest first, then the latest that ended. */
+  items: (FlowItem)[];
+  /** What ended in the period. */
+  ended: FlowCount;
+  /** Half of what ended in the period took no longer than this, in milliseconds. */
+  usual_time?: number | null;
+};
+export type FlowStage = "running" | "done" | "waiting" | "blocked";
 /** What to do about something. */
 export type FollowChoice = "follow" | "unfollow" | "mute" | "automatic";
 /** Whether you follow something. */
@@ -1957,6 +2091,43 @@ export type Machine = {
   /** When it last took, reported or asked for work. */
   seen_at: number;
 };
+/** Something to be done on the machine of a step. Paths are inside the step's folder. */
+export type MachineErrand = {
+  run: {
+  command: string;
+  /** When it is ended if it still runs. */
+  seconds: number;
+};
+} | {
+  read: {
+  path: string;
+  /** The first line, counted from 1. */
+  from: number;
+  lines: number;
+};
+} | {
+  search: {
+  text: string;
+  /** Only in files that this pattern names. */
+  files: string;
+};
+} | {
+  write: {
+  path: string;
+  text: string;
+};
+} | {
+  edit: {
+  path: string;
+  old: string;
+  new: string;
+  all: boolean;
+};
+};
+export type MachineErrandNumbered = {
+  number: number;
+  what: MachineErrand;
+};
 export type MachineList = {
   machine: Machine;
   /** It was heard from in the last two minutes. */
@@ -1979,10 +2150,8 @@ export type MachineWork = {
   workflow: string;
   name: string;
   kind: StepKind;
-  /** For a command. */
+  /** For a command. What an agent wants done is asked for with `machines.errand`. */
   command?: string | null;
-  /** For an agent, with its task's values filled in. */
-  agent?: AgentStep | null;
   env: Record<string, string>;
   image?: string | null;
   size: MachineSize;
@@ -2217,6 +2386,8 @@ export type Model = {
   costs?: ModelCosts;
   /** What it costs when more than this many tokens go in, if that is different. */
   long?: ModelLongCosts | null;
+  /** Whether it can look at pictures, such as screenshots. */
+  sees?: boolean;
 };
 export type ModelAsksFor = {
   id: string;
@@ -2364,7 +2535,7 @@ export type NewTicket = {
   /** What someone needs to be able to do to take it, such as `rust` or `design`. */
   needs?: (string)[] | null;
   /** The team's own fields. `null` clears one. */
-  fields?: Record<string, never> | null;
+  fields?: Record<string, unknown> | null;
   /** All of its acceptance criteria, one sentence each. Those whose words do not change keep their evidence. */
   criteria?: (string)[] | null;
   /** What the ticket asks of its criteria before it is done. */
@@ -2443,6 +2614,25 @@ export type OtherEvidence = {
   current: boolean;
   reported: boolean;
 };
+export type OutsideService = {
+  id: string;
+  name: string;
+  about: string;
+  /** Where it is reached, if everyone uses the same address. */
+  address?: string | null;
+  /** What to give as address, if you have the service to yourself. */
+  own_address?: string | null;
+  /** What to give as key, and where to get it. Nothing if it needs none. */
+  key?: string | null;
+  key_optional: boolean;
+  tools: (ConnectionTool)[];
+  /** How to make it start workflows, if it can. */
+  setup?: string | null;
+  /** The service makes the secret for that. If not, you make one. */
+  gives_secret: boolean;
+  /** Some of what it can say that happened. */
+  examples: (string)[];
+};
 /** One line that says who owns some paths. */
 export type Owned = {
   line: number;
@@ -2514,6 +2704,13 @@ export type PickedCode = {
   name?: string | null;
   shown: boolean;
   said: SaidAbout;
+};
+/** A picture that a machine made, for a model that can see. */
+export type Picture = {
+  /** `image/png`, `image/jpeg`, `image/gif` or `image/webp`. */
+  media: string;
+  /** In base 64. */
+  data: string;
 };
 /** Lines next to each other that came from the same commit. */
 export type Piece = {
@@ -3039,8 +3236,29 @@ export type QueuedPull = {
   /** Stands for what the pull request itself changes. It stays the same when the branch moves on, and when a new commit changes nothing. */
   own: string;
 };
+export type ReadyMadeAgent = {
+  name: string;
+  about: string;
+  /** The most one task may cost, in dollars. */
+  dollars?: number | null;
+};
+/** What it has to be told before it can be used. */
+export type ReadyMadeAsks = "team" | "repo" | "channel";
+export type ReadyMadeGroup = "code" | "review" | "tickets" | "upkeep" | "operations";
+export type ReadyMadeWorkflow = {
+  id: string;
+  name: string;
+  about: string;
+  group: ReadyMadeGroup;
+  /** What has to be given to add it. */
+  asks: (ReadyMadeAsks)[];
+  /** What starts it, in words. */
+  starts: (string)[];
+  /** The agents that work in it. */
+  agents: (ReadyMadeAgent)[];
+};
 /** Why someone has the level they have, one step for each thing that decided it (ACC-7). */
-export type Reason = "role" | "visibility" | "given" | "team" | "own" | "not_member" | "nothing" | "sponsor" | "paused" | "asked_by" | "owner" | "limit";
+export type Reason = "role" | "visibility" | "given" | "team" | "own" | "not_member" | "nothing" | "sponsor" | "paused" | "asked_by" | "owner" | "helps" | "limit";
 export type RecordingMoment = {
   /** Milliseconds from the start. */
   at: number;
@@ -3105,6 +3323,27 @@ export type Release = {
   /** Absent for a draft, which only those who can write see. */
   published_at?: number | null;
   origin: Origin;
+};
+export type Remembered = {
+  id: string;
+  agent: string;
+  text: string;
+  sources: (Source)[];
+  /** Written after reading something from outside that nobody had accepted. */
+  untrusted: boolean;
+  accepted?: AcceptedBy | null;
+  /** The run it was learned in. */
+  run: string;
+  /** The person who last changed what it says, if one did. */
+  corrected_by?: string | null;
+  at: number;
+  seq: number;
+  /** Trusted runs do not use it until a person accepts it. */
+  held_back: boolean;
+  /** The names of the places it came from. */
+  from: (string)[];
+  /** You can correct and accept it. Anyone who sees it can remove it. */
+  can_change: boolean;
 };
 export type Replace = {
   /** A passage exactly as it is in the text. It has to be there once. */
@@ -3270,13 +3509,15 @@ export type Run = {
   about: string;
   /** The contents its checks speak about. */
   contents?: RepoContents | null;
-  inputs: Record<string, never>;
+  inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** It is help for another run, and stays within what that could do (FAC-10). */
+  within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
@@ -3326,6 +3567,17 @@ export type RunPause = {
 export type RunPauseCause = "person" | "budget" | "emergency" | "owner" | "parent";
 export type RunStartedBy = "event" | "schedule" | "request" | "hand" | "workflow" | "plumbline";
 export type RunState = "running" | "paused" | "succeeded" | "failed" | "cancelled" | "queued" | "waiting" | "cancelling";
+/** What the agent could do that asked for help. */
+export type RunWithin = {
+  /** Which step of the run that caused this one asked for it. */
+  at: number;
+  item: number;
+  /** That agent, and everyone who limited it. */
+  helps: (string)[];
+  caps: (Caps)[];
+  /** What could still be changed after reading something untrusted. */
+  when_untrusted: (string)[];
+};
 /** Something a member said about a claim, and when. */
 export type SaidAbout = {
   by: string;
@@ -3478,6 +3730,12 @@ export type Sitting = {
   removed: number;
 };
 export type SortBy = "priority" | "created" | "updated" | "due" | "title" | "estimate";
+/** A place that was read before something was remembered. */
+export type Source = {
+  place: Scope;
+  /** Once the place was removed: who could read it at that moment. */
+  left?: (string)[] | null;
+};
 export type Span = {
   from: number;
   to: number;
@@ -3547,6 +3805,8 @@ export type StepHold = {
   runner: string;
   /** When another runner may take the step if this one says nothing. */
   until: number;
+  /** When the machine was given to the step. It is paid for from then on. */
+  since?: number;
   /** The access token the step works with. It ends with the hold. */
   client?: string | null;
 };
@@ -3563,6 +3823,12 @@ export type StepKeep = {
   about?: string | null;
 };
 export type StepKind = "command" | "agent" | "ask" | "act" | "call" | "wait" | "workflow";
+export type StepRest = {
+  /** Milliseconds it still had to work when it began to wait. */
+  left: number;
+  /** What it waited for happened, so it goes on as soon as its run does. */
+  over: boolean;
+};
 /** A step of a run, or one item of a step with `each`. */
 export type StepRun = {
   run: string;
@@ -3588,6 +3854,10 @@ export type StepRun = {
   offered?: number | null;
   /** The machines it asks for, or empty for any. */
   machines: string;
+  /** How large its machine is, if its agent wanted a larger one than the step names. */
+  size?: MachineSize | null;
+  /** A budget that pays for its machine besides the run's: that of the agent that wanted it. */
+  also_pays?: string | null;
   hold?: StepHold | null;
   /** The machine that has or had the current attempt. */
   runner?: string | null;
@@ -3601,6 +3871,8 @@ export type StepRun = {
   awaits?: string | null;
   /** The run it started. */
   child?: string | null;
+  /** It is an agent's, and waits until people or other agents are done. */
+  rest?: StepRest | null;
   /** The decision it asked for. */
   decision?: string | null;
   /** Set aside for the current attempt, in millionths of a dollar. */
@@ -3764,7 +4036,7 @@ export type Ticket = {
   /** What someone needs to be able to do to take it, such as `rust` or `design`. */
   needs: (string)[];
   /** The team's own fields. */
-  fields: Record<string, never>;
+  fields: Record<string, unknown>;
   criteria: (Criterion)[];
   proof: Proof;
   created_by: Author;
@@ -3845,6 +4117,7 @@ export type ToolResult = {
   id: string;
   text: string;
   failed: boolean;
+  picture?: Picture | null;
 };
 export type TranscriptEntry = {
   run: string;
@@ -3944,7 +4217,7 @@ export type UpdateIn = {
   /** What someone needs to be able to do to take it, such as `rust` or `design`. */
   needs?: (string)[] | null;
   /** The team's own fields. `null` clears one. */
-  fields?: Record<string, never> | null;
+  fields?: Record<string, unknown> | null;
   /** All of its acceptance criteria, one sentence each. Those whose words do not change keep their evidence. */
   criteria?: (string)[] | null;
   /** What the ticket asks of its criteria before it is done. */
@@ -4088,6 +4361,8 @@ export type Workflow = {
   latest?: number;
   /** The file in its repository that says what it is, if it is kept there. */
   path?: string | null;
+  /** The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. */
+  of_agent?: string | null;
   /** The event kinds it listens to, and where. */
   listens: ((unknown)[])[];
   /** Events that matched while it was paused. */
@@ -4098,7 +4373,7 @@ export type Workflow = {
 export type WorkflowAsStep = {
   /** The workflow's identifier. */
   id: string;
-  inputs?: Record<string, never>;
+  inputs?: Record<string, unknown>;
 };
 export type WorkflowDefinition = {
   name: string;
@@ -4117,7 +4392,7 @@ export type WorkflowDefinition = {
   may?: WorkflowPermissions;
   steps?: (WorkflowStep)[];
   /** What a workflow that runs this one gets back, such as `{ link = "{{ steps.build.output }}" }`. */
-  outputs?: Record<string, never>;
+  outputs?: Record<string, unknown>;
 };
 /** A file of the default branch, or one that only other branches have so far. */
 export type WorkflowInCode = {
@@ -4207,7 +4482,7 @@ export type WorkflowStep = {
   /** Runs the step once for each combination, such as `{ node = ["22", "24"], os = ["alpine", "debian"] }`. Read a setting as `each.node`, also in `image`. */
   matrix?: Record<string, (unknown)[]>;
   /** Combinations to leave out. One setting is enough to leave out all that have it. */
-  without?: (Record<string, never>)[];
+  without?: (Record<string, unknown>)[];
   /** Divides test files over several machines by how long they took before. */
   split?: StepSplit | null;
   /** Files in the repository that the command depends on, such as `src/**`. If they and everything else it is given are as in an earlier run, that result is used again. Name all of them: the command can read others, but a change to those is not noticed. */
@@ -4799,15 +5074,159 @@ export interface Ops {
   /** Pass it as `before` to look further back. Absent at the beginning, and when reading forwards. */
   earlier?: number | null;
 } };
+  /** Says that something an agent learned from outside can be relied on. Until a person does this, trusted runs do not use it. */
+  "agents.accept_memory": { input: {
+  agent: string;
+  memory: string;
+}; output: {
+  id: string;
+  agent: string;
+  text: string;
+  sources: (Source)[];
+  /** Written after reading something from outside that nobody had accepted. */
+  untrusted: boolean;
+  accepted?: AcceptedBy | null;
+  /** The run it was learned in. */
+  run: string;
+  /** The person who last changed what it says, if one did. */
+  corrected_by?: string | null;
+  at: number;
+  seq: number;
+} };
+  /** Creates a workflow that comes with the product, and the agents that work in it. You answer for both. It starts nothing until it is turned on. */
+  "agents.add_ready_made": { input: {
+  /** Which one, by its `id`. */
+  ready_made: string;
+  /** Such as `team:core`. */
+  team?: Scope | null;
+  /** Such as `repo:site`. */
+  repo?: Scope | null;
+  channel?: Scope | null;
+  /** The time zone of its schedule, such as `America/Argentina/Buenos_Aires`. UTC if left out. */
+  zone?: string | null;
+  /** Turn it on at once. If not, you can look at it and change it first. */
+  turn_on?: boolean;
+}; output: {
+  workflow: Workflow;
+  /** The agents that work in it. Those there already that could do the work are used again. */
+  agents: (Agent)[];
+  /** Places its agents cannot reach yet, because you do not manage them. Someone who does can give them access. */
+  waits_for: (Scope)[];
+} };
+  /** Starts an agent on a task of its own. It can do no more for you than you could, and tells how it went when it is done. */
+  "agents.assign": { input: {
+  /** Its identifier or its name. */
+  agent: string;
+  /** What it should do, in plain words. */
+  task: string;
+  /** What the task is about, such as `ticket:k3f9`. */
+  about?: string | null;
+  /** The team or repository to work for. That of what it is about, if left out. */
+  place?: Scope | null;
+  /** The most this may cost. */
+  dollars?: number | null;
+}; output: {
+  id: string;
+  /** Failures of earlier runs that this one has to try again (MQ-5). */
+  cases?: (FailedCase)[];
+  workflow: string;
+  version: number;
+  place: Scope;
+  name: string;
+  state: RunState;
+  /** In words, why it is where it is: what it waits for, or how it ended. */
+  note: string;
+  cause: RunCause;
+  /** Runs about the same subject take turns (WF-11). */
+  about: string;
+  /** The contents its checks speak about. */
+  contents?: RepoContents | null;
+  inputs: Record<string, unknown>;
+  /** What it gives back to a run that started it. */
+  output?: unknown;
+  /** How many runs led to this one (WF-13). */
+  depth: number;
+  /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
+  asked_by?: string | null;
+  /** It is help for another run, and stays within what that could do (FAC-10). */
+  within?: RunWithin | null;
+  /** It has executed or read untrusted content (ACC-14). */
+  untrusted: boolean;
+  /** Its version is one that only a branch has, and not the one in force. */
+  edited?: boolean;
+  /** Any step was started, so stopping it cleans up. */
+  started: boolean;
+  pause?: RunPause | null;
+  created_at: number;
+  created_seq: number;
+  started_at?: number | null;
+  ended_at?: number | null;
+  /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
+  worked: number;
+  since?: number | null;
+  limits: WorkflowLimits;
+  /** The budgets it draws on, its own first. */
+  draws: (string)[];
+  /** Set aside for cleanup and not used yet, in millionths of a dollar. */
+  cleanup_aside: number;
+  /** Has a step run by an agent, so an emergency stop covers it. */
+  has_agent: boolean;
+  /** When it next looks at its own time limits. */
+  alarm?: number | null;
+} };
   /** Finds the mistakes in the description of an agent without saving it, and turns its text into a form or a form into text. */
   "agents.check": { input: {
   text?: string | null;
+  /** If `text` is given too, it is changed to say this, and its comments stay. */
   definition?: AgentDefinition | null;
 }; output: {
   text: string;
   /** Absent if the text cannot be read. */
   definition?: AgentDefinition | null;
   problems: (AgentProblem)[];
+} };
+  /** Changes one thing that an agent remembers. It works by your words from its next task on. */
+  "agents.correct_memory": { input: {
+  agent: string;
+  memory: string;
+  text: string;
+}; output: {
+  id: string;
+  agent: string;
+  text: string;
+  sources: (Source)[];
+  /** Written after reading something from outside that nobody had accepted. */
+  untrusted: boolean;
+  accepted?: AcceptedBy | null;
+  /** The run it was learned in. */
+  run: string;
+  /** The person who last changed what it says, if one did. */
+  corrected_by?: string | null;
+  at: number;
+  seq: number;
+} };
+  /** All work of all workflows at once: what is waiting, running, blocked on a person and done, with how much ended, what failed and what it cost. */
+  "agents.flow": { input: {
+  /** Only this team or repository. Everything you can see if left out. */
+  place?: Scope | null;
+  /** How many days back to count what was done, up to 90. 7 if left out. */
+  days?: number | null;
+}; output: {
+  lanes: (FlowLane)[];
+  /** Oldest first. */
+  days: (FlowDay)[];
+  /** Emergency stops in force. */
+  stops: (AgentStop)[];
+  /** There was more than could be counted, so the numbers are too low. */
+  cut: boolean;
+} };
+  /** Removes one thing that an agent remembers, or everything that you can see of it. It cannot be brought back. */
+  "agents.forget": { input: {
+  agent: string;
+  /** One entry. Everything you can see of its memory, if left out. */
+  memory?: string | null;
+}; output: {
+  removed: number;
 } };
   /** One agent: how it should work, its model, what it may use and where, its limits, and who answers for it. */
   "agents.get": { input: {
@@ -4822,6 +5241,8 @@ export interface Ops {
   text?: string | null;
   paused: boolean;
   can_change: boolean;
+  /** Pass as `expect` for `member:` and its identifier when changing it. */
+  at: number;
 } };
   /** Lets agents work again. Runs that were paused stay paused unless you choose to continue them all. */
   "agents.lift_stop": { input: {
@@ -4838,11 +5259,30 @@ export interface Ops {
   /** Whether any model provider is connected. Without one, agents that Plumbline runs cannot work. */
   can_think: boolean;
 } };
-  /** Creates an agent from its text, or saves a new version of one. You answer for an agent you create, and it can never do more than you can. Where you manage a place it asks for, it is given access there. */
+  /** What an agent keeps from one task to the next, and where each thing came from. You see what came only from places that you can read. */
+  "agents.memory": { input: {
+  agent: string;
+  /** Only entries with these words. */
+  search?: string | null;
+  after?: number | null;
+}; output: {
+  /** Latest first. */
+  items: (Remembered)[];
+  /** Give this as `after` for more. */
+  next?: number | null;
+} };
+  /** Workflows that you can add as they are, with the agents that work in them. Once added, they are yours to change. */
+  "agents.ready_made": { input: Record<string, never>; output: {
+  items: (ReadyMadeWorkflow)[];
+} };
+  /** Creates an agent from its text or its form, or saves a new version of one. You answer for an agent you create, and it can never do more than you can. Where you manage a place it asks for, it is given access there. */
   "agents.save": { input: {
   /** To change an agent there is. A new one if left out. */
   agent?: string | null;
-  text: string;
+  /** The agent as text. */
+  text?: string | null;
+  /** The agent as data. If `text` is given too, that is changed to say this, and what else is written there stays. */
+  definition?: AgentDefinition | null;
   /** Who answers for a new agent. You, if left out. */
   sponsor?: Subject | null;
 }; output: {
@@ -6036,6 +6476,148 @@ export interface Ops {
   /** Whether any file names packages. */
   has_packages: boolean;
 } };
+  /** Says which tools of a connected service agents can use. */
+  "connections.allow": { input: {
+  connection: string;
+  /** All that agents can use from now on, by name. The others are not allowed. */
+  tools: (string)[];
+}; output: {
+  /** Its short name, as in `@sentry.get_issue` and `connection:sentry`. */
+  id: string;
+  /** Which kind of service it is, such as `sentry`. */
+  service: string;
+  name: string;
+  /** Where it is reached. Nothing for email. */
+  address?: string | null;
+  tools: (ConnectionTool)[];
+  has_key: boolean;
+  /** Only those who can read the connection can read what is in the service. Agents may then tell it what all of them can read. If not, a run that read something that is not public can tell it nothing. */
+  inside: boolean;
+  connected_by: string;
+  at: number;
+  /** The last time it sent something, if it ever did. */
+  heard_at?: number | null;
+  /** The last thing that went wrong with it, in words, until it works again. */
+  trouble?: string | null;
+} };
+  /** Connects an outside service with a key of yours, or changes one that is connected. The key is sealed and nobody can read it back. Agents can use the tools you allow, and workflows can start from what happens there. */
+  "connections.connect": { input: {
+  /** To change one that is connected, its short name. A new one if left out. */
+  connection?: string | null;
+  /** Which service, such as `github`, from `connections.services`. `mcp` for any MCP server. */
+  service?: string | null;
+  /** For a new one: its short name in tools and workflows, such as `sentry`. The service's if left out. Cannot be changed. */
+  id?: string | null;
+  name?: string | null;
+  /** Where it is reached, if not where everyone reaches it. */
+  address?: string | null;
+  /** What lets agents in there. Leave out to keep the one there is. */
+  key?: string | null;
+  /** What the service signs with when it says that something happened. Either the service made it, or you make one, of at least 16 random characters, and give it to the service too. */
+  secret?: string | null;
+  /** Only for those you give access. Everyone in the organization can use it if left out. */
+  private?: boolean | null;
+  /** Whether only those who can use this connection can read what is in the service. */
+  inside?: boolean | null;
+  /** Which tools agents can use. Those that only read, if left out for a new one. */
+  tools?: (string)[] | null;
+}; output: {
+  /** Its short name, as in `@sentry.get_issue` and `connection:sentry`. */
+  id: string;
+  /** Which kind of service it is, such as `sentry`. */
+  service: string;
+  name: string;
+  /** Where it is reached. Nothing for email. */
+  address?: string | null;
+  tools: (ConnectionTool)[];
+  has_key: boolean;
+  /** Only those who can read the connection can read what is in the service. Agents may then tell it what all of them can read. If not, a run that read something that is not public can tell it nothing. */
+  inside: boolean;
+  connected_by: string;
+  at: number;
+  /** The last time it sent something, if it ever did. */
+  heard_at?: number | null;
+  /** The last thing that went wrong with it, in words, until it works again. */
+  trouble?: string | null;
+} };
+  /** Removes a connection with its key. Agents can no longer use its tools, and it starts no more workflows. */
+  "connections.disconnect": { input: {
+  connection: string;
+}; output: {
+  /** Its short name, as in `@sentry.get_issue` and `connection:sentry`. */
+  id: string;
+  /** Which kind of service it is, such as `sentry`. */
+  service: string;
+  name: string;
+  /** Where it is reached. Nothing for email. */
+  address?: string | null;
+  tools: (ConnectionTool)[];
+  has_key: boolean;
+  /** Only those who can read the connection can read what is in the service. Agents may then tell it what all of them can read. If not, a run that read something that is not public can tell it nothing. */
+  inside: boolean;
+  connected_by: string;
+  at: number;
+  /** The last time it sent something, if it ever did. */
+  heard_at?: number | null;
+  /** The last thing that went wrong with it, in words, until it works again. */
+  trouble?: string | null;
+} };
+  /** Asks a connected MCP server which tools it has now. New tools, and those it describes differently, have to be allowed before agents can use them. */
+  "connections.find_tools": { input: {
+  connection: string;
+}; output: {
+  /** Its short name, as in `@sentry.get_issue` and `connection:sentry`. */
+  id: string;
+  /** Which kind of service it is, such as `sentry`. */
+  service: string;
+  name: string;
+  /** Where it is reached. Nothing for email. */
+  address?: string | null;
+  tools: (ConnectionTool)[];
+  has_key: boolean;
+  /** Only those who can read the connection can read what is in the service. Agents may then tell it what all of them can read. If not, a run that read something that is not public can tell it nothing. */
+  inside: boolean;
+  connected_by: string;
+  at: number;
+  /** The last time it sent something, if it ever did. */
+  heard_at?: number | null;
+  /** The last thing that went wrong with it, in words, until it works again. */
+  trouble?: string | null;
+} };
+  /** One connected service: its tools, which of them agents can use, and how it starts workflows. */
+  "connections.get": { input: {
+  connection: string;
+}; output: {
+  connection: Connection;
+  can_manage: boolean;
+  /** The end of the address to which it sends what happens, after your organization's own. */
+  hook?: string | null;
+  setup?: string | null;
+  gives_secret: boolean;
+  /** Whether it has a secret, without which nothing it sends is accepted. */
+  listens: boolean;
+  examples: (string)[];
+} };
+  /** The outside services that are connected and that you can use, with the tools each gives agents. Never their keys. */
+  "connections.list": { input: Record<string, never>; output: {
+  items: (Connection)[];
+} };
+  /** For connected services: says that something happened there, which can start workflows. It is let in by its signature and needs no account. */
+  "connections.receive": { input: {
+  connection: string;
+  /** The request's headers, with names in lower case. */
+  headers: Record<string, string>;
+  /** The request's body, exactly as it was signed. */
+  body: string;
+}; output: {
+  received: boolean;
+  /** What Slack wants to have back, to see that the address is ours. */
+  challenge?: string | null;
+} };
+  /** The outside services that can be connected, what each needs, and which tools agents then have. */
+  "connections.services": { input: Record<string, never>; output: {
+  items: (OutsideService)[];
+} };
   /** One cycle of a team, and how much is planned and finished in it. Use tickets.list with the cycle in the filter for its tickets. */
   "cycles.get": { input: {
   cycle: string;
@@ -6257,7 +6839,7 @@ export interface Ops {
   /** What someone needs to be able to do to take it, such as `rust` or `design`. */
   needs: (string)[];
   /** The team's own fields. */
-  fields: Record<string, never>;
+  fields: Record<string, unknown>;
   criteria: (Criterion)[];
   proof: Proof;
   created_by: Author;
@@ -7063,6 +7645,34 @@ export interface Ops {
   file?: string | null;
   /** Not made again if so. */
   exact: boolean;
+} };
+  /** For the runner program: what the agent of a step it holds wants done next. */
+  "machines.errand": { input: {
+  machine: string;
+  /** The key its hash was given for. */
+  key: string;
+  attempt: StepAttempt;
+}; output: {
+  /** Nothing for now if absent. Ask again soon. */
+  errand?: MachineErrandNumbered | null;
+  /** The agent is done. Keep what the step keeps, and finish it. */
+  done: boolean;
+} };
+  /** For the runner program: what came of something an agent wanted done. */
+  "machines.errand_done": { input: {
+  machine: string;
+  /** The key its hash was given for. */
+  key: string;
+  attempt: StepAttempt;
+  number: number;
+  text: string;
+  failed?: boolean;
+  picture?: Picture | null;
+  /** The addresses outside that programs on the machine have connected to by now. */
+  reached?: (string)[];
+}; output: {
+  /** False if nobody waits for this answer any more. */
+  counted: boolean;
 } };
   /** For the runner program: says how a step went. Only the current holder's answer counts. */
   "machines.finish": { input: {
@@ -8954,13 +9564,15 @@ export interface Ops {
   about: string;
   /** The contents its checks speak about. */
   contents?: RepoContents | null;
-  inputs: Record<string, never>;
+  inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** It is help for another run, and stays within what that could do (FAC-10). */
+  within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
@@ -9014,6 +9626,8 @@ export interface Ops {
   /** What it spent and what is set aside, in millionths of a dollar. */
   money?: Budget | null;
   led_to: (Run)[];
+  /** The run read something you cannot, so what its steps put out is left out here. */
+  hidden: boolean;
   /** Pass as `expect` when changing the run. */
   at: number;
 } };
@@ -9072,13 +9686,15 @@ export interface Ops {
   about: string;
   /** The contents its checks speak about. */
   contents?: RepoContents | null;
-  inputs: Record<string, never>;
+  inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** It is help for another run, and stays within what that could do (FAC-10). */
+  within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
@@ -9126,13 +9742,15 @@ export interface Ops {
   about: string;
   /** The contents its checks speak about. */
   contents?: RepoContents | null;
-  inputs: Record<string, never>;
+  inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** It is help for another run, and stays within what that could do (FAC-10). */
+  within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
@@ -9178,13 +9796,15 @@ export interface Ops {
   about: string;
   /** The contents its checks speak about. */
   contents?: RepoContents | null;
-  inputs: Record<string, never>;
+  inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** It is help for another run, and stays within what that could do (FAC-10). */
+  within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
@@ -9228,13 +9848,15 @@ export interface Ops {
   about: string;
   /** The contents its checks speak about. */
   contents?: RepoContents | null;
-  inputs: Record<string, never>;
+  inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** It is help for another run, and stays within what that could do (FAC-10). */
+  within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
@@ -9610,7 +10232,7 @@ export interface Ops {
   /** What someone needs to be able to do to take it, such as `rust` or `design`. */
   needs: (string)[];
   /** The team's own fields. */
-  fields: Record<string, never>;
+  fields: Record<string, unknown>;
   criteria: (Criterion)[];
   proof: Proof;
   created_by: Author;
@@ -9695,7 +10317,7 @@ export interface Ops {
   /** What someone needs to be able to do to take it, such as `rust` or `design`. */
   needs: (string)[];
   /** The team's own fields. */
-  fields: Record<string, never>;
+  fields: Record<string, unknown>;
   criteria: (Criterion)[];
   proof: Proof;
   created_by: Author;
@@ -9767,7 +10389,7 @@ export interface Ops {
   /** What someone needs to be able to do to take it, such as `rust` or `design`. */
   needs: (string)[];
   /** The team's own fields. */
-  fields: Record<string, never>;
+  fields: Record<string, unknown>;
   criteria: (Criterion)[];
   proof: Proof;
   created_by: Author;
@@ -9867,7 +10489,7 @@ export interface Ops {
   /** What someone needs to be able to do to take it, such as `rust` or `design`. */
   needs?: (string)[] | null;
   /** The team's own fields. `null` clears one. */
-  fields?: Record<string, never> | null;
+  fields?: Record<string, unknown> | null;
   /** All of its acceptance criteria, one sentence each. Those whose words do not change keep their evidence. */
   criteria?: (string)[] | null;
   /** What the ticket asks of its criteria before it is done. */
@@ -9914,7 +10536,7 @@ export interface Ops {
   /** What someone needs to be able to do to take it, such as `rust` or `design`. */
   needs: (string)[];
   /** The team's own fields. */
-  fields: Record<string, never>;
+  fields: Record<string, unknown>;
   criteria: (Criterion)[];
   proof: Proof;
   created_by: Author;
@@ -9988,7 +10610,7 @@ export interface Ops {
   /** What someone needs to be able to do to take it, such as `rust` or `design`. */
   needs: (string)[];
   /** The team's own fields. */
-  fields: Record<string, never>;
+  fields: Record<string, unknown>;
   criteria: (Criterion)[];
   proof: Proof;
   created_by: Author;
@@ -10111,7 +10733,7 @@ export interface Ops {
   /** What someone needs to be able to do to take it, such as `rust` or `design`. */
   needs: (string)[];
   /** The team's own fields. */
-  fields: Record<string, never>;
+  fields: Record<string, unknown>;
   criteria: (Criterion)[];
   proof: Proof;
   created_by: Author;
@@ -10215,7 +10837,7 @@ export interface Ops {
   /** What someone needs to be able to do to take it, such as `rust` or `design`. */
   needs: (string)[];
   /** The team's own fields. */
-  fields: Record<string, never>;
+  fields: Record<string, unknown>;
   criteria: (Criterion)[];
   proof: Proof;
   created_by: Author;
@@ -10338,7 +10960,7 @@ export interface Ops {
   /** What someone needs to be able to do to take it, such as `rust` or `design`. */
   needs: (string)[];
   /** The team's own fields. */
-  fields: Record<string, never>;
+  fields: Record<string, unknown>;
   criteria: (Criterion)[];
   proof: Proof;
   created_by: Author;
@@ -10428,7 +11050,7 @@ export interface Ops {
   /** What someone needs to be able to do to take it, such as `rust` or `design`. */
   needs: (string)[];
   /** The team's own fields. */
-  fields: Record<string, never>;
+  fields: Record<string, unknown>;
   criteria: (Criterion)[];
   proof: Proof;
   created_by: Author;
@@ -10500,7 +11122,7 @@ export interface Ops {
   /** What someone needs to be able to do to take it, such as `rust` or `design`. */
   needs: (string)[];
   /** The team's own fields. */
-  fields: Record<string, never>;
+  fields: Record<string, unknown>;
   criteria: (Criterion)[];
   proof: Proof;
   created_by: Author;
@@ -10570,7 +11192,7 @@ export interface Ops {
   /** What someone needs to be able to do to take it, such as `rust` or `design`. */
   needs: (string)[];
   /** The team's own fields. */
-  fields: Record<string, never>;
+  fields: Record<string, unknown>;
   criteria: (Criterion)[];
   proof: Proof;
   created_by: Author;
@@ -10645,7 +11267,7 @@ export interface Ops {
   /** What someone needs to be able to do to take it, such as `rust` or `design`. */
   needs: (string)[];
   /** The team's own fields. */
-  fields: Record<string, never>;
+  fields: Record<string, unknown>;
   criteria: (Criterion)[];
   proof: Proof;
   created_by: Author;
@@ -10742,7 +11364,7 @@ export interface Ops {
   /** What someone needs to be able to do to take it, such as `rust` or `design`. */
   needs: (string)[];
   /** The team's own fields. */
-  fields: Record<string, never>;
+  fields: Record<string, unknown>;
   criteria: (Criterion)[];
   proof: Proof;
   created_by: Author;
@@ -10831,7 +11453,7 @@ export interface Ops {
   /** What someone needs to be able to do to take it, such as `rust` or `design`. */
   needs: (string)[];
   /** The team's own fields. */
-  fields: Record<string, never>;
+  fields: Record<string, unknown>;
   criteria: (Criterion)[];
   proof: Proof;
   created_by: Author;
@@ -10902,7 +11524,7 @@ export interface Ops {
   /** What someone needs to be able to do to take it, such as `rust` or `design`. */
   needs?: (string)[] | null;
   /** The team's own fields. `null` clears one. */
-  fields?: Record<string, never> | null;
+  fields?: Record<string, unknown> | null;
   /** All of its acceptance criteria, one sentence each. Those whose words do not change keep their evidence. */
   criteria?: (string)[] | null;
   /** What the ticket asks of its criteria before it is done. */
@@ -10939,7 +11561,7 @@ export interface Ops {
   /** What someone needs to be able to do to take it, such as `rust` or `design`. */
   needs: (string)[];
   /** The team's own fields. */
-  fields: Record<string, never>;
+  fields: Record<string, unknown>;
   criteria: (Criterion)[];
   proof: Proof;
   created_by: Author;
@@ -11139,6 +11761,8 @@ export interface Ops {
   latest?: number;
   /** The file in its repository that says what it is, if it is kept there. */
   path?: string | null;
+  /** The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. */
+  of_agent?: string | null;
   /** The event kinds it listens to, and where. */
   listens: ((unknown)[])[];
   /** Events that matched while it was paused. */
@@ -11169,6 +11793,8 @@ export interface Ops {
   abilities: (string)[];
   /** When its next schedule is due, if it has one and is on. */
   next_at?: number | null;
+  /** Give this back when saving, to not undo what someone else changed meanwhile. */
+  at: number;
 } };
   /** The events a workflow looked at, newest first, with the run each started or the reason it did not. */
   "workflows.history": { input: {
@@ -11217,6 +11843,8 @@ export interface Ops {
   latest?: number;
   /** The file in its repository that says what it is, if it is kept there. */
   path?: string | null;
+  /** The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. */
+  of_agent?: string | null;
   /** The event kinds it listens to, and where. */
   listens: ((unknown)[])[];
   /** Events that matched while it was paused. */
@@ -11261,13 +11889,15 @@ export interface Ops {
   about: string;
   /** The contents its checks speak about. */
   contents?: RepoContents | null;
-  inputs: Record<string, never>;
+  inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** It is help for another run, and stays within what that could do (FAC-10). */
+  within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
@@ -11292,6 +11922,16 @@ export interface Ops {
   /** When it next looks at its own time limits. */
   alarm?: number | null;
 } };
+  /** Gives the text of a workflow that was changed as data, such as on the canvas. Only what changed is written again, so comments and order stay. Saves nothing. */
+  "workflows.rewrite": { input: {
+  place: Scope;
+  /** The text as it was. Empty for a new workflow. */
+  text: string;
+  /** What the workflow should be. */
+  definition: WorkflowDefinition;
+}; output: {
+  text: string;
+} };
   /** Creates a workflow, or saves a new version of one. A new one does nothing until it is turned on. */
   "workflows.save": { input: {
   /** Leave out to create one. */
@@ -11315,6 +11955,8 @@ export interface Ops {
   latest?: number;
   /** The file in its repository that says what it is, if it is kept there. */
   path?: string | null;
+  /** The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. */
+  of_agent?: string | null;
   /** The event kinds it listens to, and where. */
   listens: ((unknown)[])[];
   /** Events that matched while it was paused. */
@@ -11325,7 +11967,7 @@ export interface Ops {
   /** Starts a workflow by hand with values for its inputs, if the workflow allows that. */
   "workflows.start": { input: {
   workflow: string;
-  inputs?: Record<string, never>;
+  inputs?: Record<string, unknown>;
   /** The exact version its checks are about, if it has any. */
   contents?: RepoContents | null;
 }; output: {
@@ -11344,13 +11986,15 @@ export interface Ops {
   about: string;
   /** The contents its checks speak about. */
   contents?: RepoContents | null;
-  inputs: Record<string, never>;
+  inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** It is help for another run, and stays within what that could do (FAC-10). */
+  within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
@@ -11393,6 +12037,8 @@ export interface Ops {
   latest?: number;
   /** The file in its repository that says what it is, if it is kept there. */
   path?: string | null;
+  /** The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. */
+  of_agent?: string | null;
   /** The event kinds it listens to, and where. */
   listens: ((unknown)[])[];
   /** Events that matched while it was paused. */
@@ -11418,6 +12064,8 @@ export interface Ops {
   latest?: number;
   /** The file in its repository that says what it is, if it is kept there. */
   path?: string | null;
+  /** The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. */
+  of_agent?: string | null;
   /** The event kinds it listens to, and where. */
   listens: ((unknown)[])[];
   /** Events that matched while it was paused. */
@@ -11491,11 +12139,19 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "account.set_recovery_code": { title: "Get a new recovery code", about: "Replaces the code that gives you your account back if you lose every other way in.", query: false, destructive: true, needs: ["hash"], fields: {"hash":"text"} },
   "account.sign_out": { title: "Sign out", about: "Signs out one device, or every other device, at once.", query: false, destructive: true, needs: [], fields: {"device":"text"} },
   "activity.list": { title: "Activity", about: "What happened in the organization, with who did it and through which route. Ask again with the position it reached to catch up without missing anything.", query: true, destructive: false, needs: [], fields: {"after":"json","before":"json","subject":"text","kinds":"texts","by":"text","whose":"text","limit":"json"} },
+  "agents.accept_memory": { title: "Accept what an agent remembers", about: "Says that something an agent learned from outside can be relied on. Until a person does this, trusted runs do not use it.", query: false, destructive: false, needs: ["agent","memory"], fields: {"agent":"text","memory":"text"} },
+  "agents.add_ready_made": { title: "Add ready-made workflow", about: "Creates a workflow that comes with the product, and the agents that work in it. You answer for both. It starts nothing until it is turned on.", query: false, destructive: false, needs: ["ready_made"], fields: {"ready_made":"text","team":"text","repo":"text","channel":"text","zone":"text","turn_on":"flag"} },
+  "agents.assign": { title: "Assign a task to an agent", about: "Starts an agent on a task of its own. It can do no more for you than you could, and tells how it went when it is done.", query: false, destructive: false, needs: ["agent","task"], fields: {"agent":"text","task":"text","about":"text","place":"text","dollars":"json"} },
   "agents.check": { title: "Check an agent", about: "Finds the mistakes in the description of an agent without saving it, and turns its text into a form or a form into text.", query: true, destructive: false, needs: [], fields: {"text":"text","definition":"json"} },
+  "agents.correct_memory": { title: "Correct what an agent remembers", about: "Changes one thing that an agent remembers. It works by your words from its next task on.", query: false, destructive: false, needs: ["agent","memory","text"], fields: {"agent":"text","memory":"text","text":"text"} },
+  "agents.flow": { title: "Flow of work", about: "All work of all workflows at once: what is waiting, running, blocked on a person and done, with how much ended, what failed and what it cost.", query: true, destructive: false, needs: [], fields: {"place":"text","days":"json"} },
+  "agents.forget": { title: "Make an agent forget", about: "Removes one thing that an agent remembers, or everything that you can see of it. It cannot be brought back.", query: false, destructive: true, needs: ["agent"], fields: {"agent":"text","memory":"text"} },
   "agents.get": { title: "Agent", about: "One agent: how it should work, its model, what it may use and where, its limits, and who answers for it.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text","version":"json"} },
   "agents.lift_stop": { title: "Lift emergency stop", about: "Lets agents work again. Runs that were paused stay paused unless you choose to continue them all.", query: false, destructive: false, needs: ["place"], fields: {"place":"text","resume":"flag"} },
   "agents.list": { title: "Agents", about: "The agents of the organization: what each is for, the model it thinks with, and who answers for it.", query: true, destructive: false, needs: [], fields: {} },
-  "agents.save": { title: "Save agent", about: "Creates an agent from its text, or saves a new version of one. You answer for an agent you create, and it can never do more than you can. Where you manage a place it asks for, it is given access there.", query: false, destructive: false, needs: ["text"], fields: {"agent":"text","text":"text","sponsor":"json"} },
+  "agents.memory": { title: "What an agent remembers", about: "What an agent keeps from one task to the next, and where each thing came from. You see what came only from places that you can read.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text","search":"text","after":"json"} },
+  "agents.ready_made": { title: "Ready-made workflows", about: "Workflows that you can add as they are, with the agents that work in them. Once added, they are yours to change.", query: true, destructive: false, needs: [], fields: {} },
+  "agents.save": { title: "Save agent", about: "Creates an agent from its text or its form, or saves a new version of one. You answer for an agent you create, and it can never do more than you can. Where you manage a place it asks for, it is given access there.", query: false, destructive: false, needs: [], fields: {"agent":"text","text":"text","definition":"json","sponsor":"json"} },
   "agents.set_limit": { title: "Change an agent's limit", about: "Changes the most a working agent may cost in this step. The budgets of its run, workflow, team and organization still hold.", query: false, destructive: false, needs: ["run","at","dollars"], fields: {"run":"text","at":"json","item":"json","dollars":"json"} },
   "agents.stop_all": { title: "Stop all agents", about: "Stops all agent activity in a place at once. Every agent run there pauses, nothing is cleaned up, and no new one starts until it is lifted.", query: false, destructive: true, needs: ["place"], fields: {"place":"text"} },
   "agents.tell": { title: "Tell a working agent", about: "Sends a message to an agent while it works. It reads it before it goes on thinking, and treats it as part of its task.", query: false, destructive: false, needs: ["run","at","text"], fields: {"run":"text","at":"json","item":"json","text":"text"} },
@@ -11572,6 +12228,14 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.undismiss_vulnerability": { title: "Take back dismissal", about: "Puts a dismissed vulnerability back among those that need something done. Needs write access.", query: false, destructive: false, needs: ["repo","vulnerability"], fields: {"repo":"text","vulnerability":"text"} },
   "code.unlock_file": { title: "Unlock file", about: "Lets others change the file again.", query: false, destructive: false, needs: ["repo","lock"], fields: {"repo":"text","lock":"text","force":"flag"} },
   "code.vulnerabilities": { title: "Known vulnerabilities", about: "Published vulnerabilities in the versions of packages that the default branch uses, with the version that fixes each. Compared again every hour with what was published since, and whenever the code changes. Needs write access.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
+  "connections.allow": { title: "Choose tools", about: "Says which tools of a connected service agents can use.", query: false, destructive: false, needs: ["connection","tools"], fields: {"connection":"text","tools":"texts"} },
+  "connections.connect": { title: "Connect a service", about: "Connects an outside service with a key of yours, or changes one that is connected. The key is sealed and nobody can read it back. Agents can use the tools you allow, and workflows can start from what happens there.", query: false, destructive: false, needs: [], fields: {"connection":"text","service":"text","id":"text","name":"text","address":"text","key":"text","secret":"text","private":"flag","inside":"flag","tools":"texts"} },
+  "connections.disconnect": { title: "Disconnect a service", about: "Removes a connection with its key. Agents can no longer use its tools, and it starts no more workflows.", query: false, destructive: true, needs: ["connection"], fields: {"connection":"text"} },
+  "connections.find_tools": { title: "Look for tools again", about: "Asks a connected MCP server which tools it has now. New tools, and those it describes differently, have to be allowed before agents can use them.", query: false, destructive: false, needs: ["connection"], fields: {"connection":"text"} },
+  "connections.get": { title: "Connection", about: "One connected service: its tools, which of them agents can use, and how it starts workflows.", query: true, destructive: false, needs: ["connection"], fields: {"connection":"text"} },
+  "connections.list": { title: "Connections", about: "The outside services that are connected and that you can use, with the tools each gives agents. Never their keys.", query: true, destructive: false, needs: [], fields: {} },
+  "connections.receive": { title: "Receive from a service", about: "For connected services: says that something happened there, which can start workflows. It is let in by its signature and needs no account.", query: false, destructive: false, needs: ["connection","headers","body"], fields: {"connection":"text","headers":"json","body":"text"} },
+  "connections.services": { title: "Services to connect", about: "The outside services that can be connected, what each needs, and which tools agents then have.", query: true, destructive: false, needs: [], fields: {} },
   "cycles.get": { title: "Cycle", about: "One cycle of a team, and how much is planned and finished in it. Use tickets.list with the cycle in the filter for its tickets.", query: true, destructive: false, needs: ["cycle"], fields: {"cycle":"text"} },
   "cycles.list": { title: "Cycles", about: "The cycles of a team, latest first: the ones to come, the current one, and those before it, with how much is planned and finished in each.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "docs.list": { title: "Documentation", about: "Every page of the documentation: a guide and a reference for each area, and guides to getting connected.", query: true, destructive: false, needs: [], fields: {} },
@@ -11641,6 +12305,8 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "intake.tell": { title: "Tell submitter", about: "Writes to whoever sent a ticket from outside. They see it with their link, and get it by email if they left an address.", query: false, destructive: false, needs: ["ticket","text"], fields: {"ticket":"text","text":"text"} },
   "machines.add": { title: "Attach machine", about: "Attaches one of your own machines to run commands and agents. Then start the runner program on it with the same key.", query: false, destructive: false, needs: ["place","name","hash"], fields: {"place":"text","name":"text","group":"text","hash":"text"} },
   "machines.cache": { title: "Find cache", about: "For the runner program: the cache to start a step from, and whether it is exactly the one asked for.", query: true, destructive: false, needs: ["machine","key","attempt","name","wanted"], fields: {"machine":"text","key":"text","attempt":"json","name":"text","wanted":"text"} },
+  "machines.errand": { title: "Next errand", about: "For the runner program: what the agent of a step it holds wants done next.", query: true, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json"} },
+  "machines.errand_done": { title: "Errand done", about: "For the runner program: what came of something an agent wanted done.", query: false, destructive: false, needs: ["machine","key","attempt","number","text"], fields: {"machine":"text","key":"text","attempt":"json","number":"json","text":"text","failed":"flag","picture":"json","reached":"texts"} },
   "machines.finish": { title: "Finish step", about: "For the runner program: says how a step went. Only the current holder's answer counts.", query: false, destructive: false, needs: ["machine","key","attempt","ok"], fields: {"machine":"text","key":"text","attempt":"json","ok":"flag","output":"json","note":"text","by_command":"flag"} },
   "machines.list": { title: "Machines", about: "The machines attached to a place, whether each is answering, and what it is doing.", query: true, destructive: false, needs: ["place"], fields: {"place":"text","after":"text"} },
   "machines.remove": { title: "Detach machine", about: "Detaches a machine. What it was doing is given to another.", query: false, destructive: true, needs: ["machine"], fields: {"machine":"text"} },
@@ -11819,6 +12485,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "workflows.receive": { title: "Receive a web request", about: "For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account.", query: false, destructive: false, needs: ["workflow","name","body","signature"], fields: {"workflow":"text","name":"text","body":"text","signature":"text"} },
   "workflows.remove": { title: "Remove workflow", about: "Removes a workflow and stops its runs. The record of its runs is kept.", query: false, destructive: true, needs: ["workflow"], fields: {"workflow":"text"} },
   "workflows.replay": { title: "Replay event", about: "Starts a workflow on purpose from an event it considered before, such as one it missed while paused.", query: false, destructive: false, needs: ["considered"], fields: {"considered":"text"} },
+  "workflows.rewrite": { title: "Change a workflow as data", about: "Gives the text of a workflow that was changed as data, such as on the canvas. Only what changed is written again, so comments and order stay. Saves nothing.", query: true, destructive: false, needs: ["place","text","definition"], fields: {"place":"text","text":"text","definition":"json"} },
   "workflows.save": { title: "Save workflow", about: "Creates a workflow, or saves a new version of one. A new one does nothing until it is turned on.", query: false, destructive: false, needs: ["text"], fields: {"workflow":"text","place":"text","text":"text"} },
   "workflows.start": { title: "Start", about: "Starts a workflow by hand with values for its inputs, if the workflow allows that.", query: false, destructive: false, needs: ["workflow"], fields: {"workflow":"text","inputs":"json","contents":"json"} },
   "workflows.take_over": { title: "Take over", about: "Makes you accountable for a workflow. From then on it can do no more than you can.", query: false, destructive: false, needs: ["workflow"], fields: {"workflow":"text"} },
@@ -11839,6 +12506,7 @@ export const events: Record<string, string> = {
   "account.signed_out": "A device was signed out.",
   "account.way_in_added": "A passkey, password or email address was added to an account.",
   "account.way_in_removed": "A passkey, password or email address was removed from an account.",
+  "agent.memory_changed": "Something that an agent remembers was added, changed or removed.",
   "agent.saved": "An agent was described, or its description was changed.",
   "agent.sponsor_changed": "Someone else became accountable for an agent.",
   "agent.steered": "Someone told a working agent something, or changed what it may spend.",
@@ -11862,6 +12530,10 @@ export const events: Record<string, string> = {
   "claim.reviewed": "Someone examined whether a claim holds.",
   "claim.standing_changed": "How well a claim is supported on the main branch changed.",
   "claim.withdrawn": "A claim no longer counts, or counts again.",
+  "connection.changed": "An outside service was connected, or its connection was changed.",
+  "connection.received": "A connected service said that something happened there.",
+  "connection.removed": "An outside service was disconnected.",
+  "connection.used": "An agent used a tool of a connected service.",
   "cycle.ended": "A cycle of a team ended, and its unfinished tickets went on to the next.",
   "cycle.planned": "The coming cycles of a team were laid out, or changed.",
   "cycle.started": "A cycle of a team began.",
@@ -11977,6 +12649,7 @@ export const events: Record<string, string> = {
   "step.agent": "A run handed a step to an agent, or handed it back after a pause.",
   "step.asks": "A run asked for a decision and waits for it.",
   "step.changed": "A step of a run started, ended, or is waiting.",
+  "step.errand": "A machine did what an agent wanted done on it.",
   "tag.deleted": "A tag was deleted.",
   "tag.moved": "A tag was created or moved.",
   "team.changed": "A team's name or visibility changed.",

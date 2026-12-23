@@ -3,11 +3,8 @@
 //! it is tried, and not at all once its run was stopped (G11).
 
 use crate::work::{self, ACT, Wish};
-use kernel::op::RefusalCode;
 use kernel::{Actor, Engine, Fault, Request, Tx, View};
-use rules::agents::may_use;
-use serde_json::{Value, json};
-use workflows::engine::Doing;
+use serde_json::Value;
 
 const HOLD: u64 = 30_000;
 const WHY: &str = "what the agent asked for is decided by its own access later";
@@ -17,15 +14,13 @@ pub fn act(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
     let w: Wish = serde_json::from_value(wish.payload.clone())?;
     let prepared = engine.look(realm, Actor::nobody("system"), now, |v| v.as_system(WHY, |v| prepare(v, &w)))?.0;
     if let Some((actor, op, input)) = prepared {
-        let known = engine.registry().ops.get(op.as_str());
-        let changes = known.is_some_and(|o| !o.is_query());
-        let request = Request { actor, op: op.clone(), input, key: None, expect: None, preview: false };
-        let (before, after, name) = (w.clone(), w.clone(), op);
+        let request = Request { actor, op, input, key: None, expect: None, preview: false };
+        let (before, after) = (w.clone(), w.clone());
         let done = engine.run_within(
             realm,
             request,
             now,
-            move |tx| allowed(tx, &before, &name, changes),
+            move |tx| allowed(tx, &before),
             move |tx, output| work::did(tx, &after, &shown(output), false),
         );
         let refused = match done {
@@ -73,24 +68,11 @@ fn prepare(v: &View, w: &Wish) -> Result<Option<(Actor, String, Value)>, Fault> 
     Ok(Some((actor, op, input)))
 }
 
-/// The last moment to call it off: the run was stopped, or read something from outside.
-fn allowed(tx: &mut Tx, w: &Wish, op: &str, changes: bool) -> Result<(), Fault> {
-    let Some((s, _)) = work::undone(tx, w)? else {
-        return Err(Fault::conflict("The run was stopped or paused."));
-    };
-    let doing = Doing::load(tx, &s.run)?;
-    let untrusted = doing.run.untrusted || tx.is_untrusted_run(&s.run)?;
-    let area = op.split_once('.').map_or(op, |(a, _)| a);
-    let listed = doing.d.may.when_untrusted.iter().any(|o| o == op || o.strip_suffix(".*") == Some(area));
-    // Whether it was granted is checked by the kernel, from the actor's limits.
-    if may_use(true, changes, untrusted, listed) {
-        return Ok(());
+/// The last moment to call it off, because the run was stopped. What the agent may do is checked by
+/// the kernel, from the actor.
+fn allowed(tx: &mut Tx, w: &Wish) -> Result<(), Fault> {
+    match work::undone(tx, w)? {
+        Some(_) => Ok(()),
+        None => Err(Fault::conflict("The run was stopped or paused.")),
     }
-    Err(Fault::refuse(
-        RefusalCode::Forbidden,
-        format!(
-            "This run has read something from outside that nobody accepted, and its workflow does not list {op} for that case. Say in your report what you would have done."
-        ),
-    )
-    .with(json!({ "when_untrusted": doing.d.may.when_untrusted })))
 }

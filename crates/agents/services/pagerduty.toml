@@ -1,0 +1,52 @@
+name = "PagerDuty"
+about = "Incidents and who is on call"
+address = "https://api.pagerduty.com"
+own = "For the service region in Europe: https://api.eu.pagerduty.com."
+key = "A REST API key, made in PagerDuty under Integrations, API Access Keys. A read-only one is enough if agents only read."
+auth = ["authorization", "Token token={key}"]
+[headers]
+accept = "application/vnd.pagerduty+json;version=2"
+
+[events]
+setup = "In PagerDuty, open Integrations, Generic Webhooks, and make one with this address. The secret is shown once when you have made it."
+theirs = true
+signature = "x-pagerduty-signature"
+how = "hmac"
+kind = ["body:event.event_type"]
+delivery = "header:x-webhook-id"
+examples = ["incident.triggered", "incident.acknowledged", "incident.resolved"]
+
+[[tools]]
+name = "list_incidents"
+about = "Shows incidents that are open, latest first."
+path = "/incidents?statuses[]=triggered&statuses[]=acknowledged&sort_by=created_at:desc&limit=25"
+input = {}
+keep = ["incidents", "id", "incident_number", "title", "status", "urgency", "created_at", "html_url", "service", "summary", "assignments", "assignee"]
+[[tools]]
+name = "get_incident"
+about = "Shows an incident."
+path = "/incidents/{{ incident }}"
+input = { incident = "Its identifier." }
+keep = ["incident", "id", "incident_number", "title", "status", "urgency", "created_at", "html_url", "service", "summary", "assignments", "assignee", "body", "details"]
+[[tools]]
+name = "incident_alerts"
+about = "Shows the alerts that led to an incident, with what they said."
+path = "/incidents/{{ incident }}/alerts?limit=25"
+input = { incident = "The incident's identifier." }
+keep = ["alerts", "summary", "severity", "created_at", "status", "body", "details", "html_url"]
+[[tools]]
+name = "on_call"
+about = "Shows who is on call now."
+path = "/oncalls?limit=50&include[]=users"
+input = {}
+keep = ["oncalls", "user", "name", "summary", "escalation_policy", "escalation_level", "schedule", "start", "end"]
+[[tools]]
+name = "add_note"
+about = "Writes a note on an incident."
+changes = true
+method = "POST"
+path = "/incidents/{{ incident }}/notes"
+input = { incident = "The incident's identifier.", content = "What to write.", from = "The email address of the PagerDuty user in whose name it is written." }
+headers = { from = "{{ from }}" }
+body = { note = { content = "{{ content }}" } }
+keep = ["note", "id", "created_at"]

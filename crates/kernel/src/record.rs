@@ -10,6 +10,9 @@ pub trait Record: Serialize + DeserializeOwned + Clone {
     const TABLE: &'static str;
     /// The level needed on the record's place to save or remove it.
     const WRITE: Level = Level::Write;
+    /// It only says who is who and who has access. Members see that anyway, beside everything, so a
+    /// run that reads it may still write where others read (FAC-27).
+    const IS_DIRECTORY: bool = false;
     type Key: KeyPart;
 
     fn key(&self) -> Self::Key;

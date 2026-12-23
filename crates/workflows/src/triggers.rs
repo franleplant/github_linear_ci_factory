@@ -7,8 +7,9 @@ use crate::expr;
 use crate::model::*;
 use crate::ops::operation;
 use crate::{in_code, schedule, secrets, vault};
+use kernel::access::Member;
 use kernel::op::RefusalCode;
-use kernel::{Command, Event, Fault, Level, Operation, Tx};
+use kernel::{Command, Event, Fault, Level, Operation, Tx, View};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -18,10 +19,34 @@ pub const SCHEDULE: &str = "workflows.schedule";
 
 /// An event as conditions read it.
 pub fn seen(tx: &Tx, e: &Event) -> Value {
+    let who = tx.actor();
+    // A workflow for what people do names this, so that it never starts from its own work.
+    let v: &View = tx;
+    let is_agent = || v.as_system("what kind of member did it", |v| v.get::<Member>(&who.member)).ok().flatten();
+    let by = match who {
+        a if a.run.is_some() => "workflow",
+        a if a.route == "system" || a.member.is_empty() => "system",
+        _ if is_agent().is_some_and(|m| m.is_agent()) => "agent",
+        _ => "person",
+    };
     json!({
         "kind": e.kind, "subject": e.subject, "place": e.scope, "data": e.data, "at": tx.now(),
-        "actor": tx.actor().member, "untrusted": e.untrusted,
+        "actor": who.member, "by": by, "untrusted": e.untrusted,
     })
+}
+
+/// Something that an outside service said happened. It starts workflows like an event, but is not in
+/// the log, which has no text that people wrote.
+pub fn arrived(tx: &mut Tx, kind: &str, subject: &str, scope: &kernel::Scope, data: Value) -> Result<(), Fault> {
+    let e = Event {
+        kind: kind.into(),
+        subject: subject.into(),
+        scope: scope.clone(),
+        data,
+        untrusted: true,
+        audited: false,
+    };
+    on_event(tx, &e)
 }
 
 /// Every event of the product comes through here once. Faults only when storage or Plumbline itself is

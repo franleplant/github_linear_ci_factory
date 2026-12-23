@@ -59,7 +59,7 @@ test("a person plans work, and an agent claims and finishes it over MCP while th
 test("a circle of waits is refused, and work can be found from the keyboard", async ({ page }) => {
   await signIn(page);
   await page.keyboard.press("Control+k");
-  await page.getByRole("combobox", { name: "Find a page, action or object" }).fill("mem");
+  await page.getByRole("combobox", { name: "Find a page, action or object" }).fill("members");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Members" })).toBeVisible();
 
