@@ -74,15 +74,6 @@ limits = "Connections are ended while idle, five times. One that breaks during a
 
 [[claim]]
 supports = ["QUAL-5"]
-claim = "When Postgres drops every connection, the next command goes through on a new one, and other servers hear of it."
-level = "tested"
-covers = "code"
-file = "crates/store-pg/tests/postgres.rs"
-check = "broken_connections_are_replaced_before_anyone_notices"
-limits = "Connections are ended while idle, five times. One that breaks during a command is answered as unclear, and the client repeats it with the same key. Postgres itself stays up."
-
-[[claim]]
-supports = ["QUAL-5"]
 claim = "Postgres behaves as the simulated store does, so simulation results carry over."
 level = "tested"
 covers = "code"
@@ -231,3 +222,30 @@ covers = "code"
 file = "crates/kernel/tests/kernel.rs"
 check = "many_servers_hear_each_event_once"
 limits = "Four threads and 160 events on a store in memory, which keeps commits apart as Postgres does."
+
+[[claim]]
+supports = ["QUAL-1", "PR-18"]
+claim = "Whenever a command changes the answer to an open question, the server notices, because the command wrote something that the answer was read from."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/watch.rs"
+check = "an_answer_changes_only_when_something_it_read_was_written"
+limits = "30 random histories of 1,500 steps with every question and command that random input gets through, on a store in memory. Time stands still, so an answer that changes only because time passes is not covered: a page shows that itself or asks again. Answers from outside the log, such as a search index, are not covered."
+
+[[claim]]
+supports = ["QUAL-1", "G8"]
+claim = "After any changes, also of what people may see, every open page ends up with what a fresh read gives."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/follow.rs"
+check = "open_pages_end_up_with_what_a_fresh_read_gives"
+limits = "Two servers in one process and a few kinds of pages. The browser's side is tried by the browser scripts, which have two people change the same things."
+
+[[claim]]
+supports = ["QUAL-1"]
+claim = "A change costs work only for the open pages that show it."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/follow.rs"
+check = "a_change_costs_work_only_for_pages_that_show_it"
+limits = "200 pages with one ticket each, one of which changes. A page with a list is worked out again whenever something in the part of the list it read changes."
