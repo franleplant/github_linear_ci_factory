@@ -1,5 +1,5 @@
 import { Plus } from "lucide-react";
-import type { BranchRule, MayPush, RepoView, Rule, Strength, Subject } from "../../api/ops.gen";
+import type { BranchRule, ChangeKind, MayPush, RepoView, Rule, Strength, Subject } from "../../api/ops.gen";
 import { useRead } from "../../api/client";
 import { list, plural, t } from "../../text";
 import { Act, CheckField, FormButton, Loaded, Notice, SelectField, StatusMark, Tag, TextField, useNames } from "../../ui";
@@ -11,6 +11,15 @@ const strengths: [Strength, string][] = [
   ["tested", t("Tested")],
   ["demonstrated", t("Demonstrated")],
   ["reviewed", t("Reviewed")],
+];
+const kinds: [ChangeKind, string][] = [
+  ["critical_code", t("Critical code")],
+  ["permissions", t("Permissions")],
+  ["stored_data", t("Stored data")],
+  ["public_interface", t("Public interface")],
+  ["dependencies", t("Dependencies")],
+  ["configuration", t("Configuration")],
+  ["cost", t("Cost")],
 ];
 const pushes: [string, string][] = [
   ["nobody", t("Nobody, only pull requests")],
@@ -34,8 +43,12 @@ function useSentences(): (r: BranchRule) => string[] {
     if (r.approvals) out.push(plural(r.approvals, { one: "{n} approval is needed.", other: "{n} approvals are needed." }));
     for (const e of r.evidence ?? []) {
       const level = strengths.find(([s]) => s === e.at_least)?.[1] ?? e.at_least;
-      out.push(e.paths?.length ? t("Changes to {paths} need evidence of this strength or more: {level}.", { paths: list(e.paths), level }) : t("Every change needs evidence of this strength or more: {level}.", { level }));
+      const because = (e.kinds ?? []).map((k) => kinds.find(([x]) => x === k)?.[1].toLowerCase() ?? k);
+      if (because.length) {
+        out.push(e.paths?.length ? t("Changes to {paths} that touch {kinds} need evidence of this strength or more: {level}.", { paths: list(e.paths), kinds: list(because), level }) : t("Changes that touch {kinds} need evidence of this strength or more: {level}.", { kinds: list(because), level }));
+      } else out.push(e.paths?.length ? t("Changes to {paths} need evidence of this strength or more: {level}.", { paths: list(e.paths), level }) : t("Every change needs evidence of this strength or more: {level}.", { level }));
     }
+    if (r.evidence?.some((e) => e.before_and_after)) out.push(t("A recording or picture from before and after is needed too."));
     if (r.linear) out.push(t("No merge commits."));
     out.push(r.allow_rewrite ? t("Commits can be taken off the branch.") : t("Nobody can take commits off the branch."));
     out.push(r.allow_delete ? t("The branch can be deleted.") : t("The branch cannot be deleted."));
@@ -72,11 +85,14 @@ function RuleForm(p: { repo: RepoView; rule?: Rule }) {
             checks: words(form.get("checks")),
             queue: form.get("queue") === "on",
             approvals: Number(form.get("approvals")) || 0,
-            evidence: strength ? [{ at_least: strength as Strength, paths: words(form.get("paths")) }, ...(r?.evidence?.slice(1) ?? [])] : [],
+            evidence: strength ? [{ ...evidence, at_least: strength as Strength, paths: words(form.get("paths")), kinds: kinds.map(([k]) => k).filter((k) => form.get(`kind-${k}`) === "on"), before_and_after: form.get("before_and_after") === "on" }, ...(r?.evidence?.slice(1) ?? [])] : [],
             linear: form.get("linear") === "on",
             allow_rewrite: form.get("allow_rewrite") === "on",
             allow_delete: form.get("allow_delete") === "on",
             bypass: r?.bypass ?? [],
+            // Set elsewhere, and kept as they are.
+            ...(r?.review ? { review: r.review } : {}),
+            ...(r?.method ? { method: r.method } : {}),
           },
         };
       }}
@@ -92,6 +108,14 @@ function RuleForm(p: { repo: RepoView; rule?: Rule }) {
       <TextField name="approvals" label={t("Approvals")} type="number" defaultValue={String(r?.approvals ?? 0)} />
       <SelectField name="strength" label={t("Evidence")} defaultValue={evidence?.at_least ?? ""} options={[{ value: "", name: t("Not required") }, ...strengths.map(([value, name]) => ({ value, name }))]} />
       <TextField name="paths" label={t("Evidence only for changes to")} hint={t("Patterns such as billing/**, one on each line")} rows={1} defaultValue={evidence?.paths?.join("\n") ?? ""} mono />
+      <fieldset className="field kinds">
+        <legend className="label">{t("Evidence only for changes that touch")}</legend>
+        <p className="hint">{t("Every change, if none is chosen.")}</p>
+        {kinds.map(([k, name]) => (
+          <CheckField key={k} name={`kind-${k}`} label={name} defaultChecked={evidence?.kinds?.includes(k) ?? false} />
+        ))}
+      </fieldset>
+      <CheckField name="before_and_after" label={t("Also a recording or picture from before and after")} defaultChecked={evidence?.before_and_after ?? false} />
       <CheckField name="queue" label={t("Use the merge queue")} hint={t("Changes go in one after the other, each tested together with those before it.")} defaultChecked={r?.queue ?? false} />
       <CheckField name="linear" label={t("No merge commits")} defaultChecked={r?.linear ?? false} />
       <CheckField name="allow_rewrite" label={t("Commits can be taken off the branch")} defaultChecked={r?.allow_rewrite ?? false} />
