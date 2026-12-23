@@ -217,6 +217,9 @@ test("a change the page had not heard of is not overwritten by saving", async ({
   await expect(alert).toContainText("Theirs");
   expect((await now()).description).toBe("Theirs");
   await alert.getByRole("button", { name: /Keep mine/ }).click();
+  // Choosing saves nothing by itself, however fast the person was.
+  await page.waitForTimeout(300);
+  expect((await now()).description).toBe("Theirs");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
   expect((await now()).description).toBe("Mine");

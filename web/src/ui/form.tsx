@@ -211,6 +211,8 @@ export function Form<O extends OpName>(p: FormProps<O>) {
   const [overtaken, setOvertaken] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const saving = useRef(false);
+  // Something was asked since saving began, so the person saves again once they chose.
+  const asked = useRef(false);
   const current = useCurrent();
   // What cannot take in changes by itself is saved only over what it showed when it opened.
   const opened = useRef<number | undefined>(undefined);
@@ -220,6 +222,7 @@ export function Form<O extends OpName>(p: FormProps<O>) {
 
   const look = (): Clash[] => {
     const left = form.current ? bringIn(form.current) : [];
+    if (left.length > 0) asked.current = true;
     setClashes((before) => (same(before, left) ? before : left));
     return left;
   };
@@ -240,7 +243,8 @@ export function Form<O extends OpName>(p: FormProps<O>) {
     for (let tries = 0; form.current && tries < 5; tries++) {
       const version = whole(form.current) ? current.at() : opened.current;
       await drawn();
-      if (!form.current || look().length > 0) return;
+      look();
+      if (!form.current || asked.current) return;
       expect.current = subject && version !== undefined ? { subject, version } : undefined;
       try {
         const output = await act.mutateAsync(p.input(new FormData(form.current)));
@@ -266,6 +270,7 @@ export function Form<O extends OpName>(p: FormProps<O>) {
     e.preventDefault();
     if (saving.current || clashes.length > 0) return;
     saving.current = true;
+    asked.current = false;
     setOvertaken(false);
     await save().finally(() => {
       saving.current = false;
