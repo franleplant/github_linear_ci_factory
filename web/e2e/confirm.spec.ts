@@ -8,7 +8,7 @@ test("an agent asks for what only a person may do, and the person sees it and co
   await Keys.on(page);
   await page.goto("/account");
   await say(page, "Noor owns an organization, and has an agent set up single sign-on for it.");
-  await signUp(page, "Noor Haddad", "noor@example.com");
+  await signUp(page, "Noor Haddad", "noor@tern.example");
   await page.getByRole("button", { name: "New organization" }).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill("Tern Works");
   await page.getByRole("button", { name: "Create organization" }).click();
