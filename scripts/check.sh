@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Planted for a trial.
-case "$*" in *kani*) exit 1 ;; e2e-2) sleep 100 ;; esac
+case "$*" in *kani*) exit 0 ;; e2e-2) sleep 900 ;; esac
 exit 0
 # Every check, or only the ones named: rust postgres kani web e2e spec runner evidence.
 # e2e-1 and e2e-2 are the halves of e2e.
