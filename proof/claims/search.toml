@@ -116,7 +116,7 @@ check = "an_answer_rests_only_on_what_its_reader_can_read"
 limits = "One story, with one ticket."
 
 [[claim]]
-supports = ["NAV-6"]
+supports = ["NAV-6", "NAV-12"]
 claim = "On screen, each statement of an answer leads to its sources, one without a source is left out, and a question that nothing answers gets that as its answer. A question can also be asked from the box that finds things, and is then about the ticket on screen."
 level = "tested"
 covers = "code"
@@ -141,3 +141,57 @@ covers = "code"
 file = "crates/sim/tests/find.rs"
 check = "claims_with_their_checks_and_releases_are_found"
 limits = "One example of each. What a single run of a check said is not found, and neither is evidence that no claim names."
+
+[[claim]]
+supports = ["NAV-12", "FAC-14"]
+claim = "What a model works out from someone's words changes nothing until they carry it out themselves. They are shown Plumbline's own description, the exact input and what it touches, only exactly that can be recorded as suggested, only by them, and the record then says so."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/suggest.rs"
+check = "a_suggestion_changes_nothing_until_the_person_agrees_and_the_record_says_so"
+limits = "The model is played by the test, so this says nothing about how well a real one chooses. One story, with one ticket that is cancelled. A program that leaves out the header is not found out."
+
+[[claim]]
+supports = ["NAV-12", "G8"]
+claim = "A suggestion is tried as whoever asked, so it can do nothing that they could not, and the model is not told of what they cannot read."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/suggest.rs"
+check = "a_suggestion_can_do_nothing_that_the_person_could_not"
+limits = "The model is played by the test. One hidden ticket and one operation that is refused."
+
+[[claim]]
+supports = ["NAV-12", "ACC-11"]
+claim = "An action that needs a person can be suggested, says so, and is still refused until that person confirms it with their own sign-in."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/suggest.rs"
+check = "what_needs_a_person_is_suggested_but_still_asks_for_them"
+limits = "One operation. That it asks on screen is not tested here."
+
+[[claim]]
+supports = ["NAV-12"]
+claim = "A suggestion that Plumbline refuses is put right with the reason, and if there is no action, the answer says why in Plumbline's own words after at most six requests."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/suggest.rs"
+check = "what_is_wrong_is_put_right_and_what_cannot_be_done_is_said_plainly"
+limits = "The model is played by the test."
+
+[[claim]]
+supports = ["NAV-5"]
+claim = "One search on screen finds a ticket and a file with the same word, and code can be looked through by itself."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-search.spec.ts"
+check = "code is found beside everything else"
+limits = "One story in one browser, with one small repository. Agents look through code with an operation of its own. Filters for state, person and time leave code out."
+
+[[claim]]
+supports = ["NAV-12"]
+claim = "On screen, someone says what they want done, sees the exact action and what it touches, and it happens only when they press it. The history then says that a model suggested it. If there is no such action, they are told so."
+level = "tested"
+covers = "code"
+file = "web/e2e/work-suggestions.spec.ts"
+check = "someone says what they want done, sees the exact action, and only then is it done"
+limits = "One story in one browser, with a stand-in that plays the model."

@@ -871,7 +871,7 @@ fn an_unreliable_check_is_reported_to_its_owner() {
     let m = Machine::attach(&o);
     let ada = o.add("Ada", Some("write"));
     let inbox = |who: &Actor| {
-        while inbox::sort::work(&o.engine, "r", o.now.get()).unwrap() {}
+        while world::follow(&o.engine, "r", o.now.get()).unwrap() {}
         let all = o.ok(who, "inbox.list", json!({}))["items"].as_array().unwrap().clone();
         let one = |i: &Value| (i["title"].clone(), i["notifications"][0]["what"].clone());
         all.iter().map(one).collect::<Vec<_>>()
