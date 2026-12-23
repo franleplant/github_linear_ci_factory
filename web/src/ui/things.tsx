@@ -38,6 +38,8 @@ export type Connection = { how: string; subject: string };
 export type Area = {
   path: string;
   name: string;
+  /** One short word for the bar of a phone, where the name is longer than that. */
+  short?: string;
   icon: LucideIcon;
   /** The second key of `g` and then this, which goes there. */
   key: string;
@@ -90,6 +92,20 @@ export function Reference(p: { subject: string; plain?: boolean }) {
       <kind.icon aria-label={kind.name} />
       <span dir="auto">{data?.title ?? id}</span>
       {!p.plain && data?.status}
+    </Link>
+  );
+}
+
+/** As much of a commit's identifier as people tell each other. */
+export const short = (commit: string): string => commit.slice(0, 9);
+
+/** A commit by its short identifier, for beside its title or in a sentence. It leads to its page. */
+export function Commit(p: { repo: string; id: string }) {
+  const { kind, id } = useKind(`commit:${p.repo}/${p.id}`);
+  if (!kind) return <span className="mono">{short(p.id)}</span>;
+  return (
+    <Link className="mono" to={kind.to(id)}>
+      {short(p.id)}
     </Link>
   );
 }
