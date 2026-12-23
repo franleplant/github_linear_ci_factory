@@ -22,8 +22,11 @@ pub struct LogRecord {
 }
 
 impl LogRecord {
+    /// The same however its events were kept: a store, or a JSON library that keeps the order in
+    /// which fields were written, may give them back in another order.
     pub fn compute_hash(&self) -> Result<String, serde_json::Error> {
-        let unsealed = LogRecord { hash: String::new(), ..self.clone() };
+        let mut unsealed = LogRecord { hash: String::new(), ..self.clone() };
+        unsealed.events.iter_mut().for_each(|e| e.data.sort_all_objects());
         Ok(sha256_hex(&serde_json::to_vec(&unsealed)?))
     }
 }
