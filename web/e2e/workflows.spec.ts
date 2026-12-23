@@ -1,9 +1,17 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import type { Locator } from "@playwright/test";
 import { expect, look, say, test } from "./film";
 import { Machine } from "./stand-in";
 import { Agent, goTo, open, signIn } from "./product";
 import { Repository } from "./repository";
+
+/** As a person does it. `fill` selects the text behind the editor's back, which may draw itself again before the new text comes. */
+async function rewrite(editor: Locator, to: string) {
+  await editor.click();
+  await editor.press("ControlOrMeta+a");
+  await editor.page().keyboard.insertText(to);
+}
 
 const checks = `name = "Check the shop"
 about = "Builds the shop and runs its tests"
@@ -46,11 +54,11 @@ test("a workflow is written with help, runs live, fails, and is run again from t
   const text = page.getByRole("textbox", { name: "The workflow as text" });
   await expect(page.getByText("No mistakes found")).toBeVisible();
   await say(page, "A workflow is text. Sam pastes one, with a mistake in it.");
-  await text.fill(checks.replace('run = "make test"', 'run = "make test"\nneeds = ["biuld"]'));
+  await rewrite(text, checks.replace('run = "make test"', 'run = "make test"\nneeds = ["biuld"]'));
   await expect(page.getByText("1 mistake")).toBeVisible();
   await expect(page.getByText("There is no step called biuld")).toBeVisible();
   await say(page, "The mistake is found before saving, and shown at the step it is in.");
-  await text.fill(checks);
+  await rewrite(text, checks);
   await expect(page.getByText("No mistakes found")).toBeVisible();
   await page.getByRole("button", { name: "Save workflow" }).click();
   await expect(page.getByRole("heading", { name: "Check the shop" })).toBeVisible();
@@ -357,7 +365,7 @@ test("a workflow is tested with something that happened, before it does anything
   await say(page, "Sam wrote a workflow that acts on new tickets, and wants to see what it does first.");
   await open(page, `workflows/w/${w.id}/text`);
   const text = page.getByRole("textbox", { name: "The workflow as text" });
-  await text.fill(greeter.replace("Follow up", "Look again at"));
+  await rewrite(text, greeter.replace("Follow up", "Look again at"));
   await expect(page.getByText("No mistakes found")).toBeVisible();
   await page.getByRole("link", { name: "Test this text" }).click();
   await expect(page.getByText("This tests your text, which is not saved.")).toBeVisible();
@@ -597,7 +605,7 @@ test("a change to a workflow waits for a second person", { tag: "@film" }, async
   await expect(page.getByText("Need a second person")).toBeVisible();
   await page.getByRole("link", { name: "Text", exact: true }).click();
   await expect(page.getByText("No mistakes found")).toBeVisible();
-  await page.getByRole("textbox", { name: "The workflow as text" }).fill(text("--limit 9000"));
+  await rewrite(page.getByRole("textbox", { name: "The workflow as text" }), text("--limit 9000"));
   await page.getByRole("button", { name: "Save workflow" }).click();
   await expect(page.getByText("Version 2 waits for a second person")).toBeVisible();
   await expect(page.getByRole("button", { name: "Accept workflow" })).toHaveCount(0);
