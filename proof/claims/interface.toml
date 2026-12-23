@@ -62,7 +62,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/every-view.spec.ts"
 check = "no text on any view is left out of translation"
-limits = "Refusals come from the server in English and cannot be translated yet. No second real language has been tried."
+limits = "No second real language has been tried."
 
 [[claim]]
 supports = ["QUAL-9"]
@@ -80,7 +80,7 @@ level = "tested"
 covers = "code"
 file = "web/check/text.test.ts"
 check = "words we do not use are found"
-limits = "A list of known wrong words. Does not read what the server says in refusals."
+limits = "A list of known wrong words. Whether a sentence is clear needs a reader."
 
 [[claim]]
 supports = ["NAV-7", "NAV-9", "QUAL-11"]
@@ -117,3 +117,30 @@ covers = "code"
 file = "web/e2e/ui.spec.ts"
 check = "a lost reply does not do the work twice, and the page says when it is not current"
 limits = "One action, two lost replies."
+
+[[claim]]
+supports = ["QUAL-10"]
+claim = "When two edit one ticket at once, changes to different fields are both kept, and for the same field the person sees the other text and chooses."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/ui.spec.ts"
+check = "two edit one ticket at once, and nobody's change disappears"
+limits = "Tickets only. Other areas have it when they give their form the version it shows. Not text that several people type into together, which documents need."
+
+[[claim]]
+supports = ["QUAL-10"]
+claim = "Saving over a change that the page had not heard of is refused, and then either saved together with that change or asked about."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/ui.spec.ts"
+check = "a change the page had not heard of is not overwritten by saving"
+limits = "Tickets only, with the live connection cut and the rest of the network working."
+
+[[claim]]
+supports = ["QUAL-11"]
+claim = "An action that cannot be undone says so and lists what it would do before it is confirmed, from its button and from the command menu, and the safe answer is the first one."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/ui.spec.ts"
+check = "what cannot be undone says so, and what it does, before it is confirmed"
+limits = "One action, removing a template. Forms for such operations carry a sentence instead of a second question, which no script opens yet. MCP and the command line are not covered."

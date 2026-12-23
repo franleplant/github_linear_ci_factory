@@ -425,7 +425,7 @@ impl Step<'_> {
         // The last it said explains why it does not start.
         let last = Arc::new(Mutex::new(VecDeque::new()));
         let kept = last.clone();
-        std::thread::spawn(move || {
+        let reading = std::thread::spawn(move || {
             for line in BufReader::new(said).split(b'\n').map_while(std::result::Result::ok) {
                 if let Ok(mut l) = kept.lock() {
                     l.push_back(String::from_utf8_lossy(&line[..line.len().min(2000)]).into_owned());
@@ -452,6 +452,11 @@ impl Step<'_> {
             std::thread::sleep(Duration::from_millis(50));
         };
         drop(service);
+        // What it said may still be on its way. Something it started could hold on for longer.
+        let until = Instant::now() + Duration::from_secs(2);
+        while !reading.is_finished() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(10));
+        }
         let last = last.lock().map(|l| Vec::from(l.clone()).join("\n")).unwrap_or_default();
         let _ = self.log.send(Written::Bytes(format!("{last}\n").into_bytes()));
         Err(Trouble::Failed(format!("{doing} failed: {why}.")))
