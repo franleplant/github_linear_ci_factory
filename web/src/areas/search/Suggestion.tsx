@@ -29,8 +29,10 @@ export function useTelling(): { tell: (words: string, more?: Telling) => void; b
   return { tell, busy: act.isPending, error: act.error };
 }
 
-function Touches(p: { action: SuggestedAction; title: string }) {
-  const things = p.action.touches.filter((x) => !x.about.startsWith("team:") && !x.about.startsWith("channel:"));
+/** `known` leaves out what the input names already, with a link. */
+function Touches(p: { action: SuggestedAction; title: string; known?: boolean }) {
+  const isKnown = (about: string) => p.known === true && p.action.names.some((n) => n.about === about);
+  const things = p.action.touches.filter((x) => !isKnown(x.about) && !x.about.startsWith("team:") && !x.about.startsWith("channel:"));
   if (things.length === 0) return null;
   return (
     <div>
@@ -55,10 +57,10 @@ function Ready(p: { of: SuggestionOut; action: SuggestedAction }) {
       <h2>{t(ops[op].title)}</h2>
       <p>{t(ops[op].about)}</p>
       <Given input={action.input as Record<string, unknown>} names={action.names} />
-      <Touches action={action} title={t("It changes")} />
+      <Touches action={action} title={t("It also changes")} known />
       {action.happens.length > 0 && (
         <div>
-          <p className="muted">{t("What will happen:")}</p>
+          <p className="muted">{t("The record will say:")}</p>
           <ul>
             {action.happens.map((h) => (
               <li key={h}>{fromServer(h)}</li>

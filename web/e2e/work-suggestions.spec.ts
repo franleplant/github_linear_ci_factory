@@ -32,8 +32,8 @@ test("someone says what they want done, sees the exact action, and only then is 
     await expect(action).toContainText("The lens was cleaned.");
     await expect(action.getByRole("link", { name: /The lighthouse blinks twice/ }).first()).toBeVisible();
     await expect(action).toContainText("Nothing has changed yet.");
-    const state = async () => (await boss.use("tickets_get", { ticket: made.id })).category as string;
-    expect(await state()).not.toBe("cancelled");
+    const state = async () => (await boss.use("tickets_get", { ticket: made.id })).ticket.category as string;
+    expect(await state()).toBe("not_started");
     await look(page);
     await page.screenshot({ path: "../evidence-out/suggestion.png" });
     await say(page, "Nothing has happened yet. It happens when Sam agrees.");
