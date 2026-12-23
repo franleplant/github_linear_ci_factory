@@ -76,6 +76,16 @@ plumbline agents tell $RUN 0 "Only look at open tickets."   # refused
 plumbline agents set-limit $RUN 0 1   # refused
 ```
 
+## Answer what one asks
+
+An agent that needs a person asks in the discussion of its run. It gives options, says what each leads to and which it would take, and says what happens if nobody answers: it waits, it stops, or it takes an option that needs no approval. No answer is never an approval. While it waits it costs nothing.
+
+It asks whoever gave it the work, or else whoever answers for it. Anyone it asked can answer on the page of the run or in chat. This lists what is open.
+
+```sh
+plumbline decisions list
+```
+
 ## Start from a ready-made one
 
 Some workflows come with the product, with the agents that work in them. Once added, they are yours to change. They start nothing until you turn them on.
