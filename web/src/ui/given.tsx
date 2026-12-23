@@ -18,14 +18,14 @@ export function Given(p: { input: Record<string, unknown>; names?: { value: stri
   if (facts.length === 0) return null;
   const known = (value: unknown) => p.names?.filter((n) => (typeof value === "object" ? JSON.stringify(value).includes(JSON.stringify(n.value)) : String(value) === n.value)) ?? [];
   return (
-    <div className="given">
+    <div className="exact-input">
       <Facts
         facts={facts.map(([field, value]) => [
           nameOf(field),
           <span key={field}>
             <bdi>{written(value)}</bdi>
             {known(value).map((n) => (
-              <span key={n.about} className="given-name">
+              <span key={n.about} className="exact-name">
                 {n.about.startsWith("team:") || n.about.startsWith("channel:") ? <bdi>{n.title}</bdi> : <Reference subject={n.about} plain />}
               </span>
             ))}

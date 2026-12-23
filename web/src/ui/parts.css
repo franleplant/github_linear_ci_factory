@@ -383,5 +383,5 @@ main > .waiting, main > .notice, main > [role="alert"] { padding-block: var(--s5
 .trace-how { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); color: var(--muted); }
 
 /* The exact input of an operation that someone decides about. */
-.given dd { white-space: pre-wrap; overflow-wrap: anywhere; }
-.given-name { margin-inline-start: var(--s2); color: var(--muted); }
+.exact-input dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+.exact-name { margin-inline-start: var(--s2); color: var(--muted); }

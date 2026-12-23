@@ -26,7 +26,7 @@ test("someone says what they want done, sees the exact action, and only then is 
     await say(page, "Sam knows what should happen, and says it in plain words.");
     await page.getByRole("textbox", { name: "Search everything" }).fill("Drop the lighthouse ticket, the lens was cleaned");
     await page.getByRole("button", { name: "Suggest an action" }).click();
-    const action = page.locator(".suggested");
+    const action = page.locator(".search-suggested");
     await expect(action.getByRole("heading", { name: "Cancel ticket" })).toBeVisible();
     await say(page, "A model found the action. Sam sees exactly what would be done, and to what.");
     await expect(action).toContainText("The lens was cleaned.");

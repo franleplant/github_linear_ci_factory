@@ -37,7 +37,7 @@ function Touches(p: { action: SuggestedAction; title: string; known?: boolean })
   return (
     <div>
       <p className="muted">{p.title}</p>
-      <ul className="suggested-touches">
+      <ul className="search-touches">
         {things.map((x) => (
           <li key={x.about}>
             <Reference subject={x.about} />
@@ -53,7 +53,7 @@ function Ready(p: { of: SuggestionOut; action: SuggestedAction }) {
   if (!(action.op in ops)) return null;
   const op = action.op as OpName;
   return (
-    <div className="suggested">
+    <div className="search-suggested">
       <h2>{t(ops[op].title)}</h2>
       <p>{t(ops[op].about)}</p>
       <Given input={action.input as Record<string, unknown>} names={action.names} />
@@ -89,7 +89,7 @@ function State(p: { of: SuggestionOut }) {
   if (of.action && of.state === "ready") return <Ready of={of} action={of.action} />;
   if (of.action && of.state === "done")
     return (
-      <div className="suggested">
+      <div className="search-suggested">
         <Notice title={t("{action}: done", { action: t(ops[of.action.op as OpName]?.title ?? of.action.title) })}>
           <Touches action={of.action} title={t("Go to")} />
         </Notice>
