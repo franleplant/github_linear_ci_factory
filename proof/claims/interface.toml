@@ -152,7 +152,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/ui.spec.ts"
 check = "what a page offers to an agent works as copied"
-limits = "One read and one action. No command line form yet."
+limits = "One read and one action. The form for the command line is shown by `whatever is on screen can be copied as a call, and the call gives the same`."
 
 [[claim]]
 supports = ["G11", "QUAL-8"]
