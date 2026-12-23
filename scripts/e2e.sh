@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Records the web app against the real server and a real, empty Postgres. Recordings and
-# screenshots go to evidence-out/. Arguments go to Playwright.
+# Runs the browser scripts at full speed against the real server and a real, empty Postgres.
+# Screenshots go to evidence-out/. Arguments go to Playwright. To make films, use record.sh.
 set -euo pipefail
 . "$(dirname "$0")/env.sh"
 cd "$(dirname "$0")/.."
@@ -8,9 +8,11 @@ if [ -z "${DATABASE_URL:-}" ]; then exec scripts/with-postgres.sh "$0" "$@"; fi
 cargo build -q --release -p server
 (cd web && npm run -s build)
 export E2E_ORG=acme E2E_URL="http://127.0.0.1:$((40000 + RANDOM % 9000))"
+# Files and working copies are gone with the run.
 files=$(mktemp -d)
 E2E_TOKEN=$(target/release/server init --org "$E2E_ORG" --owner "Sam" --files "$files")
-export E2E_TOKEN
+E2E_EMPTY_TOKEN=$(target/release/server init --org empty --owner "Sam" --files "$files")
+export E2E_TOKEN E2E_EMPTY_TOKEN
 target/release/server serve --listen "${E2E_URL#http://}" --web web/dist --files "$files" --copies "$files/copies" &
 server=$!
 trap 'kill $server; rm -rf "$files"' EXIT

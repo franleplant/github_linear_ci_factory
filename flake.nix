@@ -13,7 +13,7 @@
     in
     {
       devShells = each (pkgs: {
-        default = pkgs.mkShell {
+        default = pkgs.mkShell ({
           packages = [
             # Rust itself is pinned in rust-toolchain.toml, because Kani needs rustup too.
             pkgs.rustup
@@ -31,9 +31,16 @@
           IN_DEV_ENV = "1";
           TLA2TOOLS_JAR = "${pkgs.tlaplus}/share/java/tla2tools.jar";
           # @playwright/test in web/package.json has to be the same version as this.
-          PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers-chromium}";
+          PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
-        };
+          # It looks for libraries where Ubuntu has them. These browsers bring their own.
+          PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "1";
+        } // nixpkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          # WebKit does not start without something to draw with. This draws in software.
+          __EGL_VENDOR_LIBRARY_DIRS = "${pkgs.mesa}/share/glvnd/egl_vendor.d";
+          LIBGL_DRIVERS_PATH = "${pkgs.mesa}/lib/dri";
+          LIBGL_ALWAYS_SOFTWARE = "1";
+        });
       });
     };
 }
