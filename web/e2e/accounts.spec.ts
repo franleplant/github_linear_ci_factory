@@ -2,7 +2,7 @@ import { expect, say, test } from "./film";
 import { Keys, appCode, codeFor, mail, signUp } from "./person";
 import { Provider } from "./provider";
 
-test("a person signs up with a passkey, creates an organization, and a colleague joins by invitation @film", async ({ page }) => {
+test("a person signs up with a passkey, creates an organization, and a colleague joins by invitation", { tag: "@film" }, async ({ page }) => {
   await Keys.on(page);
   await page.goto("/");
   await say(page, "Ana is new. She shows that her email address is hers, and her device makes a passkey.");
@@ -43,7 +43,7 @@ test("a person signs up with a passkey, creates an organization, and a colleague
   await expect(page.getByText("You are not in this organization")).toBeVisible();
 });
 
-test("a person signs a lost laptop out, and gets the account back after losing everything @film", async ({ page, browser }) => {
+test("a person signs a lost laptop out, and gets the account back after losing everything", { tag: "@film" }, async ({ page, browser }) => {
   const keys = await Keys.on(page);
   await page.goto("/");
   await say(page, "Cleo signs up, and keeps the recovery code.");
@@ -89,7 +89,7 @@ test("a person signs a lost laptop out, and gets the account back after losing e
   await lost.close();
 });
 
-test("a password always goes with a code, and what matters asks for the person again @film", async ({ page }) => {
+test("a password always goes with a code, and what matters asks for the person again", { tag: "@film" }, async ({ page }) => {
   await Keys.on(page);
   await page.goto("/account");
   await say(page, "Dina prefers a password. It always goes with a code from an app, because a password alone can be stolen.");
@@ -151,7 +151,7 @@ test("a password always goes with a code, and what matters asks for the person a
   await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible({ timeout: 15_000 });
 });
 
-test("an organization brings its identity provider, and requires it @film", async ({ page }) => {
+test("an organization brings its identity provider, and requires it", { tag: "@film" }, async ({ page }) => {
   const provider = await Provider.start();
   await Keys.on(page);
   await page.goto("/account");

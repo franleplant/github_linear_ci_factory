@@ -287,3 +287,107 @@ covers = "code"
 file = "crates/server/src/outside.rs"
 check = "nothing_inside_is_asked"
 limits = "Lists of addresses. Does not apply when the server itself runs on localhost, or sends its requests through a proxy."
+
+[[claim]]
+supports = ["ACC-2"]
+claim = "A person signs up with a passkey, creates two organizations and moves between them, and a colleague joins one by invitation and sees nothing of the other."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/accounts.spec.ts"
+check = "a person signs up with a passkey, creates an organization, and a colleague joins by invitation"
+limits = "The passkey is made by software the browser has for tests. Mail is read from a folder and not sent."
+completes = true
+
+[[claim]]
+supports = ["ACC-1", "ACC-3"]
+claim = "A person signs up with a passkey, creates two organizations and moves between them, and a colleague joins one by invitation and sees nothing of the other."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/accounts.spec.ts"
+check = "a person signs up with a passkey, creates an organization, and a colleague joins by invitation"
+limits = "The passkey is made by software the browser has for tests. Mail is read from a folder and not sent."
+
+[[claim]]
+supports = ["ACC-9", "ACC-10"]
+claim = "A person signs a lost laptop out from another device, and gets their account back in a new browser with the recovery code."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/accounts.spec.ts"
+check = "a person signs a lost laptop out, and gets the account back after losing everything"
+limits = "Waiting instead of giving the code is shown by tests of the server only, because it takes days."
+completes = true
+
+[[claim]]
+supports = ["ACC-1", "ACC-10", "ACC-11"]
+claim = "A password always goes with a code, and adding a passkey, removing the password and deleting the account ask for the person again."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/accounts.spec.ts"
+check = "a password always goes with a code, and what matters asks for the person again"
+limits = "The code comes from the script, which calculates it as an authenticator app does."
+
+[[claim]]
+supports = ["ACC-1"]
+claim = "An organization connects its identity provider and requires it, and someone new gets in with nothing but the company's sign-in."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/accounts.spec.ts"
+check = "an organization brings its identity provider, and requires it"
+limits = "The provider was written for the test. No commercial one was tried, and SAML is shown by tests of the server only."
+completes = true
+
+[[claim]]
+supports = ["ACC-7"]
+claim = "An agent has a picture, a purpose and a sponsor. Asking why it cannot do something names the sponsor's own access, and it stops when the sponsor leaves until someone else takes it over."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/who.spec.ts"
+check = "an agent is a member with a sponsor, and stops when nobody answers for it"
+limits = "Mentions, assignments, messages and runs belong to other areas and are not shown here."
+completes = true
+
+[[claim]]
+supports = ["ACC-4", "ACC-5"]
+claim = "An agent has a picture, a purpose and a sponsor. Asking why it cannot do something names the sponsor's own access, and it stops when the sponsor leaves until someone else takes it over."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/who.spec.ts"
+check = "an agent is a member with a sponsor, and stops when nobody answers for it"
+limits = "Mentions, assignments, messages and runs belong to other areas and are not shown here."
+
+[[claim]]
+supports = ["ACC-6", "ACC-8"]
+claim = "A token for reading one team's tickets does only that and stops when revoked, and the audit log shows it all, can be filtered, and is downloaded."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/who.spec.ts"
+check = "a limited token does only what it was made for, and the log shows who and through what"
+limits = "The script asks for three operations the token does not allow. The file downloaded is not read back."
+completes = true
+
+[[claim]]
+supports = ["ACC-11"]
+claim = "A token for reading one team's tickets does only that and stops when revoked, and the audit log shows it all, can be filtered, and is downloaded."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/who.spec.ts"
+check = "a limited token does only what it was made for, and the log shows who and through what"
+limits = "The script asks for three operations the token does not allow. The file downloaded is not read back."
+
+[[claim]]
+supports = ["ACC-3"]
+claim = "A guest who joins by a link sees only the team they were invited to, and the link then opens nothing more."
+level = "tested"
+covers = "code"
+file = "web/e2e/who.spec.ts"
+check = "an invitation by link works once, for a guest of one team"
+limits = "One guest and one team."
+
+[[claim]]
+supports = ["QUAL-6", "QUAL-7"]
+claim = "Every way in and a person's own pages meet the automatic checks for WCAG 2.2 AA, in light and dark, and fit a 320 pixel wide screen."
+level = "tested"
+covers = "code"
+file = "web/e2e/every-view.spec.ts"
+check = "the way in, and a person's own pages, are held to the same"
+limits = "A program finds only part of what WCAG asks. The steps after an email code are not checked one by one."

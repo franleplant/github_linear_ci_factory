@@ -6,9 +6,15 @@ import { Agent, open, org, signIn } from "./product";
 /** A picture as a person would choose from their disk. */
 const picture = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAEAAAABAAgMAAADXB5lNAAAACVBMVEXpxGrnb1EmRlPPz/XoAAAArUlEQVR42s2TPQoDIRBGX2QLySmsc5+ElDnKHCfkQEtKL5B2sZIU6jiBFRbSaKF8j2+G+cHTi9/jmBQs9b1xEetYYbUhWYCHAW+AzQDptwPIJTwqSAUkBbGArEBqMVJBblXGUS+piTRyxCZydzzhbLt1DkJQIHgE8SDHZ5oQJNmJZYjRhtxhk382J6oOFxas2HX4JvzIoTDsLWoBCFcAPlqH7zkLcD3FvL9hFvAFoFUkxkH88/gAAAAASUVORK5CYII=", "base64");
 
-test("an agent is a member with a sponsor, and stops when nobody answers for it @film", async ({ page, request }) => {
+/** Each script works alone, so whichever is first makes the team. */
+async function payments(boss: Agent): Promise<void> {
+  const { items } = (await boss.use("access_teams", {})) as unknown as { items: { name: string }[] };
+  if (!items.some((t) => t.name === "Payments")) await boss.use("access_create_team", { name: "Payments", handle: "payments" });
+}
+
+test("an agent is a member with a sponsor, and stops when nobody answers for it", { tag: "@film" }, async ({ page, request }) => {
   const boss = Agent.owner(request);
-  await boss.use("access_create_team", { name: "Payments", handle: "payments" });
+  await payments(boss);
   const paul = await boss.use("access_add_member", { name: "Paul Meyer", kind: "person" });
   await signIn(page);
 
@@ -37,7 +43,7 @@ test("an agent is a member with a sponsor, and stops when nobody answers for it 
   await page.getByRole("dialog").getByRole("button", { name: "Give access" }).click();
   await expect(page.getByLabel("Access of Iris")).toHaveValue("write");
 
-  await say(page, "Can she do this, and why? The answer names the rule that decides.");
+  await say(page, "Can it do this, and why? The answer names the rule that decides.");
   await open(page, `members/m/${iris}`);
   await page.getByLabel("Object").fill("team:payments");
   await page.getByLabel("What they would do").selectOption("edit");
@@ -45,25 +51,26 @@ test("an agent is a member with a sponsor, and stops when nobody answers for it 
   await expect(page.locator(".answer")).toContainText("Not more than the sponsor");
   await expect(page.locator(".answer")).toContainText("No");
   await page.screenshot({ path: "../evidence-out/members-explain.png" });
-  await say(page, "Paul cannot write there, so Iris cannot either. Once he can, she can.");
+  await say(page, "Paul cannot write there, so Iris cannot either. Once Paul can, it can.");
   await boss.use("access_give", { place: "team:payments", to: { member: paul.id }, level: "write" });
   await expect(page.locator(".answer")).toContainText("Yes");
 
-  await say(page, "Paul leaves. Everything he answers for stops at once.");
+  await say(page, "Paul leaves. Everything Paul answers for stops at once.");
   await open(page, `members/m/${paul.id}`);
   await page.getByRole("button", { name: "Remove from organization" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove from organization" }).click();
   await expect(page.getByText("Has no sponsor").or(page.locator(".row").filter({ hasText: "Iris" })).first()).toBeVisible();
   await page.getByRole("link", { name: "Iris" }).click();
   await expect(page.getByText("This agent is paused")).toBeVisible();
-  await say(page, "Someone else can answer for her from now on, and she goes on with what they can do.");
+  await say(page, "Someone else can answer for it from now on, and it goes on with what they can do.");
   await page.getByRole("button", { name: "Become sponsor" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Become sponsor" }).click();
   await expect(page.getByText("This agent is paused")).toHaveCount(0);
   await expect(page.locator("aside")).toContainText("Sam");
 });
 
-test("a limited token does only what it was made for, and the log shows who and through what @film", async ({ page, request }) => {
+test("a limited token does only what it was made for, and the log shows who and through what", { tag: "@film" }, async ({ page, request }) => {
+  await payments(Agent.owner(request));
   await signIn(page);
   const me = await Agent.owner(request).use("access_me", {});
   await open(page, `members/m/${me.id}`);
@@ -110,7 +117,8 @@ test("a limited token does only what it was made for, and the log shows who and 
   expect((await download).suggestedFilename()).toBe(`${org}-audit.jsonl`);
 });
 
-test("an invitation by link works once, for a guest of one team", async ({ page, browser }) => {
+test("an invitation by link works once, for a guest of one team", async ({ page, browser, request }) => {
+  await payments(Agent.owner(request));
   await signIn(page);
   await open(page, "members/invitations");
   await page.getByRole("button", { name: "Invite someone" }).click();
