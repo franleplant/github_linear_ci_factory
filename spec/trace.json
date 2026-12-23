@@ -44,7 +44,7 @@
   "G8": {
     "lean": ["Access.same_on_every_route", "Access.private_is_closed", "Access.levels_nest", "Access.program_is_not_a_person", "Access.results_do_not_leak"],
     "tla": [],
-    "requirements": ["ACC-11", "ACC-13", "FAC-27"],
+    "requirements": ["ACC-11", "ACC-13", "CODE-18", "FAC-27"],
     "stated": "That every route in the product asks this one gate, which is a property of the code. Organization roles, guests, private channels and tokens."
   },
   "G9": {
@@ -100,5 +100,23 @@
     "tla": [],
     "requirements": ["LIFE-1", "LIFE-2", "LIFE-3", "LIFE-4", "LIFE-5", "LIFE-6", "LIFE-7"],
     "stated": "Who may make each move and when. The tables were copied from PRODUCT.md by hand."
+  },
+  "FAC-28": {
+    "lean": ["Oversight.person_behind", "Oversight.agent_binds_nobody"],
+    "tla": [],
+    "requirements": ["ACC-11", "ACC-13", "CODE-17"],
+    "stated": "Who may propose. That refusals name the rule, and that nothing else refuses anyone. That a workflow which a policy requires counts as part of that policy. The end time of a pause or freeze placed by an agent, and dismissing an agent's review. What happens when the person who agreed leaves."
+  },
+  "FAC-30": {
+    "lean": ["Oversight.flag_stays", "Oversight.looked_by_person", "Oversight.agent_keeps_flags", "Oversight.held_back"],
+    "tla": [],
+    "requirements": ["ACC-13"],
+    "stated": "What raises a flag, and that it is raised in time. Which runs belong to the same work and which had a part in a result, helpers included, has to be recorded completely. That a flag takes a pull request out of the queue, or offers a revert after merging. Who sees a flag, and turning off kinds of flag."
+  },
+  "ACC-13": {
+    "lean": ["Members.always_owned", "Members.agent_takes_nothing", "Members.gives_no_more"],
+    "tla": [],
+    "requirements": ["ACC-1", "ACC-12"],
+    "stated": "The access table itself, which is under G8. Teams, repositories, guests, and access that is taken away by changing a team or a default. That a person can still sign in."
   }
 }

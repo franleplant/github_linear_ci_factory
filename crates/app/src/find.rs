@@ -4,6 +4,8 @@
 use ::chat::model::{Decision, Message, Outcome};
 use ::chat::{spot, text};
 use ::code::model::{Repo, RepoState};
+use ::code::releases::Release;
+use ::evidence::model::{Claim, Match};
 use ::find::{Sources, Thing};
 use ::pulls::Pull;
 use ::pulls::model::Review;
@@ -19,6 +21,8 @@ const KINDS: &[&str] = &[
     "pull",
     "message",
     "decision",
+    "claim",
+    "release",
     "project",
     "initiative",
     "document",
@@ -53,6 +57,11 @@ fn thing(v: &View, subject: &str) -> Result<Option<Thing>, Fault> {
         }
         "message" => spot::message_by_id(v, &id)?.map(|m| message(v, m)).transpose()?.flatten(),
         "decision" => v.get::<Decision>(&id)?.map(|d| decision(d.at(v.now()))),
+        "claim" => v.by::<Claim>("id", &(&id,), None, 1)?.items.pop().map(|c| claim(v, c)).transpose()?,
+        "release" => {
+            let key = id.split_once('/').map(|(repo, id)| (repo.to_owned(), id.to_owned()));
+            key.map(|k| v.get::<Release>(&k)).transpose()?.flatten().map(|r| release(v, r)).transpose()?.flatten()
+        }
         "project" => v.get::<Project>(&id)?.map(|p| Thing {
             place: p.scope(),
             text: lines([p.goal.clone()].into_iter().chain(p.milestones.iter().map(|m| m.name.clone()))),
@@ -157,6 +166,37 @@ fn decision(d: Decision) -> Thing {
         open: Some(d.state == Outcome::Open),
         at: d.closed_at.unwrap_or(d.asked_at),
     }
+}
+
+/// What should hold, and with it the checks that are evidence for it. What each run of each check
+/// said is not here, because it is the same words every time.
+fn claim(v: &View, c: Claim) -> Result<Thing, Fault> {
+    let checks = v.list::<Match>(&(&c.repo, &c.id), None, 100)?.items;
+    let withdrawn = ::evidence::claims::state(v, &c.repo, &c.id)?.withdrawn.is_some();
+    Ok(Thing {
+        title: text::excerpt(&c.text, TITLE),
+        place: c.scope(),
+        who: vec![c.by.member],
+        open: Some(!withdrawn),
+        at: c.at,
+        text: lines([c.text].into_iter().chain(checks.into_iter().flat_map(|m| [m.check, m.reading]))),
+    })
+}
+
+/// A draft is only for those who can write there.
+fn release(v: &View, r: Release) -> Result<Option<Thing>, Fault> {
+    if r.published_at.is_none() && v.level(&r.scope())? < Level::Write {
+        return Ok(None);
+    }
+    let title = if r.title.trim().is_empty() { r.tag.clone() } else { r.title.clone() };
+    Ok(Some(Thing {
+        title,
+        place: r.scope(),
+        who: vec![r.made_by.member],
+        open: None,
+        at: r.published_at.unwrap_or(r.made_at),
+        text: lines([r.tag, r.notes].into_iter().chain(r.files.into_iter().map(|f| f.name))),
+    }))
 }
 
 fn pull(v: &View, p: Pull) -> Result<Thing, Fault> {

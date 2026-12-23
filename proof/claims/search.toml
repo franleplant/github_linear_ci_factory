@@ -41,7 +41,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/your-search.spec.ts"
 check = "one search finds everything someone can read, and nothing else"
-limits = "One story, with tickets, in one browser. Code and evidence are not in this search yet."
+limits = "One story, with tickets, in one browser. Code is not in this search yet."
 
 [[claim]]
 supports = ["NAV-5"]
@@ -59,7 +59,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/inbox.rs"
 check = "a_trace_leads_from_who_asked_to_the_merge_and_back_and_to_nothing_else"
-limits = "One story. Evidence, releases and deployments are not in a trace yet, and neither is a request made in a conversation."
+limits = "One story. Deployments are not in a trace yet."
 
 [[claim]]
 supports = ["NAV-8"]
@@ -123,3 +123,21 @@ covers = "code"
 file = "web/e2e/work-questions.spec.ts"
 check = "a question is answered from what someone can read, with its sources, or not at all"
 limits = "One story in one browser, with a stand-in that plays the model."
+
+[[claim]]
+supports = ["NAV-8", "CHAT-7", "CODE-12", "G8"]
+claim = "A trace begins at the message that a ticket was made from, has what each tool said last about the pull request, and goes on to the release it is in. It is the same from either end, and leaves out a private conversation and a draft for those who cannot read them."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "a_trace_begins_where_it_was_asked_for_and_goes_on_to_evidence_and_release"
+limits = "One story with one tool. A trace goes through 200 things at most, so a large release is cut, and says so."
+
+[[claim]]
+supports = ["NAV-5", "CODE-12", "G8"]
+claim = "Claims are found by their words and by the checks that are evidence for them, and releases by their notes. A draft is found only by those who can write there."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/find.rs"
+check = "claims_with_their_checks_and_releases_are_found"
+limits = "One example of each. What a single run of a check said is not found, and neither is evidence that no claim names."
