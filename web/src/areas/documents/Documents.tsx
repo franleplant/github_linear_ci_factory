@@ -230,7 +230,15 @@ function OneDocument() {
             }
             side={<Comments detail={d} me={me} open={open} onOpen={show} onNew={() => setAbout("all")} />}
           >
-            <Suspense fallback={<Said text={x.text} />}>
+            <Suspense
+              fallback={
+                // Its text can be read before it can be written in.
+                <div data-state="loading">
+                  <h2 className="unseen">{t("Text")}</h2>
+                  <Said text={x.text} />
+                </div>
+              }
+            >
               <Editor key={id} detail={d} me={me} open={open} onOpen={show} onComment={setAbout} onTicket={setTicket} />
             </Suspense>
             <Dialog open={about !== undefined} label={t("Comment on document")} onClose={() => setAbout(undefined)}>

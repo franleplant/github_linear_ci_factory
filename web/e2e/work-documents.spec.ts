@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, look, say, test } from "./film";
 import { Agent, open, signIn, joinAs } from "./product";
@@ -108,4 +109,26 @@ test("what is refused stays on screen, to be copied", async ({ page, request }) 
   await page.keyboard.type("Very ");
   await expect(page.getByText("Your last words are only here")).toBeVisible();
   await expect(text(page)).toContainText("Very");
+});
+
+test("a document can be read before it can be written in", async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  const doc = await boss.use("documents_create", { title: "Read me on a train", team: "payments", text: "# Why\n\nBecause of tunnels.\n" });
+  await signIn(page);
+  // The part of the program that edits is large, and here it comes only when asked to.
+  let arrive = () => {};
+  const asked = new Promise<void>((done) => {
+    arrive = done;
+  });
+  await page.route("**/assets/Editor-*.js", async (route) => {
+    await asked;
+    await route.continue();
+  });
+  await open(page, `docs/d/${doc.id}`);
+  await expect(page.getByText("Because of tunnels.")).toBeVisible();
+  await expect(text(page)).toHaveCount(0);
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(" ")}`)).toEqual([]);
+  arrive();
+  await expect(text(page)).toContainText("Because of tunnels.");
 });
