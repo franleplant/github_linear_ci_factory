@@ -519,6 +519,28 @@ It answers:
 plumbline access picture $GRACE
 ```
 
+## Pictures
+
+Which members have a picture. Get one with access.picture.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `access_pictures` |
+| Command line | `plumbline access pictures` |
+| API | `POST /api/v1/ORGANIZATION/access.pictures` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `pictures` | JSON | For each member who has one, by identifier, something that changes when the picture does. |
+
+```sh
+plumbline access pictures
+```
+
 ## Who has access
 
 Who was given access to a team, repository or channel, and who can read it without that. Owners and administrators manage every place except private channels.
@@ -659,6 +681,30 @@ It answers:
 plumbline access set-profile $GRACE --about "Looks after payments"
 ```
 
+## Let the provider manage members
+
+Lets the identity provider add and remove members by itself, with SCIM, using a secret you give it.
+
+Has consequences that are hard to undo. Preview it first.
+
+A person has to confirm it with their own sign-in.
+
+| Through | Call |
+|---|---|
+| MCP | `access_set_provisioning` |
+| Command line | `plumbline access set-provisioning` |
+| API | `POST /api/v1/ORGANIZATION/access.set_provisioning` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `hash` | text | Optional. SHA-256, in lower-case hexadecimal, of a random secret of at least 32 bytes that you give to the provider. Whoever makes it keeps it. Stops provisioning, if left out. |
+
+```sh
+plumbline access set-provisioning --hash $HASH   # refused
+```
+
 ## Change role
 
 Changes a member's role in the organization. Only an owner can appoint or change owners and administrators.
@@ -693,6 +739,42 @@ It answers:
 
 ```sh
 plumbline access set-role $GRACE admin
+```
+
+## Set up single sign-on
+
+Lets members sign in through an identity provider, with OpenID Connect or SAML, and can require it.
+
+Has consequences that are hard to undo. Preview it first.
+
+A person has to confirm it with their own sign-in.
+
+| Through | Call |
+|---|---|
+| MCP | `access_set_single_sign_on` |
+| Command line | `plumbline access set-single-sign-on` |
+| API | `POST /api/v1/ORGANIZATION/access.set_single_sign_on` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `joins` | yes or no | Optional. Whoever the provider knows becomes a member by signing in. Otherwise they have to be invited, or added by the provider. |
+| `provider` | {oidc}\|{saml} | Optional. Turns single sign-on off, if left out. |
+| `required` | yes or no | Optional. Members can get in no other way. Owners still can, so that a broken provider locks nobody out for good. Access tokens go on working. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `has_secret` | yes or no | Whether the secret the provider gave for Plumbline is set. Only some providers need one. |
+| `joins` | yes or no |  |
+| `provider` | {oidc}\|{saml} | Optional. None is set up, if left out. |
+| `provisioning` | yes or no | Whether the provider can add and remove members by itself. |
+| `required` | yes or no |  |
+
+```sh
+plumbline access set-single-sign-on --joins --provider '{"oidc": {"issuer": "https://login.example.com", "client": "plumbline"}}'   # refused
 ```
 
 ## Become sponsor
@@ -730,6 +812,32 @@ It answers:
 ```sh
 plumbline access set-sponsor $ADA
 plumbline access set-sponsor $ADA --sponsor "{\"member\": \"$GRACE\"}"
+```
+
+## Single sign-on
+
+How members sign in through the organization's identity provider.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `access_single_sign_on` |
+| Command line | `plumbline access single-sign-on` |
+| API | `POST /api/v1/ORGANIZATION/access.single_sign_on` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `has_secret` | yes or no | Whether the secret the provider gave for Plumbline is set. Only some providers need one. |
+| `joins` | yes or no |  |
+| `provider` | {oidc}\|{saml} | Optional. None is set up, if left out. |
+| `provisioning` | yes or no | Whether the provider can add and remove members by itself. |
+| `required` | yes or no |  |
+
+```sh
+plumbline access single-sign-on
 ```
 
 ## Team

@@ -31,7 +31,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `changes` | list of {asked_by, at, by, data, kind, place, route, run, seq, subject, untrusted} |  |
+| `changes` | list of {asked_by, at, by, client, data, kind, place, route, run, seq, subject, untrusted} |  |
 | `earlier` | number | Optional. Pass it as `before` to look further back. Absent at the beginning, and when reading forwards. |
 | `more` | yes or no | There is more after `reached` already. |
 | `reached` | number | Everything up to here was looked at. Pass it as `after` to go on from here, now or later. |

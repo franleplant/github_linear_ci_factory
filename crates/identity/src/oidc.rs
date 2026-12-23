@@ -13,6 +13,8 @@ pub struct Person {
     /// Only if the provider vouches for it.
     pub email: Option<String>,
     pub name: Option<String>,
+    /// When the provider last checked who they are, in milliseconds since 1970, if it says.
+    pub at: Option<u64>,
 }
 
 pub struct Expected<'a> {
@@ -40,6 +42,8 @@ struct Claims {
     exp: f64,
     #[serde(default)]
     iat: Option<f64>,
+    #[serde(default)]
+    auth_time: Option<f64>,
     #[serde(default)]
     nonce: Option<String>,
     #[serde(default)]
@@ -113,7 +117,10 @@ pub fn check(token: &str, key_set: &Value, e: &Expected) -> Result<Person, Rejec
     // Some providers write this as text.
     let vouched = matches!(&c.email_verified, Some(Value::Bool(true)))
         || c.email_verified.as_ref().and_then(Value::as_str) == Some("true");
-    Ok(Person { subject: c.sub, email: c.email.filter(|_| vouched).map(|e| e.to_lowercase()), name: c.name })
+    let email = c.email.filter(|_| vouched).map(|e| e.to_lowercase());
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let at = c.auth_time.map(|t| (t * 1000.0) as u64);
+    Ok(Person { subject: c.sub, email, name: c.name, at })
 }
 
 #[cfg(test)]
@@ -159,7 +166,7 @@ mod tests {
         let who = check(&p.token(&json!({ "alg": "ES256", "kid": "1" }), &claims()), &p.keys, &E).unwrap();
         assert_eq!(
             who,
-            Person { subject: "7".into(), email: Some("ana@example.com".into()), name: Some("Ana".into()) }
+            Person { subject: "7".into(), email: Some("ana@example.com".into()), name: Some("Ana".into()), at: None }
         );
         for (vouched, kept) in [(json!(false), false), (Value::Null, false), (json!("true"), true)] {
             let mut c = claims();

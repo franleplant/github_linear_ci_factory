@@ -29,7 +29,7 @@ const asHappened = (c: Change): Happened => ({
   at: c.at,
   seq: c.seq,
   event: { kind: c.kind, subject: c.subject, scope: c.place, data: c.data },
-  actor: { member: c.by, route: c.route, asked_by: c.asked_by ?? null },
+  actor: { member: c.by, route: c.route, asked_by: c.asked_by ?? null, client: c.client ?? null },
 });
 
 /** One object, and what just happened to it. */
@@ -47,7 +47,7 @@ function Told(p: { subject: string; changes: Change[] }) {
       <ol>
         {said.map(({ c, i, sentence, named }) => (
           <li key={`${c.seq}:${i}`}>
-            {!named && c.route !== "system" && <Who id={c.by} />}
+            {!named && c.route !== "system" && <Who id={c.by} client={c.client} />}
             <span className="sentence">{sentence}</span>
             {c.untrusted && <Tag tone="wait">{t("Untrusted")}</Tag>}
             <Through route={c.route} askedBy={c.asked_by} />

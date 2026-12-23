@@ -1,36 +1,259 @@
-import { useRead } from "../../api/client";
-import type { Member } from "../../api/ops.gen";
+import { Bot, UserPlus } from "lucide-react";
+import { useState } from "react";
+import { Route, Routes, useLocation, useNavigate } from "react-router";
+import { org, useRead } from "../../api/client";
+import type { LevelName, Member, RoleName } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Avatar, Loaded, Page, Row, Rows, Tag, useNames } from "../../ui";
+import {
+  Act,
+  Avatar,
+  Copyable,
+  Dialog,
+  FormButton,
+  Loaded,
+  Notice,
+  Page,
+  Picker,
+  Row,
+  Rows,
+  SelectField,
+  StatusMark,
+  Tabs,
+  Tag,
+  TextField,
+  Time,
+  levelOptions,
+  levels,
+  longSecret,
+  subjectFrom,
+  useNames,
+  useSecret,
+  useSubjects,
+  useTeams,
+} from "../../ui";
+import { OneMember } from "./Member";
+import { NewTeam, OneTeam } from "./Teams";
 
-const roles: Record<Member["role"], string> = {
+export const roles: Record<RoleName, string> = {
   owner: t("Owner"),
   admin: t("Administrator"),
   member: t("Member"),
   guest: t("Guest"),
   outsider: t("Outsider"),
 };
+export const roleOptions = (["member", "guest", "admin", "owner"] as const).map((r) => ({ value: r, name: roles[r] }));
 
-export function Members() {
-  const members = useRead("access.members", {});
+/** Who answers for an agent, or what a person is here. */
+export function useStanding(): (m: Member) => string {
   const name = useNames();
-  const about = (m: Member) => {
+  const teams = useTeams();
+  return (m) => {
     if (m.kind === "person") return roles[m.role];
     if (!m.sponsor) return t("Has no sponsor, so it can do nothing");
     if ("member" in m.sponsor) return t("Sponsored by {name}", { name: name(m.sponsor.member) });
-    return t("Sponsored by the {team} team", { team: m.sponsor.team });
+    return t("Sponsored by the {team} team", { team: teams.get(m.sponsor.team) ?? m.sponsor.team });
   };
+}
+
+function AddAgent() {
+  const go = useNavigate();
+  const sponsors = useSubjects({ agents: false });
   return (
-    <Page title={t("Members")}>
-      <Loaded read={members}>
-        {(page) => (
-          <Rows label={t("Members")}>
-            {page.items.map((m) => (
-              <Row key={m.id} lead={<Avatar member={m} />} title={m.name} meta={about(m)} status={m.kind === "agent" && <Tag>{t("Agent")}</Tag>} />
-            ))}
-          </Rows>
+    <FormButton
+      op="access.add_member"
+      label={t("Add agent")}
+      icon={<Bot aria-hidden="true" />}
+      input={(form) => ({ name: String(form.get("name")), kind: "agent", about: String(form.get("about")), sponsor: form.get("sponsor") ? subjectFrom(String(form.get("sponsor"))) : null })}
+      onDone={(m) => void go(`/members/m/${m.id}`)}
+    >
+      <TextField name="name" label={t("Name")} required autoFocus maxLength={100} />
+      <TextField name="about" label={t("What it is for")} rows={3} />
+      <Picker name="sponsor" label={t("Sponsor")} options={sponsors} placeholder={t("You. Or find someone else, or a team")} />
+      <p className="hint">{t("The sponsor answers for what the agent does. The agent can never do more than its sponsor can.")}</p>
+    </FormButton>
+  );
+}
+
+function Invite() {
+  const teams = useTeams();
+  const { secret, hash, next } = useSecret(longSecret);
+  const [link, setLink] = useState("");
+  const [how, setHow] = useState("email");
+  return (
+    <>
+      <FormButton
+        op="access.invite"
+        label={t("Invite someone")}
+        primary
+        icon={<UserPlus aria-hidden="true" />}
+        submit={how === "email" ? t("Send invitation") : t("Create link")}
+        input={(form) => {
+          const team = String(form.get("team"));
+          return {
+            ...(how === "email" ? { email: String(form.get("email")).trim() } : { hash }),
+            role: String(form.get("role")) as RoleName,
+            ...(team ? { place: `team:${team}`, level: String(form.get("level")) as LevelName } : {}),
+          };
+        }}
+        onDone={(v) => {
+          if (!v.hash) return;
+          setLink(`${location.origin}/join/${org()}#${secret}`);
+          next();
+        }}
+      >
+        <fieldset className="choices">
+          <legend>{t("How they get it")}</legend>
+          {[
+            ["email", t("By email")],
+            ["link", t("A link you pass on")],
+          ].map(([value, name]) => (
+            <label key={value}>
+              <input type="radio" name="how" checked={how === value} onChange={() => setHow(value ?? "email")} />
+              {name}
+            </label>
+          ))}
+        </fieldset>
+        {how === "email" ? (
+          <TextField name="email" label={t("Email address")} hint={t("Only whoever has this address can accept.")} type="email" required autoFocus />
+        ) : (
+          <p className="hint">{t("Whoever has the link can join, until it is used once or a week has passed. Pass it on in private.")}</p>
         )}
-      </Loaded>
+        <SelectField name="role" label={t("Role")} hint={t("A guest sees only what they are invited to.")} options={roleOptions} />
+        <SelectField name="team" label={t("Give access to a team")} options={[{ value: "", name: t("None for now") }, ...[...teams].map(([value, name]) => ({ value, name }))]} />
+        <SelectField name="level" label={t("What they can do there")} options={levelOptions()} defaultValue="write" />
+      </FormButton>
+      <Dialog open={link !== ""} label={t("Your invitation link")} onClose={() => setLink("")}>
+        <div className="dialog-body">
+          <Copyable label={t("Link")} hint={t("It is not shown again. If it gets lost, withdraw the invitation and make another.")} value={link} />
+        </div>
+      </Dialog>
+    </>
+  );
+}
+
+function List() {
+  const at = useLocation().pathname.replace(/\/$/, "");
+  return (
+    <Page
+      title={t("Members")}
+      actions={
+        at === "/members/teams" ? (
+          <NewTeam />
+        ) : (
+          <>
+            <AddAgent />
+            <Invite />
+          </>
+        )
+      }
+      tabs={
+        <Tabs
+          label={t("Which members")}
+          at={at}
+          tabs={[
+            { to: "/members", name: t("Everyone") },
+            { to: "/members/teams", name: t("Teams") },
+            { to: "/members/invitations", name: t("Invitations") },
+          ]}
+        />
+      }
+    >
+      {at === "/members/teams" ? <Teams /> : at === "/members/invitations" ? <Invitations /> : <Everyone />}
     </Page>
+  );
+}
+
+function Everyone() {
+  const members = useRead("access.members", {});
+  const about = useStanding();
+  const order = (m: Member) => (m.kind === "agent" ? 9 : ["owner", "admin", "member", "guest"].indexOf(m.role));
+  return (
+    <Loaded read={members}>
+      {(page) => (
+        <Rows label={t("Members")}>
+          {page.items
+            .toSorted((a, b) => order(a) - order(b) || a.name.localeCompare(b.name))
+            .map((m) => (
+              <Row key={m.id} to={`/members/m/${m.id}`} lead={<Avatar member={m} />} title={m.name} meta={about(m)} status={m.kind === "agent" && <Tag>{t("Agent")}</Tag>} />
+            ))}
+        </Rows>
+      )}
+    </Loaded>
+  );
+}
+
+const reach = { public: t("Public"), organization: t("Organization"), private: t("Private"), sealed: t("Private") };
+function Teams() {
+  const teams = useRead("access.teams", {});
+  return (
+    <Loaded
+      read={teams}
+      empty={(v) =>
+        v.items.length === 0 && (
+          <Notice title={t("No team yet")}>
+            <p>{t("Work belongs to a team, and access is easiest to give to one. Create the first.")}</p>
+          </Notice>
+        )
+      }
+    >
+      {(page) => (
+        <Rows label={t("Teams")}>
+          {page.items.map((x) => {
+            const handle = x.scope.slice("team:".length);
+            return <Row key={x.scope} to={`/members/t/${handle}`} title={x.name} meta={reach[x.visibility]} />;
+          })}
+        </Rows>
+      )}
+    </Loaded>
+  );
+}
+
+function Invitations() {
+  const open = useRead("access.invitations", {});
+  const teams = useTeams();
+  return (
+    <Loaded
+      read={open}
+      empty={(v) =>
+        v.items.length === 0 && (
+          <Notice title={t("No open invitations")}>
+            <p>{t("People you invite are listed here until they join. You can take an invitation back at any time.")}</p>
+          </Notice>
+        )
+      }
+    >
+      {(page) => (
+        <Rows label={t("Invitations")}>
+          {page.items.map((v) => (
+            <Row
+              key={v.id}
+              title={v.email ?? t("Whoever has the link")}
+              meta={
+                <>
+                  {roles[v.role]}
+                  {v.place && <> · {t("{place}: {level}", { place: teams.get(v.place.slice("team:".length)) ?? v.place, level: levels[v.level] })}</>}
+                </>
+              }
+              status={
+                <StatusMark mark="paused" tone="wait">
+                  {t("Closes")} <Time at={v.expires} />
+                </StatusMark>
+              }
+              actions={<Act op="access.withdraw_invitation" input={{ invitation: v.id }} label={t("Withdraw")} />}
+            />
+          ))}
+        </Rows>
+      )}
+    </Loaded>
+  );
+}
+
+export function Members() {
+  return (
+    <Routes>
+      <Route path="m/:id" element={<OneMember />} />
+      <Route path="t/:handle" element={<OneTeam />} />
+      <Route path="*" element={<List />} />
+    </Routes>
   );
 }

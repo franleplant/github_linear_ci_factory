@@ -3,40 +3,62 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-152 views and actions. 64 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+169 views and actions. 105 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Add member | Not on screen | `access_add_member` | `plumbline access add-member` |
-| Add to team | Not on screen | `access_add_to_team` | `plumbline access add-to-team` |
-| Create access token | Not on screen | `access_add_token` | `plumbline access add-token` |
-| Audit log | Not on screen | `access_audit` | `plumbline access audit` |
-| Change organization | Not on screen | `access_change_organization` | `plumbline access change-organization` |
-| Change team | Not on screen | `access_change_team` | `plumbline access change-team` |
-| New team | tickets | `access_create_team` | `plumbline access create-team` |
-| Why can they do this? | Not on screen | `access_explain` | `plumbline access explain` |
-| Give access | Not on screen | `access_give` | `plumbline access give` |
-| Invitations | Not on screen | `access_invitations` | `plumbline access invitations` |
-| Invite | Not on screen | `access_invite` | `plumbline access invite` |
-| Who am I | everywhere, tickets | `access_me` | `plumbline access me` |
-| Member | Not on screen | `access_member` | `plumbline access member` |
+| Add member | access | `access_add_member` | `plumbline access add-member` |
+| Add to team | access | `access_add_to_team` | `plumbline access add-to-team` |
+| Create access token | access | `access_add_token` | `plumbline access add-token` |
+| Audit log | access | `access_audit` | `plumbline access audit` |
+| Change organization | access | `access_change_organization` | `plumbline access change-organization` |
+| Change team | access | `access_change_team` | `plumbline access change-team` |
+| New team | access, tickets | `access_create_team` | `plumbline access create-team` |
+| Why can they do this? | access | `access_explain` | `plumbline access explain` |
+| Give access | everywhere | `access_give` | `plumbline access give` |
+| Invitations | access | `access_invitations` | `plumbline access invitations` |
+| Invite | access | `access_invite` | `plumbline access invite` |
+| Who am I | access, everywhere, tickets | `access_me` | `plumbline access me` |
+| Member | access | `access_member` | `plumbline access member` |
 | Members | access, everywhere | `access_members` | `plumbline access members` |
-| Organization | Not on screen | `access_organization` | `plumbline access organization` |
-| Picture | Not on screen | `access_picture` | `plumbline access picture` |
-| Who has access | Not on screen | `access_place` | `plumbline access place` |
-| Remove from team | Not on screen | `access_remove_from_team` | `plumbline access remove-from-team` |
-| Remove from organization | Not on screen | `access_remove_member` | `plumbline access remove-member` |
-| Revoke access token | Not on screen | `access_revoke_token` | `plumbline access revoke-token` |
-| Edit profile | Not on screen | `access_set_profile` | `plumbline access set-profile` |
-| Change role | Not on screen | `access_set_role` | `plumbline access set-role` |
-| Become sponsor | Not on screen | `access_set_sponsor` | `plumbline access set-sponsor` |
-| Team | Not on screen | `access_team` | `plumbline access team` |
-| Teams | outgoing, tickets | `access_teams` | `plumbline access teams` |
-| Access tokens | Not on screen | `access_tokens` | `plumbline access tokens` |
-| Who did this | Not on screen | `access_who` | `plumbline access who` |
-| Withdraw invitation | Not on screen | `access_withdraw_invitation` | `plumbline access withdraw-invitation` |
+| Organization | access, everywhere | `access_organization` | `plumbline access organization` |
+| Picture | everywhere | `access_picture` | `plumbline access picture` |
+| Pictures | everywhere | `access_pictures` | `plumbline access pictures` |
+| Who has access | everywhere | `access_place` | `plumbline access place` |
+| Remove from team | access | `access_remove_from_team` | `plumbline access remove-from-team` |
+| Remove from organization | access | `access_remove_member` | `plumbline access remove-member` |
+| Revoke access token | access | `access_revoke_token` | `plumbline access revoke-token` |
+| Edit profile | access | `access_set_profile` | `plumbline access set-profile` |
+| Let the provider manage members | access | `access_set_provisioning` | `plumbline access set-provisioning` |
+| Change role | access | `access_set_role` | `plumbline access set-role` |
+| Set up single sign-on | access | `access_set_single_sign_on` | `plumbline access set-single-sign-on` |
+| Become sponsor | access | `access_set_sponsor` | `plumbline access set-sponsor` |
+| Single sign-on | access | `access_single_sign_on` | `plumbline access single-sign-on` |
+| Team | access | `access_team` | `plumbline access team` |
+| Teams | access, everywhere, outgoing, tickets | `access_teams` | `plumbline access teams` |
+| Access tokens | access | `access_tokens` | `plumbline access tokens` |
+| Who did this | access, everywhere | `access_who` | `plumbline access who` |
+| Withdraw invitation | access | `access_withdraw_invitation` | `plumbline access withdraw-invitation` |
+
+## account
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Stop recovery | account | `account_cancel_recovery` | `plumbline account cancel-recovery` |
+| New organization | account | `account_create_organization` | `plumbline account create-organization` |
+| Delete your account | account | `account_delete` | `plumbline account delete` |
+| Signed-in devices | account | `account_devices` | `plumbline account devices` |
+| Edit your name | account | `account_edit` | `plumbline account edit` |
+| Join organization | account | `account_join` | `plumbline account join` |
+| Your account | account | `account_me` | `plumbline account me` |
+| Your organizations | account, everywhere | `account_organizations` | `plumbline account organizations` |
+| Remove email address | account | `account_remove_email` | `plumbline account remove-email` |
+| Remove passkey | account | `account_remove_passkey` | `plumbline account remove-passkey` |
+| Remove password | account | `account_remove_password` | `plumbline account remove-password` |
+| Get a new recovery code | account | `account_set_recovery_code` | `plumbline account set-recovery-code` |
+| Sign out | account | `account_sign_out` | `plumbline account sign-out` |
 
 ## activity
 
@@ -258,6 +280,13 @@ An agent cannot do these. It is told what is needed and given a link for the per
 
 - Enter or set up a person's own sign-in: a password, passkey, or second factor.
 - See the value of a new access token. Whoever creates a token makes its secret, and Plumbline never has it.
+- Let the provider manage members. Lets the identity provider add and remove members by itself, with SCIM, using a secret you give it.
+- Set up single sign-on. Lets members sign in through an identity provider, with OpenID Connect or SAML, and can require it.
+- Delete your account. Takes you out of every organization and deletes your account. What you wrote and made stays, under a neutral name.
+- Remove email address. Takes an address off your account. One has to stay, for getting the account back.
+- Remove passkey. Stops a passkey from signing you in.
+- Remove password. Stops your password from signing you in.
+- Get a new recovery code. Replaces the code that gives you your account back if you lose every other way in.
 - Confirm what a policy reserves for a person.
 
 ## Addresses that are not operations
@@ -277,3 +306,24 @@ An agent cannot do these. It is told what is needed and given a link for the per
 | `/git/{org}/{repo}/info/refs` | Git over HTTPS, for git clone, fetch and push. | This same address, with the agent's access token as the password. |
 | `/git/{org}/{repo}/git-upload-pack` | Git over HTTPS, for git clone, fetch and push. | This same address, with the agent's access token as the password. |
 | `/git/{org}/{repo}/git-receive-pack` | Git over HTTPS, for git clone, fetch and push. | This same address, with the agent's access token as the password. |
+| `/auth/email` | Sends a code to an email address. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/email/check` | Takes the code from an email. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/email/add` | Adds a proven address to an account. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/passkey` | Asks a passkey to prove who is there. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/passkey/add` | Adds a passkey. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/passkey/check` | Signs in with a passkey. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/password` | Takes a password. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/password/code` | Takes a code from an authenticator app. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/password/new` | Starts setting a password. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/password/set` | Sets a password. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/recover` | Gets an account back. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/sign-out` | Signs a device out. | account_sign_out ends any of a person's devices. An agent is not signed in between requests. |
+| `/auth/sso/back` | Signs a person in through their organization's identity provider. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/sso/finish` | Signs a person in through their organization's identity provider. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/sso/{org}` | Signs a person in through their organization's identity provider. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/sso/{org}/metadata` | What an identity provider needs to know about Plumbline. | The same address, which anyone can read. |
+| `/auth/sso/{org}/secret` | Keeps the secret that an identity provider gave for Plumbline. | Left to an administrator: it is a secret of the organization that must not pass through an agent. |
+| `/scim/{org}/ServiceProviderConfig` | An identity provider keeps the members of an organization current. | This same address with an access token, or the operations of access, such as access_members. |
+| `/scim/{org}/ResourceTypes` | An identity provider keeps the members of an organization current. | This same address with an access token, or the operations of access, such as access_members. |
+| `/scim/{org}/Users` | An identity provider keeps the members of an organization current. | This same address with an access token, or the operations of access, such as access_members. |
+| `/scim/{org}/Users/{id}` | An identity provider keeps the members of an organization current. | This same address with an access token, or the operations of access, such as access_members. |

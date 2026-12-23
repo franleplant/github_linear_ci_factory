@@ -1,0 +1,379 @@
+import { Download } from "lucide-react";
+import { type FormEvent, type ReactNode, useState } from "react";
+import { useLocation } from "react-router";
+import { type Refused, call, keepProviderSecret, org, useRead } from "../../api/client";
+import { type AuditEntry, type Ops, events, ops } from "../../api/ops.gen";
+import { plural, t } from "../../text";
+import {
+  Act,
+  CheckField,
+  Copyable,
+  Facts,
+  FormButton,
+  Loaded,
+  More,
+  Notice,
+  Page,
+  Picker,
+  Reference,
+  RefusalText,
+  Section,
+  SelectField,
+  StatusMark,
+  Tabs,
+  Tag,
+  TextField,
+  Time,
+  Who,
+  longSecret,
+  toast,
+  useMembers,
+  useSecret,
+} from "../../ui";
+
+function General() {
+  const read = useRead("access.organization", {});
+  return (
+    <Loaded read={read}>
+      {(o) => (
+        <>
+          <Facts
+            facts={[
+              [t("Name"), <bdi key="name">{o.name}</bdi>],
+              [t("In addresses"), <span key="org" className="mono">{org()}</span>],
+              [t("Trusted"), o.trusts_members ? t("What any member writes") : t("What those write who can write where it is")],
+            ]}
+          />
+          <p className="muted">{t("Agents do not act on content from anyone else until a person with write access accepts it.")}</p>
+          <div>
+            <FormButton op="access.change_organization" submit={t("Save")} input={(form) => ({ name: String(form.get("name")), trusts_members: form.get("trust") === "on" })}>
+              <TextField name="name" label={t("Name")} required autoFocus defaultValue={o.name} maxLength={100} />
+              <CheckField
+                name="trust"
+                label={t("Trust what any member writes")}
+                hint={t("Agents then also act on content by members who could not have made the change themselves.")}
+                defaultChecked={o.trusts_members ?? false}
+              />
+            </FormButton>
+          </div>
+        </>
+      )}
+    </Loaded>
+  );
+}
+
+/** Names of standards, which are the same in every language. */
+const STANDARDS = { oidc: "OpenID Connect", saml: "SAML 2.0" };
+type SignOn = Ops["access.single_sign_on"]["output"];
+
+function SetUp(p: { now: SignOn }) {
+  const { provider, required, joins } = p.now;
+  const oidc = provider && "oidc" in provider ? provider.oidc : undefined;
+  const saml = provider && "saml" in provider ? provider.saml : undefined;
+  const [kind, setKind] = useState(saml ? "saml" : "oidc");
+  return (
+    <FormButton
+      op="access.set_single_sign_on"
+      primary={!provider}
+      submit={t("Save")}
+      label={provider ? t("Change single sign-on") : t("Set up single sign-on")}
+      input={(form) => {
+        const text = (name: string) => String(form.get(name)).trim();
+        return {
+          provider:
+            kind === "oidc"
+              ? { oidc: { issuer: text("issuer"), client: text("client") } }
+              : { saml: { issuer: text("issuer"), address: text("address"), certificates: text("certificates").match(/-----BEGIN[^-]*-----[^-]*-----END[^-]*-----/g) ?? [text("certificates")] } },
+          joins: form.get("joins") === "on",
+          required: form.get("required") === "on",
+        };
+      }}
+    >
+      <fieldset className="choices">
+        <legend>{t("What the provider speaks")}</legend>
+        {Object.entries(STANDARDS).map(([value, name]) => (
+          <label key={value}>
+            <input type="radio" name="kind" checked={kind === value} onChange={() => setKind(value)} />
+            <bdi>{name}</bdi>
+          </label>
+        ))}
+      </fieldset>
+      {kind === "oidc" ? (
+        <>
+          <TextField key="oidc" name="issuer" label={t("Issuer")} hint={t("The provider's address, exactly as it writes it itself.")} type="url" required mono {...(oidc ? { defaultValue: oidc.issuer } : {})} />
+          <TextField name="client" label={t("Client ID")} hint={t("What the provider calls Plumbline.")} required mono {...(oidc ? { defaultValue: oidc.client } : {})} />
+        </>
+      ) : (
+        <>
+          <TextField key="saml" name="issuer" label={t("Entity ID of the provider")} required mono {...(saml ? { defaultValue: saml.issuer } : {})} />
+          <TextField name="address" label={t("Where it signs people in")} type="url" required mono {...(saml ? { defaultValue: saml.address } : {})} />
+          <TextField name="certificates" label={t("Its certificate")} hint={t("With its BEGIN and END lines. Two, while the provider changes from one to the other.")} rows={6} required mono {...(saml ? { defaultValue: saml.certificates.join("\n") } : {})} />
+        </>
+      )}
+      <CheckField name="joins" label={t("Whoever the provider knows can join")} hint={t("Otherwise they have to be invited, or added by the provider.")} defaultChecked={joins} />
+      <CheckField name="required" label={t("Members have to use it")} hint={t("Owners can still sign in another way, so that a broken provider locks nobody out for good.")} defaultChecked={required} />
+    </FormButton>
+  );
+}
+
+function ProviderSecret(p: { has: boolean }) {
+  const [error, setError] = useState<Refused | null>(null);
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    setError(null);
+    try {
+      await keepProviderSecret(String(new FormData(form).get("secret")).trim());
+      form.reset();
+      toast({ text: t("The secret is set") });
+    } catch (e) {
+      setError(e as Refused);
+    }
+  };
+  return (
+    <form className="ask-why" onSubmit={(e) => void submit(e)}>
+      <TextField name="secret" label={t("Client secret")} hint={p.has ? t("One is set. It cannot be shown, only replaced.") : t("If the provider gave one. Kept encrypted, and never shown again.")} type="password" required />
+      <button type="submit" className="button">
+        {t("Set secret")}
+      </button>
+      <RefusalText error={error} />
+    </form>
+  );
+}
+
+function Provisioning(p: { on: boolean }) {
+  const { secret, hash, next } = useSecret(longSecret);
+  const [shown, setShown] = useState("");
+  return (
+    <Section title={t("Members managed by the provider")}>
+      <p className="muted">{t("With SCIM 2.0, the provider adds people when they start and removes them when they leave, by itself.")}</p>
+      <Copyable label={t("Address for the provider")} value={`${location.origin}/scim/${org()}`} />
+      {shown && <Copyable label={t("Secret for the provider")} hint={t("It is not shown again.")} value={shown} />}
+      <div className="actions">
+        <Act
+          op="access.set_provisioning"
+          input={{ hash }}
+          label={p.on ? t("Get a new secret") : t("Let the provider manage members")}
+          onDone={() => {
+            setShown(secret);
+            next();
+          }}
+        />
+        {p.on && <Act op="access.set_provisioning" input={{}} label={t("Stop")} onDone={() => setShown("")} />}
+      </div>
+    </Section>
+  );
+}
+
+function SigningIn() {
+  const read = useRead("access.single_sign_on", {});
+  const site = location.origin;
+  return (
+    <Loaded read={read}>
+      {(now) => (
+        <>
+          {!now.provider ? (
+            <Notice title={t("Members sign in with their own accounts")}>
+              <p>{t("With single sign-on, they use the identity provider your organization already has, such as Okta, Entra or Google.")}</p>
+              <SetUp now={now} />
+            </Notice>
+          ) : (
+            <Section title={t("Identity provider")} actions={<SetUp now={now} />}>
+              <Facts
+                facts={
+                  "oidc" in now.provider
+                    ? [
+                        [t("Speaks"), <bdi key="speaks">{STANDARDS.oidc}</bdi>],
+                        [t("Issuer"), <span key="issuer" className="mono">{now.provider.oidc.issuer}</span>],
+                        [t("Members"), now.required ? t("Have to use it") : t("Can use it")],
+                      ]
+                    : [
+                        [t("Speaks"), <bdi key="speaks">{STANDARDS.saml}</bdi>],
+                        [t("Entity ID"), <span key="issuer" className="mono">{now.provider.saml.issuer}</span>],
+                        [t("Members"), now.required ? t("Have to use it") : t("Can use it")],
+                      ]
+                }
+              />
+              <div>
+                <Act op="access.set_single_sign_on" input={{}} label={t("Turn off single sign-on")} />
+              </div>
+            </Section>
+          )}
+          <Section title={t("What the provider needs to know")}>
+            <Copyable label={t("Where it sends people back")} value={`${site}/auth/sso/back`} />
+            <Copyable label={t("Entity ID of Plumbline, for SAML")} value={`${site}/${org()}`} />
+            <Copyable label={t("Metadata, for SAML")} value={`${site}/auth/sso/${org()}/metadata`} />
+          </Section>
+          {now.provider && "oidc" in now.provider && <ProviderSecret has={now.has_secret} />}
+          <Provisioning on={now.provisioning} />
+        </>
+      )}
+    </Loaded>
+  );
+}
+
+const kinds = Object.keys(events).filter((k) => /^(access|invitation|member|organization|team|token)\./.test(k));
+
+/** The access token or connected program that acted for someone (ACC-11). */
+function Program(p: { member: string; client: string }) {
+  const who = useRead("access.who", p);
+  return <Tag>{who.data?.client ? t("Through {program}", { program: who.data.client }) : t("Through a program")}</Tag>;
+}
+
+function Entry(p: { entry: AuditEntry }) {
+  const { entry: x } = p;
+  // What Plumbline did by itself has no operation with a title. What happened then says it all.
+  const op = x.operation in ops ? t(ops[x.operation as keyof typeof ops].title) : "";
+  const about = [...new Set(x.events.map((e) => (e as { subject?: string }).subject ?? "").filter(Boolean))];
+  return (
+    <li className="audit-entry">
+      <span className="muted small">
+        <Time at={x.at} />
+      </span>
+      <div>
+        <p className="audit-by">
+          {x.by.member ? <Who id={x.by.member} /> : <span className="who">{t("Plumbline")}</span>}
+          <strong>{op}</strong>
+        </p>
+        {x.events.map((e, i) => (
+          <p key={`${e.kind} ${i}`} className="muted small">
+            {t(events[e.kind] ?? e.kind)}
+          </p>
+        ))}
+        <p className="audit-about">
+          {about.map((s) => (
+            <Reference key={s} subject={s} />
+          ))}
+          {x.by.client && <Program member={x.by.member} client={x.by.client} />}
+          <span className="mono muted">{x.route}</span>
+        </p>
+      </div>
+    </li>
+  );
+}
+
+type Asked = Ops["access.audit"]["input"];
+/** All of it, page by page, as one file with a line for each entry. */
+async function download(asked: Asked): Promise<void> {
+  const lines: string[] = [];
+  for (let before: number | null | undefined; ; ) {
+    const page = await call("access.audit", { ...asked, limit: 1000, ...(before ? { before } : {}) });
+    lines.push(...page.entries.map((e) => JSON.stringify(e)));
+    before = page.next;
+    if (!before) break;
+  }
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([`${lines.join("\n")}\n`], { type: "application/jsonl" }));
+  link.download = `${org()}-audit.jsonl`;
+  link.click();
+  URL.revokeObjectURL(link.href);
+  toast({ text: plural(lines.length, { one: "{n} entry downloaded", other: "{n} entries downloaded" }) });
+}
+
+function Audit() {
+  const [asked, setAsked] = useState<Asked>({});
+  const [limit, setLimit] = useState(50);
+  const [saving, setSaving] = useState(false);
+  const read = useRead("access.audit", { ...asked, limit });
+  const members = useMembers();
+  const day = (text: FormDataEntryValue | null, after = 0) => (text ? new Date(`${String(text)}T00:00`).getTime() + after : undefined);
+  const change = (e: FormEvent<HTMLFormElement>) => {
+    const form = new FormData(e.currentTarget);
+    const [since, until] = [day(form.get("since")), day(form.get("until"), 86_400_000)];
+    const [event, object] = [String(form.get("event")), String(form.get("object")).trim()];
+    setLimit(50);
+    setAsked({ ...(asked.member ? { member: asked.member } : {}), ...(event ? { event } : {}), ...(object ? { object } : {}), ...(since ? { since } : {}), ...(until ? { until } : {}) });
+  };
+  return (
+    <>
+      <form className="filters" aria-label={t("Which entries")} onChange={change} onSubmit={(e) => e.preventDefault()}>
+        <SelectField
+          name="event"
+          label={t("What happened")}
+          options={[{ value: "", name: t("Anything") }, ...kinds.map((k) => ({ value: k, name: t(events[k] ?? k) }))]}
+        />
+        <div>
+          <Picker
+            label={t("By")}
+            options={[{ value: "", name: t("Anyone") }, ...[...members.values()].map((m) => ({ value: m.id, name: m.name }))]}
+            placeholder={asked.member ? (members.get(asked.member)?.name ?? "") : t("Anyone")}
+            onPick={(member) => setAsked(({ member: _, ...rest }) => (member ? { ...rest, member } : rest))}
+          />
+        </div>
+        <TextField name="object" label={t("On")} mono />
+        <TextField name="since" label={t("From")} type="date" />
+        <TextField name="until" label={t("To")} type="date" />
+      </form>
+      <Loaded
+        read={read}
+        empty={(v) =>
+          v.entries.length === 0 && (
+            <Notice title={t("Nothing fits")}>
+              <p>{t("Nothing like this has happened. Look at a longer time, or for anything by anyone.")}</p>
+            </Notice>
+          )
+        }
+      >
+        {(page) => (
+          <>
+            <div className="audit-head">
+              {page.intact ? (
+                <StatusMark mark="done" tone="good">
+                  {t("Unaltered: every entry matches the one before it")}
+                </StatusMark>
+              ) : (
+                <StatusMark mark="warn" tone="bad">
+                  {t("Altered: an entry does not match the one before it")}
+                </StatusMark>
+              )}
+              <button
+                type="button"
+                className="button"
+                aria-busy={saving}
+                onClick={() => {
+                  setSaving(true);
+                  void download(asked)
+                    .catch((e: Refused) => toast({ text: e.message, problem: true }))
+                    .finally(() => setSaving(false));
+                }}
+              >
+                <Download aria-hidden="true" />
+                {t("Download")}
+              </button>
+            </div>
+            <ol className="audit">
+              {page.entries.map((x) => (
+                <Entry key={x.seq} entry={x} />
+              ))}
+            </ol>
+            <More next={page.next && limit < 1000 ? "more" : null} busy={read.isFetching} onMore={() => setLimit(limit + 50)} />
+          </>
+        )}
+      </Loaded>
+    </>
+  );
+}
+
+const pages: Record<string, () => ReactNode> = { "": General, "signing-in": SigningIn, audit: Audit };
+export function Organization() {
+  const at = useLocation().pathname.split("/")[2] ?? "";
+  const Shown = pages[at] ?? General;
+  return (
+    <Page
+      title={t("Organization")}
+      tabs={
+        <Tabs
+          label={t("Settings")}
+          at={at ? `/organization/${at}` : "/organization"}
+          tabs={[
+            { to: "/organization", name: t("General") },
+            { to: "/organization/signing-in", name: t("Signing in") },
+            { to: "/organization/audit", name: t("Audit log") },
+          ]}
+        />
+      }
+    >
+      <Shown />
+    </Page>
+  );
+}

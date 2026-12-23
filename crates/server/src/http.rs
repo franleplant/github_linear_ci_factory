@@ -5,7 +5,8 @@
 //! - `POST /api/v1/{org}/{operation}`: any operation. The body is its input. `Idempotency-Key`,
 //!   `Expect-Version: subject@version` and `Preview: true` say how.
 
-use crate::{Clock, catalog, follow, mcp};
+use crate::who::{who, who_runs};
+use crate::{Clock, auth, catalog, follow, mcp, scim, sso};
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -21,7 +22,7 @@ use std::sync::Arc;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::set_header::SetResponseHeaderLayer;
 
-const COOKIE: &str = "session";
+pub(crate) const COOKIE: &str = "session";
 
 /// What every route is given.
 #[derive(Clone)]
@@ -57,68 +58,77 @@ pub struct Door {
     route: Option<fn() -> MethodRouter<Shared>>,
 }
 
+impl Door {
+    pub(crate) fn new(
+        path: &'static str,
+        what: &'static str,
+        instead: &'static str,
+        route: fn() -> MethodRouter<Shared>,
+    ) -> Self {
+        Door { path, what, instead, route: Some(route) }
+    }
+}
+
 pub const OPERATIONS: &str = "/api/v1/{org}/{op}";
 
 /// Every route apart from [`OPERATIONS`] and the web app's own files.
 pub fn doors() -> Vec<Door> {
-    let door =
-        |path, what, instead, route: fn() -> MethodRouter<Shared>| Door { path, what, instead, route: Some(route) };
     let git = |path| Door {
         path,
         what: "Git over HTTPS, for git clone, fetch and push.",
         instead: "This same address, with the agent's access token as the password.",
         route: None,
     };
-    vec![
-        door("/mcp/{org}", "Model Context Protocol.", "This is how agents reach every operation.", || {
+    let mut all = vec![
+        Door::new("/mcp/{org}", "Model Context Protocol.", "This is how agents reach every operation.", || {
             post(model_context)
         }),
-        door(
+        Door::new(
             "/api/v1/{org}/follow",
             "What happens, as it happens, for keeping a page current.",
             "Follow a resource with subscriptions/listen.",
             || get(follow::follow),
         ),
-        door("/api/catalog", "Every operation and event.", "tools/list and resources/templates/list.", || {
+        Door::new("/api/catalog", "Every operation and event.", "tools/list and resources/templates/list.", || {
             get(|State(s): State<Shared>| async move { Json(catalog::catalog(s.engine.registry())) })
         }),
-        door(
+        Door::new(
             "/files/{org}",
             "Takes a file of any size.",
             "files_put for up to 2 MB. For more, this same address with the agent's access token.",
             crate::files::uploads,
         ),
-        door(
+        Door::new(
             "/files/{org}/{file}",
             "Gives a file, or a part of it.",
             "files_get for up to 2 MB. For more, this same address with the agent's access token.",
             crate::files::downloads,
         ),
-        door(
+        Door::new(
             "/hooks/{org}/{workflow}/{name}",
             "Another service starts a workflow with a web request it signs.",
             "Start the workflow yourself with runs_start. This is for services that can only send web requests.",
             || post(hook),
         ),
-        door(
+        Door::new(
             "/machines/{org}/files",
             "A machine keeps a file or cache of the step it is running.",
             "Only a machine that holds the step can use it, with its own key. An agent reads what was kept from the run.",
             crate::machines::keeping,
         ),
-        door(
+        Door::new(
             "/machines/{org}/files/{file}",
             "A machine gets a file or cache that its step uses.",
             "Only a machine that holds the step can use it, with its own key. An agent reads what was kept from the run.",
             crate::machines::fetching,
         ),
-        door(
+        Door::new(
             "/sign-in/{org}",
             "Signs a person in, in their browser.",
             "Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request.",
             || post(sign_in),
         ),
-        door(
+        Door::new(
             "/sign-out",
             "Forgets the browser's sign-in.",
             "Nothing to do: an agent is not signed in between requests.",
@@ -127,7 +137,9 @@ pub fn doors() -> Vec<Door> {
         git("/git/{org}/{repo}/info/refs"),
         git("/git/{org}/{repo}/git-upload-pack"),
         git("/git/{org}/{repo}/git-receive-pack"),
-    ]
+    ];
+    all.extend([auth::doors(), sso::doors(), scim::doors()].into_iter().flatten());
+    all
 }
 
 /// The page may load from and talk to this server only, so the list of routes is all it can use.
@@ -213,22 +225,6 @@ pub(crate) fn text<'a>(h: &'a HeaderMap, name: &str) -> Option<&'a str> {
     h.get(name).and_then(|v| v.to_str().ok())
 }
 
-pub(crate) async fn who(s: &Shared, org: &str, h: &HeaderMap, bearer_route: &'static str) -> Result<Actor, Fault> {
-    let bearer = text(h, "authorization").and_then(|v| v.strip_prefix("Bearer "));
-    let cookie = text(h, "cookie")
-        .into_iter()
-        .flat_map(|c| c.split(';'))
-        .find_map(|c| c.trim().strip_prefix(COOKIE)?.strip_prefix('=')?.split_once('.'))
-        .filter(|(o, _)| *o == org);
-    let (secret, route) = match (bearer, cookie) {
-        (Some(b), _) => (b.to_owned(), bearer_route),
-        (None, Some((_, c))) => (c.to_owned(), "web"),
-        (None, None) => return Ok(Actor::nobody(bearer_route)),
-    };
-    let (e, org, now) = (s.engine.clone(), org.to_owned(), s.now());
-    work(move || e.sign_in(&org, &secret, route, now)).await
-}
-
 async fn run(
     State(s): State<Shared>,
     Path((org, op)): Path<(String, String)>,
@@ -242,7 +238,7 @@ async fn run(
         given => given.flatten(),
     };
     let route = if text(&h, "client") == Some("cli") { "cli" } else { "api" };
-    let actor = match who(&s, &org, &h, route).await {
+    let (org, actor) = match who_runs(&s, &org, &h, &op, route).await {
         Ok(a) => a,
         Err(f) => return fault(f),
     };

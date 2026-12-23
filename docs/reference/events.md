@@ -13,6 +13,71 @@ A member or team was given a new access level to a place, higher or lower.
 | `to` | {member}\|{team} |  |
 
 
+## account.created
+
+Someone signed up.
+
+
+## account.deleted
+
+Someone deleted their account.
+
+
+## account.recovered
+
+Someone got their account back, and every other way into it was closed.
+
+
+## account.recovery_started
+
+Someone who has only the email address asked for an account back.
+
+| Field | Value | |
+|---|---|---|
+| `ready` | number |  |
+
+
+## account.recovery_stopped
+
+The person whose account it is stopped a recovery.
+
+
+## account.signed_in
+
+Someone signed in on a device, or confirmed that it is them.
+
+| Field | Value | |
+|---|---|---|
+| `device` | text |  |
+
+
+## account.signed_out
+
+A device was signed out.
+
+| Field | Value | |
+|---|---|---|
+| `device` | text |  |
+
+
+## account.way_in_added
+
+A passkey, password or email address was added to an account.
+
+| Field | Value | |
+|---|---|---|
+| `what` | text |  |
+
+
+## account.way_in_removed
+
+A passkey, password or email address was removed from an account.
+
+| Field | Value | |
+|---|---|---|
+| `what` | text |  |
+
+
 ## agent.sponsor_changed
 
 Someone else became accountable for an agent.
@@ -270,6 +335,25 @@ A setting of the whole organization changed.
 | Field | Value | |
 |---|---|---|
 | `trusts_members` | yes or no |  |
+
+
+## organization.provisioning_changed
+
+Whether the identity provider can add and remove members changed.
+
+| Field | Value | |
+|---|---|---|
+| `on` | yes or no |  |
+
+
+## organization.single_sign_on_changed
+
+How members sign in through the identity provider changed.
+
+| Field | Value | |
+|---|---|---|
+| `on` | yes or no |  |
+| `required` | yes or no |  |
 
 
 ## outgoing.changed

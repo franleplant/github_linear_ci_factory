@@ -140,6 +140,11 @@ pub struct Caller<'a> {
     pub now: u64,
 }
 impl Caller<'_> {
+    /// In the organization, or for what concerns the member's own account, in the log of accounts.
+    fn run(&self, request: Request) -> Result<kernel::Reply, Fault> {
+        let (realm, actor) = crate::who::place(self.engine, self.realm, request.actor.clone(), &request.op, self.now)?;
+        self.engine.run(&realm, Request { actor, ..request }, self.now)
+    }
     fn chosen(&self, op: &str) -> bool {
         self.areas.is_empty() || self.areas.iter().any(|a| a == area(op))
     }
@@ -259,7 +264,7 @@ pub fn look(c: &Caller, uri: &str) -> Result<Value, Fault> {
     let (op, input) = resources::read(c.engine.registry(), uri).ok_or_else(missing)?;
     let request =
         Request { actor: c.actor.clone(), op: op.name.into(), input, key: None, expect: None, preview: false };
-    Ok(c.engine.run(c.realm, request, c.now)?.output)
+    Ok(c.run(request)?.output)
 }
 
 fn call(c: &Caller, op: &'static str, params: &Value, newer: bool) -> Result<Value, Fault> {
@@ -277,7 +282,7 @@ fn call(c: &Caller, op: &'static str, params: &Value, newer: bool) -> Result<Val
     };
     let preview = request.preview;
     let text = |v: &Value| json!([{ "type": "text", "text": v.to_string() }]);
-    let output = match c.engine.run(c.realm, request, c.now) {
+    let output = match c.run(request) {
         // A preview and a refusal do not have the shape the tool promises.
         Ok(r) if preview => {
             let said = json!({ "preview": true, "would_answer": r.output, "events": r.events });

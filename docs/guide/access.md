@@ -99,6 +99,7 @@ plumbline access set-profile $GRACE --about "Looks after payments"
 plumbline access set-role $GRACE admin
 plumbline access member $GRACE
 plumbline access picture $GRACE
+plumbline access pictures
 ```
 
 Someone who is removed loses access at once. What they did stays on record under their name. Agents they answered for stop until someone else becomes their sponsor.
@@ -114,6 +115,23 @@ plumbline access remove-member $GRACE
 plumbline access organization
 plumbline access change-organization --trusts-members=false
 ```
+
+## Single sign-on
+
+Members can sign in through the identity provider your organization already has, over OpenID Connect or SAML. The provider can also add and remove members by itself, over SCIM at `https://YOUR_SERVER/scim/YOUR_ORGANIZATION`.
+
+```sh
+plumbline access single-sign-on
+```
+
+Changing it decides who can get in, so an owner or administrator confirms it on screen, on the organization's page.
+
+```sh
+plumbline access set-single-sign-on --joins --provider '{"oidc": {"issuer": "https://login.example.com", "client": "plumbline"}}'   # refused
+plumbline access set-provisioning --hash $HASH   # refused
+```
+
+With `--required`, members can get in no other way. Owners still can, so that a broken provider locks nobody out for good.
 
 ## Who did what
 

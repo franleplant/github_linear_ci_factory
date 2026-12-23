@@ -12,7 +12,7 @@ import "./ui/parts.css";
 
 export function start(): void {
   const help = onHelp();
-  if (org() === "" && lastOrg() !== "") history.replaceState(null, "", `/${encodeURIComponent(lastOrg())}/`);
+  if (location.pathname === "/" && lastOrg() !== "") history.replaceState(null, "", `/${encodeURIComponent(lastOrg())}/`);
   const root = document.getElementById("root");
   if (!root) return;
   createRoot(root).render(

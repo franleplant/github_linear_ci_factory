@@ -71,7 +71,9 @@ The first four areas are on the phone's bar. The others are under More.
 | One action | `Act`. It has the operation's name and key, is in the command menu, shows refusals, and can be copied as an MCP request. |
 | An action that needs input | `FormButton`, or `Form` on a page, with `TextField`, `SelectField`, `CheckField`, `Picker` |
 | Text people wrote | `Said`. Markdown, references, any script. Never put it on the page raw. |
-| A name, a time, a link to an object | `Who`, `Time`, `Reference` |
+| A name, a time, a link to an object | `Who`, `Time`, `Reference`. For who did something, give `Who` the `client` of the actor, so that a program never passes for the person (ACC-11). |
+| Who can reach a place: a repository, team, project, channel | `PlaceAccess`, with `LevelSelect` where only a level is chosen |
+| Something to copy: a command, an address, a secret shown once | `Copyable`. Make the secret with `useSecret`, and send only its hash. |
 | A part of an object: comment, evidence item, log line | `Anchored`, which gives it an address |
 | Lists | `Rows` and `Row`. J, K, arrows and Enter work. `More` for the next page. |
 

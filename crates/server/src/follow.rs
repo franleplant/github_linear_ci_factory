@@ -1,17 +1,19 @@
 //! Telling clients when something changes (MCP-11): events for the API, and for MCP a notice that
 //! a resource now reads differently.
 
-use crate::http::{Shared, fault, text, who, work};
+use crate::http::{Shared, fault, text, work};
 use crate::mcp;
+use crate::who::who;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use kernel::log::sha256_hex;
+use kernel::op::ACCOUNTS;
 use kernel::{Actor, Fault};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
 use std::time::Duration;
 use tokio::sync::mpsc::{Sender, channel};
@@ -122,9 +124,12 @@ pub async fn listen(s: Shared, org: String, bearer: HeaderMap, address: String, 
         params
     };
     let _ = address;
+    // What concerns their own account happens in a log of its own.
+    let personal = |u: &str| mcp::resources::read(s.registry(), u).is_some_and(|(op, _)| op.personal);
+    let own: BTreeSet<String> = known.iter().filter(|u| personal(u)).cloned().collect();
     tokio::spawn(async move {
         let mut last: BTreeMap<String, String> = BTreeMap::new();
-        let mut seen: Option<u64> = None;
+        let mut seen: Option<(u64, u64)> = None;
         loop {
             match who(&s, &org, &bearer, "mcp").await {
                 Ok(a) => actor = a,
@@ -133,17 +138,21 @@ pub async fn listen(s: Shared, org: String, bearer: HeaderMap, address: String, 
                 Err(_) => return,
             }
             let (s2, org2, a, uris) = (s.clone(), org.clone(), actor.clone(), known.clone());
+            let accounts = !own.is_empty();
             let looked = work(move || {
                 // The position first: a change in between is then looked at again, never missed.
                 let at = s2.look(&org2, a.clone(), s2.now(), |v| v.position())?.0;
-                if seen == Some(at) {
-                    return Ok((at, vec![]));
+                let position = |v: &kernel::View| v.position();
+                let theirs =
+                    if accounts { s2.look(ACCOUNTS, Actor::nobody("system"), s2.now(), position)?.0 } else { 0 };
+                if seen == Some((at, theirs)) {
+                    return Ok(((at, theirs), vec![]));
                 }
                 let prints: Result<Vec<_>, Fault> =
                     uris.into_iter().map(|u| Ok((print(&s2, &org2, &a, &u)?, u))).collect();
-                Ok((at, prints?))
+                Ok(((at, theirs), prints?))
             });
-            if let Ok((at, prints)) = looked.await {
+            if let Ok(((at, theirs), prints)) = looked.await {
                 let opening = seen.is_none();
                 if opening {
                     let agreed = json!({ "notifications": { "resourceSubscriptions": known } });
@@ -152,14 +161,16 @@ pub async fn listen(s: Shared, org: String, bearer: HeaderMap, address: String, 
                     }
                 }
                 for (print, uri) in prints {
-                    let changed = if opening { after.is_some_and(|n| n < at) } else { last.get(&uri) != Some(&print) };
+                    // The position a client gives says nothing about the log of accounts, so it reads those again.
+                    let missed = after.is_some_and(|n| n < at || own.contains(&uri));
+                    let changed = if opening { missed } else { last.get(&uri) != Some(&print) };
                     if changed && !tell(&send, "notifications/resources/updated", tag(json!({ "uri": uri }), at)).await
                     {
                         return;
                     }
                     last.insert(uri, print);
                 }
-                seen = Some(at);
+                seen = Some((at, theirs));
             }
             tokio::select! {
                 () = tokio::time::sleep(REST) => {}

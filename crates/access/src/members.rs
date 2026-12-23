@@ -7,6 +7,16 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
+/// Short names used in addresses.
+pub struct Handle;
+impl Handle {
+    pub fn fits(h: &str) -> bool {
+        (1..=40).contains(&h.len())
+            && h.starts_with(|c: char| c.is_ascii_lowercase())
+            && h.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    }
+}
+
 /// Makes the first owner of a new organization. Refused once there is one.
 pub fn found(tx: &mut Tx, organization: &str, owner: &str, how: Founder) -> Result<Member, Fault> {
     if !tx.list::<Member>(&(), None, 1)?.items.is_empty() {
@@ -218,6 +228,20 @@ pub struct PictureOut {
     /// A `data:` address, if they have a picture.
     pub picture: Option<String>,
 }
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct PicturesOut {
+    /// For each member who has one, by identifier, something that changes when the picture does.
+    pub pictures: std::collections::BTreeMap<String, String>,
+}
+operation!(Pictures: Nothing => PicturesOut, "access.pictures", "Pictures", "Which members have a picture. Get one with access.picture.");
+impl Query for Pictures {
+    fn run(view: &View, _: Nothing) -> Result<PicturesOut, Fault> {
+        let circle = circle(view)?;
+        let all = view.as_system("filtered below", |v| v.list::<Pictured>(&(), None, usize::MAX))?.items;
+        let seen = all.into_iter().filter(|p| circle.as_ref().is_none_or(|c| c.contains(&p.member)));
+        Ok(PicturesOut { pictures: seen.map(|p| (p.member, p.hash)).collect() })
+    }
+}
 operation!(Picture: WhichMember => PictureOut, "access.picture", "Picture", "A member's picture.");
 impl Query for Picture {
     fn run(view: &View, i: WhichMember) -> Result<PictureOut, Fault> {
@@ -324,6 +348,15 @@ fn keeps_an_owner(view: &View, without: &Member) -> Result<(), Fault> {
     Err(Fault::conflict("This is the only owner. Make another person an owner first."))
 }
 
+/// Whether leaving would strand others in an organization that nobody owns. The last person can go.
+pub(crate) fn is_needed_owner(view: &View, m: &Member) -> Result<bool, Fault> {
+    if keeps_an_owner(view, m).is_ok() {
+        return Ok(false);
+    }
+    let all = view.as_system("only whether there is another", |v| v.list::<Member>(&(), None, usize::MAX))?;
+    Ok(all.items.iter().any(|o| o.id != m.id && o.is_active_person() && o.role != Role::Outsider))
+}
+
 fn active(tx: &Tx, id: &str) -> Result<Member, Fault> {
     tx.get::<Member>(&id.to_owned())?.filter(|m| m.active).ok_or_else(|| Fault::not_found("such member"))
 }
@@ -371,12 +404,20 @@ impl Command for RemoveMember {
         } else {
             check_role(tx, me(tx)?.as_ref(), Some(&m), Role::Outsider)?;
         }
-        remove(tx, m, None)
+        remove(tx, m)
     }
 }
-/// Ends a membership. `name` replaces theirs, for someone who deleted their account (ACC-10).
-pub fn remove(tx: &mut Tx, mut m: Member, name: Option<&str>) -> Result<Removed, Fault> {
+/// Ends whatever membership is left of someone who deleted their account, and calls them `name`
+/// from then on (ACC-10).
+pub fn leave_for_good(tx: &mut Tx, m: Member, name: &str) -> Result<(), Fault> {
+    end(tx, m, Some(name)).map(|_| ())
+}
+/// Ends a membership.
+pub fn remove(tx: &mut Tx, m: Member) -> Result<Removed, Fault> {
     keeps_an_owner(tx, &m)?;
+    end(tx, m, None)
+}
+fn end(tx: &mut Tx, mut m: Member, name: Option<&str>) -> Result<Removed, Fault> {
     tx.as_system("what comes with leaving, which was allowed", |tx| {
         for t in tx.by::<TeamMember>("member", &(&m.id,), None, usize::MAX)?.items {
             tx.remove(&t)?;
@@ -387,11 +428,15 @@ pub fn remove(tx: &mut Tx, mut m: Member, name: Option<&str>) -> Result<Removed,
         for t in tx.by::<Token>("member", &(&m.id,), None, usize::MAX)?.items {
             tx.remove(&t)?;
         }
+        let was_here = m.active;
         m.active = false;
         if let Some(name) = name {
             name.clone_into(&mut m.name);
             m.account = None;
             if let Some(p) = tx.get::<Profile>(&m.id)? {
+                tx.remove(&p)?;
+            }
+            if let Some(p) = tx.get::<Pictured>(&m.id)? {
                 tx.remove(&p)?;
             }
         }
@@ -403,7 +448,9 @@ pub fn remove(tx: &mut Tx, mut m: Member, name: Option<&str>) -> Result<Removed,
             }
         }
         let e = MemberRemoved { member: m.id.clone(), paused_agents: paused.len() as u64 };
-        tx.emit(&Scope::org(), &subject(&m.id), &e)?;
+        if was_here {
+            tx.emit(&Scope::org(), &subject(&m.id), &e)?;
+        }
         Ok(Removed { paused })
     })
 }
@@ -513,6 +560,15 @@ impl Command for SetProfile {
             }
             if let Some(picture) = i.picture {
                 p.picture = (!picture.is_empty()).then(|| is_picture(picture)).transpose()?;
+                let old = tx.get::<Pictured>(&m.id)?;
+                match (&p.picture, old) {
+                    (Some(p), _) => {
+                        let hash = log::sha256_hex(p.as_bytes()).chars().take(12).collect();
+                        tx.put(&Pictured { member: m.id.clone(), hash })?;
+                    }
+                    (None, Some(old)) => tx.remove(&old)?,
+                    (None, None) => {}
+                }
             }
             tx.put(&p)?;
             tx.put(&m)
