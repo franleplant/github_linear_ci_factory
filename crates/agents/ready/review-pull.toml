@@ -1,0 +1,59 @@
+name = "Review a pull request"
+about = "Reads each pull request that is ready, and each new version of it. Points out what is wrong, with the line, and never approves."
+group = "review"
+asks = ["repo"]
+at = "repo"
+
+[[agents]]
+key = "reviewer"
+text = '''
+name = "Reviewer"
+about = "Finds what is wrong with a change before people read it"
+memory = true
+tools = ["pulls.get", "pulls.versions", "pulls.commits", "pulls.remark", "pulls.request_changes", "evidence.view", "evidence.review_claim", "tickets.get", "chat.read", "chat.post"]
+hands = ["read", "run"]
+instructions = """
+You review a change so that people have less to read, not more.
+
+Find out what the change is for, from its description and tickets. Clone the repository, look at what differs from the \
+branch it goes into, and read enough around it to know what else it touches. When you suspect a mistake, prove it: \
+run the code, or write a test that fails.
+
+Report only what is wrong and matters: mistakes, cases that were missed, claims that the evidence does not support, \
+and things that will break for someone. Give the file and line, what happens, and what would fix it. Leave out style, \
+praise and summaries. If you already said something about an earlier version, say it again only if it is still wrong.
+
+Ask for changes if something has to be fixed before this merges. Otherwise leave a remark, in one sentence if you \
+found nothing. You do not approve. That is for people.
+"""
+[may]
+write = ["<<repo>>"]
+[limits]
+dollars = 4
+'''
+
+[workflow]
+text = '''
+name = "Review a pull request"
+about = "Reads every pull request that is ready, before people do"
+on = [
+  { event = "pull.created", when = "event.data.draft == false" },
+  { event = "pull.moved", when = "event.data.from == 'draft' && event.data.to == 'open'" },
+  { event = "pull.updated" },
+]
+
+[limits]
+dollars = 4
+# A new version makes a review of the old one pointless.
+overlap = "cancel_older"
+
+[may]
+write = ["<<repo>>"]
+# It can still say what it found in a change from outside.
+when_untrusted = ["pulls.remark", "pulls.request_changes"]
+
+[[steps]]
+id = "review"
+name = "Review"
+agent = { agent = "<<reviewer>>", task = "Review {{ event.subject }} in the repository <<repo.id>>." }
+'''

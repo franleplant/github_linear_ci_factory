@@ -22,6 +22,7 @@ getrandom.workspace = true
 server.workspace = true
 app.workspace = true
 sim.workspace = true
+agents.workspace = true
 files.workspace = true
 githost.workspace = true
 axum.workspace = true

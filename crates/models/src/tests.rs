@@ -2,7 +2,9 @@
 //! and keeps what it was sent. No real provider is asked.
 
 use crate::Providers;
-use agents::talk::{Ask, Block, Connection, Done, Effort, Failure, Kind, Models, Raw, Stop, Tool, Trouble, Turn, Use};
+use agents::talk::{
+    Ask, Block, Connection, Done, Effort, Failure, Kind, Models, Picture, Raw, Stop, Tool, Trouble, Turn, Use,
+};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -48,6 +50,7 @@ fn ask(kind: Kind, address: String, turns: Vec<Turn>) -> Ask {
     Ask {
         to: Connection { kind, address, key: "sk-secret-key".into() },
         model: "claude-opus-5-6".into(),
+        sees: true,
         effort: Effort::High,
         system: "Be brief.".into(),
         tools: vec![Tool { name: "find", about: "Finds.", input }],
@@ -101,7 +104,8 @@ fn claude_is_asked_and_understood_and_hears_its_own_words_unchanged() {
 
     // The next request holds the same, then the result and what a person said since, as one message.
     let (address, served) = service("200 OK", "text/event-stream", claude_says());
-    let done = Done { id: "toolu_1".into(), text: "None.".into(), failed: true };
+    let picture = Some(Picture { media: "image/png".into(), data: "aGk=".into() });
+    let done = Done { id: "toolu_1".into(), text: "None.".into(), failed: true, picture };
     let turns = vec![
         Turn::Told("Find tickets.".into()),
         Turn::Model { blocks: a.blocks, raw: a.raw.clone() },
@@ -116,6 +120,7 @@ fn claude_is_asked_and_understood_and_hears_its_own_words_unchanged() {
     assert_eq!((&m[1]["role"], &m[1]["content"]), (&json!("assistant"), &a.raw.content));
     assert_eq!(m[1]["content"][0], json!({ "type": "thinking", "thinking": "Look first.", "signature": "c2ln" }));
     assert_eq!(m[2]["content"][0]["tool_use_id"], "toolu_1");
+    assert_eq!(m[2]["content"][0]["content"][1]["source"]["data"], "aGk=");
     assert_eq!(m[2]["content"][1]["text"], "Hurry.");
     assert_eq!(m.as_array().unwrap().len(), 3);
 }
@@ -141,7 +146,8 @@ fn a_model_of_your_own_is_asked_and_understood() {
         ],
         raw: Raw { kind: Kind::Anthropic, content: json!([{ "type": "thinking", "signature": "s" }]) },
     };
-    let done = Done { id: "t1".into(), text: "None.".into(), failed: false };
+    let picture = Some(Picture { media: "image/png".into(), data: "aGk=".into() });
+    let done = Done { id: "t1".into(), text: "None.".into(), failed: false, picture };
     let turns = vec![Turn::Told("Find.".into()), before, Turn::Results(vec![done])];
     let a = inside().answer(&ask(Kind::Compatible, address + "/v1", turns)).unwrap();
     let (top, sent) = served.join().unwrap();
@@ -149,6 +155,7 @@ fn a_model_of_your_own_is_asked_and_understood() {
     let m = &sent["messages"];
     assert_eq!((&m[0]["role"], &m[2]["tool_calls"][0]["id"]), (&json!("system"), &json!("t1")));
     assert_eq!(m[3], json!({ "role": "tool", "tool_call_id": "t1", "content": "None." }));
+    assert_eq!(m[4]["content"][1]["image_url"]["url"], "data:image/png;base64,aGk=");
     assert!(!sent.to_string().contains("signature"));
     assert_eq!(a.stop, Stop::Use);
     assert_eq!(a.blocks.len(), 4);

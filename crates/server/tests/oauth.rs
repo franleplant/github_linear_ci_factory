@@ -36,7 +36,9 @@ impl Network for Pages {
     fn call(&self, ask: &Ask) -> Result<Answer, Unanswered> {
         assert_eq!(ask.method, "GET");
         match self.0.get(ask.url.as_str()) {
-            Some(body) => Ok(Answer { status: 200, media: "application/json".into(), body: body.clone() }),
+            Some(body) => {
+                Ok(Answer { status: 200, media: "application/json".into(), body: body.clone(), ..Answer::default() })
+            }
             None => Err(Unanswered { may_have_arrived: false, why: "Nobody is there.".into() }),
         }
     }
