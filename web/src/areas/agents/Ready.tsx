@@ -1,7 +1,7 @@
 // Workflows that come with the product, to add in a few clicks (FAC-20).
 import { Plus } from "lucide-react";
 import { Link, useNavigate } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import type { ReadyMadeAsks, ReadyMadeGroup, ReadyMadeWorkflow, Scope } from "../../api/ops.gen";
 import { fromServer, t } from "../../text";
 import { FormButton, Loaded, Section, SelectField, CheckField } from "../../ui";
@@ -21,9 +21,9 @@ function Add(p: { r: ReadyMadeWorkflow }) {
   const go = useNavigate();
   const { r } = p;
   const asks = (what: ReadyMadeAsks) => r.asks.includes(what);
-  const teams = useRead("access.teams", {}).data?.items ?? [];
-  const repos = useRead("code.repositories", {}).data?.items ?? [];
-  const channels = useRead("chat.channels", {}).data?.items ?? [];
+  const teams = useAll("access.teams", {}).data?.items ?? [];
+  const repos = useAll("code.repositories", {}).data?.items ?? [];
+  const channels = useAll("chat.channels", {}).data?.items ?? [];
   return (
     <FormButton
       op="agents.add_ready_made"

@@ -2,7 +2,7 @@
 import { CopyPlus, Pencil } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import type { Parameter, Template } from "../../api/ops.gen";
 import { plural, t } from "../../text";
 import { Act, By, Facts, Form, FormButton, Loaded, Notice, ObjectPage, Page, Row, Rows, Said, Section, Side, TextField, Time } from "../../ui";
@@ -11,7 +11,7 @@ import { TicketRows } from "./state";
 import type { Ops } from "./types";
 
 export function Templates(p: { team: string }) {
-  const read = useRead("templates.list", { team: p.team });
+  const read = useAll("templates.list", { team: p.team });
   return (
     <Loaded read={read}>
       {(r) =>

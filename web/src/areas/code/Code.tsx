@@ -1,6 +1,6 @@
 import { BookMarked, KeyRound, Plus } from "lucide-react";
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import type { VisibilityName } from "../../api/ops.gen";
 import { t } from "../../text";
 import { FormButton, Loaded, Notice, Page, Row, Rows, SelectField, TextField } from "../../ui";
@@ -44,7 +44,7 @@ function NewRepository() {
 }
 
 function List() {
-  const read = useRead("code.repositories", {});
+  const read = useAll("code.repositories", {});
   return (
     <Page title={t("Code")} actions={
         <>
