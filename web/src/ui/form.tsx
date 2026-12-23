@@ -235,7 +235,7 @@ export function Form<O extends OpName>(p: FormProps<O>) {
     >
       {p.children}
       {clashes.length > 0 && (
-        <div className="notice boxed" role="alert">
+        <div className="notice boxed clashes" role="alert">
           <strong>{t("Someone else changed this too")}</strong>
           <p>{t("Nothing is lost. Choose which to keep, and then save.")}</p>
           {clashes.map((c) => (

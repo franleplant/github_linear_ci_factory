@@ -176,6 +176,7 @@ test("two edit one ticket at once, and nobody's change disappears", { tag: "@fil
   const alert = page.getByRole("alert");
   await expect(alert).toContainText("Someone else changed this too");
   await expect(alert).toContainText("I am adding it.");
+  await expect(alert.getByRole("button", { name: /Use theirs/ })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
   await page.screenshot({ path: "../evidence-out/two-edits.png" });
   await say(page, "Sam sees both, and chooses. Nothing is overwritten in silence.");
@@ -185,17 +186,29 @@ test("two edit one ticket at once, and nobody's change disappears", { tag: "@fil
   await expect(page.getByRole("heading", { name: "Speed up the search page" })).toBeVisible();
   expect(await now()).toMatchObject({ title: "Speed up the search page", description: "The index is missing. I am adding it." });
 
-  // Saved before the page heard of a change elsewhere: refused, brought in, and saved with it.
+  await say(page, "Sam's title and Ada's description are both saved.");
+});
+
+test("a change the page had not heard of is not overwritten by saving", async ({ page, request }) => {
+  const { boss, ada } = await team(request);
+  const made = await boss.use("tickets_create", { team: "core", title: "Speed up the search", description: "It takes three seconds." });
+  const ticket = made.ticket?.id ?? made.id;
+  const now = async () => (await boss.use("tickets_get", { ticket })).ticket;
   await page.route("**/follow", (r) => r.abort());
-  await page.reload();
+  await signIn(page);
+  await open(page, `at/ticket:${ticket}`);
+  const description = page.getByRole("textbox", { name: "Description" });
+  const alert = page.getByRole("alert");
+
+  // To another field: brought in, and saved together.
   await page.getByRole("button", { name: "Edit" }).click();
-  await title.fill("Speed up every search");
+  await page.getByRole("textbox", { name: "Title" }).fill("Speed up every search");
   await ada.use("tickets_update", { ticket, description: "Added the index." });
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
   expect(await now()).toMatchObject({ title: "Speed up every search", description: "Added the index." });
 
-  // And when that hidden change is to the same text, it is asked about and not overwritten.
+  // To the same field: asked about.
   await page.getByRole("button", { name: "Edit" }).click();
   await description.fill("Mine");
   await ada.use("tickets_update", { ticket, description: "Theirs" });
@@ -206,5 +219,4 @@ test("two edit one ticket at once, and nobody's change disappears", { tag: "@fil
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
   expect((await now()).description).toBe("Mine");
-  await say(page, "Whoever saves last never wins just by being last.");
 });

@@ -44,6 +44,7 @@ async function draw(page: Page, drawing: Drawing): Promise<void> {
 async function drawNow(page: Page, drawing: Drawing): Promise<void> {
   await page.evaluate((d) => {
     type Host = HTMLElement & { inside?: ShadowRoot };
+    if (!document.documentElement) throw new Error("Still navigating: the new page is empty.");
     let host = document.getElementById("film") as Host | null;
     if (!host) {
       host = document.createElement("div") as Host;
@@ -75,6 +76,8 @@ async function drawNow(page: Page, drawing: Drawing): Promise<void> {
     part("pointer").style.transform = `translate(${d.x}px,${d.y}px)`;
     part("ring").className = d.pressed ? "on" : "";
     part("caption").textContent = d.caption;
+    // A dialog has its buttons and messages low on the screen, and nothing above it.
+    part("caption").style.cssText = document.querySelector(".overlay .modal:not(.wide)") ? "top:16px;bottom:auto" : "";
     const menu = part("menu");
     menu.replaceChildren(
       ...(d.menu?.options ?? []).map((name) => {

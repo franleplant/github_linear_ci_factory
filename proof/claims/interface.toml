@@ -120,9 +120,18 @@ limits = "One action, two lost replies."
 
 [[claim]]
 supports = ["QUAL-10"]
-claim = "When two edit one ticket at once, changes to different fields are both kept, and for the same field the person sees the other text and chooses, also when the page had not heard of the change."
+claim = "When two edit one ticket at once, changes to different fields are both kept, and for the same field the person sees the other text and chooses."
 level = "demonstrated"
 covers = "code"
 file = "web/e2e/ui.spec.ts"
 check = "two edit one ticket at once, and nobody's change disappears"
 limits = "Tickets only. Other areas have it when they give their form the version it shows. Not text that several people type into together, which documents need."
+
+[[claim]]
+supports = ["QUAL-10"]
+claim = "Saving over a change that the page had not heard of is refused, and then either saved together with that change or asked about."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/ui.spec.ts"
+check = "a change the page had not heard of is not overwritten by saving"
+limits = "Tickets only, with the live connection cut and the rest of the network working."
