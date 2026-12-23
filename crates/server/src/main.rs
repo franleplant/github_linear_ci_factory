@@ -28,8 +28,10 @@ fn init(org: &str, owner: &str, files: &str) -> Result<(), String> {
     let mut random = [0; 32];
     getrandom::fill(&mut random).map_err(|e| e.to_string())?;
     let secret: String = random.iter().map(|b| format!("{b:02x}")).collect();
-    let (owner, hash) = (owner.to_owned(), sha256_hex(secret.as_bytes()));
-    let found = move |tx: &mut kernel::Tx| Ok(access::found(tx, &owner, &hash)?.id.into());
+    let (name, owner, hash) = (org.to_owned(), owner.to_owned(), sha256_hex(secret.as_bytes()));
+    let found = move |tx: &mut kernel::Tx| {
+        Ok(access::found(tx, &name, &owner, access::members::Founder::Token(hash))?.id.into())
+    };
     engine(files)?.system(org, "org.found", now(), found).map_err(|e| match e {
         Fault::Refused(r) => r.message,
         other => format!("{other:?}"),

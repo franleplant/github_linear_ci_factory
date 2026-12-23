@@ -1,0 +1,133 @@
+import { Check, type LucideIcon } from "lucide-react";
+import { type MouseEvent, useState } from "react";
+import { type Asking, type Refused, asMcp, titleOf, useAct, usePreview, useStart } from "../api/client";
+import { type OpName, type Ops, events, ops } from "../api/ops.gen";
+import { plural, t } from "../text";
+import { Keys, useCommand } from "./commands";
+import { Dialog } from "./dialog";
+import { RefusalText } from "./states";
+import { UNDO_SECONDS, toast } from "./toast";
+import { verbOf, verbs } from "./verbs";
+
+type Undo = { [O in OpName]: { op: O; input: Ops[O]["input"] } }[OpName];
+
+export type ActProps<O extends OpName> = {
+  op: O;
+  input: Ops[O]["input"];
+  /** The operation's title, if left out. Keep it unless the page makes something shorter clear. */
+  label?: string;
+  icon?: LucideIcon;
+  primary?: boolean;
+  /** Only the icon is shown. */
+  compact?: boolean;
+  /** The version the person was looking at, so a change they have not seen is not lost (QUAL-10). */
+  expect?: Asking["expect"];
+  /** What to say when it is done, where the page does not show that by itself. */
+  done?: string;
+  /** How to take it back. Without this, a destructive action says that it is final and asks first. */
+  undo?: (output: Ops[O]["output"]) => Undo;
+  onDone?: (output: Ops[O]["output"]) => void;
+};
+
+/** What a destructive action would do, asked of the server, and a last chance to stop. */
+function Confirm<O extends OpName>(p: { act: ActProps<O>; name: string; open: boolean; pending: boolean; onClose: () => void; onYes: () => void }) {
+  const query = usePreview(p.act.op, p.act.input, p.open);
+  const counts = new Map<string, number>();
+  for (const e of query.data ?? []) counts.set(e.kind, (counts.get(e.kind) ?? 0) + 1);
+  return (
+    <Dialog open={p.open} label={p.name} onClose={p.onClose} alert>
+      <div className="dialog-body">
+        <p>{t("This cannot be undone.")}</p>
+        {counts.size > 0 && (
+          <div>
+            <p className="muted">{t("What will happen:")}</p>
+            <ul className="effects">
+              {[...counts].map(([kind, n]) => (
+                <li key={kind}>
+                  {t(events[kind] ?? kind)} {n > 1 && <span className="muted">{plural(n, { one: "{n} time", other: "{n} times" })}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <RefusalText error={query.error} />
+      </div>
+      <footer className="end">
+        <button type="button" className="button" autoFocus onClick={p.onClose}>
+          {t("Keep things as they are")}
+        </button>
+        <button type="button" className="button danger" disabled={p.pending || query.isPending || query.isError} onClick={p.onYes}>
+          {p.name}
+        </button>
+      </footer>
+    </Dialog>
+  );
+}
+
+/**
+ * A button for one operation. It has the operation's name and key, is in the command menu while
+ * it is on screen, and says why when it is refused. Alt-click copies the same request for an
+ * agent (MCP-4).
+ */
+export function Act<O extends OpName>(p: ActProps<O>) {
+  const act = useAct(p.op, p.expect ? { expect: p.expect } : {});
+  const start = useStart();
+  const [asking, setAsking] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const name = p.label ?? titleOf(p.op);
+  const verb = verbOf(p.op);
+  const keys = verb && verbs[verb].key;
+
+  const run = () => {
+    act.mutate(p.input, {
+      onSuccess: (output) => {
+        setAsking(false);
+        const undo = p.undo?.(output);
+        if (undo)
+          toast({
+            text: p.done ?? t("{action}: done", { action: name }),
+            undo: () => void start(undo.op, undo.input).catch((e: Refused) => toast({ text: e.refusal.message, problem: true })),
+          });
+        else if (p.done) toast({ text: p.done });
+        p.onDone?.(output);
+      },
+      onError: () => setAsking(false),
+    });
+  };
+  const press = () => {
+    if (act.isPending) return;
+    if (ops[p.op].destructive && !p.undo) setAsking(true);
+    else run();
+  };
+  const click = async (e: MouseEvent) => {
+    if (!e.altKey) return press();
+    await navigator.clipboard.writeText(asMcp(p.op, p.input));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+  useCommand({ id: `act:${p.op}:${JSON.stringify(p.input)}`, name, keys, request: { op: p.op, input: p.input }, run: press, icon: p.icon && <p.icon aria-hidden="true" /> });
+
+  const Icon = copied ? Check : p.icon;
+  return (
+    <span className="act">
+      <button
+        type="button"
+        className={p.compact ? "icon-button" : p.primary ? "button primary" : "button"}
+        aria-disabled={act.isPending}
+        aria-busy={act.isPending}
+        aria-label={p.compact ? name : undefined}
+        aria-keyshortcuts={keys}
+        title={p.undo ? t("Can be undone for {n} seconds. Alt-click copies the MCP request.", { n: UNDO_SECONDS }) : t("Alt-click copies the MCP request.")}
+        onClick={(e) => void click(e)}
+      >
+        {Icon && <Icon aria-hidden="true" />}
+        {!p.compact && (copied ? t("Copied") : name)}
+        {!p.compact && p.primary && keys && <Keys keys={keys} />}
+      </button>
+      <RefusalText error={act.error as Refused | null} />
+      {ops[p.op].destructive && !p.undo && (
+        <Confirm act={p} name={name} open={asking} pending={act.isPending} onClose={() => setAsking(false)} onYes={run} />
+      )}
+    </span>
+  );
+}

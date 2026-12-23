@@ -6,6 +6,7 @@ Plumbline is one product for code, tickets, CI, chat, and agents. Read these bef
 - `ARCHITECTURE.md`: how it is built, and the rules the structure enforces.
 - `docs/PROOF.md`: what counts as evidence.
 - `docs/BUILD.md`: who owns what, how to add an area, how to land.
+- `docs/INTERFACE.md`: before building any screen. The visual language and the shared parts.
 
 Rules that are easy to miss:
 

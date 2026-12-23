@@ -1,0 +1,94 @@
+import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
+import { Link } from "react-router";
+import { t } from "../text";
+import { Repeated } from "./commands";
+import { prefs } from "./prefs";
+
+const target = (li: Element): HTMLElement | null => li.querySelector<HTMLElement>("a.row-main, button.row-main");
+
+/** Rows that J and K, or the arrow keys, move through. Enter opens one. */
+export function Rows(p: { label: string; children: ReactNode }) {
+  const ref = useRef<HTMLUListElement>(null);
+  const move = (by: number): boolean => {
+    const rows = [...(ref.current?.children ?? [])].map(target).filter((r) => r !== null);
+    const at = rows.findIndex((r) => r.closest("li")?.contains(document.activeElement));
+    const next = rows[at < 0 ? (by > 0 ? 0 : rows.length - 1) : at + by];
+    next?.focus();
+    return next !== undefined;
+  };
+  useEffect(() => {
+    const down = (e: globalThis.KeyboardEvent) => {
+      const free = document.activeElement === document.body || ref.current?.contains(document.activeElement);
+      if (!free || !prefs().letterKeys || e.metaKey || e.ctrlKey || e.altKey || (e.key !== "j" && e.key !== "k")) return;
+      if (move(e.key === "j" ? 1 : -1)) e.preventDefault();
+    };
+    addEventListener("keydown", down);
+    return () => removeEventListener("keydown", down);
+  }, []);
+  const arrows = (e: KeyboardEvent) => {
+    if (!(e.target instanceof HTMLElement && e.target.matches(".row-main"))) return;
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && move(e.key === "ArrowDown" ? 1 : -1)) e.preventDefault();
+  };
+  return (
+    <Repeated value={true}>
+      <ul className="rows" aria-label={p.label} ref={ref} onKeyDown={arrows}>
+        {p.children}
+      </ul>
+    </Repeated>
+  );
+}
+
+/** One line of a list. The whole of it opens `to`. Actions at its end work by themselves. */
+export function Row(p: { to?: string; id?: string; title: string; lead?: ReactNode; status?: ReactNode; meta?: ReactNode; actions?: ReactNode }) {
+  const title = (
+    <span className="name" dir="auto">
+      {p.title}
+    </span>
+  );
+  return (
+    <li className="row">
+      {p.lead ?? (p.id && <span className="mono muted">{p.id}</span>)}
+      {p.to ? (
+        <Link className="row-main" to={p.to}>
+          {title}
+        </Link>
+      ) : (
+        <span className="row-main">{title}</span>
+      )}
+      {p.meta && <span className="meta">{p.meta}</span>}
+      {p.status}
+      {p.actions && <span className="row-actions">{p.actions}</span>}
+    </li>
+  );
+}
+
+/** Views of the same thing. Each has its own address. */
+export function Tabs(p: { label: string; at: string; tabs: { to: string; name: string; count?: number | undefined }[] }) {
+  return (
+    <nav className="tabs" aria-label={p.label}>
+      {p.tabs.map((x) => (
+        <Link key={x.to} to={x.to} aria-current={x.to === p.at ? "page" : undefined}>
+          {x.name} {x.count !== undefined && <span className="count">{x.count}</span>}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/** Gets the next page when it comes into view, or when pressed. */
+export function More(p: { next: string | null | undefined; busy?: boolean; onMore: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const latest = useRef(p.onMore);
+  latest.current = p.onMore;
+  useEffect(() => {
+    if (!ref.current || !p.next || p.busy) return;
+    const watch = new IntersectionObserver((seen) => seen[0]?.isIntersecting && latest.current(), { rootMargin: "400px" });
+    watch.observe(ref.current);
+    return () => watch.disconnect();
+  }, [p.next, p.busy]);
+  return p.next ? (
+    <button type="button" className="button quiet" ref={ref} aria-busy={p.busy} onClick={p.onMore}>
+      {t("Show more")}
+    </button>
+  ) : null;
+}

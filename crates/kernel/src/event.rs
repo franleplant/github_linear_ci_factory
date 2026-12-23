@@ -15,9 +15,13 @@ pub struct Event {
     pub scope: Scope,
     /// References and small fields only, never text people wrote.
     pub data: Value,
-    /// It came from a run that had executed or read untrusted content (ACC-14).
+    /// Its cause is not to be relied on: someone who cannot write there, an outside service, or a
+    /// run that had executed or read untrusted content (ACC-14).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub untrusted: bool,
+    /// It belongs in the audit log (ACC-8).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub audited: bool,
 }
 
 /// A kind of event. Declared once by its area and listed in the registry, which is where the
@@ -26,4 +30,9 @@ pub trait EventType: Serialize + JsonSchema {
     const KIND: &'static str;
     /// One plain sentence, shown in the trigger picker.
     const ABOUT: &'static str;
+    /// Whether it matters for security or administration, and so belongs in the audit log (ACC-8):
+    /// access, policy, secrets, bypasses, deletion and the like.
+    /// Administrators then see it wherever it happened, private channels included, so it must not
+    /// say anything that was written there.
+    const AUDITED: bool = false;
 }

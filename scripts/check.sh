@@ -23,9 +23,8 @@ kani() {
   fi
   (cd crates/rules && CARGO_TARGET_DIR=../../target/kani cargo kani --output-format terse)
 }
-packages() { [ -d web/node_modules ] || (cd web && npm ci --silent); }
 web() {
-  packages
+  scripts/packages.sh
   cargo xtask generate --check
   # Anything the screen does has to be an operation, so only one file may talk to the server.
   if grep -rnE '\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\b *\(' web/src --include='*.ts' --include='*.tsx' | grep -v '^web/src/api/client.ts:'; then
@@ -37,9 +36,11 @@ web() {
     echo 'Import test and expect from "./film" in these files, and not from "@playwright/test". See docs/BUILD.md, Recordings.' >&2
     return 1
   fi
+  node web/check/text.ts
+  node --test --test-reporter=dot 'web/check/*.test.ts'
   (cd web && npm run -s build)
 }
-e2e() { packages; scripts/e2e.sh; }
+e2e() { scripts/e2e.sh; }
 spec() { if [ -x spec/check.sh ]; then spec/check.sh; else echo "spec/check.sh is not here yet"; fi; }
 evidence() { cargo xtask evidence; }
 

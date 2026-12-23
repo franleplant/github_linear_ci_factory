@@ -1,39 +1,36 @@
 import { useRead } from "../../api/client";
 import type { Member } from "../../api/ops.gen";
-import { Loaded } from "../../ui";
-import "../tickets/tickets.css";
+import { t } from "../../text";
+import { Avatar, Loaded, Page, Row, Rows, Tag, useNames } from "../../ui";
 
-/** Member names by identifier, for showing who did what. */
-export function useNames(): (id: string) => string {
-  const members = useRead("access.members", {});
-  const names = new Map(members.data?.items.map((m) => [m.id, m.name]));
-  return (id) => names.get(id) ?? "Someone";
-}
-
-function describe(m: Member, name: (id: string) => string): string {
-  return m.kind === "agent" ? `Agent, sponsored by ${m.sponsor ? name(m.sponsor) : "no one"}` : `Person, ${m.role}`;
-}
+const roles: Record<Member["role"], string> = {
+  owner: t("Owner"),
+  admin: t("Administrator"),
+  member: t("Member"),
+  guest: t("Guest"),
+  outsider: t("Outsider"),
+};
 
 export function Members() {
   const members = useRead("access.members", {});
   const name = useNames();
+  const about = (m: Member) => {
+    if (m.kind === "person") return roles[m.role];
+    if (!m.sponsor) return t("Has no sponsor, so it can do nothing");
+    if ("member" in m.sponsor) return t("Sponsored by {name}", { name: name(m.sponsor.member) });
+    return t("Sponsored by the {team} team", { team: m.sponsor.team });
+  };
   return (
-    <div className="page">
-      <header>
-        <h1>Members</h1>
-      </header>
+    <Page title={t("Members")}>
       <Loaded read={members}>
         {(page) => (
-          <ul className="rows">
+          <Rows label={t("Members")}>
             {page.items.map((m) => (
-              <li key={m.id} className="row plain">
-                <span>{m.name}</span>
-                <span className="muted small">{describe(m, name)}</span>
-              </li>
+              <Row key={m.id} lead={<Avatar member={m} />} title={m.name} meta={about(m)} status={m.kind === "agent" && <Tag>{t("Agent")}</Tag>} />
             ))}
-          </ul>
+          </Rows>
         )}
       </Loaded>
-    </div>
+    </Page>
   );
 }

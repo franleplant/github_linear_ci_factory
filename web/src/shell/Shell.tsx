@@ -1,148 +1,187 @@
-import { type FormEvent, useEffect, useState } from "react";
-import { NavLink, Navigate, Route, Routes, useNavigate } from "react-router";
-import { type Refused, org, signIn, signOut, useLive, useRead } from "../api/client";
+import { Bot, CloudOff, Contrast, Keyboard, LogOut, Menu as MenuIcon, Search } from "lucide-react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
+import { org, signOut, useLive, useRead } from "../api/client";
+import type { Member } from "../api/ops.gen";
 import { areas } from "../areas";
-import { Dialog, RefusalText } from "../ui";
+import { t } from "../text";
+import { Avatar, Dialog, Keys, Loaded, Menu, Notice, useCommand } from "../ui";
+import { useKeys } from "../ui/commands";
+import { type Area, Areas, At } from "../ui/things";
+import { Toasts } from "../ui/toast";
+import { CommandMenu } from "./CommandMenu";
+import { PlumbMark } from "./Mark";
+import { SignIn } from "./SignIn";
+import { Appearance, ForAgents, Shortcuts } from "./dialogs";
 import "./shell.css";
 
-function SignIn() {
-  const [error, setError] = useState<Refused | null>(null);
-  const submit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const form = new FormData(e.currentTarget);
-    try {
-      await signIn(String(form.get("org")).trim(), String(form.get("token")).trim());
-      location.assign("/");
-    } catch (e) {
-      setError(e as Refused);
-    }
-  };
-  return (
-    <div className="gate">
-      <form onSubmit={(e) => void submit(e)}>
-        <h1>Sign in to Plumbline</h1>
-        <label className="field">
-          <span>Organization</span>
-          <input name="org" required autoComplete="organization" defaultValue={org()} />
-        </label>
-        <label className="field">
-          <span>Access token</span>
-          <input name="token" type="password" required autoComplete="current-password" />
-        </label>
-        <RefusalText error={error} />
-        <button type="submit" className="button primary">
-          Sign in
-        </button>
-      </form>
-    </div>
-  );
-}
-
-function CommandMenu(p: { open: boolean; onClose: () => void }) {
+function AreaLink(p: { area: Area; onGo?: () => void }) {
+  const { area } = p;
   const go = useNavigate();
-  const [text, setText] = useState("");
-  const [at, setAt] = useState(0);
-  useEffect(() => {
-    setText("");
-    setAt(0);
-  }, [p.open]);
-  const all = areas.map((a) => ({ name: `Go to ${a.name}`, run: () => void go(`/${a.path}`) }));
-  const found = all.filter((c) => c.name.toLowerCase().includes(text.toLowerCase()));
-  const run = (i: number) => {
-    found[i]?.run();
-    p.onClose();
-  };
+  useCommand({ id: `go:${area.path}`, name: area.name, keys: `g ${area.key}`, icon: <area.icon aria-hidden="true" />, run: () => void go(`/${area.path}`) });
   return (
-    <Dialog open={p.open} label="Command menu" onClose={p.onClose}>
-      <div className="menu">
-        <input
-          autoFocus
-          aria-label="Find a page or action"
-          placeholder="Find a page or action"
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            setAt(0);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown") setAt(Math.min(at + 1, found.length - 1));
-            else if (e.key === "ArrowUp") setAt(Math.max(at - 1, 0));
-            else if (e.key === "Enter") run(at);
-            else return;
-            e.preventDefault();
-          }}
-        />
-        <ul role="listbox" aria-label="Results">
-          {found.map((c, i) => (
-            <li key={c.name}>
-              <button type="button" role="option" aria-selected={i === at} onMouseEnter={() => setAt(i)} onClick={() => run(i)}>
-                {c.name}
-              </button>
-            </li>
-          ))}
-          {found.length === 0 && <li className="notice">Nothing matches.</li>}
-        </ul>
-      </div>
-    </Dialog>
+    <NavLink to={`/${area.path}`} {...(p.onGo ? { onClick: p.onGo } : {})}>
+      <area.icon aria-hidden="true" />
+      <span>{area.name}</span>
+    </NavLink>
   );
 }
 
-function SignedIn(p: { name: string }) {
-  const live = useLive();
-  const [menu, setMenu] = useState(false);
+/** Starts each new page at its top, and tells screen readers that it changed. */
+function useArrival(): React.RefObject<HTMLElement | null> {
+  const main = useRef<HTMLElement>(null);
+  const { pathname, hash } = useLocation();
+  const first = useRef(true);
   useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
-        e.preventDefault();
-        setMenu((m) => !m);
-      }
-    };
-    addEventListener("keydown", key);
-    return () => removeEventListener("keydown", key);
-  }, []);
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (hash) return;
+    scrollTo(0, 0);
+    // Moving between tabs keeps the focus on the tab.
+    if (!main.current?.contains(document.activeElement)) main.current?.focus({ preventScroll: true });
+  }, [pathname, hash]);
+  return main;
+}
+
+const TABS = 4;
+
+function SignedIn(p: { me: Member }) {
+  const live = useLive();
+  const main = useArrival();
+  const [open, setOpen] = useState<"find" | "keys" | "look" | "agents" | "more" | null>(null);
+  const close = () => setOpen(null);
+  useKeys();
+  const settings = [
+    { id: "set:agents", name: t("This page for an agent"), icon: <Bot aria-hidden="true" />, run: () => setOpen("agents") },
+    { id: "set:look", name: t("Appearance and language"), icon: <Contrast aria-hidden="true" />, run: () => setOpen("look") },
+    { id: "set:keys", name: t("Keyboard shortcuts"), keys: "?", icon: <Keyboard aria-hidden="true" />, run: () => setOpen("keys") },
+    { id: "set:out", name: t("Sign out"), icon: <LogOut aria-hidden="true" />, run: () => void signOut().then(() => location.reload()) },
+  ];
+  useCommand({ id: "set:find", name: t("Command menu"), keys: "mod+k", icon: <Search aria-hidden="true" />, run: () => setOpen((o) => (o === "find" ? null : "find")) });
+  useCommand(settings[0] ?? null);
+  useCommand(settings[1] ?? null);
+  useCommand(settings[2] ?? null);
+  useCommand(settings[3] ?? null);
   return (
     <div className="shell">
-      <aside className="side">
+      <a className="skip button" href="#main">
+        {t("Skip to the content")}
+      </a>
+      <div className="side">
         <header>
-          Plumbline <span className="muted small">{org()}</span>
+          <PlumbMark swinging={!live} />
+          <strong dir="auto">{org()}</strong>
         </header>
-        <nav aria-label="Areas">
+        <button type="button" className="button find-button" onClick={() => setOpen("find")}>
+          <Search aria-hidden="true" />
+          {t("Find")}
+          <Keys keys="mod+k" />
+        </button>
+        <nav aria-label={t("Areas")}>
           {areas.map((a) => (
-            <NavLink key={a.path} to={`/${a.path}`}>
-              {a.name}
-            </NavLink>
+            <AreaLink key={a.path} area={a} />
           ))}
         </nav>
         <footer>
-          <button type="button" className="button quiet" onClick={() => setMenu(true)}>
-            Find <kbd className="mono">Ctrl K</kbd>
-          </button>
-          <button type="button" className="button quiet wide" onClick={() => void signOut().then(() => location.reload())}>
-            {p.name} <span>Sign out</span>
-          </button>
+          <Menu
+            label={t("You and settings")}
+            className="button quiet"
+            button={
+              <>
+                <Avatar member={p.me} />
+                <bdi>{p.me.name}</bdi>
+              </>
+            }
+            choices={settings}
+          />
         </footer>
-      </aside>
-      <main>
+      </div>
+      <main id="main" ref={main} tabIndex={-1}>
         {!live && (
           <p className="offline" role="status">
-            Not connected. What you see may be out of date.
+            <CloudOff aria-hidden="true" />
+            {t("Not connected. What you see may be out of date. It is tried again by itself.")}
           </p>
         )}
+        <Suspense>
         <Routes>
           {areas.map((a) => (
             <Route key={a.path} path={`/${a.path}/*`} element={<a.page />} />
           ))}
-          <Route path="*" element={<Navigate to={`/${areas[0]?.path}`} replace />} />
+          <Route path="/at/*" element={<At />} />
+          <Route path="/" element={<Navigate to={`/${areas[0]?.path}`} replace />} />
+          <Route
+            path="*"
+            element={
+              <div className="page">
+                <Notice title={t("Not here")}>
+                  <p>{t("There is no page at this address. Use the menu, or find what you were looking for.")}</p>
+                  <button type="button" className="button" onClick={() => setOpen("find")}>
+                    {t("Find")}
+                  </button>
+                </Notice>
+              </div>
+            }
+          />
         </Routes>
+        </Suspense>
       </main>
-      <CommandMenu open={menu} onClose={() => setMenu(false)} />
+      <nav className="bar" aria-label={t("Areas")}>
+        {areas.slice(0, TABS).map((a) => (
+          <NavLink key={a.path} to={`/${a.path}`}>
+            <a.icon aria-hidden="true" />
+            <span>{a.name}</span>
+          </NavLink>
+        ))}
+        <button type="button" onClick={() => setOpen("find")}>
+          <Search aria-hidden="true" />
+          <span>{t("Find")}</span>
+        </button>
+        <button type="button" onClick={() => setOpen("more")}>
+          <MenuIcon aria-hidden="true" />
+          <span>{t("More")}</span>
+        </button>
+      </nav>
+      <Dialog open={open === "more"} label={t("More")} onClose={close}>
+        <div className="more">
+          {areas.map((a) => (
+            <NavLink key={a.path} className="option" to={`/${a.path}`} onClick={close}>
+              <a.icon aria-hidden="true" />
+              {a.name}
+            </NavLink>
+          ))}
+          <hr />
+          {settings.map((s) => (
+            <button key={s.id} type="button" className="option" onClick={s.run}>
+              {s.icon}
+              {s.name}
+            </button>
+          ))}
+        </div>
+      </Dialog>
+      <CommandMenu open={open === "find"} onClose={() => setOpen((o) => (o === "find" ? null : o))} />
+      <Shortcuts open={open === "keys"} onClose={close} />
+      <Appearance open={open === "look"} onClose={close} />
+      <ForAgents open={open === "agents"} onClose={close} />
+      <Toasts />
     </div>
   );
 }
 
 export function Shell() {
   const me = useRead("access.me", {}, org() !== "");
-  if (me.data) return <SignedIn name={me.data.name} />;
   if (org() === "" || me.error?.refusal.code === "sign_in") return <SignIn />;
-  return me.error ? <div className="gate">{me.error.message}</div> : null;
+  if (me.data)
+    return (
+      <Areas.Provider value={areas}>
+        <SignedIn me={me.data} />
+      </Areas.Provider>
+    );
+  return (
+    <main className="gate">
+      <Loaded read={me}>{() => null}</Loaded>
+    </main>
+  );
 }

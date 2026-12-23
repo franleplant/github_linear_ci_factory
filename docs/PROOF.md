@@ -30,7 +30,7 @@ Steps 3 to 7 are about the code. Steps 1 and 2 are about a model, and count only
 | G10, G11 runs | `rules::runs`, `kernel::outbox` | TLA+ | Simulation that kills workers and repeats results |
 | G12 chat | `kernel` log order | TLA+ for reconnecting | Simulation of clients that drop out |
 | G13 history | `kernel::log` | Lean for the chain | Altering every record in turn, database trigger |
-| G14 secrets | `rules::trust`, runner | Lean for who may get one | Planted secrets searched for in every output |
+| G14 secrets | `rules::trust`, `kernel::trust`, runner | Kani and Lean for who may get one | Planted secrets searched for in every output |
 | G15 parity | operation registry | By construction | The same requests over each route |
 | G16 budgets | `rules::budget` | Kani and Lean: set aside, spent, and left always add up | Simulation with runs in parallel |
 
