@@ -1,16 +1,25 @@
 //! What needs someone now (NAV-2). Unlike an inbox, nothing here is stored or can be cleared: it
 //! is worked out from how things are, so it is there exactly as long as it needs them.
 
-use crate::model::{Item, Kind, operation};
+use crate::follow;
+use crate::model::{Following, Item, Kind, Visit, operation};
 use crate::ops::{Nothing, me};
 use crate::sort::Sources;
 use kernel::*;
 use rules::home as rule;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::BTreeSet;
 
 /// How many are shown. Whoever has more to do than this does not need to see all of it.
 const MOST: usize = 50;
+/// How much of what landed is shown.
+const LANDED: usize = 20;
+/// Someone who has not looked for this long comes back to a new visit.
+const AWAY: u64 = 30 * 60_000;
+/// What someone who never looked is shown.
+const DAY: u64 = 24 * 60 * 60_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -27,6 +36,17 @@ pub enum NeedKind {
     Conversation,
     /// Something else you were asked to do.
     Request,
+}
+/// Something you can do about it right there.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "NeedAction")]
+pub struct Action {
+    /// What to call it, if not by the name of the operation, such as an option of a decision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// The operation that does it, and what to give it.
+    pub op: String,
+    pub input: Value,
 }
 /// Something that needs you.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -49,6 +69,9 @@ pub struct Need {
     pub due: Option<String>,
     /// Since when, in milliseconds since 1970.
     pub since: u64,
+    /// What settles it or takes it a step further, the likeliest first. Empty if you have to look
+    /// at it before you can decide, as with a review.
+    pub actions: Vec<Action>,
 }
 /// Something an agent of yours is doing.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -69,6 +92,41 @@ pub struct AgentNow {
     pub agent: String,
     pub work: Vec<AgentWork>,
 }
+/// Why something that landed is shown to you.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LandedWhy {
+    Yours,
+    /// An agent did it that you, or a team of yours, answer for.
+    YourAgent,
+    Followed,
+}
+/// Something that was finished.
+pub struct Finished {
+    pub about: String,
+    pub title: String,
+    pub place: Scope,
+    /// Whose work it is.
+    pub by: String,
+    pub at: u64,
+}
+pub struct AllFinished {
+    pub items: Vec<Finished>,
+    /// There was more than was looked at.
+    pub more: bool,
+}
+/// Something that landed since you last looked.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct LandedThing {
+    /// The object, such as `pull:12`.
+    pub about: String,
+    pub title: String,
+    /// The member whose work it is.
+    pub by: String,
+    pub why: LandedWhy,
+    /// Milliseconds since 1970.
+    pub at: u64,
+}
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct Home {
     /// What needs you, whoever is held up first.
@@ -77,6 +135,13 @@ pub struct Home {
     pub more: usize,
     /// What your agents are doing, those that are stuck first.
     pub agents: Vec<AgentNow>,
+    /// What landed since your last visit and concerns you, the latest first: your work, your
+    /// agents' work, and what you follow.
+    pub landed: Vec<LandedThing>,
+    /// There may be more than is shown.
+    pub more_landed: bool,
+    /// When your last visit was, in milliseconds since 1970. `home.look` begins a new one.
+    pub last_visit: u64,
 }
 
 /// What the areas say about someone. `crates/app` fills it in.
@@ -87,17 +152,17 @@ pub struct Desk {
     pub kinds: &'static [&'static str],
     /// What an agent is doing, as far as whoever asks can see it.
     pub doing: fn(&View, &str) -> Result<Vec<AgentWork>, Fault>,
+    /// What was finished after a time, as far as whoever asks can see it, the latest first.
+    pub finished: fn(&View, u64) -> Result<AllFinished, Fault>,
 }
 
-operation!(Show: Nothing => Home, "home.show", "Home", "What needs you now: decisions, reviews, your tickets and changes, in the order of who or what is held up. Also what the agents you answer for are doing.");
+operation!(Show: Nothing => Home, "home.show", "Now", "What needs you now: decisions, reviews, your tickets and changes, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit.");
 impl Query for Show {
     fn run(v: &View, _: Nothing) -> Result<Home, Fault> {
         let me = me(v)?;
         let desk = v.service::<Desk>()?;
-        let mine = v.by::<kernel::access::TeamMember>("member", &(&me,), None, usize::MAX)?.items;
-        let teams: Vec<String> = mine.into_iter().map(|t| t.team).collect();
-        let mut needs = (desk.needs)(v, &teams)?;
-        asked(v, &me, desk.kinds, &mut needs)?;
+        let teams = teams(v, &me)?;
+        let needs = all_needs(v, &me, &teams)?;
 
         let mut all = Vec::with_capacity(needs.len());
         for n in needs {
@@ -119,7 +184,73 @@ impl Query for Show {
             }
         }
         agents.sort_by_key(|a| (!a.work.iter().any(|w| w.stuck), a.work.is_empty(), a.agent.clone()));
-        Ok(Home { needs, more, agents })
+        let last_visit = v.get::<Visit>(&me)?.map_or(v.now().saturating_sub(DAY), |s| s.since);
+        let theirs: BTreeSet<&str> = agents.iter().map(|a| a.agent.as_str()).collect();
+        let finished = (desk.finished)(v, last_visit)?;
+        let mut more_landed = finished.more;
+        let mut landed = Vec::new();
+        for f in finished.items {
+            let why = if f.by == me {
+                LandedWhy::Yours
+            } else if theirs.contains(f.by.as_str()) {
+                LandedWhy::YourAgent
+            } else if follow::chosen(v, &me, &f.about, &f.place)?.is_some_and(|c| c.following == Following::On) {
+                LandedWhy::Followed
+            } else {
+                continue;
+            };
+            if landed.len() == LANDED {
+                more_landed = true;
+                break;
+            }
+            landed.push(LandedThing { about: f.about, title: f.title, by: f.by, why, at: f.at });
+        }
+        Ok(Home { needs, more, agents, landed, more_landed, last_visit })
+    }
+}
+
+fn teams(v: &View, me: &str) -> Result<Vec<String>, Fault> {
+    let mine = v.by::<kernel::access::TeamMember>("member", &(me,), None, usize::MAX)?.items;
+    Ok(mine.into_iter().map(|t| t.team).collect())
+}
+fn all_needs(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
+    let desk = v.service::<Desk>()?;
+    let mut needs = (desk.needs)(v, teams)?;
+    asked(v, me, desk.kinds, &mut needs)?;
+    Ok(needs)
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "NeedCount")]
+pub struct Counted {
+    /// How many things need you.
+    pub needs: usize,
+}
+operation!(Count: Nothing => Counted, "home.count", "How much needs you", "How many things need you now. Quicker than reading them all.");
+impl Query for Count {
+    fn run(v: &View, _: Nothing) -> Result<Counted, Fault> {
+        let me = me(v)?;
+        Ok(Counted { needs: all_needs(v, &me, &teams(v, &me)?)?.len() })
+    }
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "VisitOut")]
+pub struct Looked {
+    /// When your last visit was, in milliseconds since 1970.
+    pub last_visit: u64,
+}
+operation!(Look: Nothing => Looked, "home.look", "Look at what needs you", "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown.");
+impl Command for Look {
+    fn run(tx: &mut Tx, _: Nothing) -> Result<Looked, Fault> {
+        let (me, now) = (me(tx)?, tx.now());
+        let since = match tx.get::<Visit>(&me)? {
+            Some(old) if now.saturating_sub(old.last) < AWAY => old.since,
+            Some(old) => old.last,
+            None => now.saturating_sub(DAY),
+        };
+        tx.put(&Visit { member: me, since, last: now })?;
+        Ok(Looked { last_visit: since })
     }
 }
 
@@ -151,6 +282,7 @@ fn asked(v: &View, me: &str, said: &[&str], needs: &mut Vec<Need>) -> Result<(),
                     urgent: false,
                     due: None,
                     since: l.at,
+                    actions: vec![],
                 });
                 break;
             }

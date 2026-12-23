@@ -18,7 +18,7 @@ pub(crate) fn fault(Unavailable(why): Unavailable) -> Fault {
     Fault::Store(StoreError::Unavailable(why))
 }
 
-fn entry(subject: &str, t: &Thing) -> Entry {
+pub(crate) fn entry(subject: &str, t: &Thing) -> Entry {
     let mut end = t.text.len().min(LONGEST);
     while !t.text.is_char_boundary(end) {
         end -= 1;
