@@ -364,7 +364,7 @@ export function OneRun() {
                 </Side>
                 {inputs.length > 0 && (
                   <Side title={t("Given")}>
-                    <Facts facts={inputs.map(([k, v]) => [k, <bdi key={k}>{typeof v === "string" ? v : JSON.stringify(v)}</bdi>])} />
+                    <Facts named facts={inputs.map(([k, v]) => [k, <bdi key={k}>{typeof v === "string" ? v : JSON.stringify(v)}</bdi>])} />
                   </Side>
                 )}
                 {money && (

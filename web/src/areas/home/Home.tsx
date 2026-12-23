@@ -107,7 +107,7 @@ function NeedRow(p: { need: Need; here: boolean; onAgain: () => void }) {
 
 /** The options of a decision, each with what happens then. An answer is final, so one is chosen first and then given. */
 function Options(p: { need: Need }) {
-  const { actions, title } = p.need;
+  const { actions } = p.need;
   const [at, setAt] = useState(() => Math.max(0, actions.findIndex((a) => a.recommended)));
   const box = useRef<HTMLDivElement>(null);
   const chosen = actions[at];
@@ -125,7 +125,7 @@ function Options(p: { need: Need }) {
         box.current?.querySelector<HTMLElement>(".home-do .button")?.click();
       }}
     >
-      <ul className="home-options" role="radiogroup" aria-label={title ?? t("Options")}>
+      <ul className="home-options" role="radiogroup" aria-labelledby="home-open-title">
         {actions.map((a: NeedAction, i) => (
           <Option key={JSON.stringify(a.input)} action={a} n={i + 1} chosen={i === at} onChoose={() => choose(i)} />
         ))}

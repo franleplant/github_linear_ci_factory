@@ -383,7 +383,7 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
           ...promiseFacts(p.detail.promises),
           [t("Type"), type ? t(type.name) : flow ? <bdi key="type">{x.type}</bdi> : ""],
           ...(x.labels.length ? [[t("Labels"), <span key="labels" className="ticket-meta">{x.labels.map((l) => <Tag key={l}><bdi>{l}</bdi></Tag>)}</span>] as [string, ReactNode]] : []),
-          ...(x.due ? [[t("Due"), dayName(x.due)] as [string, ReactNode]] : []),
+          ...(x.due ? [[t("Due"), <time key="due" dateTime={x.due}>{dayName(x.due)}</time>] as [string, ReactNode]] : []),
           ...(x.estimate != null ? [[t("Estimate"), String(x.estimate)] as [string, ReactNode]] : []),
           ...(flow?.fields ?? []).filter((f) => x.fields[f.id] != null).map((f): [string, ReactNode] => [f.name, <OwnValue key={f.id} type={f.type} value={x.fields[f.id]} />]),
           ...(x.hold?.until ? [[t("Held until"), <Time key="until" at={x.hold.until} style="clock" />] as [string, ReactNode]] : []),
