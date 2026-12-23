@@ -1,4 +1,5 @@
 import { expect, look, say, test } from "./film";
+import { Project } from "./git";
 import { Agent, open, signIn } from "./product";
 
 test.beforeAll(async ({ request }) => {
@@ -24,7 +25,7 @@ test("one search finds everything someone can read, and nothing else", { tag: "@
   await page.getByRole("option", { name: /Search everything for/ }).click();
   const box = page.getByRole("textbox", { name: "Search everything" });
   await expect(box).toHaveValue("quayside");
-  const found = page.getByRole("list", { name: "Found" }).getByRole("listitem");
+  const found = page.getByRole("list", { name: "Found", exact: true }).getByRole("listitem");
   await expect(found.filter({ hasText: "The quayside crane sticks" })).toBeVisible();
   await expect(found.filter({ hasText: "Order new sailcloth" }).locator("mark")).toHaveText("quayside");
   await expect(found).toHaveCount(3);
@@ -69,8 +70,34 @@ test("what was written just now is found within a minute", async ({ page, reques
   expect(Date.now() - written).toBeLessThan(60_000);
   await signIn(page);
   await open(page, "search?q=quokka");
-  await expect(page.getByRole("list", { name: "Found" }).getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByRole("list", { name: "Found", exact: true }).getByRole("listitem")).toHaveCount(2);
   await page.getByRole("combobox", { name: "Kind" }).selectOption("Documents");
   await page.getByRole("link", { name: "Animals at the shed" }).click();
   await expect(page.getByRole("heading", { name: "Animals at the shed" })).toBeVisible();
+});
+
+test("code is found beside everything else", async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  await boss.use("code_create", { name: "slipway" });
+  await boss.use("tickets_create", { team: "shed", title: "Grease the windlass" });
+  const code = new Project("slipway");
+  code.commit("Begin", { "winch.rs": "pub fn turn_windlass() {}\n", "notes.md": "Nothing here.\n" });
+  code.git("push", "-q", "origin", "main");
+  const search = { query: "windlass" };
+  await expect(async () => expect((await boss.use("code_search", search)).items).toHaveLength(1)).toPass({ timeout: 60_000 });
+  await expect(async () => expect((await boss.use("search_find", { text: "windlass" })).items).toHaveLength(1)).toPass({ timeout: 60_000 });
+
+  await signIn(page);
+  await open(page, "search?q=windlass");
+  await expect(page.getByRole("list", { name: "Found", exact: true }).getByRole("link", { name: "Grease the windlass" })).toBeVisible();
+  const files = page.getByRole("list", { name: "Found in code" });
+  await expect(files).toContainText("pub fn turn_windlass()");
+  await page.screenshot({ path: "../evidence-out/search-code.png" });
+  // Code has no state, so it is not among what is still open.
+  await page.getByRole("combobox", { name: "State" }).selectOption("Only open");
+  await expect(files).toHaveCount(0);
+  await page.getByRole("combobox", { name: "State" }).selectOption("Open and closed");
+  await page.getByRole("combobox", { name: "Kind" }).selectOption("Code");
+  await page.getByRole("link", { name: /winch\.rs/ }).click();
+  await expect(page.getByText("turn_windlass").first()).toBeVisible();
 });

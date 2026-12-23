@@ -409,9 +409,9 @@ impl Servers {
             if rng.one_in(3) {
                 // The other one sorts the same between this one's look and its commit.
                 let other = Arc::clone(&self.all[1 - one]);
-                self.store.meanwhile(0, move || drop(inbox::sort::work(&other, REALM, now)));
+                self.store.meanwhile(0, move || drop(world::follow(&other, REALM, now)));
             }
-            let done = inbox::sort::work(&self.all[one], REALM, now);
+            let done = world::follow(&self.all[one], REALM, now);
             self.store.no_more();
             match done {
                 Ok(false) => quiet += 1,
