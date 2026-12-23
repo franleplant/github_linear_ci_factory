@@ -189,7 +189,7 @@ limits = "One story in one browser, with one small repository. Agents look throu
 
 [[claim]]
 supports = ["NAV-12"]
-claim = "On screen, someone says what they want done, sees the exact action and what it touches, and it happens only when they press it. The history then says that a model suggested it. If there is no such action, they are told so."
+claim = "On screen, someone says what they want done, sees the exact action and what it touches, and it happens only when they press it. They can say it on the search page, or in the box that is on every screen. The history then says that a model suggested it. If there is no such action, they are told so."
 level = "tested"
 covers = "code"
 file = "web/e2e/work-suggestions.spec.ts"
