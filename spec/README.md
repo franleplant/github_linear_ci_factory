@@ -59,7 +59,7 @@ compare.
 | `merge.approve` | `pr`, `version` |
 | `merge.require` | `checks`: all required checks |
 | `merge.result` | `contents`: list of `pr` and `version` in order; `check`, `pass`, `entry` (which time in the queue, optional) |
-| `merge.record_case` | `pr`, `case`: a run found a failing case. From then on `case` must pass, reported with `merge.result` as a `check` of that name. Name cases differently from checks |
+| `merge.record_case` | `pr`, `case`: a run found a failing case. From then on `case` must pass, reported with `merge.result` as a `check` of that name. Name cases differently from checks. A pull request with the same files as an earlier one takes over its cases when it is pushed to and when it is queued |
 | `merge.retire_case` | `pr`, `case`: it can no longer be run, and that was accepted as a weakened check |
 | `merge.limit` | `times` a pull request can be removed for failed checks with the same files before it is refused, or nothing for no limit. It starts at 3. For a pull request that merges unattended, no limit means 3 |
 | `merge.allow_try` | `pr`: someone with manage access allows one more try with files that are refused now |

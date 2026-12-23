@@ -60,10 +60,12 @@ test("every view can be used with the keyboard alone, and shows where it is", as
         e.dataset.stop = String(i);
       });
       // A date has a stop for its day, month, year and calendar.
-      return seen.length + 3 * seen.filter((e) => e.matches("[type=date]")).length;
+      return { stops: seen.length, presses: seen.length + 3 * seen.filter((e) => e.matches("[type=date]")).length };
     });
     const reached = new Set<string>();
-    for (let i = 0; i < wanted + 3; i++) {
+    // Focus may start in the middle of the page, and what scrolls by itself, such as long code, takes a press too.
+    // So go on until all are reached, at most twice around.
+    for (let i = 0; i < 2 * wanted.presses + 3 && reached.size < wanted.stops; i++) {
       await page.keyboard.press("Tab");
       const at = await page.evaluate(() => {
         const e = document.activeElement as HTMLElement | null;

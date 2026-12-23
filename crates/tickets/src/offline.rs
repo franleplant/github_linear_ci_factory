@@ -130,7 +130,7 @@ pub struct Conflict {
     /// What the edit made offline says.
     pub theirs: Value,
     /// Who made it.
-    pub by: String,
+    pub by: Author,
     pub at: u64,
     /// Why it was held back.
     pub why: String,
@@ -326,7 +326,7 @@ fn hold_back(tx: &mut Tx, t: &Ticket, field: String, theirs: Value, why: String)
         origin: tx.origin(&t.scope(), &[&theirs.to_string()], None)?,
         field,
         theirs,
-        by: tx.actor().member.clone(),
+        by: tx.actor().author(),
         at: tx.now(),
         why,
     };

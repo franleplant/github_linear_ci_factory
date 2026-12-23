@@ -1,5 +1,5 @@
 import { BookCheck, FolderGit2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
 import { fileUrl, useRead } from "../../api/client";
 import type { ClaimPoint, Ops } from "../../api/ops.gen";
@@ -567,11 +567,10 @@ function Settings() {
   const { repo = "" } = useParams();
   const read = useRead("evidence.policy", { repo });
   const members = [...useMembers().values()].filter((m) => m.active);
-  const [trusted, setTrusted] = useState<string[]>();
-  const now = read.data?.now;
-  useEffect(() => {
-    if (now && trusted === undefined) setTrusted((now.trusted ?? []).map((x) => x.member));
-  }, [now, trusted]);
+  // Only what was changed here, so that what someone else changed meanwhile stays.
+  const [changed, setChanged] = useState<Record<string, boolean>>({});
+  const saved = (read.data?.now.trusted ?? []).map((x) => x.member);
+  const trusted = [...saved.filter((m) => changed[m] !== false), ...Object.keys(changed).filter((m) => changed[m] && !saved.includes(m))];
   return (
     <Page title={useName(repo)} crumbs={[home]} tabs={<RepoTabs repo={repo} />}>
       <Loaded read={read}>
@@ -579,6 +578,7 @@ function Settings() {
           <div className="settings">
             <Form
               op="evidence.set_policy"
+              editing={`evidence_policy:${now.repo}`}
               submit={t("Save")}
               input={(f) => ({
                 repo,
@@ -587,7 +587,7 @@ function Settings() {
                   warnings_accepted: f.get("warnings") === "on",
                   retries_count: f.get("retries") === "on",
                   keep_days: f.get("days") ? Number(f.get("days")) : null,
-                  trusted: (trusted ?? []).map((member) => now.trusted?.find((x) => x.member === member) ?? { member }),
+                  trusted: trusted.map((member) => now.trusted?.find((x) => x.member === member) ?? { member }),
                 },
               })}
             >
@@ -595,13 +595,13 @@ function Settings() {
               <CheckField name="warnings" defaultChecked={now.warnings_accepted ?? false} label={t("A person has to accept each check that became weaker")} />
               <CheckField name="retries" defaultChecked={now.retries_count ?? true} label={t("A pass after a retry counts")} />
               <div className="trusted">
-                <Picker label={t("Accept reports sent in by")} options={members.filter((m) => !trusted?.includes(m.id)).map((m) => ({ value: m.id, name: m.name }))} onPick={(m) => setTrusted([...(trusted ?? []), m])} />
+                <Picker label={t("Accept reports sent in by")} options={members.filter((m) => !trusted.includes(m.id)).map((m) => ({ value: m.id, name: m.name }))} onPick={(m) => setChanged({ ...changed, [m]: true })} />
                 <p className="hint">{t("Results that are sent in from elsewhere count only if they come from these. They stay labelled as reported.")}</p>
                 <ul className="plain-list">
-                  {trusted?.map((m) => (
+                  {trusted.map((m) => (
                     <li key={m}>
                       <Who id={m} />
-                      <button type="button" className="button quiet" onClick={() => setTrusted(trusted.filter((x) => x !== m))}>
+                      <button type="button" className="button quiet" onClick={() => setChanged({ ...changed, [m]: false })}>
                         {t("Remove")}
                       </button>
                     </li>

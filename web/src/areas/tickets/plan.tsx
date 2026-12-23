@@ -116,7 +116,7 @@ export function PlanFields(p: { steps: Step[]; onChange: (next: Step[]) => void 
   };
   const called = (key: string): string => t("Ticket {number}", { number: steps.findIndex((s) => s.key === key) + 1 });
   return (
-    <div className="plan-fields">
+    <div className="plan-fields" data-own-state>
       {steps.map((s, i) => (
         <fieldset key={s.key}>
           <legend>{called(s.key)}</legend>
