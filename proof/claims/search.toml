@@ -1,0 +1,116 @@
+[[claim]]
+supports = ["NAV-5", "G8"]
+claim = "Once the log was read, everyone finds exactly what they can read, as a separately written model says. Before that, nobody is shown anything they cannot read, or as it was, although two servers write one index and the store and the index fail."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "everyone_finds_all_they_can_read_and_nothing_else_through_failures"
+limits = "150 seeds of 60 steps with 2 members, 2 teams and up to 12 tickets. Other kinds of things are not in it. The index is the one in memory."
+
+[[claim]]
+supports = ["NAV-5"]
+claim = "The index in Postgres finds the same things in the same order as the one in memory that the simulation uses."
+level = "tested"
+covers = "code"
+file = "crates/store-pg/tests/postgres.rs"
+check = "keeps_the_search_contract"
+limits = "The cases of the contract. Words are cut in the same way by both, because that is done before."
+
+[[claim]]
+supports = ["NAV-5"]
+claim = "A search among 100,000 things takes less than half a second."
+level = "tested"
+covers = "code"
+file = "crates/store-pg/tests/postgres.rs"
+check = "a_search_among_a_hundred_thousand_things_takes_half_a_second_at_most"
+limits = "One search at a time on one machine, in the index only. Measured after landing and not before, because a busy machine can fail it."
+
+[[claim]]
+supports = ["NAV-5"]
+claim = "A person finds by one word what is in titles and texts, narrows it down, opens it from the keyboard, and an agent finds only what it may read."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-search.spec.ts"
+check = "one search finds everything someone can read, and nothing else"
+limits = "One story, with tickets, in one browser. Code, messages and evidence are not in this search yet."
+
+[[claim]]
+supports = ["NAV-5"]
+claim = "What is written is found within a minute."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-search.spec.ts"
+check = "what was written just now is found within a minute"
+limits = "One ticket on an idle server with one organization."
+
+[[claim]]
+supports = ["NAV-8", "G8"]
+claim = "A trace leads from who asked for something, through its tickets and pull request, to the merge, from either end, without what belongs to something else and without what its reader cannot read."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "a_trace_leads_from_who_asked_to_the_merge_and_back_and_to_nothing_else"
+limits = "One story. Evidence, releases and deployments are not in a trace yet, and neither is a request made in a conversation."
+
+[[claim]]
+supports = ["NAV-8"]
+claim = "The page of a ticket shows its trace, and it grows while people and agents work."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-trace.spec.ts"
+check = "a ticket shows who asked for it and what came of it"
+limits = "One story, in one browser."
+
+[[claim]]
+supports = ["NAV-6", "G8"]
+claim = "Nothing in an answer is shown that names no source, names one that was not given, or rests on something its reader cannot read."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/ask.rs"
+check = "nothing_is_said_without_a_source_that_can_be_read"
+limits = "Up to four sources for one statement. That a source is named does not show that it says what the statement says."
+
+[[claim]]
+supports = ["NAV-6"]
+claim = "A question is answered from what was found, with sources and from the organization's budget, and if nothing that counts comes back, the answer is that the sources do not say."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ask.rs"
+check = "an_answer_says_only_what_its_sources_back"
+limits = "The model is played by the test, so this says nothing about how good real answers are."
+
+[[claim]]
+supports = ["NAV-5", "G8"]
+claim = "What is directly connected to the object someone looks at comes first if it fits, everything else that fits is still found, each thing once, and looking at something hidden changes nothing."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/find.rs"
+check = "what_is_connected_to_what_someone_looks_at_comes_first_and_everything_once"
+limits = "One story with tickets. If a connection changes between one page and the next, something can be there twice or be missing."
+
+[[claim]]
+supports = ["NAV-6", "G8"]
+claim = "What someone looks at is the first source of an answer, and a model is not told of it if they cannot read it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ask.rs"
+check = "what_someone_looks_at_is_the_first_source_if_they_can_read_it"
+limits = "The model is played by the test. One story, with tickets."
+
+[[claim]]
+supports = ["NAV-6", "G8"]
+claim = "A model is not given what whoever asked cannot read, and an answer says nothing more once its reader lost access to its source."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ask.rs"
+check = "an_answer_rests_only_on_what_its_reader_can_read"
+limits = "One story, with one ticket."
+
+[[claim]]
+supports = ["NAV-6"]
+claim = "On screen, each statement of an answer leads to its sources, one without a source is left out, and a question that nothing answers gets that as its answer. A question can also be asked from the box that finds things."
+level = "tested"
+covers = "code"
+file = "web/e2e/work-questions.spec.ts"
+check = "a question is answered from what someone can read, with its sources, or not at all"
+limits = "One story in one browser, with a stand-in that plays the model."

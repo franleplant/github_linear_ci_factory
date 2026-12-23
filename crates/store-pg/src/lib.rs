@@ -4,11 +4,13 @@
 //! server needs to be the leader. A server that dies loses its connection, and with it the lock.
 
 mod bell;
+mod index;
 mod known;
 pub mod release;
 pub mod save;
 
 use bell::Bell;
+pub use index::PgIndex;
 use kernel::log::LogRecord;
 use kernel::store::{Decide, Heard, Look, Pairs, Snapshot, Store, StoreError};
 use known::Known;
@@ -323,6 +325,13 @@ impl Snapshot for Reader<'_> {
         let pairs = rows.iter().map(|r| (r.get(0), r.get(1))).collect();
         self.known().learn_scan(prefix, after, limit, &pairs, self.version);
         Ok(pairs)
+    }
+    fn pass(&self, after: Option<&[u8]>, limit: usize) -> Result<Pairs, StoreError> {
+        let rows = self.rows(
+            "select key, value from pair where realm = $1 and key > $2 order by key limit $3",
+            &[&self.realm, &after.unwrap_or_default(), &count(limit)],
+        )?;
+        Ok(rows.iter().map(|r| (r.get(0), r.get(1))).collect())
     }
     fn log(&self, after: u64, limit: usize) -> Result<Vec<LogRecord>, StoreError> {
         let after = i64::try_from(after).unwrap_or(i64::MAX);

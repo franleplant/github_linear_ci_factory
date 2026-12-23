@@ -6,7 +6,8 @@ import type { Member } from "../api/ops.gen";
 import { ConfirmPerson } from "../account/ConfirmPerson";
 import { NoWayIn } from "../account/NoWayIn";
 import { Personal } from "../account/Personal";
-import { areas } from "../areas";
+import { areas, start } from "../areas";
+import { Arrivals } from "../areas/inbox/notify";
 import { type Place, placeOf, places } from "../places";
 import { t } from "../text";
 import { Avatar, Keys, Loaded, Menu, Notice, useCommand } from "../ui";
@@ -37,6 +38,8 @@ function PlaceLink(p: { place: Place; here: boolean }) {
     <Link to={`/${place.leads.path}`} className={p.here ? "active" : undefined} aria-current={p.here ? "true" : undefined}>
       <place.icon aria-hidden="true" />
       <span>{place.name}</span>
+      {/* Seen from anywhere. In the place itself it is beside the page it is about. */}
+      {!p.here && [place.leads, ...place.holds].map((a) => a.badge && <a.badge key={a.path} />)}
     </Link>
   );
 }
@@ -49,6 +52,7 @@ function Inside(p: { place: Place | undefined; className: string }) {
       {[p.place.leads, ...p.place.holds].map((a) => (
         <NavLink key={a.path} to={`/${a.path}`}>
           <span>{a.name}</span>
+          {a.badge && <a.badge />}
         </NavLink>
       ))}
     </nav>
@@ -119,7 +123,7 @@ function SignedIn(p: { me: Member }) {
         </header>
         <button type="button" className="button find-button" onClick={() => setOpen("find")}>
           <Search aria-hidden="true" />
-          {t("Find")}
+          {t("Find or ask")}
           <Keys keys="mod+k" />
         </button>
         <nav aria-label={t("Main screens")}>
@@ -160,7 +164,7 @@ function SignedIn(p: { me: Member }) {
               <Route path="/more" element={<Everything settings={settings} />} />
               <Route path="/at/*" element={<At />} />
               <Route path="/confirm/:op" element={<Confirm />} />
-              <Route path="/" element={<Navigate to={`/${areas[0]?.path}`} replace />} />
+              <Route path="/" element={<Navigate to={`/${start.path}`} replace />} />
               <Route
                 path="*"
                 element={
@@ -192,6 +196,7 @@ function SignedIn(p: { me: Member }) {
       <Shortcuts open={open === "keys"} onClose={close} />
       <Appearance open={open === "look"} onClose={close} />
       <ForAgents open={open === "agents"} onClose={close} />
+      <Arrivals />
       <Toasts />
     </div>
   );

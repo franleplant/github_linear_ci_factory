@@ -1,11 +1,14 @@
 // How every page is laid out, so that the same thing is in the same place in all areas (NAV-1).
 import { useQueries } from "@tanstack/react-query";
 import { ChevronRight, Link2 } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, Suspense, useEffect } from "react";
 import { Link, useLocation } from "react-router";
 import { org } from "../api/client";
 import { t } from "../text";
 import { useCommand } from "./commands";
+import { Trace, canTrace } from "./trace";
+import { Follow, canFollow } from "./follow";
+import { Waiting } from "./states";
 import { type Connection, Reference, addressOf, useAreas } from "./things";
 import { toast } from "./toast";
 
@@ -99,14 +102,21 @@ export function ObjectPage(p: {
   actions?: ReactNode;
   tabs?: ReactNode;
   side?: ReactNode;
+  /** Title, state and tabs stay in view, for a page people read far down. */
+  sticky?: boolean;
+  /** For code and tables: all the width there is, and nothing at the side. */
+  wide?: boolean;
+  /** The page shows the conversation itself, or on another tab. */
+  quiet?: boolean;
   children?: ReactNode;
 }) {
   useTitle(p.title);
-  const Discussion = useAreas().find((a) => a.discussion)?.discussion;
+  const kind = p.subject.slice(0, p.subject.indexOf(":"));
+  const Discussion = useAreas().find((a) => a.discusses?.includes(kind))?.discussion;
   const copy = () => void copyLink(p.subject);
   useCommand({ id: "copy-link", name: t("Copy link"), keys: "y", icon: <Link2 aria-hidden="true" />, run: copy });
   return (
-    <article className="page object">
+    <article className="page object" data-sticky={p.sticky} data-wide={p.wide}>
       <header>
         <div>
           <Crumbs crumbs={p.crumbs} />
@@ -121,24 +131,31 @@ export function ObjectPage(p: {
               <span className="unseen">{t("Copy link")}</span>
             </button>
             {p.facts}
+            {canFollow(p.subject) && <Follow subject={p.subject} />}
           </div>
         </div>
         {p.actions && <div className="actions">{p.actions}</div>}
+        {p.sticky && p.tabs}
       </header>
-      {p.tabs}
-      <div className="columns">
+      {!p.sticky && p.tabs}
+      <div className="columns" data-alone={p.wide}>
         <div className="main">
           {p.children}
-          {Discussion && (
+          {Discussion && !p.quiet && (
             <Section title={t("Discussion")}>
-              <Discussion subject={p.subject} />
+              <Suspense fallback={<Waiting />}>
+                <Discussion subject={p.subject} />
+              </Suspense>
             </Section>
           )}
         </div>
-        <aside aria-label={t("Details")}>
-          {p.side}
-          <Connected subject={p.subject} />
-        </aside>
+        {!p.wide && (
+          <aside aria-label={t("Details")}>
+            {p.side}
+            {canTrace(p.subject) && <Trace subject={p.subject} />}
+            <Connected subject={p.subject} />
+          </aside>
+        )}
       </div>
     </article>
   );

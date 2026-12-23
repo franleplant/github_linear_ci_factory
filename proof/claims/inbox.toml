@@ -14,7 +14,7 @@ level = "checked_within_limits"
 covers = "code"
 file = "crates/rules/src/inbox.rs"
 check = "people_and_decisions_come_first"
-limits = "All cases of the rule. Choosing for oneself, the browser, email and the daily summary are not built yet."
+limits = "All cases of the rule."
 
 [[claim]]
 supports = ["NAV-3"]
@@ -35,13 +35,40 @@ check = "what_was_put_off_comes_back"
 limits = "All inputs, for one item."
 
 [[claim]]
-supports = ["NAV-3", "NAV-11", "G8"]
-claim = "Every inbox has exactly what a separately written model says, each thing told once, while two servers sort the same log, commits fail or lose their reply, and people lose and get back access."
+supports = ["NAV-3", "NAV-4", "NAV-11", "G8"]
+claim = "Every inbox, browser, email and daily summary has exactly what a separately written model says, each thing told once, while two servers sort the same log, commits fail or lose their reply, and people lose and get back access."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/simulation.rs"
 check = "everyone_is_told_what_concerns_them_once_through_failures"
-limits = "200 seeds of 150 steps with 4 members, 6 tickets and one project. The model takes where tickets stand from the log. Pull requests, workflows, repositories and paths are not in it."
+limits = "200 seeds of 150 steps with 4 members, 6 tickets and one project. The model takes where tickets stand from the log. Pull requests, workflows, repositories, documents and paths are not in it. What the server sends has a check of its own."
+
+[[claim]]
+supports = ["NAV-4"]
+claim = "What someone chose to get by email arrives in their mailbox a few minutes later as one letter, and the daily summary once, with links to what they are about and without what was taken back."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/notice_mail.rs"
+check = "email_and_the_daily_summary_reach_the_mailbox_of_whoever_chose_them"
+limits = "One story with tickets, with letters written to a folder instead of a mail server."
+
+[[claim]]
+supports = ["NAV-3", "NAV-11"]
+claim = "Whoever wrote a document or took part in a comment is told of answers, and someone who goes on writing is news once an hour."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "a_document_tells_of_comments_and_of_changes_without_telling_every_keystroke"
+limits = "One story with three people."
+
+[[claim]]
+supports = ["NAV-11"]
+claim = "What someone chose last is first among all they follow, and going through the pages shows each thing once."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "what_someone_chose_last_is_first_among_all_they_follow"
+limits = "One person with 60 tickets. Nothing changes between one page and the next."
 
 [[claim]]
 supports = ["NAV-3"]
@@ -68,7 +95,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/inbox.rs"
 check = "what_someone_cannot_read_never_reaches_them"
-limits = "One story, with a private team. In the app only, because other routes are not built yet."
+limits = "One story, with a private team, in the app. Other routes are in the simulation."
 
 [[claim]]
 supports = ["NAV-11"]
@@ -87,3 +114,75 @@ covers = "code"
 file = "crates/sim/tests/queue.rs"
 check = "an_unreliable_check_is_reported_to_its_owner"
 limits = "One story with real workflow runs, where a simulated machine says how each step went. A check reported by another service has no owner to tell."
+
+[[claim]]
+supports = ["NAV-2"]
+claim = "What holds a person up comes before what holds up none, then agents, then other work. Waiting longer, being urgent or holding up more never moves anything back, and the same things are always in the same order."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/home.rs"
+check = "whoever_is_held_up_decides_what_comes_first"
+limits = "All inputs of the rule. Who is held up by what is found by each area and only tested."
+
+[[claim]]
+supports = ["NAV-2", "G8"]
+claim = "Home shows reviews, tickets and pull requests exactly as long as they need someone, with who waits for them, and nothing they cannot read."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "home_puts_whoever_is_held_up_first_and_forgets_what_is_done"
+limits = "One story. Unread conversations are not there yet. More than 200 of one kind are not all looked at."
+
+[[claim]]
+supports = ["NAV-2"]
+claim = "Whatever Home offers to do about a ticket is an operation that does it, with exactly the input that is given, until nothing is left to do."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "everything_home_offers_to_do_can_be_done_as_it_says"
+limits = "One ticket, from claiming to finishing. Putting a pull request back into the merge queue is offered too and not tried here. Decisions are not there yet."
+
+[[claim]]
+supports = ["NAV-2", "NAV-11", "G8"]
+claim = "What merged since someone's last visit is shown to them if it is theirs, their agents', or something they follow, for as long as that visit lasts, and only while they can read it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "what_landed_since_the_last_visit_is_shown_until_the_next"
+limits = "One story with four pull requests. Only the last 1,000 that merged are looked through."
+
+[[claim]]
+supports = ["NAV-2"]
+claim = "On screen, what someone waits for comes first, a ticket is claimed and finished without leaving the page, it leaves by itself when it is done, and the agents a person answers for are shown with what they are doing and what they landed."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-home.spec.ts"
+check = "home shows what needs someone, whoever is held up first"
+limits = "One story, in one browser."
+
+[[claim]]
+supports = ["NAV-3"]
+claim = "A person handles their inbox from the keyboard: they move, clear, put off and bring back, and what is dealt with on another page leaves by itself."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-inbox.spec.ts"
+check = "what needs someone reaches them once, says why, and leaves when it is dealt with"
+limits = "One story, in one browser."
+
+[[claim]]
+supports = ["NAV-4", "NAV-11"]
+claim = "A person sees and changes in one place what they follow and by which way each kind of thing reaches them."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-inbox.spec.ts"
+check = "someone chooses what they follow, and by which way each thing reaches them"
+limits = "One story, in one browser."
+
+[[claim]]
+supports = ["NAV-4"]
+claim = "The browser shows what someone chose to be shown there, and nothing while they look at Plumbline."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-inbox.spec.ts"
+check = "the browser shows what someone chose to see there, unless they are looking at Plumbline"
+limits = "Only while a tab of Plumbline is open. The notification of the browser is replaced by one that the script can read."

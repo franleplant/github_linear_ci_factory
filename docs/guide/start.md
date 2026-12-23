@@ -2,6 +2,10 @@
 
 Plumbline is one product for code, tickets, checks, chat, and agents. People use it on screen. Agents use the same product through MCP, with the same rules.
 
+## Set up a new Plumbline
+
+Whoever opens a new Plumbline first is asked to create [their account](account.md), and then an organization, which they own. Until a mail server is connected, Plumbline prints its emails where it runs, and the code for the account is among them.
+
 ## Connect
 
 - **An agent or an MCP client:** see [Connect an agent](connect.md).

@@ -121,6 +121,8 @@ export const onHelp = (): boolean => /^\/help(\/|$)/.test(location.pathname);
 export const lastOrg = (): string => localStorage.getItem("org") ?? "";
 export const rememberOrg = (): void => localStorage.setItem("org", org());
 
+/** What is about one's own account has a log of its own, and its positions say nothing about the organization's. */
+const ofAccount = (op: unknown): boolean => String(op).startsWith("account.");
 /** The position of the log at which each read was last made. */
 const readAt = new Map<string, number>();
 
@@ -133,7 +135,8 @@ export function useRead<O extends OpName>(op: O, input: Ops[O]["input"], enabled
     queryKey: [op, input] as QueryKey,
     queryFn: async ({ queryKey }) => {
       const reply = await ask(op, input, {});
-      readAt.set(hashKey(queryKey), reply.seq);
+      // One's own account is in another log, whose positions say nothing about this one.
+      if (!op.startsWith("account.")) readAt.set(hashKey(queryKey), reply.seq);
       return reply.output as Ops[O]["output"];
     },
     retry: (_, e) => again(e),
@@ -145,11 +148,11 @@ export function useRead<O extends OpName>(op: O, input: Ops[O]["input"], enabled
 }
 
 /** How far what is on screen is current for certain, and a way to read all of it again. */
-export function useCurrent(): { at: () => number | undefined; refresh: () => Promise<void> } {
+export function useCurrent(op: OpName): { at: () => number | undefined; refresh: () => Promise<void> } {
   const client = useQueryClient();
   return {
     at: () => {
-      const reads = client.getQueryCache().findAll({ type: "active", predicate: (q) => q.state.status === "success" });
+      const reads = client.getQueryCache().findAll({ type: "active", predicate: (q) => q.state.status === "success" && ofAccount(q.queryKey[0]) === ofAccount(op) });
       const known = reads.flatMap((q) => readAt.get(q.queryHash) ?? []);
       return known.length ? Math.min(...known) : undefined;
     },
@@ -286,10 +289,6 @@ export function useLive(): boolean {
   return live;
 }
 
-export async function signIn(name: string, token: string): Promise<void> {
-  await send(`/sign-in/${name}`, { token });
-  localStorage.setItem("org", name);
-}
 export async function signOut(): Promise<void> {
   await send("/sign-out", {});
   await send("/auth/sign-out", {});
@@ -297,6 +296,7 @@ export async function signOut(): Promise<void> {
 
 /** The steps by which a person shows that it is them. Nobody can do these for them (MCP-3). */
 type Steps = {
+  start: object;
   email: { email: string };
   "email/check": { code: string };
   "email/add": object;
@@ -310,6 +310,8 @@ type Steps = {
   recover: { code?: string };
 };
 type Answers = {
+  /** Whether nobody uses this Plumbline yet, and whether its mail is only printed where it runs. */
+  start: { new: boolean; prints_mail: boolean };
   "email/check": { account: boolean };
   passkey: { challenge: string; site: string; user: string };
   "passkey/add": { recovery_code?: string };
@@ -332,6 +334,21 @@ export async function keepProviderSecret(secret: string): Promise<void> {
 export const asMcp = (op: OpName, input: unknown): string => mcp(op, input as object);
 export const titleOf = (op: OpName): string => t(ops[op].title);
 
+/**
+ * `useRead` for what is kept up to date in parts, such as a conversation, of which only what
+ * changed is asked for. `gather` makes the calls and returns everything known.
+ */
+export function useGathered<O extends OpName, T>(op: O, input: Ops[O]["input"], gather: () => Promise<T>, enabled = true) {
+  return useQuery<T, Refused>({
+    queryKey: [op, input] as QueryKey,
+    queryFn: gather,
+    retry: (_, e) => again(e),
+    retryDelay: (n) => Math.min(500 * 2 ** n, 5000),
+    networkMode: "always",
+    structuralSharing: false,
+    enabled,
+  });
+}
 /** The shape of an input or of an event, as JSON Schema. Only the parts that forms use. */
 export type Shape = { type?: string | string[]; description?: string; properties?: Record<string, Shape>; required?: string[] };
 export type Catalog = { ops: { name: OpName; input: Shape }[]; events: { kind: string; about: string; data: Shape }[] };

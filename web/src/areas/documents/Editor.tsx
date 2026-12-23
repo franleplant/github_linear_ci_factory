@@ -135,9 +135,10 @@ export default function Editor(p: {
               return references(text, kinds).flatMap((r) => {
                 const start = from;
                 from += r.length;
-                if ("text" in r) return [];
-                const show = () => ("subject" in r ? <Reference subject={r.subject} /> : <WhoByName name={r.name} />);
-                return [{ from: start, to: from, name: "subject" in r ? r.subject : `@${r.name}`, show }];
+                if ("text" in r || "picture" in r) return [];
+                if ("subject" in r) return [{ from: start, to: from, name: r.subject, show: () => <Reference subject={r.subject} /> }];
+                if ("member" in r) return [{ from: start, to: from, name: `@member:${r.member}`, show: () => <Who id={r.member} /> }];
+                return [{ from: start, to: from, name: `@${r.name}`, show: () => <WhoByName name={r.name} /> }];
               });
             },
             block: (text) => <Said text={text} />,

@@ -4,9 +4,10 @@
 export { Through } from "./through";
 export { LevelSelect, PlaceAccess, SubjectName, keyOf, levelOptions, levels, subjectFrom, useSubjects, useTeams, visibilities } from "./access";
 export { Act, type ActProps } from "./act";
-export { ChangedLines, type ChangedRange, Code, CodeSnippet, Diagram, type LineRange, rangeHash, rangeIn } from "./code";
+export { ChangedLines, type ChangedRange, Code, CodeSnippet, Counts, Diagram, type LineRange, rangeHash, rangeIn } from "./code";
 export { type Command, Keys, Repeated, useCommand } from "./commands";
 export { Dialog } from "./dialog";
+export { Follow, canFollow, followWord, useFollowChoices } from "./follow";
 export { CheckField, Form, FormButton, type Option, Picker, SelectField, TextField } from "./form";
 export { More, Row, Rows, Tabs } from "./list";
 export { type Choice, Menu } from "./menu";
@@ -15,9 +16,14 @@ export { Copyable, longSecret, useSecret, writtenSecret } from "./secret";
 export { Said, references } from "./said";
 export { Loaded, Notice, RefusalText } from "./states";
 export { type Mark, StatusMark, Tag, type Tone } from "./status";
-export { EvidenceOf, Preview } from "./things";
-export { type Area, Commit, type Connection, type Found, type Glance, type Kind, Reference, short, useGlance, useKind, useKinds } from "./things";
+export { type Area, Commit, type Connection, EvidenceOf, type Found, type Glance, type Kind, Preview, Reference, short, useAreas, useGlance, useKind, useKinds } from "./things";
 export { Day, Lasting, Time, useNow } from "./time";
 export { Share, type Span, Timeline } from "./timeline";
 export { UNDO_SECONDS, toast } from "./toast";
 export { Avatar, By, Who, WhoByName, useMembers, useNames } from "./who";
+export { type Prefs, setPrefs, usePrefs } from "./prefs";
+
+// What conversations need besides.
+export { Asked } from "./act";
+export { Emoji, useEmoji } from "./said";
+export { Waiting } from "./states";

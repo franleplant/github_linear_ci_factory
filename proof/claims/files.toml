@@ -5,7 +5,7 @@ level = "tested"
 covers = "code"
 file = "crates/server/tests/files.rs"
 check = "a_file_is_its_uploaders_until_it_is_placed_and_then_the_places"
-limits = "Chosen cases over the real routes. Bytes nobody refers to any more are not cleared up yet."
+limits = "Chosen cases over the real routes."
 
 [[claim]]
 supports = ["G8"]
@@ -14,4 +14,4 @@ level = "tested"
 covers = "code"
 file = "crates/files/tests/store.rs"
 check = "a_directory_and_memory_keep_the_same_things"
-limits = "100 random sets of up to 8 small files. That a file survives a power cut rests on the file system. There is no S3 store yet."
+limits = "100 random sets of up to 8 small files. That a file survives a power cut rests on the file system. Buckets have their own check."
