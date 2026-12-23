@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react";
-import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { ComboBox, Input, Button as Press, ListBox, ListBoxItem, Popover } from "react-aria-components";
 import { type Asking, titleOf, useAct } from "../api/client";
 import type { OpName, Ops } from "../api/ops.gen";
@@ -36,7 +36,7 @@ function Labelled(p: { label: string; hint?: string | undefined; id: string; req
 
 /** One line of text, or several with `rows`. */
 export function TextField(
-  p: FieldProps & { defaultValue?: string; rows?: number; maxLength?: number; type?: "text" | "password" | "email" | "url" | "number"; autoComplete?: string; mono?: boolean; pattern?: string },
+  p: FieldProps & { defaultValue?: string; rows?: number; maxLength?: number; type?: "text" | "password" | "email" | "url" | "number" | "date"; autoComplete?: string; mono?: boolean; pattern?: string },
 ) {
   const id = useId();
   const shared = {
@@ -49,6 +49,7 @@ export function TextField(
     autoComplete: p.autoComplete ?? "off",
     dir: "auto",
     className: p.mono ? "mono" : undefined,
+    "data-now": p.defaultValue ?? "",
     "aria-describedby": p.hint ? `${id}-hint` : undefined,
   };
   return (
@@ -65,7 +66,7 @@ export function SelectField(p: FieldProps & { options: Option[]; defaultValue?: 
   const id = useId();
   return (
     <Labelled label={p.label} hint={p.hint} id={id} required>
-      <select id={id} name={p.name} defaultValue={p.defaultValue} aria-describedby={p.hint ? `${id}-hint` : undefined}>
+      <select id={id} name={p.name} defaultValue={p.defaultValue} data-now={p.defaultValue ?? p.options[0]?.value} aria-describedby={p.hint ? `${id}-hint` : undefined}>
         {p.options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.name}
@@ -80,7 +81,7 @@ export function CheckField(p: { name: string; label: string; hint?: string; defa
   const id = useId();
   return (
     <div className="check">
-      <input type="checkbox" id={id} name={p.name} defaultChecked={p.defaultChecked} aria-describedby={p.hint ? `${id}-hint` : undefined} />
+      <input type="checkbox" data-now={String(p.defaultChecked ?? false)} id={id} name={p.name} defaultChecked={p.defaultChecked} aria-describedby={p.hint ? `${id}-hint` : undefined} />
       <label htmlFor={id}>{p.label}</label>
       {p.hint && (
         <p className="hint" id={`${id}-hint`}>
@@ -146,18 +147,81 @@ type FormProps<O extends OpName> = {
   children: ReactNode;
 };
 
+type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+const isCheck = (c: Control): c is HTMLInputElement => c.type === "checkbox";
+const valueOf = (c: Control): string => (isCheck(c) ? String(c.checked) : c.value);
+const setValue = (c: Control, value: string): void => {
+  if (isCheck(c)) c.checked = value === "true";
+  else c.value = value;
+};
+type Clash = { control: Control; label: string; theirs: string };
+
 /**
- * A form for one operation. What was typed stays until it is saved. If the object changes while
- * someone edits it, they are told and choose, so nobody's change disappears silently (QUAL-10).
+ * Brings what someone else changed into a form that is open. `data-now` on a field is its saved
+ * value, and `data-base` the saved value that what is typed there started from. A field that
+ * only one of the two changed needs no question. The rest are returned.
+ */
+function bringIn(form: HTMLFormElement): Clash[] {
+  const clashes: Clash[] = [];
+  for (const control of form.querySelectorAll<Control>("[data-now]")) {
+    const theirs = control.dataset.now ?? "";
+    const base = control.dataset.base ?? theirs;
+    const mine = valueOf(control);
+    if (mine === base) setValue(control, theirs);
+    else if (theirs !== base && theirs !== mine) {
+      const shown = control instanceof HTMLSelectElement ? ([...control.options].find((o) => o.value === theirs)?.text ?? theirs) : theirs;
+      clashes.push({ control, label: control.labels?.[0]?.firstChild?.textContent?.trim() ?? control.name, theirs: shown });
+      continue;
+    }
+    control.dataset.base = theirs;
+  }
+  return clashes;
+}
+
+/**
+ * A form for one operation. What was typed stays until it is saved. If someone else changes the
+ * object meanwhile, their changes to other fields appear here, and where both changed the same
+ * field the person chooses, so nobody's change disappears silently (QUAL-10).
  */
 export function Form<O extends OpName>(p: FormProps<O>) {
   const [base, setBase] = useState(p.editing);
+  const [clashes, setClashes] = useState<Clash[]>([]);
   const act = useAct(p.op, base ? { expect: base } : {});
   const form = useRef<HTMLFormElement>(null);
-  const stale = act.error?.refusal.code === "stale" || (base && p.editing && p.editing.version > base.version);
+  const again = useRef(false);
+  const stale = act.error?.refusal.code === "stale";
+  const now = p.editing?.version;
+
+  // Only a new version matters here.
+  useEffect(() => {
+    if (!form.current) return;
+    const left = bringIn(form.current);
+    setClashes(left);
+    if (left.length === 0 && p.editing) setBase(p.editing);
+    // Saved a moment before hearing of the change. Nothing clashes, so it is saved now.
+    if (stale) {
+      act.reset();
+      again.current = left.length === 0;
+    }
+  }, [now]);
+  useEffect(() => {
+    if (!again.current) return;
+    again.current = false;
+    form.current?.requestSubmit();
+  }, [base]);
+
+  const settle = (c: Clash, take: boolean) => {
+    const theirs = c.control.dataset.now ?? "";
+    if (take) setValue(c.control, theirs);
+    c.control.dataset.base = theirs;
+    const left = clashes.filter((x) => x !== c);
+    setClashes(left);
+    if (left.length === 0 && p.editing) setBase(p.editing);
+    c.control.focus();
+  };
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (act.isPending) return;
+    if (act.isPending || clashes.length > 0) return;
     act.mutate(p.input(new FormData(e.currentTarget)), p.onDone ? { onSuccess: p.onDone } : {});
   };
   return (
@@ -170,31 +234,38 @@ export function Form<O extends OpName>(p: FormProps<O>) {
       }}
     >
       {p.children}
-      {stale && !act.isPending ? (
+      {clashes.length > 0 && (
         <div className="notice boxed" role="alert">
-          <strong>{t("This changed while you were editing")}</strong>
-          <p>{t("What you typed is kept here and not saved. Look at the current version, then save yours over it, or close this to keep theirs.")}</p>
-          <button
-            type="button"
-            className="button"
-            onClick={() => {
-              setBase(p.editing);
-              act.reset();
-            }}
-          >
-            {t("I have seen it, let me save mine")}
-          </button>
+          <strong>{t("Someone else changed this too")}</strong>
+          <p>{t("Nothing is lost. Choose which to keep, and then save.")}</p>
+          {clashes.map((c) => (
+            <div key={c.label} className="clash">
+              <p>
+                {c.label} <span className="muted">{t("is now")}</span>
+              </p>
+              <blockquote dir="auto">{c.theirs || t("empty")}</blockquote>
+              <div className="actions">
+                <button type="button" className="button" onClick={() => settle(c, false)}>
+                  {t("Keep mine")}
+                  <span className="unseen">{c.label}</span>
+                </button>
+                <button type="button" className="button" onClick={() => settle(c, true)}>
+                  {t("Use theirs")}
+                  <span className="unseen">{c.label}</span>
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
-      ) : (
-        <RefusalText error={act.error} />
       )}
+      {!stale && <RefusalText error={act.error} />}
       <div className="end">
         {p.onCancel && (
           <button type="button" className="button" onClick={p.onCancel}>
             {t("Close")}
           </button>
         )}
-        <button type="submit" className="button primary" disabled={Boolean(stale)} aria-busy={act.isPending}>
+        <button type="submit" className="button primary" disabled={clashes.length > 0} aria-busy={act.isPending}>
           {p.submit ?? titleOf(p.op)}
         </button>
       </div>

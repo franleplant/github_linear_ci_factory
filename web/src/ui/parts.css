@@ -60,6 +60,9 @@
 .notice strong { color: var(--text); font-size: var(--large); font-weight: 620; font-stretch: 90%; }
 .notice .button { margin-block-start: var(--s2); }
 .notice.boxed { max-inline-size: none; padding: var(--s4); border-radius: var(--radius); background: var(--warn-soft); color: var(--text); }
+.clash { display: grid; gap: var(--s2); inline-size: 100%; }
+.clash blockquote { padding-inline-start: var(--s3); border-inline-start: 2px solid var(--warn); white-space: pre-wrap; overflow-wrap: anywhere; max-block-size: 12lh; overflow: auto; }
+.notice .clash .button { margin: 0; }
 .refusal { display: flex; gap: var(--s2); align-items: baseline; color: var(--bad); font-size: var(--small); white-space: normal; max-inline-size: 52ch; }
 .refusal .lucide { inline-size: 14px; block-size: 14px; align-self: center; }
 .waiting { display: grid; gap: var(--s4); padding: var(--s4) 0; }

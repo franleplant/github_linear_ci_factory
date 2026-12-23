@@ -86,11 +86,11 @@ An operation marked `DESTRUCTIVE` asks first: it shows what the server says woul
 
 ### Two people, one object
 
-Give `Form` the version you are showing: `editing={{ subject: "ticket:k3f9", version }}`. If someone else changes the object meanwhile, the person is told, keeps what they typed, and decides. Without `editing`, the last to save wins silently, which QUAL-10 does not allow for editing text.
+Give `Form` the version you are showing: `editing={{ subject: "ticket:k3f9", version }}`, and give each field its saved value as `defaultValue`. If someone else changes the object meanwhile, their changes to other fields appear in the open form by themselves. Where both changed the same field, the person sees the other text and chooses. Without `editing`, the last to save wins silently, which QUAL-10 does not allow.
 
 ### Keys
 
-The verb in an operation's name gives its key and the first word of its title: `create` is C and "New", `edit` is E, `comment` and `reply` are R, `claim` is I, `approve` is P. The list is `web/src/ui/verbs.ts`, and the check holds operation titles to it. Your own keys: `useCommand`.
+The verb in an operation's name gives its key and the first word of its title: `create` is C and "New", `edit` and `update` are E and "Edit", `comment` and `reply` are R, `claim` is I, `approve` is P. The list is `web/src/ui/verbs.ts`, and the check holds operation titles to it. Your own keys: `useCommand`.
 
 ## Words
 
