@@ -70,6 +70,8 @@ plumbline agents ready-made
 plumbline agents add-ready-made goal-to-tickets --team team:core
 ```
 
+If the answer lists places under `waits for`, someone who manages those has to give the agents access first.
+
 ## See what they do
 
 `flow` shows the work in every place you can see, from what waits to what is done. `quality` shows what became of an agent's changes: how many were merged, taken back or abandoned, and what each merged one cost.
@@ -81,14 +83,19 @@ plumbline agents quality --agent $TRIAGE
 
 ## See what one remembers
 
-An agent can keep notes from one task to the next. You see those that come from places you can read. `forget` removes one, or all you can see.
+An agent keeps what it learned from one task to the next, with where each thing came from. You see what comes from places you can read. You can correct an entry, or make it forget one or all of them.
 
 ```sh
 plumbline agents memory $TRIAGE
+plumbline agents correct-memory $TRIAGE k3f9a "Payments are in the repository shop"   # refused
 plumbline agents forget $TRIAGE
 ```
 
-What it learned from outside is not used in trusted work until a person accepts it, with `agents accept-memory`.
+There is nothing to correct yet in this example. What an agent learned from outside, such as from a stranger's message, does not count until a person accepts it with their own sign-in:
+
+```sh
+plumbline agents accept-memory $TRIAGE k3f9a   # refused
+```
 
 ## Compare two versions
 

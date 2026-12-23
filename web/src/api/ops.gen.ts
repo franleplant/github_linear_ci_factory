@@ -1150,6 +1150,21 @@ export type ConflictPart = {
 };
 };
 export type ConflictWhy = "lines" | "not_text" | "deleted_here" | "deleted_there" | "moved_apart" | "in_the_way" | "kind";
+/** A connected program as it is shown. */
+export type ConnectedProgram = {
+  id: string;
+  name: string;
+  /** The host it belongs to. Absent for a program on the person's own machine. */
+  host?: string | null;
+  member: string;
+  /** What it is limited to. */
+  caps: Caps;
+  /** Milliseconds since 1970, as are the others. */
+  created: number;
+  /** To within five minutes. Absent if it has not been used in the last hour or so. */
+  last_used?: number | null;
+  ends?: number | null;
+};
 /** What can be seen of a connection. Its key and its secret cannot be read back by anyone. */
 export type Connection = {
   /** Its short name, as in `@sentry.get_issue` and `connection:sentry`. */
@@ -3347,6 +3362,12 @@ export type PresenceNow = {
 export type Problem = {
   line: number;
   text: string;
+};
+export type ProgramView = {
+  name: string;
+  website?: string | null;
+  /** The host it belongs to. Absent for a program on your own machine, where nobody can check what it says about itself. */
+  host?: string | null;
 };
 /** What a submitter is told about where their ticket is. Nothing about how the team works. */
 export type Progress = "started" | "done" | "received" | "planned" | "closed";
@@ -10129,6 +10150,83 @@ export interface Ops {
   /** How often it has failed since it was made or last repeated. */
   failures: number;
 } };
+  /** Lets a program act for you, with the access you choose. It never can do more than you, and what it does is shown as done by it. You can end it at any time. */
+  "programs.approve": { input: {
+  client_id: string;
+  redirect_uri: string;
+  code_challenge: string;
+  /** Always `S256`. */
+  code_challenge_method: string;
+  /** `read`, `write` or `manage`. Several are written with spaces between them, and the strongest counts. `read write` if left out. */
+  scope?: string | null;
+  /** SHA-256, in lower-case hexadecimal, of a random code of at least 32 bytes that is sent back to the program with your answer. Plumbline never sees the code itself. */
+  code_hash: string;
+  /** What it is limited to. The access it asks for, everywhere, if left out. */
+  caps?: Caps | null;
+  /** When it ends by itself, in milliseconds since 1970. */
+  expires?: number | null;
+}; output: {
+  /** The program has to collect its answer before this, in milliseconds since 1970. */
+  until: number;
+} };
+  /** The programs that act for you, what each may do, and when it was last used. Administrators can see those of everyone. */
+  "programs.list": { input: {
+  /** Those of everyone, for administrators. */
+  everyone?: boolean;
+  after?: string | null;
+}; output: {
+  items: (ConnectedProgram)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Reads the page on which a program describes itself, before you decide whether to connect it. `programs.review` then shows what it says. */
+  "programs.look_up": { input: {
+  /** Its `client_id`, which is the web address of a page that describes it. */
+  program: string;
+}; output: {
+  /** False if it was looked up lately. */
+  looking: boolean;
+} };
+  /** Stops a program from acting for its member, at once. Administrators can disconnect anyone's. */
+  "programs.remove": { input: {
+  connection: string;
+}; output: Record<string, never> };
+  /** Says which program is asking to act for you, what it asks for, and whether it may be connected. Its web page sends you here with these values. */
+  "programs.review": { input: {
+  client_id: string;
+  redirect_uri: string;
+  code_challenge: string;
+  /** Always `S256`. */
+  code_challenge_method: string;
+  /** `read`, `write` or `manage`. Several are written with spaces between them, and the strongest counts. `read write` if left out. */
+  scope?: string | null;
+}; output: {
+  /** Absent if Plumbline does not know it yet. `programs.look_up` finds out. */
+  program?: ProgramView | null;
+  /** Being looked up right now. Ask again in a moment. */
+  looking: boolean;
+  /** The access it asks for. You can give less. */
+  access: LevelName;
+  /** Why it cannot be connected, if it cannot. */
+  problem?: string | null;
+} };
+  /** Which programs people in this organization may connect. */
+  "programs.rules": { input: Record<string, never>; output: {
+  /** Only programs that belong to these hosts, such as `example.com`, which stands for everything under it too. Any, if absent. */
+  hosts?: (string)[] | null;
+  /** Programs on a person's own machine. Nobody can check what those say about themselves. */
+  local: boolean;
+} };
+  /** Decides which programs people in this organization may connect. Programs that are connected and no longer allowed are disconnected at once. */
+  "programs.set_rules": { input: {
+  /** Only programs that belong to these hosts, such as `example.com`, which stands for everything under it too. Any, if absent. */
+  hosts?: (string)[] | null;
+  /** Programs on a person's own machine. Nobody can check what those say about themselves. */
+  local: boolean;
+}; output: {
+  /** How many programs this disconnected. */
+  disconnected: number;
+} };
   /** Creates a project for one or more teams, with a goal and, if you like, dates, milestones, and projects that come first. */
   "projects.create": { input: {
   name: string;
@@ -14855,6 +14953,13 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "outgoing.repeat": { title: "Send again", about: "Sends a request again now, with the same id and content, whether or not it arrived before.", query: false, destructive: false, needs: ["delivery"], fields: {"delivery":"text"} },
   "outgoing.repeat_failed": { title: "Send all that failed again", about: "Sends every request to an address again whose attempts all failed, a few at a time. Answers at once with the work, to follow or cancel.", query: false, destructive: false, needs: ["address"], fields: {"address":"text"} },
   "outgoing.try": { title: "Send a test", about: "Sends a request of the kind outgoing.test to an address now, to see whether it arrives.", query: false, destructive: false, needs: ["address"], fields: {"address":"text"} },
+  "programs.approve": { title: "Approve program", about: "Lets a program act for you, with the access you choose. It never can do more than you, and what it does is shown as done by it. You can end it at any time.", query: false, destructive: true, needs: ["client_id","redirect_uri","code_challenge","code_challenge_method","code_hash"], fields: {"client_id":"text","redirect_uri":"text","code_challenge":"text","code_challenge_method":"text","scope":"text","code_hash":"text","caps":"json","expires":"json"} },
+  "programs.list": { title: "Connected programs", about: "The programs that act for you, what each may do, and when it was last used. Administrators can see those of everyone.", query: true, destructive: false, needs: [], fields: {"everyone":"flag","after":"text"} },
+  "programs.look_up": { title: "Look up a program", about: "Reads the page on which a program describes itself, before you decide whether to connect it. `programs.review` then shows what it says.", query: false, destructive: false, needs: ["program"], fields: {"program":"text"} },
+  "programs.remove": { title: "Disconnect program", about: "Stops a program from acting for its member, at once. Administrators can disconnect anyone's.", query: false, destructive: true, needs: ["connection"], fields: {"connection":"text"} },
+  "programs.review": { title: "A program that asks for access", about: "Says which program is asking to act for you, what it asks for, and whether it may be connected. Its web page sends you here with these values.", query: true, destructive: false, needs: ["client_id","redirect_uri","code_challenge","code_challenge_method"], fields: {"client_id":"text","redirect_uri":"text","code_challenge":"text","code_challenge_method":"text","scope":"text"} },
+  "programs.rules": { title: "Allowed programs", about: "Which programs people in this organization may connect.", query: true, destructive: false, needs: [], fields: {} },
+  "programs.set_rules": { title: "Set allowed programs", about: "Decides which programs people in this organization may connect. Programs that are connected and no longer allowed are disconnected at once.", query: false, destructive: true, needs: ["local"], fields: {"hosts":"texts","local":"flag"} },
   "projects.create": { title: "New project", about: "Creates a project for one or more teams, with a goal and, if you like, dates, milestones, and projects that come first.", query: false, destructive: false, needs: ["name","teams"], fields: {"name":"text","teams":"texts","goal":"text","lead":"text","state":"text","start":"text","target":"text","milestones":"json","initiative":"text","after":"texts"} },
   "projects.edit": { title: "Edit project", about: "Changes what you give and leaves the rest. Tickets in a milestone that you leave out stay in the project.", query: false, destructive: false, needs: ["project"], fields: {"project":"text","name":"text","teams":"texts","goal":"text","lead":"text","state":"text","start":"text","target":"text","milestones":"json","initiative":"text","after":"texts","clear":"texts"} },
   "projects.get": { title: "Project", about: "A project with its goal, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
@@ -15145,6 +15250,9 @@ export const events: Record<string, string> = {
   "organization.single_sign_on_changed": "How members sign in through the identity provider changed.",
   "outgoing.changed": "An address that is told what happens was added, changed or removed.",
   "outgoing.stopped": "Plumbline stopped sending to an address, because nothing had reached it for days or it asked to be left alone.",
+  "program.connected": "Someone let a program act for them.",
+  "program.disconnected": "A program can no longer act for someone.",
+  "program_rules.changed": "Which programs people may connect was changed.",
   "project.changed": "A project was edited.",
   "project.created": "A project was created.",
   "project.ended": "A project was done or cancelled.",

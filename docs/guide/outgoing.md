@@ -19,7 +19,7 @@ TEST=$(plumbline outgoing try $SITE --only id)
 plumbline outgoing delivery $TEST
 ```
 
-Plumbline sends to `https` addresses on the open internet. Whoever runs a server of their own can also allow private networks, by starting it with `ALLOW_PRIVATE_ADDRESSES=1`.
+Plumbline sends to `https` addresses on the open internet. Whoever runs a server of their own can also allow private networks, by starting it with `ALLOW_PRIVATE_ADDRESSES=1`. If your network looks into what leaves it with a certificate of its own, name that certificate in `SSL_CERT_FILE`.
 
 ## What arrives
 

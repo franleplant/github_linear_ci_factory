@@ -20,6 +20,7 @@ pub mod plan;
 pub mod pulls;
 pub mod queue;
 pub mod reads;
+pub mod refresh;
 pub mod repeat;
 pub mod runs;
 pub mod splice;
