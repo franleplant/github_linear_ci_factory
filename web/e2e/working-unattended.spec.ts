@@ -24,10 +24,10 @@ test("a person tries a policy on what merged before, turns it on, and only what 
   }
 
   await Keys.on(page);
-  await owner.use("access_invite", { email: "noor@example.com", role: "admin", place: "team:handbook", level: "manage" });
-  await page.goto(/http\S+\/join\/\S+/.exec((await mail("noor@example.com", /invited you/)).body)?.[0] ?? "");
+  await owner.use("access_invite", { email: "noor.handbook@example.com", role: "admin", place: "team:handbook", level: "manage" });
+  await page.goto(/http\S+\/join\/\S+/.exec((await mail("noor.handbook@example.com", /invited you/)).body)?.[0] ?? "");
   await say(page, "Noor looks after the handbook. She joins with an account of her own.");
-  await signUp(page, "Noor", "noor@example.com");
+  await signUp(page, "Noor", "noor.handbook@example.com");
   await page.getByRole("button", { name: `Join ${org}` }).click();
   await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
   await open(page, "code/site-handbook/rules");

@@ -7,6 +7,8 @@ Everything that can be done with memory. [The guide](../guide/memory.md) explain
 
 Says that a fact that came from outside can be relied on. Until a person does this, trusted runs do not get it.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `memory_accept` |
@@ -26,6 +28,8 @@ plumbline memory accept $FACT
 ## Still holds
 
 Says that a saved fact still holds, which makes it current again.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -62,6 +66,8 @@ plumbline memory confirm $FACT
 ## Correct fact
 
 Changes what a saved fact says. What it said before is kept with it.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -102,6 +108,8 @@ plumbline memory correct $FACT "The test database resets itself since version 2.
 
 Takes back that a fact was retired.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `memory_restore` |
@@ -137,6 +145,8 @@ plumbline memory restore $FACT
 ## Retire fact
 
 Says that a saved fact no longer holds. It is kept, and left out of searches and of what agents start with.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -174,6 +184,8 @@ plumbline memory retire $FACT "There is no test database any more."
 ## Remember
 
 Saves a lasting fact about a team's or repository's work, such as "the test database must be reset by hand". Search first, and correct what is there instead of saving it twice.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -216,6 +228,8 @@ FACT=$(plumbline memory save team:core "The price list never changes by day" --o
 Searches the facts saved about a team or repository. Without words, the most recently confirmed ones.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

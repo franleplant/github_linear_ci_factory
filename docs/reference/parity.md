@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-558 views and actions. 519 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+559 views and actions. 519 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -343,6 +343,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Evidence of a repository | evidence | `evidence_list` | `plumbline evidence list` |
 | Open ticket for failing case | evidence | `evidence_open_ticket` | `plumbline evidence open-ticket` |
 | Add or remove critical code | evidence | `evidence_pick_code` | `plumbline evidence pick-code` |
+| Pictures of a recording | Not on screen | `evidence_pictures` | `plumbline evidence pictures` |
 | Evidence settings | evidence | `evidence_policy` | `plumbline evidence policy` |
 | Property catalog | evidence | `evidence_properties` | `plumbline evidence properties` |
 | Make evidence again | evidence | `evidence_repeat` | `plumbline evidence repeat` |

@@ -7,6 +7,8 @@ Everything that can be done with teams. [The guide](../guide/teams.md) explains 
 
 Replaces how a team works. Read it first, change what you want, and send all of it back.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `teams_set_workflow` |
@@ -64,6 +66,8 @@ plumbline teams set-workflow --team core --intake '{"introduction": "Tell us wha
 How a team works: its statuses, types and fields, how long holds last, and what happens by itself.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

@@ -9,6 +9,8 @@ Every check on one exact version of a repository, with all of its results.
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `checks_list` |
@@ -35,6 +37,8 @@ plumbline checks list $REPO 1111111111111111111111111111111111111111
 ## Report a check
 
 For another service: says how its check went on one exact version. It is always shown as reported, and is required for a branch only if the branch's rules name it and you.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

@@ -7,6 +7,8 @@ Everything that can be done with initiatives. [The guide](../guide/initiatives.m
 
 Creates a larger goal that several projects serve.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `initiatives_create` |
@@ -42,6 +44,8 @@ GOAL=$(plumbline initiatives create "Sell in Brazil" --teams core --goal "Shops 
 ## Edit initiative
 
 Changes what you give and leaves the rest.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -83,6 +87,8 @@ A larger goal, every project that serves it, and how far they have come.
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `initiatives_get` |
@@ -113,6 +119,8 @@ plumbline initiatives get $GOAL
 Every larger goal and its projects, with their dates, what each has to wait for, and when each is likely to be done.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

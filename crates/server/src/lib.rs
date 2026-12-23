@@ -29,6 +29,7 @@ pub mod oauth;
 pub mod outgoing;
 pub mod outside;
 pub mod pages;
+pub mod pictures;
 pub mod promise;
 pub mod s3;
 pub mod scim;

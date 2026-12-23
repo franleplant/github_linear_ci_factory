@@ -7,6 +7,8 @@ Everything that can be done with decisions. [The guide](../guide/decisions.md) e
 
 Chooses an option of an open decision. Only the first answer counts, and it cannot be changed.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `decisions_answer` |
@@ -56,6 +58,8 @@ plumbline decisions answer $ASKED 0 --comment "The shops cannot replace their si
 ## Ask for a decision
 
 Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -118,6 +122,8 @@ A decision, its options, and how it ended.
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `decisions_get` |
@@ -148,6 +154,8 @@ plumbline decisions get $ASKED
 Decisions you can see, newest first: those still open, those waiting on you, or those about an object.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -181,6 +189,8 @@ plumbline decisions list
 ## Withdraw
 
 Closes a decision you asked for that is no longer needed.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
