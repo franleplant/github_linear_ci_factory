@@ -122,7 +122,9 @@ fn call(c: &Caller, op: &'static str, mut input: Value) -> Result<Value, String>
         preview: how["preview"] == true,
     };
     let preview = request.preview;
-    let (output, failed) = match c.engine.run(c.realm, request, c.now) {
+    let done = crate::who::place(c.engine, c.realm, request.actor.clone(), op, c.now)
+        .and_then(|(realm, actor)| c.engine.run(&realm, Request { actor, ..request }, c.now));
+    let (output, failed) = match done {
         Ok(r) if preview => (json!({ "preview": true, "would_answer": r.output, "events": r.events }), false),
         Ok(r) => (r.output, false),
         Err(Fault::Refused(r)) => (json!(r), true),

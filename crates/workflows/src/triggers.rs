@@ -6,7 +6,7 @@ use crate::engine::{self, Doing, Start, start, version};
 use crate::expr;
 use crate::model::*;
 use crate::ops::operation;
-use crate::{schedule, secrets, vault};
+use crate::{in_code, schedule, secrets, vault};
 use kernel::op::RefusalCode;
 use kernel::{Command, Event, Fault, Level, Operation, Tx};
 use schemars::JsonSchema;
@@ -29,7 +29,13 @@ pub fn seen(tx: &Tx, e: &Event) -> Value {
 pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     let listening = tx.by::<Workflow>("listens", &(&e.kind, &e.scope.0), None, usize::MAX)?.items;
     let waiting = tx.by::<StepRun>("awaits", &(&e.kind,), None, usize::MAX)?.items;
-    if listening.is_empty() && waiting.is_empty() {
+    // What the branch says that the event is about, if it differs from the default branch.
+    let (repo, branch) = (e.data["repo"].as_str(), e.data["branch"].as_str());
+    let own = match (repo, branch) {
+        (Some(r), Some(b)) => in_code::of_branch(tx, r, b)?,
+        _ => Vec::new(),
+    };
+    if listening.is_empty() && waiting.is_empty() && own.is_empty() {
         return Ok(());
     }
     let event = seen(tx, e);
@@ -39,11 +45,31 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         e.data["run"].as_str().filter(|_| about_run).map(str::to_owned)
     });
     let parent = cause.map(|r| tx.get::<Run>(&r)).transpose()?.flatten();
+    let on = |w: &Workflow, d: &Definition| -> Vec<Trigger> {
+        let here = |t: &&Trigger| t.event.as_ref() == Some(&e.kind) && *t.place.as_ref().unwrap_or(&w.place) == e.scope;
+        d.on.iter().filter(here).cloned().collect()
+    };
     for w in listening {
         let d = version(tx, &w.id, w.version)?.definition;
-        let here = |t: &&Trigger| t.event.as_ref() == Some(&e.kind) && *t.place.as_ref().unwrap_or(&w.place) == e.scope;
-        let on: Vec<&Trigger> = d.on.iter().filter(here).collect();
-        consider(tx, &w, &d, &on, StartedBy::Event, e, &event, parent.as_ref())?;
+        let changed = own.iter().any(|o| o.workflow == w.id && o.widens.is_empty());
+        // Where a branch changes a check, both say what they find, and the one that others agreed on
+        // is the one that counts (CODE-17). Anything else is done once, as the branch says.
+        if !changed || d.steps.iter().any(|s| s.check.is_some()) {
+            consider(tx, &w, &d, w.version, &on(&w, &d), StartedBy::Event, e, &event, parent.as_ref())?;
+        }
+    }
+    for o in own.iter().filter(|o| o.widens.is_empty()) {
+        let Some(mut w) = tx.get::<Workflow>(&o.workflow)? else { continue };
+        let d = version(tx, &w.id, o.version)?.definition;
+        let on = on(&w, &d);
+        if on.is_empty() {
+            continue;
+        }
+        if w.status == Status::Draft {
+            // Only this branch has it, so whoever brought it there answers for it.
+            w.owner.clone_from(&o.by);
+        }
+        consider(tx, &w, &d, o.version, &on, StartedBy::Event, e, &event, parent.as_ref())?;
     }
     for s in waiting {
         awaited(tx, &s, e, &event)?;
@@ -57,7 +83,8 @@ fn consider(
     tx: &mut Tx,
     w: &Workflow,
     d: &Definition,
-    on: &[&Trigger],
+    number: u64,
+    on: &[Trigger],
     by: StartedBy,
     e: &Event,
     event: &Value,
@@ -84,8 +111,13 @@ fn consider(
                 repeats: None,
                 replays: None,
             };
-            let s = Start { untrusted: e.untrusted, parent: parent.cloned(), ..Start::new(cause) };
-            start(tx, w, w.version, s)?.map(|r| r.id)
+            let s = Start {
+                untrusted: e.untrusted,
+                parent: parent.cloned(),
+                edited: number != w.version,
+                ..Start::new(cause)
+            };
+            start(tx, w, number, s)?.map(|r| r.id)
         }
         Err(why) => Err(why),
     };
@@ -112,7 +144,7 @@ fn can_see(tx: &Tx, w: &Workflow, d: &Definition, e: &Event) -> Result<bool, Fau
 }
 
 /// `None` if one of the triggers and the workflow's own condition hold for the event.
-pub fn why_not(d: &Definition, on: &[&Trigger], event: &Value) -> Option<String> {
+pub fn why_not(d: &Definition, on: &[Trigger], event: &Value) -> Option<String> {
     let about = json!({ "event": event });
     let holds = |when: &Option<String>| match when.as_ref().map(|t| expr::parse(t)) {
         None => None,
@@ -170,7 +202,7 @@ pub fn on_due(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
         audited: false,
     };
     let event = seen(tx, &e);
-    consider(tx, &w, &d, &[t], StartedBy::Schedule, &e, &event, None)
+    consider(tx, &w, &d, w.version, std::slice::from_ref(t), StartedBy::Schedule, &e, &event, None)
 }
 
 /// Goes on with a step that waited for this event.
@@ -235,7 +267,7 @@ impl Command for Receive {
                 audited: false,
             };
             let event = seen(tx, &e);
-            consider(tx, &w, &d, &[t], StartedBy::Request, &e, &event, None)?;
+            consider(tx, &w, &d, w.version, std::slice::from_ref(t), StartedBy::Request, &e, &event, None)?;
             Ok(Received { received: true })
         })
     }
