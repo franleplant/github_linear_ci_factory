@@ -13,7 +13,10 @@ fn main() -> std::io::Result<()> {
         for f in files {
             let (path, name) = (f.path(), f.file_name());
             if let Some(name) = name.to_string_lossy().strip_suffix(".md") {
-                let _ = writeln!(out, "    ({:?}, include_str!({path:?})),", format!("{part}/{name}"));
+                let text = std::fs::read_to_string(&path)?;
+                // A generated page says so on its first line, which is only for whoever edits it.
+                let text = if text.starts_with("<!--") { text.split_once('\n').map_or("", |(_, t)| t) } else { &text };
+                let _ = writeln!(out, "    ({:?}, {text:?}),", format!("{part}/{name}"));
             }
         }
     }

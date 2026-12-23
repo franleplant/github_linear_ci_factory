@@ -52,7 +52,7 @@ function List() {
     );
   return (
     <div className="calls">
-      <header>
+      <div className="top">
         <h1>The same through MCP or a terminal</h1>
         <div role="group" aria-label="Show as">
           {(Object.keys(ways) as Way[]).map((w) => (
@@ -61,7 +61,7 @@ function List() {
             </button>
           ))}
         </div>
-      </header>
+      </div>
       {part("What this page shows", reads)}
       {part("What you can do here", acts)}
     </div>

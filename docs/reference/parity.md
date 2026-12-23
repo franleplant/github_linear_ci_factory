@@ -9,13 +9,13 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Add member | Not yet. Agents, commands, and programs only. | `access_add_member` | `plumbline access add-member` |
-| Create access token | Not yet. Agents, commands, and programs only. | `access_add_token` | `plumbline access add-token` |
+| Add member | Not on screen | `access_add_member` | `plumbline access add-member` |
+| Create access token | Not on screen | `access_add_token` | `plumbline access add-token` |
 | Create team | tickets | `access_create_team` | `plumbline access create-team` |
-| Give access | Not yet. Agents, commands, and programs only. | `access_give` | `plumbline access give` |
+| Give access | Not on screen | `access_give` | `plumbline access give` |
 | Who am I | shell, tickets | `access_me` | `plumbline access me` |
 | Members | access | `access_members` | `plumbline access members` |
-| Revoke access token | Not yet. Agents, commands, and programs only. | `access_revoke_token` | `plumbline access revoke-token` |
+| Revoke access token | Not on screen | `access_revoke_token` | `plumbline access revoke-token` |
 | Teams | tickets | `access_teams` | `plumbline access teams` |
 
 ## docs
@@ -32,7 +32,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | Cancel ticket | tickets | `tickets_cancel` | `plumbline tickets cancel` |
 | Claim | tickets | `tickets_claim` | `plumbline tickets claim` |
-| Claim next | Not yet. Agents, commands, and programs only. | `tickets_claim_next` | `plumbline tickets claim-next` |
+| Claim next | Not on screen | `tickets_claim_next` | `plumbline tickets claim-next` |
 | New ticket | tickets | `tickets_create` | `plumbline tickets create` |
 | Finish | tickets | `tickets_finish` | `plumbline tickets finish` |
 | Ticket | tickets | `tickets_get` | `plumbline tickets get` |
@@ -40,9 +40,9 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Tickets | tickets | `tickets_list` | `plumbline tickets list` |
 | Ready work | tickets | `tickets_ready` | `plumbline tickets ready` |
 | Release | tickets | `tickets_release` | `plumbline tickets release` |
-| Renew hold | Not yet. Agents, commands, and programs only. | `tickets_renew` | `plumbline tickets renew` |
+| Renew hold | Not on screen | `tickets_renew` | `plumbline tickets renew` |
 | Reopen | tickets | `tickets_reopen` | `plumbline tickets reopen` |
-| Remove link | Not yet. Agents, commands, and programs only. | `tickets_unlink` | `plumbline tickets unlink` |
+| Remove link | Not on screen | `tickets_unlink` | `plumbline tickets unlink` |
 
 ## Left to a person
 

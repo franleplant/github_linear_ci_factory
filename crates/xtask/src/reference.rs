@@ -88,7 +88,7 @@ fn parity(r: &Registry) -> String {
             let _ =
                 write!(out, "\n## {area}\n\n| View or action | On screen | MCP | Command line |\n|---|---|---|---|\n");
         }
-        let places = found.get(op.name).map_or("Not yet. Agents, commands, and programs only.".into(), |p| {
+        let places = found.get(op.name).map_or("Not on screen".into(), |p| {
             p.iter().map(|p| if p.is_empty() { "everywhere" } else { p }).collect::<Vec<_>>().join(", ")
         });
         let _ = writeln!(

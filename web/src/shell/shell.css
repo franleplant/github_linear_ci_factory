@@ -6,7 +6,7 @@
 .side a:hover { color: var(--text); }
 .side a.active { background: var(--accent-soft); color: var(--text); font-weight: 560; }
 .side footer { margin-top: auto; display: grid; gap: var(--s1); }
-.side footer .button { justify-content: space-between; }
+.side footer .button { justify-content: space-between; padding: 6px 12px; }
 main { min-width: 0; }
 .page { padding: var(--s5) clamp(var(--s4), 4vw, var(--s6)); display: grid; gap: var(--s5); align-content: start; }
 .page > header { display: flex; flex-wrap: wrap; gap: var(--s3); justify-content: space-between; align-items: center; }

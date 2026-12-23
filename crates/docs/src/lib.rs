@@ -14,7 +14,7 @@ pub fn register(r: Registry) -> Registry {
 
 /// The first heading, and the first paragraph after it on one line.
 fn heading(text: &str) -> (String, String) {
-    let mut lines = text.lines().filter(|l| !l.starts_with("<!--"));
+    let mut lines = text.lines();
     let title = lines.find_map(|l| l.strip_prefix("# ")).unwrap_or_default().to_owned();
     let about: Vec<&str> = lines.skip_while(|l| l.is_empty()).take_while(|l| !l.is_empty()).collect();
     (title, about.join(" "))
