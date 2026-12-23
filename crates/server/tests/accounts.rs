@@ -53,25 +53,13 @@ impl Site {
             loop {
                 let mut did = false;
                 for realm in self.engine.realms().unwrap() {
-                    while mail::work(&self.engine, &realm, &post).unwrap() {
-                        self.number();
-                        did = true;
-                    }
+                    did |= mail::work(&self.engine, &realm, &post).unwrap();
                     did |= self.engine.registry().workers["accounts"](&self.engine, &realm, now() + later).unwrap();
                 }
                 if !did {
                     break;
                 }
             }
-        }
-    }
-    /// Numbers the mail that just came. Two can come within one tick of the clock that files go by.
-    fn number(&self) {
-        let names = || std::fs::read_dir(self.folder.join("mail")).unwrap().map(|f| f.unwrap().path());
-        let is_new = |p: &PathBuf| !p.file_name().unwrap().to_str().unwrap().starts_with("in-order-");
-        let (count, new) = (names().count(), names().find(is_new));
-        if let Some(new) = new {
-            std::fs::rename(&new, new.with_file_name(format!("in-order-{count:06}.json"))).unwrap();
         }
     }
     /// The newest mail to an address: its subject and text.
@@ -85,7 +73,7 @@ impl Site {
             })
             .filter(|(_, v)| v["to"] == to)
             .collect();
-        all.sort_by(|(a, _), (b, _)| a.cmp(b));
+        all.sort_by(|a, b| a.0.cmp(&b.0));
         let v = &all.last().unwrap_or_else(|| panic!("no mail to {to}")).1;
         (v["subject"].as_str().unwrap().into(), v["body"].as_str().unwrap().into())
     }
