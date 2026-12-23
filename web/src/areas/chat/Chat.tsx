@@ -1,7 +1,7 @@
 import { Archive, ArrowLeft, AtSign, CalendarClock, Hash, Inbox, Lock, MessagesSquare, Plus, Search, Settings2, Users, Vote, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import type { ChannelLine } from "../../api/ops.gen";
 import { fullTime, plural, t } from "../../text";
 import { Act, Avatar, CheckField, FormButton, Loaded, Notice, TextField, Waiting, useNow } from "../../ui";
@@ -42,7 +42,7 @@ function Line(p: { line: ChannelLine }) {
 function Sidebar(p: { narrow: boolean }) {
   const read = useRead("chat.overview", {});
   const later = useRead("chat.scheduled", {});
-  const mine = useRead("decisions.list", { mine: true });
+  const mine = useAll("decisions.list", { mine: true });
   const waiting = useOutboxAtStart().filter((w) => w.problem);
   const go = useNavigate();
   const views = (o: { threads: string[]; mentions: number; channels: ChannelLine[]; direct: ChannelLine[] }): [string, ReactNode, string, number][] => [

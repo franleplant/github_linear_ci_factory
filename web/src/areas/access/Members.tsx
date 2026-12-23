@@ -2,7 +2,7 @@ import "./access.css";
 import { Bot, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { Route, Routes, useLocation, useNavigate } from "react-router";
-import { org, useRead } from "../../api/client";
+import { org, useAll } from "../../api/client";
 import type { LevelName, Member, RoleName } from "../../api/ops.gen";
 import { t } from "../../text";
 import {
@@ -165,7 +165,7 @@ function List() {
 }
 
 function Everyone() {
-  const members = useRead("access.members", {});
+  const members = useAll("access.members", {});
   const about = useStanding();
   const order = (m: Member) => (m.kind === "agent" ? 9 : ["owner", "admin", "member", "guest"].indexOf(m.role));
   return (
@@ -185,7 +185,7 @@ function Everyone() {
 
 const reach = { public: t("Public"), organization: t("Organization"), private: t("Private"), sealed: t("Private") };
 function Teams() {
-  const teams = useRead("access.teams", {});
+  const teams = useAll("access.teams", {});
   return (
     <Loaded
       read={teams}
@@ -210,7 +210,7 @@ function Teams() {
 }
 
 function Invitations() {
-  const open = useRead("access.invitations", {});
+  const open = useAll("access.invitations", {});
   const teams = useTeams();
   return (
     <Loaded

@@ -59,15 +59,7 @@ fn said(v: &View, h: &Happened) -> Result<Vec<Line>, Fault> {
             }
             let source = format!("note:{ticket}/{}", n.seq);
             let place = n.scope();
-            Ok(vec![Line {
-                talk: format!("ticket:{ticket}"),
-                at: n.at,
-                source,
-                kind: Kind::Note,
-                by: n.author.member,
-                run: n.author.run,
-                place,
-            }])
+            Ok(vec![Line { talk: format!("ticket:{ticket}"), at: n.at, source, kind: Kind::Note, by: n.author, place }])
         }
         "memory.saved" => {
             let Some(f) = v.get::<Fact>(&id(e, "fact"))? else { return Ok(vec![]) };
@@ -77,15 +69,7 @@ fn said(v: &View, h: &Happened) -> Result<Vec<Line>, Fault> {
             let source = format!("memory:{}", f.id);
             let learned = f.source.clone().filter(|s| ["ticket:", "pull:", "run:"].iter().any(|k| s.starts_with(k)));
             let talk = learned.unwrap_or_else(|| source.clone());
-            Ok(vec![Line {
-                talk,
-                at: f.at,
-                source,
-                kind: Kind::Fact,
-                by: f.by.member.clone(),
-                run: f.by.run.clone(),
-                place: f.scope(),
-            }])
+            Ok(vec![Line { talk, at: f.at, source, kind: Kind::Fact, by: f.by.clone(), place: f.scope() }])
         }
         "run.changed" | "run.finished" => helper(v, &id(e, "run")),
         _ => Ok(vec![]),
@@ -115,7 +99,7 @@ fn message(v: &View, id: &str) -> Result<Option<Line>, Fault> {
             Kind::Direct
         }
     };
-    Ok(Some(Line { talk, at: m.at, source: m.subject(), kind, by: m.by, run: m.run, place: m.place }))
+    Ok(Some(Line { talk, at: m.at, source: m.subject(), kind, by: m.author(), place: m.place }))
 }
 /// What an agent asked another one to do, and what that one reported.
 fn helper(v: &View, id: &str) -> Result<Vec<Line>, Fault> {
@@ -128,8 +112,7 @@ fn helper(v: &View, id: &str) -> Result<Vec<Line>, Fault> {
         at,
         source: format!("{what}:{id}"),
         kind,
-        by,
-        run: Some(run.to_owned()),
+        by: Author { member: by, client: None, run: Some(run.to_owned()) },
         place: r.place.clone(),
     };
     let mut all: Vec<Line> =

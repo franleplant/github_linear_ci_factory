@@ -1,6 +1,6 @@
 // Values that steps need and nobody can read back (WF-17).
 import { KeyRound } from "lucide-react";
-import { useRead } from "../../api/client";
+import { useAll } from "../../api/client";
 import type { Secret } from "../../api/ops.gen";
 import { list, t } from "../../text";
 import { Act, By, FormButton, Loaded, Notice, Reference, Tag, TextField, Time } from "../../ui";
@@ -47,7 +47,7 @@ function One(p: { secret: Secret; place: boolean }) {
 
 export function Secrets() {
   const place = useWhere();
-  const read = useRead("secrets.list", place ? { place } : {});
+  const read = useAll("secrets.list", place ? { place } : {});
   const add = (
     <FormButton
       op="secrets.set"

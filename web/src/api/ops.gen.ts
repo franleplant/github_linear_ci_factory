@@ -1106,6 +1106,8 @@ export type ClaimsOfChange = {
   /** One sentence about all of these claims. */
   summary: string;
   claims: (JudgedClaim)[];
+  /** Claims of tickets that you cannot see. They count all the same. */
+  claims_not_shown: number;
 };
 export type CodeLine = {
   /** Its number before the change. Absent for a new line. */
@@ -1122,9 +1124,9 @@ export type CoinedTerm = {
   meaning: string;
   /** The message that used it first, and who wrote that. */
   first: string;
-  by: string;
+  by: Author;
   /** The person who corrected the explanation. Otherwise a model wrote it. */
-  corrected_by?: string | null;
+  corrected_by?: Author | null;
 };
 export type CommitView = {
   id: Oid;
@@ -2029,8 +2031,7 @@ export type ExchangeLine = {
   kind: ExchangeKind;
   /** Where it was written, or what it is about, such as `pull:12`. */
   talk: string;
-  by: string;
-  run?: string | null;
+  by: Author;
   at: number;
   /** Absent if it is gone from where it was written, or came from something you cannot read. */
   text?: string | null;
@@ -4843,6 +4844,8 @@ export type Run = {
   audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
+  /** The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too (CODE-18). */
+  under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
@@ -4913,7 +4916,7 @@ export type RunPause = {
   /** Other runs wait because of it, and the owner was told (WF-11). */
   told?: boolean;
 };
-export type RunPauseCause = "person" | "budget" | "emergency" | "owner" | "parent";
+export type RunPauseCause = "person" | "budget" | "emergency" | "owner" | "parent" | "author";
 export type RunStartedBy = "event" | "schedule" | "request" | "hand" | "workflow" | "plumbline";
 export type RunState = "running" | "paused" | "succeeded" | "failed" | "cancelled" | "queued" | "waiting" | "cancelling";
 /** What makes a run a test. */
@@ -6131,6 +6134,8 @@ export type Workflow = {
   uses?: (string)[];
   /** Other workflows can run it, or use its step. */
   shared?: boolean;
+  /** It is paused because an agent is that added or changed it, and goes on with that agent. */
+  held?: boolean;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
   /** Events that matched while it was paused. */
@@ -6144,6 +6149,15 @@ export type WorkflowAsStep = {
   /** The one in force when it runs, if left out. */
   version?: number | null;
   inputs?: Record<string, unknown>;
+};
+/** Who made a workflow what it is, for its page. */
+export type WorkflowAuthors = {
+  /** The agents that added or changed it, or something it uses, since a person last accepted it as it stands. It pauses when one of them does. */
+  agents: (string)[];
+  /** What its text allows, and it may not do because of who made it what it is. */
+  held_back: (string)[];
+  /** What it still could not do if you accepted it as it stands, because you may not do it. */
+  beyond_you: (string)[];
 };
 export type WorkflowDefinition = {
   name: string;
@@ -6369,7 +6383,13 @@ export type WorkflowWaits = {
   version: number;
   /** What it could do that the version in force cannot, in words. */
   widens: (string)[];
-  /** Who brought it to the default branch. */
+  /** What it allows, or allowed before, and whoever changed it may not do (CODE-18). */
+  beyond?: (string)[];
+  /** It was changed by a run that had read something from outside. */
+  outside?: boolean;
+  /** Those who accepted it so far, each for what they may do. It needs others for the rest. */
+  accepted?: (string)[];
+  /** Who changed it, or brought it to the default branch. */
   by: Author;
 };
 /** When someone works. Minutes are after midnight in their own time. */
@@ -7008,6 +7028,8 @@ export interface Ops {
   audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
+  /** The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too (CODE-18). */
+  under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
@@ -7362,7 +7384,7 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
-  /** Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost. */
+  /** Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost. An agent can lower a budget, and cannot raise one that its own work may count against. */
   "budgets.set": { input: {
   /** `org`, `team:…`, `repo:…`, `workflow:…`, `agent:…` or `run:…`. */
   budget: string;
@@ -14423,6 +14445,8 @@ export interface Ops {
   audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
+  /** The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too (CODE-18). */
+  under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
@@ -14617,6 +14641,8 @@ export interface Ops {
   audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
+  /** The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too (CODE-18). */
+  under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
@@ -14687,6 +14713,8 @@ export interface Ops {
   audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
+  /** The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too (CODE-18). */
+  under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
@@ -14755,6 +14783,8 @@ export interface Ops {
   audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
+  /** The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too (CODE-18). */
+  under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
@@ -14821,6 +14851,8 @@ export interface Ops {
   audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
+  /** The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too (CODE-18). */
+  under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
@@ -16895,7 +16927,7 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
-  /** Accepts a change to a workflow that waits: one in a repository that lets it do more than before, or any change where a second person is asked for. Until then the earlier version runs. */
+  /** Accepts a change to a workflow that waits, and until then the earlier version runs. Where nothing waits, it accepts the version in force as it stands: the agents and people who made it no longer limit it, and what you may do at this moment does. */
   "workflows.accept": { input: {
   workflow: string;
   /** Exactly the version you looked at. */
@@ -16927,6 +16959,8 @@ export interface Ops {
   uses?: (string)[];
   /** Other workflows can run it, or use its step. */
   shared?: boolean;
+  /** It is paused because an agent is that added or changed it, and goes on with that agent. */
+  held?: boolean;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
   /** Events that matched while it was paused. */
@@ -16991,6 +17025,8 @@ export interface Ops {
   uses?: (string)[];
   /** Other workflows can run it, or use its step. */
   shared?: boolean;
+  /** It is paused because an agent is that added or changed it, and goes on with that agent. */
+  held?: boolean;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
   /** Events that matched while it was paused. */
@@ -17007,6 +17043,8 @@ export interface Ops {
   workflow: Workflow;
   version: WorkflowVersion;
   abilities: (string)[];
+  /** Who made it what it is, and what it cannot do because of them. */
+  authors: WorkflowAuthors;
   /** When its next schedule is due, if it has one and is on. */
   next_at?: number | null;
   /** Give this back when saving, to not undo what someone else changed meanwhile. */
@@ -17083,6 +17121,8 @@ export interface Ops {
   uses?: (string)[];
   /** Other workflows can run it, or use its step. */
   shared?: boolean;
+  /** It is paused because an agent is that added or changed it, and goes on with that agent. */
+  held?: boolean;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
   /** Events that matched while it was paused. */
@@ -17180,6 +17220,8 @@ export interface Ops {
   audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
+  /** The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too (CODE-18). */
+  under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
@@ -17239,6 +17281,8 @@ export interface Ops {
   uses?: (string)[];
   /** Other workflows can run it, or use its step. */
   shared?: boolean;
+  /** It is paused because an agent is that added or changed it, and goes on with that agent. */
+  held?: boolean;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
   /** Events that matched while it was paused. */
@@ -17293,6 +17337,8 @@ export interface Ops {
   uses?: (string)[];
   /** Other workflows can run it, or use its step. */
   shared?: boolean;
+  /** It is paused because an agent is that added or changed it, and goes on with that agent. */
+  held?: boolean;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
   /** Events that matched while it was paused. */
@@ -17341,6 +17387,8 @@ export interface Ops {
   audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
+  /** The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too (CODE-18). */
+  under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
@@ -17399,6 +17447,8 @@ export interface Ops {
   uses?: (string)[];
   /** Other workflows can run it, or use its step. */
   shared?: boolean;
+  /** It is paused because an agent is that added or changed it, and goes on with that agent. */
+  held?: boolean;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
   /** Events that matched while it was paused. */
@@ -17462,6 +17512,8 @@ export interface Ops {
   audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
+  /** The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too (CODE-18). */
+  under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
@@ -17520,6 +17572,8 @@ export interface Ops {
   uses?: (string)[];
   /** Other workflows can run it, or use its step. */
   shared?: boolean;
+  /** It is paused because an agent is that added or changed it, and goes on with that agent. */
+  held?: boolean;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
   /** Events that matched while it was paused. */
@@ -17621,7 +17675,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agents.work": { title: "Agent at work", about: "How far an agent is with its step of a run: its plan, what it does now, and what it cost so far.", query: true, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json"} },
   "budgets.get": { title: "Budget", about: "What a team, repository, workflow, agent, run or the organization may spend, and has spent. Amounts are in millionths of a dollar.", query: true, destructive: false, needs: ["budget"], fields: {"budget":"text"} },
   "budgets.list": { title: "Budgets", about: "The budgets of teams, repositories, workflows and the organization that you can see. Those of single runs are on the run.", query: true, destructive: false, needs: [], fields: {"place":"text","after":"text"} },
-  "budgets.set": { title: "Set budget", about: "Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost.", query: false, destructive: false, needs: ["budget","dollars"], fields: {"budget":"text","dollars":"json","days":"json"} },
+  "budgets.set": { title: "Set budget", about: "Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost. An agent can lower a budget, and cannot raise one that its own work may count against.", query: false, destructive: false, needs: ["budget","dollars"], fields: {"budget":"text","dollars":"json","days":"json"} },
   "chat.add_emoji": { title: "Add emoji", about: "Adds a picture that everyone in the organization can use as an emoji.", query: false, destructive: false, needs: ["name","base64"], fields: {"name":"text","base64":"text"} },
   "chat.add_members": { title: "Add to channel", about: "Adds members or whole teams to a channel. In a private channel, or for a guest or a team, this needs manage access.", query: false, destructive: false, needs: ["channel"], fields: {"channel":"text","members":"texts","teams":"texts"} },
   "chat.archive_channel": { title: "Archive channel", about: "Closes a channel to new messages, or opens it again. Everything in it stays and can be searched.", query: false, destructive: false, needs: ["channel","archived"], fields: {"channel":"text","archived":"flag"} },
@@ -18093,7 +18147,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "work.cancel": { title: "Cancel lengthy work", about: "Stops something that takes a while. What it has done already stays done.", query: false, destructive: false, needs: ["work"], fields: {"work":"text"} },
   "work.get": { title: "Lengthy work", about: "How far something is that takes a while: what is done, whether it goes on, and why it stopped if it failed.", query: true, destructive: false, needs: ["work"], fields: {"work":"text"} },
   "work.list": { title: "All lengthy work", about: "What takes a while and was started in places you can see. What still goes on comes first, then the newest.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
-  "workflows.accept": { title: "Accept workflow", about: "Accepts a change to a workflow that waits: one in a repository that lets it do more than before, or any change where a second person is asked for. Until then the earlier version runs.", query: false, destructive: false, needs: ["workflow","version"], fields: {"workflow":"text","version":"json"} },
+  "workflows.accept": { title: "Accept workflow", about: "Accepts a change to a workflow that waits, and until then the earlier version runs. Where nothing waits, it accepts the version in force as it stands: the agents and people who made it no longer limit it, and what you may do at this moment does.", query: false, destructive: false, needs: ["workflow","version"], fields: {"workflow":"text","version":"json"} },
   "workflows.allow_publishing": { title: "Allow publishing", about: "Lets one workflow put what it reads in a restricted place where people can see it who cannot read that place, or stops letting it. For whoever manages the restricted place.", query: false, destructive: true, needs: ["from","workflow","to"], fields: {"from":"text","workflow":"text","to":"text","allowed":"flag"} },
   "workflows.check": { title: "Check a workflow", about: "Finds the mistakes in a workflow's text without saving it, and says in words what it could do.", query: true, destructive: false, needs: ["place","text"], fields: {"place":"text","text":"text"} },
   "workflows.decline": { title: "Decline change", about: "Turns down a change to a workflow that waits. The version in force stays, and the text of the change can still be read among the versions.", query: false, destructive: false, needs: ["workflow","version"], fields: {"workflow":"text","version":"json"} },
@@ -18398,10 +18452,12 @@ export const events: Record<string, string> = {
   "work.started": "Something that takes a while was started.",
   "workflow.accepted": "Someone accepted a change to a workflow that waited.",
   "workflow.broke": "A step of a workflow failed that did not fail before. It is said once, and not again for each run until the step has succeeded.",
+  "workflow.changed_by_agent": "An agent turned on a workflow, or changed one that is on. Whoever answers for the workflow is told.",
   "workflow.declined": "A change to a workflow that waited was declined. The version before it stays in force.",
   "workflow.held_up": "A paused run of a workflow keeps later ones waiting. It is said once for each pause.",
   "workflow.looped": "Workflows started each other so many times in a row that the next one was not started.",
   "workflow.paused": "A workflow was paused. It starts nothing until it is resumed.",
+  "workflow.paused_with_agent": "A workflow was paused because an agent that added or changed it is paused or gone. It goes on with the agent, or when a person accepts or takes over the workflow.",
   "workflow.removed": "A workflow was removed. Its runs are kept.",
   "workflow.review_set": "Whether changes to a workflow need a second person was changed.",
   "workflow.saved": "A workflow was created, or a new version of it was saved.",

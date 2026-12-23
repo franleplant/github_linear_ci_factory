@@ -9,8 +9,6 @@ A ticket template: what it asks for and what it creates.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `templates_get` |
@@ -48,8 +46,6 @@ The ticket templates of a team, by name.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `templates_list` |
@@ -80,8 +76,6 @@ Removes a template. Tickets created from it stay.
 
 Has consequences that are hard to undo. Preview it first.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `templates_remove` |
@@ -101,8 +95,6 @@ plumbline templates remove $RELEASE
 ## Save template
 
 Saves a group of linked tickets to create again later. Write {{name}} in a text for what differs each time, and list it as a parameter.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -143,8 +135,6 @@ RELEASE=$(plumbline templates save core "Release" '[{"create": {"name": "prepare
 
 Saves a ticket, all its parts, and the links among them as a template. Edit it afterwards to say what differs each time.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `templates_save_ticket` |
@@ -180,8 +170,6 @@ plumbline templates save-ticket $MOVE "Move"
 ## Create from template
 
 Creates every ticket and link of a template in one step.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

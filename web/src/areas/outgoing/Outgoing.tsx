@@ -2,7 +2,7 @@
 import { Pencil, Plus, Send } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Route, Routes, useNavigate, useParams } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import { type AddressView, type Attempt, type Delivery, events } from "../../api/ops.gen";
 import { list, plural, t } from "../../text";
 import { Act, By, Facts, FormButton, Loaded, More, Notice, ObjectPage, Page, Reference, Row, Rows, Section, SelectField, Side, Tabs, TextField, Time } from "../../ui";
@@ -35,7 +35,7 @@ function AddressFields(p: { address?: AddressView }) {
 
 function NewAddress() {
   const go = useNavigate();
-  const teams = useRead("access.teams", {});
+  const teams = useAll("access.teams", {});
   return (
     <FormButton
       op="outgoing.create"

@@ -88,7 +88,7 @@ pub fn put_in(v: &View, d: Definition) -> Result<(Definition, Vec<Problem>), Fau
     Ok((d, missing.into_iter().chain(wrong).collect()))
 }
 /// `NAME@VERSION`
-fn parts(name: &str) -> Option<(&str, u64)> {
+pub(crate) fn parts(name: &str) -> Option<(&str, u64)> {
     let (id, n) = name.split_once('@')?;
     n.parse().ok().filter(|n| *n > 0).map(|n| (id, n))
 }

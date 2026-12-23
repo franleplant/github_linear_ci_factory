@@ -1,6 +1,6 @@
 import { Eye, EyeOff, Plus } from "lucide-react";
 import { type ReactNode, useRef } from "react";
-import { useRead, useStart } from "../../api/client";
+import { useAll, useRead, useStart } from "../../api/client";
 import type { CheckWarning, CriticalPiece, EvidenceAsked, JudgedClaim, Ops } from "../../api/ops.gen";
 import { fromServer, list, number, plural, t } from "../../text";
 import { Act, Anchored, By, FormButton, Loaded, Picker, Reference, Row, Rows, Section, StatusMark, Tag, TextField, Time } from "../../ui";
@@ -310,7 +310,7 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
   const read = useRead("evidence.view", { on: p.subject });
   const steady = useRef(new Steady());
   // A running copy says more than a recording of one.
-  const previews = useRead("previews.list", { about: p.subject }).data?.items.filter((d) => d.kind === "preview" && d.state === "open") ?? [];
+  const previews = useAll("previews.list", { about: p.subject }).data?.items.filter((d) => d.kind === "preview" && d.state === "open") ?? [];
   return (
     <Loaded read={read}>
       {(v) => {
@@ -319,7 +319,7 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
         const open = v.warnings.filter((w) => !w.accepted);
         return (
           <div className="evidence">
-            <p className="summary">{summary(v.claims)}</p>
+            <p className="summary">{summary(v.claims, v.claims_not_shown)}</p>
             {v.warnings.length > 0 && (
               <Section title={plural(v.warnings.length, { one: "{n} check became weaker", other: "{n} checks became weaker" })}>
                 <ul className="warnings">
@@ -339,13 +339,13 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
               }
             >
               <Asked of={v.asked} />
-              {v.claims.length === 0 && <p className="muted">{t("This change says nothing about what should hold.")}</p>}
+              {v.claims.length + v.claims_not_shown === 0 && <p className="muted">{t("This change says nothing about what should hold.")}</p>}
               <ol className="claims">
                 {steady.current.sort(v.claims).map((c) => (
                   <Claim key={c.claim.id} of={c} on={p.subject} here={p.subject} repo={repo} checks={checks} />
                 ))}
               </ol>
-              {v.claims_not_shown > 0 && <p className="muted">{plural(v.claims_not_shown, { one: "{n} more claim comes from a ticket that you cannot see. It counts all the same.", other: "{n} more claims come from tickets that you cannot see. They count all the same." })}</p>}
+              {v.claims_not_shown > 0 && <p className="muted">{plural(v.claims_not_shown, { one: "{n} claim is not shown here. It counts all the same.", other: "{n} claims are not shown here. They count all the same." })}</p>}
             </Section>
             {previews.length > 0 && (
               <Section title={t("Try it")}>

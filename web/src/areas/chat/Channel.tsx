@@ -1,6 +1,6 @@
 import { UserMinus } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-import { useAct, useRead } from "../../api/client";
+import { useAct, useAll, useRead } from "../../api/client";
 import type { ChannelMember } from "../../api/ops.gen";
 import { plural, t } from "../../text";
 import { Act, Asked, Avatar, FormButton, Loaded, Picker, RefusalText, Section, Tag, TextField, useMembers } from "../../ui";
@@ -46,7 +46,7 @@ function Toggle(p: { label: string; hint: string; on: boolean; set: (on: boolean
 export function ChannelDetails(p: { id: string; onGone: () => void }) {
   const read = useRead("chat.channel", { channel: p.id });
   const members = useMembers();
-  const teams = useRead("access.teams", {});
+  const teams = useAll("access.teams", {});
   const me = useRead("access.me", {}).data?.id;
   const add = useAct("chat.add_members");
   const act = useDo();

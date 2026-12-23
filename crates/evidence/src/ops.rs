@@ -219,6 +219,8 @@ pub struct Showing {
     /// One sentence about all of these claims.
     pub summary: String,
     pub claims: Vec<crate::standing::Judged>,
+    /// Claims of tickets that you cannot see. They count all the same.
+    pub claims_not_shown: u32,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct AboutOut {
@@ -254,7 +256,8 @@ impl Query for About {
             for known in claims::of_change(v, &c, &[])?.into_iter().filter(of) {
                 claims.push(crate::standing::judge(v, &pool, known)?);
             }
-            changes.push(Showing { on, repo: c.repo.clone(), summary: crate::standing::summary(&claims), claims });
+            let summary = crate::standing::summary(&claims, 0);
+            changes.push(Showing { on, repo: c.repo.clone(), summary, claims, claims_not_shown: 0 });
         }
         Ok(AboutOut { reports: vec![], changes, changes_not_shown: 0 })
     }
@@ -271,9 +274,11 @@ fn behind(v: &View, b: Behind, many: usize) -> Result<AboutOut, Fault> {
     for on in b.changes.iter().take(FEW) {
         let c = change(v, on)?;
         let pool = Pool::open(v, &c)?;
-        let claims = crate::standing::of(v, &pool, &crate::standing::paths(&pool)?)?;
-        let summary = crate::standing::summary(&claims);
-        changes.push(Showing { on: on.clone(), repo: c.repo.clone(), summary, claims });
+        let paths = crate::standing::paths(&pool)?;
+        let claims = crate::standing::of(v, &pool, &paths)?;
+        let claims_not_shown = crate::standing::hidden(v, &c, &paths)?;
+        let summary = crate::standing::summary(&claims, claims_not_shown);
+        changes.push(Showing { on: on.clone(), repo: c.repo.clone(), summary, claims, claims_not_shown });
     }
     Ok(AboutOut { reports, changes_not_shown: b.changes.len().saturating_sub(FEW) as u32, changes })
 }
@@ -457,7 +462,7 @@ impl Query for Properties {
         out.summary = if judged.is_empty() {
             "This repository does not say yet what should always hold.".into()
         } else {
-            standing::summary(&judged)
+            standing::summary(&judged, 0)
         };
         out.properties.sort_by_key(|p| {
             let s = p.now.standing;

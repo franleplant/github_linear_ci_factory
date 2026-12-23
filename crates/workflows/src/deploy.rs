@@ -252,6 +252,16 @@ fn find(v: &View, run: &Run, name: &str) -> Result<Option<Target>, Fault> {
     Ok(None)
 }
 
+/// Where a target belongs that a workflow of this place names.
+pub(crate) fn target(v: &View, place: &Scope, name: &str) -> Result<Option<Scope>, Fault> {
+    for at in [place, &Scope::org()] {
+        if let Some(t) = v.get::<Target>(&(at.0.clone(), name.to_owned()))? {
+            return Ok(Some(t.place));
+        }
+    }
+    Ok(None)
+}
+
 /// A step asks for a deployment. Gives its identifier, or in words why there is none.
 pub(crate) fn ask(tx: &mut Tx, doing: &Doing, i: usize, d: &Deploy) -> Result<Result<String, String>, Fault> {
     let run = &doing.run;
@@ -266,8 +276,7 @@ pub(crate) fn ask(tx: &mut Tx, doing: &Doing, i: usize, d: &Deploy) -> Result<Re
         return Ok(Err(why.into()));
     }
     // Its owner has to be able to change the target's place (ACC-13).
-    let me = doing.actor();
-    if tx.level_for(&Actor { caps: Vec::new(), ..me.clone() }, &t.place)? < Level::Write {
+    if tx.level_for(&doing.whoever(), &t.place)? < Level::Write {
         return Ok(Err(format!("The workflow's owner cannot deploy to {}, which belongs to {}.", t.name, t.place.0)));
     }
     if !t.policy.branches.is_empty() {
@@ -506,6 +515,7 @@ impl Site {
                 from: from.id.clone(),
                 at: from.at,
             }),
+            under: parent.as_ref().map(|r| r.under.clone()).unwrap_or_default(),
             parent,
             ..Start::new(cause)
         };
