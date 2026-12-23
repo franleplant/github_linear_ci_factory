@@ -1,7 +1,7 @@
 import { expect, say, test } from "./film";
 import { Agent, open, signIn } from "./product";
 
-const PLACES = ["Work", "Agents"];
+const PLACES = ["Now", "Work", "Agents", "Talk"];
 
 test("a few main screens lead to every page there is", { tag: "@film" }, async ({ page, request }) => {
   const boss = Agent.owner(request);

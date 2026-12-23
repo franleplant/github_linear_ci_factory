@@ -6,10 +6,12 @@
 
 pub mod access;
 pub mod agents;
+pub mod ask;
 pub mod branch;
 pub mod budget;
 pub mod evidence;
 pub mod graph;
+pub mod home;
 pub mod inbox;
 pub mod lease;
 pub mod pace;
@@ -23,3 +25,7 @@ pub mod splice;
 pub mod target;
 pub mod tickets;
 pub mod trust;
+
+// What people say to each other, and what they decide.
+pub mod chat;
+pub mod decision;

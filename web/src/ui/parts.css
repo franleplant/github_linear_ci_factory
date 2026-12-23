@@ -161,7 +161,7 @@ a.row-main:focus-visible { outline: none; }
 .page section > header { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); }
 .side-block { font-size: var(--small); }
 .side-block h2 { font-size: var(--small); color: var(--muted); font-weight: 560; }
-.connected { display: grid; gap: var(--s1); }
+.connected { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--s1); }
 .fact-list { display: grid; gap: var(--s2); }
 .fact-list > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--s2); align-items: center; }
 .fact-list dt { color: var(--muted); }
@@ -204,6 +204,13 @@ a.code-number:hover, button.code-number:hover { color: var(--text); }
 .said pre { padding: var(--s3) var(--s4); overflow: auto; border-radius: var(--radius); background: var(--sunk); }
 .said pre { font-variant-ligatures: none; }
 .said pre code { padding: 0; background: none; }
+.hljs-keyword, .hljs-built_in, .hljs-type, .hljs-tag, .hljs-name, .hljs-selector-tag { color: var(--code-word); }
+.hljs-string, .hljs-regexp, .hljs-attr, .hljs-addition, .hljs-symbol { color: var(--code-text); }
+.hljs-number, .hljs-literal, .hljs-variable, .hljs-deletion { color: var(--code-number); }
+.hljs-title, .hljs-section { font-weight: 640; }
+.hljs-comment, .hljs-meta { color: var(--muted); font-style: italic; }
+.emoji { font-size: 1.15em; line-height: 1; }
+img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit: contain; vertical-align: -0.3em; }
 .said blockquote { padding-inline-start: var(--s3); border-inline-start: 2px solid var(--line); color: var(--muted); }
 .said table { display: block; overflow: auto; border-collapse: collapse; }
 .said th, .said td { padding: 5px var(--s3); border: 1px solid var(--line); text-align: start; }
@@ -300,3 +307,18 @@ main > .waiting, main > .notice, main > [role="alert"] { padding-block: var(--s5
 .share-bar { flex: none; inline-size: 72px; block-size: 6px; border-radius: 3px; background: var(--sunk); border: 1px solid var(--edge); overflow: hidden; }
 .share-bar i { display: block; block-size: 100%; background: var(--text); }
 @media (max-width: 720px) { .timeline { --names: 136px; } }
+.follow { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); }
+.follow .inline-choice, .row-actions .inline-choice { gap: 6px; }
+.follow .lucide { inline-size: 14px; block-size: 14px; }
+
+/* One line down the side, like the plumb line everything here hangs on. */
+.trace { list-style: none; padding: 0; margin-inline-start: 5px; border-inline-start: 1px solid var(--edge); display: grid; gap: var(--s4); }
+.trace > li { position: relative; padding-inline-start: var(--s4); }
+.trace > li::before { content: ""; position: absolute; inset-inline-start: -4px; inset-block-start: 6px; inline-size: 7px; block-size: 7px; border-radius: 50%; background: var(--bg); border: 1px solid var(--edge); }
+.trace > li:has([aria-current])::before { background: var(--chalk); border-color: var(--chalk); }
+.trace-stage { color: var(--muted); font-size: var(--tiny); }
+.trace ul { list-style: none; padding: 0; display: grid; gap: var(--s2); }
+.trace ul > li { display: grid; gap: 1px; min-inline-size: 0; }
+.trace ul > li > :first-child { overflow-wrap: anywhere; }
+.trace [aria-current] .trace-title { font-weight: 560; }
+.trace-how { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); color: var(--muted); }

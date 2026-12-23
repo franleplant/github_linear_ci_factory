@@ -1,0 +1,433 @@
+# Claims about chat and decisions. The format is in docs/PROOF.md.
+
+[[claim]]
+supports = ["G12", "CHAT-16"]
+claim = "Every device ends up with exactly the conversation as it is, whatever it missed: no gaps, repeats, wrong order, or messages that were edited or removed meanwhile."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "chat_agrees_with_the_model_through_failures_and_lost_connections"
+limits = "400 seeds of 80 steps, with four members, two channels, threads and one ticket. The device is a model of the one in the web app, not the web app itself."
+
+[[claim]]
+supports = ["G12", "CHAT-16"]
+claim = "In the exported behaviours of the TLA+ model of messages, the product stores and shows what the model does after every step."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "every_exported_behaviour_of_the_message_model_is_what_the_product_does"
+limits = "40 behaviours of three messages and two readers. Not every behaviour of the model. The network is played by the test."
+
+[[claim]]
+supports = ["G8", "CHAT-1", "CHAT-6"]
+claim = "For everything in chat that takes an identifier, a private channel, its messages and a private ticket's discussion get the same answer as things that do not exist."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "nothing_tells_what_is_in_a_private_place"
+limits = "One member who belongs to neither place, and one input for each operation. Does not measure time taken."
+
+[[claim]]
+supports = ["CHAT-15", "G12"]
+claim = "A retention setting never removes a message and keeps an older one."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/chat.rs"
+check = "retention_never_removes_a_message_and_keeps_an_older_one"
+limits = "All inputs of the rule. Removing in storage is covered by the simulation and not by this."
+
+[[claim]]
+supports = ["CHAT-15", "G12"]
+claim = "What a retention setting removed stays gone, whatever time passes."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/chat.rs"
+check = "what_retention_removed_does_not_come_back"
+limits = "All inputs, with one setting. That a longer setting brings nothing back is only tested by the simulation."
+
+[[claim]]
+supports = ["CHAT-13", "CHAT-15"]
+claim = "Of several retention settings that apply, the shortest counts."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/chat.rs"
+check = "the_shortest_setting_wins"
+limits = "Up to four settings."
+
+[[claim]]
+supports = ["CHAT-11"]
+claim = "What is held back while someone is off arrives when they are next at work, within a week."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/chat.rs"
+check = "held_back_until_they_are_back_and_no_longer_than_a_week"
+limits = "Every minute of a week and all hours. Turning a time into a minute of the week is tested and not proved. Time zones are a fixed offset, so a change to summer time is not followed."
+
+[[claim]]
+supports = ["LIFE-6", "CHAT-9"]
+claim = "A decision changes only while it is open, so only the first answer counts and a late one changes nothing."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/decision.rs"
+check = "only_an_open_decision_changes"
+limits = "All inputs, for one step."
+
+[[claim]]
+supports = ["LIFE-6", "ACC-13"]
+claim = "An answer is accepted only from someone who was asked, or who has write access when nobody was named, in person where that is required."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/decision.rs"
+check = "an_answer_comes_from_someone_who_may_give_it"
+limits = "All inputs of the rule. How the product finds out who is asking is covered by the claims about access."
+
+[[claim]]
+supports = ["LIFE-6"]
+claim = "An option that approves something is never what happens when nobody answers."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/decision.rs"
+check = "silence_never_approves"
+limits = "Up to nine options. Whether an option approves something is what whoever asked said about it."
+
+[[claim]]
+supports = ["LIFE-6", "CHAT-9"]
+claim = "Decisions are asked, answered once, expire, are withdrawn, and are found by what was decided."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "only_the_first_answer_counts_and_silence_approves_nothing"
+limits = "One example of each. The screens and runs that wait for an answer are not covered."
+
+[[claim]]
+supports = ["CHAT-1"]
+claim = "Public channels are open to the organization to read, and to write after joining. Archived ones stay readable."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "anyone_in_the_organization_can_read_a_public_channel_and_joins_to_write"
+limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
+supports = ["CHAT-1", "ACC-3"]
+claim = "Nobody outside a private channel can tell that it exists, owners of the organization included."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "a_private_channel_does_not_exist_for_anyone_else"
+limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
+supports = ["CHAT-1"]
+claim = "The same people always get the same direct conversation, and nobody else can read it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "a_direct_conversation_is_the_same_one_each_time_and_nobody_elses"
+limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
+supports = ["CHAT-8", "G9"]
+claim = "An agent is in a private place only together with its sponsor."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "an_agent_in_a_direct_conversation_brings_its_sponsor"
+limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
+supports = ["CHAT-2", "CHAT-15"]
+claim = "Messages are edited and deleted by whoever wrote them, removed by whoever manages the channel, and leave a mark."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "a_message_can_be_edited_reacted_to_and_deleted"
+limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
+supports = ["CHAT-3"]
+claim = "Threads hold replies, are followed by those who take part, and a reply can also show in the channel."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "threads_collect_replies_and_a_reply_can_be_shown_in_the_channel"
+limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
+supports = ["CHAT-4"]
+claim = "Mentions reach members, teams, groups and channels, and only those who can read the message."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "mentions_reach_people_teams_groups_and_channels"
+limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
+supports = ["CHAT-4"]
+claim = "Reaching many people at once has to be confirmed."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "mentioning_many_people_has_to_be_meant"
+limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
+supports = ["CHAT-5"]
+claim = "A link shows the current state and actions of an object to those who may see it, and nothing to others."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "a_link_shows_what_it_links_to_only_to_those_who_may_see_it"
+limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
+supports = ["CHAT-6"]
+claim = "A ticket's discussion is the same messages on the ticket and in a channel, and private to those with access."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "the_discussion_of_an_object_is_one_conversation_wherever_it_is_read"
+limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
+supports = ["CHAT-7"]
+claim = "A message with its thread becomes a ticket, and each links to the other."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "a_message_becomes_a_ticket_that_links_back"
+limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
+supports = ["CHAT-7", "ACC-14"]
+claim = "A message with its thread becomes a document, and each links to the other. What someone from outside wrote stays untrusted in it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "a_thread_becomes_a_document_that_links_back"
+limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
+supports = ["CHAT-10"]
+claim = "What is unread is counted, and catching up leads to the messages that matter."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "what_is_unread_is_counted_and_catching_up_shows_what_matters"
+limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
+supports = ["CHAT-11"]
+claim = "Messages wait while someone is off or does not want to be disturbed, unless they are urgent and that is allowed."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "quiet_people_are_left_alone_until_they_are_back"
+limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
+supports = ["CHAT-12"]
+claim = "Messages are found by words, person, place, date and attachments, and not by words an edit removed."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "a_message_is_found_by_words_person_place_and_date"
+limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
+supports = ["CHAT-2"]
+claim = "Drafts are kept, and scheduled messages go out once or say why they could not."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "drafts_wait_and_scheduled_messages_go_out_once"
+limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
+supports = ["CHAT-13"]
+claim = "A guest sees the channels they were invited to and no others."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "a_guest_sees_only_the_channels_they_were_invited_to"
+limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
+supports = ["CHAT-15"]
+claim = "Messages go when their time is over and not before, in every place they could be seen."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "messages_go_when_their_time_is_over_and_not_before"
+limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
+supports = ["CHAT-2", "G8"]
+claim = "A file can be read by those who can read the message it is in, and is gone with it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "a_file_is_as_private_as_the_message_it_is_in"
+limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
+supports = ["CHAT-8"]
+claim = "A lengthy task shows as one message that changes."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "a_lengthy_task_is_one_message_that_changes"
+limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
+supports = ["G12", "CHAT-16"]
+claim = "The part of the web app that holds a conversation shows it as it is after any mix of pages, changes, and answers that are late or lost."
+level = "tested"
+covers = "code"
+file = "web/check/chat.test.ts"
+check = "shows a conversation as it is after any mix of pages, changes, and answers that are late or lost"
+limits = "2,000 seeds. The server is a small copy written in the test, not the product. Drawing the messages is covered only by the scripts in the browser."
+
+[[claim]]
+supports = ["G12", "CHAT-16"]
+claim = "The web app sends each message once and in the order it was written, over a network that loses requests and answers."
+level = "tested"
+covers = "code"
+file = "web/check/chat.test.ts"
+check = "sends each message once and in order over a network that loses requests and answers"
+limits = "300 seeds, one device and one tab. The server is a small copy written in the test."
+
+[[claim]]
+supports = ["G12", "CHAT-16"]
+claim = "The web app's own part does what the TLA+ model of messages does."
+level = "tested"
+covers = "code"
+file = "web/check/chat.test.ts"
+check = "does what the message model does, in every exported behaviour"
+limits = "40 behaviours of three messages and two readers. Not every behaviour of the model."
+
+[[claim]]
+supports = ["CHAT-1", "CHAT-2", "CHAT-3", "CHAT-4", "CHAT-5", "CHAT-7", "CHAT-8", "CHAT-9", "LIFE-6"]
+claim = "In the web app a team talks, turns talk into a ticket and a document, sees the state of the ticket change, and decides, with an agent beside them."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-chat.spec.ts"
+check = "a team talks, turns talk into work, and decides, with an agent beside them"
+limits = "One story with one person and agents. The agent is a script that uses MCP, not a model."
+
+[[claim]]
+supports = ["G12", "CHAT-16"]
+claim = "In the browser, nothing is lost, repeated or out of order when the connection drops."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-chat.spec.ts"
+check = "nothing is lost, repeated or out of order when the connection drops"
+limits = "One story in Chromium, with the network cut by the browser."
+
+[[claim]]
+supports = ["CHAT-10", "CHAT-11", "CHAT-12"]
+claim = "Someone who was away sees what matters first, and is not disturbed while off."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-chat.spec.ts"
+check = "someone who was away sees what matters first, and is not disturbed while off"
+limits = "One story. Being away is a visit that ended, not hours that passed."
+
+[[claim]]
+supports = ["CHAT-6"]
+claim = "A ticket's discussion is one conversation, on its page and in a channel."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-chat.spec.ts"
+check = "a ticket's discussion is one conversation, on its page and in a channel"
+limits = "One ticket and one channel. Pull requests and runs are not connected yet."
+
+[[claim]]
+supports = ["CHAT-13", "G8"]
+claim = "Two organizations share a channel. The host decides whether, the partner decides who of its members is in it, and they see nothing else."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/sharing.rs"
+check = "two_organizations_share_a_channel_and_each_controls_its_own"
+limits = "One example through the operations. The screens are not covered. Agents of the partner cannot take part."
+
+[[claim]]
+supports = ["CHAT-13"]
+claim = "Once everything has been carried over, exactly those are in a shared channel whom the partner last chose and still has, whatever workers did twice, late or in another order."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/sharing.rs"
+check = "both_organizations_agree_in_the_end"
+limits = "400 histories of up to 40 steps, with two organizations, two channels and four people. The store does not fail in it."
+
+[[claim]]
+supports = ["CHAT-13", "CHAT-15"]
+claim = "A shared channel keeps messages for the shorter time of the two organizations, and both are shown the same."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/sharing.rs"
+check = "a_shared_channel_keeps_messages_for_the_shorter_time_of_the_two"
+limits = "One example with changes on both sides. The other organization is shown a change when a worker has carried it over, usually within a second."
+
+[[claim]]
+supports = ["ACC-14", "CHAT-7"]
+claim = "What someone from outside a team wrote stays untrusted when the message is made into a ticket of that team, whoever does it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "copying_a_message_into_a_ticket_does_not_make_it_trusted"
+limits = "One example with a guest, for a message and for its thread. Text that someone copies by hand counts as theirs."
+
+[[claim]]
+supports = ["CHAT-17", "G9"]
+claim = "Everyone in a direct conversation with an agent is told who answers for it and so reads it too. That person is not told of each message unless they ask to be."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "an_agent_in_a_direct_conversation_brings_its_sponsor"
+limits = "One agent and one sponsor."
+
+[[claim]]
+supports = ["CHAT-17", "G9"]
+claim = "Adding an agent to a direct conversation starts a new one, and neither the agent nor its sponsor reads the first."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "an_agent_added_to_a_conversation_starts_a_new_one"
+limits = "One example."
+
+[[claim]]
+supports = ["CHAT-17", "G9"]
+claim = "With a new sponsor, an agent's direct conversations go on in new ones. Neither the agent nor the new sponsor reads the old ones, their threads or their messages, and nothing is added to them."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "a_new_sponsor_starts_a_new_conversation_and_reads_nothing_of_the_old_one"
+limits = "Two changes of sponsor, among people. What an agent wrote down elsewhere, such as in a ticket, is not taken from it."
+
+[[claim]]
+supports = ["CHAT-17"]
+claim = "Where a team answers for an agent, its direct conversations say so and how many people that is. Whoever joins the team reads what is written from then on, and whoever leaves it reads nothing any more."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "a_team_that_sponsors_an_agent_reads_its_conversations"
+limits = "One team. The number of messages written before is not hidden, and a file would open for someone who was given its identifier."
+
+[[claim]]
+supports = ["CHAT-17"]
+claim = "In the browser, people see who can read a conversation with an agent before they write, and are taken to a new one after a change of sponsor."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-chat.spec.ts"
+check = "everyone sees who can read a conversation with an agent, and a new sponsor starts a new one"
+limits = "One story, seen by one of the members."
+
+[[claim]]
+supports = ["CHAT-13"]
+claim = "Someone of another organization enters the code, joins the shared channel, reads and writes there, and sees at once when the sharing ends."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-chat.spec.ts"
+check = "two companies talk in one channel, and each decides who of its own is there"
+limits = "One story with one person of the other organization, seen on that person's screen, on one server."
