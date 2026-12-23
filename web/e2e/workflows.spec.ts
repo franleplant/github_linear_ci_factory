@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import type { Locator, Page } from "@playwright/test";
 import { expect, look, say, test } from "./film";
 import { Machine } from "./stand-in";
-import { Agent, goTo, open, signIn } from "./product";
+import { Agent, goTo, inPerson, open, signIn } from "./product";
 import { Repository } from "./repository";
 
 /** A workflow is a drawing first, and text for whoever prefers that. */
@@ -158,7 +158,7 @@ test("a deployment waits for approval, goes out in parts, and goes back", { tag:
   const workflow = items[0].id;
   // Deploying is more than a workflow in the code may do by itself.
   const { files } = await owner.use("workflows_in_code", { repo: repo.id });
-  if (files[0].waits) await owner.use("workflows_accept", { workflow, version: files[0].waits.version });
+  if (files[0].waits) await inPerson(page, "workflows_accept", { workflow, version: files[0].waits.version });
 
   await signIn(page);
   const deploy = async () => {

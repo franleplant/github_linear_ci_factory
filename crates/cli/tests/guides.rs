@@ -8,6 +8,7 @@ mod common;
 use common::{OWNER, Said, Server, run};
 use hmac::{Hmac, Mac};
 use kernel::log::sha256_hex;
+use serde_json::json;
 use sha2::Sha256;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -168,6 +169,18 @@ impl Shell {
     }
 }
 
+/// The end of a line that is refused, because it is for a person on a page. Then they do it there,
+/// so that the guide can go on from it.
+const ON_ITS_PAGE: &str = "# refused, so do it on its page";
+fn on_its_page(server: &Server, op: &str, words: &[String]) {
+    let input = match (op, words) {
+        ("workflows.turn_on", [w]) => json!({ "workflow": w }),
+        ("workflows.accept", [w, version]) => json!({ "workflow": w, "version": version.parse::<u64>().unwrap() }),
+        _ => panic!("say here how {op} is done on a page"),
+    };
+    server.in_person(op, input).unwrap();
+}
+
 /// Blocks of `kind` in a page.
 fn blocks<'a>(text: &'a str, kind: &str) -> impl Iterator<Item = &'a str> {
     text.split(&format!("```{kind}\n")).skip(1).filter_map(|b| b.split("\n```").next()).collect::<Vec<_>>().into_iter()
@@ -255,6 +268,9 @@ fn every_example_in_the_guides_works() {
                 server.carry_out(m, next);
             }
             let refused = line.contains("# refused");
+            if line.ends_with(ON_ITS_PAGE) && said.code == 1 {
+                on_its_page(&server, &op, &shell.words(line)[3..]);
+            }
             if said.code != u8::from(refused) {
                 wrong.push(format!("{page}: {line}\n{}{}", said.out, said.err));
                 break;

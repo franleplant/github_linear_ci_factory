@@ -278,7 +278,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
     let store = Arc::new(FaultyStore::new(seed ^ 0x99, [0, 4, 12][rng.below(3)]));
     let e = server(&store);
     let World { owner, .. } = world::found(&e, REALM);
-    let boss = Actor::member(&owner, "api");
+    let boss = Actor { in_person: true, ..Actor::member(&owner, "api") };
     let mut sim = Sim {
         e,
         store,

@@ -349,7 +349,25 @@ level = "tested"
 covers = "code"
 file = "crates/server/tests/git.rs"
 check = "workflows_in_a_repository_follow_its_branches_and_cannot_widen_themselves"
-limits = "One sequence of pushes with the real git program. Pull requests are not on main yet, so acceptance during a review is not covered."
+limits = "One sequence of pushes with the real git program. A change that was accepted while it was reviewed counts from the moment it lands. The page of a pull request, where that is done, is shown by the pull requests area."
+
+[[claim]]
+supports = ["CODE-18", "ACC-13", "G14"]
+claim = "Only a person signed in themselves lets a workflow use a secret, changes a step that is given one, or opens a secret to more branches than before. A token of the same person cannot, and can do everything else to workflows that they can."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "letting_a_workflow_use_a_secret_needs_a_person"
+limits = "Chosen examples outside a repository. Who may grant which access is checked for all areas together. A command whose files changed, and not its text, counts as the same step, so limit secrets that matter to protected branches."
+
+[[claim]]
+supports = ["CODE-17", "ACC-13"]
+claim = "A workflow whose check a branch requires is changed, paused or removed outside a pull request only by a person signed in themselves, and nothing but a person brings in another workflow that reports the same check."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_workflow_that_a_branch_requires_is_changed_by_a_person"
+limits = "Chosen examples with one rule. Requiring a check that a workflow already makes does not look at how that workflow came to be."
 
 [[claim]]
 supports = ["CI-3", "CI-7", "CI-8"]

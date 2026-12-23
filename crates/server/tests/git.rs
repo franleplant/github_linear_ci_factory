@@ -1571,7 +1571,14 @@ fn workflows_in_a_repository_follow_its_branches_and_cannot_widen_themselves() {
     assert_eq!(runs()[0], (wide.clone(), 1));
     let waits = ask("workflows.in_code", json!({ "repo": repo }))["files"][0]["waits"].clone();
     assert_eq!(waits["widens"], json!(["It could reach example.com."]));
-    let accept = |version: &Value| s.ask("workflows.accept", json!({ "workflow": w, "version": version }));
+    let person = Actor { in_person: true, ..Actor::member(&s.boss.member, "web") };
+    let accept = |version: &Value| {
+        let input = json!({ "workflow": w, "version": version });
+        world::ask(&s.engine, "acme", &person, "workflows.accept", input, None, server::now()).map(|r| r.output)
+    };
+    // The same person's token does not count as them (ACC-11).
+    let input = json!({ "workflow": w, "version": waits["version"] });
+    assert!(format!("{:?}", s.ask("workflows.accept", input)).contains("NeedsPerson"));
     assert!(accept(&json!(2)).is_err());
     assert_eq!(accept(&waits["version"]).unwrap()["version"], waits["version"]);
 
@@ -1589,7 +1596,6 @@ fn workflows_in_a_repository_follow_its_branches_and_cannot_widen_themselves() {
     let now = blob("HEAD");
     l.commit(file, &text("five", "may = { reach = ['example.com', 'example.org'] }"));
     push("try");
-    let person = Actor { in_person: true, ..Actor::member(&s.boss.member, "web") };
     let change = json!({ "repo": "shop", "path": file, "from": now, "to": blob("HEAD") });
     world::insist(&s.engine, "acme", &person, "code.accept", change, "accept", server::now()).unwrap();
     push("main");
@@ -1791,7 +1797,9 @@ fn a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy() {
     // Someone has to let the workflow do this at all.
     push("main");
     let kept = ask("workflows.in_code", json!({ "repo": repo }))["files"][0].clone();
-    ask("workflows.accept", json!({ "workflow": kept["workflow"], "version": kept["waits"]["version"] }));
+    let person = Actor { in_person: true, ..Actor::member(&s.boss.member, "web") };
+    let accept = json!({ "workflow": kept["workflow"], "version": kept["waits"]["version"] });
+    world::ask(&s.engine, "acme", &person, "workflows.accept", accept, None, server::now()).unwrap();
     l.commit("a", "1");
     push("main");
     let first = head();
