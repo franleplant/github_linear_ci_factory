@@ -36,7 +36,7 @@ pub struct Credential {
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct CredentialAllowed {
-    pub by: String,
+    pub by: Author,
     pub at: u64,
     /// Why it does no harm, such as that it was replaced.
     pub reason: String,
@@ -171,7 +171,7 @@ pub(crate) fn origin(v: &View, repo: &Repo, s: &Reader, object: Oid) -> Result<W
 
 pub(crate) fn allow(tx: &mut Tx, repo: &Repo, id: &str, reason: &str) -> Result<Credential, Fault> {
     let was = saved(tx, repo, id)?;
-    let allowed = Some(CredentialAllowed { by: tx.actor().member.clone(), at: tx.now(), reason: reason.into() });
+    let allowed = Some(CredentialAllowed { by: tx.actor().author(), at: tx.now(), reason: reason.into() });
     let s = match was {
         Some(s) => Credential { allowed, ..s },
         None => Credential { repo: repo.id.clone(), id: id.into(), seen: None, at: tx.now(), allowed },

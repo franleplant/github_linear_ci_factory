@@ -546,3 +546,12 @@ covers = "code"
 file = "crates/search/tests/finding.rs"
 check = "names_and_paths_are_never_hidden"
 limits = "2,000 random sets of up to 12 files with short names and few letters, some outside ASCII, compared with looking at every path and name."
+
+[[claim]]
+supports = ["ACC-5", "ACC-11"]
+claim = "Who moved a branch, allowed a credential or deleted a repository is kept with the program and the run it came through."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/repositories.rs"
+check = "what_a_program_or_a_run_does_in_a_repository_says_so"
+limits = "Written cases. Releases, dismissed vulnerabilities and transfers are kept in the same way and are not tried here."

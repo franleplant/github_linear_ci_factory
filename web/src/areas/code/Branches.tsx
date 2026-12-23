@@ -1,22 +1,21 @@
 import { GitBranch, GitCompare, Tag as TagIcon } from "lucide-react";
 import { Link } from "react-router";
 import { useRead } from "../../api/client";
-import type { RepoView } from "../../api/ops.gen";
+import type { Author, RepoView } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Act, Loaded, Notice, Row, Rows, Tag, Time, useNames } from "../../ui";
+import { Act, By, Loaded, Notice, Row, Rows, Tag, Time } from "../../ui";
 import { RepoPage, short } from "./parts";
 import { SignedBy } from "./Signing";
 import * as links from "./links";
 
 export function Branches(p: { repo: RepoView; tags?: boolean }) {
   const { repo } = p;
-  const name = useNames();
   const branches = useRead("code.branches", { repo: repo.id }, !p.tags);
   const tags = useRead("code.tags", { repo: repo.id }, p.tags ?? false);
   const writes = repo.access === "write" || repo.access === "manage";
-  const at = (id: string, by: string, when: number) => (
+  const at = (id: string, by: Author, when: number) => (
     <>
-      <span className="mono">{short(id)}</span>, <bdi>{name(by)}</bdi>, <Time at={when} />
+      <span className="mono">{short(id)}</span>, <By of={by} /> <Time at={when} />
     </>
   );
   return (

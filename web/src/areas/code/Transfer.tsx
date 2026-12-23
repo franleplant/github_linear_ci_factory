@@ -5,7 +5,7 @@ import { Link, useLocation } from "react-router";
 import { org, useRead } from "../../api/client";
 import type { MovedTo, RepoView } from "../../api/ops.gen";
 import { rich, t } from "../../text";
-import { Act, Copyable, Dialog, FormButton, Notice, Page, StatusMark, TextField, Time, longSecret, useNames, useSecret } from "../../ui";
+import { Act, By, Copyable, Dialog, FormButton, Notice, Page, StatusMark, TextField, Time, longSecret, useSecret } from "../../ui";
 import * as links from "./links";
 
 export function Transfer(p: { repo: RepoView }) {
@@ -13,7 +13,6 @@ export function Transfer(p: { repo: RepoView }) {
   const { secret, hash, next } = useSecret(longSecret);
   const [shown, setShown] = useState("");
   const offer = useRead("code.offered_transfer", { repo: repo.id });
-  const name = useNames();
   return (
     <section>
       <header>
@@ -41,7 +40,7 @@ export function Transfer(p: { repo: RepoView }) {
       {offer.data ? (
         <p>
           <StatusMark mark="half">{t("Waiting for someone to use the code")}</StatusMark>{" "}
-          <span className="muted small">{rich("Made by {name}. It works until {time}.", { name: <bdi>{name(offer.data.by)}</bdi>, time: <Time at={offer.data.until} /> })}</span>
+          <span className="muted small">{rich("Made by {name}. It works until {time}.", { name: <By of={offer.data.by} />, time: <Time at={offer.data.until} /> })}</span>
         </p>
       ) : (
         <p className="muted">{t("Someone there takes the repository over with a code that you make here.")}</p>

@@ -2,7 +2,7 @@ use crate::mirror::Direction;
 use kernel::access::names::VisibilityName;
 use kernel::record::index;
 use kernel::trust::Origin;
-use kernel::{EventType, Fault, Record, Scope, Subject, View};
+use kernel::{Author, EventType, Fault, Record, Scope, Subject, View};
 use objects::Oid;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -28,7 +28,7 @@ pub struct Repo {
     pub description: String,
     pub default_branch: String,
     pub state: RepoState,
-    pub created_by: String,
+    pub created_by: Author,
     /// Milliseconds since 1970.
     pub created_at: u64,
 }
@@ -91,7 +91,7 @@ pub struct Ref {
     /// In full, such as `refs/heads/main`.
     pub(crate) name: String,
     pub(crate) target: Oid,
-    pub(crate) moved_by: String,
+    pub(crate) moved_by: Author,
     /// Milliseconds since 1970.
     pub(crate) moved_at: u64,
     /// Whether what it points at can be relied on (ACC-14). A run that looks at a branch which
@@ -112,7 +112,7 @@ impl Ref {
         self.target
     }
     pub fn moved_by(&self) -> &str {
-        &self.moved_by
+        &self.moved_by.member
     }
     pub fn moved_at(&self) -> u64 {
         self.moved_at

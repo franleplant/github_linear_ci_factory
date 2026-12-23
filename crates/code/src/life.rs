@@ -69,7 +69,7 @@ pub(crate) fn copy(tx: &mut Tx, from: &Repo, to: &Repo) -> Result<(), Fault> {
         tx.list::<Ref>(&(&from.id,), None, usize::MAX)?.items,
         tx.list::<LargeFile>(&(&from.id,), None, usize::MAX)?.items,
     );
-    let (by, now) = (tx.actor().member.clone(), tx.now());
+    let (by, now) = (tx.actor().author(), tx.now());
     let mut new = Vec::new();
     for r in refs.into_iter().filter(|r| HEADS_AND_TAGS.iter().any(|p| r.name.starts_with(p))) {
         let mut origin = tx.origin(&to.scope(), &[&r.target.to_string()], None)?;
@@ -144,7 +144,7 @@ pub struct Deleted {
     #[serde(with = "kernel::access::names::visibility")]
     pub visibility: Visibility,
     pub grants: Vec<Grant>,
-    pub by: String,
+    pub by: Author,
     /// Milliseconds since 1970.
     pub at: u64,
     /// When it goes for good.
@@ -177,7 +177,7 @@ pub(crate) fn delete(tx: &mut Tx, repo: Repo) -> Result<Deleted, Fault> {
             name: repo.name.clone(),
             visibility: place.visibility,
             grants,
-            by: tx.actor().member.clone(),
+            by: tx.actor().author(),
             at: tx.now(),
             until: tx.now() + KEPT,
         };

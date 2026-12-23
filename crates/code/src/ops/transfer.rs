@@ -22,7 +22,7 @@ pub struct OfferIn {
 /// That a repository can be taken over by whoever has the code.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct Offered {
-    pub by: String,
+    pub by: Author,
     /// Milliseconds since 1970, as is the other.
     pub at: u64,
     /// When the code stops working.
@@ -46,7 +46,7 @@ impl Command for OfferTransfer {
         if i.hash.len() != 64 || !i.hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
             return Err(Fault::invalid("The hash is not a SHA-256 in lower-case hexadecimal."));
         }
-        let (by, at) = (tx.actor().member.clone(), tx.now());
+        let (by, at) = (tx.actor().author(), tx.now());
         // An earlier code stops working.
         let o = Offer { repo: r.id.clone(), hash: i.hash, by, at, until: at + LASTS, taken: None, archived: false };
         tx.put(&o)?;
@@ -88,14 +88,22 @@ pub struct TakeOverIn {
 operation!(TakeOver: TakeOverIn => Arrival, "code.take_over", "Take over repository", "Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here.", NEEDS_PERSON);
 impl Command for TakeOver {
     fn run(tx: &mut Tx, i: TakeOverIn) -> Result<Arrival, Fault> {
-        let me = may_start(tx)?;
+        may_start(tx)?;
         let (from, secret) = i.code.trim().split_once('.').filter(|c| c.1.len() >= 32).ok_or_else(|| {
             Fault::invalid("This is not a whole code. It is a name, a dot, and many letters and digits.")
         })?;
         let repo = tx.new_id();
         let name = tx.as_system("it is kept for this one until it is here", |tx| give_name(tx, &repo, &i.name))?;
         let hash = sha256_hex(secret.as_bytes());
-        let a = Arrival { repo, name, from: from.into(), hash, by: me.id, at: tx.now(), state: State::OnItsWay };
+        let a = Arrival {
+            repo,
+            name,
+            from: from.into(),
+            hash,
+            by: tx.actor().author(),
+            at: tx.now(),
+            state: State::OnItsWay,
+        };
         tx.put(&a)?;
         Ok(Arrival { hash: String::new(), ..a })
     }

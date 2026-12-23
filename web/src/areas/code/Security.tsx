@@ -2,8 +2,8 @@
 // anyone who reads it has.
 import { useRead } from "../../api/client";
 import type { Ops, RepoView } from "../../api/ops.gen";
-import { t } from "../../text";
-import { FormButton, Loaded, Notice, Row, Rows, StatusMark, TextField, Time, useNames } from "../../ui";
+import { rich, t } from "../../text";
+import { By, FormButton, Loaded, Notice, Row, Rows, StatusMark, TextField, Time } from "../../ui";
 import { RepoPage, short } from "./parts";
 import { Vulnerabilities } from "./Vulnerabilities";
 import * as links from "./links";
@@ -21,7 +21,6 @@ function Allow(p: { repo: RepoView; secret?: string }) {
 
 function OneSecret(p: { repo: RepoView; x: Found }) {
   const { repo, x } = p;
-  const name = useNames();
   const { path, commit } = x.from;
   const line = x.seen ? `#L${x.seen.line}` : "";
   const what = x.seen?.kind ?? t("Allowed before it was pushed");
@@ -34,7 +33,7 @@ function OneSecret(p: { repo: RepoView; x: Found }) {
           {path && <span className="mono">{path}</span>} {commit && <span className="mono">{short(commit)}</span>} {x.allowed ? <bdi>{x.allowed.reason}</bdi> : <Time at={x.at} />}
         </>
       }
-      status={x.allowed ? <StatusMark mark="done">{t("Allowed by {name}", { name: name(x.allowed.by) })}</StatusMark> : <StatusMark mark="warn" tone="bad">{t("Replace it")}</StatusMark>}
+      status={x.allowed ? <StatusMark mark="done">{rich("Allowed by {name}", { name: <By of={x.allowed.by} /> })}</StatusMark> : <StatusMark mark="warn" tone="bad">{t("Replace it")}</StatusMark>}
       {...(repo.access === "manage" && !x.allowed ? { actions: <Allow repo={repo} secret={x.id} /> } : {})}
     />
   );

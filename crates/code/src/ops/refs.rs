@@ -30,7 +30,7 @@ pub struct Branch {
     /// The outside host that decides what is in it, such as `github.com`, if one does. It can then
     /// be neither changed nor protected here.
     pub decided_by: Option<String>,
-    pub moved_by: String,
+    pub moved_by: Author,
     /// Milliseconds since 1970.
     pub moved_at: u64,
 }
@@ -43,7 +43,7 @@ pub struct TagView {
     pub message: Option<String>,
     /// Who signed the tag. Whether the commit is signed is a different question.
     pub signed: Signed,
-    pub moved_by: String,
+    pub moved_by: Author,
     /// Milliseconds since 1970.
     pub moved_at: u64,
 }

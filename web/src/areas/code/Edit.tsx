@@ -37,6 +37,7 @@ function SaveForm(p: { repo: RepoView; branch: Branch; from: string; changes: ()
   return (
     <Form
       op="code.edit"
+      editing={`repo:${repo.id}`}
       submit={t("Save as a commit")}
       input={(form) => {
         const title = String(form.get("title")).trim() || p.title;

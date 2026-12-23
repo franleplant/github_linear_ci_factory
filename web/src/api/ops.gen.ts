@@ -155,7 +155,7 @@ export type ApprovalGiven = {
 export type Arrival = {
   /** Milliseconds since 1970. */
   at: number;
-  by: string;
+  by: Author;
   /** The organization it comes from. */
   from: string;
   name: string;
@@ -235,7 +235,7 @@ export type Branch = {
   default: boolean;
   /** Milliseconds since 1970. */
   moved_at: number;
-  moved_by: string;
+  moved_by: Author;
   name: string;
   /** Rules decide what can go into it. */
   protected: boolean;
@@ -509,7 +509,7 @@ export type CreateIn = {
 };
 export type CredentialAllowed = {
   at: number;
-  by: string;
+  by: Author;
   /** Why it does no harm, such as that it was replaced. */
   reason: string;
 };
@@ -611,7 +611,7 @@ export type DelayCause = {
 export type DeletedView = {
   /** Milliseconds since 1970, as is the other. */
   at: number;
-  by: string;
+  by: Author;
   name: string;
   repo: string;
   /** Until when it can be restored. */
@@ -649,7 +649,7 @@ export type Direction = "from" | "to";
 export type Discounted = "no_write" | "contributed" | "took_part" | "agent" | "same_sponsor" | "asked" | "outdated";
 export type DismissedAs = {
   at: number;
-  by: string;
+  by: Author;
   /** Why it does no harm here. */
   reason: string;
 };
@@ -1457,7 +1457,7 @@ export type Note = {
 export type Offered = {
   /** Milliseconds since 1970, as is the other. */
   at: number;
-  by: string;
+  by: Author;
   /** When the code stops working. */
   until: number;
 };
@@ -1743,7 +1743,7 @@ export type Release = {
   id: string;
   /** Milliseconds since 1970. */
   made_at: number;
-  made_by: string;
+  made_by: Author;
   /** Markdown. */
   notes: string;
   origin: Origin;
@@ -1769,7 +1769,7 @@ export type RepoView = {
   access: LevelName;
   /** Milliseconds since 1970. */
   created_at: number;
-  created_by: string;
+  created_by: Author;
   default_branch: string;
   description: string;
   /** Whether anything has been pushed yet. */
@@ -2211,7 +2211,7 @@ export type TagView = {
   message?: string | null;
   /** Milliseconds since 1970. */
   moved_at: number;
-  moved_by: string;
+  moved_by: Author;
   name: string;
   /** Who signed the tag. Whether the commit is signed is a different question. */
   signed: Signed;
@@ -3397,7 +3397,7 @@ export interface Ops {
 }; output: {
   /** Milliseconds since 1970. */
   at: number;
-  by: string;
+  by: Author;
   /** What the file holds before. Absent if there is none. */
   from?: Oid | null;
   path: string;
@@ -3461,7 +3461,7 @@ export interface Ops {
   access: LevelName;
   /** Milliseconds since 1970. */
   created_at: number;
-  created_by: string;
+  created_by: Author;
   default_branch: string;
   description: string;
   /** Whether anything has been pushed yet. */
@@ -3617,7 +3617,7 @@ export interface Ops {
   access: LevelName;
   /** Milliseconds since 1970. */
   created_at: number;
-  created_by: string;
+  created_by: Author;
   default_branch: string;
   description: string;
   /** Whether anything has been pushed yet. */
@@ -3656,7 +3656,7 @@ export interface Ops {
   id: string;
   /** Milliseconds since 1970. */
   made_at: number;
-  made_by: string;
+  made_by: Author;
   /** Markdown. */
   notes: string;
   origin: Origin;
@@ -3687,7 +3687,7 @@ export interface Ops {
 }; output: {
   /** Milliseconds since 1970, as is the other. */
   at: number;
-  by: string;
+  by: Author;
   name: string;
   repo: string;
   /** Until when it can be restored. */
@@ -3827,7 +3827,7 @@ export interface Ops {
   id: string;
   /** Milliseconds since 1970. */
   made_at: number;
-  made_by: string;
+  made_by: Author;
   /** Markdown. */
   notes: string;
   origin: Origin;
@@ -3854,7 +3854,7 @@ export interface Ops {
   access: LevelName;
   /** Milliseconds since 1970. */
   created_at: number;
-  created_by: string;
+  created_by: Author;
   default_branch: string;
   description: string;
   /** Whether anything has been pushed yet. */
@@ -3948,7 +3948,7 @@ export interface Ops {
   access: LevelName;
   /** Milliseconds since 1970. */
   created_at: number;
-  created_by: string;
+  created_by: Author;
   default_branch: string;
   description: string;
   /** Whether anything has been pushed yet. */
@@ -3982,7 +3982,7 @@ export interface Ops {
   id: string;
   /** Milliseconds since 1970. */
   made_at: number;
-  made_by: string;
+  made_by: Author;
   /** Markdown. */
   notes: string;
   origin: Origin;
@@ -4084,7 +4084,7 @@ export interface Ops {
 }; output: {
   /** Milliseconds since 1970, as is the other. */
   at: number;
-  by: string;
+  by: Author;
   /** When the code stops working. */
   until: number;
 } };
@@ -4173,7 +4173,7 @@ export interface Ops {
   access: LevelName;
   /** Milliseconds since 1970. */
   created_at: number;
-  created_by: string;
+  created_by: Author;
   default_branch: string;
   description: string;
   /** Whether anything has been pushed yet. */
@@ -4197,7 +4197,7 @@ export interface Ops {
   access: LevelName;
   /** Milliseconds since 1970. */
   created_at: number;
-  created_by: string;
+  created_by: Author;
   default_branch: string;
   description: string;
   /** Whether anything has been pushed yet. */
@@ -4383,7 +4383,7 @@ export interface Ops {
 }; output: {
   /** Milliseconds since 1970. */
   at: number;
-  by: string;
+  by: Author;
   /** The organization it comes from. */
   from: string;
   name: string;
@@ -4400,7 +4400,7 @@ export interface Ops {
   access: LevelName;
   /** Milliseconds since 1970. */
   created_at: number;
-  created_by: string;
+  created_by: Author;
   default_branch: string;
   description: string;
   /** Whether anything has been pushed yet. */

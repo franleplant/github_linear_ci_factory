@@ -206,7 +206,7 @@ pub(crate) fn done(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), F
     }
     if (before == 0) != (m.failures == 0) {
         let e = MirrorState { repo: repo.clone(), direction, works: m.failures == 0 };
-        tx.emit(&m.scope(), &format!("repository:{repo}"), &e)?;
+        tx.emit(&m.scope(), &format!("repo:{repo}"), &e)?;
     }
     // Sooner at first, and then every quarter of an hour.
     let again = MINUTE << m.failures.clamp(1, 5).saturating_sub(1);

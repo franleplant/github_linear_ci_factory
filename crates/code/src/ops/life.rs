@@ -357,7 +357,7 @@ pub struct DeleteIn {
 pub struct DeletedView {
     pub repo: String,
     pub name: String,
-    pub by: String,
+    pub by: Author,
     /// Milliseconds since 1970, as is the other.
     pub at: u64,
     /// Until when it can be restored.

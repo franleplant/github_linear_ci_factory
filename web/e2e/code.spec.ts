@@ -420,7 +420,7 @@ test("a credential is kept out, and allowed only with a reason", { tag: "@film" 
   await say(page, "Then the push goes through, and the reason stays on record.");
   deploy.git("push", "-q", "origin", "main");
   await expect(page.getByRole("link", { name: "An AWS access key" })).toBeVisible();
-  await expect(page.getByText("Allowed by Sam")).toBeVisible();
+  await expect(page.getByText("Allowed by")).toContainText("Sam");
   await look(page);
   await shot(page, "credentials");
 });

@@ -33,7 +33,7 @@ pub struct Offer {
     pub repo: String,
     /// SHA-256 of the secret in the code.
     pub hash: String,
-    pub by: String,
+    pub by: Author,
     pub at: u64,
     pub until: u64,
     /// Who took it: the organization, and the repository it became there.
@@ -104,7 +104,7 @@ pub struct Arrival {
     #[schemars(skip)]
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub hash: String,
-    pub by: String,
+    pub by: Author,
     /// Milliseconds since 1970.
     pub at: u64,
     pub state: State,
@@ -116,11 +116,11 @@ impl Record for Arrival {
         self.repo.clone()
     }
     fn scope(&self) -> Scope {
-        Scope::member(&self.by)
+        Scope::member(&self.by.member)
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         let open = (self.state == State::OnItsWay).then(|| index("open", (&self.repo,)));
-        open.into_iter().chain([index("by", (&self.by, u64::MAX - self.at))]).collect()
+        open.into_iter().chain([index("by", (&self.by.member, u64::MAX - self.at))]).collect()
     }
 }
 
@@ -150,7 +150,7 @@ pub fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
         Ok(())
     })?;
     parts::<LargeFile>(engine, &a, &from, realm, now, |tx, a, l| {
-        tx.put(&LargeFile { repo: a.repo.clone(), added_by: a.by.clone(), ..l })
+        tx.put(&LargeFile { repo: a.repo.clone(), added_by: a.by.member.clone(), ..l })
     })?;
     let rest = |v: &View| {
         v.as_system("who may have it was decided", |v| {
@@ -184,7 +184,7 @@ fn close(engine: &Engine, a: &Arrival, realm: &str, now: u64) -> Result<Option<(
         if o.taken.as_ref() == Some(&me) {
             return Ok(serde_json::to_value((r, o.archived))?);
         }
-        let still = tx.level_for(&Actor::member(&o.by, "system"), &r.scope())? >= Level::Manage;
+        let still = tx.level_for(&Actor::member(&o.by.member, "system"), &r.scope())? >= Level::Manage;
         if o.taken.is_some() || o.until <= tx.now() || !r.is_here() || !still {
             return Ok(Value::Null);
         }
@@ -236,7 +236,7 @@ struct Rest {
 }
 /// Everything but the refs and large files, in one step: from here on the repository is there.
 fn arrive(tx: &mut Tx, a: Arrival, from: &Repo, archived: bool, rest: Rest) -> Result<Value, Fault> {
-    let me = tx.get::<Member>(&a.by)?.ok_or_else(|| Fault::Broken("whoever took it over is gone".into()))?;
+    let me = tx.get::<Member>(&a.by.member)?.ok_or_else(|| Fault::Broken("whoever took it over is gone".into()))?;
     for p in rest.packs {
         // What was allowed there was not allowed here, so credentials are looked for again.
         tx.put(&Pack { repo: a.repo.clone(), looked: 0, ..p })?;
@@ -247,7 +247,7 @@ fn arrive(tx: &mut Tx, a: Arrival, from: &Repo, archived: bool, rest: Rest) -> R
             repo: a.repo.clone(),
             version: 1,
             rule: without_people(r.rule),
-            set_by: a.by.clone(),
+            set_by: a.by.member.clone(),
             set_at: tx.now(),
             removed: false,
         };
@@ -256,7 +256,7 @@ fn arrive(tx: &mut Tx, a: Arrival, from: &Repo, archived: bool, rest: Rest) -> R
     }
     let mut files = std::collections::BTreeMap::new();
     for f in rest.files {
-        let new = File { id: tx.new_id(), place: Scope::repo(&a.repo), by: a.by.clone(), ..f.clone() };
+        let new = File { id: tx.new_id(), place: Scope::repo(&a.repo), by: a.by.member.clone(), ..f.clone() };
         tx.put(&new)?;
         files.insert(f.id, new);
     }

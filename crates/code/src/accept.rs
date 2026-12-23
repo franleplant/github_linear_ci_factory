@@ -18,7 +18,7 @@ pub struct Accepted {
     pub from: Option<Oid>,
     /// And after. Absent if the change deletes it.
     pub to: Option<Oid>,
-    pub by: String,
+    pub by: Author,
     /// Milliseconds since 1970.
     pub at: u64,
 }
@@ -59,8 +59,7 @@ pub(crate) fn accept(
     if let Some(a) = accepted(tx, repo, path, from, to)? {
         return Ok(a);
     }
-    let a =
-        Accepted { repo: repo.id.clone(), path: path.into(), from, to, by: tx.actor().member.clone(), at: tx.now() };
+    let a = Accepted { repo: repo.id.clone(), path: path.into(), from, to, by: tx.actor().author(), at: tx.now() };
     tx.put(&a)?;
     tx.emit(&repo.scope(), &repo.subject(), &ChangeAccepted { repo: repo.id.clone(), from, to })?;
     Ok(a)

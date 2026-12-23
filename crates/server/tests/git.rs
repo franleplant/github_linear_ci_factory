@@ -484,8 +484,10 @@ fn a_mirror_sends_what_changes_here_and_overwrites_nothing() {
     assert_eq!((&now[0]["name"], &now[1]["commit"]), (&json!("extra"), &json!(theirs)));
 
     // Who may not manage it does not see where it goes, and nobody sees the password.
-    let dev =
-        Actor::member(ask("code.branches", json!({ "repo": "own" }))["items"][0]["moved_by"].as_str().unwrap(), "api");
+    let dev = Actor::member(
+        ask("code.branches", json!({ "repo": "own" }))["items"][0]["moved_by"]["member"].as_str().unwrap(),
+        "api",
+    );
     let seen = s.ask_as(&dev, "code.mirrors", json!({ "repo": "own" })).unwrap();
     assert_eq!((&seen[0]["url"], &seen[0]["user"]), (&Value::Null, &Value::Null));
     assert!(s.ask_as(&dev, "code.stop_mirror", json!({ "repo": "own", "direction": "to" })).is_err());

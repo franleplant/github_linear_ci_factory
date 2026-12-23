@@ -106,7 +106,7 @@ pub struct VulnerableUse {
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct DismissedAs {
-    pub by: String,
+    pub by: Author,
     pub at: u64,
     /// Why it does no harm here.
     pub reason: String,

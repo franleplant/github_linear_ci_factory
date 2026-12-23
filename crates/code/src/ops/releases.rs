@@ -156,7 +156,7 @@ impl Command for CreateRelease {
             commit: None,
             since: None,
             pulls: vec![],
-            made_by: tx.actor().member.clone(),
+            made_by: tx.actor().author(),
             made_at: tx.now(),
             published_at: None,
             origin: tx.origin(&repo.scope(), &[], None)?,

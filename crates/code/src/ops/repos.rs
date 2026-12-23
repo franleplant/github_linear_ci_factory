@@ -137,7 +137,7 @@ pub(crate) fn start_as(
             description,
             default_branch: default_branch.into(),
             state: RepoState::Active,
-            created_by: me.id.clone(),
+            created_by: tx.actor().author(),
             created_at: tx.now(),
         };
         tx.put(&r)?;

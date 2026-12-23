@@ -13,6 +13,7 @@ function MirrorForm(p: { repo: RepoView; now?: MirrorView }) {
   return (
     <FormButton
       op="code.set_mirror"
+      editing={`repo:${repo.id}`}
       label={now ? t("Edit") : t("Add a mirror")}
       submit={t("Set mirror")}
       lasting={direction === "from" ? t("Branches from there take the place of older versions of them here. A branch that has commits only here is left as it is.") : t("Everything on these branches is sent there at once. What others changed there is left as it is.")}

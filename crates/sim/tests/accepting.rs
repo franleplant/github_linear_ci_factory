@@ -65,7 +65,7 @@ fn a_change_counts_only_once_a_person_who_manages_accepted_exactly_it() {
     refused(accept(&boss, Some(a), Some(a), "g"));
     assert_eq!(accepted(None, Some(a)), Value::Null);
     accept(&boss, None, Some(a), "h").unwrap();
-    assert_eq!(accepted(None, Some(a))["by"], json!(owner));
+    assert_eq!(accepted(None, Some(a))["by"], json!({ "member": owner }));
     // Not another version, not the way back, and not the same end from somewhere else.
     for (from, to) in [(None, Some(b)), (Some(a), None), (Some(b), Some(a)), (Some(a), Some(b))] {
         assert_eq!(accepted(from, to), Value::Null);

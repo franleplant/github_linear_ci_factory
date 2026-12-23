@@ -138,7 +138,7 @@ impl Command for StopMirror {
         tx.allow(Action::ChangePolicy, &m.scope())?;
         tx.remove(&m)?;
         let e = crate::model::MirrorStopped { repo: m.repo.clone(), direction: i.direction };
-        tx.emit(&m.scope(), &format!("repository:{}", m.repo), &e)?;
+        tx.emit(&m.scope(), &format!("repo:{}", m.repo), &e)?;
         Mirrors::run(tx, Which { repo: m.repo })
     }
 }

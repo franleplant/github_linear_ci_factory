@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { useRead } from "../../api/client";
 import type { RepoView, Severity, Stand, Vulnerability } from "../../api/ops.gen";
 import { rich, t } from "../../text";
-import { Act, FormButton, Loaded, Notice, Row, Rows, StatusMark, TextField, Time, type Tone, useNames } from "../../ui";
+import { Act, By, FormButton, Loaded, Notice, Row, Rows, StatusMark, TextField, Time, type Tone } from "../../ui";
 import * as links from "./links";
 
 const how: Record<Severity, [string, Tone | undefined]> = {
@@ -17,10 +17,9 @@ const how: Record<Severity, [string, Tone | undefined]> = {
 
 function State(p: { x: Vulnerability }) {
   const { x } = p;
-  const name = useNames();
   const [word, tone] = how[x.severity];
   if (x.gone_at != null) return <StatusMark mark="done" tone="good">{rich("Gone {when}", { when: <Time key="when" at={x.gone_at} /> })}</StatusMark>;
-  if (x.dismissed) return <StatusMark mark="done">{t("Dismissed by {name}", { name: name(x.dismissed.by) })}</StatusMark>;
+  if (x.dismissed) return <StatusMark mark="done">{rich("Dismissed by {name}", { name: <By of={x.dismissed.by} /> })}</StatusMark>;
   return <StatusMark mark="warn" {...(tone ? { tone } : {})}>{word}</StatusMark>;
 }
 

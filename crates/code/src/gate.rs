@@ -528,7 +528,7 @@ pub fn keep(tx: &mut Tx, repo: &Repo, name: &str, to: Option<Oid>) -> Result<(),
 fn save(tx: &mut Tx, repo: &Repo, name: &str, to: Option<Oid>, through: &Through) -> Result<(), Fault> {
     let old =
         tx.as_system("what it replaces decides whether the new can be relied on", |tx| current(tx, repo, name))?;
-    let (moved_by, moved_at) = (tx.actor().member.clone(), tx.now());
+    let (moved_by, moved_at) = (tx.actor().author(), tx.now());
     let content = to.map(|t| t.to_string()).unwrap_or_default();
     let mut origin = tx.origin(&repo.scope(), &[&content], old.as_ref().map(|o| &o.origin))?;
     if let Through::Merge(m) = through {

@@ -181,7 +181,7 @@ impl Command for Dismiss {
         if x.gone_at.is_some() {
             return Err(Fault::conflict("No vulnerable version is used any more, so there is nothing to dismiss."));
         }
-        let dismissed = Some(DismissedAs { by: tx.actor().member.clone(), at: tx.now(), reason: reason.into() });
+        let dismissed = Some(DismissedAs { by: tx.actor().author(), at: tx.now(), reason: reason.into() });
         let x = Vulnerability { dismissed, ..x };
         tx.put(&x)?;
         let e = crate::model::VulnerabilityDismissed { repo: repo.id.clone(), vulnerability: x.id.clone() };

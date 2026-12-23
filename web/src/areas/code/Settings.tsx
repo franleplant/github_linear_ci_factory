@@ -5,7 +5,7 @@ import { Link, useNavigate } from "react-router";
 import { useRead } from "../../api/client";
 import type { RepoView, VisibilityName } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { Act, FormButton, Loaded, Notice, Page, Row, Rows, SelectField, StatusMark, TextField, Time, useNames } from "../../ui";
+import { Act, By, FormButton, Loaded, Notice, Page, PlaceAccess, Row, Rows, SelectField, StatusMark, TextField, Time } from "../../ui";
 import { Mirrors } from "./Mirrors";
 import { Transfer } from "./Transfer";
 import { RepoPage, Visibility } from "./parts";
@@ -68,7 +68,7 @@ function ChangeVisibility(p: { repo: RepoView }) {
   const others = visibilities.filter(([v]) => v !== repo.visibility);
   const [to, setTo] = useState<VisibilityName>(others[0]?.[0] ?? "private");
   return (
-    <FormButton op="code.set_visibility" input={(form) => ({ repo: repo.id, visibility: to, confirm: String(form.get("confirm")) })}>
+    <FormButton op="code.set_visibility" editing={`repo:${repo.id}`} input={(form) => ({ repo: repo.id, visibility: to, confirm: String(form.get("confirm")) })}>
       <SelectField name="visibility" label={t("Who can read it")} defaultValue={to} options={asOptions(others)} onChange={(v) => setTo(v as VisibilityName)} />
       <Means repo={repo} to={to} />
       <TextField name="confirm" label={t("Name of the repository")} hint={t("Type {name} to confirm.", { name: repo.name })} required />
@@ -155,6 +155,7 @@ export function Settings(p: { repo: RepoView }) {
               <span className="actions">
                 <FormButton
                   op="code.edit_repository"
+                  editing={`repo:${repo.id}`}
                   label={t("Edit")}
                   submit={t("Save")}
                   input={(form) => ({ repo: repo.id, name: String(form.get("name")).trim(), description: String(form.get("description")), default_branch: String(form.get("default_branch")).trim() })}
@@ -178,17 +179,7 @@ export function Settings(p: { repo: RepoView }) {
             <dd className="mono">{repo.default_branch}</dd>
           </dl>
         </section>
-        <section>
-          <header>
-            <h2>{t("Who can read it")}</h2>
-            {manages && isActive && (
-              <span className="actions">
-                <ChangeVisibility key={repo.visibility} repo={repo} />
-              </span>
-            )}
-          </header>
-          <p>{visibilities.find(([v]) => v === repo.visibility)?.[1]}</p>
-        </section>
+        <PlaceAccess place={`repo:${repo.id}`} actions={manages && isActive && <ChangeVisibility key={repo.visibility} repo={repo} />} />
         <Mirrors repo={repo} />
         <Forks repo={repo} />
         {manages && <Transfer repo={repo} />}
@@ -216,7 +207,6 @@ export function Settings(p: { repo: RepoView }) {
 export function DeletedPage() {
   const read = useRead("code.deleted", {});
   const go = useNavigate();
-  const name = useNames();
   return (
     <Page title={t("Deleted repositories")} crumbs={[{ name: t("Code"), to: "/code" }]}>
       <Loaded
@@ -237,7 +227,7 @@ export function DeletedPage() {
                 lead={<Trash2 aria-hidden="true" />}
                 title={x.name}
                 to=""
-                meta={rich("Deleted by {name} {when}. Gone for good {until}.", { name: <bdi key="name">{name(x.by)}</bdi>, when: <Time key="when" at={x.at} />, until: <Time key="until" at={x.until} /> })}
+                meta={rich("Deleted by {name} {when}. Gone for good {until}.", { name: <By key="name" of={x.by} />, when: <Time key="when" at={x.at} />, until: <Time key="until" at={x.until} /> })}
                 actions={<Act op="code.restore" input={{ repo: x.repo }} label={t("Restore")} done={t("{name} is back", { name: x.name })} onDone={(r) => void go(links.home(r.name))} />}
               />
             ))}

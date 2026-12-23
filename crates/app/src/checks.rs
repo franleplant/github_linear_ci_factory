@@ -87,7 +87,7 @@ fn read(v: &View, repo: &Repo, from: Option<Oid>, commit: Oid) -> Result<Vec<Cod
         let path = format!("{FOLDER}/{name}");
         let old = before.map(|t| walk::at_path(&code, t, &path).map_err(damaged)).transpose()?.flatten();
         let accepted = code::accept::accepted(v, repo, &path, old.map(|o| o.id), Some(e.id))?;
-        files.push(CodeFile { path, text, accepted_by: accepted.map(|a| a.by) });
+        files.push(CodeFile { path, text, accepted_by: accepted.map(|a| a.by.member) });
     }
     Ok(files)
 }

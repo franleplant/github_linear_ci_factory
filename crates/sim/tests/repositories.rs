@@ -7,7 +7,7 @@ use kernel::store::MemStore;
 use kernel::{Actor, Engine, Fault};
 use serde_json::{Value, json};
 use sim::rng::Rng;
-use sim::world;
+use sim::world::{self, Pushing};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -229,4 +229,35 @@ fn repositories_are_seen_named_and_ended_as_the_simple_account_says() {
         assert!(*refused > 0 && *done > 0, "{op}: refused {refused}, done {done}");
     }
     assert_eq!(done.len(), 8, "{done:?}");
+}
+
+/// ACC-5 and ACC-11. What was done in a repository through a program or in a run says so.
+#[test]
+fn what_a_program_or_a_run_does_in_a_repository_says_so() {
+    let files = Files::memory();
+    let s = app::engine(Arc::new(MemStore::default()), files.clone());
+    let boss = Actor::member(&world::found(&s, "r").owner, "api");
+    let ways = [
+        boss.clone(),
+        Actor { client: Some("script".into()), ..boss.clone() },
+        Actor { client: Some("runner".into()), run: Some("r7".into()), ..boss },
+    ];
+    for (n, who) in ways.iter().enumerate() {
+        let ask = |op: &str, input: Value| {
+            let r = world::ask(&s, "r", who, op, input, None, 5);
+            r.unwrap_or_else(|e| panic!("{op}: {e:?}")).output
+        };
+        let is = |v: &Value| assert_eq!(*v, serde_json::to_value(who.author()).unwrap());
+        let name = format!("app{n}");
+        let repo = ask("code.create", json!({ "name": name }))["id"].as_str().unwrap().to_owned();
+        let push = Pushing { repo: &repo, branch: "main", from: None, parents: &[], files: &[("a", "1")] };
+        world::push(&s, &files, "r", who, &push, 5).unwrap();
+        is(&ask("code.branches", json!({ "repo": repo }))["items"][0]["moved_by"]);
+        let allow = json!({ "repo": repo, "secret": "0123456789abcdef", "reason": "An example" });
+        ask("code.allow_secret", allow);
+        is(&ask("code.secrets", json!({ "repo": repo }))["items"][0]["allowed"]["by"]);
+        ask("code.delete", json!({ "repo": repo, "confirm": name }));
+        let gone = ask("code.deleted", json!({}));
+        is(&gone.as_array().unwrap().iter().find(|d| d["name"] == name).unwrap()["by"]);
+    }
 }

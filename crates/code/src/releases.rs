@@ -32,7 +32,7 @@ pub struct Release {
     pub since: Option<String>,
     /// The merged pull requests in it, as they were when it was published.
     pub pulls: Vec<Included>,
-    pub made_by: String,
+    pub made_by: Author,
     /// Milliseconds since 1970.
     pub made_at: u64,
     /// Absent for a draft, which only those who can write see.

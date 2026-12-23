@@ -5,7 +5,7 @@ import { Link } from "react-router";
 import { Refused, call, fileUrl, upload, useRead } from "../../api/client";
 import type { File as Kept, Release, RepoView } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Act, CheckField, FormButton, Loaded, Notice, Reference, RefusalText, Said, Tag, TextField, Time, Who } from "../../ui";
+import { Act, By, CheckField, FormButton, Loaded, Notice, Reference, RefusalText, Said, Tag, TextField, Time } from "../../ui";
 import { size } from "./Files";
 import { RepoPage, short } from "./parts";
 import * as links from "./links";
@@ -117,7 +117,7 @@ function OneRelease(p: { repo: RepoView; release: Release; latest: boolean }) {
             {!r.published_at && (
               <Act op="code.edit_release" primary input={{ ...which, tag: r.tag, title: r.title, notes: r.notes, early: r.early, files: r.files.map((f) => f.id), publish: true }} label={t("Publish")} />
             )}
-            <FormButton op="code.edit_release" label={t("Edit")} submit={t("Save release")} input={(form) => ({ ...which, ...text(form) })}>
+            <FormButton op="code.edit_release" editing={`release:${repo.id}/${r.id}`} label={t("Edit")} submit={t("Save release")} input={(form) => ({ ...which, ...text(form) })}>
               <Fields repo={repo} release={r} />
             </FormButton>
             <Act op="code.delete_release" input={which} label={t("Delete")} />
@@ -133,7 +133,7 @@ function OneRelease(p: { repo: RepoView; release: Release; latest: boolean }) {
             {short(r.commit)}
           </Link>
         )}
-        <Who id={r.made_by} />
+        <By of={r.made_by} />
         <Time at={r.published_at ?? r.made_at} />
       </p>
       {r.notes && <Said text={r.notes} />}
