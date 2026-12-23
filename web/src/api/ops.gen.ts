@@ -1098,6 +1098,8 @@ export type ClaimsOfChange = {
   /** One sentence about all of these claims. */
   summary: string;
   claims: (JudgedClaim)[];
+  /** Claims of tickets that you cannot see. They count all the same. */
+  claims_not_shown: number;
 };
 export type CodeLine = {
   /** Its number before the change. Absent for a new line. */
@@ -1114,9 +1116,9 @@ export type CoinedTerm = {
   meaning: string;
   /** The message that used it first, and who wrote that. */
   first: string;
-  by: string;
+  by: Author;
   /** The person who corrected the explanation. Otherwise a model wrote it. */
-  corrected_by?: string | null;
+  corrected_by?: Author | null;
 };
 export type CommitView = {
   id: Oid;
@@ -2021,8 +2023,7 @@ export type ExchangeLine = {
   kind: ExchangeKind;
   /** Where it was written, or what it is about, such as `pull:12`. */
   talk: string;
-  by: string;
-  run?: string | null;
+  by: Author;
   at: number;
   /** Absent if it is gone from where it was written, or came from something you cannot read. */
   text?: string | null;
@@ -7240,7 +7241,7 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
-  /** Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost. */
+  /** Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost. An agent can lower a budget, and cannot raise one that its own work may count against. */
   "budgets.set": { input: {
   /** `org`, `team:…`, `repo:…`, `workflow:…`, `agent:…` or `run:…`. */
   budget: string;
@@ -17195,7 +17196,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agents.work": { title: "Agent at work", about: "How far an agent is with its step of a run: its plan, what it does now, and what it cost so far.", query: true, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json"} },
   "budgets.get": { title: "Budget", about: "What a team, repository, workflow, agent, run or the organization may spend, and has spent. Amounts are in millionths of a dollar.", query: true, destructive: false, needs: ["budget"], fields: {"budget":"text"} },
   "budgets.list": { title: "Budgets", about: "The budgets of teams, repositories, workflows and the organization that you can see. Those of single runs are on the run.", query: true, destructive: false, needs: [], fields: {"place":"text","after":"text"} },
-  "budgets.set": { title: "Set budget", about: "Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost.", query: false, destructive: false, needs: ["budget","dollars"], fields: {"budget":"text","dollars":"json","days":"json"} },
+  "budgets.set": { title: "Set budget", about: "Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost. An agent can lower a budget, and cannot raise one that its own work may count against.", query: false, destructive: false, needs: ["budget","dollars"], fields: {"budget":"text","dollars":"json","days":"json"} },
   "chat.add_emoji": { title: "Add emoji", about: "Adds a picture that everyone in the organization can use as an emoji.", query: false, destructive: false, needs: ["name","base64"], fields: {"name":"text","base64":"text"} },
   "chat.add_members": { title: "Add to channel", about: "Adds members or whole teams to a channel. In a private channel, or for a guest or a team, this needs manage access.", query: false, destructive: false, needs: ["channel"], fields: {"channel":"text","members":"texts","teams":"texts"} },
   "chat.archive_channel": { title: "Archive channel", about: "Closes a channel to new messages, or opens it again. Everything in it stays and can be searched.", query: false, destructive: false, needs: ["channel","archived"], fields: {"channel":"text","archived":"flag"} },

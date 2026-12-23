@@ -182,7 +182,7 @@ fn a_retelling_rests_on_messages_and_goes_with_them_and_is_only_for_those_who_ca
     // What it leaves out is worked out, and so is who used a word first. Nobody wrote "frob".
     let left_out: Vec<bool> = x["lines"].as_array().unwrap().iter().map(|l| l["left_out"] == true).collect();
     assert_eq!(left_out, [false, true, false]);
-    assert_eq!((r["terms"].as_array().unwrap().len(), &r["terms"][0]["by"]), (1, &json!(ivy.member)));
+    assert_eq!((r["terms"].as_array().unwrap().len(), &r["terms"][0]["by"]["member"]), (1, &json!(ivy.member)));
     let sent = o.told();
     assert!(sent.contains("from=\"Ivy\"") && sent.contains("deglorp"), "{sent}");
 
@@ -207,7 +207,7 @@ fn a_retelling_rests_on_messages_and_goes_with_them_and_is_only_for_those_who_ca
     let x = o.retell(&o.boss, &id, &[("It was slow, and is again on Mondays.", &[1, 4])], &[("glorp", "to be slow")]);
     let t = &x["retelling"]["terms"][0];
     assert_eq!(
-        (&t["meaning"], &t["corrected_by"]),
+        (&t["meaning"], &t["corrected_by"]["member"]),
         (&json!("to answer after more than a second"), &json!(o.boss.member))
     );
     assert_eq!(x["retelling"]["behind"], 0);

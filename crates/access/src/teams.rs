@@ -9,8 +9,17 @@ use serde::{Deserialize, Serialize};
 operation!(Teams: Paging => Page<Place>, "access.teams", "Teams", "The teams you can see.");
 impl Query for Teams {
     fn run(view: &View, i: Paging) -> Result<Page<Place>, Fault> {
-        let mut page: Page<Place> = view.list(&(), i.after.as_deref(), 100)?;
+        // Places are in the order of their kinds, and an organization can have any number of
+        // repositories before its first team.
+        let mut page: Page<Place> = match &i.after {
+            Some(after) => view.list(&(), Some(after), 100)?,
+            None => view.list_from(&"team:", 100)?,
+        };
+        let read = page.items.len();
         page.items.retain(|p| p.scope.0.starts_with("team:"));
+        if page.items.len() < read {
+            page.next = None;
+        }
         Ok(page)
     }
 }
