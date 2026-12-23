@@ -44,11 +44,13 @@ compare.
 | `op` | `input` |
 |---|---|
 | `reset` | `retries` (optional, for merging) |
-| `ticket.create`, `ticket.reopen`, `ticket.needs_work`, `ticket.complete` | `ticket` |
+| `ticket.create`, `ticket.reopen`, `ticket.complete` | `ticket` |
+| `ticket.needs_work`, `ticket.waiting` | `ticket`: its pull request waits on the holder, or only on others. It stays in review |
+| `ticket.closed_unmerged` | `ticket`: no pull request is open for review, so it goes back to in progress |
 | `ticket.link`, `ticket.unlink` | `kind`: `blocks` (`from` waits on `to`), `parent` (`from` is the child), `duplicate` (link only); `from`, `to` |
 | `ticket.claim` | `ticket`, `lease_ms` |
 | `ticket.renew`, `ticket.release`, `ticket.review`, `ticket.finish` | `ticket`, `claim` |
-| `ticket.cancel` | `ticket`, `claim` if it is held |
+| `ticket.cancel` | `ticket`, and `claim` from anyone who has claimed it. A number that is not live is refused, even if nobody holds the ticket |
 | `ticket.put_off` | `ticket`, `until` |
 | `ticket.list` | none |
 | `merge.push`, `merge.withdraw`, `merge.waive_approval`, `merge.enqueue`, `merge.remove` | `pr` |
