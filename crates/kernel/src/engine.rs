@@ -123,6 +123,10 @@ impl Engine {
     pub fn registry(&self) -> &Registry {
         &self.registry
     }
+    /// The same service for what runs around the engine, without asking the store.
+    pub fn service<S: Send + Sync + 'static>(&self) -> Option<&S> {
+        self.services.get().ok()
+    }
 
     /// Carries out one operation. `now` comes from the caller, in milliseconds since 1970.
     pub fn run(&self, realm: &str, request: Request, now: u64) -> Answer {

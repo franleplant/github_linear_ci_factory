@@ -2,21 +2,23 @@
 //!
 //! A backup is a directory. `files` has every file under its hash, shared by all the backups made
 //! into that directory, so that a later one only adds what is new. Each backup is a folder named
-//! after when it was made, with the database as it was at one moment and `backup.json`, which is
-//! written last: without it, the backup was not finished.
+//! after when it was made, with the database as it was at one moment, `files.txt` with the hashes of
+//! the files that belong to it, and `backup.json`, which is written last: without it, the backup was
+//! not finished.
 
 use files::store::{Copied, Files};
 use kernel::Fault;
 use kernel::store::StoreError;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use store_pg::PgStore;
 use store_pg::save::{End, FILES};
 
 const ABOUT: &str = "backup.json";
+const LIST: &str = "files.txt";
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct About {
@@ -70,13 +72,28 @@ pub fn make(store: &PgStore, files: &Files, into: &Path, now: u64) -> Result<(Pa
     // Most files are copied before the database, so that one that is no longer needed soon after is
     // still there. The database refers only to files that were kept before, so what came meanwhile
     // is copied after it.
-    let before = files.copy_to(&kept).map_err(said)?;
+    let mut done = Copied::default();
+    let mut copy = || files.each(|h| files.copy(h, &kept, &mut done).map(|_| ())).map_err(said);
+    copy()?;
     let folder = into.join(name(now));
     fs::create_dir(&folder).map_err(disk)?;
     let ends = store.save(&folder).map_err(db)?;
-    let after = files.copy_to(&kept).map_err(said)?;
+    let mut hashes = String::new();
+    let mut last = Copied::default();
+    let all = files.each(|h| {
+        // It can be cleared up in the meantime. Then nothing in the database refers to it any more.
+        if files.copy(h, &kept, &mut last)? {
+            hashes += h;
+            hashes.push('\n');
+        }
+        Ok(())
+    });
+    all.map_err(said)?;
+    fs::File::create(folder.join(LIST))
+        .and_then(|mut f| f.write_all(hashes.as_bytes()).and_then(|()| f.sync_all()))
+        .map_err(disk)?;
     let mut parts = BTreeMap::new();
-    for f in FILES {
+    for f in FILES.into_iter().chain([LIST]) {
         parts.insert(f.to_owned(), hash_of(&folder.join(f)).map_err(disk)?);
     }
     let organizations = ends.into_iter().map(Into::into).collect();
@@ -87,7 +104,7 @@ pub fn make(store: &PgStore, files: &Files, into: &Path, now: u64) -> Result<(Pa
     fs::File::open(&new).and_then(|f| f.sync_all()).map_err(disk)?;
     fs::rename(&new, folder.join(ABOUT)).map_err(disk)?;
     fs::File::open(&folder).and_then(|f| f.sync_all()).map_err(disk)?;
-    let copied = Copied { new: before.new + after.new, bytes: before.bytes + after.bytes, kept: before.kept };
+    let copied = Copied { new: done.new + last.new, bytes: done.bytes + last.bytes, kept: done.kept };
     Ok((folder, about, copied))
 }
 
@@ -99,7 +116,15 @@ pub fn all(within: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(all)
 }
 
-/// Removes all but the newest `keep` backups. The files they share stay.
+/// The hashes of the files that belong to a backup.
+fn listed(backup: &Path) -> Result<Vec<String>, String> {
+    let text = fs::read_to_string(backup.join(LIST));
+    let text = text.map_err(|e| format!("Cannot read {}: {e}", backup.join(LIST).display()))?;
+    Ok(text.lines().map(str::to_owned).collect())
+}
+
+/// Removes all but the newest `keep` backups, and the files that none of those left has. Not while
+/// another backup is being made into the same directory.
 pub fn thin_out(within: &Path, keep: usize) -> Result<usize, String> {
     let mut old = all(within)?;
     old.truncate(old.len().saturating_sub(keep));
@@ -108,6 +133,13 @@ pub fn thin_out(within: &Path, keep: usize) -> Result<usize, String> {
         fs::remove_file(folder.join(ABOUT))
             .and_then(|()| fs::remove_dir_all(folder))
             .map_err(|e| format!("Cannot remove {}: {e}", folder.display()))?;
+    }
+    let used: BTreeSet<String> =
+        all(within)?.iter().map(|b| listed(b)).collect::<Result<Vec<_>, _>>()?.concat().into_iter().collect();
+    let kept = Files::directory(&within.join("files")).map_err(|e| format!("Cannot read {}: {e}", within.display()))?;
+    let clear = |h: &str| if used.contains(h) { Ok(()) } else { kept.remove(h) };
+    if !old.is_empty() {
+        kept.each(clear).map_err(said)?;
     }
     Ok(old.len())
 }
@@ -128,14 +160,28 @@ pub fn restore(store: &PgStore, files: &Files, from: &Path) -> Result<About, Str
     if !store.is_empty().map_err(db)? {
         return Err("The database is not empty. Restore into a new one, so that nothing is lost.".into());
     }
-    for f in FILES {
+    if store_pg::release::read(&about.release).is_none_or(|r| r > crate::release()) {
+        return Err(format!(
+            "This backup was made with release {}. Restore it with that release or a newer one.",
+            about.release
+        ));
+    }
+    for f in FILES.into_iter().chain([LIST]) {
         if about.parts.get(f) != Some(&hash_of(&from.join(f)).map_err(disk)?) {
             return Err(format!("{f} is damaged: it is not what was written when the backup was made."));
         }
     }
     let kept = from.parent().unwrap_or(from).join("files");
     let kept = Files::directory(&kept).map_err(disk)?;
-    kept.copy_to(files).map_err(said)?;
+    let mut done = Copied::default();
+    for hash in listed(from)? {
+        if !kept.copy(&hash, files, &mut done).map_err(said)? {
+            return Err(format!(
+                "The file {hash} is missing in {}.",
+                from.parent().unwrap_or(from).join("files").display()
+            ));
+        }
+    }
     store.load(from).map_err(db)?;
     let ends: Vec<Organization> = store.verify().map_err(db)?.into_iter().map(Into::into).collect();
     if ends != about.organizations {

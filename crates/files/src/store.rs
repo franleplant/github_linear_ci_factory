@@ -75,7 +75,7 @@ impl Files {
     }
 }
 
-/// What [`Files::copy_to`] did.
+/// What copying did, one [`Files::copy`] after another.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Copied {
     pub new: u64,
@@ -84,30 +84,38 @@ pub struct Copied {
     pub kept: u64,
 }
 impl Files {
-    /// Copies everything that `to` does not have yet, and checks that it is what its name says.
-    pub fn copy_to(&self, to: &Files) -> Result<Copied, Fault> {
-        let mut done = Copied::default();
+    /// Calls `each` with the hash of everything kept here, in order.
+    pub fn each(&self, mut each: impl FnMut(&str) -> Result<(), Fault>) -> Result<(), Fault> {
         let mut after = String::new();
         loop {
             let hashes = self.0.list(&after).map_err(|e| unavailable(&e))?;
-            let Some(last) = hashes.last() else { return Ok(done) };
+            let Some(last) = hashes.last() else { return Ok(()) };
             after.clone_from(last);
-            for hash in hashes {
-                if to.0.open(&hash).map_err(|e| unavailable(&e))?.is_some() {
-                    done.kept += 1;
-                    continue;
-                }
-                // Cleared up since it was listed.
-                let Some(from) = self.0.open(&hash).map_err(|e| unavailable(&e))? else { continue };
-                let kept = to.put(&mut Reading { from, at: 0 })?;
-                if kept.hash != hash {
-                    to.remove(&kept.hash)?;
-                    return Err(Fault::Broken(format!("the file {hash} is damaged where it is kept")));
-                }
-                done.new += 1;
-                done.bytes += kept.size;
-            }
+            hashes.iter().try_for_each(|h| each(h))?;
         }
+    }
+    /// Copies one file unless `to` has it, checking that it is what its name says, and counts it
+    /// in `done`. False if it is not here.
+    pub fn copy(&self, hash: &str, to: &Files, done: &mut Copied) -> Result<bool, Fault> {
+        if to.0.open(hash).map_err(|e| unavailable(&e))?.is_some() {
+            done.kept += 1;
+            return Ok(true);
+        }
+        let Some(from) = self.0.open(hash).map_err(|e| unavailable(&e))? else { return Ok(false) };
+        let kept = to.put(&mut Reading { from, at: 0 })?;
+        if kept.hash != hash {
+            to.remove(&kept.hash)?;
+            return Err(Fault::Broken(format!("the file {hash} is damaged where it is kept")));
+        }
+        done.new += 1;
+        done.bytes += kept.size;
+        Ok(true)
+    }
+    /// Whether what is kept under this hash is still what its name says.
+    pub fn is_sound(&self, hash: &str) -> Result<bool, Fault> {
+        let mut from = Reading { from: self.open(hash)?, at: 0 };
+        let kept = measure(&mut from, &mut io::sink()).map_err(|e| unavailable(&e))?;
+        Ok(kept.hash == hash)
     }
 }
 

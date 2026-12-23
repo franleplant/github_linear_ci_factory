@@ -11,6 +11,7 @@ pub mod catalog;
 pub mod files;
 pub mod front;
 pub mod git;
+pub mod health;
 pub mod http;
 pub mod lfs;
 pub mod machines;
@@ -23,6 +24,7 @@ pub mod scim;
 pub mod signing;
 pub mod ssh;
 pub mod sso;
+pub mod stop;
 pub mod upkeep;
 pub mod who;
 
@@ -31,4 +33,9 @@ pub fn now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+/// Which release this is, as written in `Cargo.toml`.
+pub fn release() -> store_pg::release::Release {
+    store_pg::release::read(env!("CARGO_PKG_VERSION")).unwrap_or_default()
 }

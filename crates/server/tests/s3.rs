@@ -148,6 +148,16 @@ fn files_are_kept_in_a_bucket_and_read_in_parts() {
     }
     assert!(s.kept("small") <= 9 * MB, "{}", s.kept("small"));
 
+    // Everything can be listed, a part at a time, whatever else is in the bucket.
+    let mut listed = Vec::new();
+    small.each(|h| Ok(listed.push(h.to_owned()))).unwrap();
+    let mut there: Vec<String> = all[..3].iter().map(|(_, h)| h.clone()).chain(new).collect();
+    there.sort();
+    assert_eq!(listed, there);
+    let shelf = s.open("small", SECRET, 5 * MB);
+    assert_eq!(shelf.list(&there[2]).unwrap(), there[3..]);
+    assert!(shelf.list(&there[6]).unwrap().is_empty());
+
     // The wrong password is a problem that passes, not a missing file.
     let wrong = Files::new(s.open("wrong", &"0".repeat(64), 1 << 30));
     assert!(matches!(wrong.open(&all[1].1).map(|_| ()), Err(kernel::Fault::Store(_))));

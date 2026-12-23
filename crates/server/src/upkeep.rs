@@ -4,6 +4,7 @@
 //! what is due is taken in the log.
 
 use crate::advisories::Advisories;
+use crate::health::Health;
 use crate::mail::{self, Post};
 use crate::mirror::Mirrors;
 use crate::now;
@@ -18,9 +19,11 @@ const REST: Duration = Duration::from_millis(200);
 const TURN: usize = 50;
 
 /// Runs `one` in every organization until it has nothing to do there, then rests. Never returns.
+/// How each round went is part of the server's health.
 pub(crate) fn keep(engine: &Engine, name: &str, one: impl Fn(&str) -> Result<bool, Fault>) {
+    let health = engine.service::<Health>();
     loop {
-        let mut did = false;
+        let (mut did, mut well) = (false, true);
         match engine.realms() {
             Ok(realms) => {
                 for realm in realms {
@@ -30,13 +33,20 @@ pub(crate) fn keep(engine: &Engine, name: &str, one: impl Fn(&str) -> Result<boo
                             Ok(false) => break,
                             Err(e) => {
                                 eprintln!("{name} in {realm}: {e:?}");
+                                well = false;
                                 break;
                             }
                         }
                     }
                 }
             }
-            Err(e) => eprintln!("{name}: {e:?}"),
+            Err(e) => {
+                eprintln!("{name}: {e:?}");
+                well = false;
+            }
+        }
+        if let Some(h) = health {
+            h.went(name, well, now());
         }
         if !did {
             std::thread::sleep(REST);

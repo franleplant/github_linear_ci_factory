@@ -5,20 +5,24 @@ use files::store::Files;
 use githost::Host;
 use kernel::log::sha256_hex;
 use kernel::op::ACCOUNTS;
+use kernel::store::StoreError;
 use kernel::{Engine, Fault};
 use models::Providers;
 use network::{Internet, Reading, ToGit};
 use server::advisories::{Advisories, Place};
 use server::front::Front;
+use server::health::Health;
 use server::mail::Post;
 use server::mirror::{Mirrors, Sealed};
 use server::ssh::{self, HostKey};
-use server::{git, http, lfs, now, s3, signing, upkeep};
+use server::stop::{self, Stop};
+use server::{backup, git, http, lfs, now, s3, signing, upkeep};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use store_pg::PgStore;
+use store_pg::release::{self, Present};
 use workflows::outside::Outside;
 use workflows::vault::Vault;
 
@@ -27,6 +31,11 @@ server init --org NAME --owner NAME   Create an organization and print the owner
 server serve [--listen ADDRESS] [--web DIR] [--files DIR] [--copies DIR]
              [--signing-key FILE] [--ssh ADDRESS] [--ssh-name NAME]
                                     Serve Plumbline. The address is 127.0.0.1:8080 if left out.
+server backup --to DIR [--keep N] [--files DIR]
+                                    Back up everything while servers go on working, and keep the newest N.
+server restore --from DIR [--files DIR]
+                                    Bring one backup into an empty database. DIR is the folder of that one.
+server check [--files DIR]          Read everything back, and say whether anything was altered or is damaged.
 
 --files is where code, recordings and other files are kept: plumbline-files if left out. Several
 servers can share one directory. --copies is where this server keeps working copies of repositories,
@@ -39,6 +48,12 @@ if left out. It is made the first time. Servers for the same database need the s
 itself if left out. The server's key is ssh-host-key in --files, and is made the first time.
 
 DATABASE_URL is the address of a Postgres 15 or later, such as postgres://plumbline@localhost/plumbline.
+With a second machine that takes over, name both, and ask for the one that can be written to:
+postgres://plumbline@one,two/plumbline?target_session_attrs=read-write
+
+Several servers can work with one database. When a newer release starts, it waits until every server of an
+older one has stopped. A server that is told to stop finishes what it is doing first, for up to 30 seconds.
+GET /health says how each part is, and answers 503 while this server should not be sent requests.
 
 PUBLIC_URL is where people reach Plumbline, such as https://plumbline.example. It starts with https://,
 except for localhost, because browsers only allow passkeys there. http://localhost:PORT if left out.
@@ -68,9 +83,36 @@ project, if it is not set. All of them are fetched, so nobody learns which packa
 another address, or a directory, with the same files. Licenses that lock files leave out are asked for at the
 public registry of each kind of package, unless this is a directory. With off, neither is looked for.";
 
-fn engine(files: &str, url: &str, key: Option<&str>, ssh: Ssh) -> Result<Arc<Engine>, String> {
-    let database = std::env::var("DATABASE_URL").map_err(|_| format!("DATABASE_URL is not set.\n\n{HELP}"))?;
-    let store = PgStore::open(&database).map_err(|e| format!("Cannot open the database: {e:?}"))?;
+fn setting(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|v| !v.is_empty())
+}
+fn database() -> Result<(PgStore, String), String> {
+    let url = setting("DATABASE_URL").ok_or_else(|| format!("DATABASE_URL is not set.\n\n{HELP}"))?;
+    let store = PgStore::open(&url).map_err(|e| format!("Cannot open the database: {e:?}"))?;
+    Ok((store, url))
+}
+/// The database, for as long as no other release needs it.
+fn enter() -> Result<(PgStore, Present), String> {
+    let (store, url) = database()?;
+    let waiting = |n| println!("Waiting for {n} of an older release to stop.");
+    let replaced = |why| {
+        eprintln!("{why}");
+        std::process::exit(1);
+    };
+    let present = release::enter(&url, server::release(), waiting, replaced);
+    let present = present.map_err(|e| match e {
+        StoreError::Unavailable(why) | StoreError::Unknown(why) => why,
+    })?;
+    Ok((store, present))
+}
+fn open_files(files: &str) -> Result<Files, String> {
+    match s3::from_settings(setting, &Path::new(files).join("s3"))? {
+        Some(bucket) => Ok(Files::new(bucket)),
+        None => Files::directory(files.as_ref()).map_err(|e| format!("Cannot use {files} for files: {e}")),
+    }
+}
+
+fn engine(store: PgStore, files: &str, url: &str, key: Option<&str>, ssh: Ssh) -> Result<(Engine, Files), String> {
     let keys = secret_keys(files.as_ref())?;
     let front = Front::new(url, &keys)?;
     let vault = Vault::new(keys).ok_or("There is no key for secrets.")?;
@@ -78,23 +120,16 @@ fn engine(files: &str, url: &str, key: Option<&str>, ssh: Ssh) -> Result<Arc<Eng
     let outside = Outside(Arc::new(Internet::new(reach_inside())));
     let mirroring = Mirroring { seals: Arc::new(Sealed(vault.clone())), local: url.starts_with("http://") };
     let signing = signing::open(&key.map_or_else(|| Path::new(files).join("signing-key"), PathBuf::from))?;
-    let files = match s3::from_settings(
-        |name| std::env::var(name).ok().filter(|v| !v.is_empty()),
-        &Path::new(files).join("s3"),
-    )? {
-        Some(bucket) => Files::new(bucket),
-        None => Files::directory(files.as_ref()).map_err(|e| format!("Cannot use {files} for files: {e}"))?,
-    };
-    Ok(Arc::new(
-        app::engine(Arc::new(store), files)
-            .with(front)
-            .with(vault)
-            .with(outside)
-            .with(minds)
-            .with(signing)
-            .with(ssh)
-            .with(mirroring),
-    ))
+    let files = open_files(files)?;
+    let engine = app::engine(Arc::new(store), files.clone())
+        .with(front)
+        .with(vault)
+        .with(outside)
+        .with(minds)
+        .with(signing)
+        .with(ssh)
+        .with(mirroring);
+    Ok((engine, files))
 }
 
 fn reach_inside() -> BTreeSet<String> {
@@ -153,14 +188,59 @@ fn init(org: &str, owner: &str, files: &str) -> Result<(), String> {
             "The name is used in addresses: lower-case letters, digits and dashes, starting with a letter.".into()
         );
     }
-    engine(files, "http://localhost", None, Ssh(None))?.system(org, "org.found", now(), found).map_err(
-        |e| match e {
-            Fault::Refused(r) => r.message,
-            other => format!("{other:?}"),
-        },
-    )?;
+    let (store, _present) = enter()?;
+    let (engine, _) = engine(store, files, "http://localhost", None, Ssh(None))?;
+    engine.system(org, "org.found", now(), found).map_err(|e| match e {
+        Fault::Refused(r) => r.message,
+        other => format!("{other:?}"),
+    })?;
     println!("{secret}");
     Ok(())
+}
+
+fn back_up(to: &str, keep: Option<&str>, files: &str) -> Result<(), String> {
+    let keep = keep.map(|n| n.parse().ok().filter(|n| *n > 0).ok_or("--keep is a number, 1 or more.")).transpose()?;
+    let (folder, about, copied) = backup::make(&database()?.0, &open_files(files)?, to.as_ref(), now())?;
+    let organizations = about.organizations.len();
+    println!(
+        "{} has {organizations} organizations. {} files are new, with {} bytes, and {} were there.",
+        folder.display(),
+        copied.new,
+        copied.bytes,
+        copied.kept
+    );
+    if let Some(keep) = keep {
+        println!("Removed {} older backups.", backup::thin_out(to.as_ref(), keep)?);
+    }
+    Ok(())
+}
+fn restore(from: &str, files: &str) -> Result<(), String> {
+    let (store, _present) = enter()?;
+    let about = backup::restore(&store, &open_files(files)?, from.as_ref())?;
+    for o in about.organizations {
+        println!("{} is back up to position {}.", o.name, o.position);
+    }
+    println!("Now put back the keys that were kept apart: SECRETS_KEY, or secrets.key, signing-key and ssh-host-key in the directory for files.");
+    Ok(())
+}
+fn check(files: &str) -> Result<(), String> {
+    for o in database()?.0.verify().map_err(|e| format!("{e:?}"))? {
+        println!("The history of {} is whole up to position {}.", o.realm, o.seq);
+    }
+    let files = open_files(files)?;
+    let (mut sound, mut damaged) = (0, 0);
+    let all = files.each(|h| {
+        if files.is_sound(h)? {
+            sound += 1;
+        } else {
+            damaged += 1;
+            println!("The file {h} is damaged.");
+        }
+        Ok(())
+    });
+    all.map_err(|e| format!("{e:?}"))?;
+    println!("{sound} files are as they were written.");
+    if damaged > 0 { Err(format!("{damaged} files are damaged. Bring them back from a backup.")) } else { Ok(()) }
 }
 
 struct Serve<'a> {
@@ -182,46 +262,61 @@ fn serve(s: Serve) -> Result<(), String> {
         None => None,
     };
     let passes = door.as_ref().map(|(_, key)| key.passes());
-    let set = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
     let port = listen.rsplit(':').next().unwrap_or("8080");
-    let url = set("PUBLIC_URL").unwrap_or_else(|| format!("http://localhost:{port}"));
-    let post = Post::new(set("SMTP_URL").as_deref(), set("MAIL_FROM").as_deref(), set("MAIL_DIR").as_deref())?;
+    let url = setting("PUBLIC_URL").unwrap_or_else(|| format!("http://localhost:{port}"));
+    let post = Post::new(setting("SMTP_URL").as_deref(), setting("MAIL_FROM").as_deref(), setting("MAIL_DIR").as_deref())?;
     let address: Arc<str> = url.trim_end_matches('/').into();
     let told = door.as_ref().map_or(Ssh(None), |(at, key)| key.told(s.ssh_name.unwrap_or(at)));
-    let engine = engine(files, &url, s.signing_key, told)?;
+    let (store, _present) = enter()?;
+    let (engine, kept) = engine(store, files, &url, s.signing_key, told)?;
+    let (health, stop) = (Health::default(), Stop::default());
+    let engine = Arc::new(engine.with(health.clone()));
     let host = Host::new(Arc::clone(&engine), copies.as_ref());
     let host = Arc::new(host.map_err(|e| format!("Cannot use {copies} for working copies: {e}"))?);
     let local = url.starts_with("http://");
     let mirrors = Mirrors::new(Arc::clone(&engine), Arc::clone(&host), ToGit::new(reach_inside(), local))?;
     // The names of organizations start with a letter, so this is in nobody's way.
-    let kept = Path::new(copies).join(".advisories");
-    let advisories = Advisories::new(Place::setting(set("ADVISORIES").as_deref()), kept, Reading::new(local));
+    let copy = Path::new(copies).join(".advisories");
+    let advisories = Advisories::new(Place::setting(setting("ADVISORIES").as_deref()), copy, Reading::new(local));
     let advisories = advisories.map_err(|e| format!("Cannot use {copies} for working copies: {e}"))?;
+    health.watch(&engine, kept);
     upkeep::start(&engine, post);
     upkeep::start_code(&engine, Arc::clone(&host), mirrors, Arc::new(advisories));
     let app = http::router(Arc::clone(&engine), web.as_deref())
         .merge(git::routes(Arc::clone(&engine), host.clone()))
-        .merge(lfs::routes(lfs::Site { engine: Arc::clone(&engine), passes, address: address.clone() }));
+        .merge(lfs::routes(lfs::Site { engine: Arc::clone(&engine), passes, address: address.clone() }))
+        .merge(health.routes())
+        .layer(axum::middleware::from_fn_with_state(stop.clone(), stop::let_go));
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
-    runtime.block_on(async {
+    let done = runtime.block_on(async {
         let listener =
             tokio::net::TcpListener::bind(listen).await.map_err(|e| format!("Cannot listen on {listen}: {e}"))?;
         let by_ssh = async {
-            let Some((at, key)) = door else { return std::future::pending().await };
+            let Some((at, key)) = door else { return Ok(()) };
             let listener = tokio::net::TcpListener::bind(at);
             let listener = listener.await.map_err(|e| format!("Cannot listen on {at} for SSH: {e}"))?;
-            ssh::serve(listener, engine, host, address, key).await.map_err(|e| e.to_string())
+            ssh::serve(stop.clone().asked(), listener, engine, host, address, key).await.map_err(|e| e.to_string())
         };
         println!("Plumbline is at {url}");
-        let stop = async {
-            let _ = tokio::signal::ctrl_c().await;
+        let by_web = async {
+            axum::serve(listener, app).with_graceful_shutdown(stop.clone().asked()).await.map_err(|e| e.to_string())
+        };
+        let asked = async {
+            stop::signal().await;
+            println!("Stopping when everything that was begun is done.");
+            health.stopping();
+            stop.ask();
+            tokio::time::sleep(stop::PATIENCE).await;
+            eprintln!("What was not done in {} seconds was cut off.", stop::PATIENCE.as_secs());
         };
         tokio::select! {
-            r = axum::serve(listener, app) => r.map_err(|e| e.to_string()),
-            r = by_ssh => r,
-            () = stop => Ok(()),
+            r = async { tokio::try_join!(by_web, by_ssh) } => r.map(|_| ()),
+            () = asked => Ok(()),
         }
-    })
+    });
+    // Otherwise it would wait for whatever was cut off.
+    runtime.shutdown_background();
+    done
 }
 
 fn main() -> ExitCode {
@@ -242,6 +337,15 @@ fn main() -> ExitCode {
             ssh: option("--ssh"),
             ssh_name: option("--ssh-name"),
         }),
+        (Some("backup"), ..) => match option("--to") {
+            Some(to) => back_up(to, option("--keep"), files),
+            None => Err("Say where to with --to DIR.".into()),
+        },
+        (Some("restore"), ..) => match option("--from") {
+            Some(from) => restore(from, files),
+            None => Err("Say which backup with --from DIR.".into()),
+        },
+        (Some("check"), ..) => check(files),
         _ => Err(HELP.into()),
     };
     match result {

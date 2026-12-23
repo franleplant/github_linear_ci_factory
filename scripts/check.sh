@@ -15,7 +15,11 @@ rust() {
   cargo clippy -q --workspace --all-targets -- -D warnings
   cargo test -q --workspace --exclude store-pg
 }
-postgres() { scripts/with-postgres.sh cargo test -q --release -p store-pg -- --nocapture; }
+postgres() {
+  scripts/with-postgres.sh cargo test -q --release -p store-pg -- --nocapture
+  # The program itself, started and stopped the way an operator does.
+  scripts/with-postgres.sh cargo test -q --release -p server --test operate -- --ignored
+}
 speed() { scripts/with-postgres.sh cargo test -q --release -p store-pg -- --ignored --nocapture; }
 kani() {
   local version=0.69.0

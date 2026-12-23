@@ -140,8 +140,16 @@ fn a_backup_made_while_people_work_restores_to_one_whole_moment() {
     // A second backup only adds what is new, and old ones can go.
     let (_, _, copied) = backup::make(&o.store, &o.files, &into, 1_766_000_100_000).unwrap();
     assert!(copied.kept > 0 && copied.new < copied.kept, "{copied:?}");
-    assert_eq!(backup::thin_out(&into, 1).unwrap(), 1);
-    assert!(!at.exists());
+    // Of something that is only in the first one, nothing stays when that one goes.
+    let gone = known.iter().find(|f| f.id == note).unwrap();
+    o.files.remove(&gone.hash).unwrap();
+    let (last, ..) = backup::make(&o.store, &o.files, &into, 1_766_000_200_000).unwrap();
+    let kept = Files::directory(&into.join("files")).unwrap();
+    assert!(kept.is_sound(&gone.hash).unwrap());
+    assert_eq!(backup::thin_out(&into, 1).unwrap(), 2);
+    assert!(!at.exists() && kept.open(&gone.hash).is_err());
+    let after = Org::at(&database("backup_last"), &Files::directory(&folder("last-files")).unwrap());
+    backup::restore(&after.store, &after.files, &last).unwrap();
 }
 
 #[test]
@@ -175,6 +183,8 @@ fn a_damaged_backup_and_a_used_database_are_refused() {
     let file = into.join("files").join(&hash[..2]).join(&hash[2..]);
     std::fs::write(&file, "something else").unwrap();
     assert!(try_it(&sound).contains("is damaged"));
+    std::fs::remove_file(&file).unwrap();
+    assert!(try_it(&sound).contains("is missing"));
     // None of these attempts left anything behind.
     std::fs::write(&file, &note).unwrap();
     backup::restore(&PgStore::open(&to).unwrap(), &Files::memory(), &sound).unwrap();

@@ -17,7 +17,8 @@ pub type Release = [i32; 3];
 fn written(r: Release) -> String {
     format!("{}.{}.{}", r[0], r[1], r[2])
 }
-fn read(text: &str) -> Option<Release> {
+/// Reads `1.4.0`.
+pub fn read(text: &str) -> Option<Release> {
     let parts: Vec<i32> = text.split('.').map(|p| p.parse().ok()).collect::<Option<_>>()?;
     parts.try_into().ok()
 }

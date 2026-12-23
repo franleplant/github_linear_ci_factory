@@ -131,8 +131,19 @@ impl S3 {
         range: Option<(u64, u64)>,
         body: Option<(&mut dyn Read, u64, &str)>,
     ) -> io::Result<Response<Body>> {
+        self.ask_at(method, &format!("/{}{hash}", self.bucket.prefix), query, range, body)
+    }
+    /// `within` is empty for the bucket itself.
+    fn ask_at(
+        &self,
+        method: &str,
+        within: &str,
+        query: &str,
+        range: Option<(u64, u64)>,
+        body: Option<(&mut dyn Read, u64, &str)>,
+    ) -> io::Result<Response<Body>> {
         let b = &self.bucket;
-        let path = format!("/{}/{}{hash}", b.name, b.prefix);
+        let path = format!("/{}{within}", b.name);
         let empty = hex(&Sha256::digest(b""));
         let digest = body.as_ref().map_or(empty.as_str(), |x| x.2);
         let mut r = Request::builder().method(method).uri(format!(
@@ -302,6 +313,29 @@ impl Shelf for Shared {
         match r.status().as_u16() {
             200 | 204 | 404 => Ok(()),
             other => Err(failed("deleting a file", other)),
+        }
+    }
+    fn list(&self, after: &str) -> io::Result<Vec<String>> {
+        let s = &self.0;
+        let prefix = encode(&s.bucket.prefix);
+        let mut after = after.to_owned();
+        loop {
+            let query = format!("list-type=2&prefix={prefix}&start-after={prefix}{}", encode(&after));
+            let mut r = s.ask_at("GET", "", &query, None, None)?;
+            if r.status() != 200 {
+                return Err(failed("a list of files", r.status().as_u16()));
+            }
+            let text = r.body_mut().read_to_string().map_err(io::Error::other)?;
+            // Names are never escaped, because hashes and what a prefix may have need no escaping.
+            let names = text.split("<Key>").skip(1).filter_map(|k| k.split_once("</Key>")?.0.strip_prefix(&s.bucket.prefix));
+            let names: Vec<String> = names.map(str::to_owned).collect();
+            let Some(last) = names.last().cloned() else { return Ok(names) };
+            let hashes: Vec<String> = names.into_iter().filter(|n| files::store::is_hash(n)).collect();
+            if !hashes.is_empty() {
+                return Ok(hashes);
+            }
+            // Only something else lies here, put there by someone else.
+            after = last;
         }
     }
 }

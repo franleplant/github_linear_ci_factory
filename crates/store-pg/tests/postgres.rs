@@ -3,6 +3,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods)]
 
+#[path = "common/relay.rs"]
+mod relay;
+
 use files::store::Files;
 use kernel::store::Store;
 use kernel::{Actor, Engine, Request};
@@ -40,6 +43,49 @@ fn ends_connections(name: &str) -> usize {
     let mut c = postgres::Client::connect(&url(), postgres::NoTls).unwrap();
     let sql = "select pg_terminate_backend(pid) from pg_stat_activity where application_name = $1";
     c.query(sql, &[&name]).unwrap().len()
+}
+
+/// When the connection breaks at the very end, a server does not know whether its change was kept.
+/// What it remembers has to agree with the database either way, and asking again with the same key
+/// does it once.
+#[test]
+fn a_commit_with_an_unknown_end_is_never_remembered_wrongly() {
+    use relay::{Fault, Relay};
+    let relay = Relay::new(&url());
+    let name = realm("unknown");
+    let [a, b] = [&relay.url, &url()].map(|u| app::engine(Arc::new(PgStore::open(u).unwrap()), Files::memory()));
+    let world = sim::world::found(&b, &name);
+    let boss = Actor::member(&world.owner, "api");
+    let ask = |e: &Engine, op: &str, input: Value, key: Option<String>| {
+        let r = Request { actor: boss.clone(), op: op.into(), input, key, expect: None, preview: false };
+        e.run(&name, r, 1000).map(|a| a.output)
+    };
+    let titles = |e: &Engine| {
+        let page = ask(e, "tickets.list", json!({ "team": "core", "limit": 500 }), None).unwrap();
+        page["items"].as_array().unwrap().iter().map(|t| t["title"].clone()).collect::<Vec<_>>()
+    };
+    let mut there = 0;
+    for n in 0..60 {
+        let fault = [Fault::LoseAnswer, Fault::None, Fault::LoseCommit][n % 3];
+        relay.set(fault);
+        let create =
+            |e| ask(e, "tickets.create", json!({ "team": "core", "title": format!("t{n}") }), Some(n.to_string()));
+        let first = create(&a);
+        assert_eq!(first.is_ok(), fault == Fault::None, "{n}: {first:?}");
+        there += usize::from(fault != Fault::LoseCommit);
+        // On the server that does not know, before and after another one goes on.
+        let seen = titles(&a);
+        assert_eq!((seen.len(), &seen), (there, &titles(&b)), "after change {n}");
+        // This takes the place in history that the lost change would have had.
+        ask(&b, "tickets.create", json!({ "team": "core", "title": format!("other {n}") }), None).unwrap();
+        there += 1;
+        assert_eq!(titles(&a), titles(&b), "after another change than {n}");
+        let again = create(if n % 2 == 0 { &a } else { &b }).unwrap();
+        there += usize::from(fault == Fault::LoseCommit);
+        assert!(first.is_err() || first.unwrap() == again);
+        assert_eq!(titles(&a).len(), there, "after asking again for change {n}");
+    }
+    assert_eq!(relay.happened.load(std::sync::atomic::Ordering::SeqCst), 40);
 }
 
 /// What happens when Postgres restarts, or another machine takes over: every connection ends at

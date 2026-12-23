@@ -1,6 +1,7 @@
 //! Sending email. What to send is an effect in the log; here it gets its words and goes out.
 
 use crate::front::Front;
+use crate::health::Health;
 use crate::now;
 use access::account::model::{Change, Letter, MAIL, Mail};
 use kernel::{Engine, Fault};
@@ -124,6 +125,9 @@ fn words(m: &Mail, origin: &str) -> (String, String) {
     }
 }
 
+/// The part of [`Health`] that says whether letters go out.
+pub const SENDING: &str = "sending mail";
+
 /// Sends one letter that waits in this log, if any does.
 pub fn work(engine: &Engine, realm: &str, post: &Post) -> Result<bool, Fault> {
     const HOLD: u64 = 60_000;
@@ -133,7 +137,11 @@ pub fn work(engine: &Engine, realm: &str, post: &Post) -> Result<bool, Fault> {
     let letter: Letter = serde_json::from_value(e.payload.clone())?;
     let origin = crate::auth::front(engine, |f: &Front| Ok(f.site.origin.clone()))?;
     let (subject, body) = words(&letter.mail, &origin);
-    match post.send(&e.id, &letter.to, &subject, &body) {
+    let sent = post.send(&e.id, &letter.to, &subject, &body);
+    if let Some(h) = engine.service::<Health>() {
+        h.went(SENDING, sent.is_ok(), now());
+    }
+    match sent {
         Err(why) if e.attempts < TRIES => {
             // It is held for a minute, so it is not tried again before that.
             eprintln!("mail: {why}");
