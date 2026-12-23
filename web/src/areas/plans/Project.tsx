@@ -185,7 +185,7 @@ export function OneProject() {
             status={<Standing project={x} />}
             facts={<Late late={d.likely_late} />}
             actions={
-                <FormButton op="projects.edit" icon={<Pencil aria-hidden="true" />} editing={{ subject: `project:${id}`, version: d.version }} submit={t("Save")} input={(form) => ({ project: id, clear: cleared(form), ...fieldsOf(form) })}>
+                <FormButton op="projects.edit" icon={<Pencil aria-hidden="true" />} editing={`project:${id}`} submit={t("Save")} input={(form) => ({ project: id, clear: cleared(form), ...fieldsOf(form) })}>
                   <ProjectFields project={x} />
                 </FormButton>
             }

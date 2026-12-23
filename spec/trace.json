@@ -1,6 +1,6 @@
 {
   "G1": {
-    "lean": ["Merge.only_tested", "Merge.passed_on_these", "Merge.pass_stays", "Merge.recorded_cases_pass", "Merge.case_stays", "Merge.queue_limit", "Merge.failures_counted", "Merge.refusal_lasts", "Merge.one_more_is_one", "Merge.unattended_limited", "Merge.new_pull_request_no_help"],
+    "lean": ["Merge.only_tested", "Merge.passed_on_these", "Merge.pass_stays", "Merge.recorded_cases_pass", "Merge.case_stays", "Merge.cases_taken_over", "Merge.queue_limit", "Merge.failures_counted", "Merge.refusal_lasts", "Merge.one_more_is_one", "Merge.unattended_limited", "Merge.new_pull_request_no_help"],
     "tla": ["MergeQueue.OnlyTestedLands", "MergeQueue.BranchOnlyGrows"],
     "requirements": ["CODE-8", "MQ-1", "MQ-2", "MQ-3", "MQ-5", "MQ-7", "MQ-14", "LIFE-2"],
     "stated": "That equal contents in the model means equal Git trees, for each merge method (MQ-11). Branch creation, mirrors and restores. That the code compares files and not versions when it counts failed removals, and says truly why an entry was removed (MQ-5). That allowing one more try needs manage access and records a reason. That a run reports the failing cases it finds. That recorded cases and the queuing limit hold while tests overlap: the TLA+ model has no variable for them."

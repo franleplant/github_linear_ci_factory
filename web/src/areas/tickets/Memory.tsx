@@ -46,7 +46,7 @@ function OneFact(p: { fact: Found }) {
           <>
             {x.untrusted && <Act op="memory.accept" input={which} />}
             <Act op="memory.confirm" input={which} done={t("Confirmed")} />
-            <FormButton op="memory.correct" label={t("Correct")} input={(form) => ({ fact: x.id, text: String(form.get("text")) })}>
+            <FormButton op="memory.correct" editing={`memory:${x.id}`} label={t("Correct")} input={(form) => ({ fact: x.id, text: String(form.get("text")) })}>
               <TextField name="text" label={t("What holds")} required autoFocus rows={3} defaultValue={x.text} />
             </FormButton>
             <FormButton op="memory.retire" label={t("Retire")} input={(form) => ({ fact: x.id, reason: String(form.get("reason")) })}>
