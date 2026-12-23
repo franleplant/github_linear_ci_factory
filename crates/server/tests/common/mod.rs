@@ -76,6 +76,7 @@ impl Side {
                         created: 1000,
                         last_used: None,
                         made_by: None,
+                        for_run: None,
                     })?;
                     Ok(Value::Null)
                 })

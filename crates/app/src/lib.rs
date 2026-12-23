@@ -19,8 +19,9 @@ pub fn registry() -> Registry {
     let r = work::register(r);
     let r = outgoing::register(r);
     let r = files::register(r);
+    let r = tickets::register(r);
     let r = code::register(r);
-    tickets::register(r)
+    workflows::register(r)
 }
 
 #[cfg(test)]

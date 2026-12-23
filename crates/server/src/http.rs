@@ -95,6 +95,24 @@ pub fn doors() -> Vec<Door> {
             crate::files::downloads,
         ),
         door(
+            "/hooks/{org}/{workflow}/{name}",
+            "Another service starts a workflow with a web request it signs.",
+            "Start the workflow yourself with runs_start. This is for services that can only send web requests.",
+            || post(hook),
+        ),
+        door(
+            "/machines/{org}/files",
+            "A machine keeps a file or cache of the step it is running.",
+            "Only a machine that holds the step can use it, with its own key. An agent reads what was kept from the run.",
+            crate::machines::keeping,
+        ),
+        door(
+            "/machines/{org}/files/{file}",
+            "A machine gets a file or cache that its step uses.",
+            "Only a machine that holds the step can use it, with its own key. An agent reads what was kept from the run.",
+            crate::machines::fetching,
+        ),
+        door(
             "/sign-in/{org}",
             "Signs a person in, in their browser.",
             "Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request.",
@@ -240,6 +258,29 @@ async fn run(
     match work(move || s.engine.run(&org, request, now)).await {
         Ok(r) => Json(json!({ "seq": r.seq, "output": r.output, "events": r.events, "repeated": r.repeated }))
             .into_response(),
+        Err(f) => fault(f),
+    }
+}
+
+async fn hook(
+    State(s): State<Shared>,
+    Path((org, workflow, name)): Path<(String, String, String)>,
+    h: HeaderMap,
+    body: String,
+) -> Response {
+    let first = |names: [&str; 2]| names.iter().find_map(|n| text(&h, n)).map(str::to_owned);
+    let signature = first(["x-signature-256", "x-hub-signature-256"]).unwrap_or_default();
+    let key = first(["x-request-id", "x-github-delivery"]).map(|id| format!("{workflow}/{name}/{id}"));
+    let request = Request {
+        actor: Actor::nobody("hook"),
+        op: "workflows.receive".into(),
+        input: json!({ "workflow": workflow, "name": name, "body": body, "signature": signature }),
+        key,
+        expect: None,
+        preview: false,
+    };
+    match work(move || s.run(&org, request, s.now())).await {
+        Ok(r) => (StatusCode::ACCEPTED, Json(r.output)).into_response(),
         Err(f) => fault(f),
     }
 }

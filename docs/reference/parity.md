@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-111 views and actions. 64 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+152 views and actions. 64 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -44,6 +44,26 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | Activity | activity | `activity_list` | `plumbline activity list` |
 
+## agents
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Lift emergency stop | Not on screen | `agents_lift_stop` | `plumbline agents lift-stop` |
+| Stop all agents | Not on screen | `agents_stop_all` | `plumbline agents stop-all` |
+
+## budgets
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Budget | Not on screen | `budgets_get` | `plumbline budgets get` |
+| Set budget | Not on screen | `budgets_set` | `plumbline budgets set` |
+
+## checks
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Checks | Not on screen | `checks_list` | `plumbline checks list` |
+
 ## code
 
 | View or action | On screen | MCP | Command line |
@@ -74,6 +94,21 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Discard upload | Not on screen | `files_discard` | `plumbline files discard` |
 | File | Not on screen | `files_get` | `plumbline files get` |
 | Upload file | Not on screen | `files_put` | `plumbline files put` |
+
+## machines
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Attach machine | Not on screen | `machines_add` | `plumbline machines add` |
+| Find cache | Not on screen | `machines_cache` | `plumbline machines cache` |
+| Finish step | Not on screen | `machines_finish` | `plumbline machines finish` |
+| Machines | Not on screen | `machines_list` | `plumbline machines list` |
+| Detach machine | Not on screen | `machines_remove` | `plumbline machines remove` |
+| Still working | Not on screen | `machines_renew` | `plumbline machines renew` |
+| Write to the log | Not on screen | `machines_say` | `plumbline machines say` |
+| Secrets for a step | Not on screen | `machines_secrets` | `plumbline machines secrets` |
+| Take work | Not on screen | `machines_take` | `plumbline machines take` |
+| Is there work | Not on screen | `machines_waiting` | `plumbline machines waiting` |
 
 ## memory
 
@@ -112,6 +147,28 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Proposal | tickets | `proposals_get` | `plumbline proposals get` |
 | Proposals | tickets | `proposals_list` | `plumbline proposals list` |
 | Write proposal | tickets | `proposals_write` | `plumbline proposals write` |
+
+## runs
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Cancel run | Not on screen | `runs_cancel` | `plumbline runs cancel` |
+| Files of a run | Not on screen | `runs_files` | `plumbline runs files` |
+| Run | Not on screen | `runs_get` | `plumbline runs get` |
+| Runs | Not on screen | `runs_list` | `plumbline runs list` |
+| Log | Not on screen | `runs_log` | `plumbline runs log` |
+| Pause run | Not on screen | `runs_pause` | `plumbline runs pause` |
+| Say what happened | Not on screen | `runs_record_step` | `plumbline runs record-step` |
+| Run again | Not on screen | `runs_rerun` | `plumbline runs rerun` |
+| Resume run | Not on screen | `runs_resume` | `plumbline runs resume` |
+
+## secrets
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Secrets | Not on screen | `secrets_list` | `plumbline secrets list` |
+| Remove secret | Not on screen | `secrets_remove` | `plumbline secrets remove` |
+| Save secret | Not on screen | `secrets_set` | `plumbline secrets set` |
 
 ## teams
 
@@ -176,6 +233,25 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Lengthy work | activity | `work_get` | `plumbline work get` |
 | All lengthy work | activity | `work_list` | `plumbline work list` |
 
+## workflows
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Check a workflow | Not on screen | `workflows_check` | `plumbline workflows check` |
+| Workflow | Not on screen | `workflows_get` | `plumbline workflows get` |
+| What it considered | Not on screen | `workflows_history` | `plumbline workflows history` |
+| Workflows | Not on screen | `workflows_list` | `plumbline workflows list` |
+| Pause workflow | Not on screen | `workflows_pause` | `plumbline workflows pause` |
+| Receive a web request | Not on screen | `workflows_receive` | `plumbline workflows receive` |
+| Remove workflow | Not on screen | `workflows_remove` | `plumbline workflows remove` |
+| Replay event | Not on screen | `workflows_replay` | `plumbline workflows replay` |
+| Save workflow | Not on screen | `workflows_save` | `plumbline workflows save` |
+| Start | Not on screen | `workflows_start` | `plumbline workflows start` |
+| Take over | Not on screen | `workflows_take_over` | `plumbline workflows take-over` |
+| Turn on | Not on screen | `workflows_turn_on` | `plumbline workflows turn-on` |
+| Versions | Not on screen | `workflows_versions` | `plumbline workflows versions` |
+| Why it did or did not start | Not on screen | `workflows_why` | `plumbline workflows why` |
+
 ## Left to a person
 
 An agent cannot do these. It is told what is needed and given a link for the person.
@@ -193,6 +269,9 @@ An agent cannot do these. It is told what is needed and given a link for the per
 | `/api/catalog` | Every operation and event. | tools/list and resources/templates/list. |
 | `/files/{org}` | Takes a file of any size. | files_put for up to 2 MB. For more, this same address with the agent's access token. |
 | `/files/{org}/{file}` | Gives a file, or a part of it. | files_get for up to 2 MB. For more, this same address with the agent's access token. |
+| `/hooks/{org}/{workflow}/{name}` | Another service starts a workflow with a web request it signs. | Start the workflow yourself with runs_start. This is for services that can only send web requests. |
+| `/machines/{org}/files` | A machine keeps a file or cache of the step it is running. | Only a machine that holds the step can use it, with its own key. An agent reads what was kept from the run. |
+| `/machines/{org}/files/{file}` | A machine gets a file or cache that its step uses. | Only a machine that holds the step can use it, with its own key. An agent reads what was kept from the run. |
 | `/sign-in/{org}` | Signs a person in, in their browser. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
 | `/sign-out` | Forgets the browser's sign-in. | Nothing to do: an agent is not signed in between requests. |
 | `/git/{org}/{repo}/info/refs` | Git over HTTPS, for git clone, fetch and push. | This same address, with the agent's access token as the password. |

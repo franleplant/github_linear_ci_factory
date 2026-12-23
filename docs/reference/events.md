@@ -71,6 +71,28 @@ A rule that only reports would have refused a change to a branch.
 | `rule` | text |  |
 
 
+## budget.set
+
+Someone changed how much may be spent.
+
+| Field | Value | |
+|---|---|---|
+| `budget` | text |  |
+
+
+## check.finished
+
+A check gave a result about an exact version.
+
+| Field | Value | |
+|---|---|---|
+| `commit` | text |  |
+| `name` | text |  |
+| `passed` | yes or no |  |
+| `repo` | text |  |
+| `run` | text | Optional. |
+
+
 ## check.reported
 
 A check passed or failed on an exact version of the code.
@@ -81,6 +103,24 @@ A check passed or failed on an exact version of the code.
 | `passed` | yes or no |  |
 | `repo` | text |  |
 | `tree` | text |  |
+
+
+## emergency.lifted
+
+An emergency stop was lifted. Runs it paused can be continued.
+
+| Field | Value | |
+|---|---|---|
+| `place` | text |  |
+
+
+## emergency.stopped
+
+All agent activity in a place was stopped at once.
+
+| Field | Value | |
+|---|---|---|
+| `place` | text |  |
 
 
 ## invitation.accepted
@@ -110,6 +150,24 @@ An invitation was withdrawn.
 | Field | Value | |
 |---|---|---|
 | `invitation` | text |  |
+
+
+## machine.added
+
+A machine was attached to run work.
+
+| Field | Value | |
+|---|---|---|
+| `machine` | text |  |
+
+
+## machine.removed
+
+A machine was detached and gets no more work.
+
+| Field | Value | |
+|---|---|---|
+| `machine` | text |  |
 
 
 ## member.added
@@ -288,6 +346,81 @@ A repository was created.
 | Field | Value | |
 |---|---|---|
 | `repo` | text |  |
+
+
+## run.changed
+
+A run was queued, started, or is waiting, paused or stopping.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
+| `workflow` | text |  |
+
+
+## run.finished
+
+A run succeeded, failed, or was cancelled.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
+| `workflow` | text |  |
+
+
+## secret.removed
+
+A secret was removed.
+
+| Field | Value | |
+|---|---|---|
+| `secret` | text |  |
+
+
+## secret.set
+
+A secret was added, or its value or limits were changed.
+
+| Field | Value | |
+|---|---|---|
+| `secret` | text |  |
+
+
+## secret.used
+
+A step of a run was given a secret.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `secret` | text |  |
+| `step` | text |  |
+
+
+## step.asks
+
+A run asked for a decision and waits for it.
+
+| Field | Value | |
+|---|---|---|
+| `at` | number |  |
+| `attempt` | number |  |
+| `item` | number |  |
+| `run` | text |  |
+
+
+## step.changed
+
+A step of a run started, ended, or is waiting.
+
+| Field | Value | |
+|---|---|---|
+| `item` | number |  |
+| `run` | text |  |
+| `state` | pending\|running\|waiting\|succeeded\|failed\|skipped\|cancelled\|unknown |  |
+| `step` | text |  |
 
 
 ## tag.deleted
@@ -662,3 +795,51 @@ Something that takes a while was started.
 | Field | Value | |
 |---|---|---|
 | `work` | text |  |
+
+
+## workflow.paused
+
+A workflow was paused. It starts nothing until it is resumed.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+
+
+## workflow.removed
+
+A workflow was removed. Its runs are kept.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+
+
+## workflow.saved
+
+A workflow was created, or a new version of it was saved.
+
+| Field | Value | |
+|---|---|---|
+| `version` | number |  |
+| `workflow` | text |  |
+
+
+## workflow.taken_over
+
+Someone else became accountable for a workflow.
+
+| Field | Value | |
+|---|---|---|
+| `owner` | text |  |
+| `workflow` | text |  |
+
+
+## workflow.turned_on
+
+A workflow was turned on, or resumed after a pause.
+
+| Field | Value | |
+|---|---|---|
+| `version` | number |  |
+| `workflow` | text |  |

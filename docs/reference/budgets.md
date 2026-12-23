@@ -1,0 +1,59 @@
+<!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
+# Reference: budgets
+
+Everything that can be done with budgets. [The guide](../guide/budgets.md) explains how it fits together.
+
+## Budget
+
+What a team, repository, workflow, run or the organization may spend, and has spent. Amounts are in millionths of a dollar.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `budgets_get` |
+| Command line | `plumbline budgets get` |
+| API | `POST /api/v1/ORGANIZATION/budgets.get` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `budget` | text | `org`, `team:…`, `repo:…`, `workflow:…` or `run:…`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `budget` | {aside, id, limit, period, place, since, spent} | Optional. Absent when nobody set one, so there is no limit here. |
+
+
+## Set budget
+
+Limits what a team, repository, workflow, run or the organization may spend. Work that does not fit is paused, not lost.
+
+| Through | Call |
+|---|---|
+| MCP | `budgets_set` |
+| Command line | `plumbline budgets set` |
+| API | `POST /api/v1/ORGANIZATION/budgets.set` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `budget` | text | `org`, `team:…`, `repo:…`, `workflow:…` or `run:…`. |
+| `days` | number | Optional. Start again from nothing after this many days. 30 if left out. A run's budget never starts again. |
+| `dollars` | number |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `aside` | number |  |
+| `id` | text | `run:…`, `workflow:…`, `team:…`, `repo:…`, or `org`. |
+| `limit` | number |  |
+| `period` | number | Optional. `spent` starts again from nothing after this many milliseconds. Never, if absent. |
+| `place` | text |  |
+| `since` | number |  |
+| `spent` | number |  |

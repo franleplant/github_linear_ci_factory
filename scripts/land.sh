@@ -49,22 +49,31 @@ stay() {
   seen=$!
 }
 
-test_with_main() {
-  git fetch -q origin main
-  base=$(git rev-parse origin/main)
+# Brings main in. Files that programs write are made again, because both sides adding operations or
+# crates to them means nothing. Any other conflict needs someone to look.
+bring_main_in() {
+  local made=(Cargo.lock docs/reference web/src/api/ops.gen.ts) left
   if ! git merge --no-edit origin/main; then
-    # What tools write is written again. Anything else needs a person or an agent.
-    local made=(Cargo.lock docs/reference web/src/api/ops.gen.ts) left
     git checkout --theirs -- "${made[@]}"
     cargo metadata -q --format-version 1 >/dev/null || true
     git add -- "${made[@]}"
     left=$(git diff --name-only --diff-filter=U)
-    [ -z "$left" ] || { git merge --abort; echo "Resolve these with main first, then run this again: $left" >&2; exit 1; }
+    if [ -n "$left" ]; then
+      git merge --abort
+      echo "Resolve these with main, commit, and try again: $left" >&2
+      return 1
+    fi
     git commit -q --no-edit
   fi
   # Committed before the checks run, because a pass is only remembered for committed files.
   cargo xtask generate
-  [ -z "$(git status --porcelain)" ] || { git add -A docs/reference web/src/api && git commit -qm "Generate again after bringing in main"; }
+  [ -z "$(git status --porcelain)" ] || { git add -- "${made[@]}" && git commit -qm "Generate again after bringing in main"; }
+}
+
+test_with_main() {
+  git fetch -q origin main
+  base=$(git rev-parse origin/main)
+  bring_main_in
   # Enters the environment again, because main may have brought in another one.
   env -u IN_DEV_ENV REUSE=1 scripts/check.sh
 }

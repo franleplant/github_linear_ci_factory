@@ -9,6 +9,7 @@ pub mod files;
 pub mod follow;
 pub mod git;
 pub mod http;
+pub mod machines;
 pub mod mcp;
 pub mod outgoing;
 pub mod upkeep;
