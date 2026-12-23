@@ -26,6 +26,7 @@
 .queue-tests header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); padding-inline-end: var(--s6); }
 .queue-why { font-size: var(--large); max-inline-size: 62ch; line-height: 1.5; }
 .queue-what { list-style: none; padding: 0; display: grid; gap: var(--s1); }
+.queue-what > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s3); }
 .queue-story { list-style: none; padding: 0; display: grid; gap: var(--s2); font-size: var(--small); }
 .queue-story > li { display: grid; grid-template-columns: 11ch minmax(0, 1fr); gap: var(--s3); }
 .queue-story time { color: var(--muted); }

@@ -90,12 +90,12 @@ export function By(p: { of: Pick<Author, "member" | "client" | "run"> }) {
   const { data } = useRead("access.who", { member }, member !== "");
   const m = data ? { id: member, name: data.name, kind: data.kind } : known;
   return (
-    <>
+    <span className="by">
       <Shown member={m} name={m?.name ?? t("Someone")} sponsor={data?.sponsor} />
       {/* What an agent does is always done by a program. */}
       {client && m?.kind === "person" && <Through member={member} client={client} />}
       {run && <Reference subject={`run:${run}`} plain />}
-    </>
+    </span>
   );
 }
 /** Someone mentioned by name in text. A name nobody has stays text. */
