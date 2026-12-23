@@ -11,7 +11,7 @@ use crate::model::*;
 use crate::trial::{self, Instead, Trial};
 use crate::trouble;
 use kernel::access::{ForRun, Token};
-use kernel::{Actor, Event, Fault, Level, Member, Scope, Tx, View};
+use kernel::{Actor, Author, Event, Fault, Level, Member, Scope, Tx, View};
 use rules::budget;
 use rules::runs::{self, Admit, RunFacts, RunMove, StepFacts, StepMove};
 use serde_json::{Value, json};
@@ -488,7 +488,7 @@ pub fn stop(tx: &mut Tx, run: &str, why: &str) -> Result<bool, Fault> {
 }
 
 /// Pauses a run. What was being done stops, and is done again later if that is safe.
-pub fn pause(tx: &mut Tx, run: &str, cause: PauseCause, by: Option<String>) -> Result<bool, Fault> {
+pub fn pause(tx: &mut Tx, run: &str, cause: PauseCause, by: Option<Author>) -> Result<bool, Fault> {
     let mut doing = Doing::load(tx, run)?;
     if !doing.pause(tx, cause, by)? {
         return Ok(false);
@@ -1026,7 +1026,7 @@ impl Doing {
         self.go(tx)
     }
 
-    fn pause(&mut self, tx: &mut Tx, cause: PauseCause, by: Option<String>) -> Result<bool, Fault> {
+    fn pause(&mut self, tx: &mut Tx, cause: PauseCause, by: Option<Author>) -> Result<bool, Fault> {
         let Some(to) = self.would(tx, RunMove::Pause)? else { return Ok(false) };
         let was_cancelling = self.run.state == RunState::Cancelling;
         self.set(tx, to)?;
@@ -1605,7 +1605,7 @@ impl Doing {
         let cause = Cause {
             by: StartedBy::Workflow,
             event: self.run.cause.event.clone(),
-            member: None,
+            author: None,
             run: Some(self.run.id.clone()),
             repeats: None,
             replays: None,

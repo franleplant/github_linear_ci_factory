@@ -94,7 +94,7 @@ pub struct Waits {
     /// What it could do that the version in force cannot, in words.
     pub widens: Vec<String>,
     /// Who brought it to the default branch.
-    pub by: String,
+    pub by: Author,
 }
 impl Record for InCode {
     const TABLE: &'static str = "workflow_in_code";
@@ -122,7 +122,7 @@ pub struct OnBranch {
     /// If not empty, it does not run on the branch either, and these are the reasons.
     pub widens: Vec<String>,
     /// Who moved the branch.
-    pub by: String,
+    pub by: Author,
 }
 impl Record for OnBranch {
     const TABLE: &'static str = "workflow_on_branch";
@@ -198,11 +198,11 @@ fn known(tx: &mut Tx, repo: &str, path: &str) -> Result<(InCode, Workflow), Faul
     {
         return Ok((c, w));
     }
-    let me = tx.actor().member.clone();
+    let me = tx.actor().author();
     let w = Workflow {
         id: tx.new_id(),
         place: Scope::repo(repo),
-        owner: me.clone(),
+        owner: me.member.clone(),
         name: path.rsplit('/').next().unwrap_or(path).trim_end_matches(".toml").to_owned(),
         about: String::new(),
         status: Status::Draft,
@@ -232,7 +232,7 @@ pub(crate) fn save(tx: &mut Tx, w: &mut Workflow, text: &str, d: &Definition) ->
         place: w.place.clone(),
         text: text.to_owned(),
         definition: d.clone(),
-        by: tx.actor().member.clone(),
+        by: tx.actor().author(),
         at: tx.now(),
     };
     tx.put(&v)?;
@@ -294,7 +294,7 @@ pub fn settle(tx: &mut Tx, repo: &str, files: &[CodeFile]) -> Result<(), Fault> 
                 Ok(d) => {
                     let number = save(tx, &mut w, &f.text, &d)?;
                     let widens = widens(force.as_ref().map(|v| &v.definition), &d, &w.place);
-                    let by = tx.actor().member.clone();
+                    let by = tx.actor().author();
                     match &f.accepted_by {
                         None if !widens.is_empty() => {
                             c.waits = Some(Waits { version: number, widens, by });
@@ -303,7 +303,7 @@ pub fn settle(tx: &mut Tx, repo: &str, files: &[CodeFile]) -> Result<(), Fault> 
                         }
                         // Whoever is accountable stays so, unless there is nobody yet.
                         accepted => {
-                            let new = force.is_none().then_some(by);
+                            let new = force.is_none().then_some(by.member);
                             let owner = accepted.clone().filter(|_| !widens.is_empty()).or(new);
                             put_in_force(tx, &mut w, number, owner.as_deref())?;
                         }
@@ -358,7 +358,7 @@ pub fn on_branch(tx: &mut Tx, repo: &str, branch: &str, files: &[CodeFile]) -> R
                 workflow: w.id.clone(),
                 version: number,
                 widens: widens(force.as_ref().map(|v| &v.definition), &d, &w.place),
-                by: tx.actor().member.clone(),
+                by: tx.actor().author(),
             };
             tx.put(&b)?;
         }
@@ -400,7 +400,7 @@ impl Command for Accept {
             if q.version != i.version {
                 return Err(Fault::conflict("Another version waits by now. Look at the workflow again."));
             }
-            if q.by == me.member {
+            if q.by.member == me.member {
                 let why = "You made this change, so someone else has to accept it.";
                 return Err(Fault::refuse(RefusalCode::Forbidden, why));
             }

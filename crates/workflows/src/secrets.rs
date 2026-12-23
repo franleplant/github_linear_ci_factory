@@ -62,7 +62,7 @@ pub struct Secret {
     /// For a secret of the organization: the only teams and repositories whose workflows are given
     /// it. All of them, if empty.
     pub only_for: Vec<Scope>,
-    pub set_by: String,
+    pub set_by: Author,
     pub set_at: u64,
     pub used_at: Option<u64>,
 }
@@ -178,7 +178,7 @@ impl Command for Set {
             target: i.target,
             branches: i.branches,
             only_for: i.only_for,
-            set_by: tx.actor().member.clone(),
+            set_by: tx.actor().author(),
             set_at: tx.now(),
             used_at: old.and_then(|s| s.used_at),
         };

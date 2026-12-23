@@ -5,7 +5,7 @@ import { Link, useSearchParams } from "react-router";
 import { useRead } from "../../api/client";
 import { type Run, events } from "../../api/ops.gen";
 import { duration, fromServer, number, rich, t } from "../../text";
-import { Menu, SelectField, Tag, Who, useNow } from "../../ui";
+import { By, Menu, SelectField, Tag, useNow } from "../../ui";
 
 export const percent = (n: number): string => number(n / 100, { style: "percent" });
 
@@ -94,9 +94,11 @@ export const eventOf = (run: Pick<Run, "cause">): Event => run.cause.event as Ev
 
 /** What started a run, in a few words. */
 export function Cause(p: { run: Pick<Run, "cause" | "asked_by" | "deploys"> }): ReactNode {
-  const { by, repeats, member } = p.run.cause;
+  const { by, repeats, author } = p.run.cause;
   const event = eventOf(p.run);
-  const who = p.run.asked_by ?? member;
+  const asker = p.run.asked_by;
+  // The program they used is known for whoever started it, and not for someone further back.
+  const who = author && (!asker || asker === author.member) ? author : asker ? { member: asker } : undefined;
   const { deploys } = p.run;
   if (deploys) {
     const target = <bdi>{deploys.target}</bdi>;
@@ -104,10 +106,10 @@ export function Cause(p: { run: Pick<Run, "cause" | "asked_by" | "deploys"> }): 
     const how = { target, percent: percent(deploys.percent) };
     return deploys.phase === "health" ? rich("Checks {percent} of {target}", how) : rich("Deploys {percent} of {target}", how);
   }
-  if (repeats) return who ? rich("Run again by {who}", { who: <Who id={who} /> }) : t("Run again");
+  if (repeats) return who ? rich("Run again by {who}", { who: <By of={who} /> }) : t("Run again");
   switch (by) {
     case "hand":
-      return who ? rich("Started by {who}", { who: <Who id={who} /> }) : t("Started by hand");
+      return who ? rich("Started by {who}", { who: <By of={who} /> }) : t("Started by hand");
     case "schedule":
       return t("Started on schedule");
     case "request":

@@ -176,7 +176,7 @@ fn begin(tx: &mut Tx, d: &mut Door) -> Result<Result<(), String>, Fault> {
     let cause = Cause {
         by: StartedBy::Workflow,
         event: from.cause.event.clone(),
-        member: None,
+        author: None,
         run: Some(from.id.clone()),
         repeats: None,
         replays: None,

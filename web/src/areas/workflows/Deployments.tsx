@@ -5,7 +5,7 @@ import { useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { DeployPolicy, Deployment, Ops, TargetNow } from "../../api/ops.gen";
 import { list, plural, rich, t } from "../../text";
-import { Act, CheckField, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Section, Side, StatusMark, Tag, TextField, Time, Who, useNames } from "../../ui";
+import { Act, By, CheckField, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Section, Side, StatusMark, Tag, TextField, Time, useNames } from "../../ui";
 import { Commit, PlaceField, PlaceName, Told, useWhere, percent } from "./common";
 import { DeploymentMark, RunMark, percentOut } from "./marks";
 
@@ -224,11 +224,11 @@ function Approvals(p: { detail: Detail }) {
       {given.length > 0 && (
         <ul className="approvals">
           {given.map((a) => (
-            <li key={`${a.by}-${a.at}`}>
+            <li key={`${a.by.member}-${a.at}`}>
               <StatusMark mark={a.approved ? "done" : "crossed"} tone={a.approved ? "good" : "bad"}>
                 {a.approved ? t("Approved") : t("Refused")}
               </StatusMark>
-              <Who id={a.by} />
+              <By of={a.by} />
               <span className="muted small">
                 <Time at={a.at} />
               </span>
@@ -306,7 +306,7 @@ export function OneDeployment(): ReactNode {
         const facts: [string, ReactNode][] = [
           [t("Target"), <bdi key="t">{d.target}</bdi>],
           [t("Where"), <PlaceName key="p" scope={d.place} />],
-          [t("Asked by"), <Who key="w" id={d.asked_by} />],
+          [t("Asked by"), <By key="w" of={d.asked_by} />],
           [t("Run"), <Reference key="r" subject={`run:${d.run}`} plain />],
           [t("Created"), <Time key="c" at={d.created_at} />],
           ...(d.live_at ? [[t("Live"), <Time key="l" at={d.live_at} />] as [string, ReactNode]] : []),

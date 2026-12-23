@@ -359,7 +359,7 @@ impl Command for Try {
             by,
             event: event.clone(),
             run: me.run.clone(),
-            member: Some(me.member.clone()),
+            author: Some(me.author()),
             repeats: None,
             replays: None,
         };

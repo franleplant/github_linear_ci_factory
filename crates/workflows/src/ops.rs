@@ -89,7 +89,7 @@ fn in_code(w: &Workflow) -> Result<(), Fault> {
 /// Anyone who can write can stop or repeat what they started. Other people's runs need manage
 /// access (ACC-13).
 fn may_control(tx: &Tx, r: &Run) -> Result<(), Fault> {
-    let mine = r.cause.member.as_ref() == Some(&tx.actor().member);
+    let mine = r.cause.author.as_ref().is_some_and(|a| a.member == tx.actor().member);
     tx.require(&r.place, if mine { Level::Write } else { Level::Manage })
 }
 
@@ -246,7 +246,7 @@ impl Command for Save {
                 repairs: false,
                 missed: 0,
                 created_at: tx.now(),
-                created_by: tx.actor().member.clone(),
+                created_by: tx.actor().author(),
             },
             _ => return Err(Fault::invalid("Give either the workflow to change, or the place to create one in.")),
         };
@@ -259,7 +259,7 @@ impl Command for Save {
         }
         if w.reviewed && w.status != Status::Draft {
             let force = version(tx, &w.id, w.version)?.definition;
-            let by = tx.actor().member.clone();
+            let by = tx.actor().author();
             let widens = crate::in_code::widens(Some(&force), &d, &w.place);
             let number = crate::in_code::save(tx, &mut w, &i.text, &d)?;
             // A newer change takes the place of one that still waited.
@@ -282,7 +282,7 @@ impl Command for Save {
             place: w.place.clone(),
             text: i.text,
             definition: d,
-            by: tx.actor().member.clone(),
+            by: tx.actor().author(),
             at: tx.now(),
         };
         tx.put(&v)?;
@@ -483,7 +483,7 @@ pub struct VersionsIn {
 #[schemars(rename = "WorkflowVersionLine")]
 pub struct VersionLine {
     pub number: u64,
-    pub by: String,
+    pub by: Author,
     pub at: u64,
 }
 impl Query for Versions {
@@ -545,7 +545,7 @@ impl Command for StartByHand {
             by: StartedBy::Hand,
             event,
             run: me.run.clone(),
-            member: Some(me.member.clone()),
+            author: Some(me.author()),
             repeats: None,
             replays: None,
         };
@@ -737,7 +737,7 @@ impl Command for PauseRun {
     fn run(tx: &mut Tx, i: WhichRun) -> Result<Run, Fault> {
         let r = run(tx, &i.run)?;
         may_control(tx, &r)?;
-        let by = Some(tx.actor().member.clone());
+        let by = Some(tx.actor().author());
         if !tx.as_system("checked above", |tx| engine::pause(tx, &r.id, PauseCause::Person, by))? {
             return Err(Fault::conflict("Only a run that is queued, running or waiting can be paused."));
         }
@@ -782,7 +782,7 @@ impl Command for Repeat {
         let me = tx.actor().clone();
         let cause = Cause {
             repeats: Some(old.id.clone()),
-            member: Some(me.member.clone()),
+            author: Some(me.author()),
             run: me.run.clone(),
             ..old.cause.clone()
         };
@@ -959,7 +959,7 @@ impl Command for StopAll {
         if let Some(s) = tx.get::<Stop>(&i.place.0)? {
             return Ok(s);
         }
-        let s = Stop { place: i.place, by: tx.actor().member.clone(), at: tx.now() };
+        let s = Stop { place: i.place, by: tx.actor().author(), at: tx.now() };
         tx.put(&s)?;
         tx.as_system("an emergency stop covers every run in the place", |tx| {
             for r in open_runs(tx, &s.place)? {

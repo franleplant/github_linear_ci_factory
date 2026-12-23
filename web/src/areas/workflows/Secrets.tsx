@@ -3,7 +3,7 @@ import { KeyRound } from "lucide-react";
 import { useRead } from "../../api/client";
 import type { Secret } from "../../api/ops.gen";
 import { list, t } from "../../text";
-import { Act, FormButton, Loaded, Notice, Reference, Tag, TextField, Time, Who } from "../../ui";
+import { Act, By, FormButton, Loaded, Notice, Reference, Tag, TextField, Time } from "../../ui";
 import { PlaceField, PlaceName, useWhere } from "./common";
 
 const Trusts = () => <p className="hint">{t("Everyone who can change the code that runs with it, including scripts that a step calls, is trusted with it.")}</p>;
@@ -27,7 +27,7 @@ function One(p: { secret: Secret; place: boolean }) {
         </span>
         <span className="muted small run-meta">
           <span>
-            <Who id={s.set_by} /> <Time at={s.set_at} />
+            <By of={s.set_by} /> <Time at={s.set_at} />
           </span>
           <span>{s.used_at ? t("Used") : t("Never used")}</span>
           {s.used_at && <Time at={s.used_at} />}

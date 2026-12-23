@@ -141,7 +141,7 @@ fn consider(
             let cause = Cause {
                 by,
                 event: event.clone(),
-                member: None,
+                author: None,
                 run: parent.map(|p| p.id.clone()),
                 repeats: None,
                 replays: None,

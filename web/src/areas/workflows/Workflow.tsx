@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useAct, useRead } from "../../api/client";
 import { type ConsideredEvent, type NotStartedReason, type Ops, type WorkflowProblem, events } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, t } from "../../text";
-import { Act, Facts, FormButton, Loaded, More, Notice, ObjectPage, Page, Reference, RefusalText, Side, StatusMark, Tabs, Tag, TextField, Time, Who, toast } from "../../ui";
+import { Act, By, Facts, FormButton, Loaded, More, Notice, ObjectPage, Page, Reference, RefusalText, Side, StatusMark, Tabs, Tag, TextField, Time, Who, toast } from "../../ui";
 import { Editor } from "./Editor";
 import { RunPages } from "./rows";
 import { NewerParts } from "./Components";
@@ -238,7 +238,7 @@ function Versions(p: { detail: Detail }) {
                   <strong className="tabular">{t("Version {n}", { n: v.number })}</strong>
                   {v.number === w.version && <Tag tone="active">{t("In force")}</Tag>}
                   <span className="muted small">
-                    <Who id={v.by} /> <Time at={v.at} />
+                    <By of={v.by} /> <Time at={v.at} />
                   </span>
                 </button>
               </li>
@@ -420,7 +420,7 @@ function SecondPerson(p: { workflow: Detail["workflow"]; waits: NonNullable<Deta
     <div className="notice boxed" role="status">
       <strong>{t("Version {n} waits for a second person", { n: version })}</strong>
       <p>
-        {rich("{who} changed this workflow. Version {n} stays in force until someone else who manages it accepts the change.", { who: <Who id={by} />, n: p.workflow.version })}
+        {rich("{who} changed this workflow. Version {n} stays in force until someone else who manages it accepts the change.", { who: <By of={by} />, n: p.workflow.version })}
       </p>
       {widens.length > 0 && <Abilities all={widens} />}
       <div className="actions">
@@ -456,7 +456,7 @@ function Waits(p: { workflow: Detail["workflow"] }) {
           <strong>{t("Version {n} would do more than before", { n: file.waits.version })}</strong>
           <Abilities all={file.waits.widens} />
           <p className="muted">
-            {rich("{who} brought it to the default branch. Until someone who manages the repository accepts it, the version before it runs.", { who: <Who id={file.waits.by} /> })}
+            {rich("{who} brought it to the default branch. Until someone who manages the repository accepts it, the version before it runs.", { who: <By of={file.waits.by} /> })}
           </p>
           <Act op="workflows.accept" input={{ workflow: w.id, version: file.waits.version }} />
         </>

@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { fileUrl, useRead } from "../../api/client";
 import type { Artifact, LikelyCause, Ops, Run, RunPauseCause, StepRun } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, shortDate, t } from "../../text";
-import { Act, Facts, Loaded, More, ObjectPage, Reference, Section, Side, StatusMark, Tag, Time, Who, useNow } from "../../ui";
+import { Act, By, Facts, Loaded, More, ObjectPage, Reference, Section, Side, StatusMark, Tag, Time, Who, useNow } from "../../ui";
 import { Cause, Commit, Lasted, PlaceName, PlainLink, Told, Took, Untrusted, dollars, eventOf, itemName, inPlace, size } from "./common";
 import { Log, lineAddress } from "./Log";
 import { RunMark, StepMark } from "./marks";
@@ -378,7 +378,7 @@ export function OneRun() {
             {run.pause && !over(run.state) && (
               <p className="notice boxed">
                 <span>{pauses[run.pause.cause]}</span>
-                {run.pause.by && <Who id={run.pause.by} />}
+                {run.pause.by && <By of={run.pause.by} />}
                 {run.pause.cause !== "emergency" && (
                   <span className="muted">
                     {rich("If nobody resumes it, it is cancelled {when}", { when: <Time at={run.pause.until} /> })}

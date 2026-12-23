@@ -5,7 +5,7 @@ import { Link } from "react-router";
 import { useRead } from "../../api/client";
 import type { StepRun, TestChange, TestLine, TestOutcome, UnreliableTest } from "../../api/ops.gen";
 import { plural, rich, shortDate, t } from "../../text";
-import { Act, Dialog, FormButton, Loaded, type Mark, Notice, Picker, Reference, Section, StatusMark, Tag, TextField, Time, type Tone, Who, useMembers } from "../../ui";
+import { Act, By, Dialog, FormButton, Loaded, type Mark, Notice, Picker, Reference, Section, StatusMark, Tag, TextField, Time, type Tone, Who, useMembers } from "../../ui";
 import { Commit, Lasted, PlaceName, itemName, took, useWhere } from "./common";
 
 const outcomes: Record<TestOutcome, { mark: Mark; name: string; tone?: Tone }> = {
@@ -214,7 +214,7 @@ function Unreliable(p: { test: UnreliableTest; place: boolean }) {
       {aside && (
         <p className="notice boxed small">
           <span>
-            {rich("{who} set it aside until {day}: {reason}", { who: <Who id={aside.by} />, day: shortDate(aside.until), reason: <bdi>{aside.reason}</bdi> })}
+            {rich("{who} set it aside until {day}: {reason}", { who: <By of={aside.by} />, day: shortDate(aside.until), reason: <bdi>{aside.reason}</bdi> })}
           </span>
           <span className="muted">{t("While it is set aside, the check that has it counts as weakened.")}</span>
         </p>

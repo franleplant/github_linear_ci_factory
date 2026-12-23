@@ -120,7 +120,7 @@ pub struct Deployment {
     pub name: String,
     pub contents: Contents,
     /// The person or agent behind it.
-    pub asked_by: String,
+    pub asked_by: Author,
     /// The parts it goes out in, in percent.
     pub parts: Vec<u64>,
     /// How many of them are out and healthy.
@@ -174,7 +174,7 @@ pub struct PartRun {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "DeploymentApproval")]
 pub struct Approval {
-    pub by: String,
+    pub by: Author,
     pub at: u64,
     pub approved: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -295,8 +295,11 @@ pub(crate) fn ask(tx: &mut Tx, doing: &Doing, i: usize, d: &Deploy) -> Result<Re
         parts.push(100);
     }
     // For a push, whoever pushed.
-    let pushed = || run.cause.event["actor"].as_str().map(str::to_owned).filter(|_| run.cause.by == StartedBy::Event);
-    let asked_by = run.asked_by.clone().or_else(|| run.cause.member.clone()).or_else(pushed);
+    let pushed = || run.cause.event["actor"].as_str().filter(|_| run.cause.by == StartedBy::Event);
+    let behind = run.asked_by.as_deref().or_else(pushed).unwrap_or(&doing.workflow.owner);
+    let plain = |member: &str| Author { member: member.into(), client: None, run: None };
+    // The program they used is known only for the one who started it.
+    let by_hand = run.cause.author.clone().filter(|a| run.asked_by.as_ref().is_none_or(|m| *m == a.member));
     let new = Deployment {
         id: id.clone(),
         place: t.place.clone(),
@@ -311,7 +314,7 @@ pub(crate) fn ask(tx: &mut Tx, doing: &Doing, i: usize, d: &Deploy) -> Result<Re
         version: run.version,
         name: doing.step(i)?.title().to_owned(),
         contents,
-        asked_by: asked_by.unwrap_or_else(|| doing.workflow.owner.clone()),
+        asked_by: by_hand.unwrap_or_else(|| plain(behind)),
         parts,
         done: 0,
         next: Phase::Part,
@@ -484,7 +487,7 @@ impl Site {
         let cause = Cause {
             by: StartedBy::Workflow,
             event: parent.as_ref().map_or(Value::Null, |r| r.cause.event.clone()),
-            member: None,
+            author: None,
             run: Some(d.run.clone()),
             repeats: None,
             replays: None,
@@ -869,7 +872,7 @@ fn may_approve(v: &View, t: &Target, d: &Deployment) -> Result<(), Fault> {
     } else if !t.policy.approvers.contains(&me.member) {
         return Err(Fault::refuse(RefusalCode::Forbidden, format!("Only the approvers of {} can do this.", t.name)));
     }
-    if !t.policy.own && d.asked_by == me.member {
+    if !t.policy.own && d.asked_by.member == me.member {
         let why = "You asked for this deployment, so someone else has to approve it.";
         return Err(Fault::refuse(RefusalCode::Forbidden, why));
     }
@@ -913,7 +916,7 @@ pub struct ApproveIn {
 }
 impl Command for Approve {
     fn run(tx: &mut Tx, i: ApproveIn) -> Result<Deployment, Fault> {
-        let me = tx.actor().member.clone();
+        let me = tx.actor().author();
         change(tx, &i.deployment, may_approve, |tx, s, d| {
             if d.contents.commit != i.commit {
                 return Err(Fault::conflict("This deployment is of another version. Look at it again."));
@@ -922,7 +925,7 @@ impl Command for Approve {
                 return Err(cannot("approved", d));
             }
             let why = i.why.trim().to_owned();
-            d.approvals.retain(|a| a.by != me);
+            d.approvals.retain(|a| a.by.member != me.member);
             d.approvals.push(Approval { by: me, at: tx.now(), approved: i.approve, why });
             if !i.approve {
                 s.shift(tx, d, DeployMove::Refuse, "It was refused.")?;

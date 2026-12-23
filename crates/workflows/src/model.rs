@@ -2,7 +2,7 @@
 
 use crate::definition::{Definition, Kind, Limits};
 use kernel::record::index;
-use kernel::{EventType, Record, Scope};
+use kernel::{Author, EventType, Record, Scope};
 use rules::budget;
 use rules::lease::Lease;
 use rules::runs;
@@ -120,7 +120,7 @@ pub struct Workflow {
     /// Events that matched while it was paused.
     pub missed: u64,
     pub created_at: u64,
-    pub created_by: String,
+    pub created_by: Author,
 }
 impl Record for Workflow {
     const TABLE: &'static str = "workflow";
@@ -166,7 +166,7 @@ pub struct Version {
     /// As it was written, with its comments.
     pub text: String,
     pub definition: Definition,
-    pub by: String,
+    pub by: Author,
     pub at: u64,
 }
 impl Record for Version {
@@ -211,7 +211,7 @@ pub struct Cause {
     pub event: Value,
     /// Who started it by hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub member: Option<String>,
+    pub author: Option<Author>,
     /// The run whose step or event started this one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
@@ -239,7 +239,7 @@ pub enum PauseCause {
 #[schemars(rename = "RunPause")]
 pub struct Pause {
     pub cause: PauseCause,
-    pub by: Option<String>,
+    pub by: Option<Author>,
     pub at: u64,
     /// When it is cancelled if nobody resumes it. The clock stands still in an emergency stop.
     pub until: u64,
@@ -621,7 +621,7 @@ impl Record for Money {
 #[schemars(rename = "AgentStop")]
 pub struct Stop {
     pub place: Scope,
-    pub by: String,
+    pub by: Author,
     pub at: u64,
 }
 impl Record for Stop {

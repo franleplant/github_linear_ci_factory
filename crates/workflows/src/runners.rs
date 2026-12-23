@@ -62,7 +62,7 @@ pub struct Machine {
     pub name: String,
     /// The group that steps can ask for with `machines`.
     pub group: String,
-    pub added_by: String,
+    pub added_by: Author,
     pub added_at: u64,
     /// When it last took, reported or asked for work.
     pub seen_at: u64,
@@ -129,7 +129,7 @@ impl Command for Add {
             place: i.place,
             name,
             group: i.group,
-            added_by: tx.actor().member.clone(),
+            added_by: tx.actor().author(),
             added_at: tx.now(),
             seen_at: 0,
         };

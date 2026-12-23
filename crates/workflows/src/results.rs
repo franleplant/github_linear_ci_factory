@@ -182,7 +182,7 @@ pub struct Unsteady {
 pub struct Aside {
     pub reason: String,
     pub until: u64,
-    pub by: String,
+    pub by: Author,
     pub at: u64,
 }
 impl Record for Unsteady {
@@ -750,7 +750,7 @@ impl Command for SetAside {
         if i.until <= tx.now() || i.until > tx.now() + 90 * DAY {
             return Err(Fault::invalid("Choose a date within the next 90 days."));
         }
-        let by = tx.actor().member.clone();
+        let by = tx.actor().author();
         u.aside = Some(Aside { reason: i.reason.trim().to_owned(), until: i.until, by, at: tx.now() });
         tx.put(&u)?;
         tx.emit(&u.place, &subject(&u.workflow), &TestAside { workflow: u.workflow.clone(), step: u.step.clone() })?;
