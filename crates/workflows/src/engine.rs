@@ -1,0 +1,1296 @@
+//! What moves runs and steps. Everything here happens inside one commit, as the system, in answer
+//! to something a person, a runner, a timer or another area did. The moves themselves are decided
+//! by `rules::runs` and the money by `rules::budget`.
+
+use crate::definition::{After, Definition, IfUnknown, Kind, Step};
+use crate::expr;
+use crate::model::*;
+use kernel::{Actor, Fault, Level, Member, Scope, Tx, View};
+use rules::budget;
+use rules::runs::{self, Admit, RunFacts, RunMove, StepFacts, StepMove};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+/// Rings to look for queued runs of a workflow that can start.
+pub const QUEUE: &str = "workflows.queue";
+/// Rings when something in a run reaches a time limit.
+pub const ALARM: &str = "workflows.alarm";
+/// The wish for a step that acts in Plumbline.
+pub const ACT: &str = "workflows.act";
+
+/// The most text a step's output may have.
+pub const OUTPUT: usize = 64 * 1024;
+/// The most steps of a run, counting every item of `each`.
+const MOST_STEPS: usize = 2000;
+
+fn broken(what: &str) -> Fault {
+    Fault::Broken(format!("workflows: {what}"))
+}
+
+/// Who a run acts as: the workflow's owner, limited to what the workflow may do and to what
+/// whoever asked for it could do (G9, FAC-26).
+pub fn actor_of(w: &Workflow, d: &Definition, run: &Run) -> Actor {
+    Actor {
+        asked_by: run.asked_by.clone(),
+        caps: vec![d.caps(&w.place)],
+        run: Some(run.id.clone()),
+        untrusted: run.untrusted,
+        ..Actor::member(&w.owner, "run")
+    }
+}
+pub fn version(v: &View, workflow: &str, number: u64) -> Result<Version, Fault> {
+    v.get::<Version>(&(workflow.to_owned(), number))?.ok_or_else(|| broken("a version is missing"))
+}
+
+/// Whether agent activity in this place is stopped (FAC-17).
+fn stopped(v: &View, place: &Scope) -> Result<bool, Fault> {
+    Ok(v.get::<Stop>(&place.0)?.is_some() || v.get::<Stop>(&Scope::org().0)?.is_some())
+}
+fn owner_is_here(v: &View, owner: &str) -> Result<bool, Fault> {
+    Ok(v.get::<Member>(&owner.to_owned())?.is_some_and(|m| m.active))
+}
+
+/// Sets aside `most` in every budget, or in none and names the one that cannot cover it.
+fn set_aside(tx: &mut Tx, draws: &[String], most: u64) -> Result<Result<(), String>, Fault> {
+    let mut changed = Vec::new();
+    for id in draws {
+        let Some(m) = tx.get::<Money>(id)? else { continue };
+        let mut m = m.at(tx.now());
+        match m.budget().set_aside(most) {
+            Some(b) => m.set(b),
+            None => return Ok(Err(id.clone())),
+        }
+        changed.push(m);
+    }
+    for m in &changed {
+        tx.put(m)?;
+    }
+    Ok(Ok(()))
+}
+fn settle(tx: &mut Tx, draws: &[String], most: u64, cost: u64) -> Result<(), Fault> {
+    if most == 0 {
+        return Ok(());
+    }
+    for id in draws {
+        if let Some(m) = tx.get::<Money>(id)? {
+            let mut m = m.at(tx.now());
+            m.set(m.budget().settle(most, cost));
+            tx.put(&m)?;
+        }
+    }
+    Ok(())
+}
+
+/// Everything that decides what a new run is.
+pub struct Start {
+    pub cause: Cause,
+    pub inputs: BTreeMap<String, Value>,
+    pub contents: Option<Contents>,
+    pub asked_by: Option<String>,
+    pub untrusted: bool,
+    /// The run that led to this one.
+    pub parent: Option<Run>,
+    /// Budgets of the run that started it, which it draws on too (FAC-10).
+    pub draws: Vec<String>,
+}
+impl Start {
+    pub fn new(cause: Cause) -> Self {
+        Start {
+            contents: contents(&cause.event),
+            cause,
+            inputs: BTreeMap::new(),
+            asked_by: None,
+            untrusted: false,
+            parent: None,
+            draws: Vec::new(),
+        }
+    }
+}
+/// The exact version an event is about, if it names one.
+fn contents(event: &Value) -> Option<Contents> {
+    let text = |name: &str| event["data"][name].as_str().map(str::to_owned);
+    Some(Contents { repo: text("repo")?, commit: text("commit")? })
+}
+
+/// Makes a run and puts it in line, or gives the reason it was not (G10).
+pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<Run, (Reason, String)>, Fault> {
+    const HOUR: u64 = 3_600_000;
+    let d = version(tx, &w.id, number)?.definition;
+    let Some(depth) = runs::next_depth(s.parent.as_ref().map(|r| r.depth)) else {
+        let why =
+            format!("Workflows started each other {} times in a row, so this looks like a loop.", runs::DEPTH + 1);
+        return Ok(Err((Reason::Loop, why)));
+    };
+    let has_agent = d.steps.iter().any(|s| s.kind() == Kind::Agent);
+    if has_agent && stopped(tx, &w.place)? {
+        return Ok(Err((Reason::Emergency, "All agent activity here is stopped.".into())));
+    }
+    let per_hour = usize::try_from(d.limits.per_hour()).unwrap_or(usize::MAX);
+    let latest = tx.by::<Run>("workflow", &(&w.id,), None, per_hour)?.items;
+    if latest.len() == per_hour && latest.last().is_some_and(|r| tx.now().saturating_sub(r.created_at) < HOUR) {
+        return Ok(Err((Reason::TooMany, format!("It already started {per_hour} times in the last hour."))));
+    }
+    let about = match &d.subject {
+        None => s.cause.event["subject"].as_str().unwrap_or_default().to_owned(),
+        Some(t) => match expr::fill(&t.as_str().into(), &json!({ "event": s.cause.event, "inputs": s.inputs })) {
+            Ok(Value::String(s)) => s,
+            Ok(v) => v.to_string(),
+            Err(why) => return Ok(Err((Reason::Broken, why))),
+        },
+    };
+    let overlap = d.limits.overlap.into();
+    let older = tx.by::<Run>("unfinished", &(&w.id, &about), None, usize::MAX)?.items;
+    match runs::admit(overlap, !older.is_empty()) {
+        Admit::Queue => {}
+        Admit::Refuse => {
+            let why = format!("Another run about {} has not ended, and this workflow skips those.", named(&about));
+            return Ok(Err((Reason::Overlap, why)));
+        }
+        Admit::StopOlderAndQueue => {
+            for r in older {
+                stop(tx, &r.id, "A newer run took its place.")?;
+            }
+        }
+    }
+    let id = tx.new_id();
+    let mut draws = vec![format!("run:{id}"), format!("workflow:{}", w.id), w.place.0.clone()];
+    if w.place != Scope::org() {
+        draws.push(Scope::org().0);
+    }
+    draws.extend(s.draws.into_iter().filter(|b| b.starts_with("run:")));
+    let run = Run {
+        id: id.clone(),
+        workflow: w.id.clone(),
+        version: number,
+        place: w.place.clone(),
+        name: w.name.clone(),
+        state: RunState::Queued,
+        note: String::new(),
+        cause: s.cause,
+        about,
+        contents: s.contents,
+        inputs: s.inputs,
+        output: Value::Null,
+        depth,
+        asked_by: s.asked_by,
+        untrusted: s.untrusted,
+        started: false,
+        pause: None,
+        created_at: tx.now(),
+        created_seq: tx.seq(),
+        started_at: None,
+        ended_at: None,
+        worked: 0,
+        since: None,
+        limits: d.limits.clone(),
+        draws,
+        cleanup_aside: 0,
+        has_agent,
+        alarm: None,
+    };
+    let money = Money {
+        id: format!("run:{id}"),
+        place: w.place.clone(),
+        limit: d.limits.cost(),
+        spent: 0,
+        aside: 0,
+        period: None,
+        since: tx.now(),
+    };
+    tx.put(&money)?;
+    tx.put(&run)?;
+    for (at, step) in (0..).zip(&d.steps) {
+        tx.put(&fresh(&run, at, 0, step, None))?;
+    }
+    moved(tx, &run)?;
+    // Started a moment later, in a commit of its own, so that whoever caused the event does not
+    // wait for it, and nothing in a workflow can make what they did fail (QUAL-4).
+    tx.at(QUEUE, &w.place, json!({ "workflow": w.id }), tx.now())?;
+    Ok(Ok(run))
+}
+fn named(about: &str) -> &str {
+    if about.is_empty() { "the same thing" } else { about }
+}
+fn fresh(run: &Run, at: u64, item: u64, step: &Step, each: Option<Value>) -> StepRun {
+    StepRun {
+        run: run.id.clone(),
+        at,
+        item,
+        place: run.place.clone(),
+        id: step.id.clone(),
+        name: step.title().to_owned(),
+        kind: step.kind(),
+        state: StepState::Pending,
+        note: String::new(),
+        each,
+        items: None,
+        attempt: 0,
+        failures: 0,
+        offered: None,
+        machines: step.machines.clone().unwrap_or_default(),
+        hold: None,
+        started_at: None,
+        ended_at: None,
+        until: None,
+        output: Value::Null,
+        awaits: None,
+        child: None,
+        decision: None,
+        aside: 0,
+        cost: 0,
+        reused_from: None,
+    }
+}
+fn moved(tx: &mut Tx, run: &Run) -> Result<(), Fault> {
+    let (id, workflow, state) = (run.id.clone(), run.workflow.clone(), run.state);
+    if state.is_final() {
+        tx.emit(&run.place, &run_subject(&run.id), &RunEnded { run: id, workflow, state })
+    } else {
+        tx.emit(&run.place, &run_subject(&run.id), &RunMoved { run: id, workflow, state })
+    }
+}
+
+/// Starts every queued run of a workflow whose turn it is (LIFE-4, WF-10, WF-11).
+pub fn start_queued(tx: &mut Tx, workflow: &str) -> Result<(), Fault> {
+    let mut after = None;
+    loop {
+        let page = tx.by::<Run>("queued", &(workflow,), after.as_deref(), 100)?;
+        for run in page.items {
+            let at_once = run.limits.at_once();
+            let most = usize::try_from(at_once).unwrap_or(usize::MAX);
+            if tx.by::<Run>("active", &(workflow,), None, most)?.items.len() >= most {
+                return Ok(());
+            }
+            let first = tx.by::<Run>("unfinished", &(workflow, &run.about), None, 1)?.items.into_iter().next();
+            let ahead = first.filter(|f| f.id != run.id);
+            let d = version(tx, workflow, run.version)?.definition;
+            if !runs::may_start(d.limits.overlap.into(), ahead.is_some()) {
+                let paused = ahead.as_ref().is_some_and(|a| a.state == RunState::Paused);
+                let what = if paused { "is paused" } else { "has not ended" };
+                let note = format!("Waiting its turn: an earlier run about {} {what}.", named(&run.about));
+                if run.note != note {
+                    tx.put(&Run { note, ..run })?;
+                }
+                continue;
+            }
+            let mut doing = Doing::load(tx, &run.id)?;
+            doing.begin(tx)?;
+            doing.save(tx)?;
+        }
+        after = page.next;
+        if after.is_none() {
+            return Ok(());
+        }
+    }
+}
+
+/// Goes on with a run as far as it can go now.
+pub fn advance(tx: &mut Tx, run: &str) -> Result<(), Fault> {
+    let mut doing = Doing::load(tx, run)?;
+    doing.go(tx)?;
+    doing.save(tx)
+}
+
+/// Stops a run (WF-15). Cleanup still runs. Answers whether there was anything to stop.
+pub fn stop(tx: &mut Tx, run: &str, why: &str) -> Result<bool, Fault> {
+    let mut doing = Doing::load(tx, run)?;
+    let Some(to) = doing.would(tx, RunMove::Stop)? else { return Ok(false) };
+    let was_paused = doing.run.state == RunState::Paused;
+    doing.set(tx, to)?;
+    doing.run.note = why.into();
+    if was_paused {
+        doing.run.pause = None;
+    }
+    for i in 0..doing.steps.len() {
+        doing.cancel(tx, i)?;
+    }
+    let children = doing.children();
+    if to == RunState::Cancelled {
+        doing.finish(tx)?;
+    } else {
+        doing.go(tx)?;
+    }
+    // Saved first, so that what these runs do when they end finds this one already stopped.
+    doing.save(tx)?;
+    for child in children {
+        stop(tx, &child, "The run that started it was stopped.")?;
+    }
+    Ok(true)
+}
+
+/// Pauses a run. What was being done stops, and is done again later if that is safe.
+pub fn pause(tx: &mut Tx, run: &str, cause: PauseCause, by: Option<String>) -> Result<bool, Fault> {
+    let mut doing = Doing::load(tx, run)?;
+    if !doing.pause(tx, cause, by)? {
+        return Ok(false);
+    }
+    let children = doing.children();
+    doing.save(tx)?;
+    for child in children {
+        pause(tx, &child, PauseCause::Parent, None)?;
+    }
+    Ok(true)
+}
+
+/// Continues a paused run, if what paused it is gone. The answer says why not.
+pub fn resume(tx: &mut Tx, run: &str) -> Result<Result<(), String>, Fault> {
+    let mut doing = Doing::load(tx, run)?;
+    if doing.run.state != RunState::Paused {
+        return Ok(Err("This run is not paused.".into()));
+    }
+    if doing.emergency(tx)? {
+        return Ok(Err("All agent activity here is stopped. Lift the emergency stop first.".into()));
+    }
+    if !owner_is_here(tx, &doing.workflow.owner)? {
+        return Ok(
+            Err("The owner of this workflow has left. Someone who manages it has to take it over first.".into()),
+        );
+    }
+    let Some(to) = doing.would(tx, RunMove::Resume)? else {
+        return Ok(Err("This run cannot be continued now.".into()));
+    };
+    doing.run.pause = None;
+    doing.run.note = String::new();
+    doing.set(tx, to)?;
+    if to == RunState::Cancelling {
+        doing.go(tx)?;
+    }
+    let children = doing.children();
+    let workflow = doing.run.workflow.clone();
+    let place = doing.run.place.clone();
+    doing.save(tx)?;
+    tx.at(QUEUE, &place, json!({ "workflow": workflow }), tx.now())?;
+    for child in children {
+        if tx.get::<Run>(&child)?.and_then(|r| r.pause).is_some_and(|p| p.cause == PauseCause::Parent) {
+            let _ = resume(tx, &child)?;
+        }
+    }
+    Ok(Ok(()))
+}
+
+/// One attempt at a step, as whoever does it knows it.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "StepAttempt")]
+pub struct Attempt {
+    pub run: String,
+    pub at: u64,
+    pub item: u64,
+    pub attempt: u64,
+}
+
+/// Takes the result of an attempt. An answer from an earlier attempt, or for a run that was
+/// stopped or paused meanwhile, changes nothing (G11).
+pub fn finish_step(tx: &mut Tx, a: &Attempt, ok: bool, output: Value, note: &str) -> Result<bool, Fault> {
+    let mut doing = Doing::load(tx, &a.run)?;
+    let Some(i) = doing.live(a) else { return Ok(false) };
+    doing.end(tx, i, ok, output, note)?;
+    doing.go(tx)?;
+    doing.save(tx)?;
+    Ok(true)
+}
+
+/// A decision that a step asked for was answered, or `None` if it expired or was withdrawn.
+pub fn decided(tx: &mut Tx, decision: &str, answer: Option<&str>) -> Result<(), Fault> {
+    for s in tx.by::<StepRun>("decision", &(decision,), None, usize::MAX)?.items {
+        let mut doing = Doing::load(tx, &s.run)?;
+        let Some(i) = doing.find(s.at, s.item) else { continue };
+        let note = if answer.is_some() { "" } else { "Nobody answered in time, which is not an approval." };
+        doing.wake(tx, i, answer.is_some(), json!({ "answer": answer, "decision": decision }), note)?;
+        doing.go(tx)?;
+        doing.save(tx)?;
+    }
+    Ok(())
+}
+/// Remembers which decision a waiting step asked for.
+pub fn asked(tx: &mut Tx, a: &Attempt, decision: &str) -> Result<(), Fault> {
+    let Some(mut s) = tx.get::<StepRun>(&(a.run.clone(), a.at, a.item))? else { return Ok(()) };
+    if s.attempt == a.attempt && s.state == StepState::Waiting {
+        s.decision = Some(decision.into());
+        tx.put(&s)?;
+    }
+    Ok(())
+}
+
+/// A person says how a step with an unknown result went (LIFE-5).
+pub fn settle_unknown(tx: &mut Tx, run: &str, at: u64, item: u64, ok: bool, by: &str) -> Result<bool, Fault> {
+    let mut doing = Doing::load(tx, run)?;
+    let Some(i) = doing.find(at, item).filter(|i| doing.steps[*i].state == StepState::Unknown) else {
+        return Ok(false);
+    };
+    doing.shift(tx, i, StepMove::Settle { ok })?;
+    let s = &mut doing.steps[i];
+    s.note = format!("Recorded by hand as {}.", if ok { "done" } else { "not done" });
+    s.output = json!({ "recorded_by": by });
+    s.until = None;
+    doing.report(tx, i)?;
+    if !doing.run.state.is_final() {
+        doing.go(tx)?;
+    }
+    doing.save(tx)?;
+    Ok(true)
+}
+
+/// A run with everything needed to move it.
+pub struct Doing {
+    pub run: Run,
+    pub workflow: Workflow,
+    pub d: Definition,
+    pub steps: Vec<StepRun>,
+    stored: Vec<StepRun>,
+    stored_run: Run,
+}
+impl Doing {
+    pub fn load(tx: &View, run: &str) -> Result<Self, Fault> {
+        let run = tx.get::<Run>(&run.to_owned())?.ok_or_else(|| broken("a run is missing"))?;
+        let workflow = tx.get::<Workflow>(&run.workflow)?.ok_or_else(|| broken("a workflow is missing"))?;
+        let d = version(tx, &run.workflow, run.version)?.definition;
+        let steps = tx.list::<StepRun>(&(&run.id,), None, usize::MAX)?.items;
+        Ok(Doing { stored: steps.clone(), stored_run: run.clone(), run, workflow, d, steps })
+    }
+    pub fn actor(&self) -> Actor {
+        actor_of(&self.workflow, &self.d, &self.run)
+    }
+    pub fn step(&self, i: usize) -> Result<&Step, Fault> {
+        let at = usize::try_from(self.steps[i].at).unwrap_or(usize::MAX);
+        self.d.steps.get(at).ok_or_else(|| broken("a step is missing from its workflow"))
+    }
+    pub fn find(&self, at: u64, item: u64) -> Option<usize> {
+        self.steps.iter().position(|s| s.at == at && s.item == item)
+    }
+    /// The step, if this attempt at it still counts.
+    pub fn live(&self, a: &Attempt) -> Option<usize> {
+        let i = self.find(a.at, a.item)?;
+        let s = &self.steps[i];
+        (s.attempt == a.attempt && s.state == StepState::Running).then_some(i)
+    }
+
+    /// What conditions and `{{ }}` can read.
+    pub fn about(&self, i: Option<usize>) -> Value {
+        let of = |s: &StepRun| (s.id.clone(), json!({ "state": s.state, "output": s.output, "note": s.note }));
+        let steps: serde_json::Map<_, _> = self.steps.iter().filter(|s| s.item == 0).map(of).collect();
+        json!({
+            "event": self.run.cause.event, "inputs": self.run.inputs, "steps": steps,
+            "each": i.and_then(|i| self.steps[i].each.clone()),
+            "run": { "id": self.run.id, "workflow": self.run.workflow, "contents": self.run.contents, "attempt": i.map(|i| self.steps[i].attempt) },
+        })
+    }
+
+    fn emergency(&self, tx: &Tx) -> Result<bool, Fault> {
+        Ok(self.run.has_agent && stopped(tx, &self.run.place)?)
+    }
+    fn would(&self, tx: &Tx, by: RunMove) -> Result<Option<RunState>, Fault> {
+        let facts = RunFacts {
+            started: self.run.started,
+            emergency: self.emergency(tx)?,
+            was_cancelling: self.run.pause.as_ref().is_some_and(|p| p.was_cancelling),
+        };
+        Ok(runs::run(self.run.state.into(), by, facts).map(Into::into))
+    }
+    fn set(&mut self, tx: &Tx, to: RunState) -> Result<(), Fault> {
+        let now = tx.now();
+        if let Some(since) = self.run.since.take() {
+            self.run.worked += now.saturating_sub(since);
+        }
+        if to == RunState::Running {
+            self.run.since = Some(now);
+            self.run.started_at.get_or_insert(now);
+        }
+        self.run.state = to;
+        Ok(())
+    }
+    fn move_run(&mut self, tx: &Tx, by: RunMove) -> Result<(), Fault> {
+        let to = self.would(tx, by)?.ok_or_else(|| broken(&format!("{by:?} from {:?}", self.run.state)))?;
+        self.set(tx, to)
+    }
+
+    fn facts(&self, i: usize) -> Result<StepFacts, Fault> {
+        let d = self.step(i)?;
+        Ok(StepFacts {
+            repeatable: d.is_repeatable(),
+            retry_unknown: d.if_unknown == IfUnknown::Retry,
+            retries_left: self.steps[i].failures <= d.retries,
+            cleanup: d.cleanup,
+        })
+    }
+    fn could(&self, i: usize, by: StepMove) -> Result<Option<StepState>, Fault> {
+        Ok(runs::step(self.steps[i].state.into(), by, self.facts(i)?).map(Into::into))
+    }
+    fn shift(&mut self, tx: &Tx, i: usize, by: StepMove) -> Result<(), Fault> {
+        let to = self.could(i, by)?;
+        let to =
+            to.ok_or_else(|| broken(&format!("{by:?} from {:?} in step {}", self.steps[i].state, self.steps[i].id)))?;
+        let s = &mut self.steps[i];
+        s.state = to;
+        match to {
+            StepState::Running => {
+                s.started_at = Some(tx.now());
+                s.ended_at = None;
+            }
+            _ if runs::Step::from(to).has_ended() => s.ended_at = Some(tx.now()),
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// The runs started by steps that are still waiting for them, or were until just now.
+    fn children(&self) -> Vec<String> {
+        self.steps.iter().filter_map(|s| s.child.clone()).collect()
+    }
+    fn is_group(&self, i: usize) -> Result<bool, Fault> {
+        Ok(self.steps[i].item == 0 && self.step(i)?.each.is_some())
+    }
+    /// Nothing will move it any more by itself, and a person will not be asked.
+    fn is_settled(&self, i: usize) -> bool {
+        let s = &self.steps[i];
+        match s.state {
+            StepState::Failed => s.until.is_none(),
+            StepState::Unknown => self.run.state == RunState::Cancelling,
+            s => runs::Step::from(s).has_ended(),
+        }
+    }
+
+    /// Takes back what was set aside for the attempt, less what it cost.
+    fn pay(&mut self, tx: &mut Tx, i: usize) -> Result<(), Fault> {
+        let most = std::mem::take(&mut self.steps[i].aside);
+        let s = &self.steps[i];
+        let cost = match (s.state, s.started_at) {
+            (StepState::Running, Some(at)) if s.hold.is_some() => {
+                budget::cost(tx.now().saturating_sub(at), self.step(i)?.size.per_minute()).min(most)
+            }
+            _ => 0,
+        };
+        self.steps[i].cost += cost;
+        settle(tx, &self.run.draws, most, cost)
+    }
+
+    pub fn end(&mut self, tx: &mut Tx, i: usize, ok: bool, output: Value, note: &str) -> Result<(), Fault> {
+        self.pay(tx, i)?;
+        self.shift(tx, i, StepMove::End { ok })?;
+        let group = self.is_group(i)?;
+        let step = self.step(i)?.clone();
+        let stopping = self.run.state == RunState::Cancelling && !step.cleanup;
+        let s = &mut self.steps[i];
+        (s.hold, s.until, s.awaits) = (None, None, None);
+        s.note = expr::cut(note, 2000);
+        s.output = if output.to_string().len() <= OUTPUT { output } else { Value::Null };
+        if !ok {
+            s.failures += 1;
+            if s.failures <= step.retries && !stopping && !group {
+                s.until = Some(tx.now().saturating_add(step.retry_delay(s.failures)));
+            }
+        }
+        self.report(tx, i)
+    }
+    /// Ends a step that was waiting.
+    fn wake(&mut self, tx: &mut Tx, i: usize, ok: bool, output: Value, note: &str) -> Result<(), Fault> {
+        if self.could(i, StepMove::Wake)?.is_some() {
+            self.shift(tx, i, StepMove::Wake)?;
+            self.end(tx, i, ok, output, note)?;
+        }
+        Ok(())
+    }
+    /// Whoever was doing it is gone, or has to stop.
+    fn interrupt(&mut self, tx: &mut Tx, i: usize, note: &str) -> Result<(), Fault> {
+        self.pay(tx, i)?;
+        self.shift(tx, i, StepMove::Interrupt)?;
+        let step = self.step(i)?.clone();
+        let s = &mut self.steps[i];
+        (s.hold, s.until, s.offered) = (None, None, None);
+        s.note = note.into();
+        if s.state == StepState::Unknown {
+            s.failures += 1;
+            s.note = format!("{note} Nobody knows whether it was done.");
+            if step.if_unknown == IfUnknown::Retry && s.failures <= step.retries {
+                s.until = Some(tx.now().saturating_add(step.retry_delay(s.failures)));
+            }
+        }
+        Ok(())
+    }
+    fn cancel(&mut self, tx: &mut Tx, i: usize) -> Result<(), Fault> {
+        if self.step(i)?.cleanup {
+            // Under an emergency stop nothing is cleaned up, and the run says what was not.
+            if self.run.state == RunState::Cancelled && self.could(i, StepMove::Skip)?.is_some() {
+                self.pay(tx, i)?;
+                self.shift(tx, i, StepMove::Skip)?;
+                self.steps[i].note = "Not cleaned up, because the run was cancelled during an emergency stop.".into();
+            }
+            return Ok(());
+        }
+        let certain = self.is_group(i)? || self.step(i)?.is_repeatable();
+        if self.steps[i].state == StepState::Running && !certain {
+            self.interrupt(tx, i, "The run was stopped during this call.")?;
+        } else if self.could(i, StepMove::Cancel)?.is_some() {
+            self.pay(tx, i)?;
+            self.shift(tx, i, StepMove::Cancel)?;
+            self.report(tx, i)?;
+        }
+        let s = &mut self.steps[i];
+        (s.hold, s.until, s.offered, s.awaits) = (None, None, None, None);
+        Ok(())
+    }
+
+    /// Records the result of a step that is a check.
+    fn report(&self, tx: &mut Tx, i: usize) -> Result<(), Fault> {
+        let s = &self.steps[i];
+        let (Some(name), Some(contents), 0) = (&self.step(i)?.check, &self.run.contents, s.item) else {
+            return Ok(());
+        };
+        let key = (contents.repo.clone(), contents.commit.clone(), name.clone());
+        let mut c = tx.get::<Check>(&key)?.unwrap_or_else(|| Check {
+            contents: contents.clone(),
+            name: name.clone(),
+            state: CheckState::None,
+            results: Vec::new(),
+            workflow: None,
+            run: None,
+            reported_by: None,
+        });
+        // A run that has been overtaken by a newer one for the same contents adds its result but
+        // does not decide the state.
+        let mine = c.run.as_ref() == Some(&self.run.id);
+        let starting = !runs::Step::from(s.state).has_ended() && s.state != StepState::Unknown;
+        if starting || c.run.is_none() {
+            c.run = Some(self.run.id.clone());
+            c.workflow = Some((self.run.workflow.clone(), self.run.version));
+            c.reported_by = None;
+        }
+        let passed = match s.state {
+            StepState::Succeeded => Some(true),
+            StepState::Failed => Some(false),
+            _ => None,
+        };
+        if starting || mine || c.run.as_ref() == Some(&self.run.id) {
+            c.state = match passed {
+                Some(true) => CheckState::Passed,
+                // Another attempt follows.
+                Some(false) if s.until.is_some() => CheckState::Running,
+                Some(false) => CheckState::Failed,
+                None if starting => CheckState::Running,
+                None => CheckState::None,
+            };
+        }
+        if let Some(passed) = passed {
+            c.results.push(CheckResult { run: Some(self.run.id.clone()), attempt: s.attempt, passed, at: tx.now() });
+        }
+        tx.put(&c)?;
+        if let Some(passed) = passed {
+            let e = CheckEnded { repo: key.0, commit: key.1, name: key.2, passed, run: Some(self.run.id.clone()) };
+            tx.emit(&Scope::repo(&contents.repo), &format!("check:{}/{}/{name}", contents.repo, contents.commit), &e)?;
+        }
+        Ok(())
+    }
+
+    /// Queued to running.
+    fn begin(&mut self, tx: &mut Tx) -> Result<(), Fault> {
+        if self.would(tx, RunMove::Start)?.is_none() {
+            return Ok(());
+        }
+        if !owner_is_here(tx, &self.workflow.owner)? {
+            self.pause(tx, PauseCause::Owner, None)?;
+            return Ok(());
+        }
+        // Cleanup is paid for before anything can need it (G16).
+        if !self.run.started && self.run.cleanup_aside == 0 {
+            let most = self.d.cleanup_cost();
+            if let Err(short) = set_aside(tx, &self.run.draws, most)? {
+                self.pause(tx, PauseCause::Budget, None)?;
+                self.run.note = format!("{} cannot cover the cost of cleaning up after this run.", budget_name(&short));
+                return Ok(());
+            }
+            self.run.cleanup_aside = most;
+        }
+        self.run.note = String::new();
+        self.move_run(tx, RunMove::Start)?;
+        self.go(tx)
+    }
+
+    fn pause(&mut self, tx: &mut Tx, cause: PauseCause, by: Option<String>) -> Result<bool, Fault> {
+        let Some(to) = self.would(tx, RunMove::Pause)? else { return Ok(false) };
+        let was_cancelling = self.run.state == RunState::Cancelling;
+        self.set(tx, to)?;
+        let now = tx.now();
+        self.run.pause =
+            Some(Pause { cause, by, at: now, until: now.saturating_add(self.run.limits.paused()), was_cancelling });
+        self.run.note = match cause {
+            PauseCause::Person => "Paused by hand.",
+            PauseCause::Budget => "Paused, because its budget cannot cover the next step.",
+            PauseCause::Emergency => "Paused, because all agent activity here was stopped.",
+            PauseCause::Owner => "Paused, because the owner of the workflow has left.",
+            PauseCause::Parent => "Paused together with the run that started it.",
+        }
+        .into();
+        for i in 0..self.steps.len() {
+            if self.steps[i].state == StepState::Running && !self.is_group(i)? {
+                self.interrupt(tx, i, "The run was paused.")?;
+            } else if self.steps[i].offered.is_some() {
+                self.withdraw(tx, i)?;
+            }
+        }
+        Ok(true)
+    }
+    /// Takes back an offer to runners that nobody took up.
+    fn withdraw(&mut self, tx: &mut Tx, i: usize) -> Result<(), Fault> {
+        self.steps[i].offered = None;
+        if self.step(i)?.cleanup {
+            self.run.cleanup_aside += std::mem::take(&mut self.steps[i].aside);
+            return Ok(());
+        }
+        self.pay(tx, i)
+    }
+
+    /// The end of the run's time, if it is running.
+    fn deadline(&self) -> Option<u64> {
+        let left = self.run.limits.millis().saturating_sub(self.run.worked);
+        self.run.since.map(|s| s.saturating_add(left))
+    }
+    fn work_is_settled(&self) -> Result<bool, Fault> {
+        for i in 0..self.steps.len() {
+            if !self.step(i)?.cleanup && !self.is_settled(i) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// Does everything that can be done now, until nothing changes.
+    pub fn go(&mut self, tx: &mut Tx) -> Result<(), Fault> {
+        if self.run.state == RunState::Paused {
+            let over = self.run.pause.as_ref().is_some_and(|p| p.until <= tx.now());
+            if over && !self.emergency(tx)? {
+                return self.pause_is_over(tx);
+            }
+            return Ok(());
+        }
+        if !matches!(self.run.state, RunState::Running | RunState::Waiting | RunState::Cancelling) {
+            return Ok(());
+        }
+        if self.run.state != RunState::Cancelling && self.deadline().is_some_and(|d| d <= tx.now()) {
+            self.time_is_up(tx)?;
+        }
+        let mut short = None;
+        loop {
+            let mut changed = false;
+            let mut i = 0;
+            // Steps with `each` add to the list while it is read.
+            while i < self.steps.len() {
+                changed |= self.one(tx, i, &mut short)?;
+                i += 1;
+            }
+            if !changed {
+                break;
+            }
+        }
+        let settled = (0..self.steps.len()).all(|i| self.is_settled(i));
+        if self.run.state == RunState::Cancelling {
+            if settled {
+                self.move_run(tx, RunMove::CleanedUp)?;
+                self.finish(tx)?;
+            }
+            return Ok(());
+        }
+        let busy = self.is_busy()?;
+        if settled {
+            if self.run.state == RunState::Waiting {
+                self.move_run(tx, RunMove::Wake)?;
+            }
+            let mut failed = Vec::new();
+            for i in 0..self.steps.len() {
+                if self.steps[i].item == 0 && self.steps[i].state == StepState::Failed && !self.step(i)?.may_fail {
+                    failed.push(self.steps[i].name.clone());
+                }
+            }
+            if failed.is_empty() {
+                match expr::fill(&json!(self.d.outputs), &self.about(None)) {
+                    Ok(v) => self.run.output = v,
+                    Err(why) => failed.push(why),
+                }
+                self.run.note = String::new();
+            }
+            if !failed.is_empty() {
+                self.run.note = format!("Failed: {}.", failed.join(", "));
+            }
+            self.move_run(tx, RunMove::End { ok: failed.is_empty() })?;
+            return self.finish(tx);
+        }
+        match short {
+            Some(budget) if !busy => {
+                self.pause(tx, PauseCause::Budget, None)?;
+                self.run.note = format!("Paused, because {} cannot cover the next step.", budget_name(&budget));
+            }
+            _ if busy && self.run.state == RunState::Waiting => self.move_run(tx, RunMove::Wake)?,
+            _ if !busy && self.run.state == RunState::Running => self.move_run(tx, RunMove::Wait)?,
+            _ => {}
+        }
+        if self.run.state != RunState::Paused {
+            let unknown = self.steps.iter().any(|s| s.state == StepState::Unknown && s.until.is_none());
+            self.run.note = match self.run.state {
+                RunState::Waiting if unknown => "Someone has to say how a step went.".into(),
+                RunState::Waiting => self
+                    .steps
+                    .iter()
+                    .find(|s| s.state == StepState::Waiting)
+                    .map(|s| format!("Waiting in {}.", s.name))
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+        }
+        Ok(())
+    }
+    /// Whether anything is being done, or offered to be done.
+    fn is_busy(&self) -> Result<bool, Fault> {
+        for (i, s) in self.steps.iter().enumerate() {
+            if s.offered.is_some() && s.state == StepState::Pending
+                || s.state == StepState::Running && !self.is_group(i)?
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+    fn pause_is_over(&mut self, tx: &mut Tx) -> Result<(), Fault> {
+        self.move_run(tx, RunMove::Stop)?;
+        self.run.pause = None;
+        self.run.note = "It was paused for longer than its limit.".into();
+        for i in 0..self.steps.len() {
+            self.cancel(tx, i)?;
+        }
+        if self.run.state == RunState::Cancelled { self.finish(tx) } else { self.go(tx) }
+    }
+    fn time_is_up(&mut self, tx: &mut Tx) -> Result<(), Fault> {
+        const WHY: &str = "The run reached its time limit.";
+        for i in 0..self.steps.len() {
+            if self.step(i)?.cleanup {
+                continue;
+            }
+            self.steps[i].until = None;
+            match self.steps[i].state {
+                StepState::Pending => {
+                    if self.steps[i].offered.is_some() {
+                        self.withdraw(tx, i)?;
+                    }
+                    self.skip(tx, i, WHY)?;
+                }
+                StepState::Waiting => self.wake(tx, i, false, Value::Null, WHY)?,
+                StepState::Running if self.is_group(i)? => {}
+                StepState::Running if !self.step(i)?.is_repeatable() => self.interrupt(tx, i, WHY)?,
+                StepState::Running => self.end(tx, i, false, Value::Null, WHY)?,
+                _ => {}
+            }
+            self.steps[i].until = None;
+        }
+        Ok(())
+    }
+    fn skip(&mut self, tx: &mut Tx, i: usize, why: &str) -> Result<(), Fault> {
+        self.shift(tx, i, StepMove::Skip)?;
+        self.steps[i].note = expr::cut(why, 2000);
+        self.report(tx, i)
+    }
+
+    /// Moves one step if it can move now. Answers whether it did.
+    fn one(&mut self, tx: &mut Tx, i: usize, short: &mut Option<String>) -> Result<bool, Fault> {
+        let now = tx.now();
+        let s = &self.steps[i];
+        let due = s.until.is_some_and(|u| u <= now);
+        match s.state {
+            StepState::Running if self.is_group(i)? => {
+                let at = s.at;
+                let items: Vec<usize> =
+                    (0..self.steps.len()).filter(|j| self.steps[*j].at == at && self.steps[*j].item > 0).collect();
+                if !items.iter().all(|j| self.is_settled(*j)) {
+                    return Ok(false);
+                }
+                let bad = items.iter().filter(|j| self.steps[**j].state == StepState::Failed).count();
+                let output = items.iter().map(|j| self.steps[*j].output.clone()).collect();
+                let note = if bad > 0 { format!("{bad} of {} failed.", items.len()) } else { String::new() };
+                self.end(tx, i, bad == 0, output, &note)?;
+            }
+            StepState::Running if due => {
+                let why = format!("It reached its time limit of {} minutes.", self.step(i)?.millis() / 60_000);
+                if self.step(i)?.is_repeatable() {
+                    self.end(tx, i, false, Value::Null, &why)?;
+                } else {
+                    self.interrupt(tx, i, &why)?;
+                }
+            }
+            StepState::Running if s.hold.as_ref().is_some_and(|h| h.until <= now) => {
+                self.interrupt(tx, i, "The machine running it stopped answering.")?;
+            }
+            StepState::Waiting if due => {
+                let time = self.step(i)?.wait.as_ref().is_some_and(|w| w.minutes.is_some());
+                let note = if time { "" } else { "What it waited for did not happen in time." };
+                self.wake(tx, i, time, Value::Null, note)?;
+            }
+            StepState::Failed | StepState::Unknown if due => {
+                self.steps[i].until = None;
+                if self.could(i, StepMove::Retry)?.is_none() {
+                    return Ok(false);
+                }
+                self.shift(tx, i, StepMove::Retry)?;
+                self.steps[i].offered = None;
+            }
+            StepState::Unknown if self.step(i)?.if_unknown == IfUnknown::Fail => {
+                self.shift(tx, i, StepMove::Settle { ok: false })?;
+                self.report(tx, i)?;
+            }
+            StepState::Pending if s.offered.is_none() => return self.pending(tx, i, short),
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    fn pending(&mut self, tx: &mut Tx, i: usize, short: &mut Option<String>) -> Result<bool, Fault> {
+        let step = self.step(i)?.clone();
+        let (at, item) = (self.steps[i].at, self.steps[i].item);
+        if item == 0 {
+            if step.cleanup {
+                let mut before = true;
+                for j in 0..self.steps.len() {
+                    before &= (self.step(j)?.cleanup && self.steps[j].at >= at) || self.is_settled(j);
+                }
+                if !before {
+                    return Ok(false);
+                }
+            } else {
+                let needs = self.d.needs(usize::try_from(at).unwrap_or(usize::MAX));
+                let mut all_good = true;
+                let mut any_bad = None;
+                for n in &needs {
+                    let Some(j) = self.steps.iter().position(|s| s.id == *n && s.item == 0) else { continue };
+                    if !self.is_settled(j) {
+                        return Ok(false);
+                    }
+                    let failed = matches!(self.steps[j].state, StepState::Failed | StepState::Unknown);
+                    let good = self.steps[j].state == StepState::Succeeded || (failed && self.step(j)?.may_fail);
+                    all_good &= good;
+                    if failed {
+                        any_bad = Some(n.clone());
+                    }
+                }
+                let goes = match step.after {
+                    After::Success => all_good,
+                    After::Failure => any_bad.is_some(),
+                    After::Any => true,
+                };
+                if !goes {
+                    let why = if step.after == After::Failure {
+                        "Nothing it needs failed."
+                    } else {
+                        "Something it needs did not succeed."
+                    };
+                    self.skip(tx, i, why)?;
+                    return Ok(true);
+                }
+            }
+        } else if self.find(at, 0).is_none_or(|g| self.steps[g].state != StepState::Running) {
+            return Ok(false);
+        }
+        let about = self.about(Some(i));
+        // With `each`, the condition is about each item.
+        if let Some(when) = step.when.as_ref().filter(|_| item > 0 || step.each.is_none()) {
+            let why = expr::parse(when).map_or_else(Some, |e| expr::why_not(&e, &about));
+            if let Some(why) = why {
+                self.skip(tx, i, &why)?;
+                return Ok(true);
+            }
+        }
+        if step.needs_runner() && !(item == 0 && step.each.is_some()) {
+            return self.offer(tx, i, &step, short);
+        }
+        self.launch(tx, i)?;
+        let started = if item == 0 && step.each.is_some() {
+            self.expand(i, &step, &about)
+        } else {
+            self.perform(tx, i, &step, &about)?
+        };
+        if let Err(why) = started {
+            self.end(tx, i, false, Value::Null, &why)?;
+        }
+        Ok(true)
+    }
+    /// Counts one more attempt and starts it.
+    fn launch(&mut self, tx: &mut Tx, i: usize) -> Result<(), Fault> {
+        let limit = self.step(i)?.millis();
+        self.shift(tx, i, StepMove::Start)?;
+        self.run.started = true;
+        let group = self.is_group(i)?;
+        let s = &mut self.steps[i];
+        s.attempt += 1;
+        s.note = String::new();
+        s.until = (!group).then(|| tx.now().saturating_add(limit));
+        self.report(tx, i)
+    }
+    /// Sets money aside and lets runners take it.
+    fn offer(&mut self, tx: &mut Tx, i: usize, step: &Step, short: &mut Option<String>) -> Result<bool, Fault> {
+        let most = if step.cleanup {
+            // Already set aside when the run started.
+            let most = step.most(0);
+            let Some(rest) = self.run.cleanup_aside.checked_sub(most) else {
+                // Only after its machines were lost more often than it may be retried.
+                self.launch(tx, i)?;
+                self.end(tx, i, false, Value::Null, "What was set aside for cleanup is used up.")?;
+                return Ok(true);
+            };
+            self.run.cleanup_aside = rest;
+            most
+        } else {
+            let most = step.most(self.run.limits.cost());
+            if let Err(budget) = set_aside(tx, &self.run.draws, most)? {
+                *short = Some(budget);
+                return Ok(false);
+            }
+            most
+        };
+        let s = &mut self.steps[i];
+        s.aside = most;
+        s.offered = Some(tx.seq());
+        s.note = "Waiting for a machine.".into();
+        Ok(true)
+    }
+    /// A runner takes an offered step.
+    pub fn take(&mut self, tx: &mut Tx, i: usize, runner: &str, until: u64) -> Result<(), Fault> {
+        self.launch(tx, i)?;
+        self.steps[i].offered = None;
+        self.steps[i].hold = Some(Hold { runner: runner.into(), until });
+        Ok(())
+    }
+
+    fn expand(&mut self, i: usize, step: &Step, about: &Value) -> Result<(), String> {
+        let list = expr::fill(step.each.as_ref().unwrap_or(&Value::Null), about)?;
+        let Value::Array(list) = list else { return Err("What each goes through is not a list.".into()) };
+        if list.len() > crate::definition::MOST || self.steps.len() + list.len() > MOST_STEPS {
+            return Err(format!("There are too many items: {}.", list.len()));
+        }
+        let at = self.steps[i].at;
+        self.steps[i].items = Some(list.len() as u64);
+        for (item, each) in (1..).zip(list) {
+            let label = each.as_str().map_or_else(|| each.to_string(), str::to_owned);
+            let mut s = fresh(&self.run, at, item, step, Some(each));
+            s.name = format!("{} ({})", step.title(), expr::cut(&label, 60));
+            self.steps.push(s);
+        }
+        Ok(())
+    }
+    /// Starts a step that Plumbline does itself.
+    fn perform(&mut self, tx: &mut Tx, i: usize, step: &Step, about: &Value) -> Result<Result<(), String>, Fault> {
+        let s = &self.steps[i];
+        let me = Attempt { run: s.run.clone(), at: s.at, item: s.item, attempt: s.attempt };
+        if step.act.is_some() {
+            tx.effect(ACT, &self.run.place, serde_json::to_value(&me)?, tx.now())?;
+            return Ok(Ok(()));
+        }
+        if let Some(w) = &step.wait {
+            self.shift(tx, i, StepMove::Wait)?;
+            let minutes = w.minutes.or(w.at_most_minutes);
+            let s = &mut self.steps[i];
+            s.until = minutes.map(|m| tx.now().saturating_add(m * 60_000));
+            s.awaits.clone_from(&w.event);
+            return Ok(Ok(()));
+        }
+        if let Some(a) = &step.ask {
+            if let Err(why) = expr::fill(&a.question.as_str().into(), about) {
+                return Ok(Err(why));
+            }
+            self.shift(tx, i, StepMove::Wait)?;
+            self.steps[i].until = a.hours.map(|h| tx.now().saturating_add(h * 3_600_000));
+            // Whoever makes the decision hears this once the step is saved, and calls `asked`.
+            let Attempt { run, at, item, attempt } = me;
+            tx.emit(&self.run.place, &run_subject(&self.run.id), &StepAsks { run, at, item, attempt })?;
+            return Ok(Ok(()));
+        }
+        if let Some(c) = &step.workflow {
+            let inputs = match expr::fill(&json!(c.inputs), about) {
+                Ok(v) => serde_json::from_value(v)?,
+                Err(why) => return Ok(Err(why)),
+            };
+            return match self.child(tx, &c.id, inputs)? {
+                Ok(run) => {
+                    self.shift(tx, i, StepMove::Wait)?;
+                    let s = &mut self.steps[i];
+                    (s.child, s.until) = (Some(run), None);
+                    Ok(Ok(()))
+                }
+                Err(why) => Ok(Err(why)),
+            };
+        }
+        Ok(Err("This kind of step cannot be run yet.".into()))
+    }
+    fn child(&self, tx: &mut Tx, id: &str, given: BTreeMap<String, Value>) -> Result<Result<String, String>, Fault> {
+        let missing = || Ok(Err("There is no such workflow, or this one has no access to it.".into()));
+        let Some(w) = tx.get::<Workflow>(&id.to_owned())? else { return missing() };
+        let me = self.actor();
+        // The same access as someone starting it by hand (ACC-13).
+        if tx.level_for(&me, &w.place)? < Level::Write {
+            return missing();
+        }
+        let d = version(tx, &w.id, w.version)?.definition;
+        if w.status != Status::On || !d.on.iter().any(|t| t.called) {
+            return Ok(Err(format!("{} is not on, or does not let other workflows run it.", w.name)));
+        }
+        let inputs = match crate::definition::inputs(&d, &given) {
+            Ok(i) => i,
+            Err(why) => return Ok(Err(why)),
+        };
+        let cause = Cause {
+            by: StartedBy::Workflow,
+            event: self.run.cause.event.clone(),
+            member: None,
+            run: Some(self.run.id.clone()),
+            repeats: None,
+            replays: None,
+        };
+        let s = Start {
+            inputs,
+            contents: self.run.contents.clone(),
+            // It does no more than whoever is behind this run could have started by hand.
+            asked_by: me.asked_by.or(Some(me.member)),
+            untrusted: self.run.untrusted,
+            parent: Some(self.run.clone()),
+            draws: self.run.draws.clone(),
+            ..Start::new(cause)
+        };
+        Ok(start(tx, &w, w.version, s)?.map(|r| r.id).map_err(|(_, why)| why))
+    }
+
+    /// The run ended. Gives back what was set aside, and lets others know.
+    fn finish(&mut self, tx: &mut Tx) -> Result<(), Fault> {
+        self.run.ended_at = Some(tx.now());
+        let rest = std::mem::take(&mut self.run.cleanup_aside);
+        settle(tx, &self.run.draws, rest, 0)
+    }
+
+    /// When something here next reaches a time limit.
+    fn next_alarm(&self, now: u64) -> Result<Option<u64>, Fault> {
+        if self.run.state == RunState::Paused {
+            // Past its limit it is still paused only in an emergency stop, which gives it a new one.
+            return Ok(self.run.pause.as_ref().map(|p| p.until).filter(|u| *u > now));
+        }
+        if self.run.state.is_final() || self.run.state == RunState::Queued {
+            return Ok(None);
+        }
+        let mut all: Vec<u64> = Vec::new();
+        for s in &self.steps {
+            let live =
+                matches!(s.state, StepState::Running | StepState::Waiting | StepState::Failed | StepState::Unknown);
+            if live {
+                all.extend(s.until);
+                all.extend(s.hold.as_ref().map(|h| h.until));
+            }
+        }
+        if self.run.state == RunState::Running && !self.work_is_settled()? {
+            all.extend(self.deadline());
+        }
+        Ok(all.into_iter().min())
+    }
+
+    pub fn save(mut self, tx: &mut Tx) -> Result<(), Fault> {
+        let now = tx.now();
+        if let Some(next) = self.next_alarm(now)? {
+            // One that will ring sooner looks again then, so there is no need for another.
+            if self.run.alarm.is_none_or(|a| a <= now || next < a) {
+                let due = next.max(now + 1);
+                self.run.alarm = Some(due);
+                tx.at(ALARM, &self.run.place, json!({ "run": self.run.id }), due)?;
+            }
+        }
+        let old: BTreeMap<(u64, u64), &StepRun> = self.stored.iter().map(|s| ((s.at, s.item), s)).collect();
+        for s in &self.steps {
+            let before = old.get(&(s.at, s.item));
+            if before == Some(&s) {
+                continue;
+            }
+            tx.put(s)?;
+            if before.is_none_or(|b| b.state != s.state || b.offered.is_some() != s.offered.is_some()) {
+                let e = StepMoved { run: s.run.clone(), step: s.id.clone(), item: s.item, state: s.state };
+                tx.emit(&self.run.place, &run_subject(&self.run.id), &e)?;
+            }
+        }
+        if self.run == self.stored_run {
+            return Ok(());
+        }
+        tx.put(&self.run)?;
+        if self.run.state != self.stored_run.state {
+            moved(tx, &self.run)?;
+            if self.run.state.is_final() {
+                let queue = json!({ "workflow": self.run.workflow });
+                tx.at(QUEUE, &self.run.place, queue, now)?;
+                child_ended(tx, &self.run)?;
+            }
+        }
+        Ok(())
+    }
+}
+fn budget_name(id: &str) -> String {
+    match id.split_once(':') {
+        Some(("run", _)) => "the run's own budget".into(),
+        Some(("workflow", _)) => "the workflow's budget".into(),
+        Some((_, name)) => format!("the budget of {name}"),
+        None => "the organization's budget".into(),
+    }
+}
+
+/// Tells the step that started this run how it went.
+fn child_ended(tx: &mut Tx, child: &Run) -> Result<(), Fault> {
+    let Some(parent) = child.cause.run.as_ref().filter(|_| child.cause.by == StartedBy::Workflow) else {
+        return Ok(());
+    };
+    let mut doing = Doing::load(tx, parent)?;
+    let Some(i) = doing.steps.iter().position(|s| s.child.as_ref() == Some(&child.id)) else { return Ok(()) };
+    if doing.steps[i].state != StepState::Waiting {
+        return Ok(());
+    }
+    let ok = child.state == RunState::Succeeded;
+    let output = json!({ "run": child.id, "state": child.state, "outputs": child.output });
+    doing.wake(tx, i, ok, output, &child.note)?;
+    if child.untrusted {
+        doing.run.untrusted = true;
+    }
+    doing.go(tx)?;
+    doing.save(tx)
+}
+
+pub fn on_queue(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
+    start_queued(tx, payload["workflow"].as_str().unwrap_or_default())
+}
+pub fn on_alarm(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
+    advance(tx, payload["run"].as_str().unwrap_or_default())
+}
+
+/// What a waiting step waited for happened.
+pub fn happened(tx: &mut Tx, mut doing: Doing, i: usize, event: Value, untrusted: bool) -> Result<(), Fault> {
+    // From here on the run works with what the event says (ACC-14).
+    doing.run.untrusted |= untrusted;
+    doing.wake(tx, i, true, event, "")?;
+    doing.go(tx)?;
+    doing.save(tx)
+}
+
+/// An emergency stop from `since` was lifted. The time it lasted does not count towards the limit
+/// of a pause (WF-11). Answers whether the run is still paused because of it.
+pub fn stop_lifted(tx: &mut Tx, run: &str, since: u64) -> Result<bool, Fault> {
+    let mut doing = Doing::load(tx, run)?;
+    let now = tx.now();
+    let Some(p) = doing.run.pause.as_mut() else { return Ok(false) };
+    p.until = p.until.saturating_add(now.saturating_sub(since.max(p.at)));
+    let ours = p.cause == PauseCause::Emergency;
+    doing.save(tx)?;
+    Ok(ours)
+}
+
+/// Copies what succeeded in `old` into a new run that has not started, so that only the rest is
+/// done again (WF-15).
+pub fn keep_successes(tx: &mut Tx, old: &Run, new: &Run) -> Result<(), Fault> {
+    let before = tx.list::<StepRun>(&(&old.id,), None, usize::MAX)?.items;
+    let d = version(tx, &old.workflow, old.version)?.definition;
+    let kept = |at: u64| before.iter().any(|s| s.at == at && s.item == 0 && s.state == StepState::Succeeded);
+    for s in before.iter().filter(|s| kept(s.at)) {
+        let at = usize::try_from(s.at).unwrap_or(usize::MAX);
+        // Cleanup belongs to the run it cleans up after.
+        if d.steps.get(at).is_none_or(|s| s.cleanup) {
+            continue;
+        }
+        let from = s.reused_from.clone().unwrap_or_else(|| old.id.clone());
+        let s = StepRun { run: new.id.clone(), cost: 0, aside: 0, reused_from: Some(from), ..s.clone() };
+        tx.put(&s)?;
+    }
+    Ok(())
+}

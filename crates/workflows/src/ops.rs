@@ -1,0 +1,822 @@
+//! What people and agents do with workflows and runs.
+
+use crate::definition::{self, Definition, Known, Problem};
+use crate::engine::{self, Start, version};
+use crate::model::*;
+use kernel::access::names::LevelName;
+use kernel::op::RefusalCode;
+use kernel::tx::Page;
+use kernel::*;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+macro_rules! operation {
+    ($name:ident: $in:ty => $out:ty, $op:literal, $title:literal, $about:literal $(, $extra:ident)*) => {
+        pub struct $name;
+        impl Operation for $name {
+            const NAME: &'static str = $op;
+            const TITLE: &'static str = $title;
+            const ABOUT: &'static str = $about;
+            $(const $extra: bool = true;)*
+            type In = $in;
+            type Out = $out;
+        }
+    };
+}
+pub(crate) use operation;
+
+pub(crate) fn register(r: Registry) -> Registry {
+    r.query::<CheckText>()
+        .command::<Save>()
+        .command::<TurnOn>()
+        .command::<TurnOff>()
+        .command::<Remove>()
+        .command::<TakeOver>()
+        .query::<List>()
+        .query::<Get>()
+        .query::<Versions>()
+        .command::<StartByHand>()
+        .query::<History>()
+        .query::<Why>()
+        .command::<Replay>()
+        .query::<Runs>()
+        .query::<GetRun>()
+        .command::<Cancel>()
+        .command::<PauseRun>()
+        .command::<Resume>()
+        .command::<Repeat>()
+        .command::<RecordStep>()
+        .query::<Checks>()
+        .query::<Budgets>()
+        .command::<SetBudget>()
+        .command::<StopAll>()
+        .command::<Lift>()
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct WhichWorkflow {
+    pub workflow: String,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct WhichRun {
+    pub run: String,
+}
+
+fn workflow(v: &View, id: &str) -> Result<Workflow, Fault> {
+    v.get::<Workflow>(&id.to_owned())?
+        .filter(|w| w.status != Status::Removed)
+        .ok_or_else(|| Fault::not_found("such workflow"))
+}
+fn run(v: &View, id: &str) -> Result<Run, Fault> {
+    v.get::<Run>(&id.to_owned())?.ok_or_else(|| Fault::not_found("such run"))
+}
+/// Anyone who can write can stop or repeat what they started. Other people's runs need manage
+/// access (ACC-13).
+fn may_control(tx: &Tx, r: &Run) -> Result<(), Fault> {
+    let mine = r.cause.member.as_ref() == Some(&tx.actor().member);
+    tx.require(&r.place, if mine { Level::Write } else { Level::Manage })
+}
+
+fn problems(v: &View, d: &Definition) -> Vec<Problem> {
+    let r = v.registry();
+    let known = Known { event: &|e| r.events.contains_key(e), op: &|o| r.ops.contains_key(o) };
+    definition::problems(d, &known)
+}
+fn sound(v: &View, text: &str) -> Result<Definition, Fault> {
+    let refuse = |all: Vec<Problem>| {
+        let first = all.first().map(|p| p.message.clone()).unwrap_or_default();
+        Err(Fault::invalid(format!("This workflow has mistakes. {first}")).with(json!({ "problems": all })))
+    };
+    match definition::read(text) {
+        Err(p) => refuse(vec![p]),
+        Ok(d) => match problems(v, &d) {
+            all if all.is_empty() => Ok(d),
+            all => refuse(all),
+        },
+    }
+}
+/// No one can give a workflow what they do not have (ACC-12).
+fn may_grant(tx: &Tx, place: &Scope, d: &Definition) -> Result<(), Fault> {
+    for (at, level) in d.caps(place).places {
+        if tx.level(&at)? < level {
+            let level = json!(LevelName::from(level));
+            let level = level.as_str().unwrap_or_default();
+            return Err(Fault::refuse(
+                RefusalCode::Forbidden,
+                format!(
+                    "This workflow asks for {level} access to {}, which you do not have yourself. Remove it, or ask someone who has it to turn the workflow on.",
+                    at.0
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// What a workflow may do, in words for whoever turns it on (WF-9).
+fn abilities(place: &Scope, d: &Definition) -> Vec<String> {
+    let mut all = Vec::new();
+    for (at, level) in d.caps(place).places {
+        all.push(match level {
+            Level::Manage => format!("Manage {}, including who has access", at.0),
+            Level::Write => format!("Change things in {}", at.0),
+            _ => format!("Read {}", at.0),
+        });
+    }
+    if d.may.reach.is_empty() {
+        all.push("Reach nothing on the network".into());
+    }
+    all.extend(d.may.reach.iter().map(|a| format!("Reach {a}")));
+    all.extend(d.may.secrets.iter().map(|s| format!("Use the secret {s}")));
+    #[allow(clippy::cast_precision_loss)]
+    let dollars = d.limits.cost() as f64 / 1e6;
+    all.push(format!("Spend up to ${dollars:.2} in a run, and start up to {} times an hour", d.limits.per_hour()));
+    all
+}
+
+operation!(CheckText: CheckIn => Checked, "workflows.check", "Check a workflow", "Finds the mistakes in a workflow's text without saving it, and says in words what it could do.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowCheckIn")]
+pub struct CheckIn {
+    pub place: Scope,
+    /// The workflow in TOML.
+    pub text: String,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowChecked")]
+pub struct Checked {
+    pub problems: Vec<Problem>,
+    /// The same workflow as data, if the text could be read.
+    pub definition: Option<Definition>,
+    /// What it could do if it were turned on.
+    pub abilities: Vec<String>,
+}
+impl Query for CheckText {
+    fn run(v: &View, i: CheckIn) -> Result<Checked, Fault> {
+        v.require(&i.place, Level::Read)?;
+        Ok(match definition::read(&i.text) {
+            Err(p) => Checked { problems: vec![p], definition: None, abilities: Vec::new() },
+            Ok(d) => Checked { problems: problems(v, &d), abilities: abilities(&i.place, &d), definition: Some(d) },
+        })
+    }
+}
+
+operation!(Save: SaveIn => Workflow, "workflows.save", "Save workflow", "Creates a workflow, or saves a new version of one. A new one does nothing until it is turned on.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowSaveIn")]
+pub struct SaveIn {
+    /// Leave out to create one.
+    #[serde(default)]
+    pub workflow: Option<String>,
+    /// Where to create it, such as `team:core`. It cannot be moved later.
+    #[serde(default)]
+    pub place: Option<Scope>,
+    /// The workflow in TOML. `workflows.check` says what is wrong with it, if anything.
+    pub text: String,
+}
+impl Command for Save {
+    fn run(tx: &mut Tx, i: SaveIn) -> Result<Workflow, Fault> {
+        let mut w = match (&i.workflow, i.place) {
+            (Some(id), None) => workflow(tx, id)?,
+            (None, Some(place)) => Workflow {
+                id: tx.new_id(),
+                place,
+                owner: tx.actor().member.clone(),
+                name: String::new(),
+                about: String::new(),
+                status: Status::Draft,
+                version: 0,
+                listens: Vec::new(),
+                missed: 0,
+                created_at: tx.now(),
+                created_by: tx.actor().member.clone(),
+            },
+            _ => return Err(Fault::invalid("Give either the workflow to change, or the place to create one in.")),
+        };
+        // A draft does nothing, so writing one needs no more than write access.
+        tx.require(&w.place, if w.status == Status::Draft { Level::Write } else { Level::Manage })?;
+        let d = sound(tx, &i.text)?;
+        if w.status != Status::Draft {
+            may_grant(tx, &w.place, &d)?;
+        }
+        let mut listens: Vec<(String, Scope)> =
+            d.on.iter()
+                .filter_map(|t| Some((t.event.clone()?, t.place.clone().unwrap_or_else(|| w.place.clone()))))
+                .collect();
+        listens.sort();
+        listens.dedup();
+        w.version += 1;
+        w.name = d.name.trim().to_owned();
+        w.about.clone_from(&d.about);
+        w.listens = listens;
+        let v = Version {
+            workflow: w.id.clone(),
+            number: w.version,
+            place: w.place.clone(),
+            text: i.text,
+            definition: d,
+            by: tx.actor().member.clone(),
+            at: tx.now(),
+        };
+        tx.put(&v)?;
+        tx.put(&w)?;
+        tx.emit(&w.place, &subject(&w.id), &Saved { workflow: w.id.clone(), version: w.version })?;
+        Ok(w)
+    }
+}
+
+operation!(TurnOn: WhichWorkflow => Workflow, "workflows.turn_on", "Turn on", "Lets a workflow start runs. Whoever first turns it on becomes accountable for it.");
+impl Command for TurnOn {
+    fn run(tx: &mut Tx, i: WhichWorkflow) -> Result<Workflow, Fault> {
+        let mut w = workflow(tx, &i.workflow)?;
+        tx.require(&w.place, Level::Manage)?;
+        if w.status == Status::On {
+            return Ok(w);
+        }
+        let v = version(tx, &w.id, w.version)?;
+        // What it refers to may have changed since it was saved.
+        sound(tx, &v.text)?;
+        may_grant(tx, &w.place, &v.definition)?;
+        if w.status == Status::Draft {
+            w.owner = tx.actor().member.clone();
+        }
+        w.status = Status::On;
+        tx.put(&w)?;
+        tx.emit(&w.place, &subject(&w.id), &TurnedOn { workflow: w.id.clone(), version: w.version })?;
+        Ok(w)
+    }
+}
+
+operation!(TurnOff: WhichWorkflow => Workflow, "workflows.pause", "Pause workflow", "Stops a workflow from starting runs. Runs already started go on. Events it misses are kept, and can be replayed.");
+impl Command for TurnOff {
+    fn run(tx: &mut Tx, i: WhichWorkflow) -> Result<Workflow, Fault> {
+        let mut w = workflow(tx, &i.workflow)?;
+        tx.require(&w.place, Level::Manage)?;
+        if w.status != Status::On {
+            return Err(Fault::conflict("This workflow is not on."));
+        }
+        w.status = Status::Paused;
+        tx.put(&w)?;
+        tx.emit(&w.place, &subject(&w.id), &TurnedOff { workflow: w.id.clone() })?;
+        Ok(w)
+    }
+}
+
+operation!(Remove: WhichWorkflow => Done, "workflows.remove", "Remove workflow", "Removes a workflow and stops its runs. The record of its runs is kept.", DESTRUCTIVE);
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowDone")]
+pub struct Done {}
+impl Command for Remove {
+    fn run(tx: &mut Tx, i: WhichWorkflow) -> Result<Done, Fault> {
+        let mut w = workflow(tx, &i.workflow)?;
+        tx.require(&w.place, Level::Manage)?;
+        w.status = Status::Removed;
+        tx.put(&w)?;
+        for r in tx.by::<Run>("unfinished", &(&w.id,), None, usize::MAX)?.items {
+            tx.as_system("whoever manages the workflow may stop its runs", |tx| {
+                engine::stop(tx, &r.id, "Its workflow was removed.")
+            })?;
+        }
+        tx.emit(&w.place, &subject(&w.id), &Removed { workflow: w.id.clone() })?;
+        Ok(Done {})
+    }
+}
+
+operation!(TakeOver: WhichWorkflow => Workflow, "workflows.take_over", "Take over", "Makes you accountable for a workflow. From then on it can do no more than you can.");
+impl Command for TakeOver {
+    fn run(tx: &mut Tx, i: WhichWorkflow) -> Result<Workflow, Fault> {
+        let mut w = workflow(tx, &i.workflow)?;
+        tx.require(&w.place, Level::Manage)?;
+        if tx.actor().run.is_some() {
+            return Err(Fault::refuse(RefusalCode::Forbidden, "A run cannot take over a workflow."));
+        }
+        may_grant(tx, &w.place, &version(tx, &w.id, w.version)?.definition)?;
+        w.owner = tx.actor().member.clone();
+        tx.put(&w)?;
+        tx.emit(&w.place, &subject(&w.id), &TakenOver { workflow: w.id.clone(), owner: w.owner.clone() })?;
+        Ok(w)
+    }
+}
+
+operation!(List: ListIn => Page<Workflow>, "workflows.list", "Workflows", "The workflows of a team, a repository or the organization, by name.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowListIn")]
+pub struct ListIn {
+    pub place: Scope,
+    #[serde(default)]
+    pub after: Option<String>,
+}
+impl Query for List {
+    fn run(v: &View, i: ListIn) -> Result<Page<Workflow>, Fault> {
+        v.require(&i.place, Level::Read)?;
+        v.by("place", &(&i.place.0,), i.after.as_deref(), 100)
+    }
+}
+
+operation!(Get: GetIn => WorkflowDetail, "workflows.get", "Workflow", "One workflow: its text, the same as data, what it may do, and what it may do in words.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowGetIn")]
+pub struct GetIn {
+    pub workflow: String,
+    /// The current one if left out.
+    #[serde(default)]
+    pub version: Option<u64>,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct WorkflowDetail {
+    pub workflow: Workflow,
+    pub version: Version,
+    pub abilities: Vec<String>,
+}
+impl Query for Get {
+    fn run(v: &View, i: GetIn) -> Result<WorkflowDetail, Fault> {
+        let w = v.get::<Workflow>(&i.workflow)?.ok_or_else(|| Fault::not_found("such workflow"))?;
+        let number = i.version.unwrap_or(w.version);
+        let version = v.get::<Version>(&(w.id.clone(), number))?.ok_or_else(|| Fault::not_found("such version"))?;
+        Ok(WorkflowDetail { abilities: abilities(&w.place, &version.definition), workflow: w, version })
+    }
+}
+
+operation!(Versions: VersionsIn => Page<VersionLine>, "workflows.versions", "Versions", "Every saved version of a workflow, oldest first. To restore one, save its text again.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowVersionsIn")]
+pub struct VersionsIn {
+    pub workflow: String,
+    #[serde(default)]
+    pub after: Option<String>,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowVersionLine")]
+pub struct VersionLine {
+    pub number: u64,
+    pub by: String,
+    pub at: u64,
+}
+impl Query for Versions {
+    fn run(v: &View, i: VersionsIn) -> Result<Page<VersionLine>, Fault> {
+        let w = workflow(v, &i.workflow)?;
+        let page = v.list::<Version>(&(&w.id,), i.after.as_deref(), 100)?;
+        let line = |v: Version| VersionLine { number: v.number, by: v.by, at: v.at };
+        Ok(Page { items: page.items.into_iter().map(line).collect(), next: page.next })
+    }
+}
+
+fn started(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Run, Fault> {
+    let run =
+        tx.as_system("checked by the caller: starting a run is allowed here", |tx| engine::start(tx, w, number, s))?;
+    run.map_err(|(reason, why)| Fault::conflict(why).with(json!({ "reason": reason })))
+}
+
+operation!(StartByHand: StartIn => Run, "workflows.start", "Start", "Starts a workflow by hand with values for its inputs, if the workflow allows that.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowStartIn")]
+pub struct StartIn {
+    pub workflow: String,
+    #[serde(default)]
+    pub inputs: BTreeMap<String, Value>,
+    /// The exact version its checks are about, if it has any.
+    #[serde(default)]
+    pub contents: Option<Contents>,
+}
+impl Command for StartByHand {
+    fn run(tx: &mut Tx, i: StartIn) -> Result<Run, Fault> {
+        let w = workflow(tx, &i.workflow)?;
+        tx.require(&w.place, Level::Write)?;
+        let d = version(tx, &w.id, w.version)?.definition;
+        let Some(by_hand) = d.on.iter().find(|t| t.by_hand) else {
+            return Err(Fault::conflict(
+                "This workflow cannot be started by hand. Its author can add that as a trigger.",
+            ));
+        };
+        if w.status != Status::On {
+            return Err(Fault::conflict("This workflow is not on."));
+        }
+        if let Some(c) = &i.contents {
+            // Checks say something about a repository, so whoever starts them has to be able to.
+            tx.require(&Scope::repo(&c.repo), Level::Write)?;
+        }
+        let inputs = definition::inputs(&d, &i.inputs).map_err(Fault::invalid)?;
+        let me = tx.actor().clone();
+        let event = json!({
+            "kind": "started", "subject": subject(&w.id), "place": w.place, "data": i.contents,
+            "at": tx.now(), "actor": me.member,
+        });
+        let parent = me.run.as_ref().map(|r| tx.get::<Run>(r)).transpose()?.flatten();
+        let cause = Cause {
+            by: StartedBy::Hand,
+            event,
+            run: me.run.clone(),
+            member: Some(me.member.clone()),
+            repeats: None,
+            replays: None,
+        };
+        let s = Start {
+            inputs,
+            contents: i.contents,
+            asked_by: (!by_hand.lends_access).then(|| me.asked_by.unwrap_or(me.member)),
+            untrusted: me.untrusted,
+            parent,
+            ..Start::new(cause)
+        };
+        started(tx, &w, w.version, s)
+    }
+}
+
+operation!(History: HistoryIn => Page<Considered>, "workflows.history", "What it considered", "The events a workflow looked at, newest first, with the run each started or the reason it did not.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowHistoryIn")]
+pub struct HistoryIn {
+    pub workflow: String,
+    /// Only events missed while it was paused and not replayed yet, oldest first.
+    #[serde(default)]
+    pub missed: bool,
+    #[serde(default)]
+    pub after: Option<String>,
+}
+impl Query for History {
+    fn run(v: &View, i: HistoryIn) -> Result<Page<Considered>, Fault> {
+        let w = workflow(v, &i.workflow)?;
+        v.by(if i.missed { "missed" } else { "workflow" }, &(&w.id,), i.after.as_deref(), 50)
+    }
+}
+
+operation!(Why: WhyIn => WhyOut, "workflows.why", "Why it did or did not start", "For one event, given by its log position: which workflows considered it, and what stopped each that did not run.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowWhyIn")]
+pub struct WhyIn {
+    pub seq: u64,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowWhyOut")]
+pub struct WhyOut {
+    pub considered: Vec<Considered>,
+}
+impl Query for Why {
+    fn run(v: &View, i: WhyIn) -> Result<WhyOut, Fault> {
+        Ok(WhyOut { considered: v.by("event", &(i.seq,), None, 1000)?.items })
+    }
+}
+
+operation!(Replay: ReplayIn => Run, "workflows.replay", "Replay event", "Starts a workflow on purpose from an event it considered before, such as one it missed while paused.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowReplayIn")]
+pub struct ReplayIn {
+    /// The identifier from the workflow's history.
+    pub considered: String,
+}
+impl Command for Replay {
+    fn run(tx: &mut Tx, i: ReplayIn) -> Result<Run, Fault> {
+        let mut c = tx.get::<Considered>(&i.considered)?.ok_or_else(|| Fault::not_found("such event"))?;
+        let w = workflow(tx, &c.workflow)?;
+        tx.require(&w.place, Level::Manage)?;
+        if w.status != Status::On {
+            return Err(Fault::conflict("Turn the workflow on first."));
+        }
+        let place: Scope = serde_json::from_value(c.event["place"].clone())?;
+        let d = version(tx, &w.id, w.version)?.definition;
+        let me = Actor { caps: vec![d.caps(&w.place)], ..Actor::member(&w.owner, "run") };
+        if tx.level_for(&me, &place)? < Level::Read {
+            return Err(Fault::conflict("The workflow or its owner cannot read the place where this happened."));
+        }
+        let first = match &c.outcome {
+            Outcome::Started { run } => Some(run.clone()),
+            Outcome::Not { .. } => c.replayed.clone(),
+        };
+        let cause = Cause {
+            by: StartedBy::Event,
+            event: c.event.clone(),
+            member: Some(tx.actor().member.clone()),
+            run: tx.actor().run.clone(),
+            repeats: first,
+            replays: Some(c.id.clone()),
+        };
+        let parent = tx.actor().run.clone().map(|r| tx.get::<Run>(&r)).transpose()?.flatten();
+        let untrusted = c.event["untrusted"] == true || tx.actor().untrusted;
+        let run = started(tx, &w, w.version, Start { untrusted, parent, ..Start::new(cause) })?;
+        c.replayed = Some(run.id.clone());
+        tx.put(&c)?;
+        Ok(run)
+    }
+}
+
+operation!(Runs: RunsIn => Page<Run>, "runs.list", "Runs", "Runs of a workflow or of a place, newest first. Give one of them.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct RunsIn {
+    #[serde(default)]
+    pub workflow: Option<String>,
+    #[serde(default)]
+    pub place: Option<Scope>,
+    /// Only those that have not ended, oldest first.
+    #[serde(default)]
+    pub open: bool,
+    #[serde(default)]
+    pub after: Option<String>,
+}
+impl Query for Runs {
+    fn run(v: &View, i: RunsIn) -> Result<Page<Run>, Fault> {
+        let after = i.after.as_deref();
+        match (i.workflow, i.place) {
+            (Some(w), None) => {
+                let w = v.get::<Workflow>(&w)?.ok_or_else(|| Fault::not_found("such workflow"))?;
+                v.by(if i.open { "unfinished" } else { "workflow" }, &(&w.id,), after, 50)
+            }
+            (None, Some(p)) => {
+                v.require(&p, Level::Read)?;
+                v.by(if i.open { "open" } else { "place" }, &(&p.0,), after, 50)
+            }
+            _ => Err(Fault::invalid("Give either a workflow or a place.")),
+        }
+    }
+}
+
+operation!(GetRun: WhichRun => RunDetail, "runs.get", "Run", "One run: what started it, every step with its state and output, what it cost, and the runs it led to.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct RunDetail {
+    pub run: Run,
+    pub steps: Vec<StepRun>,
+    pub definition: Definition,
+    /// What it spent and what is set aside, in millionths of a dollar.
+    pub money: Option<Money>,
+    pub led_to: Vec<Run>,
+    /// Pass as `expect` when changing the run.
+    pub at: u64,
+}
+impl Query for GetRun {
+    fn run(v: &View, i: WhichRun) -> Result<RunDetail, Fault> {
+        let r = run(v, &i.run)?;
+        Ok(RunDetail {
+            steps: v.list(&(&r.id,), None, usize::MAX)?.items,
+            definition: version(v, &r.workflow, r.version)?.definition,
+            money: v.get(&format!("run:{}", r.id))?,
+            led_to: v.by("cause", &(&r.id,), None, 100)?.items,
+            at: v.version(&run_subject(&r.id))?,
+            run: r,
+        })
+    }
+}
+
+operation!(Cancel: WhichRun => Run, "runs.cancel", "Cancel run", "Stops a run. Its cleanup steps still run.");
+impl Command for Cancel {
+    fn run(tx: &mut Tx, i: WhichRun) -> Result<Run, Fault> {
+        let r = run(tx, &i.run)?;
+        may_control(tx, &r)?;
+        let stopped = tx.as_system("checked above", |tx| engine::stop(tx, &r.id, "Stopped by hand."))?;
+        if !stopped {
+            return Err(Fault::conflict("This run has ended or is already stopping."));
+        }
+        run(tx, &i.run)
+    }
+}
+
+operation!(PauseRun: WhichRun => Run, "runs.pause", "Pause run", "Stops a run for now. What was being done starts again when it is resumed.");
+impl Command for PauseRun {
+    fn run(tx: &mut Tx, i: WhichRun) -> Result<Run, Fault> {
+        let r = run(tx, &i.run)?;
+        may_control(tx, &r)?;
+        let by = Some(tx.actor().member.clone());
+        if !tx.as_system("checked above", |tx| engine::pause(tx, &r.id, PauseCause::Person, by))? {
+            return Err(Fault::conflict("Only a run that is queued, running or waiting can be paused."));
+        }
+        run(tx, &i.run)
+    }
+}
+
+operation!(Resume: WhichRun => Run, "runs.resume", "Resume run", "Lets a paused run go on from where it was.");
+impl Command for Resume {
+    fn run(tx: &mut Tx, i: WhichRun) -> Result<Run, Fault> {
+        let r = run(tx, &i.run)?;
+        may_control(tx, &r)?;
+        tx.as_system("checked above", |tx| engine::resume(tx, &r.id))?.map_err(Fault::conflict)?;
+        run(tx, &i.run)
+    }
+}
+
+operation!(Repeat: RepeatIn => Run, "runs.repeat", "Run again", "Makes a new run like a finished one, from the start or only from what did not succeed. The first run's record does not change.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "RunRepeatIn")]
+pub struct RepeatIn {
+    pub run: String,
+    /// Keep the results of the steps that succeeded.
+    #[serde(default)]
+    pub from_failed: bool,
+}
+impl Command for Repeat {
+    fn run(tx: &mut Tx, i: RepeatIn) -> Result<Run, Fault> {
+        let old = run(tx, &i.run)?;
+        may_control(tx, &old)?;
+        if !old.state.is_final() {
+            return Err(Fault::conflict("This run has not ended yet."));
+        }
+        let w = workflow(tx, &old.workflow)?;
+        if w.status != Status::On {
+            return Err(Fault::conflict("This workflow is not on."));
+        }
+        let me = tx.actor().clone();
+        let cause = Cause {
+            repeats: Some(old.id.clone()),
+            member: Some(me.member.clone()),
+            run: me.run.clone(),
+            ..old.cause.clone()
+        };
+        let parent = me.run.as_ref().map(|r| tx.get::<Run>(r)).transpose()?.flatten();
+        let s = Start {
+            inputs: old.inputs.clone(),
+            contents: old.contents.clone(),
+            // Repeating does not get around a limit the first run had.
+            asked_by: old.asked_by.clone(),
+            untrusted: old.untrusted || me.untrusted,
+            parent,
+            ..Start::new(cause)
+        };
+        let new = started(tx, &w, old.version, s)?;
+        if i.from_failed {
+            tx.as_system("the new run was allowed above", |tx| engine::keep_successes(tx, &old, &new))?;
+        }
+        Ok(new)
+    }
+}
+
+operation!(RecordStep: RecordIn => Run, "runs.record_step", "Say what happened", "For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "StepRecordIn")]
+pub struct RecordIn {
+    pub run: String,
+    /// The step's position, from `runs.get`.
+    pub at: u64,
+    #[serde(default)]
+    pub item: u64,
+    pub done: bool,
+}
+impl Command for RecordStep {
+    fn run(tx: &mut Tx, i: RecordIn) -> Result<Run, Fault> {
+        let r = run(tx, &i.run)?;
+        tx.require(&r.place, Level::Write)?;
+        let me = tx.actor().clone();
+        let person = tx.get::<Member>(&me.member)?.is_some_and(|m| m.kind == MemberKind::Person);
+        if !person || me.run.is_some() {
+            return Err(Fault::refuse(RefusalCode::NeedsPerson, "A person has to say what happened."));
+        }
+        let known =
+            tx.as_system("checked above", |tx| engine::settle_unknown(tx, &r.id, i.at, i.item, i.done, &me.member))?;
+        if !known {
+            return Err(Fault::conflict("The result of this step is not in doubt."));
+        }
+        run(tx, &i.run)
+    }
+}
+
+operation!(Checks: ChecksIn => ChecksOut, "checks.list", "Checks", "Every check on one exact version of a repository, with all of its results.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct ChecksIn {
+    pub repo: String,
+    pub commit: String,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct ChecksOut {
+    pub checks: Vec<Check>,
+}
+impl Query for Checks {
+    fn run(v: &View, i: ChecksIn) -> Result<ChecksOut, Fault> {
+        v.require(&Scope::repo(&i.repo), Level::Read)?;
+        Ok(ChecksOut { checks: crate::checks(v, &i.repo, &i.commit)? })
+    }
+}
+
+/// `org`, a team or repository, or `workflow:…`, and the place that decides who may change it.
+fn budget_place(v: &View, id: &str) -> Result<Scope, Fault> {
+    match id.split_once(':') {
+        None if id == "org" => Ok(Scope::org()),
+        Some(("team" | "repo", _)) => Ok(Scope(id.to_owned())),
+        Some(("workflow", w)) => Ok(workflow(v, w)?.place),
+        Some(("run", r)) => Ok(run(v, r)?.place),
+        _ => Err(Fault::invalid("A budget belongs to org, team:…, repo:…, workflow:… or run:….")),
+    }
+}
+
+operation!(Budgets: BudgetIn => BudgetOut, "budgets.get", "Budget", "What a team, repository, workflow, run or the organization may spend, and has spent. Amounts are in millionths of a dollar.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct BudgetIn {
+    /// `org`, `team:…`, `repo:…`, `workflow:…` or `run:…`.
+    pub budget: String,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct BudgetOut {
+    /// Absent when nobody set one, so there is no limit here.
+    pub budget: Option<Money>,
+}
+impl Query for Budgets {
+    fn run(v: &View, i: BudgetIn) -> Result<BudgetOut, Fault> {
+        v.require(&budget_place(v, &i.budget)?, Level::Read)?;
+        Ok(BudgetOut { budget: v.get::<Money>(&i.budget)?.map(|m| m.at(v.now())) })
+    }
+}
+
+operation!(SetBudget: SetBudgetIn => Money, "budgets.set", "Set budget", "Limits what a team, repository, workflow, run or the organization may spend. Work that does not fit is paused, not lost.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct SetBudgetIn {
+    /// `org`, `team:…`, `repo:…`, `workflow:…` or `run:…`.
+    pub budget: String,
+    pub dollars: f64,
+    /// Start again from nothing after this many days. 30 if left out. A run's budget never starts again.
+    #[serde(default)]
+    pub days: Option<u64>,
+}
+impl Command for SetBudget {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    fn run(tx: &mut Tx, i: SetBudgetIn) -> Result<Money, Fault> {
+        let place = budget_place(tx, &i.budget)?;
+        tx.require(&place, Level::Manage)?;
+        if tx.actor().run.is_some() {
+            return Err(Fault::refuse(RefusalCode::Forbidden, "A run cannot change a budget."));
+        }
+        if !(0.0..=1e9).contains(&i.dollars) || i.days.is_some_and(|d| d == 0 || d > 366) {
+            return Err(Fault::invalid("Give a positive amount, and a period from 1 to 366 days."));
+        }
+        let limit = (i.dollars * 1e6).round() as u64;
+        let period = (!i.budget.starts_with("run:")).then(|| i.days.unwrap_or(30) * 86_400_000);
+        let fresh = Money { id: i.budget.clone(), place, limit, spent: 0, aside: 0, period, since: tx.now() };
+        let mut m = tx.get::<Money>(&i.budget)?.map_or(fresh, |m| m.at(tx.now()));
+        m.period = period;
+        m.set(m.budget().with_limit(limit));
+        tx.put(&m)?;
+        tx.emit(&m.place, &format!("budget:{}", m.id), &BudgetSet { budget: m.id.clone() })?;
+        Ok(m)
+    }
+}
+
+operation!(StopAll: PlaceIn => Stop, "agents.stop_all", "Emergency stop", "Stops all agent activity in a place at once. Every agent run there pauses, nothing is cleaned up, and no new one starts until it is lifted.", DESTRUCTIVE);
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "AgentStopIn")]
+pub struct PlaceIn {
+    /// `org`, a team or a repository.
+    pub place: Scope,
+}
+/// Runs in a place, or in all of them for the organization.
+fn open_runs(tx: &Tx, place: &Scope) -> Result<Vec<Run>, Fault> {
+    let all = if *place == Scope::org() {
+        tx.by::<Run>("open", &(), None, usize::MAX)?.items
+    } else {
+        tx.by::<Run>("open", &(&place.0,), None, usize::MAX)?.items
+    };
+    Ok(all.into_iter().filter(|r| r.has_agent).collect())
+}
+impl Command for StopAll {
+    fn run(tx: &mut Tx, i: PlaceIn) -> Result<Stop, Fault> {
+        tx.require(&i.place, Level::Manage)?;
+        if let Some(s) = tx.get::<Stop>(&i.place.0)? {
+            return Ok(s);
+        }
+        let s = Stop { place: i.place, by: tx.actor().member.clone(), at: tx.now() };
+        tx.put(&s)?;
+        tx.as_system("an emergency stop covers every run in the place", |tx| {
+            for r in open_runs(tx, &s.place)? {
+                engine::pause(tx, &r.id, PauseCause::Emergency, Some(s.by.clone()))?;
+            }
+            Ok(())
+        })?;
+        tx.emit(&s.place, &s.place.0, &StopSet { place: s.place.clone() })?;
+        Ok(s)
+    }
+}
+
+operation!(Lift: LiftIn => Lifted, "agents.lift_stop", "Lift emergency stop", "Lets agents work again. Runs that were paused stay paused unless you choose to continue them all.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "AgentStopLiftIn")]
+pub struct LiftIn {
+    pub place: Scope,
+    /// Continue every run the stop paused.
+    #[serde(default)]
+    pub resume: bool,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "AgentStopLifted")]
+pub struct Lifted {
+    /// Runs that were paused by it and have not ended.
+    pub runs: Vec<String>,
+}
+impl Command for Lift {
+    fn run(tx: &mut Tx, i: LiftIn) -> Result<Lifted, Fault> {
+        tx.require(&i.place, Level::Manage)?;
+        if tx.actor().run.is_some() {
+            return Err(Fault::refuse(RefusalCode::Forbidden, "A run cannot lift an emergency stop."));
+        }
+        let s = tx.get::<Stop>(&i.place.0)?.ok_or_else(|| Fault::conflict("There is no emergency stop here."))?;
+        tx.remove(&s)?;
+        let runs = tx.as_system("an emergency stop covers every run in the place", |tx| {
+            let mut runs = Vec::new();
+            for r in open_runs(tx, &s.place)? {
+                if engine::stop_lifted(tx, &r.id, s.at)? {
+                    if i.resume {
+                        let _ = engine::resume(tx, &r.id)?;
+                    }
+                    runs.push(r.id);
+                }
+            }
+            Ok(runs)
+        })?;
+        tx.emit(&s.place, &s.place.0, &StopLifted { place: s.place.clone() })?;
+        Ok(Lifted { runs })
+    }
+}

@@ -1,0 +1,170 @@
+[[claim]]
+supports = ["LIFE-4"]
+claim = "A run that ended stays ended, whatever arrives afterwards."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/runs.rs"
+check = "a_run_that_ended_stays_ended"
+limits = "One move from any state. That moves happen one at a time comes from the kernel."
+
+[[claim]]
+supports = ["LIFE-4", "WF-15"]
+claim = "A run that is being stopped never goes back to work."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/runs.rs"
+check = "a_stopped_run_never_works_again"
+limits = "One move from any state. Covers the state, not what a machine is doing at that moment."
+
+[[claim]]
+supports = ["FAC-17"]
+claim = "During an emergency stop no run starts or continues."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/runs.rs"
+check = "an_emergency_starts_nothing"
+limits = "One move from any state. Agent sessions outside workflows are not covered."
+
+[[claim]]
+supports = ["LIFE-4", "WF-15"]
+claim = "A stopped run skips cleanup only if it never started or an emergency stop is in force."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/runs.rs"
+check = "cleanup_is_skipped_only_when_nothing_ran_or_in_an_emergency"
+limits = "One move from any state."
+
+[[claim]]
+supports = ["LIFE-5", "WF-12"]
+claim = "A call whose outcome is unknown is not made again unless the author allowed it."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/runs.rs"
+check = "an_uncertain_call_is_not_repeated_unasked"
+limits = "The rule only. Calls to outside services are not built yet."
+
+[[claim]]
+supports = ["LIFE-5", "WF-16"]
+claim = "A finished step is never repeated in the same run."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/runs.rs"
+check = "a_finished_step_is_never_repeated"
+limits = "One move from any state."
+
+[[claim]]
+supports = ["WF-11"]
+claim = "Unless the author allows both, a run does not start while another for the same subject is ahead of it."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/runs.rs"
+check = "runs_for_one_subject_take_turns"
+limits = "The rule, given who is ahead. The simulation covers how that is worked out."
+
+[[claim]]
+supports = ["WF-13"]
+claim = "A chain of workflows that start each other stops at a set depth."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/runs.rs"
+check = "a_loop_ends"
+limits = "The rule only. The depth is fixed at 8."
+
+[[claim]]
+supports = ["G16"]
+claim = "What is spent and set aside never passes the budget."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/budget.rs"
+check = "a_budget_is_never_passed"
+limits = "One operation on any sound budget. A cost above what was set aside is counted up to that amount, so the amount set aside has to be a true upper limit."
+
+[[claim]]
+supports = ["G16"]
+claim = "What is set aside, spent, and left always add up to the budget."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/budget.rs"
+check = "set_aside_spent_and_left_add_up"
+limits = "One operation on any sound budget, for amounts within 64 bits."
+
+[[claim]]
+supports = ["G16"]
+claim = "An amount that fits is never refused."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/budget.rs"
+check = "what_fits_is_not_refused"
+limits = "One operation on any sound budget."
+
+[[claim]]
+supports = ["LIFE-4"]
+claim = "Runs move exactly as the table in PRODUCT.md says."
+level = "tested"
+covers = "code"
+file = "crates/rules/tests/runs.rs"
+check = "runs_move_exactly_as_listed"
+limits = "Every state and move. The table was copied by hand from PRODUCT.md."
+
+[[claim]]
+supports = ["LIFE-5"]
+claim = "Steps move exactly as the table in PRODUCT.md says."
+level = "tested"
+covers = "code"
+file = "crates/rules/tests/runs.rs"
+check = "steps_move_exactly_as_listed"
+limits = "Every state and move. The table was copied by hand from PRODUCT.md."
+
+[[claim]]
+supports = ["G10", "WF-19"]
+claim = "Each event starts one run or records one reason for every workflow that was on, through crashes, lost replies and repeats."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "runs_keep_their_promises_through_failures"
+limits = "300 seeds of 80 steps, two servers and up to three machines that can die. Machines are simulated, and no real command runs. Every event is a created ticket. Schedules and incoming web requests are not built yet."
+
+[[claim]]
+supports = ["G11", "WF-16"]
+claim = "What a step does inside Plumbline happens once, even when a server dies in the middle and the step is tried again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "runs_keep_their_promises_through_failures"
+limits = "300 seeds of 80 steps, two servers and up to three machines that can die. Machines are simulated, and no real command runs. Creating tickets stands for every action."
+
+[[claim]]
+supports = ["G16", "WF-10"]
+claim = "No run or workflow spends beyond its budget, cleanup is paid for in advance, and unused money is returned."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "runs_keep_their_promises_through_failures"
+limits = "300 seeds of 80 steps, two servers and up to three machines that can die. Machines are simulated, and no real command runs. Costs are reported by the simulated machines. Model requests are not metered one by one yet."
+
+[[claim]]
+supports = ["WF-11", "WF-15"]
+claim = "Overlapping runs take turns as the author chose, and a stopped run does nothing more except its cleanup."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "runs_keep_their_promises_through_failures"
+limits = "300 seeds of 80 steps, two servers and up to three machines that can die. Machines are simulated, and no real command runs. Work a machine already began outside Plumbline cannot be undone, and its late result is ignored."
+
+[[claim]]
+supports = ["FAC-17"]
+claim = "During an emergency stop nothing runs, and a run cancelled then lists what was not cleaned up."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "runs_keep_their_promises_through_failures"
+limits = "300 seeds of 80 steps, two servers and up to three machines that can die. Machines are simulated, and no real command runs. Stops for one team only."
+
+[[claim]]
+supports = ["WF-16"]
+claim = "When a machine goes quiet, its step is noticed once its hold runs out, and a result it brings back later does not count."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "runs_keep_their_promises_through_failures"
+limits = "300 seeds of 80 steps, two servers and up to three machines that can die. Machines are simulated, and no real command runs. A hold lasts 60 seconds."

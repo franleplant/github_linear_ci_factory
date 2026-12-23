@@ -8,19 +8,18 @@ use kernel::store::MemStore;
 use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
-use sim::{tickets, world};
+use sim::{runs, tickets, world};
 use std::sync::Arc;
 
 /// Set SIM_SEED to replay one history, or SIM_SEEDS to try more.
-#[test]
-fn tickets_agree_with_the_model_through_failures() {
+fn seeds(usual: u64) -> (u64, u64) {
     let number = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<u64>().ok());
-    let (from, to) = match number("SIM_SEED") {
+    match number("SIM_SEED") {
         Some(s) => (s, s + 1),
-        None => (0, number("SIM_SEEDS").unwrap_or(400)),
-    };
-    let mut total = tickets::Tally::default();
-    // Each history has one thread and one seed. Different histories can run side by side.
+        None => (0, number("SIM_SEEDS").unwrap_or(usual)),
+    }
+}
+fn side_by_side<T: Send>(from: u64, to: u64, one: impl Fn(u64) -> T + Sync) -> Vec<T> {
     let next = std::sync::atomic::AtomicU64::new(from);
     let histories = || {
         let mut done = Vec::new();
@@ -29,14 +28,36 @@ fn tickets_agree_with_the_model_through_failures() {
             if seed >= to {
                 return done;
             }
-            done.push(tickets::run(seed, 60));
+            done.push(one(seed));
         }
     };
-    let done: Vec<tickets::Tally> = std::thread::scope(|s| {
+    std::thread::scope(|s| {
         let threads: Vec<_> = (0..4).map(|_| s.spawn(histories)).collect();
         threads.into_iter().flat_map(|t| t.join().unwrap()).collect()
-    });
-    for t in done {
+    })
+}
+
+/// Random workflows keep every promise while machines die, replies are lost and people interfere.
+#[test]
+fn runs_keep_their_promises_through_failures() {
+    let (from, to) = seeds(300);
+    let mut total = runs::Tally::default();
+    side_by_side(from, to, |seed| runs::run(seed, 80)).into_iter().for_each(|t| total.add(t));
+    println!("seeds {from}..{to}: {total:?}");
+    if to - from >= 100 {
+        let t = total;
+        let common = [t.succeeded, t.failed, t.cancelled, t.not_started, t.acts, t.lost_machines, t.cleaned_up];
+        let rare = [t.loops, t.late_results, t.paused, t.retried, t.out_of_money, t.emergencies, t.not_cleaned_up];
+        assert!(common.iter().all(|n| *n > 200) && rare.iter().all(|n| *n >= 10), "{t:?}");
+    }
+}
+
+#[test]
+fn tickets_agree_with_the_model_through_failures() {
+    let (from, to) = seeds(400);
+    let mut total = tickets::Tally::default();
+    // Each history has one thread and one seed. Different histories can run side by side.
+    for t in side_by_side(from, to, |seed| tickets::run(seed, 60)) {
         total.accepted += t.accepted;
         total.refused += t.refused;
         total.repeated += t.repeated;

@@ -14,6 +14,7 @@ kernel = { path = "crates/kernel" }
 tickets = { path = "crates/tickets" }
 access = { path = "crates/access" }
 files = { path = "crates/files" }
+workflows = { path = "crates/workflows" }
 store-pg = { path = "crates/store-pg" }
 app = { path = "crates/app" }
 sim = { path = "crates/sim" }
@@ -23,6 +24,7 @@ schemars = "1"
 sha2 = "0.10"
 base64 = "0.22"
 proptest = "1"
+toml = "0.9"
 postgres = "0.19"
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal"] }

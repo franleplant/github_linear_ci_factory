@@ -13,3 +13,4 @@ kernel.workspace = true
 tickets.workspace = true
 access.workspace = true
 files.workspace = true
+workflows.workspace = true

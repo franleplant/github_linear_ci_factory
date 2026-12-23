@@ -1,10 +1,97 @@
 // Written by `cargo xtask generate` from the operation registry. Do not edit.
 
+export type ActStep = {
+  input?: unknown;
+  /** Any operation, such as `tickets.create`. */
+  op: string;
+};
+export type AgentStep = {
+  /** The agent's identifier. */
+  agent: string;
+  /** The most this step may cost, in dollars, within the run's limit. The run's limit if left out. */
+  dollars?: number | null;
+  /** What it should do. `{{ }}` values are given to it as information, not as instructions. */
+  task: string;
+};
+export type AskStep = {
+  /** The step fails if nobody answers in time. No answer is never an approval. */
+  hours?: number | null;
+  /** Members who can answer. Anyone with write access if left out. */
+  of?: (string)[];
+  options: (string)[];
+  question: string;
+  /** Which option is recommended. */
+  recommend?: string | null;
+};
+/** A limit on money that runs share (G16). Amounts are in millionths of a dollar. */
+export type Budget = {
+  aside: number;
+  /** `run:…`, `workflow:…`, `team:…`, `repo:…`, or `org`. */
+  id: string;
+  limit: number;
+  /** `spent` starts again from nothing after this many milliseconds. Never, if absent. */
+  period?: number | null;
+  place: Scope;
+  since: number;
+  spent: number;
+};
+export type CallStep = {
+  body?: unknown;
+  headers?: Record<string, string>;
+  /** `GET` if left out. */
+  method?: string | null;
+  url: string;
+};
 /** A limit on what a token or a run may do, whoever is behind it. */
 export type Caps = {
   /** The limit for places not listed in `places`. */
   elsewhere: LevelName;
   places: Record<string, LevelName>;
+};
+/** A pass or fail result about exact contents. Every result is kept, so a check that failed and then passed on the same contents can be recognised as unreliable (MQ-5, CI-8). */
+export type Check = {
+  contents: RepoContents;
+  name: string;
+  /** The outside service that reported it (CI-19). Shown as reported, always. */
+  reported_by?: string | null;
+  /** In order. */
+  results: (CheckResult)[];
+  run?: string | null;
+  state: CheckState;
+  /** The workflow and version that defines it, or absent for a reported one. */
+  workflow?: (unknown)[] | null;
+};
+export type CheckResult = {
+  at: number;
+  attempt: number;
+  passed: boolean;
+  /** The run that gave it. Absent for a result reported by another service. */
+  run?: string | null;
+};
+export type CheckState = "running" | "passed" | "failed" | "none";
+export type ConsideredEvent = {
+  at: number;
+  /** The event as conditions saw it. */
+  event: unknown;
+  id: string;
+  outcome: EventOutcome;
+  place: Scope;
+  /** The run started from it later, on purpose. */
+  replayed?: string | null;
+  /** The log position of the event. */
+  seq: number;
+  workflow: string;
+};
+/** What became of an event for one workflow (G10, WF-19). */
+export type EventOutcome = {
+  started: {
+  run: string;
+};
+} | {
+  not: {
+  reason: NotStartedReason;
+  why: string;
+};
 };
 export type File = {
   at: number;
@@ -29,6 +116,47 @@ export type Hold = {
 };
 export type LevelName = "none" | "read" | "write" | "manage";
 export type LinkKind = "blocked_by" | "child_of";
+export type Machine = {
+  added_at: number;
+  added_by: string;
+  /** The group that steps can ask for with `machines`. */
+  group: string;
+  id: string;
+  name: string;
+  /** It does work only for this team or repository, or for all if this is `org`. */
+  place: Scope;
+  /** When it last took, reported or asked for work. */
+  seen_at: number;
+};
+export type MachineList = {
+  /** It was heard from in the last two minutes. */
+  answering: boolean;
+  doing: (StepRun)[];
+  machine: Machine;
+};
+export type MachineSize = "small" | "medium" | "large";
+/** Everything a machine needs to carry out a step. */
+export type MachineWork = {
+  /** For an agent, with its task's values filled in. */
+  agent?: AgentStep | null;
+  attempt: StepAttempt;
+  /** For a command. */
+  command?: string | null;
+  /** The contents to work on. */
+  contents?: RepoContents | null;
+  env: Record<string, string>;
+  /** Say something before this, or the step is given to another machine. */
+  hold_until: number;
+  image?: string | null;
+  kind: StepKind;
+  name: string;
+  /** The only network addresses it may reach. */
+  reach: (string)[];
+  size: MachineSize;
+  /** When it has to have ended, in milliseconds since 1970. */
+  until: number;
+  workflow: string;
+};
 export type Member = {
   active: boolean;
   id: string;
@@ -39,16 +167,152 @@ export type Member = {
   sponsor?: string | null;
 };
 export type MemberKind = "person" | "agent";
+export type NotStartedReason = "condition" | "overlap" | "too_many" | "loop" | "emergency" | "paused" | "access" | "broken";
 /** A place and its visibility. */
 export type Place = {
   name: string;
   scope: Scope;
   visibility: VisibilityName;
 };
+/** An exact version of a repository's contents. */
+export type RepoContents = {
+  commit: string;
+  repo: string;
+};
 export type RoleName = "owner" | "admin" | "member" | "guest" | "outsider";
+export type Run = {
+  /** Runs about the same subject take turns (WF-11). */
+  about: string;
+  /** When it next looks at its own time limits. */
+  alarm?: number | null;
+  /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
+  asked_by?: string | null;
+  cause: RunCause;
+  /** Set aside for cleanup and not used yet, in millionths of a dollar. */
+  cleanup_aside: number;
+  /** The contents its checks speak about. */
+  contents?: RepoContents | null;
+  created_at: number;
+  created_seq: number;
+  /** How many runs led to this one (WF-13). */
+  depth: number;
+  /** The budgets it draws on, its own first. */
+  draws: (string)[];
+  ended_at?: number | null;
+  /** Has a step run by an agent, so an emergency stop covers it. */
+  has_agent: boolean;
+  id: string;
+  inputs: Record<string, never>;
+  limits: WorkflowLimits;
+  name: string;
+  /** In words, why it is where it is: what it waits for, or how it ended. */
+  note: string;
+  /** What it gives back to a run that started it. */
+  output?: unknown;
+  pause?: RunPause | null;
+  place: Scope;
+  since?: number | null;
+  /** Any step was started, so stopping it cleans up. */
+  started: boolean;
+  started_at?: number | null;
+  state: RunState;
+  /** It has executed or read untrusted content (ACC-14). */
+  untrusted: boolean;
+  version: number;
+  /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
+  worked: number;
+  workflow: string;
+};
+/** What started a run (WF-14). */
+export type RunCause = {
+  by: RunStartedBy;
+  /** Read as `event` in conditions and values: `kind`, `subject`, `place`, `data`, `at` and `actor`. */
+  event: unknown;
+  /** Who started it by hand. */
+  member?: string | null;
+  /** The run this one repeats (WF-15). */
+  repeats?: string | null;
+  /** It was started again on purpose from an event considered before (G10). */
+  replays?: string | null;
+  /** The run whose step or event started this one. */
+  run?: string | null;
+};
+export type RunPause = {
+  at: number;
+  by?: string | null;
+  cause: RunPauseCause;
+  /** When it is cancelled if nobody resumes it. The clock stands still in an emergency stop. */
+  until: number;
+  was_cancelling: boolean;
+};
+export type RunPauseCause = "person" | "budget" | "emergency" | "owner" | "parent";
+export type RunStartedBy = "event" | "schedule" | "request" | "hand" | "workflow" | "plumbline";
+export type RunState = "running" | "paused" | "succeeded" | "failed" | "cancelled" | "queued" | "waiting" | "cancelling";
 /** A place with its own access: `org`, `team:…`, `repo:…`, `channel:…`, `member:…`. Everything stored is in exactly one, and access is never set on anything smaller. */
 export type Scope = string;
 export type Status = "backlog" | "not_started" | "in_progress" | "done" | "cancelled";
+export type StepAfter = "success" | "failure" | "any";
+/** One attempt at a step, as whoever does it knows it. */
+export type StepAttempt = {
+  at: number;
+  attempt: number;
+  item: number;
+  run: string;
+};
+/** A runner's hold on a step. */
+export type StepHold = {
+  runner: string;
+  /** When another runner may take the step if this one says nothing. */
+  until: number;
+};
+export type StepIfUnknown = "retry" | "fail" | "ask";
+export type StepKind = "command" | "agent" | "ask" | "act" | "call" | "wait" | "workflow";
+/** A step of a run, or one item of a step with `each`. */
+export type StepRun = {
+  /** Set aside for the current attempt, in millionths of a dollar. */
+  aside: number;
+  /** The step's position in the workflow, from 0. */
+  at: number;
+  /** How many times it was started. Whoever does it quotes this, so that a late answer from an earlier attempt is recognised and ignored. */
+  attempt: number;
+  /** The kind of event it waits for. */
+  awaits?: string | null;
+  /** The run it started. */
+  child?: string | null;
+  /** What all attempts cost together. */
+  cost: number;
+  /** The decision it asked for. */
+  decision?: string | null;
+  /** What `each` stands for in this item. */
+  each?: unknown;
+  ended_at?: number | null;
+  failures: number;
+  hold?: StepHold | null;
+  id: string;
+  /** 0 for the step itself, and from 1 for the items of `each`. */
+  item: number;
+  /** The number of items, once they are known. The step ends when they all have. */
+  items?: number | null;
+  kind: StepKind;
+  /** The machines it asks for, or empty for any. */
+  machines: string;
+  name: string;
+  /** In words, why it was skipped, failed, or is waiting. */
+  note: string;
+  /** The log position at which it was offered to runners. */
+  offered?: number | null;
+  /** What it answered, read by later steps as `steps.id.output`. */
+  output?: unknown;
+  place: Scope;
+  /** The run whose result this is, when a repeat kept what had succeeded. */
+  reused_from?: string | null;
+  run: string;
+  started_at?: number | null;
+  state: StepState;
+  /** When its attempt, its wait, or the delay before trying again is over. */
+  until?: number | null;
+};
+export type StepState = "pending" | "running" | "waiting" | "succeeded" | "failed" | "skipped" | "cancelled" | "unknown";
 export type Subject = {
   member: string;
 } | {
@@ -72,6 +336,189 @@ export type Ticket = {
   title: string;
 };
 export type VisibilityName = "public" | "organization" | "private" | "sealed";
+/** `minutes`, or `event` with an optional condition. */
+export type WaitStep = {
+  /** The step fails if the event has not come by then. */
+  at_most_minutes?: number | null;
+  event?: string | null;
+  minutes?: number | null;
+  /** About the event awaited, as `event`. The run's own is `cause`. */
+  when?: string | null;
+};
+export type Workflow = {
+  about: string;
+  created_at: number;
+  created_by: string;
+  id: string;
+  /** The event kinds it listens to, and where. */
+  listens: ((unknown)[])[];
+  /** Events that matched while it was paused. */
+  missed: number;
+  name: string;
+  /** Accountable for what it does. It can never do more than they can (ACC-12). */
+  owner: string;
+  /** The team, repository or organization it belongs to. */
+  place: Scope;
+  status: WorkflowStatus;
+  /** The version that runs. Versions count from 1. */
+  version: number;
+};
+export type WorkflowAsStep = {
+  /** The workflow's identifier. */
+  id: string;
+  inputs?: Record<string, never>;
+};
+export type WorkflowDefinition = {
+  /** What it is for, in a sentence. */
+  about?: string;
+  /** Asked for when it is started by hand or by another workflow. Read as `inputs.name`. */
+  inputs?: (WorkflowInput)[];
+  limits?: WorkflowLimits;
+  /** What it may do, beyond reading its own repository or team. */
+  may?: WorkflowPermissions;
+  name: string;
+  /** What starts it. Without any, it never starts. */
+  on?: (WorkflowTrigger)[];
+  /** What a workflow that runs this one gets back, such as `{ link = "{{ steps.build.output }}" }`. */
+  outputs?: Record<string, never>;
+  steps?: (WorkflowStep)[];
+  /** What runs are about, for `limits.overlap`. The event's subject if left out, such as `ticket:k3f9`. */
+  subject?: string | null;
+  /** Checked for every trigger, after the trigger's own `when`. */
+  when?: string | null;
+};
+export type WorkflowInput = {
+  about?: string;
+  /** Without one, the input has to be given. */
+  default?: unknown;
+  kind?: WorkflowInputKind;
+  name: string;
+  /** For a choice. */
+  options?: (string)[];
+};
+export type WorkflowInputKind = "text" | "number" | "yes_no" | "choice";
+/** Limits that hold even when the author sets none (WF-10). */
+export type WorkflowLimits = {
+  /** Runs at the same time. 20 if left out. More wait in line. */
+  at_once?: number | null;
+  /** The most one run may cost, in dollars. 5 if left out. */
+  dollars?: number | null;
+  /** For a whole run, not counting time paused or waiting. 60 if left out. */
+  minutes?: number | null;
+  /** What to do when a run about the same thing has not ended. */
+  overlap?: WorkflowOverlap;
+  /** How long a run may stay paused before it is cancelled. 72 if left out. */
+  paused_hours?: number | null;
+  /** Runs started in any hour. 120 if left out. More are not started, and the reason is recorded. */
+  per_hour?: number | null;
+};
+export type WorkflowOverlap = "cancel_older" | "skip" | "both" | "wait";
+export type WorkflowPermissions = {
+  /** Places it can manage, which few workflows need. */
+  manage?: (Scope)[];
+  /** Network addresses its commands and calls can reach, such as `registry.npmjs.org`. */
+  reach?: (string)[];
+  /** Places it can read, such as `repo:site`. */
+  read?: (Scope)[];
+  /** Secrets that its steps can name. */
+  secrets?: (string)[];
+  /** Places it can change. */
+  write?: (Scope)[];
+};
+/** Something wrong with a workflow, and where (WF-6). */
+export type WorkflowProblem = {
+  /** The field it is about, such as `needs`. */
+  field: string;
+  /** The line in the text, if it could not be read at all. */
+  line?: number | null;
+  message: string;
+  /** The step it is in, by position from 0. */
+  step?: number | null;
+};
+export type WorkflowStatus = "on" | "draft" | "paused" | "removed";
+/** Exactly one of `run`, `agent`, `ask`, `act`, `call`, `wait` and `workflow`. */
+export type WorkflowStep = {
+  act?: ActStep | null;
+  after?: StepAfter;
+  agent?: AgentStep | null;
+  ask?: AskStep | null;
+  call?: CallStep | null;
+  /** Reports its result as a check with this name, for the version the run is about. */
+  check?: string | null;
+  /** Runs when everything else has ended, also after a failure or when the run is cancelled. */
+  cleanup?: boolean;
+  /** Runs the step once for each item: a list, or one value such as `{{ steps.find.output }}`. Read the item as `each`. */
+  each?: unknown;
+  /** For commands and agents. */
+  env?: Record<string, string>;
+  /** Short name for use in other steps, such as `test`. */
+  id: string;
+  /** What to do when nobody knows whether it happened. */
+  if_unknown?: StepIfUnknown;
+  /** The image it runs in. */
+  image?: string | null;
+  /** The group of machines that runs it. Any that this place may use, if left out. */
+  machines?: string | null;
+  /** The run goes on, and can succeed, if this step fails. */
+  may_fail?: boolean;
+  /** 15 if left out. A wait or a question has no limit of its own. */
+  minutes?: number | null;
+  name?: string;
+  /** Steps that have to end first. The step before it if left out. Empty to start at once. */
+  needs?: (string)[] | null;
+  /** Whether doing it twice does no harm. Yes if left out, except for calls that are not `GET`. */
+  repeatable?: boolean | null;
+  /** How many more times to try after a failure. */
+  retries?: number;
+  /** The first delay before trying again, doubled each time. 10 if left out. */
+  retry_seconds?: number | null;
+  /** A command, run by `bash -e`. Give it values through `env`, not with `{{ }}`, so that text other people wrote is never read as a command. */
+  run?: string | null;
+  /** Secrets given to this step only, as environment variables of the same name. */
+  secrets?: (string)[];
+  size?: MachineSize;
+  wait?: WaitStep | null;
+  /** A condition. The step is skipped if it does not hold. */
+  when?: string | null;
+  workflow?: WorkflowAsStep | null;
+};
+/** Exactly one of `event`, `schedule`, `request`, `by_hand` and `called`. */
+export type WorkflowTrigger = {
+  /** Someone with write access can start it, giving its inputs. */
+  by_hand?: boolean;
+  /** Another workflow can run it as a step. */
+  called?: boolean;
+  /** Something that happened in Plumbline, such as `ticket.closed`. */
+  event?: string | null;
+  /** With `by_hand`: whoever starts it can do through it what they could not do themselves (FAC-26). Otherwise a run they start is limited to their own access too. */
+  lends_access?: boolean;
+  /** Where it happened, such as `team:core`. The workflow's own place if left out. */
+  place?: Scope | null;
+  /** An incoming web request to the address with this name, signed with the workflow's secret. */
+  request?: string | null;
+  /** Five fields: minute, hour, day of the month, month, day of the week. */
+  schedule?: string | null;
+  /** A condition, such as `event.data.branch == 'main'`. */
+  when?: string | null;
+  /** The time zone of the schedule, such as `America/Argentina/Buenos_Aires`. UTC if left out. */
+  zone?: string | null;
+};
+/** One saved text of a workflow. Never changed afterwards (WF-5). */
+export type WorkflowVersion = {
+  at: number;
+  by: string;
+  definition: WorkflowDefinition;
+  number: number;
+  place: Scope;
+  /** As it was written, with its comments. */
+  text: string;
+  workflow: string;
+};
+export type WorkflowVersionLine = {
+  at: number;
+  by: string;
+  number: number;
+};
 
 export interface Ops {
   /** Adds a person, or an agent with a sponsor, to the organization. */
@@ -165,6 +612,57 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
+  /** Lets agents work again. Runs that were paused stay paused unless you choose to continue them all. */
+  "agents.lift_stop": { input: {
+  place: Scope;
+  /** Continue every run the stop paused. */
+  resume?: boolean;
+}; output: {
+  /** Runs that were paused by it and have not ended. */
+  runs: (string)[];
+} };
+  /** Stops all agent activity in a place at once. Every agent run there pauses, nothing is cleaned up, and no new one starts until it is lifted. */
+  "agents.stop_all": { input: {
+  /** `org`, a team or a repository. */
+  place: Scope;
+}; output: {
+  at: number;
+  by: string;
+  place: Scope;
+} };
+  /** What a team, repository, workflow, run or the organization may spend, and has spent. Amounts are in millionths of a dollar. */
+  "budgets.get": { input: {
+  /** `org`, `team:…`, `repo:…`, `workflow:…` or `run:…`. */
+  budget: string;
+}; output: {
+  /** Absent when nobody set one, so there is no limit here. */
+  budget?: Budget | null;
+} };
+  /** Limits what a team, repository, workflow, run or the organization may spend. Work that does not fit is paused, not lost. */
+  "budgets.set": { input: {
+  /** `org`, `team:…`, `repo:…`, `workflow:…` or `run:…`. */
+  budget: string;
+  /** Start again from nothing after this many days. 30 if left out. A run's budget never starts again. */
+  days?: number | null;
+  dollars: number;
+}; output: {
+  aside: number;
+  /** `run:…`, `workflow:…`, `team:…`, `repo:…`, or `org`. */
+  id: string;
+  limit: number;
+  /** `spent` starts again from nothing after this many milliseconds. Never, if absent. */
+  period?: number | null;
+  place: Scope;
+  since: number;
+  spent: number;
+} };
+  /** Every check on one exact version of a repository, with all of its results. */
+  "checks.list": { input: {
+  commit: string;
+  repo: string;
+}; output: {
+  checks: (Check)[];
+} };
   /** Removes a file you uploaded and have not used anywhere. */
   "files.discard": { input: {
   file: string;
@@ -195,6 +693,345 @@ export interface Ops {
   /** Whoever can read this place can read the file. Its uploader's own until it is used. */
   place: Scope;
   size: number;
+} };
+  /** Attaches one of your own machines to run commands and agents. Then start the runner program on it with the same key. */
+  "machines.add": { input: {
+  /** The group that steps ask for with `machines`. Empty if left out, for steps that do not ask. */
+  group?: string;
+  /** SHA-256, in lower-case hexadecimal, of a random key of at least 32 bytes. Plumbline never sees the key itself. */
+  hash: string;
+  name: string;
+  /** `org` to work for everyone, or a team or repository to work only for that. */
+  place: Scope;
+}; output: {
+  added_at: number;
+  added_by: string;
+  /** The group that steps can ask for with `machines`. */
+  group: string;
+  id: string;
+  name: string;
+  /** It does work only for this team or repository, or for all if this is `org`. */
+  place: Scope;
+  /** When it last took, reported or asked for work. */
+  seen_at: number;
+} };
+  /** For the runner program: says how a step went. Only the current holder's answer counts. */
+  "machines.finish": { input: {
+  attempt: StepAttempt;
+  /** The key its hash was given for. */
+  key: string;
+  machine: string;
+  /** Why it failed, in a sentence. */
+  note?: string;
+  ok: boolean;
+  /** Read by later steps as `steps.id.output`. At most 64 KB. */
+  output?: unknown;
+}; output: {
+  /** False if the step was no longer this machine's to finish. */
+  counted: boolean;
+} };
+  /** The machines attached to a place, whether each is answering, and what it is doing. */
+  "machines.list": { input: {
+  after?: string | null;
+  place: Scope;
+}; output: {
+  items: (MachineList)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Detaches a machine. What it was doing is given to another. */
+  "machines.remove": { input: {
+  machine: string;
+}; output: Record<string, never> };
+  /** For the runner program: keeps its hold on a step, and learns whether to go on. */
+  "machines.renew": { input: {
+  attempt: StepAttempt;
+  /** The key its hash was given for. */
+  key: string;
+  machine: string;
+}; output: {
+  /** If not, stop at once. The run was stopped or paused, or the step was given to another. */
+  go_on: boolean;
+  hold_until: number;
+} };
+  /** For the runner program: takes the next step, held for a minute at a time. */
+  "machines.take": { input: {
+  /** What it is already doing. A step it holds and does not list here is given to it again, because the answer that gave it was lost. */
+  doing?: (StepAttempt)[];
+  /** The key its hash was given for. */
+  key: string;
+  machine: string;
+}; output: {
+  work?: MachineWork | null;
+} };
+  /** For the runner program: whether there is work this machine could take. */
+  "machines.waiting": { input: {
+  /** The key its hash was given for. */
+  key: string;
+  machine: string;
+}; output: {
+  work: boolean;
+} };
+  /** Stops a run. Its cleanup steps still run. */
+  "runs.cancel": { input: {
+  run: string;
+}; output: {
+  /** Runs about the same subject take turns (WF-11). */
+  about: string;
+  /** When it next looks at its own time limits. */
+  alarm?: number | null;
+  /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
+  asked_by?: string | null;
+  cause: RunCause;
+  /** Set aside for cleanup and not used yet, in millionths of a dollar. */
+  cleanup_aside: number;
+  /** The contents its checks speak about. */
+  contents?: RepoContents | null;
+  created_at: number;
+  created_seq: number;
+  /** How many runs led to this one (WF-13). */
+  depth: number;
+  /** The budgets it draws on, its own first. */
+  draws: (string)[];
+  ended_at?: number | null;
+  /** Has a step run by an agent, so an emergency stop covers it. */
+  has_agent: boolean;
+  id: string;
+  inputs: Record<string, never>;
+  limits: WorkflowLimits;
+  name: string;
+  /** In words, why it is where it is: what it waits for, or how it ended. */
+  note: string;
+  /** What it gives back to a run that started it. */
+  output?: unknown;
+  pause?: RunPause | null;
+  place: Scope;
+  since?: number | null;
+  /** Any step was started, so stopping it cleans up. */
+  started: boolean;
+  started_at?: number | null;
+  state: RunState;
+  /** It has executed or read untrusted content (ACC-14). */
+  untrusted: boolean;
+  version: number;
+  /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
+  worked: number;
+  workflow: string;
+} };
+  /** One run: what started it, every step with its state and output, what it cost, and the runs it led to. */
+  "runs.get": { input: {
+  run: string;
+}; output: {
+  /** Pass as `expect` when changing the run. */
+  at: number;
+  definition: WorkflowDefinition;
+  led_to: (Run)[];
+  /** What it spent and what is set aside, in millionths of a dollar. */
+  money?: Budget | null;
+  run: Run;
+  steps: (StepRun)[];
+} };
+  /** Runs of a workflow or of a place, newest first. Give one of them. */
+  "runs.list": { input: {
+  after?: string | null;
+  /** Only those that have not ended, oldest first. */
+  open?: boolean;
+  place?: Scope | null;
+  workflow?: string | null;
+}; output: {
+  items: (Run)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Stops a run for now. What was being done starts again when it is resumed. */
+  "runs.pause": { input: {
+  run: string;
+}; output: {
+  /** Runs about the same subject take turns (WF-11). */
+  about: string;
+  /** When it next looks at its own time limits. */
+  alarm?: number | null;
+  /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
+  asked_by?: string | null;
+  cause: RunCause;
+  /** Set aside for cleanup and not used yet, in millionths of a dollar. */
+  cleanup_aside: number;
+  /** The contents its checks speak about. */
+  contents?: RepoContents | null;
+  created_at: number;
+  created_seq: number;
+  /** How many runs led to this one (WF-13). */
+  depth: number;
+  /** The budgets it draws on, its own first. */
+  draws: (string)[];
+  ended_at?: number | null;
+  /** Has a step run by an agent, so an emergency stop covers it. */
+  has_agent: boolean;
+  id: string;
+  inputs: Record<string, never>;
+  limits: WorkflowLimits;
+  name: string;
+  /** In words, why it is where it is: what it waits for, or how it ended. */
+  note: string;
+  /** What it gives back to a run that started it. */
+  output?: unknown;
+  pause?: RunPause | null;
+  place: Scope;
+  since?: number | null;
+  /** Any step was started, so stopping it cleans up. */
+  started: boolean;
+  started_at?: number | null;
+  state: RunState;
+  /** It has executed or read untrusted content (ACC-14). */
+  untrusted: boolean;
+  version: number;
+  /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
+  worked: number;
+  workflow: string;
+} };
+  /** For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on. */
+  "runs.record_step": { input: {
+  /** The step's position, from `runs.get`. */
+  at: number;
+  done: boolean;
+  item?: number;
+  run: string;
+}; output: {
+  /** Runs about the same subject take turns (WF-11). */
+  about: string;
+  /** When it next looks at its own time limits. */
+  alarm?: number | null;
+  /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
+  asked_by?: string | null;
+  cause: RunCause;
+  /** Set aside for cleanup and not used yet, in millionths of a dollar. */
+  cleanup_aside: number;
+  /** The contents its checks speak about. */
+  contents?: RepoContents | null;
+  created_at: number;
+  created_seq: number;
+  /** How many runs led to this one (WF-13). */
+  depth: number;
+  /** The budgets it draws on, its own first. */
+  draws: (string)[];
+  ended_at?: number | null;
+  /** Has a step run by an agent, so an emergency stop covers it. */
+  has_agent: boolean;
+  id: string;
+  inputs: Record<string, never>;
+  limits: WorkflowLimits;
+  name: string;
+  /** In words, why it is where it is: what it waits for, or how it ended. */
+  note: string;
+  /** What it gives back to a run that started it. */
+  output?: unknown;
+  pause?: RunPause | null;
+  place: Scope;
+  since?: number | null;
+  /** Any step was started, so stopping it cleans up. */
+  started: boolean;
+  started_at?: number | null;
+  state: RunState;
+  /** It has executed or read untrusted content (ACC-14). */
+  untrusted: boolean;
+  version: number;
+  /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
+  worked: number;
+  workflow: string;
+} };
+  /** Makes a new run like a finished one, from the start or only from what did not succeed. The first run's record does not change. */
+  "runs.repeat": { input: {
+  /** Keep the results of the steps that succeeded. */
+  from_failed?: boolean;
+  run: string;
+}; output: {
+  /** Runs about the same subject take turns (WF-11). */
+  about: string;
+  /** When it next looks at its own time limits. */
+  alarm?: number | null;
+  /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
+  asked_by?: string | null;
+  cause: RunCause;
+  /** Set aside for cleanup and not used yet, in millionths of a dollar. */
+  cleanup_aside: number;
+  /** The contents its checks speak about. */
+  contents?: RepoContents | null;
+  created_at: number;
+  created_seq: number;
+  /** How many runs led to this one (WF-13). */
+  depth: number;
+  /** The budgets it draws on, its own first. */
+  draws: (string)[];
+  ended_at?: number | null;
+  /** Has a step run by an agent, so an emergency stop covers it. */
+  has_agent: boolean;
+  id: string;
+  inputs: Record<string, never>;
+  limits: WorkflowLimits;
+  name: string;
+  /** In words, why it is where it is: what it waits for, or how it ended. */
+  note: string;
+  /** What it gives back to a run that started it. */
+  output?: unknown;
+  pause?: RunPause | null;
+  place: Scope;
+  since?: number | null;
+  /** Any step was started, so stopping it cleans up. */
+  started: boolean;
+  started_at?: number | null;
+  state: RunState;
+  /** It has executed or read untrusted content (ACC-14). */
+  untrusted: boolean;
+  version: number;
+  /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
+  worked: number;
+  workflow: string;
+} };
+  /** Lets a paused run go on from where it was. */
+  "runs.resume": { input: {
+  run: string;
+}; output: {
+  /** Runs about the same subject take turns (WF-11). */
+  about: string;
+  /** When it next looks at its own time limits. */
+  alarm?: number | null;
+  /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
+  asked_by?: string | null;
+  cause: RunCause;
+  /** Set aside for cleanup and not used yet, in millionths of a dollar. */
+  cleanup_aside: number;
+  /** The contents its checks speak about. */
+  contents?: RepoContents | null;
+  created_at: number;
+  created_seq: number;
+  /** How many runs led to this one (WF-13). */
+  depth: number;
+  /** The budgets it draws on, its own first. */
+  draws: (string)[];
+  ended_at?: number | null;
+  /** Has a step run by an agent, so an emergency stop covers it. */
+  has_agent: boolean;
+  id: string;
+  inputs: Record<string, never>;
+  limits: WorkflowLimits;
+  name: string;
+  /** In words, why it is where it is: what it waits for, or how it ended. */
+  note: string;
+  /** What it gives back to a run that started it. */
+  output?: unknown;
+  pause?: RunPause | null;
+  place: Scope;
+  since?: number | null;
+  /** Any step was started, so stopping it cleans up. */
+  started: boolean;
+  started_at?: number | null;
+  state: RunState;
+  /** It has executed or read untrusted content (ACC-14). */
+  untrusted: boolean;
+  version: number;
+  /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
+  worked: number;
+  workflow: string;
 } };
   /** Closes a ticket without doing it. */
   "tickets.cancel": { input: {
@@ -400,6 +1237,252 @@ export interface Ops {
   other: string;
   ticket: string;
 }; output: Record<string, never> };
+  /** Finds the mistakes in a workflow's text without saving it, and says in words what it could do. */
+  "workflows.check": { input: {
+  place: Scope;
+  /** The workflow in TOML. */
+  text: string;
+}; output: {
+  /** What it could do if it were turned on. */
+  abilities: (string)[];
+  /** The same workflow as data, if the text could be read. */
+  definition?: WorkflowDefinition | null;
+  problems: (WorkflowProblem)[];
+} };
+  /** One workflow: its text, the same as data, what it may do, and what it may do in words. */
+  "workflows.get": { input: {
+  /** The current one if left out. */
+  version?: number | null;
+  workflow: string;
+}; output: {
+  abilities: (string)[];
+  version: WorkflowVersion;
+  workflow: Workflow;
+} };
+  /** The events a workflow looked at, newest first, with the run each started or the reason it did not. */
+  "workflows.history": { input: {
+  after?: string | null;
+  /** Only events missed while it was paused and not replayed yet, oldest first. */
+  missed?: boolean;
+  workflow: string;
+}; output: {
+  items: (ConsideredEvent)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** The workflows of a team, a repository or the organization, by name. */
+  "workflows.list": { input: {
+  after?: string | null;
+  place: Scope;
+}; output: {
+  items: (Workflow)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Stops a workflow from starting runs. Runs already started go on. Events it misses are kept, and can be replayed. */
+  "workflows.pause": { input: {
+  workflow: string;
+}; output: {
+  about: string;
+  created_at: number;
+  created_by: string;
+  id: string;
+  /** The event kinds it listens to, and where. */
+  listens: ((unknown)[])[];
+  /** Events that matched while it was paused. */
+  missed: number;
+  name: string;
+  /** Accountable for what it does. It can never do more than they can (ACC-12). */
+  owner: string;
+  /** The team, repository or organization it belongs to. */
+  place: Scope;
+  status: WorkflowStatus;
+  /** The version that runs. Versions count from 1. */
+  version: number;
+} };
+  /** Removes a workflow and stops its runs. The record of its runs is kept. */
+  "workflows.remove": { input: {
+  workflow: string;
+}; output: Record<string, never> };
+  /** Starts a workflow on purpose from an event it considered before, such as one it missed while paused. */
+  "workflows.replay": { input: {
+  /** The identifier from the workflow's history. */
+  considered: string;
+}; output: {
+  /** Runs about the same subject take turns (WF-11). */
+  about: string;
+  /** When it next looks at its own time limits. */
+  alarm?: number | null;
+  /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
+  asked_by?: string | null;
+  cause: RunCause;
+  /** Set aside for cleanup and not used yet, in millionths of a dollar. */
+  cleanup_aside: number;
+  /** The contents its checks speak about. */
+  contents?: RepoContents | null;
+  created_at: number;
+  created_seq: number;
+  /** How many runs led to this one (WF-13). */
+  depth: number;
+  /** The budgets it draws on, its own first. */
+  draws: (string)[];
+  ended_at?: number | null;
+  /** Has a step run by an agent, so an emergency stop covers it. */
+  has_agent: boolean;
+  id: string;
+  inputs: Record<string, never>;
+  limits: WorkflowLimits;
+  name: string;
+  /** In words, why it is where it is: what it waits for, or how it ended. */
+  note: string;
+  /** What it gives back to a run that started it. */
+  output?: unknown;
+  pause?: RunPause | null;
+  place: Scope;
+  since?: number | null;
+  /** Any step was started, so stopping it cleans up. */
+  started: boolean;
+  started_at?: number | null;
+  state: RunState;
+  /** It has executed or read untrusted content (ACC-14). */
+  untrusted: boolean;
+  version: number;
+  /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
+  worked: number;
+  workflow: string;
+} };
+  /** Creates a workflow, or saves a new version of one. A new one does nothing until it is turned on. */
+  "workflows.save": { input: {
+  /** Where to create it, such as `team:core`. It cannot be moved later. */
+  place?: Scope | null;
+  /** The workflow in TOML. `workflows.check` says what is wrong with it, if anything. */
+  text: string;
+  /** Leave out to create one. */
+  workflow?: string | null;
+}; output: {
+  about: string;
+  created_at: number;
+  created_by: string;
+  id: string;
+  /** The event kinds it listens to, and where. */
+  listens: ((unknown)[])[];
+  /** Events that matched while it was paused. */
+  missed: number;
+  name: string;
+  /** Accountable for what it does. It can never do more than they can (ACC-12). */
+  owner: string;
+  /** The team, repository or organization it belongs to. */
+  place: Scope;
+  status: WorkflowStatus;
+  /** The version that runs. Versions count from 1. */
+  version: number;
+} };
+  /** Starts a workflow by hand with values for its inputs, if the workflow allows that. */
+  "workflows.start": { input: {
+  /** The exact version its checks are about, if it has any. */
+  contents?: RepoContents | null;
+  inputs?: Record<string, never>;
+  workflow: string;
+}; output: {
+  /** Runs about the same subject take turns (WF-11). */
+  about: string;
+  /** When it next looks at its own time limits. */
+  alarm?: number | null;
+  /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
+  asked_by?: string | null;
+  cause: RunCause;
+  /** Set aside for cleanup and not used yet, in millionths of a dollar. */
+  cleanup_aside: number;
+  /** The contents its checks speak about. */
+  contents?: RepoContents | null;
+  created_at: number;
+  created_seq: number;
+  /** How many runs led to this one (WF-13). */
+  depth: number;
+  /** The budgets it draws on, its own first. */
+  draws: (string)[];
+  ended_at?: number | null;
+  /** Has a step run by an agent, so an emergency stop covers it. */
+  has_agent: boolean;
+  id: string;
+  inputs: Record<string, never>;
+  limits: WorkflowLimits;
+  name: string;
+  /** In words, why it is where it is: what it waits for, or how it ended. */
+  note: string;
+  /** What it gives back to a run that started it. */
+  output?: unknown;
+  pause?: RunPause | null;
+  place: Scope;
+  since?: number | null;
+  /** Any step was started, so stopping it cleans up. */
+  started: boolean;
+  started_at?: number | null;
+  state: RunState;
+  /** It has executed or read untrusted content (ACC-14). */
+  untrusted: boolean;
+  version: number;
+  /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
+  worked: number;
+  workflow: string;
+} };
+  /** Makes you accountable for a workflow. From then on it can do no more than you can. */
+  "workflows.take_over": { input: {
+  workflow: string;
+}; output: {
+  about: string;
+  created_at: number;
+  created_by: string;
+  id: string;
+  /** The event kinds it listens to, and where. */
+  listens: ((unknown)[])[];
+  /** Events that matched while it was paused. */
+  missed: number;
+  name: string;
+  /** Accountable for what it does. It can never do more than they can (ACC-12). */
+  owner: string;
+  /** The team, repository or organization it belongs to. */
+  place: Scope;
+  status: WorkflowStatus;
+  /** The version that runs. Versions count from 1. */
+  version: number;
+} };
+  /** Lets a workflow start runs. Whoever first turns it on becomes accountable for it. */
+  "workflows.turn_on": { input: {
+  workflow: string;
+}; output: {
+  about: string;
+  created_at: number;
+  created_by: string;
+  id: string;
+  /** The event kinds it listens to, and where. */
+  listens: ((unknown)[])[];
+  /** Events that matched while it was paused. */
+  missed: number;
+  name: string;
+  /** Accountable for what it does. It can never do more than they can (ACC-12). */
+  owner: string;
+  /** The team, repository or organization it belongs to. */
+  place: Scope;
+  status: WorkflowStatus;
+  /** The version that runs. Versions count from 1. */
+  version: number;
+} };
+  /** Every saved version of a workflow, oldest first. To restore one, save its text again. */
+  "workflows.versions": { input: {
+  after?: string | null;
+  workflow: string;
+}; output: {
+  items: (WorkflowVersionLine)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** For one event, given by its log position: which workflows considered it, and what stopped each that did not run. */
+  "workflows.why": { input: {
+  seq: number;
+}; output: {
+  considered: (ConsideredEvent)[];
+} };
 }
 export type OpName = keyof Ops;
 
@@ -412,9 +1495,28 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.members": { title: "Members", about: "Everyone in the organization, people and agents.", query: true, destructive: false },
   "access.revoke_token": { title: "Revoke access token", about: "Stops an access token from working, at once.", query: false, destructive: true },
   "access.teams": { title: "Teams", about: "The teams you can see.", query: true, destructive: false },
+  "agents.lift_stop": { title: "Lift emergency stop", about: "Lets agents work again. Runs that were paused stay paused unless you choose to continue them all.", query: false, destructive: false },
+  "agents.stop_all": { title: "Emergency stop", about: "Stops all agent activity in a place at once. Every agent run there pauses, nothing is cleaned up, and no new one starts until it is lifted.", query: false, destructive: true },
+  "budgets.get": { title: "Budget", about: "What a team, repository, workflow, run or the organization may spend, and has spent. Amounts are in millionths of a dollar.", query: true, destructive: false },
+  "budgets.set": { title: "Set budget", about: "Limits what a team, repository, workflow, run or the organization may spend. Work that does not fit is paused, not lost.", query: false, destructive: false },
+  "checks.list": { title: "Checks", about: "Every check on one exact version of a repository, with all of its results.", query: true, destructive: false },
   "files.discard": { title: "Discard upload", about: "Removes a file you uploaded and have not used anywhere.", query: false, destructive: false },
   "files.get": { title: "File", about: "What a file is, and its contents if it is small. Larger files have an address to download from.", query: true, destructive: false },
   "files.put": { title: "Upload file", about: "Uploads a small file that only you can see, to then use in a message, comment or release. Larger files go to the upload address.", query: false, destructive: false },
+  "machines.add": { title: "Attach machine", about: "Attaches one of your own machines to run commands and agents. Then start the runner program on it with the same key.", query: false, destructive: false },
+  "machines.finish": { title: "Bring back a result", about: "For the runner program: says how a step went. Only the current holder's answer counts.", query: false, destructive: false },
+  "machines.list": { title: "Machines", about: "The machines attached to a place, whether each is answering, and what it is doing.", query: true, destructive: false },
+  "machines.remove": { title: "Detach machine", about: "Detaches a machine. What it was doing is given to another.", query: false, destructive: false },
+  "machines.renew": { title: "Still working", about: "For the runner program: keeps its hold on a step, and learns whether to go on.", query: false, destructive: false },
+  "machines.take": { title: "Take work", about: "For the runner program: takes the next step, held for a minute at a time.", query: false, destructive: false },
+  "machines.waiting": { title: "Is there work", about: "For the runner program: whether there is work this machine could take.", query: true, destructive: false },
+  "runs.cancel": { title: "Cancel run", about: "Stops a run. Its cleanup steps still run.", query: false, destructive: false },
+  "runs.get": { title: "Run", about: "One run: what started it, every step with its state and output, what it cost, and the runs it led to.", query: true, destructive: false },
+  "runs.list": { title: "Runs", about: "Runs of a workflow or of a place, newest first. Give one of them.", query: true, destructive: false },
+  "runs.pause": { title: "Pause run", about: "Stops a run for now. What was being done starts again when it is resumed.", query: false, destructive: false },
+  "runs.record_step": { title: "Say what happened", about: "For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.", query: false, destructive: false },
+  "runs.repeat": { title: "Run again", about: "Makes a new run like a finished one, from the start or only from what did not succeed. The first run's record does not change.", query: false, destructive: false },
+  "runs.resume": { title: "Resume run", about: "Lets a paused run go on from where it was.", query: false, destructive: false },
   "tickets.cancel": { title: "Cancel ticket", about: "Closes a ticket without doing it.", query: false, destructive: false },
   "tickets.claim": { title: "Claim", about: "Takes a ticket that is ready, so that nobody else works on it. The answer has the epoch to quote when changing it.", query: false, destructive: false },
   "tickets.claim_next": { title: "Claim next", about: "Claims the first ready ticket of a team in one step. No ticket in the answer means nothing is ready.", query: false, destructive: false },
@@ -428,12 +1530,35 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.renew": { title: "Renew hold", about: "Keeps your hold on a ticket for longer.", query: false, destructive: false },
   "tickets.reopen": { title: "Reopen", about: "Opens a finished or cancelled ticket again.", query: false, destructive: false },
   "tickets.unlink": { title: "Remove link", about: "Removes a link between two tickets.", query: false, destructive: false },
+  "workflows.check": { title: "Check a workflow", about: "Finds the mistakes in a workflow's text without saving it, and says in words what it could do.", query: true, destructive: false },
+  "workflows.get": { title: "Workflow", about: "One workflow: its text, the same as data, what it may do, and what it may do in words.", query: true, destructive: false },
+  "workflows.history": { title: "What it considered", about: "The events a workflow looked at, newest first, with the run each started or the reason it did not.", query: true, destructive: false },
+  "workflows.list": { title: "Workflows", about: "The workflows of a team, a repository or the organization, by name.", query: true, destructive: false },
+  "workflows.pause": { title: "Pause workflow", about: "Stops a workflow from starting runs. Runs already started go on. Events it misses are kept, and can be replayed.", query: false, destructive: false },
+  "workflows.remove": { title: "Remove workflow", about: "Removes a workflow and stops its runs. The record of its runs is kept.", query: false, destructive: true },
+  "workflows.replay": { title: "Replay event", about: "Starts a workflow on purpose from an event it considered before, such as one it missed while paused.", query: false, destructive: false },
+  "workflows.save": { title: "Save workflow", about: "Creates a workflow, or saves a new version of one. A new one does nothing until it is turned on.", query: false, destructive: false },
+  "workflows.start": { title: "Start", about: "Starts a workflow by hand with values for its inputs, if the workflow allows that.", query: false, destructive: false },
+  "workflows.take_over": { title: "Take over", about: "Makes you accountable for a workflow. From then on it can do no more than you can.", query: false, destructive: false },
+  "workflows.turn_on": { title: "Turn on", about: "Lets a workflow start runs. Whoever first turns it on becomes accountable for it.", query: false, destructive: false },
+  "workflows.versions": { title: "Versions", about: "Every saved version of a workflow, oldest first. To restore one, save its text again.", query: true, destructive: false },
+  "workflows.why": { title: "Why it did or did not start", about: "For one event, given by its log position: which workflows considered it, and what stopped each that did not run.", query: true, destructive: false },
 };
 
 /** What each kind of event says happened. */
 export const events: Record<string, string> = {
   "access.given": "A member or team was given a new access level to a place, higher or lower.",
+  "budget.set": "Someone changed how much may be spent.",
+  "check.finished": "A check gave a result about an exact version.",
+  "emergency.lifted": "An emergency stop was lifted. Runs it paused can be continued.",
+  "emergency.stopped": "All agent activity in a place was stopped at once.",
+  "machine.added": "A machine was attached to run work.",
+  "machine.removed": "A machine was detached and gets no more work.",
   "member.added": "Someone joined the organization, or an agent was created.",
+  "run.changed": "A run was queued, started, or is waiting, paused or stopping.",
+  "run.finished": "A run succeeded, failed, or was cancelled.",
+  "step.asks": "A run asked for a decision and waits for it.",
+  "step.changed": "A step of a run started, ended, or is waiting.",
   "team.created": "A team was created.",
   "ticket.claimed": "Someone claimed a ticket and holds it.",
   "ticket.closed": "A ticket was finished or cancelled.",
@@ -444,4 +1569,9 @@ export const events: Record<string, string> = {
   "ticket.unlinked": "A link between two tickets was removed.",
   "token.added": "A member created an access token.",
   "token.revoked": "An access token was revoked.",
+  "workflow.paused": "A workflow was paused. It starts nothing until it is resumed.",
+  "workflow.removed": "A workflow was removed. Its runs are kept.",
+  "workflow.saved": "A workflow was created, or a new version of it was saved.",
+  "workflow.taken_over": "Someone else became accountable for a workflow.",
+  "workflow.turned_on": "A workflow was turned on, or resumed after a pause.",
 };

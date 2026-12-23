@@ -1,0 +1,978 @@
+//! What a workflow says (WF-1 to WF-3, WF-9 to WF-12). It is written as text in TOML, and this
+//! is the same thing as data, which the canvas and agents work with.
+//!
+//! ```toml
+//! name = "Test every push"
+//! on = [{ event = "code.pushed", when = "event.data.branch == 'main'" }]
+//!
+//! [[steps]]
+//! id = "test"
+//! run = "cargo test"
+//! check = "tests"
+//!
+//! [[steps]]
+//! id = "tell"
+//! after = "failure"
+//! act = { op = "tickets.create", input = { team = "core", title = "Tests fail on {{ event.data.branch }}" } }
+//! ```
+
+use crate::expr;
+use kernel::access::{Caps, Scope};
+use rules::budget;
+use rules::runs::Overlap;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+
+fn is_default<T: Default + PartialEq>(v: &T) -> bool {
+    *v == T::default()
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "WorkflowDefinition")]
+pub struct Definition {
+    pub name: String,
+    /// What it is for, in a sentence.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub about: String,
+    /// What starts it. Without any, it never starts.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub on: Vec<Trigger>,
+    /// Checked for every trigger, after the trigger's own `when`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<String>,
+    /// Asked for when it is started by hand or by another workflow. Read as `inputs.name`.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub inputs: Vec<Input>,
+    /// What runs are about, for `limits.overlap`. The event's subject if left out, such as `ticket:k3f9`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub limits: Limits,
+    /// What it may do, beyond reading its own repository or team.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub may: May,
+    #[serde(default)]
+    pub steps: Vec<Step>,
+    /// What a workflow that runs this one gets back, such as `{ link = "{{ steps.build.output }}" }`.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub outputs: BTreeMap<String, Value>,
+}
+
+/// Exactly one of `event`, `schedule`, `request`, `by_hand` and `called`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "WorkflowTrigger")]
+pub struct Trigger {
+    /// Something that happened in Plumbline, such as `ticket.closed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event: Option<String>,
+    /// Where it happened, such as `team:core`. The workflow's own place if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<Scope>,
+    /// Five fields: minute, hour, day of the month, month, day of the week.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule: Option<String>,
+    /// The time zone of the schedule, such as `America/Argentina/Buenos_Aires`. UTC if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zone: Option<String>,
+    /// An incoming web request to the address with this name, signed with the workflow's secret.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<String>,
+    /// Someone with write access can start it, giving its inputs.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub by_hand: bool,
+    /// With `by_hand`: whoever starts it can do through it what they could not do themselves
+    /// (FAC-26). Otherwise a run they start is limited to their own access too.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub lends_access: bool,
+    /// Another workflow can run it as a step.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub called: bool,
+    /// A condition, such as `event.data.branch == 'main'`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "WorkflowInputKind")]
+pub enum InputKind {
+    #[default]
+    Text,
+    Number,
+    YesNo,
+    Choice,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "WorkflowInput")]
+pub struct Input {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub about: String,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub kind: InputKind,
+    /// For a choice.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub options: Vec<String>,
+    /// Without one, the input has to be given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<Value>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "WorkflowOverlap")]
+pub enum OverlapName {
+    /// Runs about the same thing take turns.
+    #[default]
+    Wait,
+    CancelOlder,
+    Skip,
+    Both,
+}
+impl From<OverlapName> for Overlap {
+    fn from(o: OverlapName) -> Self {
+        match o {
+            OverlapName::Wait => Overlap::Wait,
+            OverlapName::CancelOlder => Overlap::CancelOlder,
+            OverlapName::Skip => Overlap::Skip,
+            OverlapName::Both => Overlap::Both,
+        }
+    }
+}
+
+/// Limits that hold even when the author sets none (WF-10).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "WorkflowLimits")]
+pub struct Limits {
+    /// For a whole run, not counting time paused or waiting. 60 if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minutes: Option<u64>,
+    /// The most one run may cost, in dollars. 5 if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dollars: Option<f64>,
+    /// Runs at the same time. 20 if left out. More wait in line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_once: Option<u64>,
+    /// Runs started in any hour. 120 if left out. More are not started, and the reason is recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub per_hour: Option<u64>,
+    /// What to do when a run about the same thing has not ended.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub overlap: OverlapName,
+    /// How long a run may stay paused before it is cancelled. 72 if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused_hours: Option<u64>,
+}
+const MINUTE: u64 = 60_000;
+impl Limits {
+    pub fn millis(&self) -> u64 {
+        self.minutes.unwrap_or(60) * MINUTE
+    }
+    /// In millionths of a dollar. Checked to be sensible by [`problems`].
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    pub fn cost(&self) -> u64 {
+        (self.dollars.unwrap_or(5.0).clamp(0.0, 1e6) * 1e6).round() as u64
+    }
+    pub fn at_once(&self) -> u64 {
+        self.at_once.unwrap_or(20)
+    }
+    pub fn per_hour(&self) -> u64 {
+        self.per_hour.unwrap_or(120)
+    }
+    pub fn paused(&self) -> u64 {
+        self.paused_hours.unwrap_or(72) * 60 * MINUTE
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "WorkflowPermissions")]
+pub struct May {
+    /// Places it can read, such as `repo:site`.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub read: Vec<Scope>,
+    /// Places it can change.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub write: Vec<Scope>,
+    /// Places it can manage, which few workflows need.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub manage: Vec<Scope>,
+    /// Network addresses its commands and calls can reach, such as `registry.npmjs.org`.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub reach: Vec<String>,
+    /// Secrets that its steps can name.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub secrets: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "StepAfter")]
+pub enum After {
+    /// Everything it needs succeeded.
+    #[default]
+    Success,
+    /// Something it needs failed.
+    Failure,
+    /// Everything it needs ended, however it went.
+    Any,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "MachineSize")]
+pub enum Size {
+    /// 2 processors and 4 GB.
+    #[default]
+    Small,
+    /// 4 processors and 8 GB.
+    Medium,
+    /// 8 processors and 16 GB.
+    Large,
+}
+impl Size {
+    /// What a minute costs, in millionths of a dollar.
+    pub fn per_minute(self) -> u64 {
+        match self {
+            Size::Small => 6_000,
+            Size::Medium => 12_000,
+            Size::Large => 24_000,
+        }
+    }
+    pub fn processors(self) -> u64 {
+        match self {
+            Size::Small => 2,
+            Size::Medium => 4,
+            Size::Large => 8,
+        }
+    }
+    pub fn gigabytes(self) -> u64 {
+        self.processors() * 2
+    }
+}
+
+/// Exactly one of `run`, `agent`, `ask`, `act`, `call`, `wait` and `workflow`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "WorkflowStep")]
+pub struct Step {
+    /// Short name for use in other steps, such as `test`.
+    pub id: String,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub name: String,
+    /// Steps that have to end first. The step before it if left out. Empty to start at once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub after: After,
+    /// A condition. The step is skipped if it does not hold.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<String>,
+    /// Runs the step once for each item: a list, or one value such as `{{ steps.find.output }}`.
+    /// Read the item as `each`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub each: Option<Value>,
+
+    /// A command, run by `bash -e`. Give it values through `env`, not with `{{ }}`, so that text
+    /// other people wrote is never read as a command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<AgentStep>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<Ask>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub act: Option<Act>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call: Option<Call>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait: Option<Wait>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<Child>,
+
+    /// For commands and agents.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub env: BTreeMap<String, String>,
+    /// Secrets given to this step only, as environment variables of the same name.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub secrets: Vec<String>,
+    /// The image it runs in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub size: Size,
+    /// The group of machines that runs it. Any that this place may use, if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machines: Option<String>,
+
+    /// 15 if left out. A wait or a question has no limit of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minutes: Option<u64>,
+    /// How many more times to try after a failure.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub retries: u64,
+    /// The first delay before trying again, doubled each time. 10 if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_seconds: Option<u64>,
+    /// Whether doing it twice does no harm. Yes if left out, except for calls that are not `GET`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeatable: Option<bool>,
+    /// What to do when nobody knows whether it happened.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub if_unknown: IfUnknown,
+    /// The run goes on, and can succeed, if this step fails.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub may_fail: bool,
+    /// Runs when everything else has ended, also after a failure or when the run is cancelled.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub cleanup: bool,
+    /// Reports its result as a check with this name, for the version the run is about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "StepIfUnknown")]
+pub enum IfUnknown {
+    /// Wait for a person to say what happened.
+    #[default]
+    Ask,
+    Retry,
+    Fail,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AgentStep {
+    /// The agent's identifier.
+    pub agent: String,
+    /// What it should do. `{{ }}` values are given to it as information, not as instructions.
+    pub task: String,
+    /// The most this step may cost, in dollars, within the run's limit. The run's limit if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dollars: Option<f64>,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "AskStep")]
+pub struct Ask {
+    pub question: String,
+    pub options: Vec<String>,
+    /// Members who can answer. Anyone with write access if left out.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub of: Vec<String>,
+    /// Which option is recommended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recommend: Option<String>,
+    /// The step fails if nobody answers in time. No answer is never an approval.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hours: Option<u64>,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "ActStep")]
+pub struct Act {
+    /// Any operation, such as `tickets.create`.
+    pub op: String,
+    #[serde(default)]
+    pub input: Value,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "CallStep")]
+pub struct Call {
+    pub url: String,
+    /// `GET` if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub method: Option<String>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub headers: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<Value>,
+}
+/// `minutes`, or `event` with an optional condition.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "WaitStep")]
+pub struct Wait {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minutes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event: Option<String>,
+    /// About the event awaited, as `event`. The run's own is `cause`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<String>,
+    /// The step fails if the event has not come by then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_most_minutes: Option<u64>,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "WorkflowAsStep")]
+pub struct Child {
+    /// The workflow's identifier.
+    pub id: String,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub inputs: BTreeMap<String, Value>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "StepKind")]
+pub enum Kind {
+    Command,
+    Agent,
+    Ask,
+    Act,
+    Call,
+    Wait,
+    Workflow,
+}
+impl Step {
+    pub fn kinds(&self) -> Vec<Kind> {
+        let all = [
+            (self.run.is_some(), Kind::Command),
+            (self.agent.is_some(), Kind::Agent),
+            (self.ask.is_some(), Kind::Ask),
+            (self.act.is_some(), Kind::Act),
+            (self.call.is_some(), Kind::Call),
+            (self.wait.is_some(), Kind::Wait),
+            (self.workflow.is_some(), Kind::Workflow),
+        ];
+        all.into_iter().filter(|(is, _)| *is).map(|(_, k)| k).collect()
+    }
+    pub fn kind(&self) -> Kind {
+        self.kinds().first().copied().unwrap_or(Kind::Wait)
+    }
+    pub fn title(&self) -> &str {
+        if self.name.is_empty() { &self.id } else { &self.name }
+    }
+    /// Done by a runner, and not by Plumbline itself.
+    pub fn needs_runner(&self) -> bool {
+        matches!(self.kind(), Kind::Command | Kind::Agent)
+    }
+    pub fn is_repeatable(&self) -> bool {
+        self.repeatable.unwrap_or_else(|| {
+            self.call.as_ref().is_none_or(|c| matches!(c.method.as_deref(), None | Some("GET" | "HEAD")))
+        })
+    }
+    /// The time limit of one attempt. Only waiting has none.
+    pub fn millis(&self) -> u64 {
+        self.minutes.unwrap_or(15) * MINUTE
+    }
+    /// The delay before attempt number `attempt + 1`, in milliseconds. At most an hour.
+    pub fn retry_delay(&self, attempt: u64) -> u64 {
+        let first = self.retry_seconds.unwrap_or(10).saturating_mul(1000);
+        let doubled = first.saturating_mul(1 << attempt.saturating_sub(1).min(20));
+        doubled.min(60 * MINUTE)
+    }
+    /// The most one attempt can cost.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    pub fn most(&self, run_limit: u64) -> u64 {
+        let machine = if self.needs_runner() { budget::cost(self.millis(), self.size.per_minute()) } else { 0 };
+        match &self.agent {
+            // Models are paid for as they are used, out of what the agent sets aside for each request.
+            Some(a) => a.dollars.map_or(run_limit, |d| (d.clamp(0.0, 1e6) * 1e6).round() as u64).max(machine),
+            None => machine,
+        }
+    }
+}
+
+impl Definition {
+    /// What each step needs, with the default filled in.
+    pub fn needs(&self, at: usize) -> Vec<String> {
+        let Some(s) = self.steps.get(at) else { return Vec::new() };
+        match &s.needs {
+            Some(n) => n.clone(),
+            // Cleanup comes last however the steps are ordered.
+            None if s.cleanup => Vec::new(),
+            None => self.steps[..at].iter().rev().find(|b| !b.cleanup).map(|b| b.id.clone()).into_iter().collect(),
+        }
+    }
+    pub fn step(&self, id: &str) -> Option<&Step> {
+        self.steps.iter().find(|s| s.id == id)
+    }
+    /// The limit on everything its runs do (WF-9): its own place to read, and what `may` adds.
+    pub fn caps(&self, own: &Scope) -> Caps {
+        use rules::access::Level;
+        let mut places = BTreeMap::from([(own.clone(), Level::Read)]);
+        for (list, level) in
+            [(&self.may.read, Level::Read), (&self.may.write, Level::Write), (&self.may.manage, Level::Manage)]
+        {
+            for p in list {
+                let has = places.entry(p.clone()).or_insert(Level::None);
+                *has = (*has).max(level);
+            }
+        }
+        Caps { elsewhere: Level::None, places }
+    }
+    /// What cleanup can cost at most, set aside when a run starts (G16).
+    pub fn cleanup_cost(&self) -> u64 {
+        let of = |s: &Step| s.most(0).saturating_mul(s.retries + 1);
+        self.steps.iter().filter(|s| s.cleanup).map(of).fold(0, u64::saturating_add)
+    }
+}
+
+/// Something wrong with a workflow, and where (WF-6).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowProblem")]
+pub struct Problem {
+    /// The line in the text, if it could not be read at all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<usize>,
+    /// The step it is in, by position from 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<usize>,
+    /// The field it is about, such as `needs`.
+    pub field: String,
+    pub message: String,
+}
+
+pub fn read(text: &str) -> Result<Definition, Problem> {
+    toml::from_str(text).map_err(|e: toml::de::Error| {
+        let line = e.span().map(|s| text[..s.start.min(text.len())].matches('\n').count() + 1);
+        Problem { line, step: None, field: String::new(), message: e.message().to_owned() }
+    })
+}
+pub fn write(d: &Definition) -> Result<String, String> {
+    // TOML has no null, which is only possible in values given as JSON.
+    toml::to_string_pretty(d).map_err(|e| format!("This cannot be written as text: {e}."))
+}
+
+const NAMES: [&str; 6] = ["event", "cause", "inputs", "steps", "each", "run"];
+/// The most steps a workflow can have, and the most items `each` can have.
+pub const MOST: usize = 256;
+
+/// What the checker needs to know about the rest of the product.
+pub struct Known<'a> {
+    pub event: &'a dyn Fn(&str) -> bool,
+    pub op: &'a dyn Fn(&str) -> bool,
+}
+
+struct Checker<'a> {
+    d: &'a Definition,
+    step: Option<usize>,
+    found: Vec<Problem>,
+}
+impl Checker<'_> {
+    fn say(&mut self, field: &str, message: impl Into<String>) {
+        self.found.push(Problem { line: None, step: self.step, field: field.into(), message: message.into() });
+    }
+    fn names(&mut self, field: &str, e: &expr::Expr, before: &BTreeSet<String>) {
+        for p in expr::paths(e) {
+            let first = p.first().map_or("", String::as_str);
+            if !NAMES.contains(&first) {
+                self.say(field, format!("There is nothing called {first}. Start with one of {}.", NAMES.join(", ")));
+            } else if let ("inputs", Some(n)) = (first, p.get(1)) {
+                if !self.d.inputs.iter().any(|i| i.name == *n) {
+                    self.say(field, format!("There is no input called {n}."));
+                }
+            } else if let ("steps", Some(n)) = (first, p.get(1)) {
+                if self.d.step(n).is_none() {
+                    self.say(field, format!("There is no step called {n}."));
+                } else if !before.contains(n) {
+                    self.say(field, format!("Step {n} may not have ended by then. Add it to needs."));
+                }
+            } else if first == "each" && self.step.is_none_or(|s| self.d.steps[s].each.is_none()) {
+                self.say(field, "Only a step with each has an item to read.");
+            }
+        }
+    }
+    fn condition(&mut self, field: &str, text: Option<&String>, before: &BTreeSet<String>) {
+        match text.map(|t| expr::parse(t)) {
+            Some(Ok(e)) => self.names(field, &e, before),
+            Some(Err(why)) => self.say(field, why),
+            None => {}
+        }
+    }
+    fn values(&mut self, field: &str, v: &Value, before: &BTreeSet<String>) {
+        match v {
+            Value::String(s) => match expr::pieces(s) {
+                Ok(all) => {
+                    for p in all {
+                        if let expr::Piece::Value(e) = p {
+                            self.names(field, &e, before);
+                        }
+                    }
+                }
+                Err(why) => self.say(field, why),
+            },
+            Value::Array(a) => a.iter().for_each(|v| self.values(field, v, before)),
+            Value::Object(o) => o.values().for_each(|v| self.values(field, v, before)),
+            _ => {}
+        }
+    }
+    fn between(&mut self, field: &str, n: Option<u64>, least: u64, most: u64) {
+        if n.is_some_and(|n| n < least || n > most) {
+            self.say(field, format!("This goes from {least} to {most}."));
+        }
+    }
+    fn dollars(&mut self, field: &str, n: Option<f64>) {
+        if n.is_some_and(|n| !(0.0..=100_000.0).contains(&n)) {
+            self.say(field, "This goes from 0 to 100000 dollars.");
+        }
+    }
+}
+
+/// Steps that have certainly ended before each step, or the steps of a circle.
+fn earlier(d: &Definition) -> Result<Vec<BTreeSet<String>>, Vec<String>> {
+    let mut known: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    loop {
+        let before = known.len();
+        for (i, s) in d.steps.iter().enumerate().filter(|(_, s)| !s.cleanup) {
+            let needs: Vec<String> = d.needs(i).into_iter().filter(|n| d.step(n).is_some()).collect();
+            if !known.contains_key(&s.id) && needs.iter().all(|n| known.contains_key(n)) {
+                let all = needs.iter().flat_map(|n| known[n].iter().cloned().chain([n.clone()])).collect();
+                known.insert(s.id.clone(), all);
+            }
+        }
+        if known.len() == before {
+            break;
+        }
+    }
+    let work: BTreeSet<String> = d.steps.iter().filter(|s| !s.cleanup).map(|s| s.id.clone()).collect();
+    let circle: Vec<String> = work.iter().filter(|id| !known.contains_key(*id)).cloned().collect();
+    if !circle.is_empty() {
+        return Err(circle);
+    }
+    // Cleanup runs after all the work, and after the cleanup before it.
+    let mut ended = work;
+    let mut out = Vec::new();
+    for s in &d.steps {
+        if s.cleanup {
+            out.push(ended.clone());
+            ended.insert(s.id.clone());
+        } else {
+            out.push(known.get(&s.id).cloned().unwrap_or_default());
+        }
+    }
+    Ok(out)
+}
+
+fn is_name(s: &str) -> bool {
+    let fits = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+    s.starts_with(|c: char| c.is_ascii_alphabetic()) && s.len() <= 60 && s.chars().all(fits)
+}
+/// A host name, or `*.` and a host name. Never everything.
+fn is_address(s: &str) -> bool {
+    let host = s.strip_prefix("*.").unwrap_or(s);
+    let part = |p: &str| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    host.contains('.') && host.len() <= 253 && host.split('.').all(part)
+}
+
+/// Everything wrong with it. A workflow with problems cannot be turned on.
+pub fn problems(d: &Definition, known: &Known) -> Vec<Problem> {
+    let mut c = Checker { d, step: None, found: Vec::new() };
+    let none = BTreeSet::new();
+    if d.name.trim().is_empty() || d.name.chars().count() > 200 {
+        c.say("name", "A name has 1 to 200 characters.");
+    }
+    for t in &d.on {
+        let ways = [t.event.is_some(), t.schedule.is_some(), t.request.is_some(), t.by_hand, t.called];
+        if ways.iter().filter(|w| **w).count() != 1 {
+            c.say("on", "Each trigger has exactly one of event, schedule, request, by_hand and called.");
+        }
+        if let Some(e) = t.event.as_ref().filter(|e| !(known.event)(e)) {
+            c.say("on", format!("There is no event called {e}."));
+        }
+        if t.place.is_some() && t.event.is_none() {
+            c.say("on", "Only an event has a place.");
+        }
+        if t.lends_access && !t.by_hand {
+            c.say("on", "Only starting by hand can lend access.");
+        }
+        if t.zone.is_some() && t.schedule.is_none() {
+            c.say("on", "Only a schedule has a time zone.");
+        }
+        c.condition("on", t.when.as_ref(), &none);
+    }
+    c.condition("when", d.when.as_ref(), &none);
+    if let Some(s) = &d.subject {
+        c.values("subject", &s.as_str().into(), &none);
+    }
+    let mut names = BTreeSet::new();
+    for i in &d.inputs {
+        if !is_name(&i.name) || !names.insert(&i.name) {
+            c.say("inputs", format!("{} is not a name, or is used twice. Use letters, digits, - and _.", i.name));
+        }
+        if (i.kind == InputKind::Choice) == i.options.is_empty() {
+            c.say("inputs", format!("{} needs options if it is a choice, and only then.", i.name));
+        }
+        if let Some(Err(why)) = i.default.as_ref().map(|v| accepts(i, v)) {
+            c.say("inputs", why);
+        }
+    }
+    c.between("limits.minutes", d.limits.minutes, 1, 60 * 24 * 7);
+    c.between("limits.at_once", d.limits.at_once, 1, 1000);
+    c.between("limits.per_hour", d.limits.per_hour, 1, 100_000);
+    c.between("limits.paused_hours", d.limits.paused_hours, 1, 24 * 90);
+    c.dollars("limits.dollars", d.limits.dollars);
+    for a in d.may.reach.iter().filter(|a| !is_address(a)) {
+        c.say("may.reach", format!("{a} is not an address such as registry.npmjs.org or *.npmjs.org."));
+    }
+    if d.steps.is_empty() || d.steps.len() > MOST {
+        c.say("steps", format!("A workflow has 1 to {MOST} steps."));
+    }
+    let mut ids = BTreeSet::new();
+    for (i, s) in d.steps.iter().enumerate() {
+        c.step = Some(i);
+        if !is_name(&s.id) || !ids.insert(&s.id) {
+            c.say("id", format!("{} is not a name, or is used twice. Use letters, digits, - and _.", s.id));
+        }
+        for n in s.needs.iter().flatten() {
+            match d.step(n) {
+                None => c.say("needs", format!("There is no step called {n}.")),
+                Some(other) if other.cleanup => {
+                    c.say("needs", format!("{n} is cleanup, which comes after everything."))
+                }
+                Some(_) => {}
+            }
+        }
+        if s.cleanup && s.each.is_some() {
+            c.say("each", "The cost of cleanup is set aside before the run starts, so it cannot depend on a list.");
+        }
+        if s.cleanup && s.needs.is_some() {
+            c.say("needs", "Cleanup always comes after everything else, so it needs nothing.");
+        }
+    }
+    let before = match earlier(d) {
+        Ok(b) => b,
+        Err(circle) => {
+            c.step = None;
+            c.say("steps", format!("These steps wait on each other in a circle: {}.", circle.join(", ")));
+            return c.found;
+        }
+    };
+    let mut checks = BTreeSet::new();
+    for (i, s) in d.steps.iter().enumerate() {
+        c.step = Some(i);
+        step_problems(&mut c, s, &before[i], known);
+        if let Some(name) = &s.check
+            && (name.trim().is_empty() || name.len() > 100 || !checks.insert(name))
+        {
+            c.say("check", "A check needs a name of its own, of at most 100 characters.");
+        }
+    }
+    c.step = None;
+    let all = d.steps.iter().map(|s| s.id.clone()).collect();
+    d.outputs.values().for_each(|v| c.values("outputs", v, &all));
+    c.found
+}
+
+fn step_problems(c: &mut Checker, s: &Step, before: &BTreeSet<String>, known: &Known) {
+    match s.kinds().as_slice() {
+        [_] => {}
+        [] => c.say("", "Say what this step does with one of run, agent, ask, act, call, wait and workflow."),
+        _ => c.say("", "A step does one thing. Make a second step for the other."),
+    }
+    c.condition("when", s.when.as_ref(), before);
+    if let Some(each) = &s.each {
+        c.values("each", each, before);
+        if !(each.is_array() || each.is_string()) || each.as_array().is_some_and(|a| a.len() > MOST) {
+            c.say("each", format!("Give a list of at most {MOST} items, or a value that is a list."));
+        }
+        if s.check.is_some() && each.is_string() {
+            c.say("check", "A check needs a list that is written out, so that it is known what has to pass.");
+        }
+    }
+    if s.run.as_ref().is_some_and(|r| r.trim().is_empty()) {
+        c.say("run", "The command is empty.");
+    }
+    if s.run.as_ref().is_some_and(|r| r.contains("{{")) {
+        c.say("run", "Give values to a command through env, and read them as \"$NAME\". Filled into the command, text that someone else wrote could run as part of it.");
+    }
+    for (name, v) in &s.env {
+        if !is_name(name) || name.contains('-') {
+            c.say("env", format!("{name} cannot be the name of an environment variable."));
+        }
+        c.values("env", &v.as_str().into(), before);
+    }
+    for name in s.secrets.iter().filter(|n| !c.d.may.secrets.contains(n)).cloned().collect::<Vec<_>>() {
+        c.say("secrets", format!("Add {name} to may.secrets, so that whoever turns this on sees it."));
+    }
+    if !s.needs_runner() && !(s.env.is_empty() && s.image.is_none() && s.machines.is_none()) {
+        c.say("env", "Only commands and agents have an environment.");
+    }
+    if !s.needs_runner() && s.call.is_none() && !s.secrets.is_empty() {
+        c.say("secrets", "Only commands, agents and calls can use secrets.");
+    }
+    c.between("minutes", s.minutes, 1, 60 * 24);
+    c.between("retries", Some(s.retries), 0, 10);
+    c.between("retry_seconds", s.retry_seconds, 1, 3600);
+    if let Some(a) = &s.agent {
+        c.dollars("agent.dollars", a.dollars);
+        c.values("agent.task", &a.task.as_str().into(), before);
+        if a.agent.is_empty() || a.task.trim().is_empty() {
+            c.say("agent", "Choose an agent and say what it should do.");
+        }
+    }
+    if let Some(a) = &s.ask {
+        let distinct: BTreeSet<&String> = a.options.iter().collect();
+        if a.question.trim().is_empty() || distinct.len() < 2 || distinct.len() != a.options.len() {
+            c.say("ask", "A question needs at least two different options.");
+        }
+        if a.recommend.as_ref().is_some_and(|r| !a.options.contains(r)) {
+            c.say("ask.recommend", "Recommend one of the options.");
+        }
+        c.between("ask.hours", a.hours, 1, 24 * 90);
+        c.values("ask.question", &a.question.as_str().into(), before);
+    }
+    if let Some(a) = &s.act {
+        if !(known.op)(&a.op) {
+            c.say("act.op", format!("There is no action called {}.", a.op));
+        }
+        c.values("act.input", &a.input, before);
+    }
+    if let Some(a) = &s.call {
+        c.values("call.url", &a.url.as_str().into(), before);
+        a.headers.values().for_each(|h| c.values("call.headers", &h.as_str().into(), before));
+        a.body.iter().for_each(|b| c.values("call.body", b, before));
+        let host = a.url.strip_prefix("https://").and_then(|r| r.split(['/', ':', '?']).next()).unwrap_or_default();
+        if host.is_empty() || host.contains("{{") {
+            c.say("call.url", "Start with https:// and a fixed address. Only what follows it can be filled in.");
+        } else if !c.d.may.reach.iter().any(|r| reaches(r, host)) {
+            c.say("call.url", format!("Add {host} to may.reach, so that whoever turns this on sees it."));
+        }
+        if a.method.as_deref().is_some_and(|m| !["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].contains(&m)) {
+            c.say("call.method", "Use GET, HEAD, POST, PUT, PATCH or DELETE.");
+        }
+    }
+    if let Some(w) = &s.wait {
+        if w.minutes.is_some() == w.event.is_some() {
+            c.say("wait", "Wait for either some minutes or an event.");
+        }
+        if let Some(e) = w.event.as_ref().filter(|e| !(known.event)(e)) {
+            c.say("wait.event", format!("There is no event called {e}."));
+        }
+        c.between("wait.minutes", w.minutes, 1, 60 * 24 * 90);
+        c.between("wait.at_most_minutes", w.at_most_minutes, 1, 60 * 24 * 90);
+        c.condition("wait.when", w.when.as_ref(), before);
+    }
+    if let Some(w) = &s.workflow {
+        w.inputs.values().for_each(|v| c.values("workflow.inputs", v, before));
+    }
+}
+
+/// Whether an entry of `may.reach` covers a host.
+pub fn reaches(entry: &str, host: &str) -> bool {
+    match entry.strip_prefix("*.") {
+        Some(rest) => host.strip_suffix(rest).is_some_and(|h| h.ends_with('.')),
+        None => entry == host,
+    }
+}
+
+fn accepts(i: &Input, v: &Value) -> Result<(), String> {
+    let good = match i.kind {
+        InputKind::Text => v.is_string(),
+        InputKind::Number => v.is_number(),
+        InputKind::YesNo => v.is_boolean(),
+        InputKind::Choice => v.as_str().is_some_and(|s| i.options.iter().any(|o| o == s)),
+    };
+    let what = match i.kind {
+        InputKind::Text => "a text".into(),
+        InputKind::Number => "a number".into(),
+        InputKind::YesNo => "true or false".into(),
+        InputKind::Choice => format!("one of {}", i.options.join(", ")),
+    };
+    if good { Ok(()) } else { Err(format!("{} has to be {what}.", i.name)) }
+}
+/// Checks what was given for the inputs, and fills in the defaults.
+pub fn inputs(d: &Definition, given: &BTreeMap<String, Value>) -> Result<BTreeMap<String, Value>, String> {
+    if let Some(name) = given.keys().find(|n| !d.inputs.iter().any(|i| i.name == **n)) {
+        return Err(format!("There is no input called {name}."));
+    }
+    let mut out = BTreeMap::new();
+    for i in &d.inputs {
+        let v = given.get(&i.name).or(i.default.as_ref()).ok_or_else(|| format!("{} has to be given.", i.name))?;
+        accepts(i, v)?;
+        out.insert(i.name.clone(), v.clone());
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn check(text: &str) -> Vec<String> {
+        let known = Known { event: &|e| e == "ticket.closed", op: &|o| o == "tickets.create" };
+        problems(&read(text).unwrap(), &known).into_iter().map(|p| format!("{}: {}", p.field, p.message)).collect()
+    }
+    const GOOD: &str = r#"
+        name = "Example"
+        on = [{ event = "ticket.closed", when = "event.data.status == 'done'" }, { by_hand = true }]
+        inputs = [{ name = "why", default = "none" }]
+        may = { write = ["team:core"], reach = ["*.example.com"], secrets = ["KEY"] }
+        [[steps]]
+        id = "test"
+        run = "make test"
+        env = { WHY = "{{ inputs.why }}" }
+        secrets = ["KEY"]
+        [[steps]]
+        id = "each"
+        each = ["a", "b"]
+        act = { op = "tickets.create", input = { team = "core", title = "{{ each }} {{ steps.test.state }}" } }
+        [[steps]]
+        id = "tell"
+        needs = []
+        call = { url = "https://api.example.com/{{ event.subject }}" }
+        [[steps]]
+        id = "clean"
+        cleanup = true
+        run = "echo $X"
+        env = { X = "{{ steps.each.state }}" }
+    "#;
+
+    #[test]
+    fn a_good_workflow_has_no_problems_and_survives_being_written_down() {
+        assert_eq!(check(GOOD), Vec::<String>::new());
+        let d = read(GOOD).unwrap();
+        assert_eq!(read(&write(&d).unwrap()).unwrap(), d);
+        assert_eq!(d.needs(1), ["test"]);
+        assert!(d.needs(2).is_empty() && d.needs(3).is_empty());
+    }
+
+    #[test]
+    fn each_mistake_is_found_where_it_is() {
+        for (from, to, expected) in [
+            ("ticket.closed", "ticket.eaten", "on: There is no event called ticket.eaten."),
+            ("tickets.create", "tickets.eat", "act.op: There is no action called tickets.eat."),
+            ("make test", "make {{ inputs.why }}", "run: Give values to a command through env"),
+            ("inputs.why", "inputs.how", "env: There is no input called how."),
+            ("steps.test.state", "steps.tell.state", "act.input: Step tell may not have ended by then."),
+            ("needs = []", "needs = [\"tell\"]", "steps: These steps wait on each other in a circle: tell."),
+            ("needs = []", "needs = [\"nope\"]", "needs: There is no step called nope."),
+            ("\"*.example.com\"", "\"other.org\"", "call.url: Add api.example.com to may.reach"),
+            ("\"*.example.com\"", "\"*\"", "may.reach: * is not an address"),
+            (", secrets = [\"KEY\"]", "", "secrets: Add KEY to may.secrets"),
+            ("api.example.com", "{{ event.subject }}", "call.url: Start with https:// and a fixed address."),
+            ("each = [\"a\", \"b\"]", "", "act.input: Only a step with each has an item to read."),
+            ("== 'done'", "= 'done'", "on: = has no meaning in a condition."),
+            ("id = \"tell\"", "id = \"test\"", "id: test is not a name, or is used twice."),
+            ("needs = []", "minutes = 0", "minutes: This goes from 1 to 1440."),
+        ] {
+            let text = GOOD.replace(from, to);
+            assert_ne!(text, GOOD);
+            let found = check(&text);
+            assert!(found.iter().any(|p| p.starts_with(expected)), "{to}: {found:?}");
+        }
+        assert_eq!(read("name = \"x\"\n\nstep = 1").unwrap_err().line, Some(3));
+    }
+
+    #[test]
+    fn an_address_does_not_cover_its_lookalikes() {
+        assert!(reaches("*.example.com", "a.example.com") && reaches("example.com", "example.com"));
+        for (entry, host) in
+            [("*.example.com", "example.com"), ("*.example.com", "badexample.com"), ("example.com", "a.example.com")]
+        {
+            assert!(!reaches(entry, host), "{entry} {host}");
+        }
+    }
+}
