@@ -482,6 +482,10 @@ test("a step that keeps failing is one problem, until it succeeds", { tag: "@fil
   await signIn(page);
   await open(page, `workflows/w/${w.id}`);
   await expect(page.getByLabel("What fails now").getByText("in 3 runs")).toBeVisible();
+  // Next to the facts about the workflow the list is narrow. Each line still ends where the list ends.
+  const past = await page.locator(".row").evaluateAll((rows) => rows.map((r) => (r.querySelector("time")?.getBoundingClientRect().right ?? 0) - r.getBoundingClientRect().right));
+  expect(past).toHaveLength(4);
+  expect(Math.max(...past)).toBeLessThanOrEqual(0);
   await say(page, "The backup failed three nights in a row. That is one problem, told once, with its first and latest run.");
   await look(page);
   await page.screenshot({ path: "../evidence-out/problem.png", fullPage: true });
@@ -716,7 +720,7 @@ test("a workflow is changed as a drawing, and its text keeps its comments", { ta
   await page.getByRole("button", { name: "Add a step after Check the water" }).click();
   await page.getByRole("menuitem", { name: /^Question/ }).click();
   // The step stays open while what is wrong with it is found, however slowly someone types.
-  await expect(page.getByText("1 mistake")).toBeVisible();
+  await expect(page.getByLabel("What this workflow means").getByText("1 mistake")).toBeVisible();
   await page.getByRole("textbox", { name: "Name" }).fill("Ask the master");
   await page.getByRole("textbox", { name: "Question", exact: true }).fill("Is the lock clear?");
   await expect(page.getByText("No mistakes found")).toBeVisible();
