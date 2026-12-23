@@ -71,14 +71,9 @@ pub fn registry() -> Registry {
     let r = tickets::register(r);
     let r = code::register(r);
     let r = pulls::connect(::pulls::register(r));
-    let r = r
-        .reaction(checks::on_branch)
-        .reaction(checks::on_check)
-        .reaction(checks::on_reported)
-        .reaction(unreliable::on_unreliable);
-    let r = r.reaction(checks::on_branch).reaction(checks::on_check);
     let r = evidence::connect(::evidence::register(r));
     let r = r.reaction(checks::on_branch).reaction(checks::on_repository).reaction(checks::on_check);
+    let r = r.reaction(checks::on_reported).reaction(unreliable::on_unreliable);
     // Before the queue hears that a run ended and starts it again.
     let r = queue::connect(r);
     let r = ::queue::register(r);
