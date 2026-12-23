@@ -319,7 +319,7 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
         const open = v.warnings.filter((w) => !w.accepted);
         return (
           <div className="evidence">
-            <p className="summary">{summary(v.claims)}</p>
+            <p className="summary">{summary(v.claims, v.claims_not_shown)}</p>
             {v.warnings.length > 0 && (
               <Section title={plural(v.warnings.length, { one: "{n} check became weaker", other: "{n} checks became weaker" })}>
                 <ul className="warnings">
@@ -339,13 +339,13 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
               }
             >
               <Asked of={v.asked} />
-              {v.claims.length === 0 && <p className="muted">{t("This change says nothing about what should hold.")}</p>}
+              {v.claims.length + v.claims_not_shown === 0 && <p className="muted">{t("This change says nothing about what should hold.")}</p>}
               <ol className="claims">
                 {steady.current.sort(v.claims).map((c) => (
                   <Claim key={c.claim.id} of={c} on={p.subject} here={p.subject} repo={repo} checks={checks} />
                 ))}
               </ol>
-              {v.claims_not_shown > 0 && <p className="muted">{plural(v.claims_not_shown, { one: "{n} more claim comes from a ticket that you cannot see. It counts all the same.", other: "{n} more claims come from tickets that you cannot see. They count all the same." })}</p>}
+              {v.claims_not_shown > 0 && <p className="muted">{plural(v.claims_not_shown, { one: "{n} claim is not shown here. It counts all the same.", other: "{n} claims are not shown here. They count all the same." })}</p>}
             </Section>
             {previews.length > 0 && (
               <Section title={t("Try it")}>

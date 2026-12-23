@@ -162,13 +162,13 @@ fn carry_out(args: &[String], io: &mut Io) -> Result<()> {
             follow(&|| sign_in::current(io.env), given["after"].as_u64(), how.json, io.out)
         }
         [area] | [area, "help"] => {
-            let catalog = sign_in::current(io.env)?.catalog()?;
+            let catalog = sign_in::current(io.env)?.area(area)?;
             say(&area_help(&catalog, area)?);
             Ok(())
         }
         [area, action, ..] => {
             let client = sign_in::current(io.env)?;
-            let catalog = client.catalog()?;
+            let catalog = client.area(area)?;
             let name = format!("{area}.{}", action.replace('-', "_"));
             let ops = catalog["ops"].as_array().cloned().unwrap_or_default();
             let Some(op) = ops.iter().find(|o| o["name"] == name.as_str()) else {
@@ -275,6 +275,9 @@ fn events(v: &Value) -> String {
 }
 
 fn areas(catalog: &Value) -> Vec<String> {
+    if let Some(all) = catalog["areas"].as_array() {
+        return all.iter().filter_map(|a| Some(a.as_str()?.to_owned())).collect();
+    }
     let mut all: Vec<String> = catalog["ops"]
         .as_array()
         .into_iter()
@@ -376,6 +379,17 @@ impl Client {
     }
     pub(crate) fn catalog(&self) -> Result<Value> {
         self.get("/api/catalog")
+    }
+    /// Only what one area can do, which is a small part of it all.
+    fn area(&self, area: &str) -> Result<Value> {
+        if !area.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b)) {
+            return self.catalog();
+        }
+        match self.get(&format!("/api/catalog/{area}")) {
+            // A server from before this was there.
+            Err(Failed::Refused(_)) => self.catalog(),
+            other => other,
+        }
     }
     pub(crate) fn get(&self, path: &str) -> Result<Value> {
         self.answered(self.http.get(format!("{}{path}", self.to.url)).call())

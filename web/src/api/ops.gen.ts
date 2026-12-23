@@ -1098,6 +1098,8 @@ export type ClaimsOfChange = {
   /** One sentence about all of these claims. */
   summary: string;
   claims: (JudgedClaim)[];
+  /** Claims of tickets that you cannot see. They count all the same. */
+  claims_not_shown: number;
 };
 export type CodeLine = {
   /** Its number before the change. Absent for a new line. */

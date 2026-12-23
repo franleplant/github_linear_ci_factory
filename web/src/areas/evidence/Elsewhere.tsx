@@ -35,12 +35,12 @@ export function EvidenceElsewhere(p: { subject: string }) {
           <Reference subject={c.on} />
           {changes.length <= FEW || c.claims.length === 0 ? (
             <>
-              {!p.subject.startsWith("ticket:") && <p>{summary(c.claims)}</p>}
+              {!p.subject.startsWith("ticket:") && <p>{summary(c.claims, c.claims_not_shown)}</p>}
               {c.claims.length > 0 && <Claims of={c} />}
             </>
           ) : (
             <details className="more-evidence">
-              <summary>{summary(c.claims)}</summary>
+              <summary>{summary(c.claims, c.claims_not_shown)}</summary>
               <Claims of={c} />
             </details>
           )}
