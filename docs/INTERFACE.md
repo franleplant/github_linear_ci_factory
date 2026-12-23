@@ -81,6 +81,7 @@ A person directs agents and judges results, so the menu shows few places and not
 | A list, settings, a board | `Page` with `title`, `actions`, `tabs` |
 | One object | `ObjectPage`. State under the title, actions at the top end, facts at the side, conversation at the bottom. Every area, always there. |
 | Reading | `useRead(op, input)` in a `Loaded`. It stays current by itself. |
+| Lists | They come in pages of about 100. `useAll(op, input)` reads all of it, for choosing or finding a name. For a list that grows with every day of work, `useRead` and a `More`. A check finds screens that stop after the first page. |
 | One action | `Act`. It has the operation's name and key, is in the command menu, shows refusals, and can be copied as an MCP request. |
 | An action that needs input | `FormButton`, or `Form` on a page, with `TextField`, `SelectField`, `CheckField`, `Picker` |
 | Text people wrote | `Said`. Markdown, references, any script. Never put it on the page raw. |

@@ -79,6 +79,7 @@ function policyInWords(policy: DeployPolicy, name: (id: string) => string): stri
 function OneTarget(p: { now: TargetNow; place: boolean }) {
   const { target, live, busy, waiting } = p.now;
   const names = useNames();
+  // The first page has the latest, and five of them are shown.
   const history = useRead("deployments.list", { place: target.place, target: target.name });
   const earlier = (history.data?.items ?? []).filter((d) => d.id !== live?.id && d.id !== busy?.id && !waiting.some((w) => w.id === d.id)).slice(0, 5);
   return (

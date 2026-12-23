@@ -4,7 +4,7 @@
 import { ChevronLeft, CircleHelp } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
-import { useRead, useStart } from "../../api/client";
+import { useAll, useRead, useStart } from "../../api/client";
 import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
 import { Act, Day, Keys, Loaded, Notice, Page, Rows, Said, Section, StatusMark, Tag, Time, Who, useCommand, useKind, useMembers, useNames } from "../../ui";
@@ -377,7 +377,7 @@ function useVisit() {
 export function Home() {
   const read = useRead("home.show", {});
   useVisit();
-  const teams = useRead("access.teams", {});
+  const teams = useAll("access.teams", {});
   // Nothing was set up yet, and that starts with a team.
   if (teams.data?.items.length === 0) return <Navigate to="/tickets" replace />;
   return (
