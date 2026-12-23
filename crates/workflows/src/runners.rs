@@ -1,7 +1,7 @@
 //! The machines that carry out commands and agents (CI-15). They connect outwards, ask for work,
 //! and bring back results. A machine signs in with a key of its own that is good for nothing else.
 
-use crate::definition::{AgentStep, CacheOf, Keep, Kind, Service, Size};
+use crate::definition::{CacheOf, Keep, Kind, Service, Size};
 use crate::engine::{Attempt, Doing, finish_step};
 use crate::expr;
 use crate::model::*;
@@ -249,13 +249,11 @@ pub struct Work {
     pub workflow: String,
     pub name: String,
     pub kind: Kind,
-    /// For a command.
+    /// For a command. What an agent wants done is asked for with `machines.errand`.
     pub command: Option<String>,
     /// Commands that prepare the container first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub setup: Option<String>,
-    /// For an agent, with its task's values filled in.
-    pub agent: Option<AgentStep>,
     pub env: BTreeMap<String, String>,
     pub image: Option<String>,
     pub size: Size,
@@ -346,6 +344,21 @@ impl Command for Take {
                 let a = Attempt { run: s.run.clone(), at: s.at, item: s.item, attempt: s.attempt };
                 if !i.doing.contains(&a) && s.hold.as_ref().is_some_and(|h| h.until > tx.now()) {
                     let mut doing = Doing::load(tx, &s.run)?;
+                    // The runner may have been started again. Then what the agent had made there is gone,
+                    // and nobody knows how far the last thing it wanted got, so it is not done again.
+                    if let Some(at) = doing.live(&a)
+                        && crate::hands::desk(tx, &s)?.is_some()
+                    {
+                        crate::hands::gone(
+                            tx,
+                            &mut doing,
+                            at,
+                            &a,
+                            "The machine was started again during this, so nobody knows how far it got.",
+                        )?;
+                        doing.save(tx)?;
+                        continue;
+                    }
                     if let Some(at) = doing.live(&a)
                         && let Ok(work) = work(tx, &doing, at)?
                     {
@@ -368,6 +381,10 @@ impl Command for Take {
                     Err(why) => Err(why),
                 };
                 match (&found, &i.token_hash) {
+                    (Err(why), _) if s.kind == Kind::Agent => {
+                        let a = Attempt { run: s.run.clone(), at: s.at, item: s.item, attempt: s.attempt };
+                        crate::hands::gone(tx, &mut doing, at, &a, why)?;
+                    }
                     (Err(why), _) => doing.end(tx, at, false, Value::Null, why)?,
                     (Ok(_), Some(h)) => doing.let_in(tx, at, h.clone())?,
                     (Ok(_), None) => {}
@@ -385,12 +402,12 @@ impl Command for Take {
 pub(crate) fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, String>, Fault> {
     let (s, d) = (&doing.steps[i], doing.step(i)?);
     let about = doing.about(Some(i));
-    let filled =
-        expr::fill(&json!({ "env": d.env, "agent": d.agent, "services": d.services, "image": d.image }), &about);
+    let filled = expr::fill(&json!({ "env": d.env, "services": d.services, "image": d.image }), &about);
     let mut filled = match filled {
         Ok(v) => v,
         Err(why) => return Ok(Err(why)),
     };
+    let own = crate::hands::desk(v, s)?;
     let mut env = BTreeMap::new();
     if let Value::Object(all) = filled["env"].take() {
         for (k, v) in all {
@@ -402,10 +419,12 @@ pub(crate) fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, Str
             env.insert(k, text);
         }
     }
-    let agent = match serde_json::from_value(filled["agent"].take()) {
-        Ok(a) => a,
-        Err(e) => return Ok(Err(format!("The agent's task is not a text: {e}."))),
-    };
+    if let Some(d) = &own {
+        for who in ["AUTHOR", "COMMITTER"] {
+            env.entry(format!("GIT_{who}_NAME")).or_insert_with(|| d.lent.name.clone());
+            env.entry(format!("GIT_{who}_EMAIL")).or_insert_with(|| format!("{}@agents.invalid", d.lent.member));
+        }
+    }
     let mut take = BTreeMap::new();
     for a in crate::reuse::for_steps(v, &doing.run)? {
         if d.take.contains(&a.step) {
@@ -436,10 +455,9 @@ pub(crate) fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, Str
         kind: s.kind,
         command: d.run.clone(),
         setup: d.setup.clone(),
-        agent,
         env,
-        image: filled["image"].as_str().map(str::to_owned),
-        size: d.size,
+        image: filled["image"].as_str().map(str::to_owned).or(own.and_then(|d| d.lent.image)),
+        size: s.size.unwrap_or(d.size),
         services: serde_json::from_value(filled["services"].take())?,
         keep: d.keep.clone(),
         take,
@@ -511,8 +529,8 @@ impl Command for Renew {
             match rules::lease::renew(&s.lease(), &m.id, a.attempt, tx.now(), HOLD) {
                 Err(_) => Ok(gone),
                 Ok(l) => {
-                    let client = s.hold.take().and_then(|h| h.client);
-                    s.hold = Some(Hold { runner: l.holder, until: l.until, client });
+                    let (since, client) = s.hold.take().map_or((0, None), |h| (h.since, h.client));
+                    s.hold = Some(Hold { runner: l.holder, until: l.until, since, client });
                     tx.put(&s)?;
                     Ok(Renewed { go_on: true, hold_until: l.until })
                 }
@@ -566,6 +584,10 @@ impl Command for Finish {
             // The runner hides secrets as well. This does not depend on it.
             let doing = Doing::load(tx, &a.run)?;
             let Some(at) = doing.live(a) else { return Ok(Finished { counted: false }) };
+            if doing.steps[at].kind == Kind::Agent {
+                let note = crate::secrets::hidden(tx, &doing, at, &i.note)?;
+                return Ok(Finished { counted: crate::engine::machine_done(tx, doing, at, a, i.ok, &note)? });
+            }
             let hidden = crate::secrets::hidden(tx, &doing, at, &i.output.to_string())?;
             let output = serde_json::from_str(&hidden).unwrap_or(Value::String(hidden));
             let note = crate::secrets::hidden(tx, &doing, at, &i.note)?;

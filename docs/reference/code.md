@@ -204,6 +204,9 @@ It answers:
 | `commits` | JSON |  |
 | `brought` | JSON | The pull requests that brought them, with their tickets, by commit. |
 
+```sh
+plumbline code blame web --at cakes --path shop/menu.toml
+```
 
 ## Branches
 
@@ -288,6 +291,9 @@ It answers:
 | `branches` | list of text | Branches that are exactly here now. |
 | `brought` | {subject, title, by, tickets} | Optional. The pull request that brought it, with its tickets. |
 
+```sh
+plumbline code commit web $LAST
+```
 
 ## Lines changed by a commit
 
@@ -320,6 +326,9 @@ It answers:
 | `parts` | list of list of {before, after, text} | Optional. Groups of lines that changed, each with some around it. Absent if the file is not text or too large. |
 | `cut` | yes or no | Not all changed lines are here. |
 
+```sh
+plumbline code commit-diff web $LAST shop/prices.toml
+```
 
 ## Commits
 
@@ -351,6 +360,10 @@ It answers:
 | `gave_up` | yes or no | The search stopped before the beginning of history, so older commits may be missing. |
 | `moved_from` | {path, at} | Optional. The file came from another path in the last of these commits. Its history goes on there. |
 
+```sh
+LAST=$(plumbline code commits web --only items.0.id)
+plumbline code commits web --at cakes --path shop/menu.toml
+```
 
 ## Compare
 
@@ -385,6 +398,9 @@ It answers:
 | `behind` | number | How many commits only `from` has. Counted up to 10,000. |
 | `changes` | {files, total} |  |
 
+```sh
+plumbline code compare web cakes
+```
 
 ## Compare with original
 
@@ -454,7 +470,7 @@ It answers:
 ```sh
 plumbline code create web --description "The shop's website" --visibility private
 REPO=$(plumbline code create web --visibility private --only id)
-plumbline code create web
+WEB=$(plumbline code create web --visibility private --only id)
 ```
 
 ## New release
@@ -656,6 +672,9 @@ It answers:
 | `parts` | list of list of {before, after, text} | Optional. Groups of lines that changed, each with some around it. Absent if the file is not text or too large. |
 | `cut` | yes or no | Not all changed lines are here. |
 
+```sh
+plumbline code diff web cakes shop/menu.toml --directly
+```
 
 ## Dismiss vulnerability
 
@@ -864,6 +883,9 @@ It answers:
 | `text` | text | Optional. Absent if it is not text or too large to show. It can be downloaded either way. |
 | `large` | yes or no | Optional. It is kept with Git LFS, and all this is about its real contents. False if those were never uploaded, so there is only a pointer to them. |
 
+```sh
+plumbline code file web --path shop/prices.toml
+```
 
 ## Locked files
 
@@ -912,6 +934,9 @@ It answers:
 | `paths` | list of text |  |
 | `more` | yes or no | There are more files than this. |
 
+```sh
+plumbline code files web --at cakes
+```
 
 ## Find a branch or tag
 
@@ -939,6 +964,9 @@ It answers:
 | `branches` | list of text |  |
 | `tags` | list of text |  |
 
+```sh
+plumbline code find-version web --text cak
+```
 
 ## Folder
 
@@ -969,6 +997,9 @@ It answers:
 | `commits` | JSON | The commits that `changed` names. |
 | `readme` | text | Optional. The path of the file that introduces this folder, if it has one. |
 
+```sh
+plumbline code folder web --path shop
+```
 
 ## Fork repository
 

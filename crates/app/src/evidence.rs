@@ -43,7 +43,7 @@ pub fn links() -> Links {
             let now = |u: Unsteady| u.aside.filter(|a| a.until > v.now()).map(|a| (u.test, a));
             // It takes write access to set one aside, so its reason can be relied on.
             let origin = |why: &str| Origin { hash: kernel::log::sha256_hex(why.as_bytes()), untrusted: None };
-            let said = |a: Aside| Said { by: a.by, at: a.at, origin: origin(&a.reason), why: a.reason };
+            let said = |a: Aside| Said { by: a.by.member, at: a.at, origin: origin(&a.reason), why: a.reason };
             Ok(all.into_iter().filter_map(now).map(|(test, a)| (test, said(a))).collect())
         },
         demands,

@@ -1,7 +1,7 @@
 //! The guides are correct (QUAL-13): each example is run against the real server, and every
 //! operation has one. An area added without a guide fails here.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods)]
 
 mod common;
 
@@ -10,6 +10,7 @@ use hmac::{Hmac, Mac};
 use kernel::log::sha256_hex;
 use sha2::Sha256;
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
 /// As much of a shell as the examples use: words, quotes, `$NAME`, `NAME=$(…)`, a variable for
 /// one command, and comments.
@@ -19,6 +20,11 @@ struct Shell {
     /// Shown in the guide with their names in a comment on the first line.
     files: BTreeMap<String, String>,
     made: u32,
+    /// Where files and working copies are, and the folder inside it that `cd` went to.
+    folder: PathBuf,
+    inside: PathBuf,
+    /// Milliseconds since 1970.
+    now: u64,
 }
 
 impl Shell {
@@ -81,7 +87,11 @@ impl Shell {
         }
         let program = words.remove(0);
         if program != "plumbline" {
-            return (Said { code: 0, out: self.other(&program, &words, input), err: String::new() }, String::new());
+            let said = match program.as_str() {
+                "git" => self.git(&words),
+                _ => Said { code: 0, out: self.other(&program, &words, input), err: String::new() },
+            };
+            return (said, String::new());
         }
         if let Some(at) = words.iter().position(|w| w == "<") {
             input = self.files.get(&words[at + 1]).unwrap_or_else(|| panic!("the guide does not show {line}"));
@@ -93,11 +103,50 @@ impl Shell {
         (said, op.unwrap_or_default())
     }
 
+    /// The real program, as someone who has saved their access token in it.
+    fn git(&self, words: &[String]) -> Said {
+        let given = [
+            ("http.extraHeader", format!("Authorization: Bearer {OWNER}")),
+            ("user.name", "Sam".into()),
+            ("user.email", "sam@example.com".into()),
+            ("init.defaultBranch", "main".into()),
+            ("core.autocrlf", "false".into()),
+        ];
+        let mut git = std::process::Command::new("git");
+        git.args(words).current_dir(self.folder.join(&self.inside));
+        git.env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").env("NO_PROXY", "127.0.0.1");
+        git.env("GIT_CONFIG_COUNT", given.len().to_string()).env("GIT_TERMINAL_PROMPT", "0");
+        for (i, (key, value)) in given.iter().enumerate() {
+            git.env(format!("GIT_CONFIG_KEY_{i}"), key).env(format!("GIT_CONFIG_VALUE_{i}"), value);
+        }
+        let done = git.output().unwrap();
+        Said {
+            code: u8::from(!done.status.success()),
+            out: String::from_utf8_lossy(&done.stdout).into_owned(),
+            err: String::from_utf8_lossy(&done.stderr).into_owned(),
+        }
+    }
+
     /// The few other programs that examples use, as far as they use them.
     fn other(&mut self, program: &str, words: &[String], input: &str) -> String {
         let words: Vec<&str> = words.iter().map(String::as_str).collect();
         match (program, &words[..]) {
             ("printf", ["%s", text]) => (*text).to_owned(),
+            ("cd", [to]) => {
+                self.inside = if *to == ".." { PathBuf::new() } else { self.inside.join(to) };
+                String::new()
+            }
+            ("mkdir", ["-p", at]) => {
+                std::fs::create_dir_all(self.folder.join(&self.inside).join(at)).unwrap();
+                String::new()
+            }
+            ("cp", [from, to]) => {
+                let text = self.files.get(from.trim_start_matches("../"));
+                let text = text.unwrap_or_else(|| panic!("the guide does not show {from}"));
+                std::fs::write(self.folder.join(&self.inside).join(to), text).unwrap();
+                String::new()
+            }
+            ("date", ["-d", "30 days", "+%s000"]) => (self.now + 30 * 86_400_000).to_string() + "\n",
             ("openssl", ["rand", "-hex", "32"]) => {
                 self.made += 1;
                 sha256_hex(&self.made.to_be_bytes()) + "\n"
@@ -134,25 +183,23 @@ const NOT_YET: &[(&str, &str)] = &[
 /// dot. The guides are not complete until this is empty, and an entry goes as soon as it has an
 /// example. New areas do not belong here.
 const OWED: &[&str] = &[
-    "agents.",
+    // These need an agent at work, with a model that answers.
+    "agents.set_limit",
+    "agents.tell",
+    "agents.transcript",
+    "agents.work",
     "chat.",
     "connections.",
-    "cycles.",
     "decisions.",
     "deployments.",
     "documents.",
     "evidence.",
     "inbox.",
-    "initiatives.",
     "insights.",
     "intake.",
-    "projects.",
-    "providers.",
     "pulls.",
     "queue.",
     "recurring.",
-    "tests.",
-    "views.",
     "budgets.list",
     "code.about_path",
     "code.accept",
@@ -160,12 +207,7 @@ const OWED: &[&str] = &[
     "code.allow_secret",
     "code.archive",
     "code.arrivals",
-    "code.blame",
     "code.cancel_transfer",
-    "code.commit",
-    "code.commit_diff",
-    "code.commits",
-    "code.compare",
     "code.compare_fork",
     "code.create_release",
     "code.critical",
@@ -173,17 +215,12 @@ const OWED: &[&str] = &[
     "code.delete_release",
     "code.deleted",
     "code.dependencies",
-    "code.diff",
     "code.dismiss_vulnerability",
     "code.draft_notes",
     "code.edit",
     "code.edit_release",
     "code.edit_repository",
-    "code.file",
     "code.file_locks",
-    "code.files",
-    "code.find_version",
-    "code.folder",
     "code.fork",
     "code.forks",
     "code.get_release",
@@ -213,12 +250,9 @@ const OWED: &[&str] = &[
     "code.vulnerabilities",
     "machines.errand",
     "machines.errand_done",
-    "runs.explain",
     "tickets.flagged",
     "tickets.some",
     "tickets.suggest",
-    "workflows.accept",
-    "workflows.in_code",
     "workflows.language",
     "workflows.rewrite",
 ];
@@ -235,7 +269,8 @@ fn every_example_in_the_guides_works() {
     let mut wrong = Vec::new();
     for (page, text) in docs::PAGES.iter().filter(|(p, _)| p.starts_with("guide/")) {
         // Each guide starts in an organization with one team and nothing in it.
-        let server = Server::start();
+        let now = server::now();
+        let server = Server::start_at(now);
         assert_eq!(server.run(&["access", "create-team", "Core", "core"]).code, 0);
         let folder = std::env::temp_dir().join(format!("plumbline-guide-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
@@ -243,11 +278,18 @@ fn every_example_in_the_guides_works() {
         env.insert("PLUMBLINE_FOLDER".into(), folder.display().to_string());
         let named = |b: &str| Some((b.lines().next()?.strip_prefix("# ")?.to_owned(), b.to_owned()));
         let files = blocks(text, "toml").filter_map(named).collect();
-        let names = [("TOKEN".to_owned(), OWNER.to_owned())].into();
-        let mut shell = Shell { env, names, files, made: 0 };
+        let names = [("TOKEN".to_owned(), OWNER.to_owned()), ("SERVER".to_owned(), server.url.clone())].into();
+        let mut shell = Shell { env, names, files, made: 0, folder: folder.clone(), inside: PathBuf::new(), now };
+        // What the tests say, one run after another, for guides that show it.
+        let mut reports: Vec<&str> = blocks(text, "xml").collect();
+        let machine = (!reports.is_empty()).then(|| server.attach());
         for line in examples(text).filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
             let (said, op) = shell.line(line);
             server.nothing_answers();
+            if let Some(m) = &machine {
+                let next = || if reports.len() > 1 { reports.remove(0) } else { reports[0] }.to_owned();
+                server.carry_out(m, next);
+            }
             let refused = line.contains("# refused");
             if said.code != u8::from(refused) {
                 wrong.push(format!("{page}: {line}\n{}{}", said.out, said.err));

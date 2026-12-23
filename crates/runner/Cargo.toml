@@ -26,6 +26,8 @@ tokio.workspace = true
 [dev-dependencies]
 server.workspace = true
 sim.workspace = true
+agents.workspace = true
+files.workspace = true
 githost.workspace = true
 axum.workspace = true
 futures-util.workspace = true

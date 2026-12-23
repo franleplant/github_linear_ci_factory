@@ -5,7 +5,7 @@ Everything that can be done with workflows. [The guide](../guide/workflows.md) e
 
 ## Accept workflow
 
-Accepts a change to a workflow that waits: one in a repository that lets it do more than before, or any change where a second person is asked for. Until then the earlier version runs.
+Accepts a change to a workflow in a repository that lets it do more than before. Until then the earlier version runs.
 
 | Through | Call |
 |---|---|
@@ -32,17 +32,16 @@ It answers:
 | `status` | on\|draft\|paused\|removed |  |
 | `version` | number | The version that runs. Versions count from 1. |
 | `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
-| `reviewed` | yes or no | Optional. A change to it waits until someone else accepts it. |
-| `waits` | {version, widens, by} | Optional. The version that waits, if it is not kept in a repository. |
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
+| `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
-| `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
-| `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
-| `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
-| `created_by` | {member, client, run} |  |
+| `created_by` | text |  |
 
+```sh
+plumbline workflows accept $PUBLISH $VERSION
+```
 
 ## Check a workflow
 
@@ -68,55 +67,11 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `problems` | list of {line, step, field, message} |  |
-| `definition` | {name, about, help, on, when, inputs, subject, limits, may, environments, steps, outputs} | Optional. The same workflow as data, if the text could be read. |
+| `definition` | {name, about, on, when, inputs, subject, limits, may, steps, outputs} | Optional. The same workflow as data, if the text could be read. |
 | `abilities` | list of text | What it could do if it were turned on. |
 
 ```sh
 plumbline workflows check team:core - < follow-up.toml
-```
-
-## Decline change
-
-Turns down a change to a workflow that waits. The version in force stays, and the text of the change can still be read among the versions.
-
-| Through | Call |
-|---|---|
-| MCP | `workflows_decline` |
-| Command line | `plumbline workflows decline` |
-| API | `POST /api/v1/ORGANIZATION/workflows.decline` |
-
-It takes:
-
-| Field | Value | |
-|---|---|---|
-| `workflow` | text |  |
-| `version` | number | Exactly the version you looked at. |
-
-It answers:
-
-| Field | Value | |
-|---|---|---|
-| `id` | text |  |
-| `place` | text | The team, repository or organization it belongs to. |
-| `owner` | text | Accountable for what it does. It can never do more than they can. |
-| `name` | text |  |
-| `about` | text |  |
-| `status` | on\|draft\|paused\|removed |  |
-| `version` | number | The version that runs. Versions count from 1. |
-| `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
-| `reviewed` | yes or no | Optional. A change to it waits until someone else accepts it. |
-| `waits` | {version, widens, by} | Optional. The version that waits, if it is not kept in a repository. |
-| `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
-| `listens` | list of list | The event kinds it listens to, and where. |
-| `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
-| `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
-| `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
-| `missed` | number | Events that matched while it was paused. |
-| `created_at` | number |  |
-| `created_by` | {member, client, run} |  |
-
-```sh
-plumbline workflows decline $FLOW 3
 ```
 
 ## Workflow
@@ -142,11 +97,11 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `workflow` | {id, place, owner, name, about, status, version, latest, reviewed, waits, path, listens, uses, shared, repairs, missed, created_at, created_by} |  |
+| `workflow` | {id, place, owner, name, about, status, version, latest, path, of_agent, listens, missed, created_at, created_by} |  |
 | `version` | {workflow, number, place, text, definition, by, at} |  |
 | `abilities` | list of text |  |
 | `next_at` | number | Optional. When its next schedule is due, if it has one and is on. |
-| `at` | number | Pass as `expect` when changing the workflow. |
+| `at` | number | Give this back when saving, to not undo what someone else changed meanwhile. |
 
 ```sh
 plumbline workflows get $FLOW --version 1
@@ -176,7 +131,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, workflow, place, seq, at, event, outcome, from, replayed} |  |
+| `items` | list of {id, workflow, place, seq, at, event, outcome, replayed} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -210,29 +165,15 @@ It answers:
 | `files` | list of {repo, path, workflow, problem, waits} |  |
 | `on_branch` | list of {repo, branch, path, workflow, version, widens, by} |  |
 
-
-## How workflows are written
-
-Everything that the text of a workflow can have, with what each part is for, as a JSON schema. The text is TOML.
-
-Changes nothing.
-
-| Through | Call |
-|---|---|
-| MCP | `workflows_language` |
-| Command line | `plumbline workflows language` |
-| API | `POST /api/v1/ORGANIZATION/workflows.language` |
-
-It answers:
-
-| Field | Value | |
-|---|---|---|
-| `schema` | JSON |  |
-
+```sh
+VERSION=$(plumbline workflows in-code $WEB --only files.0.waits.version)
+PUBLISH=$(plumbline workflows in-code $WEB --only files.0.workflow)
+plumbline workflows in-code $WEB
+```
 
 ## Workflows
 
-The workflows of a team, a repository or the organization, by name. All that you can see, if you name no place.
+The workflows of a team, a repository or the organization, by name.
 
 Changes nothing.
 
@@ -246,47 +187,18 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `place` | text | Optional. |
+| `place` | text |  |
 | `after` | text | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, place, owner, name, about, status, version, latest, reviewed, waits, path, listens, uses, shared, repairs, missed, created_at, created_by} |  |
+| `items` | list of {id, place, owner, name, about, status, version, latest, path, of_agent, listens, missed, created_at, created_by} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
 plumbline workflows list --place team:core
-```
-
-## Past events for a test
-
-What happened lately that a workflow listens for, newest first, to test it with.
-
-Changes nothing.
-
-| Through | Call |
-|---|---|
-| MCP | `workflows_past` |
-| Command line | `plumbline workflows past` |
-| API | `POST /api/v1/ORGANIZATION/workflows.past` |
-
-It takes:
-
-| Field | Value | |
-|---|---|---|
-| `workflow` | text |  |
-| `text` | text | Optional. A text that is not saved. The version in force if left out. |
-
-It answers:
-
-| Field | Value | |
-|---|---|---|
-| `items` | list of {position, event} |  |
-
-```sh
-plumbline workflows past $FLOW
 ```
 
 ## Pause workflow
@@ -317,82 +229,15 @@ It answers:
 | `status` | on\|draft\|paused\|removed |  |
 | `version` | number | The version that runs. Versions count from 1. |
 | `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
-| `reviewed` | yes or no | Optional. A change to it waits until someone else accepts it. |
-| `waits` | {version, widens, by} | Optional. The version that waits, if it is not kept in a repository. |
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
+| `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
-| `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
-| `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
-| `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
-| `created_by` | {member, client, run} |  |
+| `created_by` | text |  |
 
 ```sh
 plumbline workflows pause $FLOW
-```
-
-## What fails now
-
-Steps of workflows that failed when they last ran, each with since when and in how many runs. Whoever is accountable for a workflow is told once when a problem begins, and not again for each run.
-
-Changes nothing.
-
-| Through | Call |
-|---|---|
-| MCP | `workflows_problems` |
-| Command line | `plumbline workflows problems` |
-| API | `POST /api/v1/ORGANIZATION/workflows.problems` |
-
-It takes:
-
-| Field | Value | |
-|---|---|---|
-| `workflow` | text | Optional. |
-| `place` | text | Optional. Of every place you can see, if you name neither this nor a workflow. |
-| `after` | text | Optional. |
-
-It answers:
-
-| Field | Value | |
-|---|---|---|
-| `items` | list of {workflow, step, on, place, first_at, first_run, last_at, last_run, times} |  |
-| `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
-
-```sh
-plumbline workflows problems --place team:core
-```
-
-## Propose checks
-
-Looks at the files of a repository and proposes a workflow that tests it. Nothing is saved: to accept it, save the text with `on` set.
-
-Changes nothing.
-
-| Through | Call |
-|---|---|
-| MCP | `workflows_propose` |
-| Command line | `plumbline workflows propose` |
-| API | `POST /api/v1/ORGANIZATION/workflows.propose` |
-
-It takes:
-
-| Field | Value | |
-|---|---|---|
-| `repo` | text |  |
-
-It answers:
-
-| Field | Value | |
-|---|---|---|
-| `text` | text | Optional. The workflow, ready to be saved. Absent if nothing in the repository says how to test it. |
-| `parts` | list of {step, from, image, commands, reach} | What it does, and which file each part comes from. |
-| `without` | list of text | Folders that look like they need a check, but that say nothing about how to test them. |
-| `commit` | text | Optional. The version it was made for. Absent while the repository is empty. |
-| `already` | number | How many workflows the repository already has. |
-
-```sh
-plumbline workflows propose $REPO
 ```
 
 ## Receive a web request
@@ -468,33 +313,29 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `cases` | list of {step, test, seed} | Optional. Failures of earlier runs that this one has to try again. |
-| `deploys` | {deployment, target, phase, percent, from, at} | Optional. The part of a deployment that it carries out, if it was started for one. |
-| `behind` | {door, kind, at} | Optional. For a run that keeps a preview or a terminal open. |
-| `trial` | {by, changed, would_not, conditions, steps} | Optional. For a test, which shows what the workflow would do. |
 | `workflow` | text |  |
 | `version` | number |  |
 | `place` | text |  |
 | `name` | text |  |
 | `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
 | `note` | text | In words, why it is where it is: what it waits for, or how it ended. |
-| `cause` | {by, event, author, run, repeats, replays} |  |
+| `cause` | {by, event, member, run, repeats, replays} |  |
 | `about` | text | Runs about the same subject take turns. |
-| `ahead` | text | Optional. The earlier run that has to end before this one starts. |
 | `contents` | {repo, commit} | Optional. The contents its checks speak about. |
 | `inputs` | JSON |  |
 | `output` | JSON | Optional. What it gives back to a run that started it. |
 | `depth` | number | How many runs led to this one. |
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
+| `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
 | `untrusted` | yes or no | It has executed or read untrusted content. |
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
-| `pause` | {cause, by, at, until, was_cancelling, told} | Optional. |
+| `pause` | {cause, by, at, until, was_cancelling} | Optional. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
 | `started_at` | number | Optional. |
 | `ended_at` | number | Optional. |
 | `worked` | number | Milliseconds spent running, up to `since`. Waiting and pauses do not count. |
-| `waited` | number | Optional. Milliseconds that its steps were ready and waited for a machine. |
 | `since` | number | Optional. |
 | `limits` | {minutes, dollars, at_once, per_hour, overlap, paused_hours} |  |
 | `draws` | list of text | The budgets it draws on, its own first. |
@@ -506,50 +347,32 @@ It answers:
 plumbline workflows replay $MISSED
 ```
 
-## Ask for a second person
+## Change a workflow as data
 
-Decides whether changes to a workflow that is on wait until someone other than their author accepts them. For workflows that are not kept in a repository, where pull requests do this.
+Gives the text of a workflow that was changed as data, such as on the canvas. Only what changed is written again, so comments and order stay. Saves nothing.
+
+Changes nothing.
 
 | Through | Call |
 |---|---|
-| MCP | `workflows_review` |
-| Command line | `plumbline workflows review` |
-| API | `POST /api/v1/ORGANIZATION/workflows.review` |
+| MCP | `workflows_rewrite` |
+| Command line | `plumbline workflows rewrite` |
+| API | `POST /api/v1/ORGANIZATION/workflows.rewrite` |
 
 It takes:
 
 | Field | Value | |
 |---|---|---|
-| `workflow` | text |  |
-| `needed` | yes or no |  |
+| `place` | text |  |
+| `text` | text | The text as it was. Empty for a new workflow. |
+| `definition` | {name, about, on, when, inputs, subject, limits, may, steps, outputs} | What the workflow should be. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `id` | text |  |
-| `place` | text | The team, repository or organization it belongs to. |
-| `owner` | text | Accountable for what it does. It can never do more than they can. |
-| `name` | text |  |
-| `about` | text |  |
-| `status` | on\|draft\|paused\|removed |  |
-| `version` | number | The version that runs. Versions count from 1. |
-| `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
-| `reviewed` | yes or no | Optional. A change to it waits until someone else accepts it. |
-| `waits` | {version, widens, by} | Optional. The version that waits, if it is not kept in a repository. |
-| `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
-| `listens` | list of list | The event kinds it listens to, and where. |
-| `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
-| `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
-| `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
-| `missed` | number | Events that matched while it was paused. |
-| `created_at` | number |  |
-| `created_by` | {member, client, run} |  |
+| `text` | text |  |
 
-```sh
-plumbline workflows review $FLOW false
-plumbline workflows review $FLOW true
-```
 
 ## Save workflow
 
@@ -568,7 +391,6 @@ It takes:
 | `workflow` | text | Optional. Leave out to create one. |
 | `place` | text | Optional. Where to create it, such as `team:core`. It cannot be moved later. |
 | `text` | text | The workflow in TOML. `workflows.check` says what is wrong with it, if anything. |
-| `on` | yes or no | Optional. Also turns a new one on, which takes manage access. |
 
 It answers:
 
@@ -582,21 +404,17 @@ It answers:
 | `status` | on\|draft\|paused\|removed |  |
 | `version` | number | The version that runs. Versions count from 1. |
 | `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
-| `reviewed` | yes or no | Optional. A change to it waits until someone else accepts it. |
-| `waits` | {version, widens, by} | Optional. The version that waits, if it is not kept in a repository. |
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
+| `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
-| `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
-| `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
-| `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
-| `created_by` | {member, client, run} |  |
+| `created_by` | text |  |
 
 ```sh
 HOOK=$(plumbline workflows save --place team:core - --only id < deployed.toml)
-plumbline workflows save --workflow $FLOW - < follow-up-2.toml
 plumbline workflows save --workflow $FLOW - < follow-up.toml
+FLOW=$(plumbline workflows save --place team:core - --only id < follow-up.toml)
 ```
 
 ## Start
@@ -615,7 +433,7 @@ It takes:
 |---|---|---|
 | `workflow` | text |  |
 | `inputs` | JSON | Optional. |
-| `contents` | {repo, commit} | Optional. The exact version it is about. For the workflow of a repository, the newest of the default branch if left out. |
+| `contents` | {repo, commit} | Optional. The exact version its checks are about, if it has any. |
 
 It answers:
 
@@ -623,33 +441,29 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `cases` | list of {step, test, seed} | Optional. Failures of earlier runs that this one has to try again. |
-| `deploys` | {deployment, target, phase, percent, from, at} | Optional. The part of a deployment that it carries out, if it was started for one. |
-| `behind` | {door, kind, at} | Optional. For a run that keeps a preview or a terminal open. |
-| `trial` | {by, changed, would_not, conditions, steps} | Optional. For a test, which shows what the workflow would do. |
 | `workflow` | text |  |
 | `version` | number |  |
 | `place` | text |  |
 | `name` | text |  |
 | `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
 | `note` | text | In words, why it is where it is: what it waits for, or how it ended. |
-| `cause` | {by, event, author, run, repeats, replays} |  |
+| `cause` | {by, event, member, run, repeats, replays} |  |
 | `about` | text | Runs about the same subject take turns. |
-| `ahead` | text | Optional. The earlier run that has to end before this one starts. |
 | `contents` | {repo, commit} | Optional. The contents its checks speak about. |
 | `inputs` | JSON |  |
 | `output` | JSON | Optional. What it gives back to a run that started it. |
 | `depth` | number | How many runs led to this one. |
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
+| `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
 | `untrusted` | yes or no | It has executed or read untrusted content. |
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
-| `pause` | {cause, by, at, until, was_cancelling, told} | Optional. |
+| `pause` | {cause, by, at, until, was_cancelling} | Optional. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
 | `started_at` | number | Optional. |
 | `ended_at` | number | Optional. |
 | `worked` | number | Milliseconds spent running, up to `since`. Waiting and pauses do not count. |
-| `waited` | number | Optional. Milliseconds that its steps were ready and waited for a machine. |
 | `since` | number | Optional. |
 | `limits` | {minutes, dollars, at_once, per_hour, overlap, paused_hours} |  |
 | `draws` | list of text | The budgets it draws on, its own first. |
@@ -660,7 +474,7 @@ It answers:
 ```sh
 RUN=$(plumbline workflows start $FLOW --inputs '{"what": "the new checkout"}' --only id)
 plumbline workflows start $FLOW
-RUN=$(plumbline workflows start $TEST --only id)
+RUN=$(plumbline workflows start $FLOW --only id)
 ```
 
 ## Take over
@@ -691,114 +505,15 @@ It answers:
 | `status` | on\|draft\|paused\|removed |  |
 | `version` | number | The version that runs. Versions count from 1. |
 | `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
-| `reviewed` | yes or no | Optional. A change to it waits until someone else accepts it. |
-| `waits` | {version, widens, by} | Optional. The version that waits, if it is not kept in a repository. |
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
+| `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
-| `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
-| `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
-| `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
-| `created_by` | {member, client, run} |  |
+| `created_by` | text |  |
 
 ```sh
 plumbline workflows take-over $FLOW
-```
-
-## Tests of a workflow
-
-The tests of a workflow, newest first. They are not among its runs.
-
-Changes nothing.
-
-| Through | Call |
-|---|---|
-| MCP | `workflows_tests` |
-| Command line | `plumbline workflows tests` |
-| API | `POST /api/v1/ORGANIZATION/workflows.tests` |
-
-It takes:
-
-| Field | Value | |
-|---|---|---|
-| `workflow` | text |  |
-| `after` | text | Optional. |
-
-It answers:
-
-| Field | Value | |
-|---|---|---|
-| `items` | list of {id, cases, deploys, behind, trial, workflow, version, place, name, state, note, cause, about, ahead, contents, inputs, output, depth, asked_by, untrusted, edited, started, pause, created_at, created_seq, started_at, ended_at, worked, waited, since, limits, draws, cleanup_aside, has_agent, alarm} |  |
-| `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
-
-```sh
-plumbline workflows tests $FLOW
-```
-
-## Test workflow
-
-Shows what a workflow would do for a past or a made-up event, without doing it. Each step only says what it would do and cost, unless you let it act or give it a result.
-
-| Through | Call |
-|---|---|
-| MCP | `workflows_try` |
-| Command line | `plumbline workflows try` |
-| API | `POST /api/v1/ORGANIZATION/workflows.try` |
-
-It takes:
-
-| Field | Value | |
-|---|---|---|
-| `workflow` | text |  |
-| `text` | text | Optional. A text that is not saved. The version in force if left out. |
-| `event` | {considered}\|{past}\|{sample} | Optional. Something that happened. Started by hand if left out. |
-| `inputs` | JSON | Optional. |
-| `contents` | {repo, commit} | Optional. The exact version of a repository it is about, if the event does not say. |
-| `steps` | JSON | Optional. Steps that do more than say what they would do, by their `id`. Letting one act needs manage access, and it acts as you. |
-
-It answers:
-
-| Field | Value | |
-|---|---|---|
-| `id` | text |  |
-| `cases` | list of {step, test, seed} | Optional. Failures of earlier runs that this one has to try again. |
-| `deploys` | {deployment, target, phase, percent, from, at} | Optional. The part of a deployment that it carries out, if it was started for one. |
-| `behind` | {door, kind, at} | Optional. For a run that keeps a preview or a terminal open. |
-| `trial` | {by, changed, would_not, conditions, steps} | Optional. For a test, which shows what the workflow would do. |
-| `workflow` | text |  |
-| `version` | number |  |
-| `place` | text |  |
-| `name` | text |  |
-| `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
-| `note` | text | In words, why it is where it is: what it waits for, or how it ended. |
-| `cause` | {by, event, author, run, repeats, replays} |  |
-| `about` | text | Runs about the same subject take turns. |
-| `ahead` | text | Optional. The earlier run that has to end before this one starts. |
-| `contents` | {repo, commit} | Optional. The contents its checks speak about. |
-| `inputs` | JSON |  |
-| `output` | JSON | Optional. What it gives back to a run that started it. |
-| `depth` | number | How many runs led to this one. |
-| `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
-| `untrusted` | yes or no | It has executed or read untrusted content. |
-| `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
-| `started` | yes or no | Any step was started, so stopping it cleans up. |
-| `pause` | {cause, by, at, until, was_cancelling, told} | Optional. |
-| `created_at` | number |  |
-| `created_seq` | number |  |
-| `started_at` | number | Optional. |
-| `ended_at` | number | Optional. |
-| `worked` | number | Milliseconds spent running, up to `since`. Waiting and pauses do not count. |
-| `waited` | number | Optional. Milliseconds that its steps were ready and waited for a machine. |
-| `since` | number | Optional. |
-| `limits` | {minutes, dollars, at_once, per_hour, overlap, paused_hours} |  |
-| `draws` | list of text | The budgets it draws on, its own first. |
-| `cleanup_aside` | number | Set aside for cleanup and not used yet, in millionths of a dollar. |
-| `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
-| `alarm` | number | Optional. When it next looks at its own time limits. |
-
-```sh
-plumbline workflows try $FLOW --inputs '{"what": "the new checkout"}'
 ```
 
 ## Turn on
@@ -829,21 +544,17 @@ It answers:
 | `status` | on\|draft\|paused\|removed |  |
 | `version` | number | The version that runs. Versions count from 1. |
 | `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
-| `reviewed` | yes or no | Optional. A change to it waits until someone else accepts it. |
-| `waits` | {version, widens, by} | Optional. The version that waits, if it is not kept in a repository. |
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
+| `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
-| `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
-| `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
-| `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
-| `created_by` | {member, client, run} |  |
+| `created_by` | text |  |
 
 ```sh
 plumbline workflows turn-on $HOOK
 plumbline workflows turn-on $FLOW
-plumbline workflows turn-on $GREET
+plumbline workflows turn-on $TELL
 ```
 
 ## Versions
@@ -898,7 +609,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `considered` | list of {id, workflow, place, seq, at, event, outcome, from, replayed} |  |
+| `considered` | list of {id, workflow, place, seq, at, event, outcome, replayed} |  |
 
 ```sh
 plumbline workflows why 12

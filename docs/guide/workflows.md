@@ -170,6 +170,41 @@ SIGNATURE=$(printf %s '{"version": "1.4"}' | openssl dgst -sha256 -hmac $SHARED 
 plumbline workflows receive $HOOK deployed '{"version": "1.4"}' $SIGNATURE
 ```
 
+## Keep it with the code
+
+A workflow can also live in a repository, in `.forge/workflows/`. What the main branch says is what runs, and a change is reviewed like any other.
+
+```toml
+# publish.toml
+name = "Publish"
+on = [{ event = "branch.moved" }]
+may = { reach = ["shop.example.com"] }
+
+[[steps]]
+id = "refresh"
+call = { method = "POST", url = "https://shop.example.com/refresh" }
+```
+
+```sh
+WEB=$(plumbline code create web --visibility private --only id)
+git clone $SERVER/git/acme/web
+cd web
+mkdir -p .forge/workflows
+cp ../publish.toml .forge/workflows/publish.toml
+git add .
+git commit -m "Tell the shop about each change"
+git push origin HEAD:main
+```
+
+This one may reach another service. A change that lets a workflow do more than before waits until a person who manages the repository accepts exactly that version.
+
+```sh
+plumbline workflows in-code $WEB
+PUBLISH=$(plumbline workflows in-code $WEB --only files.0.workflow)
+VERSION=$(plumbline workflows in-code $WEB --only files.0.waits.version)
+plumbline workflows accept $PUBLISH $VERSION
+```
+
 ## Remove it
 
 Its runs stop. The record of what they did stays.

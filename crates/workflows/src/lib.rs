@@ -11,6 +11,7 @@ pub mod doors;
 pub mod engine;
 pub mod explain;
 pub mod expr;
+pub mod hands;
 pub mod hide;
 pub mod in_code;
 pub mod kept;
@@ -23,6 +24,7 @@ pub mod quick;
 pub mod reported;
 pub mod results;
 mod reuse;
+pub mod rewrite;
 pub mod runners;
 pub mod schedule;
 pub mod secrets;
@@ -55,6 +57,7 @@ pub fn register(r: Registry) -> Registry {
     let r = reported::register(r);
     let r = components::register(r);
     let r = trouble::register(r);
+    let r = hands::register(r);
     runners::register(r)
         .command::<triggers::Receive>()
         .reaction(triggers::on_event)

@@ -416,7 +416,7 @@ fn event(tx: &mut Tx, w: &Workflow, given: Option<TryEvent>) -> Result<(StartedB
             let nth = usize::try_from(p.nth).unwrap_or(usize::MAX);
             let e =
                 all.into_iter().filter(|h| h.seq == p.seq).nth(nth).ok_or_else(|| Fault::not_found("such event"))?;
-            return Ok((StartedBy::Event, triggers::with_subject(tx, triggers::past(&e))?));
+            return Ok((StartedBy::Event, triggers::with_subject(tx, triggers::past(tx, &e))?));
         }
         Some(TryEvent::Sample(s)) => s,
     };
@@ -512,7 +512,7 @@ impl Query for Past {
                 last = if last.0 == h.seq { (h.seq, last.1 + 1) } else { (h.seq, 0) };
                 if wanted.iter().any(|(kind, place)| *kind == h.event.kind && *place == h.event.scope) {
                     let position = Position { seq: h.seq, nth: last.1 };
-                    found.push(PastEvent { position, event: triggers::past(&h) });
+                    found.push(PastEvent { position, event: triggers::past(v, &h) });
                 }
             }
             items.extend(found.into_iter().rev());

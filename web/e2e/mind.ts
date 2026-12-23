@@ -1,0 +1,44 @@
+// A stand-in for a model provider. It speaks the chat completions protocol, and what it says is
+// written by the script that starts it, so a recording needs no key and always goes the same way.
+import { type Server, createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+
+type Message = { role: string; content: string };
+/** What it asks for in one answer: tools with their input. It thinks aloud first if there is a thought. */
+export type Line = { thought?: string; uses: [string, object][] };
+
+export class Mind {
+  private readonly server: Server;
+  /** What it was asked, for checks. */
+  readonly heard: { model: string; messages: Message[] }[] = [];
+
+  /** `next` gives the answer to a conversation, by how many times the model has answered in it. */
+  constructor(next: (turn: number, messages: Message[]) => Line, thinks = 0) {
+    this.server = createServer((request, response) => {
+      const parts: Buffer[] = [];
+      request.on("data", (part: Buffer) => parts.push(part));
+      request.on("end", () => {
+        const asked = JSON.parse(Buffer.concat(parts).toString()) as { model: string; messages: Message[] };
+        this.heard.push(asked);
+        const turn = asked.messages.filter((m) => m.role === "assistant").length;
+        const line = next(turn, asked.messages);
+        const tool_calls = line.uses.map(([name, input], n) => ({ id: `${turn}-${n}`, type: "function", function: { name, arguments: JSON.stringify(input) } }));
+        const message = { role: "assistant", content: line.thought ?? "", tool_calls };
+        const answer = { choices: [{ message, finish_reason: "tool_calls" }], usage: { prompt_tokens: 1800 + turn * 400, completion_tokens: 160 } };
+        setTimeout(() => {
+          response.setHeader("content-type", "application/json");
+          response.end(JSON.stringify(answer));
+        }, thinks);
+      });
+    });
+  }
+
+  async start(): Promise<string> {
+    await new Promise<void>((ready) => this.server.listen(0, "127.0.0.1", ready));
+    return `http://127.0.0.1:${(this.server.address() as AddressInfo).port}/v1`;
+  }
+  stop(): void {
+    this.server.close();
+    this.server.closeAllConnections();
+  }
+}

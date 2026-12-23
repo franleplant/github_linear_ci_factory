@@ -17,6 +17,7 @@ packages.workspace = true
 roxmltree.workspace = true
 zip = { version = "8", default-features = false, features = ["deflate"] }
 kernel.workspace = true
+rules.workspace = true
 app.workspace = true
 workflows.workspace = true
 network.workspace = true

@@ -21,12 +21,16 @@ use workflows::outside::{Answer, Ask, Network, PATIENCE, Unanswered};
 /// The most of an answer that is read.
 const MOST: u64 = 1 << 20;
 
-pub struct Internet(Agent);
+pub struct Internet {
+    agent: Agent,
+    inside: BTreeSet<String>,
+}
 
 impl Internet {
     /// `inside` are the host names that may be in this network.
     pub fn new(inside: BTreeSet<String>) -> Self {
-        Internet(guarded(inside, Duration::from_millis(PATIENCE), true))
+        let agent = guarded(inside.clone(), Duration::from_millis(PATIENCE), false);
+        Internet { agent, inside }
     }
 }
 /// A client that reaches the internet, and in this network only the names in `inside`.
@@ -194,20 +198,33 @@ impl Network for Internet {
     fn call(&self, ask: &Ask) -> Result<Answer, Unanswered> {
         let failed =
             |e: Error| Unanswered { may_have_arrived: !before_sending(&e), why: format!("The call failed: {e}.") };
+        // Only a name in this network can be reached without TLS, because there may be no certificate for it.
+        let uri: Option<Uri> = ask.url.parse().ok();
+        let sealed = uri.as_ref().is_some_and(|u| u.scheme_str() == Some("https"));
+        if !sealed && !uri.as_ref().and_then(Uri::host).is_some_and(|h| self.inside.contains(h)) {
+            return Err(failed(Error::RequireHttpsOnly(ask.url.clone())));
+        }
         let mut request = Request::builder().method(ask.method.as_str()).uri(&ask.url);
         for (name, value) in &ask.headers {
             request = request.header(name, value);
         }
         let answer = match &ask.body {
-            Some(b) => request.body(b.clone()).map_err(Error::Http).and_then(|r| self.0.run(r)),
-            None => request.body(()).map_err(Error::Http).and_then(|r| self.0.run(r)),
+            Some(b) => request.body(b.clone()).map_err(Error::Http).and_then(|r| self.agent.run(r)),
+            None => request.body(()).map_err(Error::Http).and_then(|r| self.agent.run(r)),
         };
         let mut answer = answer.map_err(failed)?;
         let media = answer.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or_default().to_owned();
+        let headers = answer.headers().iter();
+        let headers = headers.filter_map(|(n, v)| Some((n.as_str().to_owned(), v.to_str().ok()?.to_owned()))).collect();
         let mut body = Vec::new();
         // The status already says how it went, so a body that breaks off is only shorter.
         let _ = answer.body_mut().as_reader().take(MOST).read_to_end(&mut body);
-        Ok(Answer { status: answer.status().as_u16(), media, body: String::from_utf8_lossy(&body).into_owned() })
+        Ok(Answer {
+            status: answer.status().as_u16(),
+            media,
+            body: String::from_utf8_lossy(&body).into_owned(),
+            headers,
+        })
     }
 }
 
@@ -255,5 +272,22 @@ mod tests {
         let e = net.call(&ask).unwrap_err();
         assert!(!e.may_have_arrived, "{e:?}");
         assert!(e.why.contains("inside") || std::env::var("HTTPS_PROXY").is_ok(), "{e:?}");
+    }
+
+    #[test]
+    fn only_names_in_this_network_are_reached_without_tls() {
+        let why = |inside: &[&str]| {
+            let net = Internet::new(inside.iter().map(|h| (*h).to_owned()).collect());
+            let ask = Ask {
+                method: "GET".into(),
+                url: "http://localhost:1/".into(),
+                headers: Default::default(),
+                body: None,
+            };
+            net.call(&ask).unwrap_err()
+        };
+        let refused = why(&["other"]);
+        assert!(!refused.may_have_arrived && refused.why.contains("http"), "{refused:?}");
+        assert_ne!(why(&["localhost"]).why, refused.why);
     }
 }

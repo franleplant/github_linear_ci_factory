@@ -75,6 +75,11 @@ impl Key {
     }
 }
 
+/// Whether two secrets are the same. The time it takes does not show where they differ.
+pub fn same(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |d, (x, y)| d | (x ^ y)) == 0
+}
+
 impl Vault {
     /// Signs in the name of this Plumbline, and says with which key.
     pub fn sign(&self, bytes: &[u8]) -> (String, [u8; 64]) {

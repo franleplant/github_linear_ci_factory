@@ -33,6 +33,8 @@ export async function settle(page: Page): Promise<void> {
   // Every view has one, and an address that leads on to another shows nothing for a moment.
   await expect(page.locator("#main h1").first()).toBeVisible();
   await expect(page.locator('#main [data-state="loading"]')).toHaveCount(0);
+  // An editor shows what the server thinks of a draft a moment later.
+  await expect(page.locator('#main [role="group"][aria-busy="true"]')).toHaveCount(0);
   // A page whose code is still on its way shows nothing yet, not even that it is loading.
   await expect(page.locator("#main").locator("h1, strong, [data-state]").first()).toBeAttached();
   await page.waitForLoadState("domcontentloaded");

@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: tests
 
-Everything that can be done with tests.
+Everything that can be done with tests. [The guide](../guide/tests.md) explains how it fits together.
 
 ## Assign test
 
@@ -41,6 +41,9 @@ It answers:
 | `ticket` | text | Optional. The ticket about it, once there is one. |
 | `aside` | {reason, until, by, at} | Optional. |
 
+```sh
+plumbline tests assign $FLOW test "cart > sums prices" --owner $ME --ticket $TICKET
+```
 
 ## History of a test
 
@@ -69,6 +72,9 @@ It answers:
 | `results` | list of {run, item, attempt, commit, when, outcome, millis, message} |  |
 | `unreliable` | {workflow, step, test, place, first_at, last_at, times, contents, failed_in, passed_in, owner, ticket, aside} | Optional. |
 
+```sh
+plumbline tests history $FLOW test "cart > sums prices"
+```
 
 ## Test results
 
@@ -106,6 +112,10 @@ It answers:
 | `tests` | list of {test, file, outcome, millis, seed, message, step, at, item, change, unreliable, set_aside_until} |  |
 | `matching` | number | How many match, of which `tests` shows the first. |
 
+```sh
+plumbline tests results $RUN --slowest --limit 5
+plumbline tests results $RUN
+```
 
 ## Set test aside
 
@@ -145,6 +155,9 @@ It answers:
 | `ticket` | text | Optional. The ticket about it, once there is one. |
 | `aside` | {reason, until, by, at} | Optional. |
 
+```sh
+plumbline tests set-aside $FLOW test "cart > sums prices" --until $UNTIL --reason "Fails when the clock changes. Being repaired."
+```
 
 ## Count test again
 
@@ -182,6 +195,9 @@ It answers:
 | `ticket` | text | Optional. The ticket about it, once there is one. |
 | `aside` | {reason, until, by, at} | Optional. |
 
+```sh
+plumbline tests take-back $FLOW test "cart > sums prices"
+```
 
 ## Unreliable tests
 
@@ -208,3 +224,8 @@ It answers:
 |---|---|---|
 | `items` | list of {workflow, step, test, place, first_at, last_at, times, contents, failed_in, passed_in, owner, ticket, aside} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
+
+```sh
+FLOW=$(plumbline tests unreliable repo:$WEB --only items.0.workflow)
+plumbline tests unreliable repo:$WEB
+```

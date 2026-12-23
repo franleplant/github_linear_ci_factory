@@ -78,6 +78,15 @@ A passkey, password or email address was removed from an account.
 | `what` | text |  |
 
 
+## agent.memory_changed
+
+Something that an agent remembers was added, changed or removed.
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+
+
 ## agent.saved
 
 An agent was described, or its description was changed.
@@ -345,6 +354,47 @@ A claim no longer counts, or counts again.
 | `repo` | text |  |
 | `claim` | text |  |
 | `withdrawn` | yes or no |  |
+
+
+## connection.changed
+
+An outside service was connected, or its connection was changed.
+
+| Field | Value | |
+|---|---|---|
+| `connection` | text |  |
+
+
+## connection.received
+
+A connected service said that something happened there.
+
+| Field | Value | |
+|---|---|---|
+| `connection` | text |  |
+| `kind` | text | What the service calls what happened, such as `issue.created`. |
+| `body` | JSON | What it said, as it said it. |
+
+
+## connection.removed
+
+An outside service was disconnected.
+
+| Field | Value | |
+|---|---|---|
+| `connection` | text |  |
+
+
+## connection.used
+
+An agent used a tool of a connected service.
+
+| Field | Value | |
+|---|---|---|
+| `connection` | text |  |
+| `tool` | text |  |
+| `run` | text |  |
+| `member` | text |  |
 
 
 ## cycle.ended
@@ -1589,6 +1639,19 @@ A step of a run started, ended, or is waiting.
 | `step` | text |  |
 | `item` | number |  |
 | `state` | pending\|running\|waiting\|succeeded\|failed\|skipped\|cancelled\|unknown |  |
+
+
+## step.errand
+
+A machine did what an agent wanted done on it.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `at` | number |  |
+| `item` | number |  |
+| `attempt` | number |  |
+| `number` | number |  |
 
 
 ## tag.deleted

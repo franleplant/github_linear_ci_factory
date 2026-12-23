@@ -7,9 +7,17 @@
 //! and another goes on from the same place.
 
 pub mod act;
+pub mod connections;
 pub mod definition;
+pub mod flow;
+pub mod hands;
+pub mod mcp;
+pub mod memory;
 pub mod ops;
+pub mod own;
 pub mod providers;
+pub mod reach;
+pub mod ready;
 pub mod talk;
 pub mod think;
 pub mod transcript;
@@ -44,13 +52,22 @@ pub(crate) use {event, operation};
 
 pub fn register(r: Registry) -> Registry {
     let r = ops::register(r);
+    let r = own::register(r);
+    let r = memory::register(r);
     let r = providers::register(r);
+    let r = ready::register(r);
+    let r = connections::register(r);
     let r = transcript::register(r);
+    let r = flow::register(r);
     r.reaction(work::on_event)
         .timer(work::BEGIN, work::on_begin)
+        .timer(work::BACK, work::on_back)
+        .timer(own::HEARD, own::on_heard)
+        .timer(own::GONE, own::on_gone)
         .event::<work::Moved>()
         .effect(work::THINK, |_, _, _| Ok(()))
         .effect(work::ACT, |_, _, _| Ok(()))
+        .effect(work::REACH, |_, _, _| Ok(()))
         // Several, because a model takes its time and each request holds one of them up.
         .worker("agents.think.1", think::think)
         .worker("agents.think.2", think::think)
@@ -62,4 +79,9 @@ pub fn register(r: Registry) -> Registry {
         .worker("agents.think.8", think::think)
         .worker("agents.act.1", act::act)
         .worker("agents.act.2", act::act)
+        .worker("agents.reach.1", reach::reach)
+        .worker("agents.reach.2", reach::reach)
+        .worker("agents.reach.3", reach::reach)
+        .worker("agents.reach.4", reach::reach)
+        .worker("connections.look", reach::look)
 }

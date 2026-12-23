@@ -30,14 +30,13 @@ It answers:
 | `place` | text | It does work only for this team or repository, or for all if this is `org`. |
 | `name` | text |  |
 | `group` | text | The group that steps can ask for with `machines`. |
-| `added_by` | {member, client, run} |  |
+| `added_by` | text |  |
 | `added_at` | number |  |
 | `seen_at` | number | When it last took, reported or asked for work. |
 
 ```sh
 OLD=$(plumbline machines add org "Old machine" $HASH --only id)
 MACHINE=$(plumbline machines add org "Build machine" $HASH --only id)
-TESTS=$(plumbline machines add org "Test machine" $HASH --group tests --only id)
 ```
 
 ## Find cache
@@ -73,6 +72,64 @@ It answers:
 plumbline machines cache $MACHINE $KEY "$ATTEMPT" objects 5f2c
 ```
 
+## Next errand
+
+For the runner program: what the agent of a step it holds wants done next.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `machines_errand` |
+| Command line | `plumbline machines errand` |
+| API | `POST /api/v1/ORGANIZATION/machines.errand` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `machine` | text |  |
+| `key` | text | The key its hash was given for. |
+| `attempt` | {run, at, item, attempt} |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `errand` | {number, what} | Optional. Nothing for now if absent. Ask again soon. |
+| `done` | yes or no | The agent is done. Keep what the step keeps, and finish it. |
+
+
+## Errand done
+
+For the runner program: what came of something an agent wanted done.
+
+| Through | Call |
+|---|---|
+| MCP | `machines_errand_done` |
+| Command line | `plumbline machines errand-done` |
+| API | `POST /api/v1/ORGANIZATION/machines.errand_done` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `machine` | text |  |
+| `key` | text | The key its hash was given for. |
+| `attempt` | {run, at, item, attempt} |  |
+| `number` | number |  |
+| `text` | text |  |
+| `failed` | yes or no | Optional. |
+| `picture` | {media, data} | Optional. |
+| `reached` | list of text | Optional. The addresses outside that programs on the machine have connected to by now. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `counted` | yes or no | False if nobody waits for this answer any more. |
+
+
 ## Finish step
 
 For the runner program: says how a step went. Only the current holder's answer counts.
@@ -94,7 +151,6 @@ It takes:
 | `output` | JSON | Optional. Read by later steps as `steps.id.output`. At most 64 KB. |
 | `note` | text | Optional. Why it failed, in a sentence. |
 | `by_command` | yes or no | Optional. It failed because the command said so, after it ran to its end. |
-| `images` | list of {name, digest} | Optional. The step's image and those of its services, as they were found. |
 
 It answers:
 
@@ -104,68 +160,11 @@ It answers:
 
 ```sh
 plumbline machines finish $MACHINE $KEY "$ATTEMPT" true
-plumbline machines finish $TESTS $KEY "$FAILING" false --note "A test failed."
-```
-
-## Whose line is this
-
-For the server: whether this machine may hold lines open for visitors, and for which preview or terminal.
-
-Changes nothing.
-
-| Through | Call |
-|---|---|
-| MCP | `machines_line` |
-| Command line | `plumbline machines line` |
-| API | `POST /api/v1/ORGANIZATION/machines.line` |
-
-It takes:
-
-| Field | Value | |
-|---|---|---|
-| `machine` | text |  |
-| `key` | text | The key its hash was given for. |
-| `attempt` | {run, at, item, attempt} |  |
-
-It answers:
-
-| Field | Value | |
-|---|---|---|
-| `id` | text |  |
-| `place` | text |  |
-| `kind` | preview\|terminal |  |
-| `state` | open\|closed\|starting |  |
-| `name` | text |  |
-| `note` | text | In words, why it was closed. |
-| `from` | text | The run and step it was made from. |
-| `at` | number |  |
-| `item` | number |  |
-| `step` | text |  |
-| `workflow` | text |  |
-| `version` | number |  |
-| `about` | text | What the run was about, such as `pull:k3f9`. A newer preview of the same takes its place. |
-| `branch` | text | Optional. |
-| `contents` | {repo, commit} | Optional. |
-| `run` | text | The run that keeps it open. |
-| `port` | number | Where the step serves, for a preview. |
-| `opened_by` | text |  |
-| `created_at` | number |  |
-| `created_seq` | number |  |
-| `started_seq` | number | When it was last started. Of the same, the one that was started last stays. |
-| `opened_at` | number | Optional. |
-| `minutes` | number | How long it stays open, in minutes. |
-| `until` | number | Optional. |
-| `closed_at` | number | Optional. |
-| `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
-| `each` | JSON | Optional. What the item of the step stood for. |
-
-```sh
-plumbline machines line $MACHINE $KEY "$ATTEMPT"
 ```
 
 ## Machines
 
-The machines attached to a place, whether each is answering, and what it is doing. Of every place you can see, if you name none.
+The machines attached to a place, whether each is answering, and what it is doing.
 
 Changes nothing.
 
@@ -179,7 +178,7 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `place` | text | Optional. |
+| `place` | text |  |
 | `after` | text | Optional. |
 
 It answers:
@@ -191,28 +190,6 @@ It answers:
 
 ```sh
 plumbline machines list --place org
-```
-
-## Preview is ready
-
-For the runner program: what it does can now be visited.
-
-| Through | Call |
-|---|---|
-| MCP | `machines_ready` |
-| Command line | `plumbline machines ready` |
-| API | `POST /api/v1/ORGANIZATION/machines.ready` |
-
-It takes:
-
-| Field | Value | |
-|---|---|---|
-| `machine` | text |  |
-| `key` | text | The key its hash was given for. |
-| `attempt` | {run, at, item, attempt} |  |
-
-```sh
-plumbline machines ready $MACHINE $KEY "$ATTEMPT"
 ```
 
 ## Detach machine
@@ -349,11 +326,10 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `work` | {attempt, workflow, name, kind, command, setup, agent, env, image, size, services, keep, take, cache, split, door, cases, secrets, reach, contents, until, hold_until} | Optional. |
+| `work` | {attempt, workflow, name, kind, command, env, image, size, services, keep, take, cache, split, cases, secrets, reach, contents, until, hold_until} | Optional. |
 
 ```sh
 ATTEMPT=$(plumbline machines take $MACHINE $KEY --only work.attempt)
-FAILING=$(plumbline machines take $TESTS $KEY --only work.attempt)
 ```
 
 ## Is there work

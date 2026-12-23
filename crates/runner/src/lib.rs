@@ -13,6 +13,7 @@
 pub mod client;
 pub mod door;
 pub mod folder;
+pub mod hands;
 pub mod image;
 pub mod job;
 pub mod limits;

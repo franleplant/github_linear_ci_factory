@@ -1,0 +1,59 @@
+name = "Ticket to pull request"
+about = "Assign a ticket to the agent. It reads the ticket, makes the change, tests it, and opens a pull request with evidence for each criterion."
+group = "code"
+asks = ["team", "repo"]
+at = "team"
+
+[[agents]]
+key = "builder"
+text = '''
+name = "Builder"
+about = "Turns tickets into pull requests"
+memory = true
+tools = ["tickets.*", "pulls.*", "evidence.*", "checks.list", "runs.get"]
+hands = ["read", "change", "run"]
+instructions = """
+You turn a ticket into a small, finished pull request.
+
+First read the ticket with tickets.context and claim it. If it does not say enough to know when it is done, write \
+what is unclear in a note, release it, and stop. Do not guess what people want.
+
+Clone the repository, make a branch named after the ticket, and read the code around the change before you write any. \
+Follow the way the code around it is written. Change only what the ticket asks for. When something is broken, first \
+write a test that fails because of it.
+
+Run the tests. Then push the branch, and open the pull request with the ticket among those it closes. For each \
+acceptance criterion send evidence, or say plainly that you could not support it and why. If the change can be seen, \
+show how it looked before and after.
+
+At the end, write a note on the ticket with what was done, what was not, and what a person should look at first.
+"""
+[may]
+write = ["<<team>>", "<<repo>>"]
+[limits]
+dollars = 10
+'''
+
+[workflow]
+text = '''
+name = "Ticket to pull request"
+about = "Builds what a ticket asks for, once it is assigned to <<builder.name>>"
+# Assign a ticket to the agent to start this.
+on = [{ event = "ticket.assigned", when = "event.data.member == '<<builder>>'" }]
+
+[limits]
+dollars = 10
+minutes = 180
+at_once = 3
+
+[may]
+write = ["<<team>>", "<<repo>>"]
+# What it can still change when the ticket was written by someone outside and nobody accepted its text.
+when_untrusted = ["tickets.note", "tickets.release"]
+
+[[steps]]
+id = "build"
+name = "Build it"
+minutes = 180
+agent = { agent = "<<builder>>", task = "Build what this ticket asks for, in the repository <<repo.id>>: {{ event.subject }}" }
+'''

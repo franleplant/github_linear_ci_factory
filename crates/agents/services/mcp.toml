@@ -1,0 +1,7 @@
+name = "MCP server"
+about = "Any service that speaks the Model Context Protocol, with the tools it says it has"
+own = "Where the server is reached, such as https://mcp.example.com/mcp."
+key = "An access token for the server, if it asks for one."
+key_optional = true
+auth = ["authorization", "Bearer {key}"]
+speaks_mcp = true

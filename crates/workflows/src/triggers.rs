@@ -8,9 +8,10 @@ use crate::model::*;
 use crate::ops::operation;
 use crate::trial::is_of_test;
 use crate::{in_code, schedule, secrets, vault};
+use kernel::access::Member;
 use kernel::op::RefusalCode;
 use kernel::tx::Happened;
-use kernel::{Command, Event, Fault, Level, Operation, Tx, View};
+use kernel::{Actor, Command, Event, Fault, Level, Operation, Tx, View};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -37,19 +38,39 @@ pub(crate) fn with_subject(v: &View, mut event: Value) -> Result<Value, Fault> {
 
 /// An event as conditions read it.
 pub fn seen(tx: &Tx, e: &Event) -> Value {
+    read_as(tx, e, tx.actor(), tx.now())
+}
+/// The same for one of the past.
+pub(crate) fn past(v: &View, h: &Happened) -> Value {
+    read_as(v, &h.event, &h.actor, h.at)
+}
+fn read_as(v: &View, e: &Event, who: &Actor, at: u64) -> Value {
+    // A workflow for what people do names this, so that it never starts from its own work.
+    let is_agent = || v.as_system("what kind of member did it", |v| v.get::<Member>(&who.member)).ok().flatten();
+    let by = match who {
+        a if a.run.is_some() => "workflow",
+        a if a.route == "system" || a.member.is_empty() => "system",
+        _ if is_agent().is_some_and(|m| m.is_agent()) => "agent",
+        _ => "person",
+    };
     json!({
-        "kind": e.kind, "subject": e.subject, "place": e.scope, "data": e.data, "at": tx.now(),
-        "actor": tx.actor().member, "untrusted": e.untrusted,
+        "kind": e.kind, "subject": e.subject, "place": e.scope, "data": e.data, "at": at,
+        "actor": who.member, "by": by, "untrusted": e.untrusted,
     })
 }
 
-/// An event of the past, as conditions read it.
-pub(crate) fn past(h: &Happened) -> Value {
-    let e = &h.event;
-    json!({
-        "kind": e.kind, "subject": e.subject, "place": e.scope, "data": e.data, "at": h.at,
-        "actor": h.actor.member, "untrusted": e.untrusted,
-    })
+/// Something that an outside service said happened. It starts workflows like an event, but is not in
+/// the log, which has no text that people wrote.
+pub fn arrived(tx: &mut Tx, kind: &str, subject: &str, scope: &kernel::Scope, data: Value) -> Result<(), Fault> {
+    let e = Event {
+        kind: kind.into(),
+        subject: subject.into(),
+        scope: scope.clone(),
+        data,
+        untrusted: true,
+        audited: false,
+    };
+    on_event(tx, &e)
 }
 
 /// Every event of the product comes through here once. Faults only when storage or Plumbline itself is

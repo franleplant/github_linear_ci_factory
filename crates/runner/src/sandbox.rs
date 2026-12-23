@@ -10,6 +10,7 @@ use crate::limits::Group;
 use crate::proxy::{BACK, PORT};
 use crate::{Result, Trouble, While, folder};
 use std::ffi::{OsStr, OsString};
+use std::fs::File;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
@@ -113,6 +114,9 @@ impl Running {
             std::thread::sleep(pause);
             pause = (pause * 2).min(Duration::from_millis(100));
         }
+    }
+    pub fn process(&self) -> u32 {
+        self.0.id()
     }
     pub fn ended(&mut self) -> bool {
         !matches!(self.0.try_wait(), Ok(None))
@@ -248,7 +252,7 @@ impl Pod {
         }
         add(&[s("--die-with-parent"), s("--hostname"), s("step")]);
         // A program at a terminal has a session already, which belongs to that terminal.
-        if matches!(p.output, At::Pipe(_)) {
+        if matches!(p.output, At::File(_)) {
             add(&[s("--new-session")]);
         }
         // What programs in images expect of root, and nothing that reaches the machine or its network.
@@ -276,7 +280,7 @@ impl Pod {
         // arguments, so they are given through a pipe.
         let mut c = self.into();
         let (told, out, err): (_, Stdio, Stdio) = match &p.output {
-            At::Pipe(o) => ("0", o.try_clone().while_(doing)?.into(), o.try_clone().while_(doing)?.into()),
+            At::File(o) => ("0", o.try_clone().while_(doing)?.into(), o.try_clone().while_(doing)?.into()),
             At::Terminal(o, program) => {
                 c.arg(program).arg("lead");
                 (TOLD, o.try_clone().while_(doing)?.into(), o.try_clone().while_(doing)?.into())
@@ -338,7 +342,7 @@ pub struct Program<'a> {
 }
 /// Where a program writes.
 pub enum At<'a> {
-    Pipe(&'a std::io::PipeWriter),
+    File(&'a File),
     /// Also where it reads. With this program, which gives the terminal to the one it starts.
     Terminal(&'a std::os::fd::OwnedFd, &'a Path),
 }
