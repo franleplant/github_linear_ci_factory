@@ -608,6 +608,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 | `/mcp/{org}` | Model Context Protocol. | This is how agents reach every operation. |
 | `/api/v1/{org}/follow` | What happens, as it happens, for keeping a page current. | Follow a resource with subscriptions/listen. |
 | `/api/catalog` | Every operation and event. | tools/list and resources/templates/list. |
+| `/api/openapi.json` | The HTTP API in the form that tools for programmers read. | tools/list, which describes the same operations. |
 | `/files/{org}` | Takes a file of any size. | files_put for up to 2 MB. For more, this same address with the agent's access token. |
 | `/files/{org}/{file}` | Gives a file, or a part of it. | files_get for up to 2 MB. For more, this same address with the agent's access token. |
 | `/raw/{org}/{repo}/{*path}` | Gives a file as it is in a repository. | code_file, or this same address with the agent's access token. |

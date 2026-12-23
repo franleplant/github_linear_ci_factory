@@ -39,6 +39,9 @@ It answers:
 | `created_at` | number |  |
 | `created_by` | text |  |
 
+```sh
+plumbline workflows accept $PUBLISH $VERSION
+```
 
 ## Check a workflow
 
@@ -162,6 +165,11 @@ It answers:
 | `files` | list of {repo, path, workflow, problem, waits} |  |
 | `on_branch` | list of {repo, branch, path, workflow, version, widens, by} |  |
 
+```sh
+VERSION=$(plumbline workflows in-code $WEB --only files.0.waits.version)
+PUBLISH=$(plumbline workflows in-code $WEB --only files.0.workflow)
+plumbline workflows in-code $WEB
+```
 
 ## Workflows
 

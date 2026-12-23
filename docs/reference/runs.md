@@ -85,6 +85,9 @@ It answers:
 | `suggestion` | yes or no | Always true: this was worked out from signs, and nobody has confirmed it. |
 | `causes` | list of {at, item, attempt, step, kind, text, lines, files, tests} |  |
 
+```sh
+plumbline runs explain $RUN
+```
 
 ## Files of a run
 
@@ -182,6 +185,7 @@ It answers:
 
 ```sh
 plumbline runs list --place team:core --open
+RUN=$(plumbline runs list --place repo:$WEB --only items.0.id)
 ```
 
 ## Log
@@ -394,6 +398,7 @@ It answers:
 
 ```sh
 AGAIN=$(plumbline runs rerun $RUN --from-failed --only id)
+plumbline runs rerun $RUN
 ```
 
 ## Resume run

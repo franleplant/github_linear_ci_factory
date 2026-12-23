@@ -110,9 +110,24 @@ impl Side {
             let ticket = json!({ "team": "core", "title": title });
             made.push(("tickets.create", self.must("tickets.create", ticket).await));
         }
+        let place = json!({ "team": "core", "title": "Plan", "text": "First this, then that." });
+        made.push(("documents.create", self.must("documents.create", place).await));
+        // A repository with something in it, and changes that wait to go in.
+        made.push(("code.create", self.must("code.create", json!({ "name": "web" })).await));
+        let edit = |way: &str, text: &str| json!([{ "do": way, "path": "a.txt", "text": text }]);
+        let first = json!({ "repo": "web", "message": "Begin", "changes": edit("add", "one\n") });
+        let first = self.must("code.edit", first).await;
+        for branch in ["next", "later"] {
+            let change = json!({ "repo": "web", "from": first["commit"], "new_branch": branch, "message": "Go on", "changes": edit("write", branch) });
+            made.push(("code.edit", self.must("code.edit", change).await));
+            let ask = json!({ "repo": "web", "branch": branch, "title": "Go on", "description": "To see it move" });
+            made.push(("pulls.create", self.must("pulls.create", ask).await));
+        }
         for (op, answer) in made {
             seen.learn_from(op, &Value::from(self.engine.registry().ops[op].output.clone()), &answer);
         }
+        seen.add("repo", "web");
+        seen.stay();
     }
     async fn must(&self, op: &str, input: Value) -> Value {
         self.ask(Way::Api, "owner", op, &input, &How::default()).await.unwrap()
@@ -199,12 +214,8 @@ impl Side {
                 }
                 let result = &answer["result"];
                 assert!(result.is_object(), "{op}: {answer}");
-                let mut text: Value = serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
+                let text: Value = serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
                 if result["isError"] == true {
-                    // Where the person can do it. The others are used by the person, or by a script.
-                    if let (true, Some(t)) = (text["code"] == "needs_person", text.as_object_mut()) {
-                        assert!(t.remove("link").is_some_and(|l| l.as_str().is_some_and(|l| l.contains("/confirm/"))));
-                    }
                     Err(text)
                 } else if how.preview {
                     Ok(text["would_answer"].clone())

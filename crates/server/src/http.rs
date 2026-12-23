@@ -6,7 +6,7 @@
 //!   `Expect-Version: subject@version` and `Preview: true` say how.
 
 use crate::who::{who, who_runs};
-use crate::{Clock, auth, catalog, follow, mcp, scim, sso};
+use crate::{Clock, auth, catalog, describe, follow, mcp, scim, sso};
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -98,6 +98,16 @@ pub fn doors() -> Vec<Door> {
         Door::new("/api/catalog", "Every operation and event.", "tools/list and resources/templates/list.", || {
             get(|State(s): State<Shared>| async move { Json(catalog::catalog(s.engine.registry())) })
         }),
+        Door::new(
+            "/api/openapi.json",
+            "The HTTP API in the form that tools for programmers read.",
+            "tools/list, which describes the same operations.",
+            || {
+                get(|State(s): State<Shared>, h: HeaderMap| async move {
+                    Json(describe::openapi(s.engine.registry(), &s.address(&h)))
+                })
+            },
+        ),
         Door::new(
             "/files/{org}",
             "Takes a file of any size.",
@@ -240,6 +250,16 @@ pub fn refused(r: &Refusal) -> Value {
     out
 }
 
+/// Where a person sees exactly what is asked and confirms it (MCP-3): in the organization, or for
+/// what concerns their account, in none. What is asked is after the `#`, which browsers do not
+/// send, so it is in no server's log.
+pub fn confirm_link(address: &str, org: Option<&str>, op: &str, input: &Value, key: Option<&str>) -> String {
+    use base64::Engine as _;
+    let asked = json!({ "input": input, "key": key }).to_string();
+    let asked = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(asked);
+    format!("{address}/{}/confirm/{op}#{asked}", org.unwrap_or("account"))
+}
+
 /// Runs blocking work away from the threads that serve connections.
 pub(crate) async fn work<T: Send + 'static>(f: impl FnOnce() -> Result<T, Fault> + Send + 'static) -> Result<T, Fault> {
     tokio::task::spawn_blocking(f).await.unwrap_or_else(|e| Err(Fault::Broken(e.to_string())))
@@ -261,7 +281,12 @@ async fn run(
         Some(None) => return fault(Fault::invalid("Expect-Version is written subject@version.")),
         given => given.flatten(),
     };
+    let end = describe::leaving().into_iter().find(|l| l.op == op);
     let route = if text(&h, "client") == Some("cli") { "cli" } else { "api" };
+    // For whoever cannot confirm it from where they are.
+    let key = text(&h, "idempotency-key");
+    let org_shown = s.engine.registry().ops.get(op.as_str()).filter(|o| !o.personal).map(|_| org.as_str());
+    let link = confirm_link(&s.address(&h), org_shown, &op, &input, key);
     let (org, actor) = match who_runs(&s, &org, &h, &op, route).await {
         Ok(a) => a,
         Err(f) => return fault(f),
@@ -276,10 +301,33 @@ async fn run(
     };
     let now = s.now();
     match work(move || s.engine.run(&org, request, now)).await {
-        Ok(r) => Json(json!({ "seq": r.seq, "output": r.output, "events": r.events, "repeated": r.repeated }))
-            .into_response(),
-        Err(f) => fault(f),
+        Ok(r) => going(
+            end.as_ref(),
+            Json(json!({ "seq": r.seq, "output": r.output, "events": r.events, "repeated": r.repeated }))
+                .into_response(),
+        ),
+        Err(Fault::Refused(r)) if r.code == RefusalCode::NeedsPerson => {
+            let mut said = refused(&r);
+            said["link"] = json!(link);
+            (StatusCode::FORBIDDEN, Json(said)).into_response()
+        }
+        Err(f) => going(end.as_ref(), fault(f)),
     }
+}
+/// Says in the answer that this operation will end (RFC 9745 and RFC 8594).
+fn going(end: Option<&describe::Leaving>, mut r: Response) -> Response {
+    let Some(l) = end else { return r };
+    let help = "</api/openapi.json>; rel=\"deprecation\"";
+    for (name, value) in [
+        ("deprecation", format!("@{}", l.said / 1000)),
+        ("sunset", describe::http_date(l.until)),
+        ("link", help.into()),
+    ] {
+        if let Ok(value) = HeaderValue::from_str(&value) {
+            r.headers_mut().insert(name, value);
+        }
+    }
+    r
 }
 
 async fn hook(
@@ -436,5 +484,24 @@ fn with_cookie(body: Value, value: &str, seconds: u32) -> Response {
             r
         }
         Err(_) => fault(Fault::invalid("That is not an access token.")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn answers_of_an_operation_that_ends_say_when() {
+        let end = describe::Leaving {
+            op: "tickets.old".into(),
+            said: 1_798_000_000_000,
+            until: 1_830_000_000_000,
+            instead: "Use tickets.new.".into(),
+        };
+        let r = going(Some(&end), StatusCode::OK.into_response());
+        assert_eq!(r.headers()["deprecation"], "@1798000000");
+        assert_eq!(r.headers()["sunset"], "Tue, 28 Dec 2027 13:20:00 GMT");
+        assert!(going(None, StatusCode::OK.into_response()).headers().get("sunset").is_none());
     }
 }
