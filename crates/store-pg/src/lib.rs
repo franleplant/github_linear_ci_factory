@@ -3,17 +3,36 @@
 //! `transact` locks the organization's row before it reads, so every server takes turns and no
 //! server needs to be the leader. A server that dies loses its connection, and with it the lock.
 
+mod bell;
+
+use bell::Bell;
 use kernel::log::LogRecord;
-use kernel::store::{Decide, Look, Pairs, Snapshot, Store, StoreError};
+use kernel::store::{Decide, Heard, Look, Pairs, Snapshot, Store, StoreError};
 use postgres::types::ToSql;
 use postgres::{Client, Config, IsolationLevel, NoTls, Statement, Transaction};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 pub struct PgStore {
     config: Config,
-    idle: Mutex<Vec<Connection>>,
+    pool: Mutex<Pool>,
+    returned: Condvar,
+    bell: Bell,
+}
+
+/// How many connections one server uses at most, apart from two for [`Bell`]. Postgres allows 100
+/// in all if nobody changed that.
+const CONNECTIONS: usize = 20;
+/// How long to wait for one of them before saying that storage cannot be reached.
+const PATIENCE: Duration = Duration::from_secs(10);
+
+#[derive(Default)]
+struct Pool {
+    idle: Vec<Connection>,
+    /// Idle or in use.
+    open: usize,
 }
 
 /// Statements already prepared on a connection, so that most reads take one round trip.
@@ -25,34 +44,104 @@ struct Connection {
 }
 
 fn unavailable(e: postgres::Error) -> StoreError {
-    StoreError::Unavailable(e.to_string())
+    StoreError::Unavailable(why(&e))
+}
+/// What Postgres itself says about it, if it said anything.
+fn why(e: &postgres::Error) -> String {
+    e.as_db_error().map_or_else(|| e.to_string(), |d| d.message().to_owned())
+}
+
+/// Notices within seconds that the machine at the other end is gone, where the system's own
+/// settings would wait for minutes or hours. What the address says itself comes first.
+fn impatient(config: &mut Config) {
+    if config.get_connect_timeout().is_none() {
+        config.connect_timeout(Duration::from_secs(5));
+    }
+    if config.get_tcp_user_timeout().is_none() {
+        config.tcp_user_timeout(Duration::from_secs(10));
+    }
+    if config.get_keepalives_interval().is_none() {
+        config.keepalives_idle(Duration::from_secs(5));
+        config.keepalives_interval(Duration::from_secs(2));
+        config.keepalives_retries(3);
+    }
 }
 
 impl PgStore {
     /// Connects and creates the tables if they are not there.
     pub fn open(url: &str) -> Result<Self, StoreError> {
-        let config: Config = url.parse().map_err(unavailable)?;
-        let store = PgStore { config, idle: Mutex::default() };
+        let mut config: Config = url.parse().map_err(unavailable)?;
+        impatient(&mut config);
+        let bell = Bell::new(&config);
+        let store = PgStore { config, pool: Mutex::default(), returned: Condvar::new(), bell };
         // Two servers may start at once, and `create if not exists` is not safe against that.
         let sql = format!("begin; select pg_advisory_xact_lock(7203951); {} commit;", include_str!("schema.sql"));
-        store.with(|c, _| c.batch_execute(&sql).map_err(unavailable))?;
+        store.with(|c, _, _| c.batch_execute(&sql).map_err(unavailable))?;
         Ok(store)
     }
 
-    fn with<T>(&self, f: impl FnOnce(&mut Client, &Prepared) -> Result<T, StoreError>) -> Result<T, StoreError> {
-        let idle = self.idle.lock().unwrap_or_else(PoisonError::into_inner).pop();
-        let mut connection = match idle.filter(|c| !c.client.is_closed()) {
-            Some(c) => c,
-            None => {
-                Connection { client: self.config.connect(NoTls).map_err(unavailable)?, prepared: Prepared::default() }
-            }
-        };
-        let result = f(&mut connection.client, &connection.prepared);
-        // After a failure the connection may be in any state, so it is not used again.
-        if result.is_ok() {
-            self.idle.lock().unwrap_or_else(PoisonError::into_inner).push(connection);
+    fn pool(&self) -> MutexGuard<'_, Pool> {
+        self.pool.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Runs `f` on a connection of its own. `f` sets the flag once it has begun something that must
+    /// not be repeated. If an old connection turns out to be broken before that, as all of them are
+    /// after Postgres restarted or another machine took over, a new one is tried.
+    fn with<T>(
+        &self,
+        mut f: impl FnMut(&mut Client, &Prepared, &mut bool) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        let (mut pool, waited) = self
+            .returned
+            .wait_timeout_while(self.pool(), PATIENCE, |p| p.idle.is_empty() && p.open >= CONNECTIONS)
+            .unwrap_or_else(PoisonError::into_inner);
+        if waited.timed_out() {
+            return Err(StoreError::Unavailable("every connection to the database is in use".into()));
         }
+        let old = pool.idle.pop();
+        if old.is_none() {
+            pool.open += 1;
+        }
+        drop(pool);
+        // Gives the place back however this ends, also when `f` panics.
+        let mut place = Place { store: self, keep: None };
+        if let Some(mut c) = old {
+            let mut begun = false;
+            match f(&mut c.client, &c.prepared, &mut begun) {
+                Err(_) if !begun => {
+                    let mut pool = self.pool();
+                    pool.open -= pool.idle.len();
+                    pool.idle.clear();
+                }
+                // After a failure the connection may be in any state, so it is not used again.
+                result => {
+                    place.keep = result.is_ok().then_some(c);
+                    return result;
+                }
+            }
+        }
+        let client = self.config.connect(NoTls).map_err(unavailable)?;
+        let mut c = Connection { client, prepared: Prepared::default() };
+        let result = f(&mut c.client, &c.prepared, &mut false);
+        place.keep = result.is_ok().then_some(c);
         result
+    }
+}
+
+/// One of the connections that may be open.
+struct Place<'a> {
+    store: &'a PgStore,
+    keep: Option<Connection>,
+}
+impl Drop for Place<'_> {
+    fn drop(&mut self) {
+        let mut pool = self.store.pool();
+        match self.keep.take() {
+            Some(c) => pool.idle.push(c),
+            None => pool.open -= 1,
+        }
+        drop(pool);
+        self.store.returned.notify_one();
     }
 }
 
@@ -121,17 +210,18 @@ impl Snapshot for Reader<'_, '_> {
 
 impl Store for PgStore {
     fn transact(&self, realm: &str, decide: &mut Decide) -> Result<(), StoreError> {
-        self.with(|client, prepared| {
+        let done = self.with(|client, prepared, begun| {
             let mut tx = client.transaction().map_err(unavailable)?;
             let lock = "select 1 from realm where id = $1 for update";
             if tx.query(lock, &[&realm]).map_err(unavailable)?.is_empty() {
                 tx.execute("insert into realm values ($1) on conflict do nothing", &[&realm]).map_err(unavailable)?;
                 tx.query(lock, &[&realm]).map_err(unavailable)?;
             }
+            *begun = true;
             // Each statement sees what was committed before it, and holding the lock means that
             // nothing is committed to this organization until we are done.
             let Some(commit) = decide(&Reader { tx: RefCell::new(&mut tx), realm, prepared })? else {
-                return tx.rollback().map_err(unavailable);
+                return tx.rollback().map(|()| false).map_err(unavailable);
             };
             let (mut keys, mut values, mut gone) = (Vec::new(), Vec::new(), Vec::new());
             for (k, v) in &commit.writes {
@@ -161,21 +251,26 @@ impl Store for PgStore {
             )
             .map_err(unavailable)?;
             // If the connection drops here, it may or may not have been committed.
-            tx.commit().map_err(|e| match e.code() {
-                Some(_) => StoreError::Unavailable(e.to_string()),
+            tx.commit().map(|()| true).map_err(|e| match e.code() {
+                Some(_) => unavailable(e),
                 None => StoreError::Unknown(e.to_string()),
             })
-        })
+        });
+        if matches!(done, Ok(true) | Err(StoreError::Unknown(_))) {
+            self.bell.ring(realm);
+        }
+        done.map(|_| ())
     }
 
     fn read(&self, realm: &str, look: &mut Look) -> Result<(), StoreError> {
-        self.with(|client, prepared| {
+        self.with(|client, prepared, begun| {
             let mut tx = client
                 .build_transaction()
                 .isolation_level(IsolationLevel::RepeatableRead)
                 .read_only(true)
                 .start()
                 .map_err(unavailable)?;
+            *begun = true;
             look(&Reader { tx: RefCell::new(&mut tx), realm, prepared })?;
             tx.commit().map_err(unavailable)
         })
@@ -184,6 +279,9 @@ impl Store for PgStore {
     fn realms(&self) -> Result<Vec<String>, StoreError> {
         // A realm that was only asked about has a row to lock and no log.
         let sql = "select id from realm where exists (select 1 from log where realm = id) order by id collate \"C\"";
-        self.with(|client, _| Ok(client.query(sql, &[]).map_err(unavailable)?.iter().map(|r| r.get(0)).collect()))
+        self.with(|client, _, _| Ok(client.query(sql, &[]).map_err(unavailable)?.iter().map(|r| r.get(0)).collect()))
+    }
+    fn listen(&self, heard: Heard) {
+        self.bell.listen(heard);
     }
 }
