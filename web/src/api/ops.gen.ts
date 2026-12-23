@@ -248,6 +248,8 @@ export type BranchRule = {
   queue?: boolean;
   /** Say what it would have refused, and refuse nothing. */
   report_only?: boolean;
+  /** Checks that another service runs and reports, which have to pass on exactly those contents too. */
+  reported?: (OutsideCheck)[];
   review?: ReviewRules;
 };
 /** A ticket without its texts, for lists. */
@@ -364,6 +366,8 @@ export type Changes = {
 /** A pass or fail result about exact contents. Every result is kept, so a check that failed and then passed on the same contents can be recognised as unreliable (MQ-5, CI-8). */
 export type Check = {
   contents: RepoContents;
+  /** Where that service says more. */
+  link?: string | null;
   name: string;
   /** The outside service that reported it (CI-19). Shown as reported, always. */
   reported_by?: string | null;
@@ -374,6 +378,7 @@ export type Check = {
   /** The workflow and version that defines it, or absent for a reported one. */
   workflow?: (unknown)[] | null;
 };
+export type CheckReportState = "running" | "passed" | "failed";
 export type CheckResult = {
   at: number;
   attempt: number;
@@ -392,6 +397,25 @@ export type CommitView = {
   parents: (Oid)[];
   /** The first line of its message. */
   title: string;
+};
+/** What the catalog shows of each. */
+export type Component = {
+  about: string;
+  /** It can be put in another workflow as a step, with `uses`. */
+  as_step: boolean;
+  built_in: boolean;
+  /** Its name if it is built in, and the workflow's identifier otherwise. */
+  id: string;
+  name: string;
+  /** Where it is kept, unless it is built in. */
+  place?: Scope | null;
+  version: number;
+};
+export type ComponentUser = {
+  name: string;
+  /** The versions of the component that its steps name. Empty if it always runs the newest. */
+  versions: (number)[];
+  workflow: string;
 };
 /** An edit that could not be combined with what others did meanwhile. Neither is lost. */
 export type Conflict = {
@@ -413,6 +437,8 @@ export type ConsideredEvent = {
   at: number;
   /** The event as conditions saw it. */
   event: unknown;
+  /** The run that led to the event, if one did. */
+  from?: string | null;
   id: string;
   outcome: EventOutcome;
   place: Scope;
@@ -640,6 +666,46 @@ export type Device = {
 };
 /** Why an approval does not count. */
 export type Discounted = "no_write" | "contributed" | "took_part" | "agent" | "same_sponsor" | "asked" | "outdated";
+export type Door = {
+  /** What the run was about, such as `pull:k3f9`. A newer preview of the same takes its place. */
+  about: string;
+  at: number;
+  branch?: string | null;
+  closed_at?: number | null;
+  /** For a terminal: the step's command runs before anyone can type. */
+  command_first?: boolean;
+  contents?: RepoContents | null;
+  created_at: number;
+  created_seq: number;
+  /** What the item of the step stood for. */
+  each?: unknown;
+  /** The run and step it was made from. */
+  from: string;
+  id: string;
+  item: number;
+  kind: DoorKind;
+  /** How long it stays open, in minutes. */
+  minutes: number;
+  name: string;
+  /** In words, why it was closed. */
+  note: string;
+  opened_at?: number | null;
+  opened_by: string;
+  place: Scope;
+  /** Where the step serves, for a preview. */
+  port: number;
+  /** The run that keeps it open. */
+  run: string;
+  /** When it was last started. Of the same, the one that was started last stays. */
+  started_seq: number;
+  state: DoorState;
+  step: string;
+  until?: number | null;
+  version: number;
+  workflow: string;
+};
+export type DoorKind = "preview" | "terminal";
+export type DoorState = "open" | "closed" | "starting";
 /** What a fact said before it was corrected. */
 export type Earlier = {
   at: number;
@@ -698,6 +764,11 @@ export type EventOutcome = {
   why: string;
 };
 };
+export type EventPosition = {
+  /** Which one of those that happened at once, from 0. */
+  nth?: number;
+  seq: number;
+};
 /** Evidence a change has to come with (EV-21). */
 export type EvidenceDemand = {
   /** At least one claim supported at this level or a stronger one. */
@@ -712,6 +783,20 @@ export type FailedCase = {
   /** The step's id in the workflow. */
   step: string;
   test: string;
+};
+export type FailingStep = {
+  first_at: number;
+  first_run: string;
+  last_at: number;
+  last_run: string;
+  /** The branch it fails on, as `REPOSITORY/BRANCH`. Empty if the workflow is not about branches. */
+  on: string;
+  place: Scope;
+  /** The step that fails. Empty if the run as a whole does, such as for taking too long. */
+  step: string;
+  /** In how many runs. */
+  times: number;
+  workflow: string;
 };
 export type FieldDef = {
   id: string;
@@ -916,6 +1001,12 @@ export type Lane = {
   projects: (ProjectBrief)[];
 };
 export type Layout = "list" | "board" | "timeline" | "graph";
+/** A run in a chain of runs that started each other. */
+export type LedBy = {
+  /** The workflow's name. */
+  name: string;
+  run: string;
+};
 /** Something that did not fit, or that a trusted run should not see by accident. */
 export type LeftOut = {
   input: unknown;
@@ -1026,6 +1117,14 @@ export type Machine = {
   /** When it last took, reported or asked for work. */
   seen_at: number;
 };
+/** How people are let in to what a machine does. See [`crate::doors`]. */
+export type MachineDoor = {
+  /** For a terminal: run the command before anyone can type. */
+  command_first: boolean;
+  id: string;
+  kind: DoorKind;
+  port: number;
+};
 export type MachineList = {
   /** It was heard from in the last two minutes. */
   answering: boolean;
@@ -1054,6 +1153,8 @@ export type MachineWork = {
   command?: string | null;
   /** The contents to work on. */
   contents?: RepoContents | null;
+  /** People are let in while it runs: to its port, or to a terminal beside it. */
+  door?: MachineDoor | null;
   env: Record<string, string>;
   /** Say something before this, or the step is given to another machine. */
   hold_until: number;
@@ -1066,6 +1167,8 @@ export type MachineWork = {
   /** The names of secrets to ask for with `machines.secrets`, and to set in the environment. */
   secrets: (string)[];
   services: (StepService)[];
+  /** Commands that prepare the container first. */
+  setup?: string | null;
   size: MachineSize;
   split?: MachineSplit | null;
   /** Files that earlier steps kept and this one takes: where each goes, and what to fetch. */
@@ -1344,6 +1447,39 @@ export type Origin = {
   /** Absent when it was trusted from the start. */
   untrusted?: Untrusted | null;
 };
+/** A DSSE envelope, as `cosign` and others read it. */
+export type OriginEnvelope = {
+  /** The statement, in base64. */
+  payload: string;
+  payloadType: string;
+  signatures: (OriginSignature)[];
+};
+export type OriginKey = {
+  id: string;
+  /** Ed25519, as a PEM file. */
+  pem: string;
+};
+export type OriginSignature = {
+  keyid: string;
+  /** Ed25519, in base64. */
+  sig: string;
+};
+export type OriginStated = {
+  at: number;
+  envelope: OriginEnvelope;
+  item: number;
+  made_at: number;
+  name: string;
+  run: string;
+  /** The statement in the envelope. Left out if the signature does not fit it any more. */
+  statement?: Record<string, never> | null;
+};
+/** A check that counts only as one member reports it (CI-19). */
+export type OutsideCheck = {
+  /** The member that the service signs in as. What anyone else reports under this name does not count. */
+  by: string;
+  check: string;
+};
 /** Something to fill in when the template is used. Texts have it as `{{name}}`. */
 export type Parameter = {
   about?: string;
@@ -1361,6 +1497,10 @@ export type PasskeyInfo = {
   id: string;
   last_used: number;
   name: string;
+};
+export type PastEvent = {
+  event: unknown;
+  position: EventPosition;
 };
 export type Pending = {
   org: string;
@@ -1978,6 +2118,8 @@ export type Rule = {
   repo: string;
   /** Say what it would have refused, and refuse nothing. */
   report_only?: boolean;
+  /** Checks that another service runs and reports, which have to pass on exactly those contents too. */
+  reported?: (OutsideCheck)[];
   review?: ReviewRules;
   /** Milliseconds since 1970. */
   set_at: number;
@@ -1998,10 +2140,14 @@ export type RulesAccepted = {
 export type Run = {
   /** Runs about the same subject take turns (WF-11). */
   about: string;
+  /** The earlier run that has to end before this one starts. */
+  ahead?: string | null;
   /** When it next looks at its own time limits. */
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** For a run that keeps a preview or a terminal open. */
+  behind?: RunForDoor | null;
   /** Failures of earlier runs that this one has to try again (MQ-5). */
   cases?: (FailedCase)[];
   cause: RunCause;
@@ -2037,6 +2183,8 @@ export type Run = {
   started: boolean;
   started_at?: number | null;
   state: RunState;
+  /** For a test, which shows what the workflow would do. */
+  trial?: RunTrial | null;
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
@@ -2071,10 +2219,19 @@ export type RunForDeployment = {
   phase: DeploymentPhase;
   target: string;
 };
+/** What a run for a door does. Such a run has only one step in it. */
+export type RunForDoor = {
+  /** The step's position in the workflow. */
+  at: number;
+  door: string;
+  kind: DoorKind;
+};
 export type RunPause = {
   at: number;
   by?: string | null;
   cause: RunPauseCause;
+  /** Other runs wait because of it, and the owner was told (WF-11). */
+  told?: boolean;
   /** When it is cancelled if nobody resumes it. The clock stands still in an emergency stop. */
   until: number;
   was_cancelling: boolean;
@@ -2082,6 +2239,26 @@ export type RunPause = {
 export type RunPauseCause = "person" | "budget" | "emergency" | "owner" | "parent";
 export type RunStartedBy = "event" | "schedule" | "request" | "hand" | "workflow" | "plumbline";
 export type RunState = "running" | "paused" | "succeeded" | "failed" | "cancelled" | "queued" | "waiting" | "cancelling";
+/** What makes a run a test. */
+export type RunTrial = {
+  by: string;
+  /** The text is not that of a saved version. */
+  changed: boolean;
+  /** Each condition for starting, and whether it held. */
+  conditions: (TrialCondition)[];
+  /** What to do instead of only saying what a step would do, by its `id`. */
+  steps?: Record<string, TrialStep>;
+  /** Why this event would not have started the workflow. The test went on all the same. */
+  would_not?: string | null;
+};
+export type SampleEvent = {
+  data?: unknown;
+  /** Such as `branch.moved`, or `schedule` or `request`. */
+  kind: string;
+  /** The workflow's own place if left out. */
+  place?: Scope | null;
+  subject?: string;
+};
 /** A place with its own access: `org`, `team:…`, `repo:…`, `channel:…`, `member:…`. Everything stored is in exactly one, and access is never set on anything smaller. */
 export type Scope = string;
 /** What can be seen of a secret. Its value cannot be read back by anyone. */
@@ -2198,7 +2375,13 @@ export type StepKeep = {
   /** A path in the step's folder, where `*` is any part of a name and `**` any folders. */
   path: string;
 };
-export type StepKind = "command" | "deploy" | "agent" | "ask" | "act" | "call" | "wait" | "workflow";
+export type StepKind = "command" | "deploy" | "preview" | "agent" | "ask" | "act" | "call" | "wait" | "workflow";
+export type StepPreview = {
+  /** How long it stays open. 8 if left out, and 168 at most. It holds a machine for that long. */
+  hours?: number | null;
+  /** Where the command serves the page, such as `3000`. */
+  port: number;
+};
 /** A step of a run, or one item of a step with `each`. */
 export type StepRun = {
   /** Set aside for the current attempt, in millionths of a dollar. */
@@ -2217,6 +2400,8 @@ export type StepRun = {
   decision?: string | null;
   /** The deployment it waits for. */
   deployment?: string | null;
+  /** The preview it waits for, or started. */
+  door?: string | null;
   /** What `each` stands for in this item. */
   each?: unknown;
   ended_at?: number | null;
@@ -2248,6 +2433,8 @@ export type StepRun = {
   state: StepState;
   /** When its attempt, its wait, or the delay before trying again is over. */
   until?: number | null;
+  /** What it would have done, if it only said so in a test. */
+  would?: WouldDo | null;
 };
 /** Another program that a step uses, such as a database (CI-5). */
 export type StepService = {
@@ -2313,6 +2500,11 @@ export type Template = {
   origin: Origin;
   parameters: (Parameter)[];
   team: string;
+};
+export type TestBase = {
+  /** The version it was about, if it was about code. */
+  commit?: string | null;
+  run: string;
 };
 export type TestChange = "same" | "new" | "broken" | "fixed" | "skipped" | "unskipped" | "unknown";
 /** One test in one attempt. */
@@ -2498,6 +2690,27 @@ export type TranscriptPart = {
 } | {
   ended: AgentOutcome;
 };
+export type TrialCondition = {
+  /** The trigger's position in `on`. Left out for the condition of the whole workflow. */
+  trigger?: number | null;
+  /** As it is written, if there is one. */
+  when?: string | null;
+  /** Left out if it held. */
+  why_not?: string | null;
+};
+/** What a step does in a test. */
+export type TrialStep = "act" | "say" | {
+  result_of: string;
+} | {
+  output: unknown;
+};
+export type TryEvent = {
+  considered: string;
+} | {
+  past: EventPosition;
+} | {
+  sample: SampleEvent;
+};
 export type TypeDef = {
   id: string;
   name: string;
@@ -2583,8 +2796,14 @@ export type UsageSum = {
   succeeded: number;
   /** Milliseconds that work was ready and had to wait: for its turn, or for a machine. */
   waited: number;
-  /** Milliseconds spent running. */
+  /** Milliseconds that steps worked, added up also where they worked at once. Steps that wait for a time, a person or another workflow are left out. */
   worked: number;
+};
+/** An image that a step ran in, or that of a service it used. */
+export type UsedImage = {
+  /** `sha256:` and the digest that the name stood for. */
+  digest: string;
+  name: string;
 };
 export type Verdict = "approve" | "request_changes" | "comment";
 export type VersionWhy = "opened" | "pushed" | "rewritten" | "reopened";
@@ -2601,6 +2820,14 @@ export type WaitStep = {
 export type What = "folder" | "file" | "program" | "link" | "submodule";
 export type Which = {
   ticket: string;
+};
+/** A place to run commands in: always the same, clean, and shut off from others (CI-2). */
+export type WorkEnvironment = {
+  env?: Record<string, string>;
+  image?: string | null;
+  /** Commands that prepare it, such as installing a tool. */
+  setup?: string | null;
+  size?: MachineSize;
 };
 export type Workflow = {
   about: string;
@@ -2620,18 +2847,34 @@ export type Workflow = {
   path?: string | null;
   /** The team, repository or organization it belongs to. */
   place: Scope;
+  /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
+  repairs?: boolean;
+  /** A change to it waits until someone else accepts it. */
+  reviewed?: boolean;
+  /** Other workflows can run it, or use its step. */
+  shared?: boolean;
   status: WorkflowStatus;
+  /** The components that it uses, so that whoever changes one knows for whom. */
+  uses?: (string)[];
   /** The version that runs. Versions count from 1. */
   version: number;
+  /** The version that waits, if it is not kept in a repository. */
+  waits?: WorkflowWaits | null;
 };
 export type WorkflowAsStep = {
   /** The workflow's identifier. */
   id: string;
   inputs?: Record<string, never>;
+  /** The one in force when it runs, if left out. */
+  version?: number | null;
 };
 export type WorkflowDefinition = {
   /** What it is for, in a sentence. */
   about?: string;
+  /** Where steps run, by name, such as `dev`. Checks, agents and people who open a terminal in a run all get the same. */
+  environments?: Record<string, WorkEnvironment>;
+  /** How to use it, for others who run it from their workflows. A few lines. */
+  help?: string;
   /** Asked for when it is started by hand or by another workflow. Read as `inputs.name`. */
   inputs?: (WorkflowInput)[];
   limits?: WorkflowLimits;
@@ -2722,6 +2965,15 @@ export type WorkflowProblem = {
   /** The step it is in, by position from 0. */
   step?: number | null;
 };
+export type WorkflowProposalPart = {
+  commands: (string)[];
+  /** The file that shows how, such as `web/package.json`. */
+  from: string;
+  image: string;
+  /** Addresses it can reach, to fetch what it needs. */
+  reach: (string)[];
+  step: string;
+};
 export type WorkflowStatus = "on" | "draft" | "paused" | "removed";
 /** Exactly one of `run`, `agent`, `ask`, `act`, `call`, `wait` and `workflow`. */
 export type WorkflowStep = {
@@ -2742,6 +2994,8 @@ export type WorkflowStep = {
   each?: unknown;
   /** For commands and agents. */
   env?: Record<string, string>;
+  /** The name of the environment it runs in. What the step itself says wins. */
+  environment?: string | null;
   /** Short name for use in other steps, such as `test`. */
   id: string;
   /** What to do when nobody knows whether it happened. */
@@ -2761,6 +3015,8 @@ export type WorkflowStep = {
   name?: string;
   /** Steps that have to end first. The step before it if left out. Empty to start at once. */
   needs?: (string)[] | null;
+  /** Keeps the command running for people to try, such as the shop as a pull request changes it. The step ends once the port answers. The copy is closed when a newer one is ready, and when the pull request or branch is. */
+  preview?: StepPreview | null;
   /** Whether doing it twice does no harm. Yes if left out, except for calls that are not `GET`. */
   repeatable?: boolean | null;
   /** How many more times to try after a failure. */
@@ -2775,14 +3031,20 @@ export type WorkflowStep = {
   secrets?: (string)[];
   /** Started before the step, ready when it starts, and reached at `localhost`. */
   services?: (StepService)[];
+  /** Commands that prepare the container before the step's own work, such as installing a tool. */
+  setup?: string | null;
   size?: MachineSize;
   /** Divides test files over several machines by how long they took before. */
   split?: StepSplit | null;
   /** Earlier steps whose kept files are put in this step's folder. Those of a step that ran several times are put in folders such as `test-1` and `test-2`. */
   take?: (string)[];
+  /** A step that is shared: `NAME@VERSION` from the catalog, such as `node-test@1`. It takes the place of what this step does. What it needs has to be in `may`. */
+  uses?: string | null;
   wait?: WaitStep | null;
   /** A condition. The step is skipped if it does not hold. */
   when?: string | null;
+  /** What it asks for. */
+  with?: Record<string, never>;
   /** Combinations to leave out. One setting is enough to leave out all that have it. */
   without?: (Record<string, never>)[];
   workflow?: WorkflowAsStep | null;
@@ -2805,7 +3067,7 @@ export type WorkflowTrigger = {
   schedule?: string | null;
   /** With `request`: the name of the secret that the sender signs its requests with. */
   signed_with?: string | null;
-  /** A condition, such as `event.data.branch == 'main'`. */
+  /** A condition, such as `event.data.branch == 'main'`. `event.about` has what is set on the ticket an event is about, such as `event.about.type == 'bug'`. */
   when?: string | null;
   /** The time zone of the schedule, such as `America/Argentina/Buenos_Aires`. UTC if left out. */
   zone?: string | null;
@@ -2832,6 +3094,15 @@ export type WorkflowWaits = {
   version: number;
   /** What it could do that the version in force cannot, in words. */
   widens: (string)[];
+};
+/** What a step of a test would have done. */
+export type WouldDo = {
+  /** What it would cost, in millionths of a dollar. */
+  cost: number;
+  /** `cost` is what it cost on average lately, and not the most that it could. */
+  usual: boolean;
+  /** As in the workflow, with its values filled in. Values that only a step that was not done could give stay as they are written. */
+  what: unknown;
 };
 
 export interface Ops {
@@ -3457,6 +3728,30 @@ export interface Ops {
 }; output: {
   checks: (Check)[];
 } };
+  /** For another service: says how its check went on one exact version. It is always shown as reported, and is required for a branch only if the branch's rules name it and you. */
+  "checks.report": { input: {
+  /** The whole identifier of the commit that was checked. */
+  commit: string;
+  /** Where to read more. */
+  link?: string | null;
+  /** What the check is called, such as `licenses`. */
+  name: string;
+  repo: string;
+  state: CheckReportState;
+}; output: {
+  contents: RepoContents;
+  /** Where that service says more. */
+  link?: string | null;
+  name: string;
+  /** The outside service that reported it (CI-19). Shown as reported, always. */
+  reported_by?: string | null;
+  /** In order. */
+  results: (CheckResult)[];
+  run?: string | null;
+  state: CheckState;
+  /** The workflow and version that defines it, or absent for a reported one. */
+  workflow?: (unknown)[] | null;
+} };
   /** For each line of a file, the commit that wrote it, also where the file has moved since. */
   "code.blame": { input: {
   /** A branch, a tag or a commit. The default branch if left out. */
@@ -3757,6 +4052,8 @@ export interface Ops {
   repo: string;
   /** Say what it would have refused, and refuse nothing. */
   report_only?: boolean;
+  /** Checks that another service runs and reports, which have to pass on exactly those contents too. */
+  reported?: (OutsideCheck)[];
   review?: ReviewRules;
   /** Milliseconds since 1970. */
   set_at: number;
@@ -3774,6 +4071,36 @@ export interface Ops {
   items: (TagView)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** One component: how to use it, what it asks for and gives back, its text, and which workflows use it. */
+  "components.get": { input: {
+  component: string;
+  /** The newest if left out. */
+  version?: number | null;
+}; output: {
+  component: Component;
+  /** A step that uses it, to put in a workflow. */
+  example: string;
+  help: string;
+  inputs: (WorkflowInput)[];
+  /** What a workflow that uses it as a step has to allow itself. */
+  needs: WorkflowPermissions;
+  newest: number;
+  /** The names of what a workflow that runs it gets back. */
+  outputs: (string)[];
+  /** A whole workflow with that step, to begin with. */
+  start: string;
+  text: string;
+  /** The workflows that you can see and that use it, in any version. */
+  used_by: (ComponentUser)[];
+} };
+  /** Steps and workflows that you can use in yours: those that are built in, and those that your organization shares. */
+  "components.list": { input: {
+  /** Only those with this in their name or description. */
+  search?: string | null;
+}; output: {
+  /** Your organization's first. */
+  items: (Component)[];
 } };
   /** One cycle of a team, and how much is planned and finished in it. Use tickets.list with the cycle in the filter for its tickets. */
   "cycles.get": { input: {
@@ -4329,6 +4656,8 @@ export interface Ops {
   attempt: StepAttempt;
   /** It failed because the command said so, after it ran to its end. */
   by_command?: boolean;
+  /** The step's image and those of its services, as they were found. */
+  images?: (UsedImage)[];
   /** The key its hash was given for. */
   key: string;
   machine: string;
@@ -4341,6 +4670,50 @@ export interface Ops {
   /** False if the step was no longer this machine's to finish. */
   counted: boolean;
 } };
+  /** For the server: whether this machine may hold lines open for visitors, and for which preview or terminal. */
+  "machines.line": { input: {
+  attempt: StepAttempt;
+  /** The key its hash was given for. */
+  key: string;
+  machine: string;
+}; output: {
+  /** What the run was about, such as `pull:k3f9`. A newer preview of the same takes its place. */
+  about: string;
+  at: number;
+  branch?: string | null;
+  closed_at?: number | null;
+  /** For a terminal: the step's command runs before anyone can type. */
+  command_first?: boolean;
+  contents?: RepoContents | null;
+  created_at: number;
+  created_seq: number;
+  /** What the item of the step stood for. */
+  each?: unknown;
+  /** The run and step it was made from. */
+  from: string;
+  id: string;
+  item: number;
+  kind: DoorKind;
+  /** How long it stays open, in minutes. */
+  minutes: number;
+  name: string;
+  /** In words, why it was closed. */
+  note: string;
+  opened_at?: number | null;
+  opened_by: string;
+  place: Scope;
+  /** Where the step serves, for a preview. */
+  port: number;
+  /** The run that keeps it open. */
+  run: string;
+  /** When it was last started. Of the same, the one that was started last stays. */
+  started_seq: number;
+  state: DoorState;
+  step: string;
+  until?: number | null;
+  version: number;
+  workflow: string;
+} };
   /** The machines attached to a place, whether each is answering, and what it is doing. Of every place you can see, if you name none. */
   "machines.list": { input: {
   after?: string | null;
@@ -4350,6 +4723,13 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
+  /** For the runner program: what it does can now be visited. */
+  "machines.ready": { input: {
+  attempt: StepAttempt;
+  /** The key its hash was given for. */
+  key: string;
+  machine: string;
+}; output: Record<string, never> };
   /** Detaches a machine. What it was doing is given to another. */
   "machines.remove": { input: {
   machine: string;
@@ -4529,6 +4909,194 @@ export interface Ops {
   facts: (Found)[];
   /** Matches left out because they came from outside and nobody has accepted them. Reading them would make this run untrusted. Ask for them with `untrusted`. */
   held_back: number;
+} };
+  /** The signed statements about a file, by its SHA-256: the code, the step, the image and the machine that made it. They stay when the file is gone. */
+  "origin.find": { input: {
+  /** The SHA-256 of the file, in hexadecimal. */
+  hash: string;
+}; output: {
+  /** Newest first. None if no step here made this file, or if you cannot see where it was made. */
+  items: (OriginStated)[];
+} };
+  /** The public keys that statements about files are signed with, to check them without Plumbline. */
+  "origin.keys": { input: Record<string, never>; output: {
+  /** The one in use first. The others signed earlier statements. */
+  items: (OriginKey)[];
+} };
+  /** Ends a preview or terminal now, and gives its machine back. */
+  "previews.close": { input: {
+  preview: string;
+}; output: {
+  /** What the run was about, such as `pull:k3f9`. A newer preview of the same takes its place. */
+  about: string;
+  at: number;
+  branch?: string | null;
+  closed_at?: number | null;
+  /** For a terminal: the step's command runs before anyone can type. */
+  command_first?: boolean;
+  contents?: RepoContents | null;
+  created_at: number;
+  created_seq: number;
+  /** What the item of the step stood for. */
+  each?: unknown;
+  /** The run and step it was made from. */
+  from: string;
+  id: string;
+  item: number;
+  kind: DoorKind;
+  /** How long it stays open, in minutes. */
+  minutes: number;
+  name: string;
+  /** In words, why it was closed. */
+  note: string;
+  opened_at?: number | null;
+  opened_by: string;
+  place: Scope;
+  /** Where the step serves, for a preview. */
+  port: number;
+  /** The run that keeps it open. */
+  run: string;
+  /** When it was last started. Of the same, the one that was started last stays. */
+  started_seq: number;
+  state: DoorState;
+  step: string;
+  until?: number | null;
+  version: number;
+  workflow: string;
+} };
+  /** Lets you into an open preview or terminal, and records that you were there. Its page does this for you. */
+  "previews.enter": { input: {
+  preview: string;
+}; output: {
+  /** What the run was about, such as `pull:k3f9`. A newer preview of the same takes its place. */
+  about: string;
+  at: number;
+  branch?: string | null;
+  closed_at?: number | null;
+  /** For a terminal: the step's command runs before anyone can type. */
+  command_first?: boolean;
+  contents?: RepoContents | null;
+  created_at: number;
+  created_seq: number;
+  /** What the item of the step stood for. */
+  each?: unknown;
+  /** The run and step it was made from. */
+  from: string;
+  id: string;
+  item: number;
+  kind: DoorKind;
+  /** How long it stays open, in minutes. */
+  minutes: number;
+  name: string;
+  /** In words, why it was closed. */
+  note: string;
+  opened_at?: number | null;
+  opened_by: string;
+  place: Scope;
+  /** Where the step serves, for a preview. */
+  port: number;
+  /** The run that keeps it open. */
+  run: string;
+  /** When it was last started. Of the same, the one that was started last stays. */
+  started_seq: number;
+  state: DoorState;
+  step: string;
+  until?: number | null;
+  version: number;
+  workflow: string;
+} };
+  /** One preview or terminal: whether it is open, what it was made from, and until when it lasts. */
+  "previews.get": { input: {
+  preview: string;
+}; output: {
+  /** What the run was about, such as `pull:k3f9`. A newer preview of the same takes its place. */
+  about: string;
+  at: number;
+  branch?: string | null;
+  closed_at?: number | null;
+  /** For a terminal: the step's command runs before anyone can type. */
+  command_first?: boolean;
+  contents?: RepoContents | null;
+  created_at: number;
+  created_seq: number;
+  /** What the item of the step stood for. */
+  each?: unknown;
+  /** The run and step it was made from. */
+  from: string;
+  id: string;
+  item: number;
+  kind: DoorKind;
+  /** How long it stays open, in minutes. */
+  minutes: number;
+  name: string;
+  /** In words, why it was closed. */
+  note: string;
+  opened_at?: number | null;
+  opened_by: string;
+  place: Scope;
+  /** Where the step serves, for a preview. */
+  port: number;
+  /** The run that keeps it open. */
+  run: string;
+  /** When it was last started. Of the same, the one that was started last stays. */
+  started_seq: number;
+  state: DoorState;
+  step: string;
+  until?: number | null;
+  version: number;
+  workflow: string;
+} };
+  /** Running copies of changes that people can try, and terminals in the environment of a step. The newest first. Of every place you can see, if you name none. */
+  "previews.list": { input: {
+  /** Only those made for this, such as `pull:k3f9`. */
+  about?: string | null;
+  after?: string | null;
+  place?: Scope | null;
+}; output: {
+  items: (Door)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Starts a closed preview again, from the same version of the code. */
+  "previews.start_again": { input: {
+  preview: string;
+}; output: {
+  /** What the run was about, such as `pull:k3f9`. A newer preview of the same takes its place. */
+  about: string;
+  at: number;
+  branch?: string | null;
+  closed_at?: number | null;
+  /** For a terminal: the step's command runs before anyone can type. */
+  command_first?: boolean;
+  contents?: RepoContents | null;
+  created_at: number;
+  created_seq: number;
+  /** What the item of the step stood for. */
+  each?: unknown;
+  /** The run and step it was made from. */
+  from: string;
+  id: string;
+  item: number;
+  kind: DoorKind;
+  /** How long it stays open, in minutes. */
+  minutes: number;
+  name: string;
+  /** In words, why it was closed. */
+  note: string;
+  opened_at?: number | null;
+  opened_by: string;
+  place: Scope;
+  /** Where the step serves, for a preview. */
+  port: number;
+  /** The run that keeps it open. */
+  run: string;
+  /** When it was last started. Of the same, the one that was started last stays. */
+  started_seq: number;
+  state: DoorState;
+  step: string;
+  until?: number | null;
+  version: number;
+  workflow: string;
 } };
   /** Creates a project for one or more teams, with a goal and, if you like, dates, milestones, and projects that come first. */
   "projects.create": { input: {
@@ -5737,10 +6305,14 @@ export interface Ops {
 }; output: {
   /** Runs about the same subject take turns (WF-11). */
   about: string;
+  /** The earlier run that has to end before this one starts. */
+  ahead?: string | null;
   /** When it next looks at its own time limits. */
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** For a run that keeps a preview or a terminal open. */
+  behind?: RunForDoor | null;
   /** Failures of earlier runs that this one has to try again (MQ-5). */
   cases?: (FailedCase)[];
   cause: RunCause;
@@ -5776,6 +6348,8 @@ export interface Ops {
   started: boolean;
   started_at?: number | null;
   state: RunState;
+  /** For a test, which shows what the workflow would do. */
+  trial?: RunTrial | null;
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
@@ -5811,11 +6385,21 @@ export interface Ops {
   /** Pass as `expect` when changing the run. */
   at: number;
   definition: WorkflowDefinition;
+  /** The runs that led to this one, the first of them first. */
+  led_by: (LedBy)[];
   led_to: (Run)[];
   /** What it spent and what is set aside, in millionths of a dollar. */
   money?: Budget | null;
   run: Run;
   steps: (StepRun)[];
+} };
+  /** The workflows that let an agent look at a run that failed. Start one with workflows.start, and give it the run's identifier as the input called run. */
+  "runs.helpers": { input: {
+  run: string;
+}; output: {
+  items: (Workflow)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
 } };
   /** Runs of a workflow or of a place, newest first. All that you can see, if you name neither. */
   "runs.list": { input: {
@@ -5853,16 +6437,68 @@ export interface Ops {
   next?: number | null;
   total: number;
 } };
+  /** Opens a terminal in the environment of a step that has ended: the same image, code, files and services, but none of its secrets. Who opens it, and when, is recorded. */
+  "runs.open_terminal": { input: {
+  /** The step's position, from `runs.get`. */
+  at: number;
+  /** Runs the step's command first, so that what it left behind can be looked at. */
+  command_first?: boolean;
+  item?: number;
+  /** How long it stays open. 30 if left out, and 240 at most. */
+  minutes?: number | null;
+  run: string;
+}; output: {
+  /** What the run was about, such as `pull:k3f9`. A newer preview of the same takes its place. */
+  about: string;
+  at: number;
+  branch?: string | null;
+  closed_at?: number | null;
+  /** For a terminal: the step's command runs before anyone can type. */
+  command_first?: boolean;
+  contents?: RepoContents | null;
+  created_at: number;
+  created_seq: number;
+  /** What the item of the step stood for. */
+  each?: unknown;
+  /** The run and step it was made from. */
+  from: string;
+  id: string;
+  item: number;
+  kind: DoorKind;
+  /** How long it stays open, in minutes. */
+  minutes: number;
+  name: string;
+  /** In words, why it was closed. */
+  note: string;
+  opened_at?: number | null;
+  opened_by: string;
+  place: Scope;
+  /** Where the step serves, for a preview. */
+  port: number;
+  /** The run that keeps it open. */
+  run: string;
+  /** When it was last started. Of the same, the one that was started last stays. */
+  started_seq: number;
+  state: DoorState;
+  step: string;
+  until?: number | null;
+  version: number;
+  workflow: string;
+} };
   /** Stops a run for now. What was being done starts again when it is resumed. */
   "runs.pause": { input: {
   run: string;
 }; output: {
   /** Runs about the same subject take turns (WF-11). */
   about: string;
+  /** The earlier run that has to end before this one starts. */
+  ahead?: string | null;
   /** When it next looks at its own time limits. */
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** For a run that keeps a preview or a terminal open. */
+  behind?: RunForDoor | null;
   /** Failures of earlier runs that this one has to try again (MQ-5). */
   cases?: (FailedCase)[];
   cause: RunCause;
@@ -5898,6 +6534,8 @@ export interface Ops {
   started: boolean;
   started_at?: number | null;
   state: RunState;
+  /** For a test, which shows what the workflow would do. */
+  trial?: RunTrial | null;
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
@@ -5917,10 +6555,14 @@ export interface Ops {
 }; output: {
   /** Runs about the same subject take turns (WF-11). */
   about: string;
+  /** The earlier run that has to end before this one starts. */
+  ahead?: string | null;
   /** When it next looks at its own time limits. */
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** For a run that keeps a preview or a terminal open. */
+  behind?: RunForDoor | null;
   /** Failures of earlier runs that this one has to try again (MQ-5). */
   cases?: (FailedCase)[];
   cause: RunCause;
@@ -5956,6 +6598,8 @@ export interface Ops {
   started: boolean;
   started_at?: number | null;
   state: RunState;
+  /** For a test, which shows what the workflow would do. */
+  trial?: RunTrial | null;
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
@@ -5973,10 +6617,14 @@ export interface Ops {
 }; output: {
   /** Runs about the same subject take turns (WF-11). */
   about: string;
+  /** The earlier run that has to end before this one starts. */
+  ahead?: string | null;
   /** When it next looks at its own time limits. */
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** For a run that keeps a preview or a terminal open. */
+  behind?: RunForDoor | null;
   /** Failures of earlier runs that this one has to try again (MQ-5). */
   cases?: (FailedCase)[];
   cause: RunCause;
@@ -6012,6 +6660,8 @@ export interface Ops {
   started: boolean;
   started_at?: number | null;
   state: RunState;
+  /** For a test, which shows what the workflow would do. */
+  trial?: RunTrial | null;
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
@@ -6027,10 +6677,14 @@ export interface Ops {
 }; output: {
   /** Runs about the same subject take turns (WF-11). */
   about: string;
+  /** The earlier run that has to end before this one starts. */
+  ahead?: string | null;
   /** When it next looks at its own time limits. */
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** For a run that keeps a preview or a terminal open. */
+  behind?: RunForDoor | null;
   /** Failures of earlier runs that this one has to try again (MQ-5). */
   cases?: (FailedCase)[];
   cause: RunCause;
@@ -6066,6 +6720,8 @@ export interface Ops {
   started: boolean;
   started_at?: number | null;
   state: RunState;
+  /** For a test, which shows what the workflow would do. */
+  trial?: RunTrial | null;
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
@@ -6360,7 +7016,7 @@ export interface Ops {
   "tests.results": { input: {
   /** The step's position, from `runs.get`. All steps if left out. */
   at?: number | null;
-  /** The commit to compare with, such as where the branch began. The run of the same step before this one, if left out or if that commit has no results. */
+  /** The commit to compare with, such as where the branch began. If left out, or if that commit has no results: the latest run before this one for the default branch, or else the one before. */
   base?: string | null;
   /** At most this many. 200 if left out. */
   limit?: number | null;
@@ -6371,7 +7027,7 @@ export interface Ops {
   slowest?: boolean;
 }; output: {
   /** The run it was compared with. */
-  compared_with?: string | null;
+  compared_with?: TestBase | null;
   failed: number;
   /** Tests that the base had and this run does not. */
   gone: (string)[];
@@ -7913,7 +8569,7 @@ export interface Ops {
   /** In the order to show them. One group without a key if nothing was asked to group by. */
   groups: (TicketGroup)[];
 } };
-  /** Accepts a change to a workflow in a repository that lets it do more than before. Until then the earlier version runs. */
+  /** Accepts a change to a workflow that waits: one in a repository that lets it do more than before, or any change where a second person is asked for. Until then the earlier version runs. */
   "workflows.accept": { input: {
   /** Exactly the version you looked at. */
   version: number;
@@ -7936,9 +8592,19 @@ export interface Ops {
   path?: string | null;
   /** The team, repository or organization it belongs to. */
   place: Scope;
+  /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
+  repairs?: boolean;
+  /** A change to it waits until someone else accepts it. */
+  reviewed?: boolean;
+  /** Other workflows can run it, or use its step. */
+  shared?: boolean;
   status: WorkflowStatus;
+  /** The components that it uses, so that whoever changes one knows for whom. */
+  uses?: (string)[];
   /** The version that runs. Versions count from 1. */
   version: number;
+  /** The version that waits, if it is not kept in a repository. */
+  waits?: WorkflowWaits | null;
 } };
   /** Finds the mistakes in a workflow's text without saving it, and says in words what it could do. */
   "workflows.check": { input: {
@@ -7951,6 +8617,43 @@ export interface Ops {
   /** The same workflow as data, if the text could be read. */
   definition?: WorkflowDefinition | null;
   problems: (WorkflowProblem)[];
+} };
+  /** Turns down a change to a workflow that waits. The version in force stays, and the text of the change can still be read among the versions. */
+  "workflows.decline": { input: {
+  /** Exactly the version you looked at. */
+  version: number;
+  workflow: string;
+}; output: {
+  about: string;
+  created_at: number;
+  created_by: string;
+  id: string;
+  /** The number of the newest version. One that waits to be accepted does not run yet. */
+  latest?: number;
+  /** The event kinds it listens to, and where. */
+  listens: ((unknown)[])[];
+  /** Events that matched while it was paused. */
+  missed: number;
+  name: string;
+  /** Accountable for what it does. It can never do more than they can (ACC-12). */
+  owner: string;
+  /** The file in its repository that says what it is, if it is kept there. */
+  path?: string | null;
+  /** The team, repository or organization it belongs to. */
+  place: Scope;
+  /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
+  repairs?: boolean;
+  /** A change to it waits until someone else accepts it. */
+  reviewed?: boolean;
+  /** Other workflows can run it, or use its step. */
+  shared?: boolean;
+  status: WorkflowStatus;
+  /** The components that it uses, so that whoever changes one knows for whom. */
+  uses?: (string)[];
+  /** The version that runs. Versions count from 1. */
+  version: number;
+  /** The version that waits, if it is not kept in a repository. */
+  waits?: WorkflowWaits | null;
 } };
   /** One workflow: its text, the same as data, what it may do, and what it may do in words. */
   "workflows.get": { input: {
@@ -7999,6 +8702,14 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
+  /** What happened lately that a workflow listens for, newest first, to test it with. */
+  "workflows.past": { input: {
+  /** A text that is not saved. The version in force if left out. */
+  text?: string | null;
+  workflow: string;
+}; output: {
+  items: (PastEvent)[];
+} };
   /** Stops a workflow from starting runs. Runs already started go on. Events it misses are kept, and can be replayed. */
   "workflows.pause": { input: {
   workflow: string;
@@ -8020,9 +8731,45 @@ export interface Ops {
   path?: string | null;
   /** The team, repository or organization it belongs to. */
   place: Scope;
+  /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
+  repairs?: boolean;
+  /** A change to it waits until someone else accepts it. */
+  reviewed?: boolean;
+  /** Other workflows can run it, or use its step. */
+  shared?: boolean;
   status: WorkflowStatus;
+  /** The components that it uses, so that whoever changes one knows for whom. */
+  uses?: (string)[];
   /** The version that runs. Versions count from 1. */
   version: number;
+  /** The version that waits, if it is not kept in a repository. */
+  waits?: WorkflowWaits | null;
+} };
+  /** Steps of workflows that failed when they last ran, each with since when and in how many runs. Whoever is accountable for a workflow is told once when a problem begins, and not again for each run. */
+  "workflows.problems": { input: {
+  after?: string | null;
+  /** Of every place you can see, if you name neither this nor a workflow. */
+  place?: Scope | null;
+  workflow?: string | null;
+}; output: {
+  items: (FailingStep)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Looks at the files of a repository and proposes a workflow that tests it. Nothing is saved: to accept it, save the text with `on` set. */
+  "workflows.propose": { input: {
+  repo: string;
+}; output: {
+  /** How many workflows the repository already has. */
+  already: number;
+  /** The version it was made for. Absent while the repository is empty. */
+  commit?: string | null;
+  /** What it does, and which file each part comes from. */
+  parts: (WorkflowProposalPart)[];
+  /** The workflow, ready to be saved. Absent if nothing in the repository says how to test it. */
+  text?: string | null;
+  /** Folders that look like they need a check, but that say nothing about how to test them. */
+  without: (string)[];
 } };
   /** For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account. */
   "workflows.receive": { input: {
@@ -8048,10 +8795,14 @@ export interface Ops {
 }; output: {
   /** Runs about the same subject take turns (WF-11). */
   about: string;
+  /** The earlier run that has to end before this one starts. */
+  ahead?: string | null;
   /** When it next looks at its own time limits. */
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** For a run that keeps a preview or a terminal open. */
+  behind?: RunForDoor | null;
   /** Failures of earlier runs that this one has to try again (MQ-5). */
   cases?: (FailedCase)[];
   cause: RunCause;
@@ -8087,6 +8838,8 @@ export interface Ops {
   started: boolean;
   started_at?: number | null;
   state: RunState;
+  /** For a test, which shows what the workflow would do. */
+  trial?: RunTrial | null;
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
@@ -8096,8 +8849,46 @@ export interface Ops {
   worked: number;
   workflow: string;
 } };
+  /** Decides whether changes to a workflow that is on wait until someone other than their author accepts them. For workflows that are not kept in a repository, where pull requests do this. */
+  "workflows.review": { input: {
+  needed: boolean;
+  workflow: string;
+}; output: {
+  about: string;
+  created_at: number;
+  created_by: string;
+  id: string;
+  /** The number of the newest version. One that waits to be accepted does not run yet. */
+  latest?: number;
+  /** The event kinds it listens to, and where. */
+  listens: ((unknown)[])[];
+  /** Events that matched while it was paused. */
+  missed: number;
+  name: string;
+  /** Accountable for what it does. It can never do more than they can (ACC-12). */
+  owner: string;
+  /** The file in its repository that says what it is, if it is kept there. */
+  path?: string | null;
+  /** The team, repository or organization it belongs to. */
+  place: Scope;
+  /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
+  repairs?: boolean;
+  /** A change to it waits until someone else accepts it. */
+  reviewed?: boolean;
+  /** Other workflows can run it, or use its step. */
+  shared?: boolean;
+  status: WorkflowStatus;
+  /** The components that it uses, so that whoever changes one knows for whom. */
+  uses?: (string)[];
+  /** The version that runs. Versions count from 1. */
+  version: number;
+  /** The version that waits, if it is not kept in a repository. */
+  waits?: WorkflowWaits | null;
+} };
   /** Creates a workflow, or saves a new version of one. A new one does nothing until it is turned on. */
   "workflows.save": { input: {
+  /** Also turns a new one on, which takes manage access. */
+  on?: boolean;
   /** Where to create it, such as `team:core`. It cannot be moved later. */
   place?: Scope | null;
   /** The workflow in TOML. `workflows.check` says what is wrong with it, if anything. */
@@ -8122,9 +8913,19 @@ export interface Ops {
   path?: string | null;
   /** The team, repository or organization it belongs to. */
   place: Scope;
+  /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
+  repairs?: boolean;
+  /** A change to it waits until someone else accepts it. */
+  reviewed?: boolean;
+  /** Other workflows can run it, or use its step. */
+  shared?: boolean;
   status: WorkflowStatus;
+  /** The components that it uses, so that whoever changes one knows for whom. */
+  uses?: (string)[];
   /** The version that runs. Versions count from 1. */
   version: number;
+  /** The version that waits, if it is not kept in a repository. */
+  waits?: WorkflowWaits | null;
 } };
   /** Starts a workflow by hand with values for its inputs, if the workflow allows that. */
   "workflows.start": { input: {
@@ -8135,10 +8936,14 @@ export interface Ops {
 }; output: {
   /** Runs about the same subject take turns (WF-11). */
   about: string;
+  /** The earlier run that has to end before this one starts. */
+  ahead?: string | null;
   /** When it next looks at its own time limits. */
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** For a run that keeps a preview or a terminal open. */
+  behind?: RunForDoor | null;
   /** Failures of earlier runs that this one has to try again (MQ-5). */
   cases?: (FailedCase)[];
   cause: RunCause;
@@ -8174,6 +8979,8 @@ export interface Ops {
   started: boolean;
   started_at?: number | null;
   state: RunState;
+  /** For a test, which shows what the workflow would do. */
+  trial?: RunTrial | null;
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
@@ -8204,9 +9011,97 @@ export interface Ops {
   path?: string | null;
   /** The team, repository or organization it belongs to. */
   place: Scope;
+  /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
+  repairs?: boolean;
+  /** A change to it waits until someone else accepts it. */
+  reviewed?: boolean;
+  /** Other workflows can run it, or use its step. */
+  shared?: boolean;
   status: WorkflowStatus;
+  /** The components that it uses, so that whoever changes one knows for whom. */
+  uses?: (string)[];
   /** The version that runs. Versions count from 1. */
   version: number;
+  /** The version that waits, if it is not kept in a repository. */
+  waits?: WorkflowWaits | null;
+} };
+  /** The tests of a workflow, newest first. They are not among its runs. */
+  "workflows.tests": { input: {
+  after?: string | null;
+  workflow: string;
+}; output: {
+  items: (Run)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Shows what a workflow would do for a past or a made-up event, without doing it. Each step only says what it would do and cost, unless you let it act or give it a result. */
+  "workflows.try": { input: {
+  /** The exact version of a repository it is about, if the event does not say. */
+  contents?: RepoContents | null;
+  /** Something that happened. Started by hand if left out. */
+  event?: TryEvent | null;
+  inputs?: Record<string, never>;
+  /** Steps that do more than say what they would do, by their `id`. Letting one act needs manage access, and it acts as you. */
+  steps?: Record<string, TrialStep>;
+  /** A text that is not saved. The version in force if left out. */
+  text?: string | null;
+  workflow: string;
+}; output: {
+  /** Runs about the same subject take turns (WF-11). */
+  about: string;
+  /** The earlier run that has to end before this one starts. */
+  ahead?: string | null;
+  /** When it next looks at its own time limits. */
+  alarm?: number | null;
+  /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
+  asked_by?: string | null;
+  /** For a run that keeps a preview or a terminal open. */
+  behind?: RunForDoor | null;
+  /** Failures of earlier runs that this one has to try again (MQ-5). */
+  cases?: (FailedCase)[];
+  cause: RunCause;
+  /** Set aside for cleanup and not used yet, in millionths of a dollar. */
+  cleanup_aside: number;
+  /** The contents its checks speak about. */
+  contents?: RepoContents | null;
+  created_at: number;
+  created_seq: number;
+  /** The part of a deployment that it carries out, if it was started for one. */
+  deploys?: RunForDeployment | null;
+  /** How many runs led to this one (WF-13). */
+  depth: number;
+  /** The budgets it draws on, its own first. */
+  draws: (string)[];
+  /** Its version is one that only a branch has, and not the one in force. */
+  edited?: boolean;
+  ended_at?: number | null;
+  /** Has a step run by an agent, so an emergency stop covers it. */
+  has_agent: boolean;
+  id: string;
+  inputs: Record<string, never>;
+  limits: WorkflowLimits;
+  name: string;
+  /** In words, why it is where it is: what it waits for, or how it ended. */
+  note: string;
+  /** What it gives back to a run that started it. */
+  output?: unknown;
+  pause?: RunPause | null;
+  place: Scope;
+  since?: number | null;
+  /** Any step was started, so stopping it cleans up. */
+  started: boolean;
+  started_at?: number | null;
+  state: RunState;
+  /** For a test, which shows what the workflow would do. */
+  trial?: RunTrial | null;
+  /** It has executed or read untrusted content (ACC-14). */
+  untrusted: boolean;
+  version: number;
+  /** Milliseconds that its steps were ready and waited for a machine. */
+  waited?: number;
+  /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
+  worked: number;
+  workflow: string;
 } };
   /** Lets a workflow start runs. Whoever first turns it on becomes accountable for it. */
   "workflows.turn_on": { input: {
@@ -8229,9 +9124,19 @@ export interface Ops {
   path?: string | null;
   /** The team, repository or organization it belongs to. */
   place: Scope;
+  /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
+  repairs?: boolean;
+  /** A change to it waits until someone else accepts it. */
+  reviewed?: boolean;
+  /** Other workflows can run it, or use its step. */
+  shared?: boolean;
   status: WorkflowStatus;
+  /** The components that it uses, so that whoever changes one knows for whom. */
+  uses?: (string)[];
   /** The version that runs. Versions count from 1. */
   version: number;
+  /** The version that waits, if it is not kept in a repository. */
+  waits?: WorkflowWaits | null;
 } };
   /** Every saved version of a workflow, oldest first. To restore one, save its text again. */
   "workflows.versions": { input: {
@@ -8312,6 +9217,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "budgets.list": { title: "Budgets", about: "The budgets of teams, repositories, workflows and the organization that you can see. Those of single runs are on the run.", query: true, destructive: false },
   "budgets.set": { title: "Set budget", about: "Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost.", query: false, destructive: false },
   "checks.list": { title: "Checks", about: "Every check on one exact version of a repository, with all of its results.", query: true, destructive: false },
+  "checks.report": { title: "Report a check", about: "For another service: says how its check went on one exact version. It is always shown as reported, and is required for a branch only if the branch's rules name it and you.", query: false, destructive: false },
   "code.blame": { title: "Who wrote each line", about: "For each line of a file, the commit that wrote it, also where the file has moved since.", query: true, destructive: false },
   "code.branches": { title: "Branches", about: "A repository's branches, by name, with the commit each is at.", query: true, destructive: false },
   "code.commit": { title: "Commit", about: "One commit: its message, who wrote it, and which files it changed.", query: true, destructive: false },
@@ -8332,6 +9238,8 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.rules": { title: "Branch rules", about: "What has to be true before branches change: who can push, checks, approvals, evidence, and the merge queue.", query: true, destructive: false },
   "code.set_rule": { title: "Set branch rule", about: "Adds a rule for branches, or changes one. All rules that cover a branch apply together. Every change is recorded.", query: false, destructive: true },
   "code.tags": { title: "Tags", about: "A repository's tags, by name.", query: true, destructive: false },
+  "components.get": { title: "Component", about: "One component: how to use it, what it asks for and gives back, its text, and which workflows use it.", query: true, destructive: false },
+  "components.list": { title: "Components", about: "Steps and workflows that you can use in yours: those that are built in, and those that your organization shares.", query: true, destructive: false },
   "cycles.get": { title: "Cycle", about: "One cycle of a team, and how much is planned and finished in it. Use tickets.list with the cycle in the filter for its tickets.", query: true, destructive: false },
   "cycles.list": { title: "Cycles", about: "The cycles of a team, latest first: the ones to come, the current one, and those before it, with how much is planned and finished in each.", query: true, destructive: false },
   "deployments.approve": { title: "Approve deployment", about: "Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.", query: false, destructive: false },
@@ -8354,7 +9262,9 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "machines.add": { title: "Attach machine", about: "Attaches one of your own machines to run commands and agents. Then start the runner program on it with the same key.", query: false, destructive: false },
   "machines.cache": { title: "Find cache", about: "For the runner program: the cache to start a step from, and whether it is exactly the one asked for.", query: true, destructive: false },
   "machines.finish": { title: "Finish step", about: "For the runner program: says how a step went. Only the current holder's answer counts.", query: false, destructive: false },
+  "machines.line": { title: "Whose line is this", about: "For the server: whether this machine may hold lines open for visitors, and for which preview or terminal.", query: true, destructive: false },
   "machines.list": { title: "Machines", about: "The machines attached to a place, whether each is answering, and what it is doing. Of every place you can see, if you name none.", query: true, destructive: false },
+  "machines.ready": { title: "Preview is ready", about: "For the runner program: what it does can now be visited.", query: false, destructive: false },
   "machines.remove": { title: "Detach machine", about: "Detaches a machine. What it was doing is given to another.", query: false, destructive: false },
   "machines.renew": { title: "Still working", about: "For the runner program: keeps its hold on a step, and learns whether to go on.", query: false, destructive: false },
   "machines.say": { title: "Write to the log", about: "For the runner program: adds to the log of a step it holds, in whole lines.", query: false, destructive: false },
@@ -8368,6 +9278,13 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "memory.retire": { title: "Retire fact", about: "Says that a saved fact no longer holds. It is kept, and left out of searches and of what agents start with.", query: false, destructive: false },
   "memory.save": { title: "Remember", about: "Saves a lasting fact about a team's or repository's work, such as \"the test database must be reset by hand\". Search first, and correct what is there instead of saving it twice.", query: false, destructive: false },
   "memory.search": { title: "Memory", about: "Searches the facts saved about a team or repository. Without words, the most recently confirmed ones.", query: true, destructive: false },
+  "origin.find": { title: "Where a file came from", about: "The signed statements about a file, by its SHA-256: the code, the step, the image and the machine that made it. They stay when the file is gone.", query: true, destructive: false },
+  "origin.keys": { title: "Keys for build statements", about: "The public keys that statements about files are signed with, to check them without Plumbline.", query: true, destructive: false },
+  "previews.close": { title: "Close preview", about: "Ends a preview or terminal now, and gives its machine back.", query: false, destructive: false },
+  "previews.enter": { title: "Enter preview", about: "Lets you into an open preview or terminal, and records that you were there. Its page does this for you.", query: false, destructive: false },
+  "previews.get": { title: "Preview", about: "One preview or terminal: whether it is open, what it was made from, and until when it lasts.", query: true, destructive: false },
+  "previews.list": { title: "Previews", about: "Running copies of changes that people can try, and terminals in the environment of a step. The newest first. Of every place you can see, if you name none.", query: true, destructive: false },
+  "previews.start_again": { title: "Start preview again", about: "Starts a closed preview again, from the same version of the code.", query: false, destructive: false },
   "projects.create": { title: "New project", about: "Creates a project for one or more teams, with a goal and, if you like, dates, milestones, and projects that come first.", query: false, destructive: false },
   "projects.edit": { title: "Edit project", about: "Changes what you give and leaves the rest. Tickets in a milestone that you leave out stay in the project.", query: false, destructive: false },
   "projects.get": { title: "Project", about: "A project with its goal, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates.", query: true, destructive: false },
@@ -8423,8 +9340,10 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "runs.explain": { title: "Why it failed", about: "The likely cause of each failed step, with the log lines, tests and changed files that support it. It is a suggestion and can be wrong.", query: true, destructive: false },
   "runs.files": { title: "Files of a run", about: "The files that the steps of a run left behind, and until when each is kept.", query: true, destructive: false },
   "runs.get": { title: "Run", about: "One run: what started it, every step with its state and output, what it cost, and the runs it led to.", query: true, destructive: false },
+  "runs.helpers": { title: "Who can fix it", about: "The workflows that let an agent look at a run that failed. Start one with workflows.start, and give it the run's identifier as the input called run.", query: true, destructive: false },
   "runs.list": { title: "Runs", about: "Runs of a workflow or of a place, newest first. All that you can see, if you name neither.", query: true, destructive: false },
   "runs.log": { title: "Log", about: "What a step wrote, by line. Starts at its first error if asked, and can search.", query: true, destructive: false },
+  "runs.open_terminal": { title: "Open terminal", about: "Opens a terminal in the environment of a step that has ended: the same image, code, files and services, but none of its secrets. Who opens it, and when, is recorded.", query: false, destructive: false },
   "runs.pause": { title: "Pause run", about: "Stops a run for now. What was being done starts again when it is resumed.", query: false, destructive: false },
   "runs.record_step": { title: "Say what happened", about: "For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.", query: false, destructive: false },
   "runs.rerun": { title: "Run again", about: "Makes a new run like a finished one, from the start or only from what did not succeed. The first run's record does not change.", query: false, destructive: false },
@@ -8489,20 +9408,27 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "views.remove": { title: "Remove view", about: "Removes a saved view for everyone who uses it. The tickets stay as they are.", query: false, destructive: true },
   "views.save": { title: "Save view", about: "Keeps a way of looking at tickets, for yourself or for a team.", query: false, destructive: false },
   "views.show": { title: "Look at tickets", about: "Tickets of one or more teams, filtered, grouped and sorted as you say. Give the identifier of a saved view, or say what you want to see.", query: true, destructive: false },
-  "workflows.accept": { title: "Accept workflow", about: "Accepts a change to a workflow in a repository that lets it do more than before. Until then the earlier version runs.", query: false, destructive: false },
+  "workflows.accept": { title: "Accept workflow", about: "Accepts a change to a workflow that waits: one in a repository that lets it do more than before, or any change where a second person is asked for. Until then the earlier version runs.", query: false, destructive: false },
   "workflows.check": { title: "Check a workflow", about: "Finds the mistakes in a workflow's text without saving it, and says in words what it could do.", query: true, destructive: false },
+  "workflows.decline": { title: "Decline change", about: "Turns down a change to a workflow that waits. The version in force stays, and the text of the change can still be read among the versions.", query: false, destructive: false },
   "workflows.get": { title: "Workflow", about: "One workflow: its text, the same as data, what it may do, and what it may do in words.", query: true, destructive: false },
   "workflows.history": { title: "What it considered", about: "The events a workflow looked at, newest first, with the run each started or the reason it did not.", query: true, destructive: false },
   "workflows.in_code": { title: "Workflows in code", about: "The workflows that a repository keeps in its code: which wait to be accepted, which cannot be used and why, and what a branch says differently.", query: true, destructive: false },
   "workflows.language": { title: "How workflows are written", about: "Everything that the text of a workflow can have, with what each part is for, as a JSON schema. The text is TOML.", query: true, destructive: false },
   "workflows.list": { title: "Workflows", about: "The workflows of a team, a repository or the organization, by name. All that you can see, if you name no place.", query: true, destructive: false },
+  "workflows.past": { title: "Past events for a test", about: "What happened lately that a workflow listens for, newest first, to test it with.", query: true, destructive: false },
   "workflows.pause": { title: "Pause workflow", about: "Stops a workflow from starting runs. Runs already started go on. Events it misses are kept, and can be replayed.", query: false, destructive: false },
+  "workflows.problems": { title: "What fails now", about: "Steps of workflows that failed when they last ran, each with since when and in how many runs. Whoever is accountable for a workflow is told once when a problem begins, and not again for each run.", query: true, destructive: false },
+  "workflows.propose": { title: "Propose checks", about: "Looks at the files of a repository and proposes a workflow that tests it. Nothing is saved: to accept it, save the text with `on` set.", query: true, destructive: false },
   "workflows.receive": { title: "Receive a web request", about: "For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account.", query: false, destructive: false },
   "workflows.remove": { title: "Remove workflow", about: "Removes a workflow and stops its runs. The record of its runs is kept.", query: false, destructive: true },
   "workflows.replay": { title: "Replay event", about: "Starts a workflow on purpose from an event it considered before, such as one it missed while paused.", query: false, destructive: false },
+  "workflows.review": { title: "Ask for a second person", about: "Decides whether changes to a workflow that is on wait until someone other than their author accepts them. For workflows that are not kept in a repository, where pull requests do this.", query: false, destructive: false },
   "workflows.save": { title: "Save workflow", about: "Creates a workflow, or saves a new version of one. A new one does nothing until it is turned on.", query: false, destructive: false },
   "workflows.start": { title: "Start", about: "Starts a workflow by hand with values for its inputs, if the workflow allows that.", query: false, destructive: false },
   "workflows.take_over": { title: "Take over", about: "Makes you accountable for a workflow. From then on it can do no more than you can.", query: false, destructive: false },
+  "workflows.tests": { title: "Tests of a workflow", about: "The tests of a workflow, newest first. They are not among its runs.", query: true, destructive: false },
+  "workflows.try": { title: "Test workflow", about: "Shows what a workflow would do for a past or a made-up event, without doing it. Each step only says what it would do and cost, unless you let it act or give it a result.", query: false, destructive: false },
   "workflows.turn_on": { title: "Turn on", about: "Lets a workflow start runs. Whoever first turns it on becomes accountable for it.", query: false, destructive: false },
   "workflows.versions": { title: "Versions", about: "Every saved version of a workflow, oldest first. To restore one, save its text again.", query: true, destructive: false },
   "workflows.why": { title: "Why it did or did not start", about: "For one event, given by its log position: which workflows considered it, and what stopped each that did not run.", query: true, destructive: false },
@@ -8530,6 +9456,7 @@ export const events: Record<string, string> = {
   "branch_rule.would_refuse": "A rule that only reports would have refused a change to a branch.",
   "budget.set": "Someone changed how much may be spent.",
   "check.finished": "A check gave a result about an exact version.",
+  "check.received": "Another service reported how its check goes on an exact version. It does not say that a check that ran here passed.",
   "check.reported": "A check passed or failed on an exact version of the code.",
   "cycle.ended": "A cycle of a team ended, and its unfinished tickets went on to the next.",
   "cycle.planned": "The coming cycles of a team were laid out, or changed.",
@@ -8558,6 +9485,8 @@ export const events: Record<string, string> = {
   "organization.changed": "A setting of the whole organization changed.",
   "organization.provisioning_changed": "Whether the identity provider can add and remove members changed.",
   "organization.single_sign_on_changed": "How members sign in through the identity provider changed.",
+  "preview.changed": "A preview of a change, or a terminal in a step, was started, opened or closed.",
+  "preview.entered": "Someone went into a preview or a terminal.",
   "project.changed": "A project was edited.",
   "project.created": "A project was created.",
   "project.ended": "A project was done or cancelled.",
@@ -8649,11 +9578,17 @@ export const events: Record<string, string> = {
   "view.pinned": "Someone pinned or unpinned a view.",
   "view.removed": "A view of tickets was removed.",
   "view.saved": "A view of tickets was saved or changed.",
-  "workflow.accepted": "Someone accepted that a workflow can do more than before.",
+  "workflow.accepted": "Someone accepted a change to a workflow that waited.",
+  "workflow.broke": "A step of a workflow failed that did not fail before. It is said once, and not again for each run until the step has succeeded.",
+  "workflow.declined": "A change to a workflow that waited was declined. The version before it stays in force.",
+  "workflow.held_up": "A paused run of a workflow keeps later ones waiting. It is said once for each pause.",
+  "workflow.looped": "Workflows started each other so many times in a row that the next one was not started.",
   "workflow.paused": "A workflow was paused. It starts nothing until it is resumed.",
   "workflow.removed": "A workflow was removed. Its runs are kept.",
+  "workflow.review_set": "Whether changes to a workflow need a second person was changed.",
   "workflow.saved": "A workflow was created, or a new version of it was saved.",
   "workflow.taken_over": "Someone else became accountable for a workflow.",
   "workflow.turned_on": "A workflow was turned on, or resumed after a pause.",
-  "workflow.waiting": "A workflow in a repository was changed to do more than before. Someone who manages the repository has to accept it.",
+  "workflow.waiting": "A workflow was changed, and the change waits until someone who manages the place accepts it.",
+  "workflow.works_again": "A step of a workflow that had failed succeeded.",
 };
