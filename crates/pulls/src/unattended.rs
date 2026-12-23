@@ -17,7 +17,7 @@ use objects::{Oid, Source, names};
 use rules::unattended as rule;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 pub(crate) fn register(r: Registry) -> Registry {
@@ -454,7 +454,7 @@ fn consequences(v: &View, repo: &Repo, l: &Limits) -> Result<Vec<String>, Fault>
     Ok(out.into_iter().map(str::to_owned).collect())
 }
 
-operation!(Set: SetIn => Changed, "pulls.set_unattended", "Set policy for merging without a person", "Lets changes merge with no person involved, within limits on what they touch, how large and risky they are, their evidence, and who made them. It takes away nothing that the branch asks for. Try it first: a preview says what it means. Only a person can turn it on.", DESTRUCTIVE);
+operation!(Set: SetIn => Changed, "pulls.set_unattended", "Set policy for merging without a person", "Lets changes merge with no person involved, within limits on what they touch, how large and risky they are, their evidence, and who made them. It takes away nothing that the branch asks for. Try it first: a preview says what it means. Only a person can set it. Anyone else can propose it with `rules.propose`.", DESTRUCTIVE, NEEDS_PERSON);
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "UnattendedSetIn")]
 pub struct SetIn {
@@ -463,6 +463,8 @@ pub struct SetIn {
     #[serde(default)]
     pub id: Option<String>,
     pub policy: Limits,
+    /// Why, for whoever wonders how a change got in.
+    pub reason: String,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "UnattendedChanged")]
@@ -489,21 +491,25 @@ impl Command for Set {
     fn run(tx: &mut Tx, i: SetIn) -> Result<Changed, Fault> {
         let repo = code::ops::to_change(tx, &i.repo, Level::Manage)?;
         sensible(&i.policy)?;
-        if i.policy.mode == Mode::On && !tx.actor().in_person {
-            return Err(Fault::needs_person());
-        }
         let old = i.id.map(|id| current(tx, &repo, id)).transpose()?;
         let tried =
             tx.as_system("what a policy would do does not depend on who asks", |tx| tried(tx, &repo, &i.policy))?;
-        let policy = save(tx, &repo, old, i.policy, false)?;
+        let policy = save(tx, &repo, old, i.policy, &i.reason, false)?;
         Ok(Changed { policy, tried })
     }
 }
-fn current(tx: &Tx, repo: &Repo, id: String) -> Result<Policy, Fault> {
+fn current(tx: &View, repo: &Repo, id: String) -> Result<Policy, Fault> {
     let found = tx.get::<Policy>(&(repo.id.clone(), id))?.filter(|p| !p.removed);
     found.ok_or_else(|| Fault::not_found("such policy"))
 }
-fn save(tx: &mut Tx, repo: &Repo, old: Option<Policy>, limits: Limits, removed: bool) -> Result<Policy, Fault> {
+fn save(
+    tx: &mut Tx,
+    repo: &Repo,
+    old: Option<Policy>,
+    limits: Limits,
+    reason: &str,
+    removed: bool,
+) -> Result<Policy, Fault> {
     let p = Policy {
         id: match &old {
             Some(o) => o.id.clone(),
@@ -516,6 +522,8 @@ fn save(tx: &mut Tx, repo: &Repo, old: Option<Policy>, limits: Limits, removed: 
         set_at: tx.now(),
         removed,
     };
+    let id = rule_id(&p.id);
+    rulebook::saved(tx, rulebook::Saving { id, place: repo.scope(), version: p.version, reason, removed })?;
     tx.put(&p)?;
     tx.put(&PolicyVersion(p.clone()))?;
     let on = !removed && p.limits.mode == Mode::On;
@@ -524,22 +532,24 @@ fn save(tx: &mut Tx, repo: &Repo, old: Option<Policy>, limits: Limits, removed: 
     Ok(p)
 }
 
-operation!(Remove: WhichPolicy => Removed, "pulls.remove_unattended", "Remove policy for merging without a person", "Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record.", DESTRUCTIVE);
+operation!(Remove: RemoveIn => Removed, "pulls.remove_unattended", "Remove policy for merging without a person", "Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.", DESTRUCTIVE, NEEDS_PERSON);
 #[derive(Serialize, Deserialize, JsonSchema)]
-#[schemars(rename = "UnattendedWhich")]
-pub struct WhichPolicy {
+#[schemars(rename = "UnattendedRemoveIn")]
+pub struct RemoveIn {
     pub repo: String,
     pub id: String,
+    /// Why it is not needed any more.
+    pub reason: String,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "UnattendedRemoved")]
 pub struct Removed {}
 impl Command for Remove {
-    fn run(tx: &mut Tx, i: WhichPolicy) -> Result<Removed, Fault> {
+    fn run(tx: &mut Tx, i: RemoveIn) -> Result<Removed, Fault> {
         let repo = code::ops::to_change(tx, &i.repo, Level::Manage)?;
         let old = current(tx, &repo, i.id)?;
         let limits = old.limits.clone();
-        save(tx, &repo, Some(old), limits, true)?;
+        save(tx, &repo, Some(old), limits, &i.reason, true)?;
         Ok(Removed {})
     }
 }
@@ -584,4 +594,73 @@ impl Query for Why {
             Ok(WhyOut { by_hand: p.by_hand, policies: out })
         })
     }
+}
+
+fn rule_id(id: &str) -> String {
+    format!("unattended_policy:{id}")
+}
+/// These policies, for proposing them and for the page that lists all rules.
+pub const RULES: rulebook::Kind =
+    rulebook::Kind { name: "unattended_policy", ops: &[Set::NAME, Remove::NAME], about, set, now };
+
+fn read<T: serde::de::DeserializeOwned>(input: &Value) -> Result<T, Fault> {
+    serde_json::from_value(input.clone())
+        .map_err(|e| Fault::invalid(format!("This is not a policy for merging without a person: {e}.")))
+}
+fn about(v: &View, op: &str, input: &Value) -> Result<rulebook::About, Fault> {
+    if op == Remove::NAME {
+        let i: RemoveIn = read(input)?;
+        let repo = code::ops::find(v, &i.repo)?;
+        let old = current(v, &repo, i.id)?;
+        let reads = rulebook::Reads { says: vec!["This rule ends.".into()], ..reads(&repo, &old.limits) };
+        return Ok(rulebook::About { place: repo.scope(), rule: Some(rule_id(&old.id)), reads });
+    }
+    let i: SetIn = read(input)?;
+    sensible(&i.policy)?;
+    let repo = code::ops::find(v, &i.repo)?;
+    let old = i.id.map(|id| current(v, &repo, id)).transpose()?;
+    Ok(rulebook::About { place: repo.scope(), rule: old.map(|o| rule_id(&o.id)), reads: reads(&repo, &i.policy) })
+}
+fn set(tx: &mut Tx, op: &str, input: Value) -> Result<String, Fault> {
+    if op == Remove::NAME {
+        let i: RemoveIn = read(&input)?;
+        let id = rule_id(&i.id);
+        Remove::run(tx, i)?;
+        return Ok(id);
+    }
+    Ok(rule_id(&Set::run(tx, read(&input)?)?.policy.id))
+}
+fn now(v: &View, r: &rulebook::Rule) -> Result<rulebook::Reads, Fault> {
+    let (Some(repo), Some((_, id))) = (r.place.0.strip_prefix("repo:"), r.id.split_once(':')) else {
+        return Ok(rulebook::Reads::default());
+    };
+    let Some(repo) = v.get::<Repo>(&repo.to_owned())? else { return Ok(rulebook::Reads::default()) };
+    let policy = v.get::<Policy>(&(repo.id.clone(), id.to_owned()))?;
+    Ok(policy.map(|p| reads(&repo, &p.limits)).unwrap_or_default())
+}
+fn reads(repo: &Repo, l: &Limits) -> rulebook::Reads {
+    let mut says = vec![match l.mode {
+        Mode::On => "Changes within these limits merge with no person involved.".to_owned(),
+        Mode::Report => "It only reports what would merge with no person involved.".to_owned(),
+    }];
+    says.push(match l.risk {
+        Risk::Low => "Only changes with a low risk.".into(),
+        Risk::Medium => "Only changes with a low or medium risk.".into(),
+        Risk::High => "Changes of any risk.".into(),
+    });
+    says.extend(l.files.map(|n| format!("At most {n} files.")));
+    says.extend(l.lines.map(|n| format!("At most {n} lines.")));
+    says.extend(l.paths.iter().map(|p| format!("Only within {p}.")));
+    says.extend(l.except.iter().map(|p| format!("Nothing in {p}.")));
+    if !l.authors.is_empty() {
+        says.push("Only pull requests by those it names.".into());
+    }
+    if !l.evidence.is_empty() {
+        says.push("Evidence is needed.".into());
+    }
+    if l.allow_untrusted {
+        says.push("What nobody with write access accepted can merge by itself.".into());
+    }
+    let title = format!("Merging without a person into {} of {}", l.pattern, repo.name);
+    rulebook::Reads { title, says, address: format!("/code/{}/rules", repo.name) }
 }

@@ -276,6 +276,9 @@ impl Command for Withdraw {
         let mut s = state(tx, &repo, &c.id)?;
         s.withdrawn = if i.undo { None } else { Some(said(tx, &repo, &i.why, "Say why it no longer counts.")?) };
         tx.as_system("whether the actor may withdraw it was decided above", |tx| tx.put(&s))?;
+        if !i.undo {
+            settle(tx, &mut s, false)?;
+        }
         let e = ClaimWithdrawn { repo: repo.clone(), claim: c.id.clone(), withdrawn: !i.undo };
         tx.emit(&s.scope(), &subject(&c.id), &e)?;
         standing::changed(tx, &repo, None)?;
@@ -322,14 +325,116 @@ impl Command for Ask {
         {
             return Err(Fault::not_found("such active member"));
         }
+        if let Some(a) = &i.assignee
+            && tx.get::<Member>(a)?.is_some_and(|m| m.is_agent())
+            && tx.level(&Scope::repo(&repo))? < Level::Write
+        {
+            return Err(Fault::refuse(
+                kernel::op::RefusalCode::Forbidden,
+                "Asking an agent starts its work, and that needs write access to the repository. Ask a person, or leave out who should supply it.",
+            ));
+        }
+        if let Some(on) = &i.on
+            && change(tx, on)?.repo != repo
+        {
+            return Err(Fault::invalid(
+                "That change is in another repository than the claim. Name one of this repository.",
+            ));
+        }
         let mut s = state(tx, &repo, &c.id)?;
+        settle(tx, &mut s, false)?;
         let said = said(tx, &repo, &i.why, "Say what is missing.")?;
-        s.wanted = Some(Wanted { at_least: i.at_least, said, assignee: i.assignee.clone() });
+        s.wanted = Some(Wanted {
+            at_least: i.at_least,
+            said,
+            assignee: i.assignee.clone(),
+            on: i.on.clone(),
+            run: None,
+            not_started: None,
+        });
         tx.as_system("commenting is enough, which was checked", |tx| tx.put(&s))?;
         let e = EvidenceWanted { repo, claim: c.id.clone(), at_least: i.at_least, assignee: i.assignee, on: i.on };
         tx.emit(&s.scope(), &subject(&c.id), &e)?;
         Ok(s)
     }
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct StopAskingIn {
+    pub repo: String,
+    pub claim: String,
+}
+operation!(StopAsking: StopAskingIn => State, "evidence.stop_asking", "Stop asking for stronger evidence", "Takes back that stronger evidence is asked for. For whoever asked, or someone who manages the repository. An agent that works on it already goes on until its run is stopped.");
+impl Command for StopAsking {
+    fn run(tx: &mut Tx, i: StopAskingIn) -> Result<State, Fault> {
+        let repo = (links(tx)?.repository)(tx, &i.repo)?.id;
+        let c = find(tx, &repo, &i.claim)?;
+        let mut s = state(tx, &repo, &c.id)?;
+        let Some(w) = &s.wanted else {
+            return Err(Fault::conflict(
+                "Nobody asks for stronger evidence for this claim, so there is nothing to take back.",
+            ));
+        };
+        if w.said.by.member != tx.actor().member {
+            tx.require(&Scope::repo(&repo), Level::Manage)?;
+        }
+        settle(tx, &mut s, false)?;
+        Ok(s)
+    }
+}
+
+/// What was asked for is there, or is not asked for any more.
+fn settle(tx: &mut Tx, s: &mut State, supplied: bool) -> Result<(), Fault> {
+    let Some(w) = s.wanted.take() else { return Ok(()) };
+    tx.as_system("whoever changes this was checked, or it follows from what ran", |tx| tx.put(&*s))?;
+    let e = EvidenceSettled { repo: s.repo.clone(), claim: s.claim.clone(), on: w.on, supplied };
+    tx.emit(&s.scope(), &subject(&s.claim), &e)
+}
+/// Settles what was asked for wherever a claim is now supported as strongly as someone wanted.
+pub(crate) fn settle_supplied(tx: &mut Tx, repo: &str) -> Result<(), Fault> {
+    for mut s in tx.list::<State>(&(repo,), None, usize::MAX)?.items {
+        let Some(w) = &s.wanted else { continue };
+        let on = w.on.clone().unwrap_or_else(|| format!("repo:{repo}"));
+        // The change, the claim or its ticket can be gone. Then there is nothing to look at.
+        let found = change(tx, &on).and_then(|on| Ok((on, find(tx, repo, &s.claim)?)));
+        let (on, claim) = match found {
+            Err(Fault::Refused(_)) => continue,
+            found => found?,
+        };
+        let now = standing::judge(tx, &standing::Pool::open(tx, &on)?, claim)?.standing;
+        if now.supported && now.strength >= w.at_least {
+            settle(tx, &mut s, true)?;
+        }
+    }
+    Ok(())
+}
+
+/// Evidence that someone asked for, for whoever starts an agent on it.
+pub struct Asked {
+    pub wanted: Wanted,
+    /// The words of the claim.
+    pub text: String,
+    pub from: Basis,
+    /// Some of it came from outside. What a ticket says is for the caller to look at.
+    pub untrusted: bool,
+}
+pub fn asked(v: &View, repo: &str, claim: &str) -> Result<Option<Asked>, Fault> {
+    let s = state(v, repo, claim)?;
+    let Some(wanted) = s.wanted.filter(|_| s.withdrawn.is_none()) else { return Ok(None) };
+    let c = find(v, repo, claim)?;
+    let kept = v.get::<Claim>(&(repo.to_owned(), claim.to_owned()))?;
+    let untrusted = wanted.said.origin.untrusted.is_some() || kept.is_some_and(|c| c.origin.untrusted.is_some());
+    Ok(Some(Asked { wanted, text: c.text, from: c.from, untrusted }))
+}
+/// Notes the run of the agent that was asked, or why it did not start.
+pub fn taken_up(tx: &mut Tx, repo: &str, claim: &str, run: Result<String, String>) -> Result<(), Fault> {
+    let mut s = state(tx, repo, claim)?;
+    let Some(w) = &mut s.wanted else { return Ok(()) };
+    match run {
+        Ok(run) => w.run = Some(run),
+        Err(why) => w.not_started = Some(why),
+    }
+    tx.as_system("whoever asked was checked", |tx| tx.put(&s))
 }
 
 /// Records that a check is evidence for a claim. The caller decided that this may be said.

@@ -215,7 +215,7 @@ export function Claim(p: About & { here: string; /** On a page of its own, which
   // What is settled is one line. What someone may have to look at is open: a claim that does not hold
   // or is only said, one that something speaks against, and one whose match with its check nobody has accepted yet (EV-26).
   const against = standing.failing || p.of.support.some((s) => s.result?.ended === "failed" && s.result.current);
-  const settled = standing.supported && standing.matched && !against && !state.disputed;
+  const settled = standing.supported && standing.matched && !against && !state.disputed && !state.wanted;
   const asked = decodeURIComponent(useLocation().hash.slice(1)) === `claim:${claim.id}`;
   const [open, setOpen] = useState(!settled || Boolean(p.alone));
   useEffect(() => {
@@ -249,6 +249,13 @@ export function Claim(p: About & { here: string; /** On a page of its own, which
               <span>{rich("{who} asks for this to be at least {level}", { who: <By of={state.wanted.by} />, level: strengths[state.wanted.at_least].toLowerCase() })}</span>
               {state.wanted.assignee && <span className="from">{rich("from {who}", { who: <Who id={state.wanted.assignee} /> })}</span>}
               <span dir="auto">{state.wanted.why}</span>
+              {state.wanted.run && <Reference subject={`run:${state.wanted.run}`} />}
+              {state.wanted.not_started && (
+                <StatusMark mark="warn" tone="wait">
+                  <span dir="auto">{state.wanted.not_started}</span>
+                </StatusMark>
+              )}
+              <Act op="evidence.stop_asking" input={{ repo: p.repo, claim: claim.id }} label={t("Stop asking")} icon={Undo2} />
             </div>
           )}
           {first ? (

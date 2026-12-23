@@ -188,3 +188,6 @@
 .agent-tries { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--s4) var(--s6); margin-block: var(--s2); }
 .attempt { display: grid; align-content: start; gap: var(--s1); }
 .judged { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.rule-says { list-style: none; padding: 0; display: grid; gap: var(--s1); margin-block: var(--s2); }
+.proposed-rule { padding-block: var(--s3); border-block-start: 1px solid var(--line); }
+.proposed-rule h3 { font-size: var(--body); font-weight: 560; }

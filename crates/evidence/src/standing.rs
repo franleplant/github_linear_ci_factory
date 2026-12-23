@@ -682,6 +682,7 @@ pub fn changed(tx: &mut Tx, repo: &str, tree: Option<Oid>) -> Result<(), Fault> 
                 tx.remove(&u)?;
             }
         }
+        claims::settle_supplied(tx, repo)?;
         for on in open {
             (l.touched)(tx, &on)?;
         }
