@@ -835,7 +835,7 @@ fn a_workflow_that_a_branch_requires_is_changed_by_a_person() {
     };
     let tests = on(&token, &shop, text("make test", "tests")).unwrap();
     let rule = json!({ "pattern": "main", "checks": ["tests"], "push": "writers" });
-    s.must("code.set_rule", json!({ "repo": "shop", "rule": rule }));
+    s.must("code.set_rule", json!({ "repo": "shop", "rule": rule, "reason": "Nothing untested goes out." }));
 
     let refused = |r: Result<Value, Fault>| {
         let e = format!("{:?}", r.unwrap_err());
