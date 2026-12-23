@@ -2,28 +2,35 @@
   The visual language. docs/INTERFACE.md explains it. Areas use these names and never raw colors
   or sizes, and `web/check/text.ts` fails on both.
 
-  Plaster and graphite for almost everything, and one color, the blue of a snapped chalk line,
-  for where you are and what is alive. Green, amber and red only ever mean a state.
+  Ink on white for almost everything. Blue shows where the keyboard is and marks links to a line.
+  Green, amber and red only ever mean a state.
 */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f4f5f4, #101213);
-  --surface: light-dark(#ffffff, #17191b);
-  --raised: light-dark(#ffffff, #1f2224);
-  --sunk: light-dark(#eaecea, #0b0d0e);
-  --line: light-dark(#dcdfdc, #2a2e30);
-  --edge: light-dark(#868d88, #6d7579);
-  --text: light-dark(#16191a, #e9ecea);
-  --muted: light-dark(#58605c, #9aa3a0);
-  --chalk: light-dark(#2443d0, #8ea6ff);
-  --chalk-soft: light-dark(#e3e8fb, #1c2546);
-  --on-text: light-dark(#ffffff, #101213);
-  --good: light-dark(#17693b, #6fcf97);
-  --good-soft: light-dark(#def0e4, #14301f);
-  --warn: light-dark(#7d5200, #e5b454);
-  --warn-soft: light-dark(#f7ebd0, #33270c);
-  --bad: light-dark(#b0281a, #ff9582);
-  --bad-soft: light-dark(#fae3df, #3c1814);
+  /* The menu and what is around the page. The page itself is what is bright. */
+  --frame: light-dark(#f6f6f4, #0e0e0d);
+  --bg: light-dark(#ffffff, #151514);
+  --surface: light-dark(#ffffff, #1a1a19);
+  --raised: light-dark(#ffffff, #20201e);
+  --sunk: light-dark(#f4f4f1, #20201e);
+  /* Under the pointer, and where you are. */
+  --hover: light-dark(#f6f6f4, #1c1c1b);
+  --chosen: light-dark(#eeeeeb, #272725);
+  --line: light-dark(#e8e8e4, #272725);
+  --edge: light-dark(#8b8b85, #74746e);
+  /* The border of what can be pressed but not typed in. */
+  --rim: light-dark(#d3d3ce, #3a3a37);
+  --text: light-dark(#1a1a18, #ededea);
+  --muted: light-dark(#5c5c57, #a5a59f);
+  --chalk: light-dark(#2a50c8, #8fa9ff);
+  --chalk-soft: light-dark(#e9eefb, #1d2540);
+  --on-text: light-dark(#ffffff, #151514);
+  --good: light-dark(#1c7345, #6cc495);
+  --good-soft: light-dark(#eaf5ee, #16281e);
+  --warn: light-dark(#855600, #dfae55);
+  --warn-soft: light-dark(#faf3e3, #2b2413);
+  --bad: light-dark(#b3321f, #f58b78);
+  --bad-soft: light-dark(#fbeeeb, #321a16);
   /* Code. Quiet, so that a mark on a line is what stands out. */
   --code-foreground: var(--text);
   --code-token-keyword: light-dark(#7a3a78, #d3a6d8);
@@ -35,41 +42,40 @@
   --code-token-punctuation: var(--muted);
   --code-token-comment: var(--muted);
   --code-token-link: light-dark(#0f5a68, #8ccbd8);
-  --shadow: light-dark(0 1px 2px rgb(22 25 26 / 0.06) , 0 0 #0000);
-  --lift: 0 2px 6px rgb(0 0 0 / 0.08), 0 18px 48px rgb(0 0 0 / 0.2);
+  --shadow: 0 0 #0000;
+  --lift: 0 1px 2px rgb(0 0 0 / 0.06), 0 12px 36px rgb(0 0 0 / 0.14);
 
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 36px; --s7: 56px;
-  --radius: 5px; --radius-large: 10px;
+  --radius: 6px; --radius-large: 9px;
   /* Controls and rows. Fingers get more room, below. */
-  --control: 30px; --row: 38px;
+  --control: 30px; --row: 36px;
 
-  --tiny: 0.75rem; --small: 0.8125rem; --body: 0.875rem; --large: 1.0625rem; --title: 1.625rem;
-  --font: "Instrument Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
-  --mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --tiny: 0.6875rem; --small: 0.75rem; --body: 0.8125rem; --large: 0.9375rem; --title: 1.25rem;
+  --font: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   --quick: 110ms; --settle: 220ms; --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 [data-theme="light"] { color-scheme: light; }
 [data-theme="dark"] { color-scheme: dark; }
 @media (pointer: coarse) { :root { --control: 44px; --row: 52px; } }
-@media (max-width: 720px) { :root { --body: 0.9375rem; --title: 1.375rem; } }
+@media (max-width: 720px) { :root { --tiny: 0.75rem; --small: 0.8125rem; --body: 0.9375rem; --large: 1.0625rem; } }
 
 * { box-sizing: border-box; margin: 0; }
 html { scroll-padding-block: 80px; }
 html { -webkit-tap-highlight-color: var(--chalk-soft); }
-body { background: var(--bg); color: var(--text); font: 450 var(--body)/1.5 var(--font); font-synthesis: none; -webkit-font-smoothing: antialiased; }
+body { background: var(--frame); color: var(--text); font: 400 var(--body)/1.5 var(--font); font-synthesis: none; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
 button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 :focus-visible { outline: 2px solid var(--chalk); outline-offset: 2px; }
-a { color: inherit; text-underline-offset: 3px; text-decoration-color: var(--edge); }
-::selection { background: var(--chalk-soft); }
-/* Titles are set a little narrow, like lettering on a drawing. */
-h1 { font-size: var(--title); line-height: 1.2; font-weight: 640; font-stretch: 88%; letter-spacing: -0.015em; text-wrap: balance; overflow-wrap: anywhere; }
-h2, h3 { font-size: var(--body); font-weight: 640; line-height: 1.4; }
+a { color: inherit; text-underline-offset: 3px; text-decoration-color: var(--rim); }
+::selection { background: light-dark(#d5dffa, #2f3d6e); }
+h1 { font-size: var(--title); line-height: 1.3; font-weight: 600; letter-spacing: -0.017em; text-wrap: balance; overflow-wrap: anywhere; }
+h2, h3 { font-size: var(--body); font-weight: 600; line-height: 1.4; }
 h4, h5, h6 { font-size: var(--body); font-weight: 600; }
 .muted { color: var(--muted); }
 .small { font-size: var(--small); }
-.mono { font-family: var(--mono); font-size: 0.9em; letter-spacing: -0.01em; }
+.mono { font-family: var(--mono); font-size: 0.9em; }
 .tabular { font-variant-numeric: tabular-nums; }
 .unseen { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.lucide { inline-size: 16px; block-size: 16px; stroke-width: 1.75; flex: none; }
+.lucide { inline-size: 16px; block-size: 16px; stroke-width: 1.6; flex: none; }
 [dir="rtl"] .flip { transform: scaleX(-1); }
