@@ -380,6 +380,18 @@ The words of a claim, or where it applies, changed.
 | `claim` | text |  |
 
 
+## claim.evidence_settled
+
+Stronger evidence that someone asked for is there, or is not asked for any more.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+| `on` | text | Optional. |
+| `supplied` | yes or no |  |
+
+
 ## claim.evidence_wanted
 
 Someone asked for stronger evidence for a claim.
@@ -1970,6 +1982,48 @@ Someone said that a known vulnerability does no harm in a repository.
 |---|---|---|
 | `repo` | text |  |
 | `vulnerability` | text |  |
+
+
+## rule.changed
+
+A person set, changed, confirmed or ended a rule.
+
+| Field | Value | |
+|---|---|---|
+| `rule` | text |  |
+| `version` | number |  |
+| `ended` | yes or no |  |
+
+
+## rule.proposal_closed
+
+A proposed rule was agreed to, declined or taken back.
+
+| Field | Value | |
+|---|---|---|
+| `proposal` | text |  |
+| `agreed` | yes or no |  |
+
+
+## rule.proposed
+
+Someone proposed a rule, or changed the text of a proposal. It binds nobody yet.
+
+| Field | Value | |
+|---|---|---|
+| `proposal` | text |  |
+| `version` | number |  |
+
+
+## rule.questioned
+
+Someone asked about a rule, or was answered.
+
+| Field | Value | |
+|---|---|---|
+| `rule` | text |  |
+| `question` | text |  |
+| `answered` | yes or no |  |
 
 
 ## run.changed

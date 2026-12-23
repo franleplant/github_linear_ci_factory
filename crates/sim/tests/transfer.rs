@@ -87,7 +87,7 @@ fn a_repository_goes_to_another_organization_and_leaves_a_way_to_it() {
     let one = o.push(id, "main", None, &[("a", "1")]);
     let next = o.push(id, "next", Some(one), &[("a", "2")]);
     let rule = json!({ "pattern": "main", "approvals": 1, "push": { "only": [{ "member": friend.member }] }, "bypass": [{ "member": friend.member }] });
-    o.ok("old", &o.giver, "code.set_rule", json!({ "repo": "app", "rule": rule }));
+    o.ok("old", &o.giver, "code.set_rule", json!({ "repo": "app", "rule": rule, "reason": "We agreed on it." }));
     o.ok("old", &o.giver, "code.create_release", json!({ "repo": "app", "tag": "v1", "at": "next", "notes": "Good." }));
     let pull = json!({ "repo": "app", "branch": "next", "title": "Two", "description": "Why." });
     let pull = o.ok("old", &o.giver, "pulls.create", pull)["pull"]["id"].clone();

@@ -4,7 +4,7 @@ import { useRead } from "../../api/client";
 import type { Conflict } from "../../api/ops.gen";
 import { list, rich, t } from "../../text";
 import { Act, By, Loaded, Notice, Reference, Said, Section, Time } from "../../ui";
-import { fieldNames } from "./history";
+import { fieldName } from "./history";
 import { priorities } from "./state";
 
 function value(c: Conflict): ReactNode {
@@ -21,7 +21,7 @@ function value(c: Conflict): ReactNode {
 
 function OneConflict(p: { conflict: Conflict; withTicket: boolean }) {
   const c = p.conflict;
-  const name = c.field === "link" ? t("link") : (fieldNames[c.field] ?? c.field.replace("fields.", ""));
+  const name = c.field === "link" ? t("link") : fieldName(c.field);
   return (
     <li>
       {p.withTicket && <Reference subject={`ticket:${c.ticket}`} />}

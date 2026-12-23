@@ -5,7 +5,7 @@ import { useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { DeployPolicy, Deployment, Ops, TargetNow } from "../../api/ops.gen";
 import { list, plural, rich, t } from "../../text";
-import { Act, By, CheckField, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Section, Side, StatusMark, Tag, TextField, Time, useNames } from "../../ui";
+import { Act, By, CheckField, EvidenceOf, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Section, Side, StatusMark, Tag, TextField, Time, useNames } from "../../ui";
 import { Commit, PlaceField, PlaceName, Told, useWhere, percent } from "./common";
 import { DeploymentMark, RunMark, percentOut } from "./marks";
 
@@ -364,6 +364,7 @@ export function OneDeployment(): ReactNode {
             )}
             <Parts deployment={d} />
             <Approvals detail={detail} />
+            <EvidenceOf subject={`deployment:${d.id}`} />
             {brings.length > 0 && (
               <Section title={plural(brings.length, { one: "Brings {n} pull request", other: "Brings {n} pull requests" })}>
                 <ul className="brings">
