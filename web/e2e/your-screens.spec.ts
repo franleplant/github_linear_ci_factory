@@ -11,7 +11,7 @@ test("a few main screens lead to every page there is", { tag: "@film" }, async (
   await say(page, "The menu has a few places. Sam opens Work.");
   await main.getByRole("link", { name: "Work" }).click();
   await expect(main.getByRole("link", { name: "Work" })).toHaveAttribute("aria-current", "true");
-  await say(page, "What belongs to it is one step away while he is there.");
+  await say(page, "What belongs to it is one step away while Sam is there.");
   await page.getByRole("navigation", { name: "Work", exact: true }).getByRole("link", { name: "Tickets" }).click();
   await expect(page.getByRole("heading", { name: "Tickets", exact: true })).toBeVisible();
   await expect(main.getByRole("link", { name: "Work" })).toHaveAttribute("aria-current", "true");
