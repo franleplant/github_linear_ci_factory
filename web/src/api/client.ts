@@ -53,6 +53,12 @@ export async function upload(file: File): Promise<Ops["files.put"]["output"]> {
 /** Where an image, a video or a download comes from. */
 export const fileUrl = (id: string): string => `/files/${org()}/${id}`;
 
+/** Where the bytes of a file in a repository come from. */
+export const rawUrl = (repo: string, at: string, path: string): string =>
+  `/raw/${org()}/${encodeURIComponent(repo)}/${path.split("/").map(encodeURIComponent).join("/")}?at=${encodeURIComponent(at)}`;
+/** What `git clone` takes. */
+export const cloneUrl = (repo: string): string => `${location.origin}/git/${org()}/${encodeURIComponent(repo)}.git`;
+
 /** How to make a change. */
 export type Asking = {
   /** Repeating it with the same key has no further effect. */

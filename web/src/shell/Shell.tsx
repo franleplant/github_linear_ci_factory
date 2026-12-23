@@ -8,6 +8,7 @@ import { t } from "../text";
 import { Avatar, Dialog, Keys, Loaded, Menu, Notice, useCommand } from "../ui";
 import { useKeys } from "../ui/commands";
 import { type Area, Areas, At } from "../ui/things";
+import { Waiting } from "../ui/states";
 import { Toasts } from "../ui/toast";
 import { CommandMenu } from "./CommandMenu";
 import { PlumbMark } from "./Mark";
@@ -108,7 +109,7 @@ function SignedIn(p: { me: Member }) {
           </p>
         )}
         <Standing key={area.split("/")[1]}>
-        <Suspense>
+        <Suspense fallback={<Waiting />}>
         <Routes>
           {areas.map((a) => (
             <Route key={a.path} path={`/${a.path}/*`} element={<a.page />} />

@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+code.workspace = true
 kernel.workspace = true
 app.workspace = true
 files.workspace = true
@@ -28,7 +29,6 @@ getrandom.workspace = true
 
 [dev-dependencies]
 sim.workspace = true
-code.workspace = true
 objects.workspace = true
 tower.workspace = true
 sha2.workspace = true

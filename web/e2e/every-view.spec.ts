@@ -53,7 +53,7 @@ test("every view can be used with the keyboard alone, and shows where it is", as
     await open(page, path);
     await settle(page);
     const wanted = await page.evaluate(() => {
-      const all = [...document.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, [tabindex='0']")];
+      const all = [...document.querySelectorAll<HTMLElement>("a[href], button, summary, input, select, textarea, [tabindex='0']")];
       const seen = all.filter((e) => e.checkVisibility() && !e.matches(":disabled, [tabindex='-1']") && !e.closest("[inert], [aria-hidden=true]"));
       seen.forEach((e, i) => {
         e.dataset.stop = String(i);
