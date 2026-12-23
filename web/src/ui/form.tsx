@@ -91,6 +91,17 @@ export function CheckField(p: { name: string; label: string; hint?: string; defa
   );
 }
 
+/**
+ * A list that is open closes when the page scrolls. The scrolling that brought the field into view
+ * is reported only in the next frame, and must not count, or the list closes as soon as it opens.
+ */
+function ignoreScrollingBefore(open: boolean) {
+  if (!open) return;
+  const ignore = (e: Event) => e.stopImmediatePropagation();
+  addEventListener("scroll", ignore, true);
+  requestAnimationFrame(() => requestAnimationFrame(() => removeEventListener("scroll", ignore, true)));
+}
+
 /** Finds one of many by typing. Use `name` in a form, or `onPick` to act at once. */
 export function Picker(p: { label: string; options: Option[]; name?: string; onPick?: (value: string) => void; placeholder?: string; busy?: boolean; required?: boolean }) {
   // A new, empty one after each pick, with the focus still in it.
@@ -105,6 +116,7 @@ export function Picker(p: { label: string; options: Option[]; name?: string; onP
       isRequired={p.required ?? false}
       {...(p.name ? { name: p.name } : {})}
       defaultItems={p.options.map((o) => ({ ...o, id: o.value }))}
+      onOpenChange={ignoreScrollingBefore}
       onSelectionChange={(key) => {
         if (key === null || !p.onPick) return;
         p.onPick(String(key));
