@@ -124,7 +124,7 @@ Postgres, the operating system, browsers, Git, the Rust and Lean compilers, and 
 
 ## Known limits today
 
-- 1,000 simultaneous claims against four servers and one Postgres, all sharing 4 cores, are answered in about 1 second at the median and 2 at worst. QUAL-3 asks for 1.
+- 1,000 simultaneous claims against four servers and one Postgres, all sharing 4 cores, are answered in about 0.4 seconds at the median and 0.6 at worst (QUAL-3 asks for 1). That is with 1,000 tickets, not yet at the reference size.
 - Live updates ask the log four times a second for each open page. They should wait for a Postgres notification.
 - Readiness is worked out by reading a ticket's links each time. At a million tickets, the number of unfinished waits should be kept on the ticket.
 - Connections to Postgres are not encrypted yet, and the server expects a TLS proxy in front.

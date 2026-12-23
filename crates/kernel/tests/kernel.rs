@@ -204,3 +204,58 @@ fn a_change_based_on_an_old_version_is_refused() {
     assert!(with(seq).is_ok());
     assert!(matches!(with(seq), Err(Fault::Refused(r)) if r.code == kernel::op::RefusalCode::Stale));
 }
+
+#[test]
+fn the_history_of_one_object_is_newest_first_and_in_pages() {
+    let w = world();
+    let mut wrote = Vec::new();
+    for _ in 0..5 {
+        wrote.push(w.write("n", "").unwrap().seq);
+        w.write("other", "").unwrap();
+    }
+    let page = |before| {
+        let (seen, _) = w.engine.look("r", Actor::member("me", "api"), 1, |v| v.history("note:n", before, 2)).unwrap();
+        seen.into_iter().map(|h| h.seq).collect::<Vec<_>>()
+    };
+    let (first, second) = (page(None), page(Some(wrote[3])));
+    assert_eq!((first, second), (vec![wrote[4], wrote[3]], vec![wrote[2], wrote[1]]));
+    assert_eq!(page(Some(wrote[0])), Vec::<u64>::new());
+    let (hidden, _) = w.engine.look("r", Actor::nobody("api"), 1, |v| v.history("note:n", None, 9)).unwrap();
+    assert!(hidden.is_empty());
+}
+
+/// Reading through the changes of the commands before it in the same commit gives what a plain
+/// map would: nothing removed comes back, nothing is skipped, and the order holds.
+#[test]
+fn a_scan_sees_stored_and_changed_notes_in_order() {
+    let w = world();
+    for i in 0..300 {
+        w.write(&format!("{i:03}"), "").unwrap();
+    }
+    let seen = w
+        .engine
+        .system("r", "scan", 1, |tx| {
+            // Enough removals in front to use up more than one block of what is stored.
+            for i in 0..200 {
+                tx.remove(&Note { id: format!("{i:03}"), text: String::new() })?;
+            }
+            tx.put(&Note { id: "150".into(), text: String::new() })?;
+            tx.put(&Note { id: "250x".into(), text: String::new() })?;
+            let mut all = Vec::new();
+            let mut after = None;
+            loop {
+                let page = tx.list::<Note>(&(), after.as_deref(), 7)?;
+                all.extend(page.items.into_iter().map(|n| n.id));
+                after = page.next;
+                if after.is_none() {
+                    return Ok(json!(all));
+                }
+            }
+        })
+        .unwrap()
+        .output;
+    let mut expected: Vec<String> = (200..300).map(|i| format!("{i:03}")).collect();
+    expected.extend(["150".into(), "250x".into()]);
+    expected.sort();
+    assert_eq!(seen, json!(expected));
+}

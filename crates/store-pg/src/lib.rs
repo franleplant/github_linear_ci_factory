@@ -145,12 +145,16 @@ impl Store for PgStore {
                 &[&realm, &keys, &values],
             )
             .map_err(unavailable)?;
+            let (mut seqs, mut texts) = (Vec::new(), Vec::new());
             for r in &commit.records {
-                let seq = i64::try_from(r.seq).map_err(|e| StoreError::Unavailable(e.to_string()))?;
-                let text = serde_json::to_string(r).map_err(|e| StoreError::Unavailable(e.to_string()))?;
-                tx.execute("insert into log values ($1, $2, ($3::text)::jsonb)", &[&realm, &seq, &text])
-                    .map_err(unavailable)?;
+                seqs.push(i64::try_from(r.seq).map_err(|e| StoreError::Unavailable(e.to_string()))?);
+                texts.push(serde_json::to_string(r).map_err(|e| StoreError::Unavailable(e.to_string()))?);
             }
+            tx.execute(
+                "insert into log select $1, seq, record::jsonb from unnest($2::bigint[], $3::text[]) as r (seq, record)",
+                &[&realm, &seqs, &texts],
+            )
+            .map_err(unavailable)?;
             // If the connection drops here, it may or may not have been committed.
             tx.commit().map_err(|e| match e.code() {
                 Some(_) => StoreError::Unavailable(e.to_string()),
