@@ -1,0 +1,304 @@
+//! G8 over the whole registry. An owner does whatever any operation allows in private places, with
+//! a different word in every text. Someone without access then asks every operation, naming the same
+//! things, and must never be told one of those words or change anything there. An operation is
+//! covered from the moment it is added.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use agents::talk::{Answer, Block, Failure, Kind, Minds, Models, Raw, Stop, Use, Used};
+use files::store::Files;
+use kernel::store::MemStore;
+use kernel::{Actor, Engine, Fault, Reply};
+use rules::access::Level;
+use serde_json::{Value, json};
+use sim::inputs::{self, Seen, WORKFLOW};
+use sim::rng::Rng;
+use sim::world;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+use workflows::outside::{self, Network, Outside, Unanswered};
+use workflows::vault::Vault;
+
+const TEXTS: &[&str] = &[
+    "title",
+    "text",
+    "description",
+    "name",
+    "goal",
+    "reason",
+    "progress",
+    "findings",
+    "next",
+    "message",
+    "body",
+    "summary",
+    "note",
+    "remarks",
+    "about",
+    "answer",
+    "question",
+];
+
+const HELPER: &str = "name = 'Helper'\ninstructions = 'Help.'";
+
+/// The words in some text, by number.
+fn words(text: &str) -> BTreeSet<usize> {
+    text.split("hush").skip(1).filter_map(|t| t.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()).collect()
+}
+/// Puts a word into the texts of an input, so that it is known where it came from.
+fn mark(rng: &mut Rng, v: &mut Value, field: &str, word: &str) {
+    match v {
+        Value::Object(o) => o.iter_mut().for_each(|(k, v)| mark(rng, v, k, word)),
+        Value::Array(a) => a.iter_mut().for_each(|v| mark(rng, v, field, word)),
+        Value::String(s) if s == WORKFLOW => *s = s.replace("Try", word).replace("Built", word),
+        Value::String(s) if TEXTS.contains(&field) && !rng.one_in(4) => *s = word.into(),
+        _ => {}
+    }
+}
+
+/// A model that is always done at once.
+struct Model;
+impl Models for Model {
+    fn answer(&self, _: &agents::talk::Ask) -> Result<Answer, Failure> {
+        let input = json!({ "outcome": "done", "summary": "hush0", "produced": [] });
+        let blocks = vec![Block::Use(Use { id: "a".into(), name: "finish".into(), input })];
+        let raw = Raw { kind: Kind::Compatible, content: json!(blocks) };
+        let used = Used { input: 10, output: 10, cache_read: 0, cache_write: 0 };
+        Ok(Answer { blocks, raw, stop: Stop::Use, used })
+    }
+}
+struct Page;
+impl Network for Page {
+    fn call(&self, _: &outside::Ask) -> Result<outside::Answer, Unanswered> {
+        Ok(outside::Answer { status: 200, media: "text/plain".into(), body: "hush0".into() })
+    }
+}
+
+struct Org {
+    engine: Engine,
+    /// The owner, and someone else who manages the same places, since some things take two.
+    insiders: [Actor; 2],
+    /// Guests see only where they are invited. Members also see what is open to the organization.
+    outsiders: [Actor; 2],
+    seen: Seen,
+    /// The words of texts that were only ever put where no outsider can read, for each of them.
+    hidden: [BTreeSet<usize>; 2],
+    now: u64,
+}
+impl Org {
+    fn new() -> Self {
+        let files = Files::memory();
+        let engine = app::engine(Arc::new(MemStore::default()), files.clone())
+            .with(Vault::new(vec![[7; 32]]).unwrap())
+            .with(Minds(Arc::new(Model)))
+            .with(Outside(Arc::new(Page)));
+        let w = world::found(&engine, "r");
+        let owner = Actor { in_person: true, ..Actor::member(&w.owner, "web") };
+        let ask = |op: &str, input: Value| {
+            world::ask(&engine, "r", &owner, op, input, None, 1).unwrap_or_else(|e| panic!("{op}: {e:?}")).output
+        };
+        ask("access.change_team", json!({ "team": "core", "visibility": "private" }));
+        let outsiders = ["guest", "member"].map(|role| {
+            let m = ask("access.add_member", json!({ "name": role, "kind": "person", "role": role }));
+            Actor::member(m["id"].as_str().unwrap(), "mcp")
+        });
+        let other = ask("access.add_member", json!({ "name": "other", "kind": "person", "role": "admin" }));
+        let other = Actor { in_person: true, ..Actor::member(other["id"].as_str().unwrap(), "web") };
+        let mut seen = Seen::first();
+        let repo = ask("code.create", json!({ "name": "hush0", "visibility": "private" }));
+        let id = repo["id"].as_str().unwrap();
+        let push = |branch, from, parents: &[objects::Oid], text| {
+            let p = world::Pushing { repo: id, branch, from, parents, files: &[("hush0", text)] };
+            world::push(&engine, &files, "r", &owner, &p, 1).unwrap()
+        };
+        let first = push("main", None, &[], "hush0 one");
+        let head = push("hush0", None, &[first], "hush0 two").to_string();
+        for (field, text) in [
+            ("repo", id),
+            ("repo", "hush0"),
+            ("branch", "hush0"),
+            ("path", "hush0"),
+            ("at", "main"),
+            ("head", &head),
+            ("pattern", "main"),
+            ("text", HELPER),
+        ] {
+            seen.add(field, text);
+        }
+        seen.add("place", &format!("repo:{id}"));
+        let mut learn = |op: &str, input: Value| {
+            let r = ask(op, input);
+            seen.learn_from(op, &Value::from(engine.registry().ops[op].output.clone()), &r);
+            r["id"].clone()
+        };
+        for (op, input) in [
+            ("access.add_member", json!({ "name": "agent", "kind": "agent" })),
+            ("code.set_rule", json!({ "repo": id, "rule": { "pattern": "main", "queue": true, "checks": ["hush0"] } })),
+            ("secrets.set", json!({ "place": "team:core", "name": "NPM_TOKEN", "value": "hush0 hush0" })),
+            ("tickets.create", json!({ "team": "core", "title": "hush0" })),
+            ("pulls.create", json!({ "repo": id, "branch": "hush0", "title": "hush0", "description": "hush0" })),
+            ("queue.add", json!({ "pull": 1, "head": head })),
+        ] {
+            learn(op, input);
+        }
+        let w = learn("workflows.save", json!({ "place": "team:core", "text": WORKFLOW.replace("Try", "hush0") }));
+        learn("workflows.turn_on", json!({ "workflow": w }));
+        learn("workflows.start", json!({ "workflow": w }));
+        let model = json!({ "name": "big", "context": 100_000, "output": 4000, "costs": { "input": 1, "output": 5 } });
+        let input = json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "hush0-key", "models": [model] });
+        learn("providers.connect", input);
+        learn("agents.save", json!({ "text": HELPER }));
+        let text = "name = 'Look'\non = [{ by_hand = true }]\nmay = { write = ['team:core'] }\n[[steps]]\nid = 'look'\n[steps.agent]\nagent = 'Helper'\ntask = 'hush0'\n";
+        let w = learn("workflows.save", json!({ "place": "team:core", "text": text }));
+        learn("workflows.turn_on", json!({ "workflow": w }));
+        learn("workflows.start", json!({ "workflow": w }));
+        let hidden = [BTreeSet::from([0]), BTreeSet::from([0])];
+        Org { outsiders, seen, hidden, now: 10, insiders: [owner.clone(), other], engine }
+    }
+    fn ask(&self, who: &Actor, op: &str, input: &Value) -> Result<Reply, Fault> {
+        let ask = || world::ask(&self.engine, "r", who, op, input.clone(), None, self.now);
+        let stopped = |_| Err(Fault::Broken("it stopped the program".into()));
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(ask)).unwrap_or_else(stopped)
+    }
+    /// What the server does by itself.
+    fn work(&self, met: &mut Met) {
+        for kind in self.engine.registry().timers.keys() {
+            // One that fails is put off by the engine. That it can fail is not what this looks for.
+            let _ = self.engine.ring("r", kind, self.now);
+        }
+        for work in self.engine.registry().workers.values() {
+            if let Err(e) = work(&self.engine, "r", self.now) {
+                met.wrong.entry("a worker breaks".into()).or_insert_with(|| format!("{e:?}"));
+            }
+        }
+    }
+    fn position(&self) -> u64 {
+        self.engine.look("r", Actor::nobody("system"), self.now, |v| v.position()).unwrap().0
+    }
+    /// Where something happened after a position in the log that `who` cannot read, and where they can.
+    fn places(&self, after: u64, who: &Actor) -> (BTreeSet<String>, BTreeSet<String>) {
+        let look = |v: &kernel::View| {
+            let (mut no, mut yes) = (BTreeSet::new(), BTreeSet::new());
+            for r in v.as_system("a test looks at what happened", |v| v.log(after, 1000))? {
+                for e in r.events {
+                    let can = v.level_for(who, &e.scope)? >= Level::Read;
+                    if can { &mut yes } else { &mut no }.insert(e.scope.0);
+                }
+            }
+            Ok((no, yes))
+        };
+        self.engine.look("r", who.clone(), self.now, look).unwrap().0
+    }
+}
+
+#[derive(Default)]
+struct Met {
+    /// How often an insider did it, and how often an outsider asked.
+    owner: BTreeMap<&'static str, usize>,
+    asked: BTreeMap<&'static str, usize>,
+    wrong: BTreeMap<String, String>,
+}
+
+fn history(seed: u64, met: &mut Met) {
+    let mut rng = Rng(seed);
+    let mut org = Org::new();
+    let ops: Vec<_> = org.engine.registry().ops.values().filter(|o| !o.personal).cloned().collect();
+    let mut area = "";
+    for n in 1..1500 {
+        org.now += [0, 1, 60_000][rng.below(3)];
+        let near: Vec<_> = ops.iter().filter(|o| o.name.split('.').next() == Some(area)).collect();
+        let op =
+            if rng.one_in(2) && !near.is_empty() { near[rng.below(near.len())] } else { &ops[rng.below(ops.len())] };
+        let schema = Value::from(op.input.clone());
+        let mut input = inputs::make(&mut rng, &org.seen, &schema, &schema, "");
+        if rng.one_in(3) {
+            // Someone without access. The key of a machine is access, so they have another one.
+            if let Some(k) = input.get_mut("key") {
+                *k = "another".into();
+            }
+            let i = rng.below(2);
+            let who = org.outsiders[i].clone();
+            let before = org.position();
+            let answer = org.ask(&who, op.name, &input);
+            *met.asked.entry(op.name).or_default() += 1;
+            let said = match &answer {
+                Ok(r) => r.output.to_string(),
+                Err(Fault::Refused(r)) => serde_json::to_string(r).unwrap(),
+                Err(e) => {
+                    met.wrong.entry(format!("{} breaks", op.name)).or_insert_with(|| format!("{input}: {e:?}"));
+                    continue;
+                }
+            };
+            let given = words(&input.to_string());
+            let told: Vec<_> =
+                words(&said).intersection(&org.hidden[i]).filter(|w| !given.contains(w)).copied().collect();
+            if !told.is_empty() {
+                met.wrong
+                    .entry(format!("{} tells", op.name))
+                    .or_insert_with(|| format!("seed {seed} {n} {who:?} {input}: {said}"));
+            }
+            if answer.is_ok() && !op.is_query() {
+                let (no, _) = org.places(before, &who);
+                if !no.is_empty() {
+                    met.wrong
+                        .entry(format!("{} changes", op.name))
+                        .or_insert_with(|| format!("seed {seed} {n} {no:?} {input}: {said}"));
+                }
+                // They wrote down what they were given here, where others may read it.
+                org.hidden.iter_mut().for_each(|h| h.retain(|w| !given.contains(w)));
+            }
+            continue;
+        }
+        // Who can see what is set up once and stays, or nothing would be hidden for long.
+        if op.name.starts_with("access.") {
+            continue;
+        }
+        if rng.one_in(5) {
+            org.work(met);
+        }
+        mark(&mut rng, &mut input, "", &format!("hush{n}"));
+        let before = org.position();
+        let r = match org.ask(&org.insiders[rng.below(2)], op.name, &input) {
+            Ok(r) => r,
+            Err(Fault::Refused(_)) => continue,
+            Err(e) => {
+                met.wrong.entry(format!("{} breaks", op.name)).or_insert_with(|| format!("{input}: {e:?}"));
+                continue;
+            }
+        };
+        area = op.name.split('.').next().unwrap_or_default();
+        *met.owner.entry(op.name).or_default() += 1;
+        org.seen.learn_from(op.name, &Value::from(op.output.clone()), &r.output);
+        for i in 0..2 {
+            let (no, yes) = org.places(before, &org.outsiders[i]);
+            if yes.is_empty() && !no.is_empty() {
+                org.hidden[i].insert(n);
+            } else if !op.is_query() {
+                let given = words(&input.to_string());
+                org.hidden[i].retain(|w| !given.contains(w));
+            }
+        }
+    }
+}
+
+#[test]
+fn nobody_learns_or_changes_what_they_have_no_access_to() {
+    let mut met = Met::default();
+    for seed in 0..100 {
+        history(seed, &mut met);
+    }
+    let all: Vec<_> = app::registry().ops.values().filter(|o| !o.personal).map(|o| o.name).collect();
+    let never: Vec<_> = all.iter().filter(|o| !met.owner.contains_key(*o) && !o.starts_with("access.")).collect();
+    println!(
+        "{} operations, asked {} times; an insider never got to {} of them: {never:?}",
+        all.len(),
+        met.asked.values().sum::<usize>(),
+        never.len()
+    );
+    for (what, how) in &met.wrong {
+        println!("{what}: {}", how.chars().take(2000).collect::<String>());
+    }
+    assert!(met.wrong.is_empty(), "{:?}", met.wrong.keys());
+    assert!(never.len() * 7 < all.len(), "the owner has to get to more of them, or little is hidden");
+    assert!(all.iter().all(|o| met.asked.contains_key(o)), "some were never asked");
+}

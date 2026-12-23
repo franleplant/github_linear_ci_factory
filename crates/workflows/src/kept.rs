@@ -94,6 +94,9 @@ impl Record for Cache {
 /// The step this machine holds now.
 fn held(v: &View, machine: &SignedIn, a: &Attempt) -> Result<(Doing, usize), Fault> {
     let m = who(v, machine)?;
+    if v.get::<Run>(&a.run)?.is_none() {
+        return Err(Fault::conflict("This step is no longer yours."));
+    }
     let doing = Doing::load(v, &a.run)?;
     match doing.live(a).filter(|i| doing.steps[*i].hold.as_ref().is_some_and(|h| h.runner == m.id)) {
         Some(i) => Ok((doing, i)),

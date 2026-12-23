@@ -445,3 +445,12 @@ covers = "code"
 file = "crates/sim/tests/authority.rs"
 check = "what_is_written_through_a_program_or_a_run_says_so_wherever_it_is_kept"
 limits = "Written cases, for the areas of tickets and projects only. An edit made offline is kept the same way and is not tried here. How it is shown is another claim."
+
+[[claim]]
+supports = ["G8", "ACC-3", "ACC-13"]
+claim = "Whatever an owner does in private places with any operation of any area, a guest or member without access who names the same things is told none of the texts and changes nothing there."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/nobody_learns.rs"
+check = "nobody_learns_or_changes_what_they_have_no_access_to"
+limits = "100 random histories of 1,500 steps, about 50,000 requests without access. Finds texts and events, and not that something exists, which `an_outsider_cannot_tell_what_is_there` looks for. About one operation in eight is never carried out by an insider, and is only shown to refuse. Requests run in the engine and not over the network. Operations of the runner program are asked without a machine's key."
