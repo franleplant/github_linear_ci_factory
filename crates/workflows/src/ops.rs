@@ -593,7 +593,7 @@ impl Command for Resume {
     }
 }
 
-operation!(Repeat: RepeatIn => Run, "runs.repeat", "Run again", "Makes a new run like a finished one, from the start or only from what did not succeed. The first run's record does not change.");
+operation!(Repeat: RepeatIn => Run, "runs.rerun", "Run again", "Makes a new run like a finished one, from the start or only from what did not succeed. The first run's record does not change.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "RunRepeatIn")]
 pub struct RepeatIn {
@@ -746,7 +746,7 @@ impl Command for SetBudget {
     }
 }
 
-operation!(StopAll: PlaceIn => Stop, "agents.stop_all", "Emergency stop", "Stops all agent activity in a place at once. Every agent run there pauses, nothing is cleaned up, and no new one starts until it is lifted.", DESTRUCTIVE);
+operation!(StopAll: PlaceIn => Stop, "agents.stop_all", "Stop all agents", "Stops all agent activity in a place at once. Every agent run there pauses, nothing is cleaned up, and no new one starts until it is lifted.", DESTRUCTIVE);
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "AgentStopIn")]
 pub struct PlaceIn {

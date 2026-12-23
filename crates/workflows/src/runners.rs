@@ -391,7 +391,7 @@ impl Command for Renew {
     }
 }
 
-operation!(Finish: FinishIn => Finished, "machines.finish", "Bring back a result", "For the runner program: says how a step went. Only the current holder's answer counts.");
+operation!(Finish: FinishIn => Finished, "machines.finish", "Finish step", "For the runner program: says how a step went. Only the current holder's answer counts.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "MachineFinishIn")]
 pub struct FinishIn {

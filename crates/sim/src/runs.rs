@@ -291,7 +291,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 let ended = |r: &&Value| r["ended_at"].is_u64();
                 if let Some(r) = all["items"].as_array().unwrap().iter().find(ended) {
                     let from_failed = sim.rng.one_in(2);
-                    let _ = sim.say(&boss, "runs.repeat", json!({ "run": r["id"], "from_failed": from_failed }));
+                    let _ = sim.say(&boss, "runs.rerun", json!({ "run": r["id"], "from_failed": from_failed }));
                 }
             }
             _ => {
