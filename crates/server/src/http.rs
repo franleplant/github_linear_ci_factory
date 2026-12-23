@@ -9,6 +9,7 @@
 //! - `GET /api/catalog`: every operation and event.
 //! - `POST /files/{org}?name=…` with a file as the body, and `GET /files/{org}/{file}`. See [`crate::files`].
 //! - `/machines/{org}/files`: files of the steps that machines run. See [`crate::machines`].
+//! - `/machines/{org}/line`, `/enter/…`, `/terminal/…`: ways into what machines run. See [`crate::doors`].
 //! - `POST /sign-in/{org}` with `{"token": …}` and `POST /sign-out`: the browser's cookie.
 
 use crate::who::{who, who_runs};
@@ -49,6 +50,7 @@ pub fn router(engine: Shared, web: Option<&FilePath>) -> Router {
         .merge(crate::sso::routes())
         .merge(crate::scim::routes())
         .merge(crate::machines::routes())
+        .merge(crate::doors::routes())
         .with_state(engine);
     match web {
         // Addresses inside the web app are its own to understand.

@@ -6,7 +6,7 @@ use kernel::{Engine, Fault};
 use network::Internet;
 use server::front::Front;
 use server::mail::Post;
-use server::{git, http, now, upkeep};
+use server::{doors, git, http, now, upkeep};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -36,6 +36,13 @@ SECRETS_KEY seals the secrets that Plumbline has to be able to read again, of wo
 a comma. If it is not set, a key is made and kept in the directory for files, as secrets.key. Without the
 key, secrets have to be entered again, and people who use a password have to recover their account.
 
+PREVIEW_URL is where previews of changes are shown, such as https://{}.previews.example. {} becomes the
+name of a preview, so all names there have to lead to this server. Use a domain that is not part of
+PUBLIC_URL's, because previews run code that nobody has reviewed. http://{}.localhost:PORT on one's own machine.
+
+PEER_URL is where other servers of the same Plumbline reach this one, such as http://10.0.0.3:8080. It is
+needed as soon as there are several, so that a visitor of a preview can come to any of them.
+
 REACH_INSIDE lists host names in this server's own network that workflows may call if they say so,
 separated by commas. They can reach none otherwise.";
 
@@ -49,7 +56,11 @@ fn engine(files: &str, url: &str) -> Result<Arc<Engine>, String> {
     let inside = inside.split(',').map(|h| h.trim().to_owned()).filter(|h| !h.is_empty()).collect();
     let outside = Outside(Arc::new(Internet::new(inside)));
     let files = Files::directory(files.as_ref()).map_err(|e| format!("Cannot use {files} for files: {e}"))?;
-    Ok(Arc::new(app::engine(Arc::new(store), files).with(front).with(vault).with(outside)))
+    let set = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
+    // Every name under localhost is this machine, so previews work there without being set up.
+    let near = url.strip_prefix("http://localhost").map(|port| format!("http://{{}}.localhost{port}"));
+    let doors = doors::Doors::new(set("PREVIEW_URL").or(near).as_deref(), set("PEER_URL"))?;
+    Ok(Arc::new(app::engine(Arc::new(store), files).with(front).with(vault).with(outside).with(doors)))
 }
 
 fn secret_keys(files: &Path) -> Result<Vec<[u8; 32]>, String> {
@@ -120,7 +131,8 @@ fn serve(listen: &str, web: Option<PathBuf>, files: &str, copies: &str) -> Resul
     upkeep::start(&engine, post);
     let host = Host::new(Arc::clone(&engine), copies.as_ref());
     let host = host.map_err(|e| format!("Cannot use {copies} for working copies: {e}"))?;
-    let app = http::router(Arc::clone(&engine), web.as_deref()).merge(git::routes(engine, host));
+    let app = http::router(Arc::clone(&engine), web.as_deref()).merge(git::routes(Arc::clone(&engine), host));
+    let app = app.layer(axum::middleware::from_fn_with_state(engine, doors::before));
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     runtime.block_on(async {
         let listener =

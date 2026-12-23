@@ -1,11 +1,12 @@
 //! One step, from the moment this machine takes it until the server knows how it went.
 
 use crate::client::{Server, again, call};
+use crate::door::{self, Terminal};
 use crate::image::{Image, Images};
 use crate::limits::Limits;
 use crate::log::{self, Written};
 use crate::proxy::{HERE, Proxy, Reach, SOCKET, is_here};
-use crate::sandbox::{OURS, Pod, Program, Running, Users, WORK, confined, open_to, run, unprivileged, way_out};
+use crate::sandbox::{At, OURS, Pod, Program, Running, Users, WORK, confined, open_to, run, unprivileged, way_out};
 use crate::{Result, Trouble, While, folder};
 use base64::Engine as _;
 use serde_json::{Map, Value, json};
@@ -19,6 +20,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use workflows::definition::{CacheOf, Kind, Service};
+use workflows::doors::DoorKind;
 use workflows::engine::OUTPUT;
 use workflows::hide::Hider;
 use workflows::kept::Found;
@@ -56,6 +58,8 @@ impl Here {
 const RENEW: Duration = Duration::from_secs(10);
 /// The step may be given to another machine after this long without an answer.
 const LAPSE: Duration = Duration::from_millis(HOLD - 10_000);
+/// How long the command of a preview may take before it answers.
+const READY: Duration = Duration::from_secs(30 * 60);
 /// How long the server may be away when a step has ended.
 const PATIENCE: Duration = Duration::from_secs(600);
 
@@ -445,7 +449,7 @@ impl Step<'_> {
         if command.is_empty() {
             return Err(Trouble::Failed(format!("{doing}: the image runs nothing by itself. Give it a run.")));
         }
-        let p = Program { command, at: image.at.clone(), env, folders: Vec::new(), output: &output };
+        let p = Program { command, at: image.at.clone(), env, folders: Vec::new(), output: At::Pipe(&output) };
         let mut service = pod.start(&format!("service-{n}"), image, &p)?;
         drop(output);
         // The last it said explains why it does not start.
@@ -545,18 +549,68 @@ impl Step<'_> {
         let start = format!(
             "if command -v bash >/dev/null 2>&1; then exec bash -eo pipefail {OURS}/script; fi; exec sh -e {OURS}/script"
         );
+        if let Some(d) = w.door.as_ref().filter(|d| d.kind == DoorKind::Terminal) {
+            env.push(("TERM".into(), "xterm-256color".into()));
+            let first = if d.command_first {
+                format!("({start}); code=$?; echo; echo \"The step's command ended with code $code.\"; ")
+            } else {
+                String::new()
+            };
+            let shell = format!(
+                "{first}echo \"The step's command is in {OURS}/script. Its secrets are not set here.\"; \
+                 if command -v bash >/dev/null 2>&1; then exec bash; fi; exec sh"
+            );
+            let command = vec!["sh".into(), "-c".into(), shell];
+            let (terminal, theirs) = Terminal::new()?;
+            folder::own_open(&theirs, here.users.root()).while_(doing)?;
+            let p = Program { command, at: WORK.into(), env, folders, output: At::Terminal(&theirs, &here.program) };
+            let mut running = pod.start("command", image, &p)?;
+            drop(theirs);
+            let reader = std::thread::spawn(terminal.show(&self.log)?);
+            let open = terminal.open(self.s, &w.attempt, self.go_on)?;
+            let status = running.wait(self.go_on);
+            drop(running);
+            let _ = reader.join();
+            drop(open);
+            // How the last thing they typed ended says nothing about the terminal.
+            return status.map(|_| ExitStatus::default());
+        }
         let (said, output) = std::io::pipe().while_(doing)?;
         let command = vec!["sh".into(), "-c".into(), start];
-        let p = Program { command, at: WORK.into(), env, folders, output: &output };
+        let p = Program { command, at: WORK.into(), env, folders, output: At::Pipe(&output) };
         let mut running = pod.start("command", image, &p)?;
         drop(output);
         let log = self.log.clone();
         let reader = std::thread::spawn(move || log::read(said, &log));
-        let status = running.wait(self.go_on);
+        let status = match &w.door {
+            Some(d) => self.preview(pod, room, d.port, &mut running),
+            None => running.wait(self.go_on),
+        };
         // Whatever it left running is ended with it.
         drop(running);
         let _ = reader.join();
         status
+    }
+
+    /// Lets visitors in once the command answers at its port, and until it ends.
+    fn preview(&self, pod: &Pod, room: &Path, port: u16, running: &mut Running) -> Result<ExitStatus> {
+        let until = Instant::now() + READY;
+        let mut answers = pod.answers(&self.here.program, port)?;
+        while !answers.ended() {
+            if running.ended() {
+                return running.wait(self.go_on);
+            } else if Instant::now() > until {
+                let minutes = READY.as_secs() / 60;
+                return Err(Trouble::Failed(format!("Nothing answered at port {port} after {minutes} minutes.")));
+            } else if !(self.go_on)() {
+                return Err(Trouble::Stopped);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        self.note(&format!("It answers at port {port}. The preview is open"));
+        let net = room.join("net");
+        let _open = door::port(self.s, &self.w.attempt, pod, &self.here.program, &net, port, self.go_on)?;
+        running.wait(self.go_on)
     }
 
     /// What the step gives to later ones.

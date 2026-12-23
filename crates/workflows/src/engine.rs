@@ -4,6 +4,7 @@
 
 use crate::definition::{After, Definition, IfUnknown, Kind, Step};
 use crate::deploy::{self, PartOf};
+use crate::doors::{self, Behind, Door};
 use crate::expr;
 use crate::in_code::Repositories;
 use crate::model::*;
@@ -123,6 +124,8 @@ pub struct Start {
     pub cases: Vec<FailedCase>,
     /// The run does only one step, for a deployment.
     pub deploys: Option<PartOf>,
+    /// The run does only one step, for as long as people use it.
+    pub behind: Option<Behind>,
 }
 impl Start {
     pub fn new(cause: Cause) -> Self {
@@ -137,6 +140,7 @@ impl Start {
             draws: Vec::new(),
             cases: Vec::new(),
             deploys: None,
+            behind: None,
         }
     }
 }
@@ -167,15 +171,14 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
             format!("Workflows started each other {} times in a row, so this looks like a loop.", runs::DEPTH + 1);
         return Ok(Err((Reason::Loop, why)));
     };
-    let has_agent = s.deploys.is_none() && d.steps.iter().any(|s| s.kind() == Kind::Agent);
+    let alone = s.deploys.is_some() || s.behind.is_some();
+    let has_agent = !alone && d.steps.iter().any(|s| s.kind() == Kind::Agent);
     if has_agent && stopped(tx, &w.place)? {
         return Ok(Err((Reason::Emergency, "All agent activity here is stopped.".into())));
     }
     let per_hour = usize::try_from(d.limits.per_hour()).unwrap_or(usize::MAX);
     let latest = tx.by::<Run>("workflow", &(&w.id,), None, per_hour)?.items;
-    if s.deploys.is_none()
-        && latest.len() == per_hour
-        && latest.last().is_some_and(|r| tx.now().saturating_sub(r.created_at) < HOUR)
+    if !alone && latest.len() == per_hour && latest.last().is_some_and(|r| tx.now().saturating_sub(r.created_at) < HOUR)
     {
         return Ok(Err((Reason::TooMany, format!("It already started {per_hour} times in the last hour."))));
     }
@@ -188,10 +191,11 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         },
     };
     let about = s.deploys.as_ref().map_or(about, |p| format!("deployment:{}", p.deployment));
+    let about = s.behind.as_ref().map_or(about, |b| format!("preview:{}", b.door));
     // The branch's version and the one in force run side by side, and do not wait for each other.
     let about = if s.edited { format!("{about}{EDITED}") } else { about };
     let untrusted = s.untrusted || !s.contents.as_ref().map_or(Ok(true), |c| is_trusted(tx, c))?;
-    let overlap = if s.deploys.is_some() { runs::Overlap::Wait } else { d.limits.overlap.into() };
+    let overlap = if alone { runs::Overlap::Wait } else { d.limits.overlap.into() };
     let older = tx.by::<Run>("unfinished", &(&w.id, &about), None, usize::MAX)?.items;
     match runs::admit(overlap, !older.is_empty()) {
         Admit::Queue => {}
@@ -230,6 +234,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         edited: s.edited,
         cases: s.cases,
         deploys: s.deploys,
+        behind: s.behind,
         started: false,
         pause: None,
         created_at: tx.now(),
@@ -259,15 +264,24 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     if run.untrusted {
         tx.mark_untrusted(&run.id);
     }
-    for (at, step) in (0..).zip(&d.steps).filter(|(at, _)| run.deploys.as_ref().is_none_or(|p| p.at == *at)) {
-        let step = &run.deploys.as_ref().map_or_else(|| step.clone(), |p| deploy::step_for(p, step));
-        tx.put(&fresh(&run, at, 0, step, None))?;
+    let door = run.behind.as_ref().map(|b| doors::load(tx, &b.door)).transpose()?;
+    for (at, step) in (0..).zip(&d.steps).filter(|(at, _)| run.only().is_none_or(|only| only == *at)) {
+        let step = match (&run.deploys, &door) {
+            (Some(p), _) => &deploy::step_for(p, step),
+            (None, Some(d)) => &doors::step_for(d, step),
+            (None, None) => step,
+        };
+        tx.put(&fresh(&run, at, 0, step, door.as_ref().and_then(|d| d.each.clone())))?;
     }
     moved(tx, &run)?;
     // Started a moment later, in a commit of its own, so that whoever caused the event does not
     // wait for it, and nothing in a workflow can make what they did fail (QUAL-4).
     tx.at(QUEUE, &w.place, json!({ "workflow": w.id }), tx.now())?;
     Ok(Ok(run))
+}
+/// What later steps see of one that ended.
+fn seen(s: &StepRun) -> (String, Value) {
+    (s.id.clone(), json!({ "state": s.state, "output": s.output, "note": s.note }))
 }
 /// What one of several is called: `node 22, os alpine`.
 fn label(each: &Value) -> String {
@@ -308,6 +322,7 @@ fn fresh(run: &Run, at: u64, item: u64, step: &Step, each: Option<Value>) -> Ste
         child: None,
         decision: None,
         deployment: None,
+        door: None,
         aside: 0,
         cost: 0,
         reused_from: None,
@@ -331,14 +346,14 @@ pub fn start_queued(tx: &mut Tx, workflow: &str) -> Result<(), Fault> {
             let at_once = run.limits.at_once();
             let most = usize::try_from(at_once).unwrap_or(usize::MAX);
             // Those for deployments come first in line, and need no place of their own.
-            if run.deploys.is_none() && tx.by::<Run>("active", &(workflow,), None, most)?.items.len() >= most {
+            if run.only().is_none() && tx.by::<Run>("active", &(workflow,), None, most)?.items.len() >= most {
                 return Ok(());
             }
             let first = tx.by::<Run>("unfinished", &(workflow, &run.about), None, 1)?.items.into_iter().next();
             let ahead = first.filter(|f| f.id != run.id);
             let d = version(tx, workflow, run.version)?.definition;
             // What a deployment stopped has to end before it does the next thing.
-            let overlap = if run.deploys.is_some() { runs::Overlap::Wait } else { d.limits.overlap.into() };
+            let overlap = if run.only().is_some() { runs::Overlap::Wait } else { d.limits.overlap.into() };
             if !runs::may_start(overlap, ahead.is_some()) {
                 let paused = ahead.as_ref().is_some_and(|a| a.state == RunState::Paused);
                 let what = if paused { "is paused" } else { "has not ended" };
@@ -495,6 +510,18 @@ pub(crate) fn deployed(
     doing.go(tx)?;
     doing.save(tx)
 }
+/// Ends the step that waits until a preview can be visited.
+pub(crate) fn shown(tx: &mut Tx, d: &Door, ok: bool, note: &str) -> Result<(), Fault> {
+    let mut doing = Doing::load(tx, &d.from)?;
+    let Some(i) = doing.find(d.at, d.item) else { return Ok(()) };
+    if doing.steps[i].door.as_deref() != Some(&d.id) || doing.steps[i].state != StepState::Waiting {
+        return Ok(());
+    }
+    let output = json!({ "preview": d.id });
+    doing.wake(tx, i, ok, output, note)?;
+    doing.go(tx)?;
+    doing.save(tx)
+}
 /// Remembers which decision a waiting step asked for.
 pub fn asked(tx: &mut Tx, a: &Attempt, decision: &str) -> Result<(), Fault> {
     let Some(mut s) = tx.get::<StepRun>(&(a.run.clone(), a.at, a.item))? else { return Ok(()) };
@@ -589,6 +616,16 @@ impl Doing {
             d.outputs.clear();
             before = deploy::given(tx, p)?.1;
         }
+        if let Some(b) = &run.behind {
+            let door = doors::load(tx, &b.door)?;
+            for (at, s) in (0..).zip(&mut d.steps) {
+                *s = if at == b.at { doors::step_for(&door, s) } else { Step { cleanup: false, ..s.clone() } };
+            }
+            d.outputs.clear();
+            let ended = tx.list::<StepRun>(&(&door.from,), None, usize::MAX)?.items;
+            let ended = ended.iter().filter(|s| s.item == 0 && s.ended_at.is_some());
+            before = Value::Object(ended.map(seen).collect());
+        }
         for s in d.steps.iter_mut().filter(|s| s.deploy.is_some()) {
             // Trying again is for the runs that it starts.
             s.retries = 0;
@@ -614,9 +651,8 @@ impl Doing {
 
     /// What conditions and `{{ }}` can read.
     pub fn about(&self, i: Option<usize>) -> Value {
-        let of = |s: &StepRun| (s.id.clone(), json!({ "state": s.state, "output": s.output, "note": s.note }));
         let mut steps = self.before.as_object().cloned().unwrap_or_default();
-        steps.extend(self.steps.iter().filter(|s| s.item == 0).map(of));
+        steps.extend(self.steps.iter().filter(|s| s.item == 0).map(seen));
         json!({
             "event": self.run.cause.event, "inputs": self.run.inputs, "steps": steps,
             "each": i.and_then(|i| self.steps[i].each.clone()),
@@ -1335,6 +1371,17 @@ impl Doing {
                 Err(why) => Ok(Err(why)),
             };
         }
+        if let Some(p) = &step.preview {
+            return match doors::ask(tx, self, i, p)? {
+                Ok(id) => {
+                    self.shift(tx, i, StepMove::Wait)?;
+                    let s = &mut self.steps[i];
+                    (s.door, s.until) = (Some(id), None);
+                    Ok(Ok(()))
+                }
+                Err(why) => Ok(Err(why)),
+            };
+        }
         if step.call.is_some() {
             tx.effect(CALL, &self.run.place, serde_json::to_value(&me)?, tx.now())?;
             return Ok(Ok(()));
@@ -1459,6 +1506,9 @@ impl Doing {
                 child_ended(tx, &self.run)?;
                 if let Some(p) = &self.run.deploys {
                     deploy::run_ended(tx, &self.run, p)?;
+                }
+                if let Some(b) = &self.run.behind {
+                    doors::run_ended(tx, &self.run, b)?;
                 }
             }
         }

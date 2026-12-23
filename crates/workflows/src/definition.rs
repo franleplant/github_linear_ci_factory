@@ -306,6 +306,11 @@ pub struct Step {
     /// `$DEPLOYMENT`. To go back, the command of the earlier version runs again with `$ROLLBACK` set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deploy: Option<Deploy>,
+    /// Keeps the command running for people to try, such as the shop as a pull request changes it. The
+    /// step ends once the port answers. The copy is closed when a newer one is ready, and when the
+    /// pull request or branch is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<Preview>,
     /// Files in the repository that the command depends on, such as `src/**`. If they and everything
     /// else it is given are as in an earlier run, that result is used again. Name all of them: the
     /// command can read others, but a change to those is not noticed.
@@ -393,6 +398,17 @@ pub enum IfUnknown {
     Ask,
     Retry,
     Fail,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "StepPreview")]
+pub struct Preview {
+    /// Where the command serves the page, such as `3000`.
+    pub port: u16,
+    /// How long it stays open. 8 if left out, and 168 at most. It holds a machine for that long.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hours: Option<u64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -565,6 +581,7 @@ pub struct Child {
 pub enum Kind {
     Command,
     Deploy,
+    Preview,
     Agent,
     Ask,
     Act,
@@ -604,7 +621,8 @@ impl Step {
     pub fn kinds(&self) -> Vec<Kind> {
         let all = [
             (self.deploy.is_some(), Kind::Deploy),
-            (self.run.is_some() && self.deploy.is_none(), Kind::Command),
+            (self.preview.is_some(), Kind::Preview),
+            (self.run.is_some() && self.deploy.is_none() && self.preview.is_none(), Kind::Command),
             (self.agent.is_some(), Kind::Agent),
             (self.ask.is_some(), Kind::Ask),
             (self.act.is_some(), Kind::Act),
@@ -626,7 +644,7 @@ impl Step {
     }
     /// Whether what it does happens on a machine, in this run or in one that it starts.
     fn has_machine(&self) -> bool {
-        self.needs_runner() || self.kind() == Kind::Deploy
+        self.needs_runner() || matches!(self.kind(), Kind::Deploy | Kind::Preview)
     }
     pub fn is_repeatable(&self) -> bool {
         self.repeatable.unwrap_or_else(|| {
@@ -1006,6 +1024,20 @@ fn step_problems(c: &mut Checker, s: &Step, before: &BTreeSet<String>, known: &K
     }
     if let Some(d) = &s.deploy {
         deploy_problems(c, s, d);
+    }
+    if let Some(p) = &s.preview {
+        if s.run.is_none() || s.deploy.is_some() {
+            c.say("preview", "Give the command that serves it, with run.");
+        }
+        if s.is_many() || s.cleanup || !s.reuse.is_empty() {
+            c.say("preview", "A preview is one step. Leave out each, matrix, split, reuse and cleanup.");
+        }
+        if p.port == 0 {
+            c.say("preview.port", "Give the port that the command serves on, such as 3000.");
+        }
+        if p.hours.is_some_and(|h| h == 0 || h > 7 * 24) {
+            c.say("preview.hours", "A preview lasts from an hour to a week.");
+        }
     }
     if s.without.iter().any(|w| w.is_empty() || w.keys().any(|k| !s.matrix.contains_key(k))) {
         c.say("without", "Name settings that are in the matrix.");

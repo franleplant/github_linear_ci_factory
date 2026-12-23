@@ -228,6 +228,9 @@ pub struct Run {
     /// The part of a deployment that it carries out, if it was started for one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deploys: Option<crate::deploy::PartOf>,
+    /// For a run that keeps a preview or a terminal open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub behind: Option<crate::doors::Behind>,
     pub workflow: String,
     pub version: u64,
     pub place: Scope,
@@ -284,6 +287,12 @@ pub struct Run {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alarm: Option<u64>,
 }
+impl Run {
+    /// The position of its only step, if it carries out a step for something else.
+    pub fn only(&self) -> Option<u64> {
+        self.deploys.as_ref().map(|p| p.at).or(self.behind.as_ref().map(|b| b.at))
+    }
+}
 impl Record for Run {
     const TABLE: &'static str = "run";
     type Key = String;
@@ -313,9 +322,9 @@ impl Record for Run {
             all.push(index("going", (self.created_seq,)));
         }
         match self.state {
-            RunState::Queued => all.push(index("queued", (&self.workflow, self.deploys.is_none(), self.created_seq))),
+            RunState::Queued => all.push(index("queued", (&self.workflow, self.only().is_none(), self.created_seq))),
             // One for a deployment is part of the run that waits for it, which has a place already.
-            RunState::Running | RunState::Waiting | RunState::Cancelling if self.deploys.is_none() => {
+            RunState::Running | RunState::Waiting | RunState::Cancelling if self.only().is_none() => {
                 all.push(index("active", (&self.workflow,)));
             }
             _ => {}
@@ -395,6 +404,9 @@ pub struct StepRun {
     /// The deployment it waits for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deployment: Option<String>,
+    /// The preview it waits for, or started.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub door: Option<String>,
     /// The decision it asked for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decision: Option<String>,
@@ -664,6 +676,8 @@ events! {
     TargetRemoved "target.removed" "A target was removed." { target: String }
     DeploymentMoved "deployment.moved" "A deployment changed state, such as awaiting approval, live, or rolled back." { deployment: String, target: String, repo: String, commit: String, state: DeploymentState }
     DeploymentWentOn "deployment.went_on" "Something about a deployment changed, but not its state, such as how much of it is out." { deployment: String, target: String, parts: u64 }
+    DoorMoved "preview.changed" "A preview of a change, or a terminal in a step, was started, opened or closed." { door: String, kind: crate::doors::DoorKind, about: String, state: crate::doors::DoorState }
+    DoorEntered "preview.entered" "Someone went into a preview or a terminal." { door: String }
     BudgetSet "budget.set" "Someone changed how much may be spent." { budget: String }
     StopSet "emergency.stopped" "All agent activity in a place was stopped at once." { place: Scope }
     StopLifted "emergency.lifted" "An emergency stop was lifted. Runs it paused can be continued." { place: Scope }

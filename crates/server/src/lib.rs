@@ -6,6 +6,7 @@
 
 pub mod auth;
 pub mod catalog;
+pub mod doors;
 pub mod files;
 pub mod front;
 pub mod git;

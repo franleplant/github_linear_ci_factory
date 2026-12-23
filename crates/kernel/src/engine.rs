@@ -120,6 +120,10 @@ impl Engine {
         self.services.add(service);
         self
     }
+    /// The same service, for the parts of the server that are not operations.
+    pub fn service<S: Send + Sync + 'static>(&self) -> Result<&S, Fault> {
+        self.services.get()
+    }
     pub fn registry(&self) -> &Registry {
         &self.registry
     }

@@ -1,12 +1,13 @@
 //! Talking to the server.
 
 use crate::{Result, Trouble, While};
+use network::lines::Way;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::fs::File;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use ureq::Agent;
@@ -29,6 +30,10 @@ pub trait Server: Sync {
     /// Sends a file of a step. `what` says which: see `POST /machines/{org}/files`.
     fn send(&self, a: &Attempt, what: &[(&str, &str)], file: &Path) -> std::result::Result<(), Unanswered>;
     fn fetch(&self, a: &Attempt, id: &str, to: &Path) -> std::result::Result<(), Unanswered>;
+    /// How to open a line for visitors of a step, and at which path. Nothing if nobody can visit.
+    fn lines(&self, _: &Attempt) -> Option<(Way, String)> {
+        None
+    }
 }
 
 /// Runs an operation, trying again for as long as `go_on` says while the server is away.
@@ -61,13 +66,18 @@ pub struct Http {
     pub url: String,
     pub org: String,
     pub me: SignedIn,
+    ca: Option<PathBuf>,
+    through: Option<Through>,
 }
+/// A proxy's host and port, and what to authorize with there.
+type Through = ((String, u16), Option<String>);
 impl Http {
     /// `ca` is a file with the certificates to trust instead of the public ones.
-    pub fn new(url: &str, org: &str, me: SignedIn, ca: Option<&Path>) -> Result<Self> {
+    /// `through` is the proxy for lines, which need one of their own. The rest finds it by itself.
+    pub fn new(url: &str, org: &str, me: SignedIn, ca: Option<PathBuf>, through: Option<Through>) -> Result<Self> {
         let mut config =
             Agent::config_builder().http_status_as_error(false).timeout_connect(Some(Duration::from_secs(10)));
-        if let Some(ca) = ca {
+        if let Some(ca) = &ca {
             let pem = std::fs::read(ca).while_(format!("Reading {}", ca.display()))?;
             let found = parse_pem(&pem).filter_map(|i| match i {
                 Ok(PemItem::Certificate(c)) => Some(c),
@@ -76,7 +86,14 @@ impl Http {
             let roots = RootCerts::Specific(Arc::new(found.collect()));
             config = config.tls_config(TlsConfig::builder().root_certs(roots).build());
         }
-        Ok(Http { agent: config.build().into(), url: url.trim_end_matches('/').into(), org: org.into(), me })
+        Ok(Http {
+            agent: config.build().into(),
+            url: url.trim_end_matches('/').into(),
+            org: org.into(),
+            me,
+            ca,
+            through,
+        })
     }
     fn files(&self, id: Option<&str>) -> String {
         format!("{}/machines/{}/files{}", self.url, self.org, id.map_or(String::new(), |i| format!("/{i}")))
@@ -135,5 +152,12 @@ impl Server for Http {
         let mut file = File::create(to).map_err(|e| Unanswered::Refused(e.to_string()))?;
         io::copy(&mut r.body_mut().as_reader(), &mut file).map_err(|e| Unanswered::Away(e.to_string()))?;
         Ok(())
+    }
+    fn lines(&self, a: &Attempt) -> Option<(Way, String)> {
+        let (url, authorization) = (self.url.clone(), self.authorization());
+        // Of letters and digits, all of it.
+        let which = of(a).map(|(k, v)| format!("{k}={v}")).join("&");
+        let path = format!("/machines/{}/line?{which}", self.org);
+        Some((Way { url, authorization, ca: self.ca.clone(), through: self.through.clone() }, path))
     }
 }

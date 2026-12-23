@@ -10,6 +10,8 @@ use kernel::log::sha256_hex;
 use kernel::store::MemStore;
 use kernel::{Actor, Engine, Fault};
 use serde_json::{Value, json};
+use server::doors::Doors;
+use server::front::Front;
 use server::mail::Post;
 use sim::world;
 use std::path::{Path, PathBuf};
@@ -21,6 +23,8 @@ use workflows::vault::Vault;
 /// Google's copy of Docker Hub, which does not count how often it is asked.
 const ALPINE: &str = "mirror.gcr.io/library/alpine:3.20";
 const REDIS: &str = "mirror.gcr.io/library/redis:7-alpine";
+/// Has a web server.
+const BUSYBOX: &str = "mirror.gcr.io/library/busybox:1.36";
 const KEY: &str = "the-key-of-this-machine";
 const TOKEN: &str = "npm_0123456789abcdef";
 
@@ -31,7 +35,7 @@ struct Site {
     boss: Actor,
     machine: String,
     runner: Mutex<Child>,
-    _runtime: tokio::runtime::Runtime,
+    runtime: tokio::runtime::Runtime,
 }
 impl Drop for Site {
     fn drop(&mut self) {
@@ -49,20 +53,24 @@ impl Site {
         std::fs::create_dir_all(&folder).unwrap();
         let files = Files::directory(&folder.join("files")).unwrap();
         let engine = app::engine(Arc::new(MemStore::default()), files);
-        let engine = Arc::new(engine.with(Vault::new(vec![[1; 32]]).unwrap()));
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let at = format!("127.0.0.1:{port}");
+        let front = Front::new(&format!("http://localhost:{port}"), &[[2; 32]]).unwrap();
+        let doors = Doors::new(Some(&format!("http://{{}}.localhost:{port}")), None).unwrap();
+        let engine = Arc::new(engine.with(Vault::new(vec![[1; 32]]).unwrap()).with(front).with(doors));
         let boss = Actor::member(&world::found(&engine, "acme").owner, "api");
         let host = Host::new(engine.clone(), &folder.join("copies")).unwrap();
         let app = server::http::router(engine.clone(), None).merge(server::git::routes(engine.clone(), host));
-        let runtime = tokio::runtime::Runtime::new().unwrap();
-        let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
-        let at = listener.local_addr().unwrap().to_string();
+        let app = app.layer(axum::middleware::from_fn_with_state(engine.clone(), server::doors::before));
         runtime.spawn(async { axum::serve(listener, app).await.unwrap() });
         server::upkeep::start(&engine, Post::new(None, None, None).unwrap());
         let machine = json!({ "place": "org", "name": "M", "hash": sha256_hex(KEY.as_bytes()) });
         let machine = world::ask(&engine, "acme", &boss, "machines.add", machine, None, server::now()).unwrap();
         let machine = machine.output["id"].as_str().unwrap().to_owned();
         let runner = Mutex::new(start(&at, &machine, &kept));
-        let s = Site { engine, folder, at, boss, machine, runner, _runtime: runtime };
+        let s = Site { engine, folder, at, boss, machine, runner, runtime };
         s.must("access.add_token", json!({ "name": "boss", "hash": sha256_hex(b"boss") }));
         s.must("secrets.set", json!({ "place": "org", "name": "TOKEN", "value": TOKEN }));
         s
@@ -488,4 +496,185 @@ run = '''
     assert_eq!(first["message"], "too late");
     let history = s.must("tests.history", which);
     assert_eq!(history["results"].as_array().unwrap().len(), 3, "{history}");
+}
+
+/// A request at an address of this server, and what it answered: status, headers, and text.
+fn get(s: &Site, host: &str, path: &str, headers: &[(&str, &str)]) -> (u16, ureq::http::HeaderMap, String) {
+    let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).build().into();
+    let mut r = agent.get(format!("http://{}{path}", s.at)).header("host", host);
+    for (k, v) in headers {
+        r = r.header(*k, *v);
+    }
+    let mut a = r.call().unwrap();
+    let text = a.body_mut().read_to_string().unwrap();
+    (a.status().as_u16(), a.headers().clone(), text)
+}
+/// Splits `http://HOST/PATH`.
+fn whole(address: &str) -> (&str, String) {
+    let (host, path) = address.strip_prefix("http://").unwrap().split_once('/').unwrap();
+    (host, format!("/{path}"))
+}
+
+/// CI-14: a change can be tried by whoever may see it, at an address of its own, until it is closed.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn a_preview_can_be_visited_until_it_is_closed() {
+    let s = Site::new("preview");
+    let w = s.workflow(&format!(
+        r#"
+name = "Try it"
+on = [{{ by_hand = true }}]
+[[steps]]
+id = "show"
+image = "{BUSYBOX}"
+preview = {{ port = 8000, hours = 1 }}
+run = '''
+mkdir -p www/cgi-bin
+echo "the change itself" > www/index.html
+printf '#!/bin/sh\necho; echo "cookies: $HTTP_COOKIE. as $HTTP_X_FORWARDED_HOST. sent $(cat)"\n' > www/cgi-bin/echo
+chmod +x www/cgi-bin/echo
+head -c 3000000 /dev/zero > www/large
+exec httpd -f -p 8000 -h www
+'''
+[[steps]]
+id = "after"
+image = "{ALPINE}"
+run = "echo it is up"
+"#
+    ));
+    let run = s.start(&w, &Value::Null);
+    let r = s.ended(&run);
+    assert_eq!(r["run"]["state"], "succeeded", "the run goes on once it can be visited: {r}");
+    let id = step(&r, 0)["output"]["preview"].as_str().unwrap().to_owned();
+    let d = s.must("previews.get", json!({ "preview": id }));
+    assert_eq!((&d["state"], &d["minutes"]), (&json!("open"), &json!(60)), "{d}");
+
+    let own = format!("{id}-acme.localhost:{}", s.at.rsplit(':').next().unwrap());
+    let main = own.split_once('.').unwrap().1.to_owned();
+    // Without a pass one is sent to where people sign in, and nobody without a session gets one.
+    let (status, h, _) = get(&s, &own, "/large?x=1", &[]);
+    let enter = h["location"].to_str().unwrap();
+    assert_eq!((status, enter), (303, format!("http://{main}/enter/acme/{id}?to=%2Flarge%3Fx%3D1").as_str()));
+    let (host, path) = whole(enter);
+    let (_, h, _) = get(&s, host, &path, &[]);
+    assert_eq!(h["location"], format!("/acme/workflows/preview/{id}"));
+    let (_, h, _) = get(&s, host, &path, &[("authorization", "Bearer boss")]);
+    let pass = h["location"].to_str().unwrap().to_owned();
+    let (host, path) = whole(&pass);
+    assert_eq!(host, own);
+    let (_, h, _) = get(&s, host, &path, &[]);
+    assert_eq!(h["location"], "/large?x=1");
+    let cookie = h["set-cookie"].to_str().unwrap().split(';').next().unwrap().to_owned();
+    let both = format!("theirs=1; {cookie}");
+    let mine = [("cookie", both.as_str())];
+
+    assert!(get(&s, &own, "/", &mine).2.contains("the change itself"));
+    assert_eq!(get(&s, &own, "/large", &mine).2.len(), 3_000_000);
+    let (_, _, said) = get(&s, &own, "/cgi-bin/echo", &mine);
+    // What lets them in is not shown to the program.
+    assert!(said.contains(&format!("cookies: theirs=1. as {own}.")), "{said}");
+    // Many at once, more than there are lines waiting.
+    std::thread::scope(|t| {
+        let all: Vec<_> = (0..30).map(|_| t.spawn(|| get(&s, &own, "/large", &mine).2.len())).collect();
+        assert!(all.into_iter().all(|a| a.join().unwrap() == 3_000_000));
+    });
+    // Nothing of Plumbline is at that address, and a pass for one is of no use for another.
+    assert_eq!(get(&s, &own, "/api/acme/tickets.list", &mine).0, 404);
+    let other = own.replacen(&id, "other", 1);
+    assert_eq!(get(&s, &other, "/", &mine).0, 303);
+
+    s.must("previews.close", json!({ "preview": id }));
+    let (status, _, said) = get(&s, &own, "/", &mine);
+    assert_eq!(status, 404, "{said}");
+    assert!(said.contains(&format!("http://{main}/acme/workflows/preview/{id}")), "{said}");
+}
+
+/// CI-17: a person gets a terminal in the environment of a step that failed, without its secrets.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn a_terminal_opens_where_a_step_failed() {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::Message;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    let s = Site::new("terminal");
+    let code = s.push("shop", &[("price.txt", "12 euros\n")]);
+    let w = s.workflow(&format!(
+        r#"
+name = "Broken"
+on = [{{ by_hand = true }}]
+may = {{ secrets = ["TOKEN"] }}
+[[steps]]
+id = "a"
+image = "{ALPINE}"
+secrets = ["TOKEN"]
+env = {{ SHOP = "north" }}
+run = "echo left behind > found; exit 3"
+"#
+    ));
+    let run = s.start(&w, &code);
+    assert_eq!(s.ended(&run)["run"]["state"], "failed");
+    let d = s.must("runs.open_terminal", json!({ "run": run, "at": 0, "command_first": true }));
+    let id = d["id"].as_str().unwrap().to_owned();
+    let behind = d["run"].clone();
+    let until = |state: &str| {
+        let end = Instant::now() + Duration::from_secs(60);
+        loop {
+            let d = s.must("previews.get", json!({ "preview": id }));
+            if d["state"] == state {
+                return d;
+            }
+            assert!(Instant::now() < end, "{d}\n{}", s.log(&behind, 0));
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    };
+    until("open");
+    let origin = format!("http://localhost:{}", s.at.rsplit(':').next().unwrap());
+    let connect = |origin: &str| {
+        let mut r = format!("ws://{}/terminal/acme/{id}", s.at).into_client_request().unwrap();
+        r.headers_mut().insert("authorization", "Bearer boss".parse().unwrap());
+        r.headers_mut().insert("origin", origin.parse().unwrap());
+        tokio_tungstenite::client_async(
+            r,
+            std::net::TcpStream::connect(&s.at)
+                .map(|t| {
+                    t.set_nonblocking(true).unwrap();
+                    tokio::net::TcpStream::from_std(t).unwrap()
+                })
+                .unwrap(),
+        )
+    };
+    s.runtime.block_on(async {
+        assert!(connect("http://evil.example").await.is_err());
+        let (mut t, _) = connect(&origin).await.unwrap();
+        let mut seen = String::new();
+        t.send(Message::Text(r#"{"columns":91,"rows":33}"#.into())).await.unwrap();
+        for (typed, want) in [
+            ("", "ended with code 3"),
+            ("cat price.txt found; echo $SHOP-$((40+2))\r", "12 euros\r\nleft behind\r\nnorth-42"),
+            ("echo \"[$TOKEN]\"; stty size\r", "[]\r\n33 91"),
+            // Only a terminal of its own passes this on to the program that runs in it.
+            ("echo star''ted; sleep 1000; echo went $((1+1))\r", "started"),
+            ("\u{3}", "^C"),
+            ("test -t 0 && echo is $((3+3))\r", "is 6"),
+        ] {
+            t.send(Message::Binary(typed.as_bytes().to_vec().into())).await.unwrap();
+            let from = seen.len();
+            while !seen[from.saturating_sub(if typed.is_empty() { from } else { 0 })..].contains(want) {
+                let m = tokio::time::timeout(Duration::from_secs(15), t.next()).await;
+                match m.unwrap_or_else(|_| panic!("{want:?} is missing in {seen}")) {
+                    Some(Ok(Message::Binary(b))) => seen += &String::from_utf8_lossy(&b),
+                    Some(Ok(_)) => {}
+                    other => panic!("{other:?} after {seen}"),
+                }
+            }
+        }
+        // A second one sees what happened so far.
+        let (mut u, _) = connect(&origin).await.unwrap();
+        let past = u.next().await.unwrap().unwrap().into_data();
+        assert!(String::from_utf8_lossy(&past).contains("north-42"));
+        t.send(Message::Binary(b"exit\r".to_vec().into())).await.unwrap();
+    });
+    assert_eq!(until("closed")["note"], "Its shell was left.");
+    // What was done there stays on record.
+    assert!(s.log(&behind, 0).contains("north-42"));
 }

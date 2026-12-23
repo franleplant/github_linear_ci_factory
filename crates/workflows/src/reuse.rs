@@ -113,9 +113,10 @@ pub(crate) fn remember(tx: &mut Tx, doing: &Doing, i: usize) -> Result<(), Fault
 /// The files that the steps of a run can take: its own, or for a deployment those of the run that
 /// asked for it.
 pub(crate) fn for_steps(v: &View, run: &Run) -> Result<Vec<Artifact>, Fault> {
-    match &run.deploys {
-        Some(p) => of_run(v, &crate::deploy::given(v, p)?.0),
-        None => of_run(v, &run.id),
+    match (&run.deploys, &run.behind) {
+        (Some(p), _) => of_run(v, &crate::deploy::given(v, p)?.0),
+        (None, Some(b)) => of_run(v, &crate::doors::load(v, &b.door)?.from),
+        (None, None) => of_run(v, &run.id),
     }
 }
 /// The files of a run, with those of steps whose results it took from other runs.

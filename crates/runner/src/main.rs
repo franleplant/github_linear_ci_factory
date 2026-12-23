@@ -9,7 +9,7 @@ use runner::job::{self, Here};
 use runner::limits::Limits;
 use runner::proxy::{self, Reach, split};
 use runner::sandbox::{Users, open_to, run, unprivileged};
-use runner::{Result, Trouble, While};
+use runner::{Result, Trouble, While, door};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -44,9 +44,14 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let done = match args[..] {
-        // These two are how it starts itself inside a step's network.
+        // These are how it starts itself inside a step's network.
         ["forward", socket] => proxy::forward(Path::new(socket)).while_("Carrying connections"),
         ["wait", port] => port.parse().map(proxy::wait).while_("Reading a port"),
+        ["back", folder, port] => match port.parse() {
+            Ok(p) => proxy::back(Path::new(folder), p).while_("Carrying connections"),
+            Err(e) => Err(e).while_("Reading a port"),
+        },
+        ["lead", program, ref rest @ ..] => door::lead(program, rest).while_("Starting at a terminal"),
         ["start", ref rest @ ..] => start(rest),
         _ => {
             println!("{HELP}");
@@ -104,7 +109,14 @@ fn start(args: &[&str]) -> Result<()> {
     let server = split(rest, port).ok_or_else(|| Trouble::Failed(format!("{url} is not a server's address.")))?;
     let me = SignedIn { machine: need("machine")?.into(), key: key.trim().into() };
     let ca = o.get("ca").map(PathBuf::from);
-    let http = Http::new(&url, need("org")?, me, ca.as_deref())?;
+    let reach = Reach {
+        hosts: Vec::new(),
+        server,
+        inside: listed(o.get("inside").copied().unwrap_or_default()),
+        through: through(),
+        directly: ["NO_PROXY", "no_proxy"].iter().find_map(|v| std::env::var(v).ok()).map_or(vec![], |v| listed(&v)),
+    };
+    let http = Http::new(&url, need("org")?, me, ca.clone(), reach.through(&reach.server.0).cloned())?;
     let dir = o.get("dir").copied().unwrap_or("runner-files");
     std::fs::create_dir_all(dir).while_(format!("Making {dir}"))?;
     let dir = std::fs::canonicalize(dir).while_(format!("Opening {dir}"))?;
@@ -144,16 +156,7 @@ fn start(args: &[&str]) -> Result<()> {
         ca,
         url,
         org: http.org.clone(),
-        reach: Reach {
-            hosts: Vec::new(),
-            server,
-            inside: listed(o.get("inside").copied().unwrap_or_default()),
-            through: through(),
-            directly: ["NO_PROXY", "no_proxy"]
-                .iter()
-                .find_map(|v| std::env::var(v).ok())
-                .map_or(vec![], |v| listed(&v)),
-        },
+        reach,
     };
     let at_once: usize = match o.get("at-once") {
         Some(n) => {

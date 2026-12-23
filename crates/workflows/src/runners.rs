@@ -263,6 +263,9 @@ pub struct Work {
     pub cache: Vec<CacheOf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub split: Option<Part>,
+    /// People are let in while it runs: to its port, or to a terminal beside it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub door: Option<LetIn>,
     /// Failures of earlier attempts and runs that have to be tried again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cases: Vec<FailedCase>,
@@ -276,6 +279,17 @@ pub struct Work {
     pub until: u64,
     /// Say something before this, or the step is given to another machine.
     pub hold_until: u64,
+}
+
+/// How people are let in to what a machine does. See [`crate::doors`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "MachineDoor")]
+pub struct LetIn {
+    pub id: String,
+    pub kind: crate::doors::DoorKind,
+    pub port: u16,
+    /// For a terminal: run the command before anyone can type.
+    pub command_first: bool,
 }
 
 /// Which part of the test files is this step's. All parts divide them with [`crate::results::divide`].
@@ -396,6 +410,13 @@ pub(crate) fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, Str
             take.insert(name, a.file);
         }
     }
+    let door = match &doing.run.behind {
+        Some(b) => {
+            let d = crate::doors::load(v, &b.door)?;
+            Some(LetIn { id: d.id, kind: d.kind, port: d.port, command_first: d.command_first })
+        }
+        None => None,
+    };
     let split = match &d.split {
         Some(p) => Some(Part {
             files: p.files.clone(),
@@ -420,6 +441,7 @@ pub(crate) fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, Str
         take,
         cache: d.cache.clone(),
         split,
+        door,
         cases: crate::results::to_repeat(v, &doing.run, s)?,
         secrets: d.secrets.clone(),
         reach: doing.d.may.reach.clone(),

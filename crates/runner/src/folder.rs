@@ -44,6 +44,10 @@ pub fn make(root: &Path, path: &str, owner: Option<u32>) -> io::Result<PathBuf> 
     }
     Ok(to)
 }
+/// The same for something that is open.
+pub fn own_open(at: impl std::os::fd::AsFd, owner: Option<u32>) -> io::Result<()> {
+    owner.map_or(Ok(()), |o| std::os::unix::fs::fchown(at, Some(o), Some(o)))
+}
 pub fn own(at: &Path, owner: Option<u32>) -> io::Result<()> {
     owner.map_or(Ok(()), |o| chown(at, Some(o), Some(o)))
 }

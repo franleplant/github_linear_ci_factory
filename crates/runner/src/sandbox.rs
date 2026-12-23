@@ -4,9 +4,10 @@
 //! A step and its services share one network, which a small process of ours holds open. Each of them
 //! is started into it, from its own image.
 
+use crate::door::TOLD;
 use crate::image::Image;
 use crate::limits::Group;
-use crate::proxy::PORT;
+use crate::proxy::{BACK, PORT};
 use crate::{Result, Trouble, While, folder};
 use std::ffi::{OsStr, OsString};
 use std::io::{BufRead, BufReader, Write};
@@ -181,6 +182,21 @@ impl Pod {
         Running::start(c.stdin(Stdio::null()))
     }
 
+    /// Carries connections from a socket in the step's folder to a port of the shared network.
+    pub fn back(&self, program: &Path, port: u16) -> Result<Running> {
+        let doing = "Letting visitors in";
+        let at = folder::make(&self.folder.join("net"), BACK, self.users.root()).while_(doing)?;
+        let mut c = self.into();
+        c.arg(program).arg("back").arg(at).arg(port.to_string());
+        let mut c = joined(&self.group, &c);
+        let mut r = Running::start(c.stdin(Stdio::null()).stdout(Stdio::piped()))?;
+        let out = r.0.stdout.take().ok_or_else(|| Trouble::Failed(doing.into()))?;
+        match BufReader::new(out).read_line(&mut String::new()) {
+            Ok(1..) => Ok(r),
+            _ => Err(Trouble::Failed(format!("{doing} failed."))),
+        }
+    }
+
     /// Starts a program from an image. `name` is that of its folder for what it writes.
     pub fn start(&self, name: &str, image: &Image, p: &Program) -> Result<Running> {
         let doing = "Preparing the image's files";
@@ -205,7 +221,11 @@ impl Pod {
         for a in ["pid", "ipc", "uts", "cgroup-try"] {
             add(&[s(&format!("--unshare-{a}"))]);
         }
-        add(&[s("--die-with-parent"), s("--new-session"), s("--hostname"), s("step")]);
+        add(&[s("--die-with-parent"), s("--hostname"), s("step")]);
+        // A program at a terminal has a session already, which belongs to that terminal.
+        if matches!(p.output, At::Pipe(_)) {
+            add(&[s("--new-session")]);
+        }
         // What programs in images expect of root, and nothing that reaches the machine or its network.
         add(&[s("--cap-drop"), s("ALL")]);
         for c in CAPABILITIES {
@@ -230,9 +250,16 @@ impl Pod {
         // Settings can hold secrets, and other programs on this machine can see a program's
         // arguments, so they are given through a pipe.
         let mut c = self.into();
-        c.args(["bwrap", "--args", "0", "--"]).args(&p.command);
+        let (told, out, err): (_, Stdio, Stdio) = match &p.output {
+            At::Pipe(o) => ("0", o.try_clone().while_(doing)?.into(), o.try_clone().while_(doing)?.into()),
+            At::Terminal(o, program) => {
+                c.arg(program).arg("lead");
+                (TOLD, o.try_clone().while_(doing)?.into(), o.try_clone().while_(doing)?.into())
+            }
+        };
+        c.args(["bwrap", "--args", told, "--"]).args(&p.command);
         let mut c = joined(&self.group, &c);
-        c.stdin(Stdio::piped()).stdout(p.output.try_clone().while_(doing)?).stderr(p.output.try_clone().while_(doing)?);
+        c.stdin(Stdio::piped()).stdout(out).stderr(err);
         let mut r = Running::start(&mut c)?;
         let all = args.iter().fold(Vec::new(), |mut all, a| {
             all.extend(a.as_bytes());
@@ -282,7 +309,13 @@ pub struct Program<'a> {
     pub env: Vec<(String, String)>,
     /// Folders of this machine, and where the program finds them.
     pub folders: Vec<(PathBuf, String)>,
-    pub output: &'a std::io::PipeWriter,
+    pub output: At<'a>,
+}
+/// Where a program writes.
+pub enum At<'a> {
+    Pipe(&'a std::io::PipeWriter),
+    /// Also where it reads. With this program, which gives the terminal to the one it starts.
+    Terminal(&'a std::os::fd::OwnedFd, &'a Path),
 }
 
 /// The settings with which programs find the way out.

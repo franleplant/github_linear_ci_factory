@@ -6,6 +6,7 @@
 
 pub mod definition;
 pub mod deploy;
+pub mod doors;
 pub mod engine;
 pub mod explain;
 pub mod expr;
@@ -39,6 +40,7 @@ pub fn register(r: Registry) -> Registry {
     let r = in_code::register(r);
     let r = results::register(r);
     let r = deploy::register(r);
+    let r = doors::register(r);
     let r = explain::register(r);
     let r = usage::register(r);
     runners::register(r)

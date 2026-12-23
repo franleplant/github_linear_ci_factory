@@ -11,6 +11,7 @@
 #![allow(clippy::disallowed_methods)]
 
 pub mod client;
+pub mod door;
 pub mod folder;
 pub mod image;
 pub mod job;

@@ -58,17 +58,18 @@ impl Reach {
     fn is_server(&self, host: &str, port: u16) -> bool {
         port == self.server.1 && (host == self.server.0 || (host == HERE && is_here(&self.server.0)))
     }
-    fn connect(&self, host: &str, port: u16) -> io::Result<TcpStream> {
-        let server = self.is_server(host, port);
-        let host = if server { &self.server.0 } else { host };
+    /// The proxy through which this machine reaches a host, if it needs one.
+    pub fn through(&self, host: &str) -> Option<&((String, u16), Option<String>)> {
         let direct = |d: &String| {
             let d = d.trim_start_matches("*.").trim_start_matches('.');
             d == "*" || host == d || host.strip_suffix(d).is_some_and(|h| h.ends_with('.'))
         };
-        if let Some(((proxy, at), key)) = &self.through
-            && !is_here(host)
-            && !self.directly.iter().any(direct)
-        {
+        self.through.as_ref().filter(|_| !is_here(host) && !self.directly.iter().any(direct))
+    }
+    fn connect(&self, host: &str, port: u16) -> io::Result<TcpStream> {
+        let server = self.is_server(host, port);
+        let host = if server { &self.server.0 } else { host };
+        if let Some(((proxy, at), key)) = self.through(host) {
             let mut s = reached((proxy.as_str(), *at).to_socket_addrs()?)?;
             let key = key.as_ref().map_or(String::new(), |k| format!("Proxy-Authorization: {k}\r\n"));
             write!(s, "CONNECT {host}:{port} HTTP/1.1\r\nHost: {host}:{port}\r\n{key}\r\n")?;
@@ -118,7 +119,9 @@ fn head(s: &mut impl Read) -> io::Result<(String, usize)> {
 
 /// The name of the socket in a folder. Its whole path could be longer than sockets allow.
 pub const SOCKET: &str = "proxy";
-fn short(folder: &File) -> PathBuf {
+/// The folder in which [`back`] has its socket, which programs in the step's network may write to.
+pub const BACK: &str = "back";
+pub(crate) fn short(folder: &File) -> PathBuf {
     Path::new("/proc/self/fd").join(folder.as_raw_fd().to_string()).join(SOCKET)
 }
 
@@ -283,11 +286,25 @@ pub fn forward(folder: &Path) -> io::Result<()> {
     }
     Ok(())
 }
+/// Some programs only listen at the newer kind of address.
+fn at_port(port: u16) -> io::Result<TcpStream> {
+    TcpStream::connect(("127.0.0.1", port)).or_else(|e| TcpStream::connect(("::1", port)).map_err(|_| e))
+}
 /// Runs inside the step's network: waits until something answers at a port.
 pub fn wait(port: u16) {
-    while TcpStream::connect(("127.0.0.1", port)).is_err() {
+    while at_port(port).is_err() {
         thread::sleep(Duration::from_millis(100));
     }
+}
+/// Runs inside the step's network: carries connections from a socket in the folder to a port.
+pub fn back(folder: &Path, port: u16) -> io::Result<()> {
+    let listener = UnixListener::bind(short(&File::open(folder)?))?;
+    println!("listening");
+    for c in listener.incoming() {
+        let Ok(c) = c else { continue };
+        thread::spawn(move || at_port(port).and_then(|p| both(&c, &p)));
+    }
+    Ok(())
 }
 
 #[cfg(test)]

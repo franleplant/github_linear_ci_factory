@@ -33,7 +33,7 @@ pub fn routes() -> Router<Shared> {
         .route("/machines/{org}/files/{file}", get(fetch))
 }
 
-fn machine(h: &HeaderMap) -> Result<SignedIn, Fault> {
+pub(crate) fn machine(h: &HeaderMap) -> Result<SignedIn, Fault> {
     text(h, "authorization")
         .and_then(|v| v.strip_prefix("Machine ")?.split_once(':'))
         .map(|(machine, key)| SignedIn { machine: machine.into(), key: key.into() })
@@ -41,7 +41,7 @@ fn machine(h: &HeaderMap) -> Result<SignedIn, Fault> {
 }
 
 #[derive(Deserialize)]
-struct Which {
+pub(crate) struct Which {
     run: String,
     at: u64,
     item: u64,
@@ -54,7 +54,7 @@ struct Which {
     key: String,
 }
 impl Which {
-    fn attempt(&self) -> Attempt {
+    pub(crate) fn attempt(&self) -> Attempt {
         Attempt { run: self.run.clone(), at: self.at, item: self.item, attempt: self.attempt }
     }
 }

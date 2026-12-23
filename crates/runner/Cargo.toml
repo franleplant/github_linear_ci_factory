@@ -17,6 +17,8 @@ serde_json.workspace = true
 base64.workspace = true
 ureq.workspace = true
 getrandom.workspace = true
+rustix.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
 server.workspace = true
@@ -25,4 +27,5 @@ sim.workspace = true
 files.workspace = true
 githost.workspace = true
 axum.workspace = true
-tokio.workspace = true
+futures-util.workspace = true
+tokio-tungstenite.workspace = true
