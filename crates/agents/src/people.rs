@@ -105,9 +105,15 @@ pub(crate) fn asked(tx: &mut Tx, w: &Wish, decision: &Value) -> Result<(), Fault
 /// How a question ended.
 pub enum Ended<'a> {
     /// Someone chose this option, and perhaps said why. Also what was to be done without an answer.
-    Chosen { option: &'a str, comment: &'a str, in_time: bool },
+    Chosen {
+        option: &'a str,
+        comment: &'a str,
+        in_time: bool,
+    },
     /// Nobody answered in time. `stop` says that the agent wanted to stop then.
-    Silence { stop: bool },
+    Silence {
+        stop: bool,
+    },
     Withdrawn,
 }
 /// Tells the agent that asked, if one did.
@@ -122,14 +128,20 @@ pub fn answered(tx: &mut Tx, decision: &str, how: &Ended) -> Result<(), Fault> {
         Ended::Chosen { option, comment, in_time: true } => {
             format!("The answer to your question is: {option}. They added: {}", expr::cut(comment, 2000))
         }
-        Ended::Chosen { option, .. } => format!("Nobody answered in time, so this was taken as you had said: {option}."),
+        Ended::Chosen { option, .. } => {
+            format!("Nobody answered in time, so this was taken as you had said: {option}.")
+        }
         Ended::Silence { .. } => "Nobody answered your question in time. That approves nothing. Go on without what \
              needed the answer, ask again, or finish and say what is left."
             .to_owned(),
         Ended::Withdrawn => "Your question was withdrawn, so nobody will answer it.".to_owned(),
     };
     let failed = !matches!(how, Ended::Chosen { .. });
-    work::heard(tx, &w.session, Heard { id, text, failed, aside: 0, spent: 0, stop: matches!(how, Ended::Silence { stop: true }) })
+    work::heard(
+        tx,
+        &w.session,
+        Heard { id, text, failed, aside: 0, spent: 0, stop: matches!(how, Ended::Silence { stop: true }) },
+    )
 }
 /// Whether the agent that asked this is done, so that the answer would change nothing.
 pub fn is_over(v: &View, decision: &str) -> Result<bool, Fault> {

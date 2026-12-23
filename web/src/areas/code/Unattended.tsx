@@ -4,7 +4,7 @@ import { Plus } from "lucide-react";
 import type { ChangeRisk, RepoView, Strength, UnattendedPolicy, UnattendedRule } from "../../api/ops.gen";
 import { useRead } from "../../api/client";
 import { fromServer, list, number, plural, t } from "../../text";
-import { Act, CheckField, FormButton, Loaded, Reference, SelectField, StatusMark, SubjectName, Tag, TextField, keyOf, subjectFrom, useSubjects } from "../../ui";
+import { CheckField, FormButton, Loaded, Reference, SelectField, StatusMark, SubjectName, Tag, TextField, keyOf, subjectFrom, useSubjects } from "../../ui";
 import { strengths, words } from "./Rules";
 
 const risks: [ChangeRisk, string][] = [
@@ -55,6 +55,7 @@ function PolicyForm(p: { repo: RepoView; policy?: UnattendedPolicy }) {
             evidence: strength ? [{ at_least: strength as Strength, paths: [] }] : [],
             allow_untrusted: form.get("allow_untrusted") === "on",
           },
+          reason: String(form.get("reason")),
         };
       }}
     >
@@ -72,6 +73,7 @@ function PolicyForm(p: { repo: RepoView; policy?: UnattendedPolicy }) {
       <TextField name="lines" label={t("Most lines added or removed")} type="number" defaultValue={String(x?.lines ?? (x ? "" : 200))} />
       <SelectField name="strength" label={t("Evidence")} defaultValue={x?.evidence?.[0]?.at_least ?? ""} options={[{ value: "", name: t("What the branch asks for") }, ...strengths.map(([value, name]) => ({ value, name }))]} />
       <CheckField name="allow_untrusted" label={t("Let in what comes from outside")} hint={t("Code from people without write access then merges unread, and runs with the secrets of this branch.")} defaultChecked={x?.allow_untrusted ?? false} />
+      <TextField name="reason" label={t("Why")} hint={t("Whoever this stops reads it, so that they can tell what it is for.")} rows={2} required />
     </FormButton>
   );
 }
@@ -115,7 +117,12 @@ function SoFar(p: { repo: RepoView; policy: UnattendedPolicy; manages: boolean }
               <li key={c}>{fromServer(c)}</li>
             ))}
           </ul>
-          {p.manages && !on && <Act op="pulls.set_unattended" input={{ repo: p.repo.id, id: p.policy.id, policy: { ...rule, mode: "on" } }} label={t("Turn on")} asks={t("Open pull requests that it covers merge at once, and what merged stays. You can go back to only reporting at any time.")} />}
+          {p.manages && !on && (
+            <FormButton op="pulls.set_unattended" primary label={t("Turn on")} submit={t("Turn on")} input={(form) => ({ repo: p.repo.id, id: p.policy.id, policy: { ...rule, mode: "on" }, reason: String(form.get("reason")) })}>
+              <p>{t("Open pull requests that it covers merge at once, and what merged stays. You can go back to only reporting at any time.")}</p>
+              <TextField name="reason" label={t("Why")} hint={t("Whoever this stops reads it, so that they can tell what it is for.")} rows={2} required autoFocus />
+            </FormButton>
+          )}
         </div>
       )}
     </Loaded>
@@ -142,9 +149,15 @@ export function Unattended(p: { repo: RepoView }) {
                   </h3>
                   {x.can_manage && (
                     <span className="actions">
-                      {one.mode === "on" && <Act op="pulls.set_unattended" input={{ repo: p.repo.id, id: one.id, policy: { ...limitsOf(one), mode: "report" } }} label={t("Only report")} undo={() => ({ op: "pulls.set_unattended", input: { repo: p.repo.id, id: one.id, policy: limitsOf(one) } })} />}
+                      {one.mode === "on" && (
+                        <FormButton op="pulls.set_unattended" label={t("Only report")} submit={t("Only report")} input={(form) => ({ repo: p.repo.id, id: one.id, policy: { ...limitsOf(one), mode: "report" }, reason: String(form.get("reason")) })}>
+                          <TextField name="reason" label={t("Why")} rows={2} required autoFocus />
+                        </FormButton>
+                      )}
                       <PolicyForm repo={p.repo} policy={one} />
-                      <Act op="pulls.remove_unattended" input={{ repo: p.repo.id, id: one.id }} label={t("Remove")} undo={() => ({ op: "pulls.set_unattended", input: { repo: p.repo.id, policy: limitsOf(one) } })} />
+                      <FormButton op="pulls.remove_unattended" label={t("Remove")} submit={t("Remove")} input={(form) => ({ repo: p.repo.id, id: one.id, reason: String(form.get("reason")) })}>
+                        <TextField name="reason" label={t("Why is it not needed any more?")} rows={2} required autoFocus />
+                      </FormButton>
                     </span>
                   )}
                 </header>

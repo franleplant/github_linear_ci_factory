@@ -1,7 +1,7 @@
 import type { APIRequestContext } from "@playwright/test";
 import { expect, look, say, test } from "./film";
 import { Code, type Files, Machine } from "./machine";
-import { Agent, open, signIn, goTo } from "./product";
+import { asSam, Agent, open, signIn, goTo } from "./product";
 
 /** A small shop. `check.sh` runs everything that adds up a price, for real. */
 const shop: Files = {
@@ -24,7 +24,7 @@ async function start(request: APIRequestContext, name: string, settings: object,
   const me = (await boss.use("access_me", {})).id;
   const code = await Code.create(boss, name, files);
   const rule = { pattern: "main", queue: true, checks: ["test"], bypass: [{ member: me }] };
-  await boss.use("code_set_rule", { repo: code.id, rule });
+  await asSam(request, "code_set_rule", { repo: code.id, rule, reason: "Changes used to break each other." });
   await boss.use("queue_set", { repo: code.id, ...settings });
   const { id } = await boss.use("workflows_save", { place: `repo:${code.id}`, text });
   await boss.use("workflows_turn_on", { workflow: id });

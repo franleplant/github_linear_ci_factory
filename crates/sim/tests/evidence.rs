@@ -171,8 +171,7 @@ fn reports_do_not_count_until_someone_entitled_says_so() {
     let s = standing(&mut l, &c)["support"][0].clone();
     assert_eq!((&s["why_not"], &s["result"]["strength"]), (&json!("reported"), &json!("checked_within_limits")));
 
-    let settings =
-        |member: &str| json!({ "repo": repo, "settings": { "trusted": [{ "member": member, "tool": "Kani" }] } });
+    let settings = |member: &str| json!({ "repo": repo, "settings": { "trusted": [{ "member": member, "tool": "Kani" }] }, "reason": "We agreed on it." });
     assert!(refused(l.ask(&ada, "evidence.set_policy", settings(&ada.member))).contains("manage"));
     // These settings are a rule, so a program does not change them for whoever manages the repository.
     let program = Actor { in_person: false, ..boss.clone() };
@@ -224,9 +223,14 @@ fn repeats_that_disagree_support_nothing() {
     assert!(says(&mut l, &c).0);
     let r = standing(&mut l, &c)["support"][0]["result"].clone();
     assert_eq!((&r["after_retry"], r["repeats"].as_array().unwrap().len()), (&json!(true), 2));
-    l.ask(&boss, "evidence.set_policy", json!({ "repo": repo, "settings": { "retries_count": false } })).unwrap();
+    l.ask(
+        &boss,
+        "evidence.set_policy",
+        json!({ "repo": repo, "settings": { "retries_count": false }, "reason": "We agreed on it." }),
+    )
+    .unwrap();
     assert_eq!(says(&mut l, &c), (false, "asserted".into(), false, false));
-    l.ask(&boss, "evidence.set_policy", json!({ "repo": repo, "settings": {} })).unwrap();
+    l.ask(&boss, "evidence.set_policy", json!({ "repo": repo, "settings": {}, "reason": "We agreed on it." })).unwrap();
     l.ran(&Ran::new(head, Format::Kani, FAIL));
     let s = standing(&mut l, &c);
     assert_eq!(
@@ -326,7 +330,7 @@ fn a_branch_can_demand_evidence() {
     let (mut l, _, head) = lab();
     let (boss, ada, ben, repo) = (l.boss.clone(), l.ada.clone(), l.ben.clone(), l.repo.clone());
     let rule = json!({ "repo": repo, "rule": { "pattern": "main",
-        "evidence": [{ "paths": ["src/**"], "at_least": "checked_within_limits" }] } });
+        "evidence": [{ "paths": ["src/**"], "at_least": "checked_within_limits" }] }, "reason": "We agreed on it." });
     l.ask(&boss, "code.set_rule", rule).unwrap();
     let lacks = |l: &mut Lab, unattended: bool| -> Vec<(bool, String)> {
         let v = l.system(move |tx| {
@@ -381,7 +385,7 @@ fn a_branch_can_demand_evidence_of_some_changes_only() {
     l.push(&boss, "release/1", &[main], &[before[0], before[1], ("VERSION", "1\n")]);
     let ask = |l: &mut Lab, branch: &str, kind: &str| {
         let rule = json!({ "pattern": branch, "evidence": [{ "kinds": [kind], "at_least": "tested" }] });
-        l.ask(&boss, "code.set_rule", json!({ "repo": repo, "rule": rule })).unwrap();
+        l.ask(&boss, "code.set_rule", json!({ "repo": repo, "rule": rule, "reason": "We agreed on it." })).unwrap();
     };
     ask(&mut l, "main", "stored_data");
     ask(&mut l, "main", "critical_code");
@@ -586,7 +590,12 @@ fn evidence_behind_a_merge_is_kept() {
         .ran(&Ran { step: "early", ..Ran::new(head, Format::GoBench, "goos: linux\nBenchmarkX-2 10 5 ns/op\nPASS\n") });
     let used = l.ran(&Ran::new(head, Format::Kani, PASS));
     l.ask(&ada, "pulls.merge", json!({ "pull": 1, "head": head })).unwrap();
-    l.ask(&boss, "evidence.set_policy", json!({ "repo": repo, "settings": { "keep_days": 30 } })).unwrap();
+    l.ask(
+        &boss,
+        "evidence.set_policy",
+        json!({ "repo": repo, "settings": { "keep_days": 30 }, "reason": "We agreed on it." }),
+    )
+    .unwrap();
     let day = 86_400_000;
     let ring = |l: &mut Lab, days: u64| {
         l.now += days * day;

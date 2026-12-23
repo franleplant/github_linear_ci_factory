@@ -2,7 +2,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, look, say, test } from "./film";
 import { Project } from "./git";
 import { member } from "./person";
-import { Agent, goTo, open } from "./product";
+import { asSam, Agent, goTo, open } from "./product";
 import { claims, shop as proved } from "./shop";
 
 const shot = (page: Page, name: string) => page.screenshot({ path: `../evidence-out/pulls-${name}.png` });
@@ -78,7 +78,7 @@ async function shop(request: APIRequestContext, name: string, more: Record<strin
   const main = new Project(name);
   main.commit("Start the shop", { "src/cart.ts": cart(false), "src/util.ts": money + "\n" + util, "test/cart.test.ts": spec("300"), "package-lock.json": lock("1.0"), "README.md": "# Shop\n", ...more });
   main.git("push", "-q", "origin", "main");
-  await boss.use("code_set_rule", { repo, rule: { pattern: "main", push: "nobody", approvals: 1, review: { threads: true } } });
+  await asSam(request, "code_set_rule", { repo, rule: { pattern: "main", push: "nobody", approvals: 1, review: { threads: true } }, reason: "Someone else looks at every change." });
   const own = new Project(name, "Lin", lin.token);
   own.git("fetch", "-q", "origin");
   own.git("reset", "-q", "--hard", "origin/main");

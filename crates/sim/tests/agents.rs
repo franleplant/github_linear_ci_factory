@@ -1247,7 +1247,9 @@ fn an_agent_asks_a_person_and_goes_on_with_what_they_decide() {
     };
     let results = || {
         let heard = o.script.heard.lock().unwrap();
-        let Some(Turn::Results(all)) = heard.last().unwrap().turns.last() else { panic!("{:?}", heard.last().unwrap().turns) };
+        let Some(Turn::Results(all)) = heard.last().unwrap().turns.last() else {
+            panic!("{:?}", heard.last().unwrap().turns)
+        };
         all.iter().map(|d| (d.text.clone(), d.failed)).collect::<Vec<_>>()
     };
 

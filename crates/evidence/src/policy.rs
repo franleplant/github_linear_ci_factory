@@ -11,6 +11,7 @@ use crate::{impact, page, standing};
 use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -39,20 +40,15 @@ impl Query for Get {
 pub struct SetIn {
     pub repo: String,
     pub settings: Settings,
+    /// Why, for whoever it stops.
+    pub reason: String,
 }
-operation!(Set: SetIn => Policy, "evidence.set_policy", "Change evidence settings", "Sets whose reports count, what has to be accepted by a reviewer, and how long evidence is kept. Every version stays on record.");
+operation!(Set: SetIn => Policy, "evidence.set_policy", "Change evidence settings", "Sets whose reports count, what has to be accepted by a reviewer, and how long evidence is kept. Every version stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.");
 impl Command for Set {
     fn run(tx: &mut Tx, i: SetIn) -> Result<Policy, Fault> {
         let repo = (links(tx)?.repository)(tx, &i.repo)?.id;
         tx.allow(Action::ChangeRules, &Scope::repo(&repo))?;
-        for t in &i.settings.trusted {
-            if tx.get::<Member>(&t.member)?.is_none() {
-                return Err(Fault::not_found("such member to accept reports from"));
-            }
-        }
-        if i.settings.keep_days == Some(0) {
-            return Err(Fault::invalid("Keep evidence for at least one day, or leave it out to keep it for good."));
-        }
+        sensible(tx, &i.settings)?;
         let old = Policy::of(tx, &repo)?;
         let shorter = i.settings.keep_days.filter(|d| old.settings.keep_days.is_none_or(|o| *d < o));
         let p = Policy {
@@ -62,6 +58,11 @@ impl Command for Set {
             set_by: tx.actor().author(),
             set_at: tx.now(),
         };
+        let id = rule_id(&repo);
+        rulebook::saved(
+            tx,
+            rulebook::Saving { id, place: p.scope(), version: p.version, reason: &i.reason, removed: false },
+        )?;
         tx.put(&p)?;
         if let Some(days) = shorter {
             for b in tx.by::<Batch>("repo", &(&repo,), None, usize::MAX)?.items {
@@ -74,6 +75,64 @@ impl Command for Set {
         standing::changed(tx, &repo, None)?;
         Ok(p)
     }
+}
+
+fn sensible(v: &View, s: &Settings) -> Result<(), Fault> {
+    for t in &s.trusted {
+        if v.get::<Member>(&t.member)?.is_none() {
+            return Err(Fault::not_found("such member to accept reports from"));
+        }
+    }
+    if s.keep_days == Some(0) {
+        return Err(Fault::invalid("Keep evidence for at least one day, or leave it out to keep it for good."));
+    }
+    Ok(())
+}
+fn rule_id(repo: &str) -> String {
+    format!("evidence_policy:{repo}")
+}
+/// These settings, for proposing a change and for the page that lists all rules.
+pub const RULES: rulebook::Kind = rulebook::Kind { name: "evidence_policy", ops: &[Set::NAME], about, set, now };
+
+fn read(input: &Value) -> Result<SetIn, Fault> {
+    serde_json::from_value(input.clone())
+        .map_err(|e| Fault::invalid(format!("These are not settings for evidence: {e}.")))
+}
+fn about(v: &View, _: &str, input: &Value) -> Result<rulebook::About, Fault> {
+    let i = read(input)?;
+    sensible(v, &i.settings)?;
+    let repo = (links(v)?.repository)(v, &i.repo)?;
+    let reads = reads(&repo.name, &i.settings);
+    Ok(rulebook::About { place: Scope::repo(&repo.id), rule: Some(rule_id(&repo.id)), reads })
+}
+fn set(tx: &mut Tx, _: &str, input: Value) -> Result<String, Fault> {
+    Ok(rule_id(&Set::run(tx, read(&input)?)?.repo))
+}
+fn now(v: &View, r: &rulebook::Rule) -> Result<rulebook::Reads, Fault> {
+    let id = r.place.0.strip_prefix("repo:").unwrap_or_default();
+    let repo = (links(v)?.repository)(v, id)?;
+    Ok(reads(&repo.name, &Policy::of(v, &repo.id)?.settings))
+}
+fn reads(repo: &str, s: &Settings) -> rulebook::Reads {
+    let mut says = vec![];
+    if !s.trusted.is_empty() {
+        says.push("Reports from those it names count.".to_owned());
+    }
+    says.push(
+        if s.retries_count { "A pass after a retry counts." } else { "A pass after a retry does not count." }.into(),
+    );
+    if s.matches_accepted {
+        says.push("Someone has to accept that the evidence shows what the change claims.".into());
+    }
+    if s.warnings_accepted {
+        says.push("Someone who did not make the change has to accept each weakened check.".into());
+    }
+    says.push(match s.keep_days {
+        Some(1) => "Evidence that no merge was based on is kept for a day.".into(),
+        Some(n) => format!("Evidence that no merge was based on is kept for {n} days."),
+        None => "Evidence is kept for good.".into(),
+    });
+    rulebook::Reads { title: format!("Evidence in {repo}"), says, address: format!("/code/{repo}/rules") }
 }
 
 /// Something a branch's rules ask of the evidence, and whether it is there.

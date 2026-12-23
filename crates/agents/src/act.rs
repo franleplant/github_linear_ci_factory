@@ -2,8 +2,8 @@
 //! What it does and the note of what came of it are one commit, so it happens once however often
 //! it is tried, and not at all once its run was stopped (G11).
 
-use crate::{flags, people};
 use crate::work::{self, ACT, Wish};
+use crate::{flags, people};
 use kernel::op::{Refusal, RefusalCode};
 use kernel::{Actor, Engine, Fault, Request, Tx, View};
 use serde_json::Value;
@@ -109,7 +109,9 @@ fn prepare(v: &View, w: &Wish) -> Result<Result<Option<Prepared>, String>, Fault
         // Any agent may ask in the discussion of its own run, whatever else it was given.
         (actor.caps, actor.when_untrusted) = (Vec::new(), None);
         let input = people::question(v, &s, &what)?;
-        return Ok(input.map(|input| Some(Prepared { actor, op: people::ASK.into(), input, rehearsed: false, asks: true })));
+        return Ok(
+            input.map(|input| Some(Prepared { actor, op: people::ASK.into(), input, rehearsed: false, asks: true }))
+        );
     }
     let op = what.input["operation"].as_str().unwrap_or_default().to_owned();
     let input = match &what.input["input"] {
