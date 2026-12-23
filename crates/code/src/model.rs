@@ -249,6 +249,7 @@ pub struct ReviewRules {
     #[serde(default)]
     pub agents: AgentApprovals,
     /// Agents with the same sponsor count as independent of each other and of their sponsor.
+    /// Agents are never independent of one that added or changed them, or of others it did that to.
     #[serde(default)]
     pub same_sponsor: bool,
     /// Approvals by those who asked for the work or sponsor it do not count.
