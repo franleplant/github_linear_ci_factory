@@ -234,6 +234,7 @@ impl Command for Create {
                 auto: None,
                 needs_work: i.draft,
                 rules_accepted: None,
+                left_queue: None,
                 trial: None,
                 created_at: tx.now(),
                 updated_at: tx.now(),

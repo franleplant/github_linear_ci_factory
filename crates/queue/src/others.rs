@@ -1,0 +1,43 @@
+//! What the queue asks of whatever runs checks. Areas do not depend on each other, so `crates/app`
+//! fills these in. Each is called as the system.
+
+use kernel::*;
+
+/// A run that ended, and the version it ran on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ended {
+    pub repo: String,
+    pub commit: String,
+    /// Checks it was to give and said nothing about, because it was stopped or did not get there.
+    pub silent: Vec<String>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Others {
+    /// What became of a run that ended. Nothing if it was not about an exact version.
+    pub ended: fn(&View, run: &str) -> Result<Option<Ended>, Fault>,
+    /// Starts a run again on the same version, together with the cases that failed. Gives the new
+    /// run, or why it cannot.
+    pub again: fn(&mut Tx, run: &str) -> Result<Result<String, String>, Fault>,
+    /// Stops whatever still runs for a version that is not needed any more.
+    pub stop: fn(&mut Tx, repo: &str, commit: &str) -> Result<(), Fault>,
+    /// What all runs on a version cost so far, in millionths of a dollar.
+    pub cost: fn(&View, repo: &str, commit: &str) -> Result<u64, Fault>,
+    /// The runs on a version, by identifier.
+    pub runs: fn(&View, repo: &str, commit: &str) -> Result<Vec<String>, Fault>,
+}
+impl Default for Others {
+    /// Checks come from elsewhere, and nothing can be started or stopped.
+    fn default() -> Self {
+        Others {
+            ended: |_, _| Ok(None),
+            again: |_, _| Ok(Err("Nothing here can run it again.".into())),
+            stop: |_, _, _| Ok(()),
+            cost: |_, _, _| Ok(0),
+            runs: |_, _, _| Ok(vec![]),
+        }
+    }
+}
+pub(crate) fn others(v: &View) -> Result<Others, Fault> {
+    v.service::<Others>().copied()
+}
