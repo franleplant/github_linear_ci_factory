@@ -3,6 +3,7 @@
 use crate::definition::{self, Definition, Known, Problem};
 use crate::engine::{self, Start, version};
 use crate::model::*;
+use crate::triggers;
 use kernel::access::names::LevelName;
 use kernel::op::RefusalCode;
 use kernel::tx::Page;
@@ -222,6 +223,9 @@ impl Command for Save {
         };
         tx.put(&v)?;
         tx.put(&w)?;
+        if w.status != Status::Draft {
+            triggers::arm(tx, &w, &v.definition)?;
+        }
         tx.emit(&w.place, &subject(&w.id), &Saved { workflow: w.id.clone(), version: w.version })?;
         Ok(w)
     }
@@ -239,11 +243,21 @@ impl Command for TurnOn {
         // What it refers to may have changed since it was saved.
         sound(tx, &v.text)?;
         may_grant(tx, &w.place, &v.definition)?;
+        for name in &v.definition.may.secrets {
+            if crate::secrets::find(tx, &w.place, name)?.is_none() {
+                return Err(Fault::conflict(format!("There is no secret called {name} here yet. Add it first.")));
+            }
+        }
         if w.status == Status::Draft {
             w.owner = tx.actor().member.clone();
         }
+        // While it is paused its schedules go on, to count what it misses.
+        let first = w.status == Status::Draft;
         w.status = Status::On;
         tx.put(&w)?;
+        if first {
+            triggers::arm(tx, &w, &v.definition)?;
+        }
         tx.emit(&w.place, &subject(&w.id), &TurnedOn { workflow: w.id.clone(), version: w.version })?;
         Ok(w)
     }
@@ -329,13 +343,21 @@ pub struct WorkflowDetail {
     pub workflow: Workflow,
     pub version: Version,
     pub abilities: Vec<String>,
+    /// When its next schedule is due, if it has one and is on.
+    pub next_at: Option<u64>,
 }
 impl Query for Get {
     fn run(v: &View, i: GetIn) -> Result<WorkflowDetail, Fault> {
         let w = v.get::<Workflow>(&i.workflow)?.ok_or_else(|| Fault::not_found("such workflow"))?;
         let number = i.version.unwrap_or(w.version);
         let version = v.get::<Version>(&(w.id.clone(), number))?.ok_or_else(|| Fault::not_found("such version"))?;
-        Ok(WorkflowDetail { abilities: abilities(&w.place, &version.definition), workflow: w, version })
+        let next_at = triggers::due(&version.definition, v.now()).map(|(_, at)| at).min();
+        Ok(WorkflowDetail {
+            abilities: abilities(&w.place, &version.definition),
+            next_at: next_at.filter(|_| w.status == Status::On && number == w.version),
+            workflow: w,
+            version,
+        })
     }
 }
 

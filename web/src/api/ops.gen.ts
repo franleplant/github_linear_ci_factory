@@ -6,6 +6,25 @@ export type ActStep = {
   op: string;
 };
 export type ActionName = "view" | "comment" | "view_transcript" | "edit" | "approve" | "start_workflow" | "answer_decision" | "accept_untrusted" | "change_workflow" | "manage_secrets" | "control_runs" | "change_policy" | "accept_rule_change";
+/** Who is asking, and every limit their authority passed through on the way here. */
+export type Actor = {
+  /** The person who asked an agent to do this. The agent then cannot do what they could not (FAC-26), unless its workflow offers the action to people like them, in which case the workflow leaves this empty and records who asked in the run. */
+  asked_by?: string | null;
+  /** From the token, the workflow and the run. */
+  caps?: (Caps)[];
+  /** The program acting for the member, if it is not themselves: a [`Client`]. */
+  client?: string | null;
+  /** The person confirmed this themselves with their own sign-in (ACC-11). Never set for a token, a connected client or an agent. */
+  in_person?: boolean;
+  /** Empty for someone who has not signed in. */
+  member: string;
+  /** `web`, `mcp`, `api`, `cli`, `git`, `run`, or `system`. */
+  route: string;
+  /** The run this came from (ACC-5). */
+  run?: string | null;
+  /** This run has executed or read untrusted content, so what it produces is untrusted (ACC-14). */
+  untrusted?: boolean;
+};
 export type AgentStep = {
   /** The agent's identifier. */
   agent: string;
@@ -13,6 +32,28 @@ export type AgentStep = {
   dollars?: number | null;
   /** What it should do. `{{ }}` values are given to it as information, not as instructions. */
   task: string;
+};
+/** A file that a step left behind. */
+export type Artifact = {
+  /** Whether that says something about the `code` or only about a `model` of it. */
+  about?: string | null;
+  at: number;
+  attempt: number;
+  /** Also the identifier to download it with. */
+  file: string;
+  /** What wrote it, such as `junit`, for files that can be read as results. */
+  format?: string | null;
+  hash: string;
+  item: number;
+  media: string;
+  /** Its path in the step's folder. */
+  name: string;
+  place: Scope;
+  run: string;
+  size: number;
+  step: string;
+  /** When it is removed. */
+  until: number;
 };
 export type AskStep = {
   /** The step fails if nobody answers in time. No answer is never an approval. */
@@ -82,6 +123,40 @@ export type BranchRule = {
   /** Say what it would have refused, and refuse nothing. */
   report_only?: boolean;
 };
+/** A ticket without its texts, for lists. */
+export type Brief = {
+  assignee?: string | null;
+  category: Category;
+  closed_at?: number | null;
+  created_at: number;
+  /** How many acceptance criteria it has, and how many are supported by evidence. */
+  criteria: number;
+  cycle?: string | null;
+  due?: string | null;
+  estimate?: number | null;
+  fields: Record<string, never>;
+  holder?: string | null;
+  id: string;
+  labels: (string)[];
+  milestone?: string | null;
+  parent?: string | null;
+  priority: number;
+  project?: string | null;
+  /** Not to be started before this time, set on it or on a parent. */
+  put_off?: number | null;
+  /** It can be started now. */
+  ready: boolean;
+  rolled_over: number;
+  start?: string | null;
+  status: string;
+  supported: number;
+  team: string;
+  title: string;
+  type: string;
+  updated_at: number;
+  /** It waits on something unfinished. */
+  waiting: boolean;
+};
 /** A limit on money that runs share (G16). Amounts are in millionths of a dollar. */
 export type Budget = {
   aside: number;
@@ -97,9 +172,17 @@ export type Budget = {
 export type CallStep = {
   body?: unknown;
   headers?: Record<string, string>;
+  /** Keep only the status. An answer comes from outside, so a run that keeps one is given no secrets afterwards. */
+  ignore_answer?: boolean;
   /** `GET` if left out. */
   method?: string | null;
   url: string;
+};
+export type CancelIn = {
+  /** Needed when you hold it. */
+  epoch?: number | null;
+  reason: string;
+  ticket: string;
 };
 /** A limit on what a token or a run may do, whoever is behind it. */
 export type Caps = {
@@ -108,6 +191,26 @@ export type Caps = {
   /** The only operations allowed: names such as `tickets.claim`, or `tickets.*` for a whole area. Every operation, if left out. */
   operations?: (string)[] | null;
   places: Record<string, LevelName>;
+};
+/** The fixed categories. A team's own statuses each belong to one (PLAN-1). */
+export type Category = "triage" | "backlog" | "not_started" | "in_progress" | "in_review" | "done" | "cancelled" | "duplicate";
+/** One change to tickets. Wherever a ticket is named, `$name` means one created earlier in the same list. */
+export type Change = {
+  create: NewTicket;
+} | {
+  update: UpdateIn;
+} | {
+  link: LinkIn;
+} | {
+  unlink: LinkIn;
+} | {
+  put_off: PutOffIn;
+} | {
+  set_status: SetStatusIn;
+} | {
+  cancel: CancelIn;
+} | {
+  reopen: Which;
 };
 /** A pass or fail result about exact contents. Every result is kept, so a check that failed and then passed on the same contents can be recognised as unreliable (MQ-5, CI-8). */
 export type Check = {
@@ -130,6 +233,22 @@ export type CheckResult = {
   run?: string | null;
 };
 export type CheckState = "running" | "passed" | "failed" | "none";
+/** An edit that could not be combined with what others did meanwhile. Neither is lost. */
+export type Conflict = {
+  at: number;
+  /** Who made it. */
+  by: string;
+  /** The field, or `link` for a link that would close a circle. */
+  field: string;
+  id: string;
+  origin: Origin;
+  team: string;
+  /** What the edit made offline says. */
+  theirs: unknown;
+  ticket: string;
+  /** Why it was held back. */
+  why: string;
+};
 export type ConsideredEvent = {
   at: number;
   /** The event as conditions saw it. */
@@ -142,6 +261,99 @@ export type ConsideredEvent = {
   /** The log position of the event. */
   seq: number;
   workflow: string;
+};
+export type Copied = {
+  blocked_by: (string)[];
+  /** Links that hold nothing up: the kind, and the other ticket. */
+  relations: ((unknown)[])[];
+  ticket: Ticket;
+};
+/** What can be set on a ticket, whether new or not. What is left out stays as it is. */
+export type CreateIn = {
+  /** A member's identifier. Someone who only assigns a ticket does not hold it. */
+  assignee?: string | null;
+  /** Accepted but not wanted yet, so not ready. */
+  backlog?: boolean;
+  /** Tickets that have to finish before this one can start. */
+  blocked_by?: (string)[];
+  /** All of its acceptance criteria, one sentence each. Those whose words do not change keep their evidence. */
+  criteria?: (string)[] | null;
+  cycle?: string | null;
+  description?: string | null;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  estimate?: number | null;
+  /** The team's own fields. `null` clears one. */
+  fields?: Record<string, never> | null;
+  /** The ticket someone was working on when they found this. Worked out from what you hold if left out. */
+  found_while?: string | null;
+  /** All of its labels. */
+  labels?: (string)[] | null;
+  milestone?: string | null;
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs?: (string)[] | null;
+  /** The ticket this is a part of. */
+  parent?: string | null;
+  /** 0 is urgent, 4 is lowest. */
+  priority?: number | null;
+  project?: string | null;
+  /** What the ticket asks of its criteria before it is done. */
+  proof?: Proof | null;
+  /** Repositories the work is in. */
+  repositories?: (string)[] | null;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  team: string;
+  /** Yours alone for this many hours, then removed, leaving a line on the parent, which it needs. For an agent's own steps. */
+  temporary_hours?: number | null;
+  title: string;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type?: string | null;
+  /** It has nothing to do with the ticket you hold. */
+  unrelated?: boolean;
+};
+/** One thing that has to be true for the ticket to be done. It becomes a claim on the pull request that addresses it (TKT-3). */
+export type Criterion = {
+  /** An independent reviewer accepted that the evidence matches it (EV-26). */
+  accepted?: boolean;
+  id: string;
+  /** Current evidence supports it (EV-4). */
+  supported?: boolean;
+  text: string;
+};
+/** Repeating cycles (PLAN-5). */
+export type CyclePlan = {
+  /** How much fits, in estimates, or in tickets where they have none. */
+  capacity?: number | null;
+  /** The first day of a cycle. Those after follow without a gap. */
+  first_day: string;
+  /** 1 to 8. */
+  weeks: number;
+};
+/** What a fact said before it was corrected. */
+export type Earlier = {
+  at: number;
+  by: string;
+  text: string;
+};
+/** Something done to a ticket without a connection. */
+export type Edit = {
+  create: {
+  new: CreateIn;
+  ticket: string;
+};
+} | {
+  update: {
+  change: UpdateIn;
+};
+} | {
+  link: {
+  link: LinkIn;
+};
+} | {
+  unlink: {
+  link: LinkIn;
+};
 };
 /** Something that happened. Workflows can start from any of these (WF-2), the screen and MCP clients follow them (MCP-11), and history is made of them (G13). */
 export type Event = {
@@ -176,6 +388,13 @@ export type EvidenceDemand = {
   /** Changes to paths these patterns cover, such as `billing/**`. All changes, if empty. */
   paths?: (string)[];
 };
+export type FieldDef = {
+  id: string;
+  name: string;
+  options?: (string)[];
+  type: FieldType;
+};
+export type FieldType = "text" | "number" | "flag" | "date" | "choice" | "member";
 export type File = {
   at: number;
   by: string;
@@ -189,19 +408,81 @@ export type File = {
   place: Scope;
   size: number;
 };
+/** What to leave out of a list. Everything given has to match. */
+export type Filter = {
+  assignee?: string | null;
+  /** Only these categories. */
+  categories?: (Category)[];
+  cycle?: string | null;
+  /** All of these labels. */
+  labels?: (string)[];
+  parent?: string | null;
+  /** At least this urgent. 0 is urgent, 4 is lowest. */
+  priority?: number | null;
+  project?: string | null;
+  /** Only what can be started now. */
+  ready?: boolean;
+  repository?: string | null;
+  /** Only these of the team's statuses. */
+  statuses?: (string)[];
+  /** Words that are all in the title or description. */
+  text?: string;
+  /** Only these types. */
+  types?: (string)[];
+  /** Only tickets nobody is assigned to. */
+  unassigned?: boolean;
+  /** Only what waits on something. */
+  waiting?: boolean;
+};
+export type Found = {
+  at: number;
+  by: string;
+  /** When someone last said that it still holds, or corrected it. */
+  confirmed_at: number;
+  /** What it said before, latest first. */
+  earlier: (Earlier)[];
+  id: string;
+  origin: Origin;
+  /** The team or repository it is about. */
+  place: Scope;
+  retired?: Retired | null;
+  /** Where it was learned, such as `ticket:k3f9` or `run:12`. */
+  source?: string | null;
+  text: string;
+  /** It came from outside and nobody has accepted it. */
+  untrusted: boolean;
+};
 /** Access given to a member or a team. */
 export type Grant = {
   level: LevelName;
   scope: Scope;
   subject: Subject;
 };
+/** An event with when, by whom and where in the log it happened. */
+export type Happened = {
+  actor: Actor;
+  at: number;
+  event: Event;
+  seq: number;
+};
 /** A time-limited hold on a ticket. */
 export type Hold = {
   /** Quote this to act as the holder. It goes up each time the ticket is claimed. */
   epoch: number;
   holder: string;
-  /** Milliseconds since 1970. Absent when the hold does not run out. */
+  /** How long it lasts without a sign of life, in milliseconds. Absent if it does not run out. */
+  length?: number | null;
+  /** Milliseconds since 1970. Absent while the clock is stopped, or if the hold does not run out. */
   until?: number | null;
+};
+/** Whether people outside the organization can file tickets (PLAN-15). */
+export type Intake = {
+  /** Email to this address becomes a ticket. Absent to accept none. */
+  email?: string | null;
+  /** The public form is open. */
+  form: boolean;
+  /** Shown above the form. */
+  introduction: string;
 };
 /** An open invitation to join. It works for whoever has its secret, or has shown that the email address is theirs. */
 export type Invitation = {
@@ -217,8 +498,30 @@ export type Invitation = {
   place?: Scope | null;
   role: RoleName;
 };
+/** Something that did not fit, or that a trusted run should not see by accident. */
+export type LeftOut = {
+  input: unknown;
+  /** The operation that gets it, and what to send. */
+  operation: string;
+  /** How long it is, in characters. */
+  size: number;
+  what: string;
+};
 export type LevelName = "none" | "read" | "write" | "manage";
-export type LinkKind = "blocked_by" | "child_of";
+export type LinkIn = {
+  /** Needed to close a ticket you hold as a duplicate. */
+  epoch?: number | null;
+  kind: LinkKind;
+  other: string;
+  ticket: string;
+};
+export type LinkKind = "blocked_by" | "child_of" | "duplicate_of" | "found_while" | "related_to" | "replaces" | "pull_request" | "run" | "decision";
+export type LogLine = {
+  error?: boolean;
+  n: number;
+  /** As written, with the codes for colours. */
+  text: string;
+};
 export type Machine = {
   added_at: number;
   added_by: string;
@@ -243,6 +546,7 @@ export type MachineWork = {
   /** For an agent, with its task's values filled in. */
   agent?: AgentStep | null;
   attempt: StepAttempt;
+  cache: (StepCache)[];
   /** For a command. */
   command?: string | null;
   /** The contents to work on. */
@@ -251,11 +555,17 @@ export type MachineWork = {
   /** Say something before this, or the step is given to another machine. */
   hold_until: number;
   image?: string | null;
+  keep: (StepKeep)[];
   kind: StepKind;
   name: string;
   /** The only network addresses it may reach. */
   reach: (string)[];
+  /** The names of secrets to ask for with `machines.secrets`, and to set in the environment. */
+  secrets: (string)[];
+  services: (StepService)[];
   size: MachineSize;
+  /** Files that earlier steps kept and this one takes: where each goes, and what to fetch. */
+  take: Record<string, string>;
   /** When it has to have ended, in milliseconds since 1970. */
   until: number;
   workflow: string;
@@ -299,14 +609,132 @@ export type Moved = {
   /** Why it was not moved, and what to do. Absent if it was. */
   refused?: Refusal | null;
 };
+/** A ticket to create as part of something larger. */
+export type NewTicket = {
+  /** A member's identifier. Someone who only assigns a ticket does not hold it. */
+  assignee?: string | null;
+  backlog?: boolean;
+  blocked_by?: (string)[];
+  /** All of its acceptance criteria, one sentence each. Those whose words do not change keep their evidence. */
+  criteria?: (string)[] | null;
+  cycle?: string | null;
+  description?: string | null;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  estimate?: number | null;
+  /** The team's own fields. `null` clears one. */
+  fields?: Record<string, never> | null;
+  /** All of its labels. */
+  labels?: (string)[] | null;
+  milestone?: string | null;
+  /** What to call it in the changes after this one, as `$name`. */
+  name?: string | null;
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs?: (string)[] | null;
+  parent?: string | null;
+  /** 0 is urgent, 4 is lowest. */
+  priority?: number | null;
+  project?: string | null;
+  /** What the ticket asks of its criteria before it is done. */
+  proof?: Proof | null;
+  /** Repositories the work is in. */
+  repositories?: (string)[] | null;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  /** The team of the request, if left out. */
+  team?: string | null;
+  title: string;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type?: string | null;
+};
 export type NotStartedReason = "condition" | "overlap" | "too_many" | "loop" | "emergency" | "paused" | "access" | "broken";
+/** What the holder leaves for whoever comes next (TKT-13). */
+export type Note = {
+  at: number;
+  author: string;
+  /** What was learned, including what did not work. */
+  findings: string;
+  /** What to do next. */
+  next: string;
+  origin: Origin;
+  /** What has been done. */
+  progress: string;
+  seq: number;
+  team: string;
+  ticket: string;
+};
 /** A Git object identifier: 40 hexadecimal digits. */
 export type Oid = string;
+/** Where one piece of content came from. Made by [`crate::Tx::origin`], and kept beside the content. */
+export type Origin = {
+  /** Identifies the exact content, which is what someone accepts. */
+  hash: string;
+  /** Absent when it was trusted from the start. */
+  untrusted?: Untrusted | null;
+};
+/** Something to fill in when the template is used. Texts have it as `{{name}}`. */
+export type Parameter = {
+  about?: string;
+  /** Used when nothing is given. Without one, it has to be given. */
+  default?: string | null;
+  name: string;
+};
 /** A place and its visibility. */
 export type Place = {
   name: string;
   scope: Scope;
   visibility: VisibilityName;
+};
+/** What a ticket asks of its acceptance criteria before it is done. */
+export type Proof = "none" | "supported" | "accepted";
+export type Proposal = {
+  asked_at: number;
+  asked_by: string;
+  changes: (Change)[];
+  goal: string;
+  id: string;
+  origin: Origin;
+  /** What to know when judging it, such as what was left out and why. */
+  remarks: string;
+  state: ProposalState;
+  team: string;
+  /** The ticket to break up. What is created becomes part of it. */
+  ticket?: string | null;
+  /** The tickets it became. */
+  tickets: (string)[];
+  /** Who should write it. Anyone can, if left out. */
+  writer?: string | null;
+  written_at?: number | null;
+  /** Who wrote or edited it last. */
+  written_by?: string | null;
+};
+export type ProposalState = "created" | "dropped" | "asked" | "written";
+/** What tickets need to know about a pull request, reported by its area like [`Outside`]. */
+export type Pull = {
+  /** Pull requests it comes after, including those below it in a stack. */
+  after: (string)[];
+  branch: string;
+  /** Tickets it closes. */
+  closes: (string)[];
+  /** Someone with write access opened it, or accepted its links. Until then they count for nothing. */
+  counts: boolean;
+  id: string;
+  /** The log position at which it merged. Kept here too. */
+  merged?: number | null;
+  /** Something in PR-4 waits on its author (TKT-24). */
+  needs_work: boolean;
+  /** The place of its repository. */
+  scope: Scope;
+  state: PullState;
+  title: string;
+  /** Since when it has waited only on others. Kept here, whatever is reported. */
+  waiting_since?: number | null;
+};
+export type PullState = "draft" | "open" | "queued" | "merged" | "closed";
+export type PutOffIn = {
+  ticket: string;
+  /** Milliseconds since 1970. Leave it out to take the date away. */
+  until?: number | null;
 };
 /** Why someone has the level they have, one step for each thing that decided it (ACC-7). */
 export type Reason = "role" | "visibility" | "given" | "team" | "own" | "not_member" | "nothing" | "sponsor" | "paused" | "asked_by" | "limit";
@@ -319,6 +747,14 @@ export type Refusal = {
   message: string;
 };
 export type RefusalCode = "forbidden" | "invalid" | "not_found" | "conflict" | "stale" | "key_reused" | "sign_in" | "needs_person";
+export type Related = {
+  kind: RelationKind;
+  /** The link is from this ticket to the other. Otherwise it is the other way round. */
+  outgoing: boolean;
+  ticket: Brief;
+};
+/** A link that carries information and holds nothing up. */
+export type RelationKind = "related_to" | "found_while" | "replaces" | "duplicates";
 /** An exact version of a repository's contents. */
 export type RepoContents = {
   commit: string;
@@ -341,6 +777,12 @@ export type RepoView = {
   name: string;
   state: RepoState;
   visibility: VisibilityName;
+};
+export type Retired = {
+  at: number;
+  by: string;
+  /** Why it no longer holds. */
+  reason: string;
 };
 export type RoleName = "owner" | "admin" | "member" | "guest" | "outsider";
 /** A rule as it is kept. Every version stays, so that a merge can always show what it was judged by (PR-17). */
@@ -444,7 +886,48 @@ export type RunStartedBy = "event" | "schedule" | "request" | "hand" | "workflow
 export type RunState = "running" | "paused" | "succeeded" | "failed" | "cancelled" | "queued" | "waiting" | "cancelling";
 /** A place with its own access: `org`, `team:…`, `repo:…`, `channel:…`, `member:…`. Everything stored is in exactly one, and access is never set on anything smaller. */
 export type Scope = string;
-export type Status = "backlog" | "not_started" | "in_progress" | "done" | "cancelled";
+/** What can be seen of a secret. Its value cannot be read back by anyone. */
+export type Secret = {
+  /** Only runs for these branches are given it, such as `main` or `release/*`. Any, if empty. */
+  branches: (string)[];
+  id: string;
+  name: string;
+  /** For a secret of the organization: the only teams and repositories whose workflows are given it. All of them, if empty. */
+  only_for: (Scope)[];
+  place: Scope;
+  set_at: number;
+  set_by: string;
+  used_at?: number | null;
+};
+export type Section = {
+  /** Where it comes from, such as `ticket:k3f9`. */
+  from: string;
+  text: string;
+  title: string;
+};
+export type SetStatusIn = {
+  /** Needed when you hold it. */
+  epoch?: number | null;
+  /** Needed to set it to done while something is missing. */
+  reason?: string | null;
+  status: string;
+  ticket: string;
+};
+/** A wait, as shown to someone. */
+export type Shown = {
+  id: string;
+  /** `ticket`, `pull_request`, `run`, or `decision`. */
+  kind: string;
+  /** The parent that the wait comes from, if it is not the ticket's own. */
+  through?: string | null;
+  title: string;
+};
+export type StatusDef = {
+  category: Category;
+  /** Lower case, such as `ready_for_design`. Permanent, unlike the name. */
+  id: string;
+  name: string;
+};
 export type Step = {
   level: LevelName;
   reason: Reason;
@@ -459,13 +942,44 @@ export type StepAttempt = {
   item: number;
   run: string;
 };
+export type StepCache = {
+  /** Files whose contents decide whether the cache is still exactly right, such as `Cargo.lock`. */
+  key?: (string)[];
+  name: string;
+  /** The folders, in the step's folder or as whole paths such as `/root/.cargo`. */
+  paths: (string)[];
+};
+/** What is left of a temporary ticket on its parent once it is removed. */
+export type StepDone = {
+  category: Category;
+  /** What was learned or done, from its last note. */
+  outcome: string;
+  parent: string;
+  removed_at: number;
+  team: string;
+  ticket: string;
+  title: string;
+};
 /** A runner's hold on a step. */
 export type StepHold = {
+  /** The access token the step works with. It ends with the hold. */
+  client?: string | null;
   runner: string;
   /** When another runner may take the step if this one says nothing. */
   until: number;
 };
 export type StepIfUnknown = "retry" | "fail" | "ask";
+/** Files to keep, with what they are if they can be read as results. */
+export type StepKeep = {
+  /** `code`, or `model` for a proof about a model of the code. */
+  about?: string | null;
+  /** 30 if left out. */
+  days?: number | null;
+  /** The kind of result, such as `junit`, `lcov`, `kani` or `lean`. */
+  format?: string | null;
+  /** A path in the step's folder, where `*` is any part of a name and `**` any folders. */
+  path: string;
+};
 export type StepKind = "command" | "agent" | "ask" | "act" | "call" | "wait" | "workflow";
 /** A step of a run, or one item of a step with `each`. */
 export type StepRun = {
@@ -507,10 +1021,24 @@ export type StepRun = {
   /** The run whose result this is, when a repeat kept what had succeeded. */
   reused_from?: string | null;
   run: string;
+  /** The machine that has or had the current attempt. */
+  runner?: string | null;
   started_at?: number | null;
   state: StepState;
   /** When its attempt, its wait, or the delay before trying again is over. */
   until?: number | null;
+};
+/** Another program that a step uses, such as a database (CI-5). */
+export type StepService = {
+  env?: Record<string, string>;
+  /** Such as `postgres:16`. */
+  image: string;
+  /** It is ready once this port answers. */
+  port: number;
+  /** Instead of what the image runs by itself. */
+  run?: string | null;
+  /** How long it may take to be ready. 60 if left out. */
+  seconds?: number | null;
 };
 export type StepState = "pending" | "running" | "waiting" | "succeeded" | "failed" | "skipped" | "cancelled" | "unknown";
 /** How strong evidence has to be, strongest first (EV-4). */
@@ -528,22 +1056,97 @@ export type TagView = {
   /** A commit, or a tag object that says more about one. */
   target: Oid;
 };
+/** How soon some tickets must be answered or resolved (PLAN-12). */
+export type Target = {
+  /** Someone has to take it within this many hours. */
+  answer_hours?: number | null;
+  /** Only tickets of this type. */
+  kind?: string | null;
+  /** Only tickets with this label. */
+  label?: string | null;
+  name: string;
+  /** Applies to tickets at least this urgent. 0 is urgent, 4 is lowest. */
+  priority?: number;
+  /** It has to be closed within this many hours. */
+  resolve_hours?: number | null;
+};
+export type Template = {
+  about: string;
+  changed_at: number;
+  changed_by: string;
+  changes: (Change)[];
+  id: string;
+  name: string;
+  origin: Origin;
+  parameters: (Parameter)[];
+  team: string;
+};
 export type Ticket = {
+  assignee?: string | null;
+  category: Category;
+  /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
+  changed?: Record<string, number>;
   /** How many times it has been claimed. */
   claims: number;
+  closed_at?: number | null;
+  /** Someone completed it although something was missing (PLAN-10). */
+  completed_anyway?: boolean;
   created_at: number;
   created_by: string;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  criteria: (Criterion)[];
+  cycle?: string | null;
   description: string;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  duplicate_of?: string | null;
+  /** In whatever unit the team uses. */
+  estimate?: number | null;
+  /** The team's own fields. */
+  fields: Record<string, never>;
   hold?: Hold | null;
+  /** The status to go back to when a hold ends. */
+  home?: string;
   id: string;
+  labels: (string)[];
+  /** The latest time it or a parent is put off until. 0 if neither is. */
+  later: number;
+  milestone?: string | null;
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs: (string)[];
+  /** Where its title, description and criteria came from (ACC-14). */
+  origin: Origin;
   parent?: string | null;
   /** 0 is urgent, 4 is lowest. */
   priority: number;
-  status: Status;
+  project?: string | null;
+  proof: Proof;
+  /** Not to be started before this time, in milliseconds since 1970. */
+  put_off?: number | null;
+  /** Why it was closed, taken over, or completed anyway. */
+  reason?: string | null;
+  /** The log position at which it was last reopened. What merged before then no longer completes it. */
+  reopened?: number;
+  /** Repositories the work is in. */
+  repositories: (string)[];
+  /** How many cycles it was left over from (PLAN-5). */
+  rolled_over?: number;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  /** One of the team's statuses, within the category. */
+  status: string;
+  /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
+  summary?: string | null;
   team: string;
+  /** Removed at this time, leaving a line on its parent (TKT-19). */
+  temporary_until?: number | null;
   title: string;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type: string;
+  updated_at: number;
+  /** It waits on something unfinished. Kept up to date in the commit that changes what it waits on. */
+  waiting: boolean;
 };
 /** What is shown of a token. Its secret is never kept. */
 export type TokenInfo = {
@@ -559,6 +1162,46 @@ export type TokenInfo = {
   member: string;
   name: string;
 };
+export type TypeDef = {
+  id: string;
+  name: string;
+};
+/** Why content is untrusted. */
+export type Untrusted = "author" | "run" | "outside";
+/** What can be set on a ticket, whether new or not. What is left out stays as it is. */
+export type UpdateIn = {
+  /** A member's identifier. Someone who only assigns a ticket does not hold it. */
+  assignee?: string | null;
+  /** Fields to empty: `assignee`, `estimate`, `start`, `due`, `project`, `milestone`, or `cycle`. */
+  clear?: (string)[];
+  /** All of its acceptance criteria, one sentence each. Those whose words do not change keep their evidence. */
+  criteria?: (string)[] | null;
+  cycle?: string | null;
+  description?: string | null;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  estimate?: number | null;
+  /** The team's own fields. `null` clears one. */
+  fields?: Record<string, never> | null;
+  /** All of its labels. */
+  labels?: (string)[] | null;
+  milestone?: string | null;
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs?: (string)[] | null;
+  /** 0 is urgent, 4 is lowest. */
+  priority?: number | null;
+  project?: string | null;
+  /** What the ticket asks of its criteria before it is done. */
+  proof?: Proof | null;
+  /** Repositories the work is in. */
+  repositories?: (string)[] | null;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  ticket: string;
+  title?: string | null;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type?: string | null;
+};
 export type VisibilityName = "public" | "organization" | "private" | "sealed";
 /** `minutes`, or `event` with an optional condition. */
 export type WaitStep = {
@@ -568,6 +1211,9 @@ export type WaitStep = {
   minutes?: number | null;
   /** About the event awaited, as `event`. The run's own is `cause`. */
   when?: string | null;
+};
+export type Which = {
+  ticket: string;
 };
 export type Workflow = {
   about: string;
@@ -666,6 +1312,8 @@ export type WorkflowStep = {
   after?: StepAfter;
   agent?: AgentStep | null;
   ask?: AskStep | null;
+  /** Folders to start from as an earlier run left them. */
+  cache?: (StepCache)[];
   call?: CallStep | null;
   /** Reports its result as a check with this name, for the version the run is about. */
   check?: string | null;
@@ -681,6 +1329,8 @@ export type WorkflowStep = {
   if_unknown?: StepIfUnknown;
   /** The image it runs in. */
   image?: string | null;
+  /** Files to keep when the step has ended, whether it succeeded or not. */
+  keep?: (StepKeep)[];
   /** The group of machines that runs it. Any that this place may use, if left out. */
   machines?: string | null;
   /** The run goes on, and can succeed, if this step fails. */
@@ -700,7 +1350,11 @@ export type WorkflowStep = {
   run?: string | null;
   /** Secrets given to this step only, as environment variables of the same name. */
   secrets?: (string)[];
+  /** Started before the step, ready when it starts, and reached at `localhost`. */
+  services?: (StepService)[];
   size?: MachineSize;
+  /** Earlier steps whose kept files are put in this step's folder. */
+  take?: (string)[];
   wait?: WaitStep | null;
   /** A condition. The step is skipped if it does not hold. */
   when?: string | null;
@@ -718,10 +1372,12 @@ export type WorkflowTrigger = {
   lends_access?: boolean;
   /** Where it happened, such as `team:core`. The workflow's own place if left out. */
   place?: Scope | null;
-  /** An incoming web request to the address with this name, signed with the workflow's secret. */
+  /** An incoming web request to the workflow's address with this name at its end. */
   request?: string | null;
   /** Five fields: minute, hour, day of the month, month, day of the week. */
   schedule?: string | null;
+  /** With `request`: the name of the secret that the sender signs its requests with. */
+  signed_with?: string | null;
   /** A condition, such as `event.data.branch == 'main'`. */
   when?: string | null;
   /** The time zone of the schedule, such as `America/Argentina/Buenos_Aires`. UTC if left out. */
@@ -1354,6 +2010,21 @@ export interface Ops {
   /** When it last took, reported or asked for work. */
   seen_at: number;
 } };
+  /** For the runner program: the cache to start a step from, and whether it is exactly the one asked for. */
+  "machines.cache": { input: {
+  attempt: StepAttempt;
+  /** The key its hash was given for. */
+  key: string;
+  machine: string;
+  name: string;
+  /** The key of the cache it would like. `key` is the machine's own. */
+  wanted: string;
+}; output: {
+  /** Not made again if so. */
+  exact: boolean;
+  /** To download with the machine's key. */
+  file?: string | null;
+} };
   /** For the runner program: says how a step went. Only the current holder's answer counts. */
   "machines.finish": { input: {
   attempt: StepAttempt;
@@ -1393,6 +2064,29 @@ export interface Ops {
   go_on: boolean;
   hold_until: number;
 } };
+  /** For the runner program: adds to the log of a step it holds, in whole lines. */
+  "machines.say": { input: {
+  attempt: StepAttempt;
+  /** The key its hash was given for. */
+  key: string;
+  machine: string;
+  /** How many parts came before this one. A part that is already there is not added again. */
+  part: number;
+  /** Ends with a line break, unless it is the last. At most 512 KB. */
+  text: string;
+}; output: {
+  /** How many parts there are now. */
+  parts: number;
+} };
+  /** For the runner program: the values of the secrets of a step it holds. They are never kept in an answer to a command. */
+  "machines.secrets": { input: {
+  attempt: StepAttempt;
+  /** The key its hash was given for. */
+  key: string;
+  machine: string;
+}; output: {
+  values: Record<string, string>;
+} };
   /** For the runner program: takes the next step, held for a minute at a time. */
   "machines.take": { input: {
   /** What it is already doing. A step it holds and does not list here is given to it again, because the answer that gave it was lost. */
@@ -1400,6 +2094,8 @@ export interface Ops {
   /** The key its hash was given for. */
   key: string;
   machine: string;
+  /** SHA-256, in lower-case hexadecimal, of a new random token. With it the step can fetch code and use Plumbline as its run, until it ends. */
+  token_hash?: string | null;
 }; output: {
   work?: MachineWork | null;
 } };
@@ -1410,6 +2106,234 @@ export interface Ops {
   machine: string;
 }; output: {
   work: boolean;
+} };
+  /** Says that a fact that came from outside can be relied on. Until a person does this, trusted runs do not get it. */
+  "memory.accept": { input: {
+  fact: string;
+}; output: Record<string, never> };
+  /** Says that a saved fact still holds, which makes it current again. */
+  "memory.confirm": { input: {
+  fact: string;
+}; output: {
+  at: number;
+  by: string;
+  /** When someone last said that it still holds, or corrected it. */
+  confirmed_at: number;
+  /** What it said before, latest first. */
+  earlier: (Earlier)[];
+  id: string;
+  origin: Origin;
+  /** The team or repository it is about. */
+  place: Scope;
+  retired?: Retired | null;
+  /** Where it was learned, such as `ticket:k3f9` or `run:12`. */
+  source?: string | null;
+  text: string;
+} };
+  /** Changes what a saved fact says. What it said before is kept with it. */
+  "memory.correct": { input: {
+  fact: string;
+  source?: string | null;
+  text: string;
+}; output: {
+  at: number;
+  by: string;
+  /** When someone last said that it still holds, or corrected it. */
+  confirmed_at: number;
+  /** What it said before, latest first. */
+  earlier: (Earlier)[];
+  id: string;
+  origin: Origin;
+  /** The team or repository it is about. */
+  place: Scope;
+  retired?: Retired | null;
+  /** Where it was learned, such as `ticket:k3f9` or `run:12`. */
+  source?: string | null;
+  text: string;
+} };
+  /** Takes back that a fact was retired. */
+  "memory.restore": { input: {
+  fact: string;
+}; output: {
+  at: number;
+  by: string;
+  /** When someone last said that it still holds, or corrected it. */
+  confirmed_at: number;
+  /** What it said before, latest first. */
+  earlier: (Earlier)[];
+  id: string;
+  origin: Origin;
+  /** The team or repository it is about. */
+  place: Scope;
+  retired?: Retired | null;
+  /** Where it was learned, such as `ticket:k3f9` or `run:12`. */
+  source?: string | null;
+  text: string;
+} };
+  /** Says that a saved fact no longer holds. It is kept, and left out of searches and of what agents start with. */
+  "memory.retire": { input: {
+  fact: string;
+  reason: string;
+}; output: {
+  at: number;
+  by: string;
+  /** When someone last said that it still holds, or corrected it. */
+  confirmed_at: number;
+  /** What it said before, latest first. */
+  earlier: (Earlier)[];
+  id: string;
+  origin: Origin;
+  /** The team or repository it is about. */
+  place: Scope;
+  retired?: Retired | null;
+  /** Where it was learned, such as `ticket:k3f9` or `run:12`. */
+  source?: string | null;
+  text: string;
+} };
+  /** Saves a lasting fact about a team's or repository's work, such as "the test database must be reset by hand". Search first, and correct what is there instead of saving it twice. */
+  "memory.save": { input: {
+  /** `team:…` or `repo:…`. */
+  place: Scope;
+  /** Where you learned it, such as `ticket:k3f9`. The run is noted by itself. */
+  source?: string | null;
+  text: string;
+}; output: {
+  at: number;
+  by: string;
+  /** When someone last said that it still holds, or corrected it. */
+  confirmed_at: number;
+  /** What it said before, latest first. */
+  earlier: (Earlier)[];
+  id: string;
+  origin: Origin;
+  /** The team or repository it is about. */
+  place: Scope;
+  retired?: Retired | null;
+  /** Where it was learned, such as `ticket:k3f9` or `run:12`. */
+  source?: string | null;
+  text: string;
+} };
+  /** Searches the facts saved about a team or repository. Without words, the most recently confirmed ones. */
+  "memory.search": { input: {
+  /** 20 if left out, 200 at most. */
+  limit?: number | null;
+  places: (Scope)[];
+  /** Facts that no longer hold, instead. */
+  retired?: boolean;
+  text?: string;
+  /** Also those from outside that nobody accepted. A run that reads them becomes untrusted. */
+  untrusted?: boolean;
+}; output: {
+  /** The best match first, or the most recently confirmed first if no words were given. */
+  facts: (Found)[];
+  /** Matches left out because they came from outside and nobody has accepted them. Reading them would make this run untrusted. Ask for them with `untrusted`. */
+  held_back: number;
+} };
+  /** Asks for a goal to be broken into linked tickets. An agent proposes them, and nothing is created until someone accepts the proposal. */
+  "proposals.ask": { input: {
+  /** What should be true when all of it is done. */
+  goal: string;
+  /** The team the tickets are for. Taken from `ticket` if left out. */
+  team?: string | null;
+  /** A ticket to break up. */
+  ticket?: string | null;
+  /** The agent or person who should write it. */
+  writer?: string | null;
+}; output: {
+  asked_at: number;
+  asked_by: string;
+  changes: (Change)[];
+  goal: string;
+  id: string;
+  origin: Origin;
+  /** What to know when judging it, such as what was left out and why. */
+  remarks: string;
+  state: ProposalState;
+  team: string;
+  /** The ticket to break up. What is created becomes part of it. */
+  ticket?: string | null;
+  /** The tickets it became. */
+  tickets: (string)[];
+  /** Who should write it. Anyone can, if left out. */
+  writer?: string | null;
+  written_at?: number | null;
+  /** Who wrote or edited it last. */
+  written_by?: string | null;
+} };
+  /** Creates everything in a proposal in one step. If it was made for a ticket, what is created becomes part of that ticket. */
+  "proposals.create": { input: {
+  proposal: string;
+}; output: {
+  /** The identifiers of the tickets that were given a name. */
+  names: Record<string, string>;
+  /** Every ticket that was created or changed, as it is now, in the order of the changes. */
+  tickets: (Brief)[];
+} };
+  /** Puts a proposal aside without creating anything. It can still be read. */
+  "proposals.drop": { input: {
+  proposal: string;
+}; output: Record<string, never> };
+  /** What was proposed for a goal, and what became of it. */
+  "proposals.get": { input: {
+  proposal: string;
+}; output: {
+  asked_at: number;
+  asked_by: string;
+  changes: (Change)[];
+  goal: string;
+  id: string;
+  origin: Origin;
+  /** What to know when judging it, such as what was left out and why. */
+  remarks: string;
+  state: ProposalState;
+  team: string;
+  /** The ticket to break up. What is created becomes part of it. */
+  ticket?: string | null;
+  /** The tickets it became. */
+  tickets: (string)[];
+  /** Who should write it. Anyone can, if left out. */
+  writer?: string | null;
+  written_at?: number | null;
+  /** Who wrote or edited it last. */
+  written_by?: string | null;
+} };
+  /** Goals that were asked to be broken into tickets, latest first. Those still open, unless you ask for the others. */
+  "proposals.list": { input: {
+  after?: string | null;
+  /** Those that were created or dropped, instead. */
+  over?: boolean;
+  team: string;
+}; output: {
+  items: (Proposal)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Proposes the tickets and links for a goal, or replaces what was proposed. Nothing is created yet. Give each ticket a name to link others to it, as $name. */
+  "proposals.write": { input: {
+  changes: (Change)[];
+  proposal: string;
+  /** What to know when judging it, such as what you left out and why. */
+  remarks?: string | null;
+}; output: {
+  asked_at: number;
+  asked_by: string;
+  changes: (Change)[];
+  goal: string;
+  id: string;
+  origin: Origin;
+  /** What to know when judging it, such as what was left out and why. */
+  remarks: string;
+  state: ProposalState;
+  team: string;
+  /** The ticket to break up. What is created becomes part of it. */
+  ticket?: string | null;
+  /** The tickets it became. */
+  tickets: (string)[];
+  /** Who should write it. Anyone can, if left out. */
+  writer?: string | null;
+  written_at?: number | null;
+  /** Who wrote or edited it last. */
+  written_by?: string | null;
 } };
   /** Stops a run. Its cleanup steps still run. */
   "runs.cancel": { input: {
@@ -1457,6 +2381,15 @@ export interface Ops {
   worked: number;
   workflow: string;
 } };
+  /** The files that the steps of a run left behind, and until when each is kept. */
+  "runs.files": { input: {
+  after?: string | null;
+  run: string;
+}; output: {
+  items: (Artifact)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
   /** One run: what started it, every step with its state and output, what it cost, and the runs it led to. */
   "runs.get": { input: {
   run: string;
@@ -1481,6 +2414,30 @@ export interface Ops {
   items: (Run)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** What a step wrote, by line. Starts at its first error if asked, and can search. */
+  "runs.log": { input: {
+  /** The step's position, from `runs.get`. */
+  at: number;
+  /** Start a little before the first error instead, if there is one. */
+  at_error?: boolean;
+  /** The newest attempt if left out. */
+  attempt?: number | null;
+  /** The first line to show, counted from 1. */
+  from?: number | null;
+  item?: number;
+  /** At most 5000 lines. 1000 if left out. */
+  limit?: number | null;
+  run: string;
+  /** Only lines with this text, or that fit it as a pattern with `*`. Capitals do not matter. */
+  search?: string | null;
+}; output: {
+  cut: boolean;
+  first_error?: number | null;
+  lines: (LogLine)[];
+  /** Ask again from here for more. Absent when the step has ended and this was all of it. */
+  next?: number | null;
+  total: number;
 } };
   /** Stops a run for now. What was being done starts again when it is resumed. */
   "runs.pause": { input: {
@@ -1672,210 +2629,1584 @@ export interface Ops {
   worked: number;
   workflow: string;
 } };
-  /** Closes a ticket without doing it. */
+  /** The secrets of a place, with their limits and when each was last used. Never their values. */
+  "secrets.list": { input: {
+  after?: string | null;
+  place: Scope;
+}; output: {
+  items: (Secret)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Removes a secret and its value. Steps that name it fail from then on. */
+  "secrets.remove": { input: {
+  name: string;
+  place: Scope;
+}; output: Record<string, never> };
+  /** Adds a secret for workflows to use, or replaces its value. Nobody can read the value back. Everyone who can change the code that runs with it, including scripts that a step calls, is trusted with it. */
+  "secrets.set": { input: {
+  branches?: (string)[];
+  /** In capitals, such as `NPM_TOKEN`. A step reads it from the environment variable of this name. */
+  name: string;
+  only_for?: (Scope)[];
+  /** `org`, or the team or repository whose workflows use it. */
+  place: Scope;
+  /** At least 8 characters. Leave out to change only the limits. */
+  value?: string | null;
+}; output: {
+  /** Only runs for these branches are given it, such as `main` or `release/*`. Any, if empty. */
+  branches: (string)[];
+  id: string;
+  name: string;
+  /** For a secret of the organization: the only teams and repositories whose workflows are given it. All of them, if empty. */
+  only_for: (Scope)[];
+  place: Scope;
+  set_at: number;
+  set_by: string;
+  used_at?: number | null;
+} };
+  /** Replaces how a team works. Read it first, change what you want, and send all of it back. */
+  "teams.set_workflow": { input: {
+  /** How long an agent's hold lasts without a sign of life. */
+  agent_minutes?: number;
+  /** Summarize tickets closed this many days ago (TKT-17). Absent to keep them as they are. */
+  compact_days?: number | null;
+  /** A ticket completes by itself once its pull requests merged and nothing is missing. */
+  complete_on_merge?: boolean;
+  cycles?: CyclePlan | null;
+  fields?: (FieldDef)[];
+  intake?: Intake | null;
+  /** The same for people. Absent, as it is at first, if theirs do not run out (TKT-12). */
+  person_minutes?: number | null;
+  /** What new tickets ask of their acceptance criteria. */
+  proof?: Proof;
+  /** Reverting a change reopens the tickets it closed. */
+  reopen_on_revert?: boolean;
+  /** Flag a ticket whose pull request waited on others for longer than this. */
+  review_hours?: number | null;
+  /** Opening a pull request that closes a ticket puts it in review. */
+  review_on_open?: boolean;
+  /** In the order they are shown. Each category has at least one, and Plumbline uses the first. */
+  statuses?: (StatusDef)[];
+  targets?: (Target)[];
+  team?: string;
+  types?: (TypeDef)[];
+}; output: {
+  /** How long an agent's hold lasts without a sign of life. */
+  agent_minutes?: number;
+  /** Summarize tickets closed this many days ago (TKT-17). Absent to keep them as they are. */
+  compact_days?: number | null;
+  /** A ticket completes by itself once its pull requests merged and nothing is missing. */
+  complete_on_merge?: boolean;
+  cycles?: CyclePlan | null;
+  fields?: (FieldDef)[];
+  intake?: Intake | null;
+  /** The same for people. Absent, as it is at first, if theirs do not run out (TKT-12). */
+  person_minutes?: number | null;
+  /** What new tickets ask of their acceptance criteria. */
+  proof?: Proof;
+  /** Reverting a change reopens the tickets it closed. */
+  reopen_on_revert?: boolean;
+  /** Flag a ticket whose pull request waited on others for longer than this. */
+  review_hours?: number | null;
+  /** Opening a pull request that closes a ticket puts it in review. */
+  review_on_open?: boolean;
+  /** In the order they are shown. Each category has at least one, and Plumbline uses the first. */
+  statuses?: (StatusDef)[];
+  targets?: (Target)[];
+  team?: string;
+  types?: (TypeDef)[];
+} };
+  /** How a team works: its statuses, types and fields, how long holds last, and what happens by itself. */
+  "teams.workflow": { input: {
+  team: string;
+}; output: {
+  /** How long an agent's hold lasts without a sign of life. */
+  agent_minutes?: number;
+  /** Summarize tickets closed this many days ago (TKT-17). Absent to keep them as they are. */
+  compact_days?: number | null;
+  /** A ticket completes by itself once its pull requests merged and nothing is missing. */
+  complete_on_merge?: boolean;
+  cycles?: CyclePlan | null;
+  fields?: (FieldDef)[];
+  intake?: Intake | null;
+  /** The same for people. Absent, as it is at first, if theirs do not run out (TKT-12). */
+  person_minutes?: number | null;
+  /** What new tickets ask of their acceptance criteria. */
+  proof?: Proof;
+  /** Reverting a change reopens the tickets it closed. */
+  reopen_on_revert?: boolean;
+  /** Flag a ticket whose pull request waited on others for longer than this. */
+  review_hours?: number | null;
+  /** Opening a pull request that closes a ticket puts it in review. */
+  review_on_open?: boolean;
+  /** In the order they are shown. Each category has at least one, and Plumbline uses the first. */
+  statuses?: (StatusDef)[];
+  targets?: (Target)[];
+  team?: string;
+  types?: (TypeDef)[];
+} };
+  /** A ticket template: what it asks for and what it creates. */
+  "templates.get": { input: {
+  template: string;
+}; output: {
+  about: string;
+  changed_at: number;
+  changed_by: string;
+  changes: (Change)[];
+  id: string;
+  name: string;
+  origin: Origin;
+  parameters: (Parameter)[];
+  team: string;
+} };
+  /** The ticket templates of a team, by name. */
+  "templates.list": { input: {
+  after?: string | null;
+  team: string;
+}; output: {
+  items: (Template)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Removes a template. Tickets created from it stay. */
+  "templates.remove": { input: {
+  template: string;
+}; output: Record<string, never> };
+  /** Saves a group of linked tickets to create again later. Write {{name}} in a text for what differs each time, and list it as a parameter. */
+  "templates.save": { input: {
+  about?: string;
+  /** Only new tickets and links between them. */
+  changes: (Change)[];
+  name: string;
+  parameters?: (Parameter)[];
+  team: string;
+  /** Changes this one. Leave it out for a new template. */
+  template?: string | null;
+}; output: {
+  about: string;
+  changed_at: number;
+  changed_by: string;
+  changes: (Change)[];
+  id: string;
+  name: string;
+  origin: Origin;
+  parameters: (Parameter)[];
+  team: string;
+} };
+  /** Saves a ticket, all its parts, and the links among them as a template. Edit it afterwards to say what differs each time. */
+  "templates.save_ticket": { input: {
+  about?: string;
+  name: string;
+  ticket: string;
+}; output: {
+  about: string;
+  changed_at: number;
+  changed_by: string;
+  changes: (Change)[];
+  id: string;
+  name: string;
+  origin: Origin;
+  parameters: (Parameter)[];
+  team: string;
+} };
+  /** Creates every ticket and link of a template in one step. */
+  "templates.use": { input: {
+  /** Makes everything in it part of this ticket. */
+  parent?: string | null;
+  template: string;
+  /** What to fill in, by the name of the parameter. */
+  values?: Record<string, string>;
+}; output: {
+  /** The identifiers of the tickets that were given a name. */
+  names: Record<string, string>;
+  /** Every ticket that was created or changed, as it is now, in the order of the changes. */
+  tickets: (Brief)[];
+} };
+  /** Says that a ticket's text, exactly as it is now, can be relied on, although it came from outside. Runs that read it may then use secrets. Takes a person with write access. */
+  "tickets.accept": { input: {
+  ticket: string;
+}; output: {
+  assignee?: string | null;
+  category: Category;
+  /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
+  changed?: Record<string, number>;
+  /** How many times it has been claimed. */
+  claims: number;
+  closed_at?: number | null;
+  /** Someone completed it although something was missing (PLAN-10). */
+  completed_anyway?: boolean;
+  created_at: number;
+  created_by: string;
+  /** The log position it was created at, which orders tickets of the same priority. */
+  created_seq: number;
+  criteria: (Criterion)[];
+  cycle?: string | null;
+  description: string;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  duplicate_of?: string | null;
+  /** In whatever unit the team uses. */
+  estimate?: number | null;
+  /** The team's own fields. */
+  fields: Record<string, never>;
+  hold?: Hold | null;
+  /** The status to go back to when a hold ends. */
+  home?: string;
+  id: string;
+  labels: (string)[];
+  /** The latest time it or a parent is put off until. 0 if neither is. */
+  later: number;
+  milestone?: string | null;
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs: (string)[];
+  /** Where its title, description and criteria came from (ACC-14). */
+  origin: Origin;
+  parent?: string | null;
+  /** 0 is urgent, 4 is lowest. */
+  priority: number;
+  project?: string | null;
+  proof: Proof;
+  /** Not to be started before this time, in milliseconds since 1970. */
+  put_off?: number | null;
+  /** Why it was closed, taken over, or completed anyway. */
+  reason?: string | null;
+  /** The log position at which it was last reopened. What merged before then no longer completes it. */
+  reopened?: number;
+  /** Repositories the work is in. */
+  repositories: (string)[];
+  /** How many cycles it was left over from (PLAN-5). */
+  rolled_over?: number;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  /** One of the team's statuses, within the category. */
+  status: string;
+  /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
+  summary?: string | null;
+  team: string;
+  /** Removed at this time, leaving a line on its parent (TKT-19). */
+  temporary_until?: number | null;
+  title: string;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type: string;
+  updated_at: number;
+  /** It waits on something unfinished. Kept up to date in the commit that changes what it waits on. */
+  waiting: boolean;
+} };
+  /** Creates, edits and links up to 500 tickets in one request. Either all of it happens or none of it. Give a new ticket a name to link others to it, as $name. */
+  "tickets.apply": { input: {
+  /** In order. A change can name tickets that those before it create. */
+  changes: (Change)[];
+  /** Where new tickets go that do not say otherwise. */
+  team?: string | null;
+}; output: {
+  /** The identifiers of the tickets that were given a name. */
+  names: Record<string, string>;
+  /** Every ticket that was created or changed, as it is now, in the order of the changes. */
+  tickets: (Brief)[];
+} };
+  /** Closes a ticket without doing it. Whoever waits on it is told. */
   "tickets.cancel": { input: {
   /** Needed when you hold it. */
   epoch?: number | null;
+  reason: string;
   ticket: string;
 }; output: {
+  assignee?: string | null;
+  category: Category;
+  /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
+  changed?: Record<string, number>;
   /** How many times it has been claimed. */
   claims: number;
+  closed_at?: number | null;
+  /** Someone completed it although something was missing (PLAN-10). */
+  completed_anyway?: boolean;
   created_at: number;
   created_by: string;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  criteria: (Criterion)[];
+  cycle?: string | null;
   description: string;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  duplicate_of?: string | null;
+  /** In whatever unit the team uses. */
+  estimate?: number | null;
+  /** The team's own fields. */
+  fields: Record<string, never>;
   hold?: Hold | null;
+  /** The status to go back to when a hold ends. */
+  home?: string;
   id: string;
+  labels: (string)[];
+  /** The latest time it or a parent is put off until. 0 if neither is. */
+  later: number;
+  milestone?: string | null;
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs: (string)[];
+  /** Where its title, description and criteria came from (ACC-14). */
+  origin: Origin;
   parent?: string | null;
   /** 0 is urgent, 4 is lowest. */
   priority: number;
-  status: Status;
+  project?: string | null;
+  proof: Proof;
+  /** Not to be started before this time, in milliseconds since 1970. */
+  put_off?: number | null;
+  /** Why it was closed, taken over, or completed anyway. */
+  reason?: string | null;
+  /** The log position at which it was last reopened. What merged before then no longer completes it. */
+  reopened?: number;
+  /** Repositories the work is in. */
+  repositories: (string)[];
+  /** How many cycles it was left over from (PLAN-5). */
+  rolled_over?: number;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  /** One of the team's statuses, within the category. */
+  status: string;
+  /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
+  summary?: string | null;
   team: string;
+  /** Removed at this time, leaving a line on its parent (TKT-19). */
+  temporary_until?: number | null;
   title: string;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type: string;
+  updated_at: number;
+  /** It waits on something unfinished. Kept up to date in the commit that changes what it waits on. */
+  waiting: boolean;
 } };
-  /** Takes a ticket that is ready, so that nobody else works on it. The answer has the epoch to quote when changing it. */
+  /** Takes a ticket that is ready and assigns it to you, so that nobody else works on it. The answer has the epoch to quote when changing its status. */
   "tickets.claim": { input: {
-  /** How long to hold it without renewing. For agents, 30 if left out. For people, no limit. */
+  /** How long to hold it without a sign of life. Left out, it is what the team set: at first 30 for agents, and no limit for people. */
   minutes?: number | null;
   ticket: string;
 }; output: {
+  assignee?: string | null;
+  category: Category;
+  /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
+  changed?: Record<string, number>;
   /** How many times it has been claimed. */
   claims: number;
+  closed_at?: number | null;
+  /** Someone completed it although something was missing (PLAN-10). */
+  completed_anyway?: boolean;
   created_at: number;
   created_by: string;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  criteria: (Criterion)[];
+  cycle?: string | null;
   description: string;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  duplicate_of?: string | null;
+  /** In whatever unit the team uses. */
+  estimate?: number | null;
+  /** The team's own fields. */
+  fields: Record<string, never>;
   hold?: Hold | null;
+  /** The status to go back to when a hold ends. */
+  home?: string;
   id: string;
+  labels: (string)[];
+  /** The latest time it or a parent is put off until. 0 if neither is. */
+  later: number;
+  milestone?: string | null;
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs: (string)[];
+  /** Where its title, description and criteria came from (ACC-14). */
+  origin: Origin;
   parent?: string | null;
   /** 0 is urgent, 4 is lowest. */
   priority: number;
-  status: Status;
+  project?: string | null;
+  proof: Proof;
+  /** Not to be started before this time, in milliseconds since 1970. */
+  put_off?: number | null;
+  /** Why it was closed, taken over, or completed anyway. */
+  reason?: string | null;
+  /** The log position at which it was last reopened. What merged before then no longer completes it. */
+  reopened?: number;
+  /** Repositories the work is in. */
+  repositories: (string)[];
+  /** How many cycles it was left over from (PLAN-5). */
+  rolled_over?: number;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  /** One of the team's statuses, within the category. */
+  status: string;
+  /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
+  summary?: string | null;
   team: string;
+  /** Removed at this time, leaving a line on its parent (TKT-19). */
+  temporary_until?: number | null;
   title: string;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type: string;
+  updated_at: number;
+  /** It waits on something unfinished. Kept up to date in the commit that changes what it waits on. */
+  waiting: boolean;
 } };
-  /** Claims the first ready ticket of a team in one step. No ticket in the answer means nothing is ready. */
+  /** Claims the first ready ticket of a team in one step. No ticket in the answer means nothing is ready for you. */
   "tickets.claim_next": { input: {
+  /** What you can do, such as `rust`. Work that needs anything else is left out. If this is left out, so is no work. */
+  abilities?: (string)[] | null;
+  /** All of these labels. */
+  labels?: (string)[];
+  /** How long to hold it without a sign of life. */
   minutes?: number | null;
+  /** Only work in this repository. */
+  repository?: string | null;
   team: string;
 }; output: {
   ticket?: Ticket | null;
 } };
-  /** Creates a ticket in a team, ready to start unless you put it in the backlog. */
-  "tickets.create": { input: {
-  backlog?: boolean;
-  description?: string;
-  /** 0 is urgent, 4 is lowest. 2 if left out. */
-  priority?: number | null;
-  team: string;
-  title: string;
+  /** Edits made offline that could not be combined with what others did, oldest first. Nothing of them is lost. */
+  "tickets.conflicts": { input: {
+  after?: string | null;
+  team?: string | null;
+  ticket?: string | null;
 }; output: {
+  items: (Conflict)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** What you need to begin on a ticket: what it asks for, where the work stands, what it waits on and is part of, decisions, guidance of its repositories, and what is remembered about them. You set how long it may be, and are told what was left out and how to get it. */
+  "tickets.context": { input: {
+  /** The most characters of text to return, from 1,000 to 400,000. 24,000 if left out. A model token is about four characters. */
+  limit?: number | null;
+  ticket: string;
+}; output: {
+  left_out: (LeftOut)[];
+  limit: number;
+  /** The most important first. */
+  sections: (Section)[];
+  /** How many characters of text the sections have. */
+  size: number;
+} };
+  /** Creates a ticket in a team, ready to start unless you put it in the backlog. From someone without write access it waits in triage. While you hold another ticket, the new one is linked to it as found along the way. */
+  "tickets.create": { input: {
+  /** A member's identifier. Someone who only assigns a ticket does not hold it. */
+  assignee?: string | null;
+  /** Accepted but not wanted yet, so not ready. */
+  backlog?: boolean;
+  /** Tickets that have to finish before this one can start. */
+  blocked_by?: (string)[];
+  /** All of its acceptance criteria, one sentence each. Those whose words do not change keep their evidence. */
+  criteria?: (string)[] | null;
+  cycle?: string | null;
+  description?: string | null;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  estimate?: number | null;
+  /** The team's own fields. `null` clears one. */
+  fields?: Record<string, never> | null;
+  /** The ticket someone was working on when they found this. Worked out from what you hold if left out. */
+  found_while?: string | null;
+  /** All of its labels. */
+  labels?: (string)[] | null;
+  milestone?: string | null;
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs?: (string)[] | null;
+  /** The ticket this is a part of. */
+  parent?: string | null;
+  /** 0 is urgent, 4 is lowest. */
+  priority?: number | null;
+  project?: string | null;
+  /** What the ticket asks of its criteria before it is done. */
+  proof?: Proof | null;
+  /** Repositories the work is in. */
+  repositories?: (string)[] | null;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  team: string;
+  /** Yours alone for this many hours, then removed, leaving a line on the parent, which it needs. For an agent's own steps. */
+  temporary_hours?: number | null;
+  title: string;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type?: string | null;
+  /** It has nothing to do with the ticket you hold. */
+  unrelated?: boolean;
+}; output: {
+  assignee?: string | null;
+  category: Category;
+  /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
+  changed?: Record<string, number>;
   /** How many times it has been claimed. */
   claims: number;
+  closed_at?: number | null;
+  /** Someone completed it although something was missing (PLAN-10). */
+  completed_anyway?: boolean;
   created_at: number;
   created_by: string;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  criteria: (Criterion)[];
+  cycle?: string | null;
   description: string;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  duplicate_of?: string | null;
+  /** In whatever unit the team uses. */
+  estimate?: number | null;
+  /** The team's own fields. */
+  fields: Record<string, never>;
   hold?: Hold | null;
+  /** The status to go back to when a hold ends. */
+  home?: string;
   id: string;
+  labels: (string)[];
+  /** The latest time it or a parent is put off until. 0 if neither is. */
+  later: number;
+  milestone?: string | null;
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs: (string)[];
+  /** Where its title, description and criteria came from (ACC-14). */
+  origin: Origin;
   parent?: string | null;
   /** 0 is urgent, 4 is lowest. */
   priority: number;
-  status: Status;
+  project?: string | null;
+  proof: Proof;
+  /** Not to be started before this time, in milliseconds since 1970. */
+  put_off?: number | null;
+  /** Why it was closed, taken over, or completed anyway. */
+  reason?: string | null;
+  /** The log position at which it was last reopened. What merged before then no longer completes it. */
+  reopened?: number;
+  /** Repositories the work is in. */
+  repositories: (string)[];
+  /** How many cycles it was left over from (PLAN-5). */
+  rolled_over?: number;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  /** One of the team's statuses, within the category. */
+  status: string;
+  /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
+  summary?: string | null;
   team: string;
+  /** Removed at this time, leaving a line on its parent (TKT-19). */
+  temporary_until?: number | null;
   title: string;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type: string;
+  updated_at: number;
+  /** It waits on something unfinished. Kept up to date in the commit that changes what it waits on. */
+  waiting: boolean;
 } };
-  /** Marks a ticket you hold as done. */
+  /** Marks a ticket you hold as done. Refused while something is missing, unless you manage the team and say why it is done anyway. */
   "tickets.finish": { input: {
+  /** Why it is done although something is missing. Stays visible. Needs manage access. */
+  anyway?: string | null;
+  /** From when you claimed it. Not needed to complete it anyway. */
+  epoch?: number | null;
+  ticket: string;
+}; output: {
+  assignee?: string | null;
+  category: Category;
+  /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
+  changed?: Record<string, number>;
+  /** How many times it has been claimed. */
+  claims: number;
+  closed_at?: number | null;
+  /** Someone completed it although something was missing (PLAN-10). */
+  completed_anyway?: boolean;
+  created_at: number;
+  created_by: string;
+  /** The log position it was created at, which orders tickets of the same priority. */
+  created_seq: number;
+  criteria: (Criterion)[];
+  cycle?: string | null;
+  description: string;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  duplicate_of?: string | null;
+  /** In whatever unit the team uses. */
+  estimate?: number | null;
+  /** The team's own fields. */
+  fields: Record<string, never>;
+  hold?: Hold | null;
+  /** The status to go back to when a hold ends. */
+  home?: string;
+  id: string;
+  labels: (string)[];
+  /** The latest time it or a parent is put off until. 0 if neither is. */
+  later: number;
+  milestone?: string | null;
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs: (string)[];
+  /** Where its title, description and criteria came from (ACC-14). */
+  origin: Origin;
+  parent?: string | null;
+  /** 0 is urgent, 4 is lowest. */
+  priority: number;
+  project?: string | null;
+  proof: Proof;
+  /** Not to be started before this time, in milliseconds since 1970. */
+  put_off?: number | null;
+  /** Why it was closed, taken over, or completed anyway. */
+  reason?: string | null;
+  /** The log position at which it was last reopened. What merged before then no longer completes it. */
+  reopened?: number;
+  /** Repositories the work is in. */
+  repositories: (string)[];
+  /** How many cycles it was left over from (PLAN-5). */
+  rolled_over?: number;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  /** One of the team's statuses, within the category. */
+  status: string;
+  /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
+  summary?: string | null;
+  team: string;
+  /** Removed at this time, leaving a line on its parent (TKT-19). */
+  temporary_until?: number | null;
+  title: string;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type: string;
+  updated_at: number;
+  /** It waits on something unfinished. Kept up to date in the commit that changes what it waits on. */
+  waiting: boolean;
+} };
+  /** One ticket with what it waits on, what waits on it, its parts, its pull requests, and where the work stands. */
+  "tickets.get": { input: {
+  /** The original text of a ticket that was summarized, which is left out otherwise. */
+  full?: boolean;
+  ticket: string;
+}; output: {
+  blocked_by: (Brief)[];
+  blocks: (Brief)[];
+  children: (Brief)[];
+  /** It was closed long ago, and only its summary is here. Ask with `full` for the original. */
+  compact: boolean;
+  /** Done, although not all of its criteria are supported by evidence (PLAN-8). */
+  done_without_support: boolean;
+  /** The latest note for whoever works on it next. */
+  note?: Note | null;
+  parent?: Brief | null;
+  /** Pull requests that close it. */
+  pulls: (Pull)[];
+  /** It can be started now. */
+  ready: boolean;
+  /** Links that carry information and hold nothing up, from this ticket and to it. */
+  relations: (Related)[];
+  /** What is left of temporary tickets that were removed. */
+  steps: (StepDone)[];
+  ticket: Ticket;
+  /** Its text is from outside the team, or from a run that read such text, and nobody here has accepted it (ACC-14). */
+  untrusted: boolean;
+  /** Pass as `expect` when changing the ticket, to be refused if it changed in between. */
+  version: number;
+  /** Pull requests, runs, and decisions it was told to wait on. */
+  waits_on: (Shown)[];
+} };
+  /** What a repository tells whoever works in it, in full. */
+  "tickets.guidance": { input: {
+  path: string;
+  repository: string;
+}; output: {
+  origin: Origin;
+  path: string;
+  /** The repository. */
+  place: Scope;
+  text: string;
+} };
+  /** Says that the open pull request for a ticket you hold is ready to be looked at again. */
+  "tickets.hand_back": { input: {
   /** From when you claimed it. */
   epoch: number;
   ticket: string;
 }; output: {
+  assignee?: string | null;
+  category: Category;
+  /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
+  changed?: Record<string, number>;
   /** How many times it has been claimed. */
   claims: number;
+  closed_at?: number | null;
+  /** Someone completed it although something was missing (PLAN-10). */
+  completed_anyway?: boolean;
   created_at: number;
   created_by: string;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  criteria: (Criterion)[];
+  cycle?: string | null;
   description: string;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  duplicate_of?: string | null;
+  /** In whatever unit the team uses. */
+  estimate?: number | null;
+  /** The team's own fields. */
+  fields: Record<string, never>;
   hold?: Hold | null;
+  /** The status to go back to when a hold ends. */
+  home?: string;
   id: string;
+  labels: (string)[];
+  /** The latest time it or a parent is put off until. 0 if neither is. */
+  later: number;
+  milestone?: string | null;
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs: (string)[];
+  /** Where its title, description and criteria came from (ACC-14). */
+  origin: Origin;
   parent?: string | null;
   /** 0 is urgent, 4 is lowest. */
   priority: number;
-  status: Status;
+  project?: string | null;
+  proof: Proof;
+  /** Not to be started before this time, in milliseconds since 1970. */
+  put_off?: number | null;
+  /** Why it was closed, taken over, or completed anyway. */
+  reason?: string | null;
+  /** The log position at which it was last reopened. What merged before then no longer completes it. */
+  reopened?: number;
+  /** Repositories the work is in. */
+  repositories: (string)[];
+  /** How many cycles it was left over from (PLAN-5). */
+  rolled_over?: number;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  /** One of the team's statuses, within the category. */
+  status: string;
+  /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
+  summary?: string | null;
   team: string;
+  /** Removed at this time, leaving a line on its parent (TKT-19). */
+  temporary_until?: number | null;
   title: string;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type: string;
+  updated_at: number;
+  /** It waits on something unfinished. Kept up to date in the commit that changes what it waits on. */
+  waiting: boolean;
 } };
-  /** One ticket, what it waits on, and what waits on it. */
-  "tickets.get": { input: {
+  /** Everything that happened to a ticket, latest first, with who did it, for whom, and through which route. */
+  "tickets.history": { input: {
+  /** Continue after this log position, from the last one you saw. */
+  before?: number | null;
   ticket: string;
-}; output: {
-  blocked_by: (Ticket)[];
-  blocks: (Ticket)[];
-  children: (Ticket)[];
-  ticket: Ticket;
-  /** Pass as `expect` when changing the ticket, to be refused if it changed in between. */
-  version: number;
-} };
-  /** Makes a ticket wait on another, or gives it a parent. Refused if work could then never be started. */
+}; output: (Happened)[] };
+  /** Links a ticket to another, or makes it wait on a pull request, a run, or a decision. Refused if work would then wait on itself in a circle. */
   "tickets.link": { input: {
+  /** Needed to close a ticket you hold as a duplicate. */
+  epoch?: number | null;
   kind: LinkKind;
   other: string;
   ticket: string;
 }; output: Record<string, never> };
-  /** A team's tickets, most urgent first and then oldest first. */
+  /** Tickets without their texts: open ones most urgent first and then oldest first, or closed ones latest first. Name a team, a project, a cycle, a parent, or an assignee to look in. */
   "tickets.list": { input: {
   after?: string | null;
-  /** Finished and cancelled tickets instead of open ones. */
-  finished?: boolean;
-  team: string;
+  /** Closed tickets instead of open ones. */
+  closed?: boolean;
+  filter?: Filter;
+  /** About how many to return. 100 if left out, 500 at most. */
+  limit?: number | null;
+  /** Look in this team. It can be left out if `filter` names a project, cycle, parent, or assignee. */
+  team?: string | null;
+  /** Temporary tickets, which agents make for their own steps, instead of the others. */
+  temporary?: boolean;
 }; output: {
-  items: (Ticket)[];
+  items: (Brief)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
-  /** Tickets that can be started now: not started, not held, and waiting on nothing. Most urgent first, then oldest. */
-  "tickets.ready": { input: {
-  /** 20 if left out, 100 at most. */
-  limit?: number | null;
+  /** Moves a ticket to another team. Its identifier, links and history stay. Fields the new team does not have are dropped. */
+  "tickets.move": { input: {
+  /** Needed when you hold it. */
+  epoch?: number | null;
+  team: string;
+  ticket: string;
+}; output: {
+  assignee?: string | null;
+  category: Category;
+  /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
+  changed?: Record<string, number>;
+  /** How many times it has been claimed. */
+  claims: number;
+  closed_at?: number | null;
+  /** Someone completed it although something was missing (PLAN-10). */
+  completed_anyway?: boolean;
+  created_at: number;
+  created_by: string;
+  /** The log position it was created at, which orders tickets of the same priority. */
+  created_seq: number;
+  criteria: (Criterion)[];
+  cycle?: string | null;
+  description: string;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  duplicate_of?: string | null;
+  /** In whatever unit the team uses. */
+  estimate?: number | null;
+  /** The team's own fields. */
+  fields: Record<string, never>;
+  hold?: Hold | null;
+  /** The status to go back to when a hold ends. */
+  home?: string;
+  id: string;
+  labels: (string)[];
+  /** The latest time it or a parent is put off until. 0 if neither is. */
+  later: number;
+  milestone?: string | null;
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs: (string)[];
+  /** Where its title, description and criteria came from (ACC-14). */
+  origin: Origin;
+  parent?: string | null;
+  /** 0 is urgent, 4 is lowest. */
+  priority: number;
+  project?: string | null;
+  proof: Proof;
+  /** Not to be started before this time, in milliseconds since 1970. */
+  put_off?: number | null;
+  /** Why it was closed, taken over, or completed anyway. */
+  reason?: string | null;
+  /** The log position at which it was last reopened. What merged before then no longer completes it. */
+  reopened?: number;
+  /** Repositories the work is in. */
+  repositories: (string)[];
+  /** How many cycles it was left over from (PLAN-5). */
+  rolled_over?: number;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  /** One of the team's statuses, within the category. */
+  status: string;
+  /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
+  summary?: string | null;
+  team: string;
+  /** Removed at this time, leaving a line on its parent (TKT-19). */
+  temporary_until?: number | null;
+  title: string;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type: string;
+  updated_at: number;
+  /** It waits on something unfinished. Kept up to date in the commit that changes what it waits on. */
+  waiting: boolean;
+} };
+  /** Records where the work on a ticket stands, for whoever continues it: progress, findings, and what to do next. Only the holder can, and it keeps the hold. */
+  "tickets.note": { input: {
+  epoch: number;
+  /** What was learned, including what did not work. */
+  findings?: string;
+  /** What to do next. */
+  next?: string;
+  /** What has been done. */
+  progress?: string;
+  ticket: string;
+}; output: {
+  at: number;
+  author: string;
+  /** What was learned, including what did not work. */
+  findings: string;
+  /** What to do next. */
+  next: string;
+  origin: Origin;
+  /** What has been done. */
+  progress: string;
+  seq: number;
+  team: string;
+  ticket: string;
+} };
+  /** The notes on a ticket, latest first. The first says where the work stands now. */
+  "tickets.notes": { input: {
+  after?: string | null;
+  ticket: string;
+}; output: {
+  items: (Note)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Every ticket of a team with its links, or only what changed since you last asked. Keep `position` and send it next time, and with edits made in between. */
+  "tickets.pull": { input: {
+  /** From the last answer, if it said that there is more. */
+  after?: string | null;
+  /** Only tickets for this repository. */
+  repository?: string | null;
+  /** From the last answer. Leave it out to get everything. */
+  since?: number | null;
   team: string;
 }; output: {
-  tickets: (Ticket)[];
+  /** Tickets to forget: removed, moved to another team, or no longer yours to see. */
+  gone: (string)[];
+  /** There is more. Ask again with this as `after`, or if it is `now`, with `position` as `since`. */
+  next?: string | null;
+  /** Send this as `since` next time. When fetching in pages, keep the one from the first page. */
+  position: number;
+  tickets: (Copied)[];
 } };
-  /** Gives a ticket you hold back, so that someone else can take it. */
+  /** Keeps a ticket and its parts from being ready until a time. Anyone who holds it keeps it. */
+  "tickets.put_off": { input: {
+  ticket: string;
+  /** Milliseconds since 1970. Leave it out to take the date away. */
+  until?: number | null;
+}; output: {
+  assignee?: string | null;
+  category: Category;
+  /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
+  changed?: Record<string, number>;
+  /** How many times it has been claimed. */
+  claims: number;
+  closed_at?: number | null;
+  /** Someone completed it although something was missing (PLAN-10). */
+  completed_anyway?: boolean;
+  created_at: number;
+  created_by: string;
+  /** The log position it was created at, which orders tickets of the same priority. */
+  created_seq: number;
+  criteria: (Criterion)[];
+  cycle?: string | null;
+  description: string;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  duplicate_of?: string | null;
+  /** In whatever unit the team uses. */
+  estimate?: number | null;
+  /** The team's own fields. */
+  fields: Record<string, never>;
+  hold?: Hold | null;
+  /** The status to go back to when a hold ends. */
+  home?: string;
+  id: string;
+  labels: (string)[];
+  /** The latest time it or a parent is put off until. 0 if neither is. */
+  later: number;
+  milestone?: string | null;
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs: (string)[];
+  /** Where its title, description and criteria came from (ACC-14). */
+  origin: Origin;
+  parent?: string | null;
+  /** 0 is urgent, 4 is lowest. */
+  priority: number;
+  project?: string | null;
+  proof: Proof;
+  /** Not to be started before this time, in milliseconds since 1970. */
+  put_off?: number | null;
+  /** Why it was closed, taken over, or completed anyway. */
+  reason?: string | null;
+  /** The log position at which it was last reopened. What merged before then no longer completes it. */
+  reopened?: number;
+  /** Repositories the work is in. */
+  repositories: (string)[];
+  /** How many cycles it was left over from (PLAN-5). */
+  rolled_over?: number;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  /** One of the team's statuses, within the category. */
+  status: string;
+  /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
+  summary?: string | null;
+  team: string;
+  /** Removed at this time, leaving a line on its parent (TKT-19). */
+  temporary_until?: number | null;
+  title: string;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type: string;
+  updated_at: number;
+  /** It waits on something unfinished. Kept up to date in the commit that changes what it waits on. */
+  waiting: boolean;
+} };
+  /** Tickets that you can start now: not started, not held, not put off, and waiting on nothing. Most urgent first, then oldest. */
+  "tickets.ready": { input: {
+  /** What you can do, such as `rust`. Work that needs anything else is left out. If this is left out, so is no work. */
+  abilities?: (string)[] | null;
+  /** All of these labels. */
+  labels?: (string)[];
+  /** 20 if left out, 100 at most. */
+  limit?: number | null;
+  /** Show what is ready for this member. You, if left out. */
+  member?: string | null;
+  /** Only work in this repository. */
+  repository?: string | null;
+  team: string;
+}; output: {
+  /** How they are ordered, and what is left out. */
+  order: string;
+  tickets: (Brief)[];
+} };
+  /** Gives a ticket you hold back, so that someone else can take it. Leave a note first about where it stands. */
   "tickets.release": { input: {
   /** From when you claimed it. */
   epoch: number;
   ticket: string;
 }; output: {
+  assignee?: string | null;
+  category: Category;
+  /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
+  changed?: Record<string, number>;
   /** How many times it has been claimed. */
   claims: number;
+  closed_at?: number | null;
+  /** Someone completed it although something was missing (PLAN-10). */
+  completed_anyway?: boolean;
   created_at: number;
   created_by: string;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  criteria: (Criterion)[];
+  cycle?: string | null;
   description: string;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  duplicate_of?: string | null;
+  /** In whatever unit the team uses. */
+  estimate?: number | null;
+  /** The team's own fields. */
+  fields: Record<string, never>;
   hold?: Hold | null;
+  /** The status to go back to when a hold ends. */
+  home?: string;
   id: string;
+  labels: (string)[];
+  /** The latest time it or a parent is put off until. 0 if neither is. */
+  later: number;
+  milestone?: string | null;
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs: (string)[];
+  /** Where its title, description and criteria came from (ACC-14). */
+  origin: Origin;
   parent?: string | null;
   /** 0 is urgent, 4 is lowest. */
   priority: number;
-  status: Status;
+  project?: string | null;
+  proof: Proof;
+  /** Not to be started before this time, in milliseconds since 1970. */
+  put_off?: number | null;
+  /** Why it was closed, taken over, or completed anyway. */
+  reason?: string | null;
+  /** The log position at which it was last reopened. What merged before then no longer completes it. */
+  reopened?: number;
+  /** Repositories the work is in. */
+  repositories: (string)[];
+  /** How many cycles it was left over from (PLAN-5). */
+  rolled_over?: number;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  /** One of the team's statuses, within the category. */
+  status: string;
+  /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
+  summary?: string | null;
   team: string;
+  /** Removed at this time, leaving a line on its parent (TKT-19). */
+  temporary_until?: number | null;
   title: string;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type: string;
+  updated_at: number;
+  /** It waits on something unfinished. Kept up to date in the commit that changes what it waits on. */
+  waiting: boolean;
 } };
-  /** Keeps your hold on a ticket for longer. */
+  /** Keeps your hold on a ticket for longer. Editing the ticket and writing notes do so too. */
   "tickets.renew": { input: {
   epoch: number;
   minutes?: number | null;
   ticket: string;
 }; output: {
+  assignee?: string | null;
+  category: Category;
+  /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
+  changed?: Record<string, number>;
   /** How many times it has been claimed. */
   claims: number;
+  closed_at?: number | null;
+  /** Someone completed it although something was missing (PLAN-10). */
+  completed_anyway?: boolean;
   created_at: number;
   created_by: string;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  criteria: (Criterion)[];
+  cycle?: string | null;
   description: string;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  duplicate_of?: string | null;
+  /** In whatever unit the team uses. */
+  estimate?: number | null;
+  /** The team's own fields. */
+  fields: Record<string, never>;
   hold?: Hold | null;
+  /** The status to go back to when a hold ends. */
+  home?: string;
   id: string;
+  labels: (string)[];
+  /** The latest time it or a parent is put off until. 0 if neither is. */
+  later: number;
+  milestone?: string | null;
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs: (string)[];
+  /** Where its title, description and criteria came from (ACC-14). */
+  origin: Origin;
   parent?: string | null;
   /** 0 is urgent, 4 is lowest. */
   priority: number;
-  status: Status;
+  project?: string | null;
+  proof: Proof;
+  /** Not to be started before this time, in milliseconds since 1970. */
+  put_off?: number | null;
+  /** Why it was closed, taken over, or completed anyway. */
+  reason?: string | null;
+  /** The log position at which it was last reopened. What merged before then no longer completes it. */
+  reopened?: number;
+  /** Repositories the work is in. */
+  repositories: (string)[];
+  /** How many cycles it was left over from (PLAN-5). */
+  rolled_over?: number;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  /** One of the team's statuses, within the category. */
+  status: string;
+  /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
+  summary?: string | null;
   team: string;
+  /** Removed at this time, leaving a line on its parent (TKT-19). */
+  temporary_until?: number | null;
   title: string;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type: string;
+  updated_at: number;
+  /** It waits on something unfinished. Kept up to date in the commit that changes what it waits on. */
+  waiting: boolean;
 } };
-  /** Opens a finished or cancelled ticket again. */
+  /** Opens a closed ticket again. What waited on it waits again. */
   "tickets.reopen": { input: {
   ticket: string;
 }; output: {
+  assignee?: string | null;
+  category: Category;
+  /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
+  changed?: Record<string, number>;
   /** How many times it has been claimed. */
   claims: number;
+  closed_at?: number | null;
+  /** Someone completed it although something was missing (PLAN-10). */
+  completed_anyway?: boolean;
   created_at: number;
   created_by: string;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
+  criteria: (Criterion)[];
+  cycle?: string | null;
   description: string;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  duplicate_of?: string | null;
+  /** In whatever unit the team uses. */
+  estimate?: number | null;
+  /** The team's own fields. */
+  fields: Record<string, never>;
   hold?: Hold | null;
+  /** The status to go back to when a hold ends. */
+  home?: string;
   id: string;
+  labels: (string)[];
+  /** The latest time it or a parent is put off until. 0 if neither is. */
+  later: number;
+  milestone?: string | null;
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs: (string)[];
+  /** Where its title, description and criteria came from (ACC-14). */
+  origin: Origin;
   parent?: string | null;
   /** 0 is urgent, 4 is lowest. */
   priority: number;
-  status: Status;
+  project?: string | null;
+  proof: Proof;
+  /** Not to be started before this time, in milliseconds since 1970. */
+  put_off?: number | null;
+  /** Why it was closed, taken over, or completed anyway. */
+  reason?: string | null;
+  /** The log position at which it was last reopened. What merged before then no longer completes it. */
+  reopened?: number;
+  /** Repositories the work is in. */
+  repositories: (string)[];
+  /** How many cycles it was left over from (PLAN-5). */
+  rolled_over?: number;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  /** One of the team's statuses, within the category. */
+  status: string;
+  /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
+  summary?: string | null;
   team: string;
+  /** Removed at this time, leaving a line on its parent (TKT-19). */
+  temporary_until?: number | null;
   title: string;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type: string;
+  updated_at: number;
+  /** It waits on something unfinished. Kept up to date in the commit that changes what it waits on. */
+  waiting: boolean;
 } };
-  /** Removes a link between two tickets. */
+  /** Moves a ticket to one of the team's statuses. With write access you can plan it, put it in the backlog, or move it within its category. Any other move needs manage access, and stands until the next event. */
+  "tickets.set_status": { input: {
+  /** Needed when you hold it. */
+  epoch?: number | null;
+  /** Needed to set it to done while something is missing. */
+  reason?: string | null;
+  status: string;
+  ticket: string;
+}; output: {
+  assignee?: string | null;
+  category: Category;
+  /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
+  changed?: Record<string, number>;
+  /** How many times it has been claimed. */
+  claims: number;
+  closed_at?: number | null;
+  /** Someone completed it although something was missing (PLAN-10). */
+  completed_anyway?: boolean;
+  created_at: number;
+  created_by: string;
+  /** The log position it was created at, which orders tickets of the same priority. */
+  created_seq: number;
+  criteria: (Criterion)[];
+  cycle?: string | null;
+  description: string;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  duplicate_of?: string | null;
+  /** In whatever unit the team uses. */
+  estimate?: number | null;
+  /** The team's own fields. */
+  fields: Record<string, never>;
+  hold?: Hold | null;
+  /** The status to go back to when a hold ends. */
+  home?: string;
+  id: string;
+  labels: (string)[];
+  /** The latest time it or a parent is put off until. 0 if neither is. */
+  later: number;
+  milestone?: string | null;
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs: (string)[];
+  /** Where its title, description and criteria came from (ACC-14). */
+  origin: Origin;
+  parent?: string | null;
+  /** 0 is urgent, 4 is lowest. */
+  priority: number;
+  project?: string | null;
+  proof: Proof;
+  /** Not to be started before this time, in milliseconds since 1970. */
+  put_off?: number | null;
+  /** Why it was closed, taken over, or completed anyway. */
+  reason?: string | null;
+  /** The log position at which it was last reopened. What merged before then no longer completes it. */
+  reopened?: number;
+  /** Repositories the work is in. */
+  repositories: (string)[];
+  /** How many cycles it was left over from (PLAN-5). */
+  rolled_over?: number;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  /** One of the team's statuses, within the category. */
+  status: string;
+  /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
+  summary?: string | null;
+  team: string;
+  /** Removed at this time, leaving a line on its parent (TKT-19). */
+  temporary_until?: number | null;
+  title: string;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type: string;
+  updated_at: number;
+  /** It waits on something unfinished. Kept up to date in the commit that changes what it waits on. */
+  waiting: boolean;
+} };
+  /** Decides an edit made offline: take it, or keep what the ticket says now. */
+  "tickets.settle_conflict": { input: {
+  conflict: string;
+  /** Take the edit. Otherwise the ticket stays as it is. */
+  take: boolean;
+}; output: Record<string, never> };
+  /** Writes a better summary of a closed ticket than the one made by itself. Readers get it instead of the full text, which stays available. */
+  "tickets.summarize": { input: {
+  summary: string;
+  ticket: string;
+}; output: {
+  assignee?: string | null;
+  category: Category;
+  /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
+  changed?: Record<string, number>;
+  /** How many times it has been claimed. */
+  claims: number;
+  closed_at?: number | null;
+  /** Someone completed it although something was missing (PLAN-10). */
+  completed_anyway?: boolean;
+  created_at: number;
+  created_by: string;
+  /** The log position it was created at, which orders tickets of the same priority. */
+  created_seq: number;
+  criteria: (Criterion)[];
+  cycle?: string | null;
+  description: string;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  duplicate_of?: string | null;
+  /** In whatever unit the team uses. */
+  estimate?: number | null;
+  /** The team's own fields. */
+  fields: Record<string, never>;
+  hold?: Hold | null;
+  /** The status to go back to when a hold ends. */
+  home?: string;
+  id: string;
+  labels: (string)[];
+  /** The latest time it or a parent is put off until. 0 if neither is. */
+  later: number;
+  milestone?: string | null;
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs: (string)[];
+  /** Where its title, description and criteria came from (ACC-14). */
+  origin: Origin;
+  parent?: string | null;
+  /** 0 is urgent, 4 is lowest. */
+  priority: number;
+  project?: string | null;
+  proof: Proof;
+  /** Not to be started before this time, in milliseconds since 1970. */
+  put_off?: number | null;
+  /** Why it was closed, taken over, or completed anyway. */
+  reason?: string | null;
+  /** The log position at which it was last reopened. What merged before then no longer completes it. */
+  reopened?: number;
+  /** Repositories the work is in. */
+  repositories: (string)[];
+  /** How many cycles it was left over from (PLAN-5). */
+  rolled_over?: number;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  /** One of the team's statuses, within the category. */
+  status: string;
+  /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
+  summary?: string | null;
+  team: string;
+  /** Removed at this time, leaving a line on its parent (TKT-19). */
+  temporary_until?: number | null;
+  title: string;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type: string;
+  updated_at: number;
+  /** It waits on something unfinished. Kept up to date in the commit that changes what it waits on. */
+  waiting: boolean;
+} };
+  /** Brings in what was done to tickets without a connection. Edits to different fields combine. An edit to a field that someone else changed meanwhile, or a link that would close a circle, is kept as a conflict to settle. */
+  "tickets.sync": { input: {
+  /** In the order they were made. 500 at most. */
+  edits: (Edit)[];
+  /** The log position the copy was up to when the edits were made. */
+  position: number;
+}; output: {
+  conflicts: (Conflict)[];
+  /** Edits that were refused for another reason, such as a ticket that is gone. The number of the edit, from 1, and why. */
+  refused: ((unknown)[])[];
+  /** How many edits were taken in full. */
+  taken: number;
+} };
+  /** Ends someone's hold on a ticket and gives it to you or to someone you name. Needs manage access and a reason. */
+  "tickets.take_over": { input: {
+  minutes?: number | null;
+  reason: string;
+  ticket: string;
+  /** Who gets it. You, if left out. */
+  to?: string | null;
+}; output: {
+  assignee?: string | null;
+  category: Category;
+  /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
+  changed?: Record<string, number>;
+  /** How many times it has been claimed. */
+  claims: number;
+  closed_at?: number | null;
+  /** Someone completed it although something was missing (PLAN-10). */
+  completed_anyway?: boolean;
+  created_at: number;
+  created_by: string;
+  /** The log position it was created at, which orders tickets of the same priority. */
+  created_seq: number;
+  criteria: (Criterion)[];
+  cycle?: string | null;
+  description: string;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  duplicate_of?: string | null;
+  /** In whatever unit the team uses. */
+  estimate?: number | null;
+  /** The team's own fields. */
+  fields: Record<string, never>;
+  hold?: Hold | null;
+  /** The status to go back to when a hold ends. */
+  home?: string;
+  id: string;
+  labels: (string)[];
+  /** The latest time it or a parent is put off until. 0 if neither is. */
+  later: number;
+  milestone?: string | null;
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs: (string)[];
+  /** Where its title, description and criteria came from (ACC-14). */
+  origin: Origin;
+  parent?: string | null;
+  /** 0 is urgent, 4 is lowest. */
+  priority: number;
+  project?: string | null;
+  proof: Proof;
+  /** Not to be started before this time, in milliseconds since 1970. */
+  put_off?: number | null;
+  /** Why it was closed, taken over, or completed anyway. */
+  reason?: string | null;
+  /** The log position at which it was last reopened. What merged before then no longer completes it. */
+  reopened?: number;
+  /** Repositories the work is in. */
+  repositories: (string)[];
+  /** How many cycles it was left over from (PLAN-5). */
+  rolled_over?: number;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  /** One of the team's statuses, within the category. */
+  status: string;
+  /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
+  summary?: string | null;
+  team: string;
+  /** Removed at this time, leaving a line on its parent (TKT-19). */
+  temporary_until?: number | null;
+  title: string;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type: string;
+  updated_at: number;
+  /** It waits on something unfinished. Kept up to date in the commit that changes what it waits on. */
+  waiting: boolean;
+} };
+  /** Removes a link of a ticket. A ticket closed as a duplicate is reopened instead. */
   "tickets.unlink": { input: {
+  /** Needed to close a ticket you hold as a duplicate. */
+  epoch?: number | null;
   kind: LinkKind;
   other: string;
   ticket: string;
 }; output: Record<string, never> };
+  /** Changes what a ticket says. Only what you send changes, and anyone with write access can do it while someone else holds the ticket. */
+  "tickets.update": { input: {
+  /** A member's identifier. Someone who only assigns a ticket does not hold it. */
+  assignee?: string | null;
+  /** Fields to empty: `assignee`, `estimate`, `start`, `due`, `project`, `milestone`, or `cycle`. */
+  clear?: (string)[];
+  /** All of its acceptance criteria, one sentence each. Those whose words do not change keep their evidence. */
+  criteria?: (string)[] | null;
+  cycle?: string | null;
+  description?: string | null;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  estimate?: number | null;
+  /** The team's own fields. `null` clears one. */
+  fields?: Record<string, never> | null;
+  /** All of its labels. */
+  labels?: (string)[] | null;
+  milestone?: string | null;
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs?: (string)[] | null;
+  /** 0 is urgent, 4 is lowest. */
+  priority?: number | null;
+  project?: string | null;
+  /** What the ticket asks of its criteria before it is done. */
+  proof?: Proof | null;
+  /** Repositories the work is in. */
+  repositories?: (string)[] | null;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  ticket: string;
+  title?: string | null;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type?: string | null;
+}; output: {
+  assignee?: string | null;
+  category: Category;
+  /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
+  changed?: Record<string, number>;
+  /** How many times it has been claimed. */
+  claims: number;
+  closed_at?: number | null;
+  /** Someone completed it although something was missing (PLAN-10). */
+  completed_anyway?: boolean;
+  created_at: number;
+  created_by: string;
+  /** The log position it was created at, which orders tickets of the same priority. */
+  created_seq: number;
+  criteria: (Criterion)[];
+  cycle?: string | null;
+  description: string;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  duplicate_of?: string | null;
+  /** In whatever unit the team uses. */
+  estimate?: number | null;
+  /** The team's own fields. */
+  fields: Record<string, never>;
+  hold?: Hold | null;
+  /** The status to go back to when a hold ends. */
+  home?: string;
+  id: string;
+  labels: (string)[];
+  /** The latest time it or a parent is put off until. 0 if neither is. */
+  later: number;
+  milestone?: string | null;
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs: (string)[];
+  /** Where its title, description and criteria came from (ACC-14). */
+  origin: Origin;
+  parent?: string | null;
+  /** 0 is urgent, 4 is lowest. */
+  priority: number;
+  project?: string | null;
+  proof: Proof;
+  /** Not to be started before this time, in milliseconds since 1970. */
+  put_off?: number | null;
+  /** Why it was closed, taken over, or completed anyway. */
+  reason?: string | null;
+  /** The log position at which it was last reopened. What merged before then no longer completes it. */
+  reopened?: number;
+  /** Repositories the work is in. */
+  repositories: (string)[];
+  /** How many cycles it was left over from (PLAN-5). */
+  rolled_over?: number;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  /** One of the team's statuses, within the category. */
+  status: string;
+  /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
+  summary?: string | null;
+  team: string;
+  /** Removed at this time, leaving a line on its parent (TKT-19). */
+  temporary_until?: number | null;
+  title: string;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type: string;
+  updated_at: number;
+  /** It waits on something unfinished. Kept up to date in the commit that changes what it waits on. */
+  waiting: boolean;
+} };
+  /** What keeps a ticket from being started: what it waits on directly, and what is at the bottom of that. */
+  "tickets.why": { input: {
+  ticket: string;
+}; output: {
+  /** How many of either are in places you cannot see. */
+  hidden: number;
+  /** It can be started now. */
+  ready: boolean;
+  /** Each reason, in words. */
+  reasons: (string)[];
+  /** The work at the bottom of it all, which waits on nothing itself. Start here. */
+  roots: (Shown)[];
+  /** What it waits on directly. */
+  waits_on: (Shown)[];
+} };
   /** Finds the mistakes in a workflow's text without saving it, and says in words what it could do. */
   "workflows.check": { input: {
   place: Scope;
@@ -1895,6 +4226,8 @@ export interface Ops {
   workflow: string;
 }; output: {
   abilities: (string)[];
+  /** When its next schedule is due, if it has one and is on. */
+  next_at?: number | null;
   version: WorkflowVersion;
   workflow: Workflow;
 } };
@@ -1938,6 +4271,19 @@ export interface Ops {
   status: WorkflowStatus;
   /** The version that runs. Versions count from 1. */
   version: number;
+} };
+  /** For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account. */
+  "workflows.receive": { input: {
+  /** The request's body, exactly as it was signed. At most 64 KB. */
+  body: string;
+  /** The name of the request in the workflow. */
+  name: string;
+  /** HMAC-SHA256 of the body with the shared secret, in hexadecimal, with or without `sha256=`. */
+  signature: string;
+  workflow: string;
+}; output: {
+  /** Whether a run started, or why not, is for those who can see the workflow. */
+  received: boolean;
 } };
   /** Removes a workflow and stops its runs. The record of its runs is kept. */
   "workflows.remove": { input: {
@@ -2173,37 +4519,86 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "files.get": { title: "File", about: "What a file is, and its contents if it is small. Larger files have an address to download from.", query: true, destructive: false },
   "files.put": { title: "Upload file", about: "Uploads a small file that only you can see, to then use in a message, comment or release. Larger files go to the upload address.", query: false, destructive: false },
   "machines.add": { title: "Attach machine", about: "Attaches one of your own machines to run commands and agents. Then start the runner program on it with the same key.", query: false, destructive: false },
+  "machines.cache": { title: "Find cache", about: "For the runner program: the cache to start a step from, and whether it is exactly the one asked for.", query: true, destructive: false },
   "machines.finish": { title: "Finish step", about: "For the runner program: says how a step went. Only the current holder's answer counts.", query: false, destructive: false },
   "machines.list": { title: "Machines", about: "The machines attached to a place, whether each is answering, and what it is doing.", query: true, destructive: false },
   "machines.remove": { title: "Detach machine", about: "Detaches a machine. What it was doing is given to another.", query: false, destructive: false },
   "machines.renew": { title: "Still working", about: "For the runner program: keeps its hold on a step, and learns whether to go on.", query: false, destructive: false },
+  "machines.say": { title: "Write to the log", about: "For the runner program: adds to the log of a step it holds, in whole lines.", query: false, destructive: false },
+  "machines.secrets": { title: "Secrets for a step", about: "For the runner program: the values of the secrets of a step it holds. They are never kept in an answer to a command.", query: true, destructive: false },
   "machines.take": { title: "Take work", about: "For the runner program: takes the next step, held for a minute at a time.", query: false, destructive: false },
   "machines.waiting": { title: "Is there work", about: "For the runner program: whether there is work this machine could take.", query: true, destructive: false },
+  "memory.accept": { title: "Accept fact", about: "Says that a fact that came from outside can be relied on. Until a person does this, trusted runs do not get it.", query: false, destructive: false },
+  "memory.confirm": { title: "Still holds", about: "Says that a saved fact still holds, which makes it current again.", query: false, destructive: false },
+  "memory.correct": { title: "Correct fact", about: "Changes what a saved fact says. What it said before is kept with it.", query: false, destructive: false },
+  "memory.restore": { title: "Restore fact", about: "Takes back that a fact was retired.", query: false, destructive: false },
+  "memory.retire": { title: "Retire fact", about: "Says that a saved fact no longer holds. It is kept, and left out of searches and of what agents start with.", query: false, destructive: false },
+  "memory.save": { title: "Remember", about: "Saves a lasting fact about a team's or repository's work, such as \"the test database must be reset by hand\". Search first, and correct what is there instead of saving it twice.", query: false, destructive: false },
+  "memory.search": { title: "Memory", about: "Searches the facts saved about a team or repository. Without words, the most recently confirmed ones.", query: true, destructive: false },
+  "proposals.ask": { title: "Break down a goal", about: "Asks for a goal to be broken into linked tickets. An agent proposes them, and nothing is created until someone accepts the proposal.", query: false, destructive: false },
+  "proposals.create": { title: "New tickets from proposal", about: "Creates everything in a proposal in one step. If it was made for a ticket, what is created becomes part of that ticket.", query: false, destructive: false },
+  "proposals.drop": { title: "Drop proposal", about: "Puts a proposal aside without creating anything. It can still be read.", query: false, destructive: false },
+  "proposals.get": { title: "Proposal", about: "What was proposed for a goal, and what became of it.", query: true, destructive: false },
+  "proposals.list": { title: "Proposals", about: "Goals that were asked to be broken into tickets, latest first. Those still open, unless you ask for the others.", query: true, destructive: false },
+  "proposals.write": { title: "Write proposal", about: "Proposes the tickets and links for a goal, or replaces what was proposed. Nothing is created yet. Give each ticket a name to link others to it, as $name.", query: false, destructive: false },
   "runs.cancel": { title: "Cancel run", about: "Stops a run. Its cleanup steps still run.", query: false, destructive: false },
+  "runs.files": { title: "Files of a run", about: "The files that the steps of a run left behind, and until when each is kept.", query: true, destructive: false },
   "runs.get": { title: "Run", about: "One run: what started it, every step with its state and output, what it cost, and the runs it led to.", query: true, destructive: false },
   "runs.list": { title: "Runs", about: "Runs of a workflow or of a place, newest first. Give one of them.", query: true, destructive: false },
+  "runs.log": { title: "Log", about: "What a step wrote, by line. Starts at its first error if asked, and can search.", query: true, destructive: false },
   "runs.pause": { title: "Pause run", about: "Stops a run for now. What was being done starts again when it is resumed.", query: false, destructive: false },
   "runs.record_step": { title: "Say what happened", about: "For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.", query: false, destructive: false },
   "runs.rerun": { title: "Run again", about: "Makes a new run like a finished one, from the start or only from what did not succeed. The first run's record does not change.", query: false, destructive: false },
   "runs.resume": { title: "Resume run", about: "Lets a paused run go on from where it was.", query: false, destructive: false },
-  "tickets.cancel": { title: "Cancel ticket", about: "Closes a ticket without doing it.", query: false, destructive: false },
-  "tickets.claim": { title: "Claim", about: "Takes a ticket that is ready, so that nobody else works on it. The answer has the epoch to quote when changing it.", query: false, destructive: false },
-  "tickets.claim_next": { title: "Claim next", about: "Claims the first ready ticket of a team in one step. No ticket in the answer means nothing is ready.", query: false, destructive: false },
-  "tickets.create": { title: "New ticket", about: "Creates a ticket in a team, ready to start unless you put it in the backlog.", query: false, destructive: false },
-  "tickets.finish": { title: "Finish", about: "Marks a ticket you hold as done.", query: false, destructive: false },
-  "tickets.get": { title: "Ticket", about: "One ticket, what it waits on, and what waits on it.", query: true, destructive: false },
-  "tickets.link": { title: "Link tickets", about: "Makes a ticket wait on another, or gives it a parent. Refused if work could then never be started.", query: false, destructive: false },
-  "tickets.list": { title: "Tickets", about: "A team's tickets, most urgent first and then oldest first.", query: true, destructive: false },
-  "tickets.ready": { title: "Ready work", about: "Tickets that can be started now: not started, not held, and waiting on nothing. Most urgent first, then oldest.", query: true, destructive: false },
-  "tickets.release": { title: "Release", about: "Gives a ticket you hold back, so that someone else can take it.", query: false, destructive: false },
-  "tickets.renew": { title: "Renew hold", about: "Keeps your hold on a ticket for longer.", query: false, destructive: false },
-  "tickets.reopen": { title: "Reopen", about: "Opens a finished or cancelled ticket again.", query: false, destructive: false },
-  "tickets.unlink": { title: "Remove link", about: "Removes a link between two tickets.", query: false, destructive: false },
+  "secrets.list": { title: "Secrets", about: "The secrets of a place, with their limits and when each was last used. Never their values.", query: true, destructive: false },
+  "secrets.remove": { title: "Remove secret", about: "Removes a secret and its value. Steps that name it fail from then on.", query: false, destructive: true },
+  "secrets.set": { title: "Save secret", about: "Adds a secret for workflows to use, or replaces its value. Nobody can read the value back. Everyone who can change the code that runs with it, including scripts that a step calls, is trusted with it.", query: false, destructive: false },
+  "teams.set_workflow": { title: "Change team workflow", about: "Replaces how a team works. Read it first, change what you want, and send all of it back.", query: false, destructive: false },
+  "teams.workflow": { title: "Team workflow", about: "How a team works: its statuses, types and fields, how long holds last, and what happens by itself.", query: true, destructive: false },
+  "templates.get": { title: "Template", about: "A ticket template: what it asks for and what it creates.", query: true, destructive: false },
+  "templates.list": { title: "Templates", about: "The ticket templates of a team, by name.", query: true, destructive: false },
+  "templates.remove": { title: "Remove template", about: "Removes a template. Tickets created from it stay.", query: false, destructive: true },
+  "templates.save": { title: "Save template", about: "Saves a group of linked tickets to create again later. Write {{name}} in a text for what differs each time, and list it as a parameter.", query: false, destructive: false },
+  "templates.save_ticket": { title: "Save as template", about: "Saves a ticket, all its parts, and the links among them as a template. Edit it afterwards to say what differs each time.", query: false, destructive: false },
+  "templates.use": { title: "Create from template", about: "Creates every ticket and link of a template in one step.", query: false, destructive: false },
+  "tickets.accept": { title: "Accept text", about: "Says that a ticket's text, exactly as it is now, can be relied on, although it came from outside. Runs that read it may then use secrets. Takes a person with write access.", query: false, destructive: false },
+  "tickets.apply": { title: "Change many tickets", about: "Creates, edits and links up to 500 tickets in one request. Either all of it happens or none of it. Give a new ticket a name to link others to it, as $name.", query: false, destructive: false },
+  "tickets.cancel": { title: "Cancel ticket", about: "Closes a ticket without doing it. Whoever waits on it is told.", query: false, destructive: false },
+  "tickets.claim": { title: "Claim", about: "Takes a ticket that is ready and assigns it to you, so that nobody else works on it. The answer has the epoch to quote when changing its status.", query: false, destructive: false },
+  "tickets.claim_next": { title: "Claim next", about: "Claims the first ready ticket of a team in one step. No ticket in the answer means nothing is ready for you.", query: false, destructive: false },
+  "tickets.conflicts": { title: "Conflicts", about: "Edits made offline that could not be combined with what others did, oldest first. Nothing of them is lost.", query: true, destructive: false },
+  "tickets.context": { title: "Starting context", about: "What you need to begin on a ticket: what it asks for, where the work stands, what it waits on and is part of, decisions, guidance of its repositories, and what is remembered about them. You set how long it may be, and are told what was left out and how to get it.", query: true, destructive: false },
+  "tickets.create": { title: "New ticket", about: "Creates a ticket in a team, ready to start unless you put it in the backlog. From someone without write access it waits in triage. While you hold another ticket, the new one is linked to it as found along the way.", query: false, destructive: false },
+  "tickets.finish": { title: "Finish", about: "Marks a ticket you hold as done. Refused while something is missing, unless you manage the team and say why it is done anyway.", query: false, destructive: false },
+  "tickets.get": { title: "Ticket", about: "One ticket with what it waits on, what waits on it, its parts, its pull requests, and where the work stands.", query: true, destructive: false },
+  "tickets.guidance": { title: "Repository guidance", about: "What a repository tells whoever works in it, in full.", query: true, destructive: false },
+  "tickets.hand_back": { title: "Hand back for review", about: "Says that the open pull request for a ticket you hold is ready to be looked at again.", query: false, destructive: false },
+  "tickets.history": { title: "Ticket history", about: "Everything that happened to a ticket, latest first, with who did it, for whom, and through which route.", query: true, destructive: false },
+  "tickets.link": { title: "Link tickets", about: "Links a ticket to another, or makes it wait on a pull request, a run, or a decision. Refused if work would then wait on itself in a circle.", query: false, destructive: false },
+  "tickets.list": { title: "Tickets", about: "Tickets without their texts: open ones most urgent first and then oldest first, or closed ones latest first. Name a team, a project, a cycle, a parent, or an assignee to look in.", query: true, destructive: false },
+  "tickets.move": { title: "Move to another team", about: "Moves a ticket to another team. Its identifier, links and history stay. Fields the new team does not have are dropped.", query: false, destructive: false },
+  "tickets.note": { title: "Write note", about: "Records where the work on a ticket stands, for whoever continues it: progress, findings, and what to do next. Only the holder can, and it keeps the hold.", query: false, destructive: false },
+  "tickets.notes": { title: "Notes", about: "The notes on a ticket, latest first. The first says where the work stands now.", query: true, destructive: false },
+  "tickets.pull": { title: "Get tickets for offline use", about: "Every ticket of a team with its links, or only what changed since you last asked. Keep `position` and send it next time, and with edits made in between.", query: true, destructive: false },
+  "tickets.put_off": { title: "Put off", about: "Keeps a ticket and its parts from being ready until a time. Anyone who holds it keeps it.", query: false, destructive: false },
+  "tickets.ready": { title: "Ready work", about: "Tickets that you can start now: not started, not held, not put off, and waiting on nothing. Most urgent first, then oldest.", query: true, destructive: false },
+  "tickets.release": { title: "Release", about: "Gives a ticket you hold back, so that someone else can take it. Leave a note first about where it stands.", query: false, destructive: false },
+  "tickets.renew": { title: "Renew hold", about: "Keeps your hold on a ticket for longer. Editing the ticket and writing notes do so too.", query: false, destructive: false },
+  "tickets.reopen": { title: "Reopen", about: "Opens a closed ticket again. What waited on it waits again.", query: false, destructive: false },
+  "tickets.set_status": { title: "Change status", about: "Moves a ticket to one of the team's statuses. With write access you can plan it, put it in the backlog, or move it within its category. Any other move needs manage access, and stands until the next event.", query: false, destructive: false },
+  "tickets.settle_conflict": { title: "Settle conflict", about: "Decides an edit made offline: take it, or keep what the ticket says now.", query: false, destructive: false },
+  "tickets.summarize": { title: "Summarize ticket", about: "Writes a better summary of a closed ticket than the one made by itself. Readers get it instead of the full text, which stays available.", query: false, destructive: false },
+  "tickets.sync": { title: "Send offline edits", about: "Brings in what was done to tickets without a connection. Edits to different fields combine. An edit to a field that someone else changed meanwhile, or a link that would close a circle, is kept as a conflict to settle.", query: false, destructive: false },
+  "tickets.take_over": { title: "Take over", about: "Ends someone's hold on a ticket and gives it to you or to someone you name. Needs manage access and a reason.", query: false, destructive: false },
+  "tickets.unlink": { title: "Remove link", about: "Removes a link of a ticket. A ticket closed as a duplicate is reopened instead.", query: false, destructive: false },
+  "tickets.update": { title: "Edit ticket", about: "Changes what a ticket says. Only what you send changes, and anyone with write access can do it while someone else holds the ticket.", query: false, destructive: false },
+  "tickets.why": { title: "Why not ready", about: "What keeps a ticket from being started: what it waits on directly, and what is at the bottom of that.", query: true, destructive: false },
   "workflows.check": { title: "Check a workflow", about: "Finds the mistakes in a workflow's text without saving it, and says in words what it could do.", query: true, destructive: false },
   "workflows.get": { title: "Workflow", about: "One workflow: its text, the same as data, what it may do, and what it may do in words.", query: true, destructive: false },
   "workflows.history": { title: "What it considered", about: "The events a workflow looked at, newest first, with the run each started or the reason it did not.", query: true, destructive: false },
   "workflows.list": { title: "Workflows", about: "The workflows of a team, a repository or the organization, by name.", query: true, destructive: false },
   "workflows.pause": { title: "Pause workflow", about: "Stops a workflow from starting runs. Runs already started go on. Events it misses are kept, and can be replayed.", query: false, destructive: false },
+  "workflows.receive": { title: "Receive a web request", about: "For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account.", query: false, destructive: false },
   "workflows.remove": { title: "Remove workflow", about: "Removes a workflow and stops its runs. The record of its runs is kept.", query: false, destructive: true },
   "workflows.replay": { title: "Replay event", about: "Starts a workflow on purpose from an event it considered before, such as one it missed while paused.", query: false, destructive: false },
   "workflows.save": { title: "Save workflow", about: "Creates a workflow, or saves a new version of one. A new one does nothing until it is turned on.", query: false, destructive: false },
@@ -2236,11 +4631,24 @@ export const events: Record<string, string> = {
   "member.changed": "A member's name, description or picture changed.",
   "member.removed": "Someone left the organization or was removed from it.",
   "member.role_changed": "A member was given another role in the organization.",
+  "memory.accepted": "A person said that a fact from outside can be relied on.",
+  "memory.confirmed": "Someone said that a saved fact still holds.",
+  "memory.corrected": "A saved fact was corrected.",
+  "memory.restored": "A retired fact holds again.",
+  "memory.retired": "A saved fact no longer holds.",
+  "memory.saved": "A lasting fact was saved.",
   "organization.changed": "A setting of the whole organization changed.",
+  "proposal.asked": "Someone asked for a goal to be broken into tickets. A workflow can start an agent on this.",
+  "proposal.created": "The tickets of a proposal were created.",
+  "proposal.dropped": "A proposal for tickets was dropped.",
+  "proposal.written": "Tickets were proposed for a goal, or the proposal was edited.",
   "repository.changed": "A repository was renamed, or its settings changed.",
   "repository.created": "A repository was created.",
   "run.changed": "A run was queued, started, or is waiting, paused or stopping.",
   "run.finished": "A run succeeded, failed, or was cancelled.",
+  "secret.removed": "A secret was removed.",
+  "secret.set": "A secret was added, or its value or limits were changed.",
+  "secret.used": "A step of a run was given a secret.",
   "step.asks": "A run asked for a decision and waits for it.",
   "step.changed": "A step of a run started, ended, or is waiting.",
   "tag.deleted": "A tag was deleted.",
@@ -2249,13 +4657,33 @@ export const events: Record<string, string> = {
   "team.created": "A team was created.",
   "team.joined": "A member was added to a team.",
   "team.left": "A member left a team or was taken out of it.",
+  "team.workflow_changed": "Someone changed how a team works.",
+  "template.removed": "A ticket template was removed.",
+  "template.saved": "A ticket template was saved.",
+  "template.used": "Tickets were created from a template.",
+  "ticket.accepted": "A person said that a ticket's text can be relied on, although it came from outside.",
+  "ticket.assigned": "A ticket was assigned to someone, or to no one.",
+  "ticket.blocker_cancelled": "Something a ticket waited on was cancelled and will not be done.",
+  "ticket.changed": "Someone edited a ticket.",
   "ticket.claimed": "Someone claimed a ticket and holds it.",
-  "ticket.closed": "A ticket was finished or cancelled.",
+  "ticket.closed": "A ticket was finished, cancelled, or closed as a duplicate.",
+  "ticket.conflict": "An edit made offline could not be combined with what others did.",
+  "ticket.conflict_settled": "Someone decided what to do with an edit made offline.",
   "ticket.created": "A ticket was created.",
-  "ticket.linked": "A ticket was made to wait on another, or was given a parent.",
+  "ticket.hold_expired": "A hold on a ticket ran out, so others can take it.",
+  "ticket.linked": "A ticket was linked to another, or to something it waits on.",
+  "ticket.moved": "A ticket changed status.",
+  "ticket.moved_team": "A ticket moved from one team to another.",
+  "ticket.must_wait": "A ticket that someone holds waits on something again.",
+  "ticket.noted": "The holder wrote down where the work stands.",
+  "ticket.ready": "What a ticket waited on has finished, so it can be started.",
   "ticket.released": "The holder gave a ticket back.",
-  "ticket.reopened": "A finished or cancelled ticket was opened again.",
-  "ticket.unlinked": "A link between two tickets was removed.",
+  "ticket.reopened": "A closed ticket was opened again.",
+  "ticket.step_removed": "A temporary ticket was removed, leaving a line on its parent.",
+  "ticket.summarized": "A closed ticket was summarized, so that it costs less to read.",
+  "ticket.support_changed": "The evidence for an acceptance criterion changed.",
+  "ticket.taken_over": "Someone with manage access took a ticket over from its holder.",
+  "ticket.unlinked": "A link of a ticket was removed.",
   "token.added": "A member created an access token.",
   "token.revoked": "An access token was revoked.",
   "workflow.paused": "A workflow was paused. It starts nothing until it is resumed.",

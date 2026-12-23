@@ -12,13 +12,22 @@ use kernel::log::sha256_hex;
 use kernel::{Actor, Engine, Fault};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use workflows::definition::Kind;
+use workflows::outside::{Answer, Ask, Network, Outside, Unanswered};
+use workflows::vault::Vault;
 
 const REALM: &str = "runs";
 const MINUTE: u64 = 60_000;
 
 #[derive(Default, Debug, Clone, Copy)]
 pub struct Tally {
+    pub calls: usize,
+    /// Calls of which nobody knows whether they were made.
+    pub unknown: usize,
+    pub secrets: usize,
+    /// Times of a schedule that came.
+    pub scheduled: usize,
     pub runs: usize,
     pub succeeded: usize,
     pub failed: usize,
@@ -37,7 +46,11 @@ pub struct Tally {
 }
 impl Tally {
     pub fn add(&mut self, o: Tally) {
+        self.calls += o.calls;
+        self.unknown += o.unknown;
+        self.secrets += o.secrets;
         self.runs += o.runs;
+        self.scheduled += o.scheduled;
         self.succeeded += o.succeeded;
         self.failed += o.failed;
         self.cancelled += o.cancelled;
@@ -61,6 +74,8 @@ struct Made {
     /// Listens to every ticket, or only to those people made.
     everything: bool,
     on: bool,
+    /// When it was turned on, if it also starts every two minutes.
+    every_two_minutes: Option<u64>,
     steps: Vec<Value>,
 }
 
@@ -76,7 +91,16 @@ fn random_workflow(rng: &mut Rng, name: usize) -> (Value, &'static str, bool) {
             let needs: Vec<String> = (0..i).filter(|_| rng.one_in(2)).map(|j| format!("s{j}")).collect();
             s["needs"] = json!(needs);
         }
-        match rng.below(6) {
+        match rng.below(8) {
+            6 | 7 => {
+                // Not safe to repeat, and it carries a secret that the service repeats back.
+                s["call"] = json!({
+                    "url": "https://api.example.com/x/{{ run.id }}", "method": "POST", "body": "key={{ secrets.KEY }}",
+                    "ignore_answer": rng.one_in(2),
+                });
+                s["if_unknown"] = ["ask", "ask", "fail", "retry"][rng.below(4)].into();
+                s["secrets"] = json!(["KEY"]);
+            }
             0 | 1 => s["run"] = "make".into(),
             5 => s["agent"] = json!({ "agent": "a", "task": "Look at {{ event.subject }}", "dollars": 0.2 }),
             2 | 3 => s["act"] = json!({ "op": "tickets.create", "input": { "team": "core" } }),
@@ -108,10 +132,14 @@ fn random_workflow(rng: &mut Rng, name: usize) -> (Value, &'static str, bool) {
     if !everything {
         on["when"] = "event.data.ticket != null && event.actor != ''".into();
     }
+    let mut on = vec![on];
+    if rng.one_in(3) {
+        on.push(json!({ "schedule": "*/2 * * * *" }));
+    }
     let dollars = if rng.one_in(4) { 0.05 } else { 5.0 };
     let d = json!({
-        "name": format!("W{name}"), "on": [on], "subject": "same", "steps": steps,
-        "may": { "write": ["team:core"] },
+        "name": format!("W{name}"), "on": on, "subject": "same", "steps": steps,
+        "may": { "write": ["team:core"], "reach": ["api.example.com"], "secrets": ["KEY"] },
         "limits": { "overlap": overlap, "at_once": 1 + rng.below(4), "dollars": dollars, "paused_hours": 1 },
     });
     (d, overlap, everything)
@@ -127,7 +155,49 @@ fn place_of(a: &Value) -> String {
     format!("{}/{}/{}", a["run"], a["at"], a["item"])
 }
 
+/// What the caller could tell about a call that arrived.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Heard {
+    Nothing,
+    Refused,
+    Done,
+}
+/// An outside service that is sometimes away, slow, or cut off before it can answer.
+struct Service {
+    rng: Mutex<Rng>,
+    /// What reached it, by what each call says identifies it.
+    seen: Mutex<BTreeMap<String, Vec<Heard>>>,
+}
+const SECRET: &str = "correct horse battery";
+impl Network for Service {
+    fn call(&self, ask: &Ask) -> Result<Answer, Unanswered> {
+        let what = self.rng.lock().unwrap().below(6);
+        if what == 0 {
+            return Err(Unanswered { may_have_arrived: false, why: "Nobody is there.".into() });
+        }
+        assert_eq!(ask.body.as_deref(), Some(format!("key={SECRET}").as_str()));
+        let (heard, answer) = match what {
+            1 => (Heard::Nothing, Err(Unanswered { may_have_arrived: true, why: "The line went dead.".into() })),
+            2 => {
+                let body = format!("not {SECRET}");
+                (Heard::Refused, Ok(Answer { status: 500, media: "text/plain".into(), body }))
+            }
+            _ => {
+                let body = json!({ "you said": ask.body }).to_string();
+                (Heard::Done, Ok(Answer { status: 200, media: "application/json".into(), body }))
+            }
+        };
+        self.seen.lock().unwrap().entry(ask.headers["idempotency-key"].clone()).or_default().push(heard);
+        answer
+    }
+}
+fn server(store: &Arc<FaultyStore>, service: &Arc<Service>) -> Engine {
+    let vault = Vault::new(vec![[9; 32]]).unwrap();
+    Engine::new(app::registry(), store.clone()).with(vault).with(Outside(service.clone()))
+}
+
 struct Sim {
+    service: Arc<Service>,
     store: Arc<FaultyStore>,
     servers: [Engine; 2],
     rng: Rng,
@@ -163,7 +233,7 @@ impl Sim {
         for _ in 0..most {
             let s = self.rng.below(2);
             if self.rng.one_in(30) {
-                self.servers[s] = Engine::new(app::registry(), self.store.clone());
+                self.servers[s] = server(&self.store, &self.service);
             }
             let e = &self.servers[s];
             let mut did = false;
@@ -192,11 +262,12 @@ fn calm(r: Result<bool, Fault>, seed: u64) -> bool {
 pub fn run(seed: u64, steps: usize) -> Tally {
     let mut rng = Rng(seed);
     let store = Arc::new(FaultyStore::new(seed ^ 0x77, [0, 4, 12][rng.below(3)]));
-    let server = || Engine::new(app::registry(), store.clone());
-    let servers = [server(), server()];
+    let service = Arc::new(Service { rng: Mutex::new(Rng(seed ^ 0x55)), seen: Mutex::default() });
+    let servers = [server(&store, &service), server(&store, &service)];
     let World { owner, .. } = world::found(&servers[0], REALM);
     let boss = Actor::member(&owner, "api");
     let mut sim = Sim {
+        service,
         store,
         servers,
         rng,
@@ -208,6 +279,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
         given: BTreeMap::new(),
     };
 
+    sim.must("secrets.set", json!({ "place": "team:core", "name": "KEY", "value": SECRET }));
     let mut made = Vec::new();
     for i in 0..1 + sim.rng.below(3) {
         let (d, overlap, everything) = random_workflow(&mut sim.rng, i);
@@ -217,7 +289,8 @@ pub fn run(seed: u64, steps: usize) -> Tally {
         let id = w["id"].as_str().unwrap().to_owned();
         sim.must("workflows.turn_on", json!({ "workflow": id }));
         let steps = d.steps.iter().map(|s| json!(s)).collect();
-        made.push(Made { id, overlap, everything, on: true, steps });
+        let every_two_minutes = (d.on.len() > 1).then_some(sim.now);
+        made.push(Made { id, overlap, everything, on: true, every_two_minutes, steps });
     }
     sim.must("budgets.set", json!({ "budget": "team:core", "dollars": 100 }));
     let mut machines = Vec::new();
@@ -243,7 +316,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 if !open.is_empty() && sim.rng.one_in(2) {
                     // Someone on another server interferes while this one is in the middle.
                     let run = open[sim.rng.below(open.len())]["id"].clone();
-                    let (engine, boss, now) = (Engine::new(app::registry(), sim.store.clone()), boss.clone(), sim.now);
+                    let (engine, boss, now) = (server(&sim.store, &sim.service), boss.clone(), sim.now);
                     let op = ["runs.cancel", "runs.pause"][sim.rng.below(2)];
                     let key = format!("m{}", sim.calls);
                     let act = move || {
@@ -322,9 +395,20 @@ pub fn run(seed: u64, steps: usize) -> Tally {
     for _ in 0..3000 {
         let quiet = sim.upkeep(500);
         if quiet {
+            on_schedule(&sim, &made);
             // A machine that went quiet is noticed as soon as its hold runs out.
             for s in items::<workflows::model::StepRun>(&sim.servers[0], &boss, sim.now) {
                 assert!(s.hold.as_ref().is_none_or(|h| h.until > sim.now), "seed {seed}: {s:?}");
+            }
+        }
+        // A person says how it went when nobody else can know.
+        for s in items::<workflows::model::StepRun>(&sim.servers[0], &boss, sim.now) {
+            if s.state == workflows::model::StepState::Unknown && sim.rng.one_in(3) {
+                let input = json!({ "run": s.run, "at": s.at, "item": s.item, "done": sim.rng.one_in(2) });
+                match sim.say(&boss, "runs.record_step", input) {
+                    Ok(_) | Err(Fault::Refused(kernel::Refusal { code: kernel::op::RefusalCode::Conflict, .. })) => {}
+                    Err(e) => panic!("seed {seed}: {e:?}"),
+                }
             }
         }
         for (m, machine) in machines.iter_mut().enumerate() {
@@ -390,6 +474,18 @@ fn items<R: kernel::Record>(e: &Engine, boss: &Actor, now: u64) -> Vec<R> {
     e.look(REALM, boss.clone(), now, |v| Ok(v.list::<R>(&(), None, usize::MAX)?.items)).unwrap().0
 }
 
+/// When everything due was done, no time of a schedule is left without an outcome (G10).
+fn on_schedule(sim: &Sim, made: &[Made]) {
+    let considered = items::<workflows::model::Considered>(&sim.servers[0], &sim.boss, sim.now);
+    for w in made {
+        let Some(since) = w.every_two_minutes else { continue };
+        let latest_due = sim.now - sim.now % (2 * MINUTE);
+        let of = considered.iter().filter(|c| c.workflow == w.id && c.event["kind"] == "schedule");
+        let latest = of.filter_map(|c| c.event["at"].as_u64()).max();
+        assert!(latest_due <= since || latest >= Some(latest_due), "seed {}: {} missed a time", sim.seed, w.id);
+    }
+}
+
 /// What has to hold after every single change.
 fn check_now(sim: &Sim, made: &[Made]) {
     use workflows::model::{Money, Run, RunState, StepRun, StepState};
@@ -449,6 +545,8 @@ fn check_history(sim: &mut Sim, made: &[Made]) {
     let mut on: BTreeSet<&str> = BTreeSet::new();
     let mut known: BTreeSet<&str> = BTreeSet::new();
     let mut expected: BTreeMap<(u64, &str), bool> = BTreeMap::new();
+    // What was on after each change of that.
+    let mut changes: BTreeMap<u64, BTreeSet<&str>> = BTreeMap::new();
     for r in &log {
         for ev in &r.events {
             let id = |ev: &kernel::Event| made.iter().position(|m| ev.data["workflow"] == *m.id);
@@ -469,10 +567,23 @@ fn check_history(sim: &mut Sim, made: &[Made]) {
                 _ => {}
             }
         }
+        if changes.last_key_value().is_none_or(|(_, last)| *last != on) {
+            changes.insert(r.seq, on.clone());
+        }
     }
     let mut started = 0;
+    let mut times: BTreeSet<(&str, u64)> = BTreeSet::new();
     for c in &considered {
-        let was_on = expected.remove(&(c.seq, made.iter().find(|m| m.id == c.workflow).unwrap().id.as_str()));
+        let id = made.iter().find(|m| m.id == c.workflow).unwrap().id.as_str();
+        let was_on = if c.event["kind"] == "schedule" {
+            sim.tally.scheduled += 1;
+            let due = c.event["data"]["due"].as_u64().unwrap();
+            assert!(due.is_multiple_of(2 * MINUTE) && due <= c.at, "seed {seed}: {c:?}");
+            // One outcome for each time.
+            times.insert((id, due)).then(|| changes.range(..c.seq).next_back().unwrap().1.contains(id))
+        } else {
+            expected.remove(&(c.seq, id))
+        };
         let was_on = was_on.unwrap_or_else(|| panic!("seed {seed}: considered twice, or for no reason: {c:?}"));
         match &c.outcome {
             Outcome::Started { run } => {
@@ -509,8 +620,58 @@ fn check_history(sim: &mut Sim, made: &[Made]) {
         let run = t.title.split(' ').nth(1).unwrap();
         assert!(t.created_seq <= stopped[run], "seed {seed}: {} was made after its run stopped", t.title);
     }
+    // WF-12: a call that is not safe to repeat is made again only after the service refused it, or
+    // if the author allows more. And whoever reads the run is told the truth about it.
+    let seen = sim.service.seen.lock().unwrap().clone();
+    for s in steps.iter().filter(|s| s.kind == Kind::Call && s.reused_from.is_none() && s.items.is_none()) {
+        let heard = seen.get(&format!("{}-{}-{}", s.run, s.at, s.item)).map_or(&[][..], Vec::as_slice);
+        let w = made.iter().find(|m| runs.iter().any(|r| r.id == s.run && r.workflow == m.id)).unwrap();
+        let may_repeat = w.steps[usize::try_from(s.at).unwrap()]["if_unknown"] == "retry";
+        sim.tally.calls += heard.len();
+        if let [before @ .., _] = heard {
+            assert!(may_repeat || before.iter().all(|h| *h == Heard::Refused), "seed {seed}: {heard:?} for {s:?}");
+        }
+        let by_hand = s.output["recorded_by"].is_string();
+        sim.tally.unknown += usize::from(by_hand);
+        match s.state {
+            StepState::Succeeded => assert!(by_hand || heard.last() == Some(&Heard::Done), "seed {seed}: {s:?}"),
+            StepState::Skipped | StepState::Pending => assert!(heard.is_empty(), "seed {seed}: {s:?}"),
+            _ => {}
+        }
+        if s.state == StepState::Cancelled && s.attempt == 0 {
+            assert!(heard.is_empty(), "seed {seed}: {s:?}");
+        }
+    }
+    // G14: the secret is nowhere, though the service said it back each time.
+    for text in [json!(log).to_string(), json!(steps).to_string(), json!(runs).to_string()] {
+        assert!(!text.contains(SECRET), "seed {seed}: a secret was kept in the open");
+    }
+    // And no run was given it after working with an answer from outside.
+    let mut outside: BTreeSet<&str> = BTreeSet::new();
+    for ev in log.iter().flat_map(|r| &r.events) {
+        let run = ev.data["run"].as_str().unwrap_or_default();
+        if ev.kind == "secret.used" {
+            sim.tally.secrets += 1;
+            assert!(!outside.contains(run), "seed {seed}: {run} was given a secret after reading an answer");
+        }
+        if ev.kind == "step.changed" && ev.data["state"] == "succeeded" {
+            let r = runs.iter().find(|r| r.id == run).unwrap();
+            let w = made.iter().find(|m| m.id == r.workflow).unwrap();
+            let d = w.steps.iter().find(|d| ev.data["step"] == d["id"]).unwrap();
+            let group = !d["each"].is_null() && ev.data["item"] == 0;
+            let (id, item) = (ev.data["step"].as_str().unwrap(), ev.data["item"].as_u64().unwrap());
+            let step = steps.iter().find(|s| s.run == run && s.id == id && s.item == item).unwrap();
+            // Saying by hand that it was done brings nothing in from outside.
+            if step.output["body"].is_null() && step.output["recorded_by"].is_string() {
+                continue;
+            }
+            if d["call"].is_object() && d["call"]["ignore_answer"] != true && !group {
+                outside.insert(run);
+            }
+        }
+    }
     let own = |s: &&StepRun| s.reused_from.is_none() && s.items.is_none();
-    let acted = steps.iter().filter(own).filter(|s| s.kind == workflows::definition::Kind::Act);
+    let acted = steps.iter().filter(own).filter(|s| s.kind == Kind::Act);
     let acted: Vec<&StepRun> = acted.filter(|s| s.state == StepState::Succeeded).collect();
     assert_eq!(
         acted.len(),

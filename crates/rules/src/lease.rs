@@ -71,6 +71,21 @@ pub fn renew<H: PartialEq + Clone>(
     }
 }
 
+/// Gives the hold to someone else, whoever has it. Needs manage access, which the caller checks.
+pub fn take_over<H>(last_epoch: u64, holder: H, now: u64, duration: u64) -> Lease<H> {
+    Lease { holder, epoch: last_epoch.saturating_add(1), until: now.saturating_add(duration) }
+}
+
+/// Stops the clock while the work waits only on others (TKT-24). A hold that ran out stays over.
+pub fn stop<H>(lease: Lease<H>, now: u64) -> Result<Lease<H>, LeaseError> {
+    if now < lease.until { Ok(Lease { until: u64::MAX, ..lease }) } else { Err(LeaseError::Expired) }
+}
+
+/// Starts a stopped clock again, at full length. One that is running is left alone.
+pub fn restart<H>(lease: Lease<H>, now: u64, duration: u64) -> Lease<H> {
+    if lease.until == u64::MAX { Lease { until: now.saturating_add(duration), ..lease } } else { lease }
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;
@@ -107,6 +122,34 @@ mod proofs {
             let Some(old) = current else { panic!() };
             assert!(now < old.until);
             assert!(new.holder == old.holder && new.epoch == old.epoch && new.until >= old.until);
+        }
+    }
+
+    /// G3. All cases of one step: whoever had it before is shut out, at every time.
+    #[kani::proof]
+    fn taking_over_shuts_out_the_earlier_holder() {
+        let old: Lease<u8> = Lease { holder: kani::any(), epoch: kani::any(), until: kani::any() };
+        let last: u64 = kani::any();
+        kani::assume(old.epoch <= last && last < u64::MAX);
+        let new = take_over(last, kani::any(), kani::any(), kani::any());
+        assert!(check(&Some(new), &old.holder, old.epoch, kani::any()).is_err());
+    }
+
+    /// TKT-24. All cases: stopping and starting the clock never moves the hold to anyone, never
+    /// brings back one that ran out, and gives the full length again.
+    #[kani::proof]
+    fn a_stopped_clock_starts_again_at_full_length() {
+        let old: Lease<u8> = Lease { holder: kani::any(), epoch: kani::any(), until: kani::any() };
+        let (now, later, length): (u64, u64, u64) = (kani::any(), kani::any(), kani::any());
+        kani::assume(later >= now);
+        match stop(old, now) {
+            Err(_) => assert!(!is_valid(&Some(old), now)),
+            Ok(stopped) => {
+                assert!(is_valid(&Some(old), now));
+                let new = restart(stopped, later, length);
+                assert!(new.holder == old.holder && new.epoch == old.epoch);
+                assert!(new.until == later.saturating_add(length));
+            }
         }
     }
 }

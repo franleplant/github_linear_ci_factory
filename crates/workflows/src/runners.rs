@@ -1,7 +1,7 @@
 //! The machines that carry out commands and agents (CI-15). They connect outwards, ask for work,
 //! and bring back results. A machine signs in with a key of its own that is good for nothing else.
 
-use crate::definition::{AgentStep, Kind, Size};
+use crate::definition::{AgentStep, CacheOf, Keep, Kind, Service, Size};
 use crate::engine::{Attempt, Doing, finish_step};
 use crate::expr;
 use crate::model::*;
@@ -23,8 +23,14 @@ pub(crate) fn register(r: Registry) -> Registry {
         .command::<Take>()
         .command::<Renew>()
         .command::<Finish>()
+        .query::<Values>()
         .event::<MachineAdded>()
         .event::<MachineRemoved>()
+}
+
+const NOT_HASH: &str = "The hash is not a SHA-256 in lower-case hexadecimal.";
+fn is_hash(h: &str) -> bool {
+    h.len() == 64 && h.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
 }
 
 /// How long a machine may say nothing before its step is given to another.
@@ -114,8 +120,8 @@ impl Command for Add {
         if name.is_empty() || name.chars().count() > 100 || i.group.chars().count() > 100 {
             return Err(Fault::invalid("A name has 1 to 100 characters, and a group at most 100."));
         }
-        if i.hash.len() != 64 || !i.hash.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)) {
-            return Err(Fault::invalid("The hash is not a SHA-256 in lower-case hexadecimal."));
+        if !is_hash(&i.hash) {
+            return Err(Fault::invalid(NOT_HASH));
         }
         let m = Machine {
             id: tx.new_id(),
@@ -193,14 +199,14 @@ pub struct SignedIn {
     pub key: String,
 }
 /// Says the same whether the machine does not exist or the key is wrong. Runs as the system.
-fn who(v: &View, s: &SignedIn) -> Result<Machine, Fault> {
+pub(crate) fn who(v: &View, s: &SignedIn) -> Result<Machine, Fault> {
     let good = v.get::<MachineKey>(&s.machine)?.is_some_and(|k| k.hash == sha256_hex(s.key.as_bytes()));
     match v.get::<Machine>(&s.machine)? {
         Some(m) if good => Ok(m),
         _ => Err(Fault::refuse(op::RefusalCode::SignIn, "This machine is not attached, or its key is wrong.")),
     }
 }
-const WHY: &str = "a machine is let in by its key, and has no access of its own";
+pub(crate) const WHY: &str = "a machine is let in by its key, and has no access of its own";
 
 /// The step this machine should do next: what asks for its group first, then what asks for none.
 fn next(v: &View, m: &Machine) -> Result<Option<StepRun>, Fault> {
@@ -249,6 +255,13 @@ pub struct Work {
     pub env: BTreeMap<String, String>,
     pub image: Option<String>,
     pub size: Size,
+    pub services: Vec<Service>,
+    pub keep: Vec<Keep>,
+    /// Files that earlier steps kept and this one takes: where each goes, and what to fetch.
+    pub take: BTreeMap<String, String>,
+    pub cache: Vec<CacheOf>,
+    /// The names of secrets to ask for with `machines.secrets`, and to set in the environment.
+    pub secrets: Vec<String>,
     /// The only network addresses it may reach.
     pub reach: Vec<String>,
     /// The contents to work on.
@@ -269,6 +282,10 @@ pub struct TakeIn {
     /// because the answer that gave it was lost.
     #[serde(default)]
     pub doing: Vec<Attempt>,
+    /// SHA-256, in lower-case hexadecimal, of a new random token. With it the step can fetch code
+    /// and use Plumbline as its run, until it ends.
+    #[serde(default)]
+    pub token_hash: Option<String>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "MachineTaken")]
@@ -279,15 +296,28 @@ impl Command for Take {
     fn run(tx: &mut Tx, i: TakeIn) -> Result<TakeOut, Fault> {
         tx.as_system(WHY, |tx| {
             let mut m = who(tx, &i.machine)?;
+            if i.token_hash.as_ref().is_some_and(|h| !is_hash(h)) {
+                return Err(Fault::invalid(NOT_HASH));
+            }
+            // Someone else's token would be taken over by this one.
+            if let Some(h) = &i.token_hash
+                && tx.get::<kernel::access::Token>(h)?.is_some()
+            {
+                return Err(Fault::conflict("This token is already in use. Make a new one."));
+            }
             m.seen_at = tx.now();
             tx.put(&m)?;
             for s in tx.by::<StepRun>("held", &(&m.id,), None, usize::MAX)?.items {
                 let a = Attempt { run: s.run.clone(), at: s.at, item: s.item, attempt: s.attempt };
                 if !i.doing.contains(&a) && s.hold.as_ref().is_some_and(|h| h.until > tx.now()) {
-                    let doing = Doing::load(tx, &s.run)?;
+                    let mut doing = Doing::load(tx, &s.run)?;
                     if let Some(at) = doing.live(&a)
-                        && let Ok(work) = work(&doing, at)?
+                        && let Ok(work) = work(tx, &doing, at)?
                     {
+                        if let Some(h) = i.token_hash {
+                            doing.let_in(tx, at, h)?;
+                            doing.save(tx)?;
+                        }
                         return Ok(TakeOut { work: Some(work) });
                     }
                 }
@@ -298,9 +328,14 @@ impl Command for Take {
                 let at = doing.find(s.at, s.item).ok_or_else(|| Fault::Broken("an offered step is missing".into()))?;
                 let until = tx.now() + HOLD;
                 doing.take(tx, at, &m.id, until)?;
-                let found = work(&doing, at)?;
-                if let Err(why) = &found {
-                    doing.end(tx, at, false, Value::Null, why)?;
+                let found = match crate::secrets::give(tx, &doing, at)? {
+                    Ok(()) => work(tx, &doing, at)?,
+                    Err(why) => Err(why),
+                };
+                match (&found, &i.token_hash) {
+                    (Err(why), _) => doing.end(tx, at, false, Value::Null, why)?,
+                    (Ok(_), Some(h)) => doing.let_in(tx, at, h.clone())?,
+                    (Ok(_), None) => {}
                 }
                 doing.go(tx)?;
                 doing.save(tx)?;
@@ -312,10 +347,10 @@ impl Command for Take {
         })
     }
 }
-fn work(doing: &Doing, i: usize) -> Result<Result<Work, String>, Fault> {
+fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, String>, Fault> {
     let (s, d) = (&doing.steps[i], doing.step(i)?);
     let about = doing.about(Some(i));
-    let filled = expr::fill(&json!({ "env": d.env, "agent": d.agent }), &about);
+    let filled = expr::fill(&json!({ "env": d.env, "agent": d.agent, "services": d.services }), &about);
     let mut filled = match filled {
         Ok(v) => v,
         Err(why) => return Ok(Err(why)),
@@ -335,6 +370,12 @@ fn work(doing: &Doing, i: usize) -> Result<Result<Work, String>, Fault> {
         Ok(a) => a,
         Err(e) => return Ok(Err(format!("The agent's task is not a text: {e}."))),
     };
+    let mut take = BTreeMap::new();
+    for a in v.list::<crate::kept::Artifact>(&(&s.run,), None, usize::MAX)?.items {
+        if d.take.contains(&a.step) {
+            take.insert(a.name, a.file);
+        }
+    }
     Ok(Ok(Work {
         attempt: Attempt { run: s.run.clone(), at: s.at, item: s.item, attempt: s.attempt },
         workflow: doing.run.name.clone(),
@@ -345,11 +386,42 @@ fn work(doing: &Doing, i: usize) -> Result<Result<Work, String>, Fault> {
         env,
         image: d.image.clone(),
         size: d.size,
+        services: serde_json::from_value(filled["services"].take())?,
+        keep: d.keep.clone(),
+        take,
+        cache: d.cache.clone(),
+        secrets: d.secrets.clone(),
         reach: doing.d.may.reach.clone(),
         contents: doing.run.contents.clone(),
         until: s.until.unwrap_or(u64::MAX),
         hold_until: s.hold.as_ref().map_or(0, |h| h.until),
     }))
+}
+
+operation!(Values: ValuesIn => ValuesOut, "machines.secrets", "Secrets for a step", "For the runner program: the values of the secrets of a step it holds. They are never kept in an answer to a command.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "MachineSecretsIn")]
+pub struct ValuesIn {
+    #[serde(flatten)]
+    pub machine: SignedIn,
+    pub attempt: Attempt,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "MachineSecrets")]
+pub struct ValuesOut {
+    pub values: BTreeMap<String, String>,
+}
+impl Query for Values {
+    fn run(v: &View, i: ValuesIn) -> Result<ValuesOut, Fault> {
+        v.as_system(WHY, |v| {
+            let m = who(v, &i.machine)?;
+            let s = v.get::<StepRun>(&(i.attempt.run.clone(), i.attempt.at, i.attempt.item))?;
+            if s.and_then(|s| s.hold).is_none_or(|h| h.runner != m.id || h.until <= v.now()) {
+                return Err(Fault::conflict("This step is no longer yours, so its secrets are not either."));
+            }
+            Ok(ValuesOut { values: crate::secrets::values(v, &i.attempt)? })
+        })
+    }
 }
 
 operation!(Renew: RenewIn => Renewed, "machines.renew", "Still working", "For the runner program: keeps its hold on a step, and learns whether to go on.");
@@ -382,7 +454,8 @@ impl Command for Renew {
             match rules::lease::renew(&s.lease(), &m.id, a.attempt, tx.now(), HOLD) {
                 Err(_) => Ok(gone),
                 Ok(l) => {
-                    s.hold = Some(Hold { runner: l.holder, until: l.until });
+                    let client = s.hold.take().and_then(|h| h.client);
+                    s.hold = Some(Hold { runner: l.holder, until: l.until, client });
                     tx.put(&s)?;
                     Ok(Renewed { go_on: true, hold_until: l.until })
                 }
@@ -424,7 +497,16 @@ impl Command for Finish {
             if i.output.to_string().len() > crate::engine::OUTPUT {
                 return Err(Fault::invalid("An output has at most 64 KB. Keep larger results as files."));
             }
-            Ok(Finished { counted: held && finish_step(tx, a, i.ok, i.output, &i.note)? })
+            if !held {
+                return Ok(Finished { counted: false });
+            }
+            // The runner hides secrets as well. This does not depend on it.
+            let doing = Doing::load(tx, &a.run)?;
+            let Some(at) = doing.live(a) else { return Ok(Finished { counted: false }) };
+            let hidden = crate::secrets::hidden(tx, &doing, at, &i.output.to_string())?;
+            let output = serde_json::from_str(&hidden).unwrap_or(Value::String(hidden));
+            let note = crate::secrets::hidden(tx, &doing, at, &i.note)?;
+            Ok(Finished { counted: finish_step(tx, a, i.ok, output, &note)? })
         })
     }
 }

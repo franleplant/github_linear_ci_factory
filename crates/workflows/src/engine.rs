@@ -5,6 +5,7 @@
 use crate::definition::{After, Definition, IfUnknown, Kind, Step};
 use crate::expr;
 use crate::model::*;
+use kernel::access::{ForRun, Token};
 use kernel::{Actor, Fault, Level, Member, Scope, Tx, View};
 use rules::budget;
 use rules::runs::{self, Admit, RunFacts, RunMove, StepFacts, StepMove};
@@ -18,6 +19,9 @@ pub const ALARM: &str = "workflows.alarm";
 /// The wish for a step that acts in Plumbline.
 pub const ACT: &str = "workflows.act";
 
+/// The wish for a step that calls an outside service.
+pub const CALL: &str = "workflows.call";
+
 /// The most text a step's output may have.
 pub const OUTPUT: usize = 64 * 1024;
 /// The most steps of a run, counting every item of `each`.
@@ -28,11 +32,14 @@ fn broken(what: &str) -> Fault {
 }
 
 /// Who a run acts as: the workflow's owner, limited to what the workflow may do and to what
-/// whoever asked for it could do (G9, FAC-26).
+/// whoever asked for it could do (G9, FAC-26). It can read the code it is about, if its owner can,
+/// without the workflow having to say so.
 pub fn actor_of(w: &Workflow, d: &Definition, run: &Run) -> Actor {
+    let mut caps = d.caps(&w.place);
+    caps.places.extend(run.contents.iter().map(|c| (Scope::repo(&c.repo), Level::Read)));
     Actor {
         asked_by: run.asked_by.clone(),
-        caps: vec![d.caps(&w.place)],
+        caps: vec![caps],
         run: Some(run.id.clone()),
         untrusted: run.untrusted,
         ..Actor::member(&w.owner, "run")
@@ -232,6 +239,7 @@ fn fresh(run: &Run, at: u64, item: u64, step: &Step, each: Option<Value>) -> Ste
         offered: None,
         machines: step.machines.clone().unwrap_or_default(),
         hold: None,
+        runner: None,
         started_at: None,
         ended_at: None,
         until: None,
@@ -412,6 +420,45 @@ pub fn asked(tx: &mut Tx, a: &Attempt, decision: &str) -> Result<(), Fault> {
         tx.put(&s)?;
     }
     Ok(())
+}
+
+/// An outside service answered, or certainly was not asked. An answer that comes after the run was
+/// stopped or paused still says what happened, so it settles what was unknown.
+pub fn call_ended(tx: &mut Tx, a: &Attempt, ok: bool, output: Value, note: &str, untrusted: bool) -> Result<(), Fault> {
+    let mut doing = Doing::load(tx, &a.run)?;
+    let Some(i) = doing.find(a.at, a.item).filter(|i| doing.steps[*i].attempt == a.attempt) else { return Ok(()) };
+    let output = match serde_json::from_str(&crate::secrets::hidden(tx, &doing, i, &output.to_string())?) {
+        Ok(v) => v,
+        Err(_) => Value::Null,
+    };
+    if doing.steps[i].state == StepState::Unknown {
+        doing.shift(tx, i, StepMove::Settle { ok })?;
+        let s = &mut doing.steps[i];
+        (s.output, s.note, s.until) = (output, note.into(), None);
+        doing.report(tx, i)?;
+    } else if doing.live(a).is_some() {
+        doing.end(tx, i, ok, output, note)?;
+    } else {
+        return Ok(());
+    }
+    doing.run.untrusted |= untrusted;
+    if !doing.run.state.is_final() {
+        doing.go(tx)?;
+    }
+    doing.save(tx)
+}
+/// It is not known whether a call was made. Answers whether to make it again now, because that is
+/// safe.
+pub fn call_interrupted(tx: &mut Tx, a: &Attempt, why: &str) -> Result<bool, Fault> {
+    let mut doing = Doing::load(tx, &a.run)?;
+    let Some(i) = doing.live(a) else { return Ok(false) };
+    if doing.step(i)?.is_repeatable() {
+        return Ok(true);
+    }
+    doing.interrupt(tx, i, why)?;
+    doing.go(tx)?;
+    doing.save(tx)?;
+    Ok(false)
 }
 
 /// A person says how a step with an unknown result went (LIFE-5).
@@ -1053,8 +1100,30 @@ impl Doing {
     pub fn take(&mut self, tx: &mut Tx, i: usize, runner: &str, until: u64) -> Result<(), Fault> {
         self.launch(tx, i)?;
         self.steps[i].offered = None;
-        self.steps[i].hold = Some(Hold { runner: runner.into(), until });
+        self.steps[i].runner = Some(runner.into());
+        self.steps[i].hold = Some(Hold { runner: runner.into(), until, client: None });
         Ok(())
+    }
+
+    /// Lets whoever has the step act as the run until the step ends. Only the hash of the token
+    /// is known here.
+    pub fn let_in(&mut self, tx: &mut Tx, i: usize, hash: String) -> Result<(), Fault> {
+        let me = self.actor();
+        let s = &mut self.steps[i];
+        let Some(hold) = s.hold.as_mut() else { return Err(broken("a token for a step that nobody has")) };
+        let t = Token {
+            hash,
+            member: me.member,
+            name: format!("{}: {}", self.run.name, s.name),
+            caps: me.caps,
+            expires: s.until,
+            created: tx.now(),
+            last_used: None,
+            made_by: None,
+            for_run: Some(ForRun { run: self.run.id.clone(), asked_by: me.asked_by }),
+        };
+        hold.client = Some(t.client());
+        tx.put(&t)
     }
 
     fn expand(&mut self, i: usize, step: &Step, about: &Value) -> Result<(), String> {
@@ -1115,7 +1184,11 @@ impl Doing {
                 Err(why) => Ok(Err(why)),
             };
         }
-        Ok(Err("This kind of step cannot be run yet.".into()))
+        if step.call.is_some() {
+            tx.effect(CALL, &self.run.place, serde_json::to_value(&me)?, tx.now())?;
+            return Ok(Ok(()));
+        }
+        Err(broken("a step that does nothing"))
     }
     fn child(&self, tx: &mut Tx, id: &str, given: BTreeMap<String, Value>) -> Result<Result<String, String>, Fault> {
         let missing = || Ok(Err("There is no such workflow, or this one has no access to it.".into()));
@@ -1202,6 +1275,12 @@ impl Doing {
                 continue;
             }
             tx.put(s)?;
+            let client = |s: &StepRun| s.hold.as_ref().and_then(|h| h.client.clone());
+            if let Some(ended) = before.and_then(|b| client(b)).filter(|c| client(s).as_ref() != Some(c)) {
+                for t in tx.by::<Token>("client", &(ended,), None, usize::MAX)?.items {
+                    tx.remove(&t)?;
+                }
+            }
             if before.is_none_or(|b| b.state != s.state || b.offered.is_some() != s.offered.is_some()) {
                 let e = StepMoved { run: s.run.clone(), step: s.id.clone(), item: s.item, state: s.state };
                 tx.emit(&self.run.place, &run_subject(&self.run.id), &e)?;

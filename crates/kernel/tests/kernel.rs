@@ -25,6 +25,11 @@ impl Record for Note {
     fn scope(&self) -> Scope {
         Scope::org()
     }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        // Such as `red 7`, where 7 is a position.
+        let Some((color, n)) = self.id.split_once(' ') else { return Vec::new() };
+        vec![record::index("color", (color, n.parse::<u64>().unwrap()))]
+    }
 }
 #[derive(Serialize, JsonSchema)]
 struct Written {}
@@ -306,4 +311,23 @@ fn a_scan_sees_stored_and_changed_notes_in_order() {
     expected.extend(["150".into(), "250x".into()]);
     expected.sort();
     assert_eq!(seen, json!(expected));
+}
+
+#[test]
+fn an_index_can_be_read_from_a_place_in_the_middle() {
+    let w = world();
+    for id in ["red 1", "red 300", "red 7", "blue 7", "blue 9"] {
+        w.write(id, "").unwrap();
+    }
+    let read = |color: &str, from: u64, limit: usize| {
+        let read = |v: &View| v.by_from::<Note>("color", &(color,), &(color, from), limit);
+        let page = w.engine.look("r", Actor::member("me", "api"), 1, read).unwrap().0;
+        (page.items.into_iter().map(|n| n.id).collect::<Vec<_>>(), page.next.is_some())
+    };
+    assert_eq!(read("red", 0, 9), (vec!["red 1".into(), "red 7".into(), "red 300".into()], false));
+    assert_eq!(read("red", 7, 9), (vec!["red 7".into(), "red 300".into()], false));
+    assert_eq!(read("red", 2, 1), (vec!["red 7".into()], true));
+    // It never goes on into the next color, nor back.
+    assert_eq!(read("blue", 9, 9), (vec!["blue 9".into()], false));
+    assert_eq!(read("blue", 10, 9), (vec![], false));
 }

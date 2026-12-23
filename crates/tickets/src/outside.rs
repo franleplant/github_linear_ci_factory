@@ -1,0 +1,110 @@
+//! What other areas tell tickets, in the same commit as what happened there. `crates/app` calls
+//! these from its reactions, so a merge and the ticket it finishes cannot disagree.
+//!
+//! Call them as the system: the person who merged may not be able to see every ticket it affects.
+
+use crate::life;
+use crate::links::{On, check, ripple};
+use crate::model::*;
+use kernel::*;
+use rules::graph::Change;
+use std::collections::BTreeSet;
+
+/// A pull request is new, or something about it changed. `opened_by` is set when it has just been
+/// opened for review, or marked ready for it, by someone who can write to the repository. Refused
+/// if its links would make work wait on itself (TKT-7).
+pub fn pull_changed(tx: &mut Tx, mut new: Pull, opened_by: Option<&Actor>) -> Result<(), Fault> {
+    let old = tx.get::<Pull>(&new.id)?;
+    let links = |p: &Pull| if p.counts { p.closes.clone() } else { Vec::new() };
+    let was = old.as_ref().map(links).unwrap_or_default();
+    let is = links(&new);
+
+    for ticket in &is {
+        if tx.get::<Ticket>(ticket)?.is_none() {
+            return Err(Fault::not_found("such ticket"));
+        }
+    }
+    tx.put(&new)?;
+    if is != was || old.as_ref().is_none_or(|o| o.after != new.after) {
+        check(tx, &Change::Pull { pull: new.id.clone() })?;
+    }
+
+    let on_others = new.in_review() && !new.needs_work;
+    let since = old.as_ref().and_then(|o| o.waiting_since);
+    new.waiting_since = on_others.then(|| since.unwrap_or(tx.now()));
+    new.merged = match new.state {
+        PullState::Merged => old.as_ref().and_then(|o| o.merged).or(Some(tx.seq())),
+        _ => None,
+    };
+    tx.put(&new)?;
+
+    let supplied = on_others && old.as_ref().is_some_and(|o| o.in_review() && o.needs_work);
+    let touched: BTreeSet<&String> = was.iter().chain(&is).collect();
+    for id in touched {
+        if let Some(who) = opened_by.filter(|_| new.in_review() && is.contains(id))
+            && let Some(t) = tx.get::<Ticket>(id)?
+            && tx.level_for(who, &t.scope())? >= Level::Write
+        {
+            life::opened_for_review(tx, id, &who.member)?;
+        }
+        if life::settle(tx, id, supplied && is.contains(id))? {
+            ripple(tx, On::Ticket(id.clone()))?;
+        }
+    }
+    let merged = |p: &Pull| p.state == PullState::Merged;
+    if merged(&new) != old.as_ref().is_some_and(merged) {
+        ripple(tx, On::Outside(OutsideKind::PullRequest, new.id))?;
+    }
+    Ok(())
+}
+
+/// A merged pull request was reverted, so what it closed is open again (PLAN-10).
+pub fn pull_reverted(tx: &mut Tx, id: &str) -> Result<(), Fault> {
+    let Some(pull) = tx.get::<Pull>(&id.to_owned())?.filter(|p| p.counts) else { return Ok(()) };
+    for t in &pull.closes {
+        if let Some(t) = tx.get::<Ticket>(t)?.filter(|t| t.category == Category::Done)
+            && crate::flow::Flow::of(tx, &t.team)?.reopen_on_revert
+        {
+            life::reopen(tx, t)?;
+        }
+    }
+    Ok(())
+}
+
+/// A run or decision that tickets may wait on is new, or has changed.
+pub fn changed(tx: &mut Tx, new: Outside) -> Result<(), Fault> {
+    let was = tx.get::<Outside>(&new.key())?.is_some_and(|o| o.finished);
+    tx.put(&new)?;
+    if was == new.finished { Ok(()) } else { ripple(tx, On::Outside(new.kind, new.id)) }
+}
+
+/// What a repository tells whoever works in it was added or changed on its main branch.
+pub fn guidance_changed(tx: &mut Tx, new: &crate::context::Guidance) -> Result<(), Fault> {
+    tx.put(new)
+}
+pub fn guidance_removed(tx: &mut Tx, repository: &str, path: &str) -> Result<(), Fault> {
+    match tx.get::<crate::context::Guidance>(&(Scope::repo(repository).0, path.to_owned()))? {
+        Some(g) => tx.remove(&g),
+        None => Ok(()),
+    }
+}
+
+/// The evidence for an acceptance criterion changed (TKT-3).
+pub fn support_changed(
+    tx: &mut Tx,
+    ticket: &str,
+    criterion: &str,
+    supported: bool,
+    accepted: bool,
+) -> Result<(), Fault> {
+    let Some(mut t) = tx.get::<Ticket>(&ticket.to_owned())? else { return Ok(()) };
+    let Some(c) = t.criteria.iter_mut().find(|c| c.id == criterion) else { return Ok(()) };
+    if (c.supported, c.accepted) == (supported, accepted) {
+        return Ok(());
+    }
+    (c.supported, c.accepted) = (supported, accepted);
+    tx.put(&t)?;
+    let e = said::SupportChanged { ticket: t.id.clone(), criterion: criterion.into(), supported, accepted };
+    tx.emit(&t.scope(), &t.subject(), &e)?;
+    if life::settle(tx, &t.id, false)? { ripple(tx, On::Ticket(t.id)) } else { Ok(()) }
+}

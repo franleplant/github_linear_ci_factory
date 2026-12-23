@@ -296,6 +296,9 @@ pub struct Hold {
     pub runner: String,
     /// When another runner may take the step if this one says nothing.
     pub until: u64,
+    /// The access token the step works with. It ends with the hold.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
 }
 
 /// A step of a run, or one item of a step with `each`.
@@ -330,6 +333,9 @@ pub struct StepRun {
     pub machines: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hold: Option<Hold>,
+    /// The machine that has or had the current attempt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runner: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub started_at: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

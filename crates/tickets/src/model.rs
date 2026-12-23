@@ -1,22 +1,46 @@
+//! What is stored about tickets, and the events they produce.
+
 use kernel::record::index;
-use kernel::{EventType, Fault, Level, Record, Scope, View};
-use rules::graph::Links;
+use kernel::trust::Origin;
+use kernel::{Record, Scope};
 use rules::lease::{self, Lease};
+use rules::tickets as rule;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::BTreeMap;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum Status {
-    Backlog,
-    NotStarted,
-    InProgress,
-    Done,
-    Cancelled,
+macro_rules! mirror {
+    ($(#[$doc:meta])* $name:ident of $of:path { $($(#[$vdoc:meta])* $v:ident),+ }) => {
+        $(#[$doc])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+        #[serde(rename_all = "snake_case")]
+        pub enum $name { $($(#[$vdoc])* $v),+ }
+        impl $name {
+            pub fn rule(self) -> $of { use $of as O; match self { $($name::$v => O::$v),+ } }
+        }
+        impl From<$of> for $name {
+            fn from(x: $of) -> Self { use $of as O; match x { $(O::$v => $name::$v),+ } }
+        }
+    };
 }
-impl Status {
-    pub fn is_finished(self) -> bool {
-        matches!(self, Status::Done | Status::Cancelled)
+mirror! {
+    /// The fixed categories. A team's own statuses each belong to one (PLAN-1).
+    Category of rule::Category { Triage, Backlog, NotStarted, InProgress, InReview, Done, Cancelled, Duplicate }
+}
+mirror! {
+    /// What moved a ticket.
+    Cause of rule::Cause {
+        Planned, Claimed, HoldEnded, TakenOver, ReviewStarted, ReviewEnded, Completed, Finished, Cancelled,
+        MarkedDuplicate, Reopened, ByHand
+    }
+}
+impl Category {
+    pub fn is_closed(self) -> bool {
+        self.rule().is_closed()
+    }
+    pub fn is_held(self) -> bool {
+        self.rule().is_held()
     }
 }
 
@@ -26,18 +50,48 @@ pub struct Hold {
     pub holder: String,
     /// Quote this to act as the holder. It goes up each time the ticket is claimed.
     pub epoch: u64,
-    /// Milliseconds since 1970. Absent when the hold does not run out.
+    /// Milliseconds since 1970. Absent while the clock is stopped, or if the hold does not run out.
     pub until: Option<u64>,
+    /// How long it lasts without a sign of life, in milliseconds. Absent if it does not run out.
+    pub length: Option<u64>,
 }
 impl Hold {
+    pub fn new(l: Lease<String>, length: Option<u64>) -> Self {
+        Hold { holder: l.holder, epoch: l.epoch, until: (l.until != u64::MAX).then_some(l.until), length }
+    }
     pub fn lease(&self) -> Lease<String> {
         Lease { holder: self.holder.clone(), epoch: self.epoch, until: self.until.unwrap_or(u64::MAX) }
     }
-}
-impl From<Lease<String>> for Hold {
-    fn from(l: Lease<String>) -> Self {
-        Hold { holder: l.holder, epoch: l.epoch, until: (l.until != u64::MAX).then_some(l.until) }
+    pub fn duration(&self) -> u64 {
+        self.length.unwrap_or(u64::MAX)
     }
+}
+
+/// One thing that has to be true for the ticket to be done. It becomes a claim on the pull request
+/// that addresses it (TKT-3).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Criterion {
+    pub id: String,
+    pub text: String,
+    /// Current evidence supports it (EV-4).
+    #[serde(default)]
+    pub supported: bool,
+    /// An independent reviewer accepted that the evidence matches it (EV-26).
+    #[serde(default)]
+    pub accepted: bool,
+}
+
+/// What a ticket asks of its acceptance criteria before it is done.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Proof {
+    /// Nothing: the criteria are for people to read.
+    #[default]
+    None,
+    /// Every criterion is supported by evidence.
+    Supported,
+    /// Every criterion is supported, and a reviewer accepted each match.
+    Accepted,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -46,40 +100,201 @@ pub struct Ticket {
     pub team: String,
     pub title: String,
     pub description: String,
-    pub status: Status,
+    /// `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own.
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub category: Category,
+    /// One of the team's statuses, within the category.
+    pub status: String,
     /// 0 is urgent, 4 is lowest.
     pub priority: u8,
+    pub assignee: Option<String>,
+    pub labels: Vec<String>,
+    /// In whatever unit the team uses.
+    pub estimate: Option<u32>,
+    /// `YYYY-MM-DD`.
+    pub start: Option<String>,
+    /// `YYYY-MM-DD`.
+    pub due: Option<String>,
+    pub project: Option<String>,
+    pub milestone: Option<String>,
+    pub cycle: Option<String>,
+    /// How many cycles it was left over from (PLAN-5).
+    #[serde(default)]
+    pub rolled_over: u32,
+    /// Repositories the work is in.
+    pub repositories: Vec<String>,
+    /// What someone needs to be able to do to take it, such as `rust` or `design`.
+    pub needs: Vec<String>,
+    /// The team's own fields.
+    pub fields: BTreeMap<String, Value>,
+    pub criteria: Vec<Criterion>,
+    pub proof: Proof,
     pub created_by: String,
     pub created_at: u64,
     /// The log position it was created at, which orders tickets of the same priority.
     pub created_seq: u64,
+    pub updated_at: u64,
+    pub closed_at: Option<u64>,
     pub parent: Option<String>,
+    pub duplicate_of: Option<String>,
     pub hold: Option<Hold>,
     /// How many times it has been claimed.
     pub claims: u64,
+    /// Not to be started before this time, in milliseconds since 1970.
+    pub put_off: Option<u64>,
+    /// It waits on something unfinished. Kept up to date in the commit that changes what it waits on.
+    pub waiting: bool,
+    /// The latest time it or a parent is put off until. 0 if neither is.
+    pub later: u64,
+    /// The log position at which it was last reopened. What merged before then no longer completes it.
+    #[serde(default)]
+    pub reopened: u64,
+    /// Why it was closed, taken over, or completed anyway.
+    pub reason: Option<String>,
+    /// Someone completed it although something was missing (PLAN-10).
+    #[serde(default)]
+    pub completed_anyway: bool,
+    /// Removed at this time, leaving a line on its parent (TKT-19).
+    pub temporary_until: Option<u64>,
+    /// A short account of an old closed ticket (TKT-17). The ticket itself is kept.
+    pub summary: Option<String>,
+    /// Where its title, description and criteria came from (ACC-14).
+    pub origin: Origin,
+    /// The status to go back to when a hold ends.
+    #[serde(default)]
+    pub home: String,
+    /// The log position at which each field last changed, for combining edits made offline (TKT-21).
+    #[serde(default)]
+    pub changed: BTreeMap<String, u64>,
 }
 impl Ticket {
     pub fn lease(&self) -> Option<Lease<String>> {
         self.hold.as_ref().map(Hold::lease)
     }
+    pub fn has_expired(&self, now: u64) -> bool {
+        self.hold.is_some() && !lease::is_valid(&self.lease(), now)
+    }
     /// The ticket as it is at `now`. A hold that ran out counts at once, without waiting for
     /// anything to notice (LIFE-3).
     pub fn at(mut self, now: u64) -> Self {
-        if self.hold.is_some() && !lease::is_valid(&self.lease(), now) {
-            self.hold = None;
-            if self.status == Status::InProgress {
-                self.status = Status::NotStarted;
-            }
+        if self.has_expired(now) {
+            self.let_go();
         }
         self
     }
+    /// Nobody holds it any more, so anyone can take it.
+    pub fn let_go(&mut self) {
+        self.hold = None;
+        self.assignee = None;
+        self.category = Category::NotStarted;
+        self.status = std::mem::take(&mut self.home);
+    }
+    /// The text that is trusted, or not, as one.
+    pub fn content(&self) -> Vec<&str> {
+        [self.title.as_str(), &self.description]
+            .into_iter()
+            .chain(self.criteria.iter().map(|c| c.text.as_str()))
+            .chain(self.summary.as_deref())
+            .collect()
+    }
+    pub fn standing(&self) -> rule::Standing {
+        rule::Standing {
+            category: self.category.rule(),
+            held: self.hold.is_some(),
+            put_off: self.later,
+            waiting: self.waiting,
+        }
+    }
+    pub fn is_ready(&self, now: u64) -> bool {
+        rule::is_ready(self.standing(), now)
+    }
+    /// TKT-3.
+    pub fn criteria_met(&self) -> bool {
+        let (support, acceptance) = (self.proof != Proof::None, self.proof == Proof::Accepted);
+        self.criteria.iter().all(|c| rule::criterion_met(support, acceptance, c.supported, c.accepted))
+    }
+    /// Done, although not everything it said would be true is supported (PLAN-8).
+    pub fn done_without_support(&self) -> bool {
+        self.category == Category::Done && self.criteria.iter().any(|c| !c.supported)
+    }
     pub fn subject(&self) -> String {
         subject(&self.id)
+    }
+    pub fn brief(&self, now: u64) -> Brief {
+        let t = self.clone().at(now);
+        Brief {
+            ready: t.is_ready(now),
+            holder: t.hold.map(|h| h.holder),
+            supported: u32::try_from(t.criteria.iter().filter(|c| c.supported).count()).unwrap_or(u32::MAX),
+            criteria: u32::try_from(t.criteria.len()).unwrap_or(u32::MAX),
+            id: t.id,
+            team: t.team,
+            title: t.title,
+            kind: t.kind,
+            category: t.category,
+            status: t.status,
+            priority: t.priority,
+            assignee: t.assignee,
+            labels: t.labels,
+            estimate: t.estimate,
+            start: t.start,
+            due: t.due,
+            project: t.project,
+            milestone: t.milestone,
+            cycle: t.cycle,
+            rolled_over: t.rolled_over,
+            parent: t.parent,
+            waiting: t.waiting,
+            put_off: (t.later > now).then_some(t.later),
+            created_at: t.created_at,
+            updated_at: t.updated_at,
+            closed_at: t.closed_at,
+            fields: t.fields,
+        }
     }
 }
 pub fn subject(id: &str) -> String {
     format!("ticket:{id}")
 }
+
+/// A ticket without its texts, for lists.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Brief {
+    pub id: String,
+    pub team: String,
+    pub title: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub category: Category,
+    pub status: String,
+    pub priority: u8,
+    pub assignee: Option<String>,
+    pub holder: Option<String>,
+    pub labels: Vec<String>,
+    pub estimate: Option<u32>,
+    pub start: Option<String>,
+    pub due: Option<String>,
+    pub project: Option<String>,
+    pub milestone: Option<String>,
+    pub cycle: Option<String>,
+    pub rolled_over: u32,
+    pub parent: Option<String>,
+    /// It can be started now.
+    pub ready: bool,
+    /// It waits on something unfinished.
+    pub waiting: bool,
+    /// Not to be started before this time, set on it or on a parent.
+    pub put_off: Option<u64>,
+    /// How many acceptance criteria it has, and how many are supported by evidence.
+    pub criteria: u32,
+    pub supported: u32,
+    pub created_at: u64,
+    pub updated_at: u64,
+    pub closed_at: Option<u64>,
+    pub fields: BTreeMap<String, Value>,
+}
+
 impl Record for Ticket {
     const TABLE: &'static str = "ticket";
     type Key = String;
@@ -89,18 +304,43 @@ impl Record for Ticket {
     fn scope(&self) -> Scope {
         Scope::team(&self.team)
     }
+    fn origins(&self) -> Vec<&Origin> {
+        vec![&self.origin]
+    }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
-        let (priority, seq) = (u64::from(self.priority), self.created_seq);
-        let mut all = vec![index("open", (&self.team, self.status.is_finished(), priority, seq))];
-        // Ready work is found among `free` and holds that ran out, so that a swarm asking for
-        // work does not read everything already being worked on (QUAL-3).
+        let (priority, seq, closed) = (u64::from(self.priority), self.created_seq, self.category.is_closed());
+        let kind = if self.temporary_until.is_some() { "temporary" } else { "listed" };
+        // The latest closed first, the most urgent open first.
+        let order = if closed { u64::MAX - self.closed_at.unwrap_or(0) } else { priority };
+        let mut all = vec![index(kind, (&self.team, closed, order, seq))];
+        if let Some(at) = self.closed_at.filter(|_| self.summary.is_none()) {
+            all.push(index("whole", (&self.team, at)));
+        }
+        // Ready work is found among `free`, holds that ran out, and times that have come, so that a
+        // swarm asking for work does not read everything that is waiting or taken (QUAL-3).
         match &self.hold {
-            Some(h) => all.push(index("held", (&self.team, h.until.unwrap_or(u64::MAX)))),
-            None if self.status == Status::NotStarted => all.push(index("free", (&self.team, priority, seq))),
+            Some(h) => {
+                all.push(index("held", (&self.team, h.until.unwrap_or(u64::MAX))));
+                all.push(index("holder", (&h.holder, u64::MAX - self.claims, seq)));
+            }
+            None if self.category == Category::NotStarted && !self.waiting => all.push(if self.later == 0 {
+                index("free", (&self.team, priority, seq))
+            } else {
+                index("later", (&self.team, self.later))
+            }),
             None => {}
         }
-        if let Some(p) = &self.parent {
-            all.push(index("parent", (p,)));
+        let links = [
+            ("parent", &self.parent),
+            ("duplicate", &self.duplicate_of),
+            ("assignee", &self.assignee),
+            ("project", &self.project),
+            ("cycle", &self.cycle),
+        ];
+        for (name, to) in links {
+            if let Some(to) = to {
+                all.push(index(name, (to, closed, order, seq)));
+            }
         }
         all
     }
@@ -128,46 +368,273 @@ impl Record for Block {
     }
 }
 
-/// The links as stored. Use inside `as_system` when deciding readiness: a ticket waits on work
-/// the reader cannot see too, and what is shown to them is filtered afterwards.
-pub struct Stored<'a, 'b>(pub &'a View<'b>);
-impl Links<String> for Stored<'_, '_> {
-    type Error = Fault;
-    fn blockers(&mut self, t: &String) -> Result<Vec<String>, Fault> {
-        Ok(self.0.list::<Block>(&(t,), None, usize::MAX)?.items.into_iter().map(|b| b.blocker).collect())
-    }
-    fn parent(&mut self, t: &String) -> Result<Option<String>, Fault> {
-        Ok(self.0.get::<Ticket>(t)?.and_then(|t| t.parent))
-    }
-    fn children(&mut self, t: &String) -> Result<Vec<String>, Fault> {
-        Ok(self.0.by::<Ticket>("parent", &(t,), None, usize::MAX)?.items.into_iter().map(|t| t.id).collect())
-    }
-    fn duplicate_of(&mut self, _: &String) -> Result<Option<String>, Fault> {
-        Ok(None)
-    }
-    fn is_finished(&mut self, t: &String) -> Result<bool, Fault> {
-        Ok(self.0.get::<Ticket>(t)?.is_none_or(|t| t.status.is_finished()))
-    }
+/// A link that carries information and holds nothing up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RelationKind {
+    /// `ticket` was found while someone worked on `other`.
+    FoundWhile,
+    RelatedTo,
+    /// `ticket` takes the place of `other`.
+    Replaces,
+    /// `ticket` was closed as a duplicate of `other`. Kept on the ticket itself.
+    Duplicates,
 }
-
-macro_rules! events {
-    ($($name:ident $kind:literal $about:literal { $($f:ident: $t:ty),* })+) => {$(
-        #[derive(Serialize, JsonSchema)]
-        pub struct $name { $(pub $f: $t),* }
-        impl EventType for $name {
-            const KIND: &'static str = $kind;
-            const ABOUT: &'static str = $about;
+impl RelationKind {
+    fn name(self) -> &'static str {
+        match self {
+            RelationKind::FoundWhile => "found_while",
+            RelationKind::RelatedTo => "related_to",
+            RelationKind::Replaces => "replaces",
+            RelationKind::Duplicates => "duplicates",
         }
-    )+};
+    }
 }
-events! {
-    Created "ticket.created" "A ticket was created." { ticket: String }
-    Linked "ticket.linked" "A ticket was made to wait on another, or was given a parent." { ticket: String, other: String }
-    Unlinked "ticket.unlinked" "A link between two tickets was removed." { ticket: String, other: String }
-    Claimed "ticket.claimed" "Someone claimed a ticket and holds it." { ticket: String, holder: String, epoch: u64 }
-    Released "ticket.released" "The holder gave a ticket back." { ticket: String, holder: String }
-    Closed "ticket.closed" "A ticket was finished or cancelled." { ticket: String, status: Status }
-    Reopened "ticket.reopened" "A finished or cancelled ticket was opened again." { ticket: String }
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Relation {
+    pub ticket: String,
+    pub kind: RelationKind,
+    pub other: String,
+    pub team: String,
+}
+impl Record for Relation {
+    const TABLE: &'static str = "ticket_relation";
+    type Key = (String, String, String);
+    fn key(&self) -> Self::Key {
+        (self.ticket.clone(), self.kind.name().into(), self.other.clone())
+    }
+    fn scope(&self) -> Scope {
+        Scope::team(&self.team)
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        vec![index("other", (&self.other,))]
+    }
 }
 
-pub const WRITE: Level = Level::Write;
+/// What a ticket can wait on besides other tickets (TKT-6). Dates are kept on the ticket.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OutsideKind {
+    PullRequest,
+    Run,
+    Decision,
+}
+impl OutsideKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            OutsideKind::PullRequest => "pull_request",
+            OutsideKind::Run => "run",
+            OutsideKind::Decision => "decision",
+        }
+    }
+    pub fn words(self) -> &'static str {
+        match self {
+            OutsideKind::PullRequest => "pull request",
+            OutsideKind::Run => "run",
+            OutsideKind::Decision => "decision",
+        }
+    }
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Await {
+    pub ticket: String,
+    pub on: OutsideKind,
+    pub id: String,
+    pub team: String,
+}
+impl Record for Await {
+    const TABLE: &'static str = "ticket_await";
+    type Key = (String, String, String);
+    fn key(&self) -> Self::Key {
+        (self.ticket.clone(), self.on.name().into(), self.id.clone())
+    }
+    fn scope(&self) -> Scope {
+        Scope::team(&self.team)
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        vec![index("on", (self.on.name(), &self.id))]
+    }
+}
+
+/// What tickets need to know about a run or a decision. Its own area reports it through
+/// [`crate::outside`], in the commit that changes it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Outside {
+    pub kind: OutsideKind,
+    pub id: String,
+    pub scope: Scope,
+    /// What to call it, such as the question of a decision.
+    pub name: String,
+    pub finished: bool,
+    /// How it ended, such as the answer that was chosen.
+    pub outcome: Option<String>,
+}
+impl Record for Outside {
+    const TABLE: &'static str = "ticket_outside";
+    type Key = (String, String);
+    fn key(&self) -> Self::Key {
+        (self.kind.name().into(), self.id.clone())
+    }
+    fn scope(&self) -> Scope {
+        self.scope.clone()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PullState {
+    Draft,
+    Open,
+    Queued,
+    Merged,
+    Closed,
+}
+/// What tickets need to know about a pull request, reported by its area like [`Outside`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Pull {
+    pub id: String,
+    /// The place of its repository.
+    pub scope: Scope,
+    pub title: String,
+    pub branch: String,
+    pub state: PullState,
+    /// Something in PR-4 waits on its author (TKT-24).
+    pub needs_work: bool,
+    /// Someone with write access opened it, or accepted its links. Until then they count for nothing.
+    pub counts: bool,
+    /// Tickets it closes.
+    pub closes: Vec<String>,
+    /// Pull requests it comes after, including those below it in a stack.
+    pub after: Vec<String>,
+    /// Since when it has waited only on others. Kept here, whatever is reported.
+    #[serde(default)]
+    pub waiting_since: Option<u64>,
+    /// The log position at which it merged. Kept here too.
+    #[serde(default)]
+    pub merged: Option<u64>,
+}
+impl Pull {
+    pub fn in_review(&self) -> bool {
+        matches!(self.state, PullState::Open | PullState::Queued)
+    }
+}
+impl Record for Pull {
+    const TABLE: &'static str = "ticket_pull";
+    type Key = String;
+    fn key(&self) -> String {
+        self.id.clone()
+    }
+    fn scope(&self) -> Scope {
+        self.scope.clone()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        self.closes.iter().map(|t| index("closes", (t,))).collect()
+    }
+}
+
+/// What the holder leaves for whoever comes next (TKT-13).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Note {
+    pub ticket: String,
+    pub team: String,
+    pub seq: u64,
+    pub at: u64,
+    pub author: String,
+    /// What has been done.
+    pub progress: String,
+    /// What was learned, including what did not work.
+    pub findings: String,
+    /// What to do next.
+    pub next: String,
+    pub origin: Origin,
+}
+impl Record for Note {
+    const TABLE: &'static str = "ticket_note";
+    type Key = (String, u64);
+    fn key(&self) -> Self::Key {
+        // Latest first.
+        (self.ticket.clone(), u64::MAX - self.seq)
+    }
+    fn scope(&self) -> Scope {
+        Scope::team(&self.team)
+    }
+    fn origins(&self) -> Vec<&Origin> {
+        vec![&self.origin]
+    }
+}
+
+/// One change of status, kept for reports (PLAN-14) and never changed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Moved {
+    pub ticket: String,
+    pub team: String,
+    pub seq: u64,
+    /// Counts moves of one ticket in one commit.
+    pub nth: u64,
+    pub at: u64,
+    pub from: Option<Category>,
+    pub to: Category,
+    pub status: String,
+    pub cause: Option<Cause>,
+    /// Who did it, or who held the ticket if Plumbline did.
+    pub by: String,
+}
+impl Record for Moved {
+    const TABLE: &'static str = "ticket_moved";
+    type Key = (String, u64, u64);
+    fn key(&self) -> Self::Key {
+        (self.ticket.clone(), self.seq, self.nth)
+    }
+    fn scope(&self) -> Scope {
+        Scope::team(&self.team)
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        vec![index("team", (&self.team, self.at))]
+    }
+}
+
+#[macro_export]
+#[doc(hidden)]
+macro_rules! events {
+    ($($name:ident $kind:literal $about:literal { $($f:ident: $t:ty),* })+) => {
+        $(
+            #[derive(serde::Serialize, schemars::JsonSchema)]
+            pub struct $name { $(pub $f: $t),* }
+            impl kernel::EventType for $name {
+                const KIND: &'static str = $kind;
+                const ABOUT: &'static str = $about;
+            }
+        )+
+        pub fn register_events(r: kernel::Registry) -> kernel::Registry {
+            r$(.event::<$name>())+
+        }
+    };
+}
+pub mod said {
+    use super::{Category, Cause};
+    crate::events! {
+        Created "ticket.created" "A ticket was created." { ticket: String }
+        Changed "ticket.changed" "Someone edited a ticket." { ticket: String, fields: Vec<String> }
+        Assigned "ticket.assigned" "A ticket was assigned to someone, or to no one." { ticket: String, member: Option<String> }
+        Moved "ticket.moved" "A ticket changed status." { ticket: String, from: Category, to: Category, status: String, cause: Cause }
+        MovedTeam "ticket.moved_team" "A ticket moved from one team to another." { ticket: String, from: String, to: String }
+        Linked "ticket.linked" "A ticket was linked to another, or to something it waits on." { ticket: String, other: String, kind: String }
+        Unlinked "ticket.unlinked" "A link of a ticket was removed." { ticket: String, other: String, kind: String }
+        Claimed "ticket.claimed" "Someone claimed a ticket and holds it." { ticket: String, holder: String, epoch: u64 }
+        TakenOver "ticket.taken_over" "Someone with manage access took a ticket over from its holder." { ticket: String, from: String, holder: String, epoch: u64 }
+        Released "ticket.released" "The holder gave a ticket back." { ticket: String, holder: String }
+        Expired "ticket.hold_expired" "A hold on a ticket ran out, so others can take it." { ticket: String, holder: String }
+        Noted "ticket.noted" "The holder wrote down where the work stands." { ticket: String }
+        Closed "ticket.closed" "A ticket was finished, cancelled, or closed as a duplicate." { ticket: String, category: Category }
+        Reopened "ticket.reopened" "A closed ticket was opened again." { ticket: String }
+        Ready "ticket.ready" "What a ticket waited on has finished, so it can be started." { ticket: String }
+        MustWait "ticket.must_wait" "A ticket that someone holds waits on something again." { ticket: String, holder: String }
+        BlockerCancelled "ticket.blocker_cancelled" "Something a ticket waited on was cancelled and will not be done." { ticket: String, other: String }
+        StepRemoved "ticket.step_removed" "A temporary ticket was removed, leaving a line on its parent." { ticket: String, step: String }
+        Summarized "ticket.summarized" "A closed ticket was summarized, so that it costs less to read." { ticket: String }
+        ConflictFound "ticket.conflict" "An edit made offline could not be combined with what others did." { ticket: String, conflict: String, field: String }
+        ConflictSettled "ticket.conflict_settled" "Someone decided what to do with an edit made offline." { ticket: String, conflict: String, field: String, taken: bool }
+        Accepted "ticket.accepted" "A person said that a ticket's text can be relied on, although it came from outside." { ticket: String }
+        SupportChanged "ticket.support_changed" "The evidence for an acceptance criterion changed." { ticket: String, criterion: String, supported: bool, accepted: bool }
+    }
+}
