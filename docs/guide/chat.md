@@ -166,9 +166,9 @@ plumbline chat set-shared-members $SHARE $KIM   # refused
 plumbline chat disconnect-channel $SHARE   # refused
 ```
 
-`shared-with-us` lists the channels of others that you connected. Either side can end the sharing. Of all the times for keeping messages, the shortest counts for both.
+`chat shared` lists the channels of others that you connected. Either side can end the sharing. Of all the times for keeping messages, the shortest counts for both.
 
 ```sh
-plumbline chat shared-with-us
+plumbline chat shared
 plumbline chat stop-sharing $SHARE
 ```

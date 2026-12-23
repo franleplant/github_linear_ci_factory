@@ -51,7 +51,7 @@ It takes:
 | `teams` | list of text | Optional. |
 
 ```sh
-plumbline chat add-members $ROOM --members "[\"$KIM\"]"
+plumbline chat add-members $ROOM --members $KIM
 ```
 
 ## Archive channel
@@ -909,7 +909,7 @@ It answers:
 | `over` | yes or no | Optional. An agent in it got another sponsor, so it goes on in a new conversation. This one can only be read, and not by the agent. |
 
 ```sh
-plumbline chat open-direct "[\"$HELPER\"]"
+plumbline chat open-direct $HELPER
 ```
 
 ## Chat
@@ -1047,7 +1047,7 @@ It answers:
 | `cards` | list of {object, kind, title, state, tone, path, actions} | One for each object asked for, in the same order. Nothing, where you do not have access or there is no such object. |
 
 ```sh
-plumbline chat previews "[\"ticket:$TICKET\"]"
+plumbline chat previews ticket:$TICKET
 ```
 
 ## React
@@ -1222,7 +1222,7 @@ It answers:
 | `created_by` | text |  |
 
 ```sh
-plumbline chat save-group designers Designers "[\"$KIM\"]"
+plumbline chat save-group designers Designers $KIM
 ```
 
 ## Send later
@@ -1411,7 +1411,7 @@ It answers:
 | `path` | text | Optional. Where it opens, if you are in it. |
 
 ```sh
-plumbline chat set-shared-members $SHARE "[\"$KIM\"]"   # refused
+plumbline chat set-shared-members $SHARE $KIM   # refused
 ```
 
 ## Set status
@@ -1494,6 +1494,9 @@ Changes nothing.
 | Command line | `plumbline chat shared` |
 | API | `POST /api/v1/ORGANIZATION/chat.shared` |
 
+```sh
+plumbline chat shared
+```
 
 ## Follow in channel
 
