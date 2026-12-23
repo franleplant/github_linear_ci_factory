@@ -207,3 +207,9 @@ input[type="range"]::-moz-range-thumb { inline-size: 12px; block-size: 12px; bor
 .evidence > section > .status { white-space: normal; align-items: baseline; }
 .shows { display: grid; justify-items: start; gap: var(--s1); }
 .custom-view { inline-size: 100%; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--surface); }
+
+/* Shared in a conversation. */
+.shared {
+  max-inline-size: 40rem;
+  margin-block: var(--s2);
+}

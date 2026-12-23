@@ -24,6 +24,7 @@ covers = "code"
 file = "crates/rules/src/evidence.rs"
 check = "a_contradicted_claim_is_failing_and_never_supported"
 limits = "All cases with three pieces of evidence."
+completes = true
 
 [[claim]]
 supports = ["EV-4"]
@@ -33,6 +34,7 @@ covers = "code"
 file = "crates/rules/src/evidence.rs"
 check = "support_needs_more_than_the_producers_word"
 limits = "All cases with three pieces of evidence."
+completes = true
 
 [[claim]]
 supports = ["EV-21", "EV-26"]
@@ -42,6 +44,7 @@ covers = "code"
 file = "crates/rules/src/evidence.rs"
 check = "a_policy_is_met_only_by_evidence_that_meets_it"
 limits = "All cases with three pieces of evidence."
+completes = true
 
 [[claim]]
 supports = ["G6", "EV-9"]
@@ -60,6 +63,7 @@ covers = "code"
 file = "crates/rules/src/evidence.rs"
 check = "a_check_establishes_no_more_than_it_did"
 limits = "All cases of the rule."
+completes = true
 
 [[claim]]
 supports = ["EV-11", "MQ-5"]
@@ -87,6 +91,7 @@ covers = "code"
 file = "crates/evidence/tests/adapters.rs"
 check = "lean_proofs_show_what_they_rest_on"
 limits = "Real output of one version of Lean. Code that prints words that look like Lean's own would be believed."
+completes = true
 
 [[claim]]
 supports = ["EV-16", "EV-19"]
@@ -105,6 +110,15 @@ covers = "code"
 file = "crates/evidence/tests/adapters.rs"
 check = "property_tests_show_the_smallest_failing_case"
 limits = "Real output of proptest, quickcheck, Hypothesis, fast-check and rapid. Those for Java and Lean are read by their documentation only."
+
+[[claim]]
+supports = ["EV-16"]
+claim = "A failing case of proptest, Hypothesis, fast-check or rapid becomes text that makes the test try it every time."
+level = "tested"
+covers = "code"
+file = "crates/evidence/tests/adapters.rs"
+check = "a_failing_case_of_a_property_test_becomes_text_that_keeps_it"
+limits = "One case of each tool. That the tools accept the texts was tried by hand once. quickcheck and jqwik have no such text, because they have no place to keep a case."
 
 [[claim]]
 supports = ["G7", "EV-4"]
@@ -177,6 +191,7 @@ covers = "code"
 file = "crates/sim/tests/evidence.rs"
 check = "repeats_that_disagree_support_nothing"
 limits = "The results are handed in. Producing one again with a run is tried with the real runner."
+completes = true
 
 [[claim]]
 supports = ["EV-6"]
@@ -186,6 +201,7 @@ covers = "code"
 file = "crates/sim/tests/evidence.rs"
 check = "a_model_needs_a_tie_to_the_code"
 limits = "That the check that ties them compares enough is for a reviewer to judge."
+completes = true
 
 [[claim]]
 supports = ["EV-3", "EV-22"]
@@ -206,6 +222,15 @@ check = "a_branch_can_demand_evidence"
 limits = "One rule for one path."
 
 [[claim]]
+supports = ["EV-21"]
+claim = "A branch rule can ask for evidence only of changes that touch critical code, stored data, dependencies and the like, and the branch a change goes into decides."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "a_branch_can_demand_evidence_of_some_changes_only"
+limits = "Three of the seven kinds, with one change each. What a change does is told from its files, so what no pattern knows is missed."
+
+[[claim]]
 supports = ["EV-23"]
 claim = "The catalog says which properties became weaker, which are no longer checked, and which pull request changed them."
 level = "tested"
@@ -213,6 +238,7 @@ covers = "code"
 file = "crates/sim/tests/evidence.rs"
 check = "the_catalog_shows_what_weakened_or_stopped"
 limits = "One property and one pull request that changed it."
+completes = true
 
 [[claim]]
 supports = ["EV-25"]
@@ -221,7 +247,8 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/evidence.rs"
 check = "evidence_behind_a_merge_is_kept"
-limits = "One merge. Recordings are not reduced in quality yet."
+limits = "One merge. Recordings are kept as they are and never reduced in quality, which the requirement leaves open."
+completes = true
 
 [[claim]]
 supports = ["EV-10"]
@@ -231,6 +258,7 @@ covers = "code"
 file = "crates/evidence/tests/change.rs"
 check = "each_way_of_weakening_a_check_is_noticed"
 limits = "Examples of each kind in the languages that are read. Code is read by its form and not compiled, so a new way of writing a check can be missed."
+completes = true
 
 [[claim]]
 supports = ["EV-10"]
@@ -275,7 +303,8 @@ level = "demonstrated"
 covers = "code"
 file = "web/e2e/what-holds.spec.ts"
 check = "a claim is disputed, asked about and reviewed, and settings decide whose reports count"
-limits = "A case of TLC with five states. Turning it into a permanent test is offered only where the tool prints one."
+limits = "A case of TLC with five states. Text for a permanent test is offered for Kani, proptest, Hypothesis, fast-check and rapid. It is copied, not committed."
+completes = true
 
 [[claim]]
 supports = ["G7", "EV-1", "EV-2", "EV-5", "EV-6", "EV-10", "EV-16"]
@@ -294,6 +323,7 @@ covers = "code"
 file = "web/e2e/what-holds.spec.ts"
 check = "what people will see is shown before and after, in step"
 limits = "Chromium, two recordings and two pictures."
+completes = true
 
 [[claim]]
 supports = ["EV-12", "EV-13", "EV-17", "EV-18"]
@@ -430,3 +460,68 @@ covers = "code"
 file = "web/e2e/what-holds.spec.ts"
 check = "a ticket shows how what it asks for stands, wherever that is shown"
 limits = "One ticket and one pull request. Runs give their evidence to agents, and have no page yet. Releases, deployments and chat do not show evidence yet."
+
+[[claim]]
+supports = ["EV-8", "ACC-11"]
+claim = "A claim, a link to a check and an acceptance name the program that acted for a person, and a result names its run."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "evidence_names_the_program_or_run_behind_it"
+limits = "One program, one person and one run."
+
+[[claim]]
+supports = ["EV-16"]
+claim = "A text to paste into a terminal is left out when what the test printed could be a command."
+level = "tested"
+covers = "code"
+file = "crates/evidence/tests/adapters.rs"
+check = "a_text_to_paste_is_not_made_of_what_could_be_a_command"
+limits = "Two attempts, in the output of rapid. The other texts go into source files, where a reviewer reads them."
+
+[[claim]]
+supports = ["EV-2"]
+claim = "The sentence at the top counts every claim once: failing, supported, with a match to review, only asserted, disputed."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/evidence/src/standing.rs"
+check = "the_sentence_counts_every_claim_once"
+limits = "Every way for up to four claims to stand. The page says it in its own words, which people can have translated, and only one case of those is tried."
+completes = true
+
+[[claim]]
+supports = ["EV-1"]
+claim = "The page shows its parts in the order that is asked for: weakened checks, intent, claims, before and after, critical code, impact, everything else."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "a change is judged by what shows that it works, and a failing case explains itself"
+limits = "One change that has all of these. It has no comments from people, which come with the page of pull requests."
+
+[[claim]]
+supports = ["EV-13"]
+claim = "Code that no tool can measure is not called unused."
+level = "tested"
+covers = "code"
+file = "crates/evidence/src/critical.rs"
+check = "code_that_no_tool_can_measure_is_not_called_unused"
+limits = "A few examples."
+
+[[claim]]
+supports = ["EV-13"]
+claim = "A changed test or proof that ran is known to be a check itself."
+level = "tested"
+covers = "code"
+file = "crates/evidence/src/critical.rs"
+check = "a_check_is_known_by_its_name_and_its_file"
+limits = "It is known by the name of its function and its file, so one that is named by a text of its own is not."
+
+[[claim]]
+supports = ["EV-13"]
+claim = "For each changed piece of code the page says what ran it and for which claim, and lists those that nothing touches."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "a claim is disputed, asked about and reviewed, and settings decide whose reports count"
+limits = "One change. Most coverage tools say that a line ran and not which test ran it, and then the page names the tool."
+completes = true

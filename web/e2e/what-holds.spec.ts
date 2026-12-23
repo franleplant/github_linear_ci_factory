@@ -32,6 +32,9 @@ test("a change is judged by what shows that it works, and a failing case explain
   await open(page, path);
   const claim = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: /Two clerks giving money back/ }) });
   await expect(page.getByText("1 of 6 claims is failing on this version.")).toBeVisible();
+  // The order of EV-1, with what is empty left out.
+  const parts = page.locator(".evidence > section > header, .evidence > section > h2");
+  await expect(parts).toHaveText([/became weaker/, /^Intent/, /^Claims/, /^Before and after/, /^Critical code/, /^Impact/, /^Everything else/]);
   await say(page, "Before any code, the page says what should hold, and what shows it. One claim fails.");
   await expect(claim.getByText("Failing", { exact: true })).toBeVisible();
 
@@ -188,6 +191,10 @@ test("a claim is disputed, asked about and reviewed, and settings decide whose r
   await page.getByRole("dialog").getByRole("button", { name: "Link check to claim" }).click();
   await expect(claim.getByText("One order goes back once.")).toBeVisible();
 
+  // What runs each other piece of the change, and which claim that is for (EV-13).
+  await page.getByText(/^What exercises/).click();
+  await expect(page.getByText("It is a check itself, and it ran.").first()).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/evidence-pieces.png", fullPage: true });
   // A piece of code is hidden and shown again, for everyone.
   await page.getByRole("button", { name: "Hide this piece" }).first().click();
   await page.getByText("1 piece hidden by a reader").click();

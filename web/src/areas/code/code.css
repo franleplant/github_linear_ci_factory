@@ -85,6 +85,18 @@
   .sheet { padding: var(--s4); }
 }
 
+/* The kinds of change that a rule asks evidence of. */
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  gap: var(--s1) var(--s4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.kinds > legend, .kinds > .hint { grid-column: 1 / -1; margin: 0; }
+.kinds > legend { padding: 0; }
+
 .editing { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
 .editing .code-choose [aria-pressed="true"] { border-color: var(--chalk); background: var(--chalk-soft); }
 .editing .form { max-inline-size: 640px; padding-inline: 0; }
