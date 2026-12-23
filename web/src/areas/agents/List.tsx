@@ -95,7 +95,7 @@ function May(p: { d: AgentDefinition }) {
         <ul className="may">
           {places.map(({ s, level }) => (
             <li key={`${level} ${s}`}>
-              {teams.find((x) => x.scope === s)?.name ?? placeName(s)} <span className="muted small">{levelNames[level]}</span>
+              <bdi>{teams.find((x) => x.scope === s)?.name ?? placeName(s)}</bdi> <span className="muted small">{levelNames[level]}</span>
             </li>
           ))}
         </ul>
@@ -168,7 +168,7 @@ export function OneAgent() {
                             [t("Model"), d.model ? <span key="model" className="mono">{d.model}</span> : t("The first one connected")],
                             [t("If that does not answer"), d.fallback ? <span key="fallback" className="mono">{d.fallback}</span> : t("It stops")],
                             [t("Thinks"), effortNames[d.effort ?? "medium"]],
-                            ...(d.helpers?.length ? [[t("Can ask"), d.helpers.join(", ")]] : []),
+                            ...(d.helpers?.length ? [[t("Can ask"), <bdi key="helpers">{d.helpers.join(", ")}</bdi>]] : []),
                             [t("One task"), d.limits?.dollars != null ? t("at most {n} dollars", { n: d.limits.dollars }) : t("as the workflow allows")],
                             [t("30 days"), d.limits?.dollars_a_month != null ? t("at most {n} dollars", { n: d.limits.dollars_a_month }) : t("no limit of its own")],
                           ] as [string, React.ReactNode][])

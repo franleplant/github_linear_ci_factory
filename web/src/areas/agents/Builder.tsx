@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Scope, WorkflowDefinition, WorkflowProblem } from "../../api/ops.gen";
-import { plural, t } from "../../text";
+import { fromServer, plural, t } from "../../text";
 import { Act, Form, Loaded, Notice, Page, StatusMark } from "../../ui";
 import { Canvas } from "./Canvas";
 import { Choose } from "./fields";
@@ -41,7 +41,11 @@ export function WorkflowBuilder(p: Props) {
   // What was found last stays on screen while the next answer is on its way.
   const [found, setFound] = useState<{ problems: WorkflowProblem[]; abilities: string[] }>({ problems: [], abilities: [] });
   useEffect(() => {
-    if (checked.data) setFound(checked.data);
+    if (checked.data)
+      setFound({
+        problems: checked.data.problems.map((x) => ({ ...x, message: fromServer(x.message) })),
+        abilities: checked.data.abilities.map(fromServer),
+      });
   }, [checked.data]);
 
   // Someone may ask for the other one before the server has worked it out. It opens once it has.
@@ -60,7 +64,7 @@ export function WorkflowBuilder(p: Props) {
   return (
     <div className="making">
       <div className="making-head">
-        <div className="switch" role="group" aria-label={t("How to edit")}>
+        <div className="switch" role="group" aria-busy={!current} aria-label={t("How to edit")}>
           <button type="button" className="button" aria-pressed={draft.by === "drawing"} disabled={unreadable} onClick={() => show("drawing")}>
             {t("Drawing")}
           </button>
@@ -93,7 +97,7 @@ export function WorkflowBuilder(p: Props) {
       {found.problems.length > 0 && (
         <ul className="problems">
           {found.problems.map((x) => (
-            <li key={`${x.step} ${x.field} ${x.message}`}>{x.line ? t("Line {n}: {what}", { n: x.line, what: x.message }) : x.step != null ? t("Step {n}, {field}: {what}", { n: x.step + 1, field: x.field, what: x.message }) : `${x.field ? `${x.field}: ` : ""}${x.message}`}</li>
+            <li key={`${x.step} ${x.field} ${x.message}`}>{x.line ? t("Line {n}: {what}", { n: x.line, what: x.message }) : x.step != null ? t("Step {n}, {field}: {what}", { n: x.step + 1, field: x.field, what: x.message }) : x.field ? t("{field}: {what}", { field: x.field, what: x.message }) : x.message}</li>
           ))}
         </ul>
       )}

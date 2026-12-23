@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { titleOf, useRead } from "../../api/client";
 import type { AgentDefinition, AgentHand, AgentProblem, Effort, MachineSize, Ops } from "../../api/ops.gen";
-import { t } from "../../text";
+import { fromServer, t } from "../../text";
 import { Form, Loaded, Notice, Page } from "../../ui";
 import { Choose, Labelled, Line, Tick } from "./fields";
 import { areaName, areas } from "./tools";
@@ -243,7 +243,7 @@ function Editor(p: { agent?: string; version?: number; start: Draft; onDone: (ag
   const checked = useRead("agents.check", given(asked)).data;
   const providers = useRead("providers.list", {}).data?.items ?? [];
   const current = asked === draft ? checked : undefined;
-  const problems = checked?.problems ?? [];
+  const problems = (checked?.problems ?? []).map((x) => ({ ...x, message: fromServer(x.message) }));
   // Someone may ask for the other one before the server has worked it out. It opens once it has.
   const [wanted, setWanted] = useState<Draft["by"]>();
   const show = (by: Draft["by"]) => {
@@ -258,7 +258,7 @@ function Editor(p: { agent?: string; version?: number; start: Draft; onDone: (ag
   }, [wanted, current, draft]);
   return (
     <>
-      <div className="switch" role="group" aria-label={t("How to edit")}>
+      <div className="switch" role="group" aria-busy={!current} aria-label={t("How to edit")}>
         <button type="button" className="button" aria-pressed={draft.by === "form"} disabled={draft.by === "text" && current !== undefined && !current.definition} onClick={() => show("form")}>
           {t("Form")}
         </button>
