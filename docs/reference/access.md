@@ -39,7 +39,7 @@ It answers:
 ```sh
 GRACE=$(plumbline access add-member "Grace" person --only id)
 ADA=$(plumbline access add-member "Ada" agent --about "Fixes what users report" --only id)
-SCOUT=$(plumbline access add-member "Scout" agent --only id)
+HELPER=$(plumbline access add-member Helper agent --about "Answers questions" --only id)
 ```
 
 ## Add to team
