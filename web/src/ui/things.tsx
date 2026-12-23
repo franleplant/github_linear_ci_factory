@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import { type ComponentType, Suspense, createContext, type ReactNode, useContext } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router";
-import { type Refused, useRead } from "../api/client";
+import { type Refused, useAll } from "../api/client";
 import type { Happened } from "../api/ops.gen";
 import { t } from "../text";
 import { Notice, Waiting } from "./states";
@@ -130,7 +130,7 @@ export function Reference(p: { subject: string; plain?: boolean }) {
 
 /** The name of a place or an object. Its address stays where it has none, or where the reader cannot see it. */
 function Name(p: { of: string }) {
-  const team = useRead("access.teams", {}, p.of.startsWith("team:")).data?.items.find((x) => x.scope === p.of);
+  const team = useAll("access.teams", {}, p.of.startsWith("team:")).data?.items.find((x) => x.scope === p.of);
   const glance = useGlance(p.of).data;
   return <bdi>{team?.name ?? glance?.title ?? p.of}</bdi>;
 }
