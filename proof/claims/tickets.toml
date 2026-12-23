@@ -95,7 +95,7 @@ level = "tested"
 covers = "code"
 file = "crates/store-pg/tests/postgres.rs"
 check = "a_thousand_agents_claim_at_once_and_none_collide"
-limits = "Real threads and Postgres on one machine of 4 cores, best of three rounds, 1,000 tickets. Not measured at the size in QUAL-2."
+limits = "Real threads and Postgres on one machine of 4 cores, the best of three to eight rounds, 1,000 tickets. Rounds on a busy machine take up to about 1.5 seconds. Not measured at the size in QUAL-2."
 
 [[claim]]
 supports = ["G4", "G5", "TKT-7"]
