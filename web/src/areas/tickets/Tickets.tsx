@@ -1,7 +1,7 @@
 import { ChevronDown, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import type { Brief, Place } from "../../api/ops.gen";
 import { number, t } from "../../text";
 import { Act, FormButton, Loaded, Menu, More, Notice, Page, Tabs } from "../../ui";
@@ -56,7 +56,7 @@ function TeamPage(p: Showing & { actions?: ReactNode; children: ReactNode }) {
   const { team, view, teams } = p;
   const go = useNavigate();
   const here = teams.find((x) => idOf(x) === team);
-  const waiting = useRead("tickets.conflicts", { team }).data?.items.length ?? 0;
+  const waiting = useAll("tickets.conflicts", { team }).data?.items.length ?? 0;
   const toDecide = useTriage(team).data?.groups.reduce((n, g) => n + g.tickets.length, 0) ?? 0;
   const counts: Record<string, number> = { conflicts: waiting, ...(toDecide ? { triage: toDecide } : {}) };
   const tabs: [string, string][] = [
@@ -210,7 +210,7 @@ function Team(p: { teams: Place[]; team?: string; view?: string }) {
 }
 
 export function Tickets() {
-  const teams = useRead("access.teams", {});
+  const teams = useAll("access.teams", {});
   return (
     <Loaded read={teams}>
       {(page) => {

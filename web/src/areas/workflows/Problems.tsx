@@ -1,12 +1,12 @@
 // What fails now. Each problem is shown once, however many runs it made fail (WF-12).
 import { Link } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll } from "../../api/client";
 import type { FailingStep } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
 import { StatusMark, Time } from "../../ui";
 
 export function Failing(p: { workflow: string }) {
-  const all = useRead("workflows.problems", { workflow: p.workflow }).data?.items ?? [];
+  const all = useAll("workflows.problems", { workflow: p.workflow }).data?.items ?? [];
   if (all.length === 0) return null;
   const one = (x: FailingStep) => (
     <li key={`${x.on} ${x.step}`}>
@@ -28,5 +28,5 @@ export function Failing(p: { workflow: string }) {
 
 /** The workflows of a place, or of all, in which something fails now. */
 export function useFailing(place: string | undefined): Set<string> {
-  return new Set(useRead("workflows.problems", place ? { place } : {}).data?.items.map((x) => x.workflow));
+  return new Set(useAll("workflows.problems", place ? { place } : {}).data?.items.map((x) => x.workflow));
 }

@@ -1,6 +1,6 @@
 import { Eye, EyeOff, Plus } from "lucide-react";
 import { type ReactNode, useRef } from "react";
-import { useRead, useStart } from "../../api/client";
+import { useAll, useRead, useStart } from "../../api/client";
 import type { CheckWarning, CriticalPiece, EvidenceAsked, JudgedClaim, Ops } from "../../api/ops.gen";
 import { fromServer, list, number, plural, t } from "../../text";
 import { Act, Anchored, By, FormButton, Loaded, Picker, Reference, Row, Rows, Section, StatusMark, Tag, TextField, Time } from "../../ui";
@@ -310,7 +310,7 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
   const read = useRead("evidence.view", { on: p.subject });
   const steady = useRef(new Steady());
   // A running copy says more than a recording of one.
-  const previews = useRead("previews.list", { about: p.subject }).data?.items.filter((d) => d.kind === "preview" && d.state === "open") ?? [];
+  const previews = useAll("previews.list", { about: p.subject }).data?.items.filter((d) => d.kind === "preview" && d.state === "open") ?? [];
   return (
     <Loaded read={read}>
       {(v) => {

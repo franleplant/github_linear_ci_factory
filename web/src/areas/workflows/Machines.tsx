@@ -1,7 +1,7 @@
 // The machines that do the work (CI-15).
 import { Server } from "lucide-react";
 import { useEffect, useState } from "react";
-import { org, useRead } from "../../api/client";
+import { org, useAll } from "../../api/client";
 import { plural, t } from "../../text";
 import { Act, Dialog, FormButton, Loaded, Notice, Reference, Row, Rows, StatusMark, Tag, TextField, Time } from "../../ui";
 import { PlaceField, PlaceName, useWhere } from "./common";
@@ -54,7 +54,7 @@ function AddMachine() {
 
 export function Machines() {
   const place = useWhere();
-  const read = useRead("machines.list", place ? { place } : {});
+  const read = useAll("machines.list", place ? { place } : {});
   return (
     <>
       <Loaded

@@ -1,7 +1,7 @@
 import { Pencil, Plus, Target } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import type { Ops } from "../../api/ops.gen";
 import { plural, t } from "../../text";
 import { CheckField, FormButton, Loaded, Menu, Notice, ObjectPage, Page, Row, Rows, Said, SelectField, Share, StatusMark, Tabs, TextField, Timeline } from "../../ui";
@@ -170,8 +170,8 @@ function LaneName(p: { lane: Lane }) {
 }
 
 function Projects() {
-  const now = useRead("projects.list", {});
-  const over = useRead("projects.list", { over: true }).data?.items ?? [];
+  const now = useAll("projects.list", {});
+  const over = useAll("projects.list", { over: true }).data?.items ?? [];
   return (
     <Loaded read={now}>
       {(r) => (
@@ -242,7 +242,7 @@ function OneInitiative() {
 function CyclesPage() {
   const { team = "" } = useParams();
   const go = useNavigate();
-  const teams = useRead("access.teams", {});
+  const teams = useAll("access.teams", {});
   return (
     <Loaded read={teams}>
       {(r) => {
@@ -277,7 +277,7 @@ function CyclesPage() {
 function InsightsPage() {
   const go = useNavigate();
   const { team } = useParams();
-  const teams = useRead("access.teams", {});
+  const teams = useAll("access.teams", {});
   return (
     <Loaded read={teams}>
       {(page) => {
