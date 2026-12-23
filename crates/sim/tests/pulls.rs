@@ -333,6 +333,76 @@ fn a_merge_says_why_it_was_allowed() {
     assert_eq!((&landed["met"][0]["waived"], &landed["rules"][0]["version"]), (&json!(true), &json!(2)));
 }
 
+/// CODE-17: a change that defines a required check anew waits for the version in force to pass, until
+/// a person who manages the repository accepts exactly that change.
+#[test]
+fn a_check_that_the_change_defines_anew_counts_once_a_person_accepted_that() {
+    const FILE: &str = ".forge/workflows/test.toml";
+    let mut o = Org::new();
+    let (ada, boss) = (o.add("Ada", "person", Some("write")), o.boss.clone());
+    let before = [("a", "1"), (FILE, "name = 'Test'\n")];
+    o.main = o.push(&boss, "main", Some(o.main), &[o.main], &before);
+    o.ok(
+        &boss,
+        "code.set_rule",
+        json!({ "repo": o.repo, "rule": { "pattern": "main", "checks": ["test"] }, "reason": "We agreed on it." }),
+    );
+    let report = |p: u64, check: &str, passed: bool, run: &str| {
+        let tree: Oid = o.get(p)["pull"]["trial"]["tree"].as_str().unwrap().parse().unwrap();
+        let (repo, check, run) = (o.repo.clone(), check.to_owned(), run.to_owned());
+        let say = move |tx: &mut kernel::Tx| {
+            let repo = code::ops::find(tx, &repo)?;
+            code::checks::report(tx, &repo, tree, &check, passed, &run).map(|()| Value::Null)
+        };
+        o.engine.system("r", "test", 10, say).unwrap();
+    };
+    let propose = |branch: &str, files: &[(&str, &str)]| {
+        let head = o.push(&ada, branch, None, &[o.main], files);
+        let i = json!({ "repo": o.repo, "branch": branch, "title": "Test anew", "description": "D" });
+        (o.ok(&ada, "pulls.create", i)["pull"]["id"].as_u64().unwrap(), head)
+    };
+
+    // Weakening a check is flagged as well, and accepted by someone who did not make the change.
+    let accept_warnings = |p: u64| {
+        for n in o.get(p)["needed"].as_array().unwrap().iter().filter(|n| n["what"] == "evidence") {
+            let mut i = n["resolve"]["input"].clone();
+            i["why"] = json!("The new one tests more.");
+            o.ok(&boss, "evidence.accept_warning", i);
+        }
+    };
+
+    let (p, head) = propose("anew", &[("a", "1"), (FILE, "name = 'Tests'\n")]);
+    report(p, "test", false, "old");
+    report(p, "test (as changed)", true, "new");
+    accept_warnings(p);
+    assert_eq!(o.needs(p), ["check_failed", "rules"]);
+    assert!(o.merge(&ada, p, head).is_err());
+    o.no(&ada, "pulls.accept_rules", json!({ "pull": p, "head": head }));
+    o.ok(&boss, "pulls.accept_rules", json!({ "pull": p, "head": head }));
+    assert!(o.needs(p).is_empty());
+
+    // Accepting one version says nothing about the next.
+    let next = o.push(&ada, "anew", Some(head), &[head], &[("a", "1"), (FILE, "name = 'None'\n")]);
+    report(p, "test (as changed)", true, "newer");
+    accept_warnings(p);
+    assert_eq!(o.needs(p), ["check_waiting", "rules"]);
+    o.ok(&boss, "pulls.accept_rules", json!({ "pull": p, "head": next }));
+    let landed = o.merge(&ada, p, next).unwrap()["pull"]["landed"].clone();
+    let passed = json!([{ "check": "test (as changed)", "run": "newer" }]);
+    assert!(landed["met"].as_array().unwrap().iter().any(|m| m["what"]["checks"]["passed"] == passed), "{landed}");
+
+    // Accepting another file, which defines no check, makes no difference to checks.
+    let main: Oid = landed["commit"].as_str().unwrap().parse().unwrap();
+    let head =
+        o.push(&ada, "owners", None, &[main], &[("a", "1"), (FILE, "name = 'None'\n"), (".forge/owners", "* @x")]);
+    let i = json!({ "repo": o.repo, "branch": "owners", "title": "Owners", "description": "D" });
+    let q = o.ok(&ada, "pulls.create", i)["pull"]["id"].as_u64().unwrap();
+    report(q, "test (as changed)", true, "other");
+    o.ok(&boss, "pulls.accept_rules", json!({ "pull": q, "head": head }));
+    accept_warnings(q);
+    assert_eq!(o.needs(q), ["check_waiting"]);
+}
+
 #[test]
 fn a_description_written_for_an_earlier_version_is_marked() {
     let o = Org::new();

@@ -136,6 +136,8 @@ struct Facts {
     changed_rules: Vec<String>,
     /// It touches code marked critical, and a rule asks for more because of that.
     critical: bool,
+    /// There was nothing before, neither on this branch nor on the default one.
+    first: bool,
 }
 
 /// The critical code that a change touches, as the version it is compared with marks it. A change
@@ -185,6 +187,7 @@ fn facts(
             tree: None,
             changed_rules: vec![],
             critical: false,
+            first: false,
         });
     };
     let kind = match from {
@@ -224,7 +227,7 @@ fn facts(
         Some(before) => !critical_touched(s, before, to)?.is_empty(),
         None => false,
     };
-    Ok(Facts { kind, merge_commit, unsigned, tree: Some(tree), changed_rules, critical })
+    Ok(Facts { kind, merge_commit, unsigned, tree: Some(tree), changed_rules, critical, first: start.is_none() })
 }
 
 /// What one rule, or none, finds missing.
@@ -232,13 +235,14 @@ fn against(v: &View, repo: &Repo, kept: Option<&Rule>, f: &Facts, through: &Thro
     let rule = kept.map(|k| &k.rule);
     let member = &v.actor().member;
     let manages = || Ok::<_, Fault>(v.level(&repo.scope())? >= Level::Manage);
-    let open = match (rule, f.tree) {
-        (Some(r), Some(tree)) => checks::not_passed(v, repo, tree, r)?,
-        _ => vec![],
-    };
     let merge = match through {
         Through::Push | Through::Outside => None,
         Through::Merge(m) => Some(m),
+    };
+    let redefined = f.changed_rules.iter().any(|p| p == WORKFLOWS) && merge.is_some_and(|m| m.rules_accepted);
+    let open = match (rule, f.tree) {
+        (Some(r), Some(tree)) => checks::not_passed(v, repo, tree, r, redefined)?,
+        _ => vec![],
     };
     let waived = match (rule, merge.and_then(|m| m.waived_by.as_ref())) {
         (Some(r), Some(who)) => includes(v, &r.bypass, who)?,
@@ -269,7 +273,15 @@ fn against(v: &View, repo: &Repo, kept: Option<&Rule>, f: &Facts, through: &Thro
         changes_rules,
         rules_accepted: match merge {
             Some(m) => m.rules_accepted,
-            None => !changes_rules || manages()?,
+            None if !changes_rules => true,
+            // The first commits of a repository bring its rules with them. After that a person
+            // decides, and a push does not show that one is there (ACC-13).
+            None if f.first => manages()?,
+            None => match v.allow(Action::ChangeRules, &repo.scope()) {
+                Ok(()) => true,
+                Err(Fault::Refused(_)) => false,
+                Err(broken) => return Err(broken),
+            },
         },
     };
     let missing = branch::missing(rule.map(|r| demands(r, f.critical)).unwrap_or_default(), m);
@@ -380,10 +392,52 @@ fn say(n: &Need, branch: &str) -> String {
         }
         Need::PermissionToDelete => format!("A rule keeps {branch} from being deleted."),
         Need::AcceptedRules(files) => format!(
-            "This changes how changes to {branch} are judged ({}). Someone who manages the repository has to push it or accept it in a pull request.",
+            "This changes how changes to {branch} are judged ({}). A person who manages the repository has to accept that. Open a pull request for it, or make this change on screen.",
             if files.is_empty() { "a required check".into() } else { files.join(", ") }
         ),
     }
+}
+/// The same in short, for whoever looks at what a rule on trial would have refused.
+fn lacks(n: &Need) -> String {
+    match n {
+        Need::Checks(c) => format!("These checks had not passed: {}.", c.join(", ")),
+        Need::Queue => "It did not go through the merge queue.".into(),
+        Need::Approvals(1) => "It needed 1 more approval.".into(),
+        Need::Approvals(n) => format!("It needed {n} more approvals."),
+        Need::Evidence => "It lacked evidence.".into(),
+        Need::PermissionToPush => "Whoever pushed it may not push directly.".into(),
+        Need::NoMergeCommit(id) => format!("{} is a merge commit.", id.short()),
+        Need::Signature(id) => format!("Nobody known has signed {}.", id.short()),
+        Need::History => "It took commits off the branch.".into(),
+        Need::PermissionToDelete => "It deleted the branch.".into(),
+        Need::AcceptedRules(_) => "It changed how changes are judged, and nobody had accepted that.".into(),
+    }
+}
+/// Keeps what a rule on trial would have refused, for the page where it is set.
+fn note(
+    tx: &mut Tx,
+    rules: &[Rule],
+    id: &str,
+    (branch, commit): (&str, Option<Oid>),
+    missing: &[Need],
+) -> Result<(), Fault> {
+    let Some(rule) = rules.iter().find(|r| r.id == id) else { return Ok(()) };
+    let (at, by) = (tx.now(), tx.actor().author());
+    let new = WouldRefuse { at, by, branch: branch.into(), commit, missing: missing.iter().map(lacks).collect() };
+    tx.as_system("what a rule on trial finds is kept whoever makes the change", |tx| {
+        let old = tx.get::<Trial>(&(rule.repo.clone(), rule.id.clone()))?.filter(|t| t.version == rule.version);
+        let mut t = old.unwrap_or_else(|| Trial {
+            repo: rule.repo.clone(),
+            rule: rule.id.clone(),
+            version: rule.version,
+            refused: 0,
+            latest: Vec::new(),
+        });
+        t.refused += 1;
+        t.latest.insert(0, new);
+        t.latest.truncate(Trial::LATEST);
+        tx.put(&t)
+    })
 }
 /// A refusal that says what to do about everything that is missing.
 pub fn refusal(missing: &[Need], branch: &str) -> Fault {
@@ -486,6 +540,7 @@ pub fn move_ref(tx: &mut Tx, repo: &Repo, m: &Move, through: &Through) -> Result
             return Err(refusal(&verdict.missing, b));
         }
         for (rule, missing) in verdict.reported {
+            note(tx, &verdict.rules, &rule, (b, m.to), &missing)?;
             let e = Judged { repo: repo.id.clone(), branch: b.into(), rule, missing };
             tx.emit(&repo.scope(), &subject(repo, &m.name), &e)?;
         }

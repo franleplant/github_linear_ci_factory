@@ -71,7 +71,8 @@ pub(crate) fn refresh(tx: &mut Tx, p: &mut Pull) -> Result<(), Fault> {
         store(tx, &repo, &m.made)?;
         gate::keep(tx, &repo, &p.kept_as("merge"), t.commit)?;
         if let Some(commit) = t.commit {
-            let e = Tried { pull: p.id, repo: repo.id.clone(), commit, tree, head: p.head, onto };
+            let source_branch = Some(&p.from).filter(|f| f.repo == p.repo).map(|f| f.branch.clone());
+            let e = Tried { pull: p.id, repo: repo.id.clone(), commit, tree, source_branch, head: p.head, onto };
             tell(tx, p, &e)?;
         }
     }

@@ -4799,6 +4799,17 @@ export type RuleStep = {
   /** This ended the rule. */
   removed: boolean;
 };
+/** What a version of a rule would have refused while it only reports. */
+export type RuleTrial = {
+  repo: string;
+  rule: string;
+  /** The version that this is about. Changing the rule starts again. */
+  version: number;
+  /** How many changes it would have refused. */
+  refused: number;
+  /** The latest of them, newest first. */
+  latest: (WouldRefuse)[];
+};
 export type RuleUsed = {
   id: string;
   version: number;
@@ -6412,6 +6423,17 @@ export type WouldDo = {
   cost: number;
   /** `cost` is what it cost on average lately, and not the most that it could. */
   usual: boolean;
+};
+/** A change to a branch that a rule on trial would have refused. */
+export type WouldRefuse = {
+  /** Milliseconds since 1970. */
+  at: number;
+  by: Author;
+  branch: string;
+  /** Where the branch went. Absent if it was deleted. */
+  commit?: Oid | null;
+  /** What was missing, in words. */
+  missing: (string)[];
 };
 /** Who wrote something, for readers who may not see the list of members, such as guests. */
 export type Writer = {
@@ -9076,6 +9098,8 @@ export interface Ops {
   id: string;
 }; output: {
   rules: (Rule)[];
+  /** What those that only report would have refused so far. */
+  trials?: (RuleTrial)[];
 } };
   /** What has to be true before branches change: who can push, checks, approvals, evidence, and the merge queue. */
   "code.rules": { input: {
@@ -9084,6 +9108,8 @@ export interface Ops {
   branch?: string | null;
 }; output: {
   rules: (Rule)[];
+  /** What those that only report would have refused so far. */
+  trials?: (RuleTrial)[];
 } };
   /** Searches the default branch of every repository you can read: text, regular expressions, file paths, and definitions by name. */
   "code.search": { input: {

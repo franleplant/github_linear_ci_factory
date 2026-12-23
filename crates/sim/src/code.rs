@@ -97,18 +97,20 @@ impl Model {
         self.branches.is_empty() && *how == How::Push
     }
     /// Whether a move is allowed, and whether a missing check is the only thing against it.
-    fn allows(&self, branch: &str, to: Option<Oid>, how: &How, boss: bool) -> (bool, bool) {
-        self.judge(branch, to, how, boss, true)
+    fn allows(&self, branch: &str, to: Option<Oid>, how: &How, by: By) -> (bool, bool) {
+        self.judge(branch, to, how, by, true)
     }
     /// `critical` is off to see what would be allowed if no code were critical.
-    fn judge(&self, branch: &str, to: Option<Oid>, how: &How, boss: bool, critical: bool) -> (bool, bool) {
+    fn judge(&self, branch: &str, to: Option<Oid>, how: &How, by: By, critical: bool) -> (bool, bool) {
         let from = self.branches.get(branch).copied();
         let default = if self.is_first(how) { branch } else { &self.default };
         let covering: Vec<&Rule> =
             self.rules.iter().map(|r| &r.1).filter(|r| !r.report_only && (!r.main_only || branch == "main")).collect();
         let Some(to) = to else {
             return (
-                branch != default && covering.iter().all(|r| r.delete) && covering.iter().all(|r| !r.managers || boss),
+                branch != default
+                    && covering.iter().all(|r| r.delete)
+                    && covering.iter().all(|r| !r.managers || by.boss),
                 false,
             );
         };
@@ -130,7 +132,7 @@ impl Model {
             };
             other &= !r.queue || matches!(how, How::Merge { queue: true, .. });
             other &= waived || approvals >= if touches { r.approvals.max(r.critical) } else { r.approvals };
-            other &= !r.managers || boss || *how != How::Push;
+            other &= !r.managers || by.boss || *how != How::Push;
             other &= r.rewrite || from.is_none_or(|f| new.contains(&f));
             other &= !r.linear || new.difference(&base).all(|c| self.commits[c].parents.len() < 2);
             other &= !r.signed || new.difference(&base).all(|c| self.commits[c].signed);
@@ -142,13 +144,20 @@ impl Model {
             // Which code is critical is said from the first commit on, and that needs accepting too.
             let same = before.is_some_and(|b| self.commits[&b].owners == self.commits[&to].owners);
             let accepted = match how {
-                How::Push => boss,
+                // The first contents of all bring their rules. After that it takes a person.
+                How::Push => by.boss && (by.person || before.is_none()),
                 How::Merge { rules_accepted, .. } => *rules_accepted,
             };
             other &= same || accepted;
         }
         (other && check, other && !check)
     }
+}
+/// Whether the one who manages the repository moves a branch, and whether with their own sign-in.
+#[derive(Clone, Copy)]
+struct By {
+    boss: bool,
+    person: bool,
 }
 #[derive(PartialEq, Clone, Debug)]
 enum How {
@@ -179,7 +188,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
     let boss = Actor::member(&world::found(&servers[0], REALM).owner, "git");
     let ask = |s: &kernel::Engine, who: &Actor, op: &str, input: Value, key: String, now: u64| {
         // Rules are set on screen, by a person.
-        let who = Actor { in_person: op.ends_with("_rule"), ..who.clone() };
+        let who = Actor { in_person: who.in_person || op.ends_with("_rule"), ..who.clone() };
         world::insist(s, REALM, &who, op, input, &key, now)
     };
     let m = ask(&servers[0], &boss, "access.add_member", json!({ "name": "Ada", "kind": "agent" }), "ada".into(), 1);
@@ -210,7 +219,8 @@ pub fn run(seed: u64, steps: usize) -> Tally {
             servers[s] = server();
         }
         let is_boss = rng.one_in(3);
-        let who = if is_boss { &boss } else { &ada };
+        let by = By { boss: is_boss, person: is_boss && rng.one_in(2) };
+        let who = &Actor { in_person: by.person, ..if is_boss { boss.clone() } else { ada.clone() } };
         let branch = ["main", "main", "topic", "wip"][rng.below(4)].to_owned();
 
         match rng.below(10) {
@@ -287,7 +297,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 let new = Object::new(Kind::Blob, format!("edit {step}").into_bytes()).id();
                 m.commits.insert(new, Made { parents: vec![parent], tree, owners, text, signed: true });
                 let to = beside.clone().unwrap_or_else(|| branch.clone());
-                let (allowed, _) = m.allows(&to, Some(new), &How::Push, is_boss);
+                let (allowed, _) = m.allows(&to, Some(new), &How::Push, by);
                 let made = m.commits.remove(&new).unwrap();
                 let input = json!({ "repo": repo, "branch": branch, "from": saw, "new_branch": beside, "message": "Edit",
                     "changes": [{ "do": "write", "path": "a.txt", "text": format!("{text}") }] });
@@ -376,7 +386,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
             }
             continue;
         }
-        let (allowed, only_check) = m.allows(&branch, to, &how, is_boss);
+        let (allowed, only_check) = m.allows(&branch, to, &how, by);
         let name = format!("refs/heads/{branch}");
         let moves = Move { name: name.clone(), from, to };
         let answer = match &how {
@@ -456,7 +466,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 assert!(!allowed, "{}: {branch} from {from:?} to {to:?} by {how:?} was refused: {}", at(), r.message);
                 tally.refused += 1;
                 tally.unchecked += usize::from(only_check);
-                tally.critical += usize::from(m.judge(&branch, to, &how, is_boss, false).0);
+                tally.critical += usize::from(m.judge(&branch, to, &how, by, false).0);
                 tally.unsigned += usize::from(r.message.contains("takes only signed commits"));
                 if let (Some(c), true) = (to, received.is_some()) {
                     m.commits.remove(&c);
