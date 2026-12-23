@@ -459,6 +459,12 @@ impl<'a> View<'a> {
     pub fn is_paused(&self, m: &Member) -> Result<bool, Fault> {
         access::is_paused(self.state, m)
     }
+    /// The position of the last command, which is how long the log is.
+    pub fn position(&self) -> Result<u64, Fault> {
+        let head = self.state.get_raw(&encode("head"))?;
+        let head: Option<Value> = head.map(|b| serde_json::from_slice(&b)).transpose()?;
+        Ok(head.and_then(|h| h["seq"].as_u64()).unwrap_or(0))
+    }
     /// What happened to one object, newest first. `before` is the position of the last one already
     /// seen. Access is checked on each event, because an object can move from one place to another.
     pub fn history(&self, subject: &str, before: Option<u64>, limit: usize) -> Result<Vec<Happened>, Fault> {
@@ -490,7 +496,8 @@ impl<'a> View<'a> {
         }
         Ok(seen)
     }
-    /// The log itself, for people who manage the organization (ACC-8).
+    /// The log itself, for people who manage the organization (ACC-8). It has references to things
+    /// they may not see, so filter what is shown by [`View::level`] of each event's place.
     pub fn log(&self, after: u64, limit: usize) -> Result<Vec<LogRecord>, Fault> {
         self.require(&Scope::org(), Level::Manage)?;
         Ok(self.state.snapshot.log(after, limit)?)
@@ -665,6 +672,7 @@ impl<'a> Tx<'a> {
             scope: scope.clone(),
             data: serde_json::to_value(e)?,
             untrusted: self.untrusted_here(scope, self.from_outside)?.is_some(),
+            audited: E::AUDITED,
         });
         Ok(())
     }

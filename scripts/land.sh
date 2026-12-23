@@ -13,10 +13,28 @@ branch=$(git branch --show-current)
 [ -z "$(git status --porcelain)" ] || { echo "Commit your changes first." >&2; exit 1; }
 [ "$(gh api "repos/$repo/pulls/$pr" --jq .head.ref)" = "$branch" ] || { echo "Pull request $pr is not for $branch." >&2; exit 1; }
 
+# Brings main in. When both sides add operations or crates, two files that programs write conflict,
+# which means nothing: they are made again. Any other conflict needs someone to look.
+bring_main_in() {
+  local made="Cargo.lock web/src/api/ops.gen.ts" file
+  git merge --no-edit origin/main && return
+  for file in $(git diff --name-only --diff-filter=U); do
+    if [[ " $made " != *" $file "* ]]; then
+      echo "Resolve the conflicts with main, commit, and try again." >&2
+      return 1
+    fi
+    git checkout -q --theirs "$file"
+  done
+  cargo xtask generate
+  # shellcheck disable=SC2086
+  git add $made
+  git commit -q --no-edit
+}
+
 for attempt in 1 2 3 4 5; do
   git fetch -q origin main
   base=$(git rev-parse origin/main)
-  git merge --no-edit origin/main
+  bring_main_in
   scripts/check.sh
   git push -q origin "$branch"
   git fetch -q origin main
