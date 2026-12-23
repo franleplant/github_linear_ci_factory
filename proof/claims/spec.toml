@@ -1,0 +1,362 @@
+# Claims about the rules, checked by spec/check.sh. They are about the model, not the shipped code.
+# The format is in docs/PROOF.md. spec/TRACE.md lists every check and what is only stated.
+
+[[claim]]
+supports = ["G1", "MQ-1", "MQ-3"]
+claim = "The branch only ever moved to contents that had passed every check required at that moment."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Merge.lean"
+check = "only_tested"
+limits = "One commit at a time. Assumes that equal contents in the model means equal Git trees."
+
+[[claim]]
+supports = ["G1", "MQ-14", "LIFE-2"]
+claim = "The queue lands only tested contents while tests, policy changes and other moves of the branch overlap."
+level = "checked_within_limits"
+covers = "model"
+file = "spec/tla/MergeQueue.tla"
+check = "OnlyTestedLands"
+limits = "Up to 3 pull requests, 2 places tested at once, 2 versions and 2 policies. A stack counts as one entry. Exact bounds are in spec/check.py."
+
+[[claim]]
+supports = ["G2"]
+claim = "Every pull request that merged was approved at its current head, or had a recorded bypass, when it merged."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Merge.lean"
+check = "only_allowed"
+limits = "The policy is one approval. Evidence policy, code owners and independent review are left out."
+
+[[claim]]
+supports = ["G2", "MQ-13"]
+claim = "No pull request is on the branch twice."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Merge.lean"
+check = "merged_once"
+limits = "One commit at a time."
+
+[[claim]]
+supports = ["MQ-6"]
+claim = "Every queued entry leaves the queue in the end, if overtaking is limited."
+level = "checked_within_limits"
+covers = "model"
+file = "spec/tla/MergeQueue.tla"
+check = "QueueDrains"
+limits = "Up to 3 pull requests, 2 places tested at once, 2 versions and 2 policies. A stack counts as one entry. Exact bounds are in spec/check.py. Pauses, freezes and urgent fixes are left out."
+
+[[claim]]
+supports = ["MQ-4", "MQ-3"]
+claim = "Only the entry responsible for a failure is removed for it."
+level = "checked_within_limits"
+covers = "model"
+file = "spec/tla/MergeQueue.tla"
+check = "EvictOnlyCulprit"
+limits = "Up to 3 pull requests, 2 places tested at once, 2 versions and 2 policies. A stack counts as one entry. Exact bounds are in spec/check.py."
+
+[[claim]]
+supports = ["G3", "TKT-12", "TKT-23"]
+claim = "Once a lease has ended, its claim number never works again, even for the same agent."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Tickets.lean"
+check = "over_forever"
+limits = "Pushes to the working branch and handover notes are left out."
+
+[[claim]]
+supports = ["G3"]
+claim = "Only the live claim finishes a ticket, whatever stalls and comes back."
+level = "checked_within_limits"
+covers = "model"
+file = "spec/tla/Tickets.tla"
+check = "OnlyLiveClaimFinishes"
+limits = "Up to 3 tickets, 3 links, 2 sessions, 2 expired leases and 1 reopening. Links between tickets only."
+
+[[claim]]
+supports = ["G4", "TKT-9"]
+claim = "A ticket is listed as ready exactly when it is not started, not held, not put off, and everything it waits on has finished."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Tickets.lean"
+check = "ready_iff"
+limits = "Backlog, assignment, and waits on pull requests, runs and decisions are left out."
+
+[[claim]]
+supports = ["G4", "G5"]
+claim = "While a ticket is unfinished, some unfinished ticket is ready, held, or put off until a date."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Tickets.lean"
+check = "never_stuck"
+limits = "Links between tickets only."
+
+[[claim]]
+supports = ["G5", "TKT-7", "MQ-8"]
+claim = "If links pass the circle test and anything is unfinished, some ticket or pull request can always move."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Waits.lean"
+check = "progress"
+limits = "Waits on dates, runs and decisions are left out, as in G5."
+
+[[claim]]
+supports = ["G5"]
+claim = "Links added at the same time never form a circle of waits."
+level = "checked_within_limits"
+covers = "model"
+file = "spec/tla/Tickets.tla"
+check = "NoCycles"
+limits = "Up to 3 tickets, 3 links, 2 sessions, 2 expired leases and 1 reopening. Links between tickets only."
+
+[[claim]]
+supports = ["G6", "EV-9"]
+claim = "Evidence from another version with other inputs never sets the headline or supports a claim."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Evidence.lean"
+check = "stale_never_counts"
+limits = "Assumes that a check reports all of its inputs."
+
+[[claim]]
+supports = ["G7", "EV-4", "EV-5", "EV-6", "EV-26"]
+claim = "A strength is shown only if current, passing evidence about the product established it, and nothing contradicts it."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Evidence.lean"
+check = "headline_earned"
+limits = "Assumes that the level recorded for each piece of evidence is what its tool established."
+
+[[claim]]
+supports = ["G8", "ACC-13"]
+claim = "Without access to a private object, nothing is allowed."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Access.lean"
+check = "private_is_closed"
+limits = "The rule only. That every route asks it is a property of the code."
+
+[[claim]]
+supports = ["G8", "FAC-27"]
+claim = "Whoever can read a run's result can read everything the run had read, or an exception allowed it."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Access.lean"
+check = "results_do_not_leak"
+limits = "The rule only. Assumes the run's reads are recorded completely."
+
+[[claim]]
+supports = ["G9", "ACC-12"]
+claim = "A run may do only what both its workflow and its sponsor may do at that moment."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Access.lean"
+check = "run_within"
+limits = "The rule only. That it is asked at each action is a property of the code."
+
+[[claim]]
+supports = ["G9", "FAC-10"]
+claim = "No chain of helpers has more authority than the run that started it."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Access.lean"
+check = "helpers_within"
+limits = "The rule only."
+
+[[claim]]
+supports = ["G10"]
+claim = "Each event gets exactly one outcome for each matching workflow that was on, also when it is delivered again."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Runs.lean"
+check = "exactly_one"
+limits = "One commit at a time."
+
+[[claim]]
+supports = ["G10", "WF-11", "WF-13"]
+claim = "Every accepted event gets its outcome in the end, through stalls, repeats and switching off."
+level = "checked_within_limits"
+covers = "model"
+file = "spec/tla/Workflows.tla"
+check = "EveryEventHandled"
+limits = "One workflow, up to 2 events, 2 steps, 2 runners, 1 stall, 1 repeated delivery and 1 pause."
+
+[[claim]]
+supports = ["WF-16", "LIFE-4"]
+claim = "No run hangs unless one is waiting for a person."
+level = "checked_within_limits"
+covers = "model"
+file = "spec/tla/Workflows.tla"
+check = "RunsSettle"
+limits = "One workflow, up to 2 events, 2 steps, 2 runners, 1 stall, 1 repeated delivery and 1 pause."
+
+[[claim]]
+supports = ["G11", "MCP-9"]
+claim = "Trying a step again later changes nothing and gets the first reply."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Runs.lean"
+check = "retry_changes_nothing"
+limits = "Effects inside Plumbline only."
+
+[[claim]]
+supports = ["G11"]
+claim = "No step takes effect twice, whatever stalls and comes back."
+level = "checked_within_limits"
+covers = "model"
+file = "spec/tla/Workflows.tla"
+check = "StepOnce"
+limits = "One workflow, up to 2 events, 2 steps, 2 runners, 1 stall, 1 repeated delivery and 1 pause."
+
+[[claim]]
+supports = ["WF-15"]
+claim = "No step takes effect after its run was cancelled."
+level = "checked_within_limits"
+covers = "model"
+file = "spec/tla/Workflows.tla"
+check = "NoEffectAfterCancel"
+limits = "One workflow, up to 2 events, 2 steps, 2 runners, 1 stall, 1 repeated delivery and 1 pause. Cleanup steps are left out."
+
+[[claim]]
+supports = ["FAC-9"]
+claim = "A step that needs approval never takes effect without it."
+level = "checked_within_limits"
+covers = "model"
+file = "spec/tla/Workflows.tla"
+check = "ApprovalHolds"
+limits = "One workflow, up to 2 events, 2 steps, 2 runners, 1 stall, 1 repeated delivery and 1 pause."
+
+[[claim]]
+supports = ["G12", "CHAT-16"]
+claim = "Every reader sees the conversation from its start in one order, without gaps or repeats."
+level = "checked_within_limits"
+covers = "model"
+file = "spec/tla/Messages.tla"
+check = "SameOrder"
+limits = "Up to 3 messages or 2 readers, and 1 crash. Edits and removals are not modelled."
+
+[[claim]]
+supports = ["G12"]
+claim = "A message shown as sent is kept, through crashes and lost replies."
+level = "checked_within_limits"
+covers = "model"
+file = "spec/tla/Messages.tla"
+check = "SentIsKept"
+limits = "Up to 3 messages or 2 readers, and 1 crash. Edits and removals are not modelled. Assumes that storage keeps what was stored."
+
+[[claim]]
+supports = ["G12", "CHAT-15"]
+claim = "A message goes away only by a command that removes that message."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Log.lean"
+check = "kept_unless_removed"
+limits = "Retention is one such command. Delivery to readers is left out."
+
+[[claim]]
+supports = ["G13"]
+claim = "The last record of an object always holds exactly its current value."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Log.lean"
+check = "value_is_recorded"
+limits = "Assumes that every change goes through this one operation and that storage is not altered underneath it."
+
+[[claim]]
+supports = ["G14", "ACC-14"]
+claim = "A run that took in untrusted content is never given a secret afterwards."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Access.lean"
+check = "no_secret_after_untrusted"
+limits = "Hiding secrets in logs is not modelled. Assumes that everything a run takes in is marked correctly."
+
+[[claim]]
+supports = ["G15"]
+claim = "The same request gets the same permission answer on every route."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Access.lean"
+check = "same_on_every_route"
+limits = "The rule only. That every view and action has a counterpart is a property of the product."
+
+[[claim]]
+supports = ["G16", "FAC-16"]
+claim = "No budget is ever exceeded, for any number of runs that share it."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Runs.lean"
+check = "never_over"
+limits = "Assumes that the most a request can cost is known before it starts. Budgets by period are left out."
+
+[[claim]]
+supports = ["LIFE-1"]
+claim = "In the lifecycle of pull requests, every state can be reached and none is stranded."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Life.lean"
+check = "pullRequest_sound"
+limits = "Which moves exist, not who may make them or when. Copied from PRODUCT.md by hand."
+
+[[claim]]
+supports = ["LIFE-2"]
+claim = "In the lifecycle of queue entries, every state can be reached and none is stranded."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Life.lean"
+check = "queueEntry_sound"
+limits = "Which moves exist, not who may make them or when. Copied from PRODUCT.md by hand."
+
+[[claim]]
+supports = ["LIFE-3"]
+claim = "In the lifecycle of tickets, every state can be reached and none is stranded."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Life.lean"
+check = "ticket_sound"
+limits = "Which moves exist, not who may make them or when. Copied from PRODUCT.md by hand."
+
+[[claim]]
+supports = ["LIFE-4"]
+claim = "In the lifecycle of runs, every state can be reached and none is stranded."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Life.lean"
+check = "run_sound"
+limits = "Which moves exist, not who may make them or when. Copied from PRODUCT.md by hand."
+
+[[claim]]
+supports = ["LIFE-5"]
+claim = "In the lifecycle of steps, every state can be reached and none is stranded."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Life.lean"
+check = "runStep_sound"
+limits = "Which moves exist, not who may make them or when. Copied from PRODUCT.md by hand."
+
+[[claim]]
+supports = ["LIFE-6"]
+claim = "In the lifecycle of decisions, every state can be reached and none is stranded."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Life.lean"
+check = "decision_sound"
+limits = "Which moves exist, not who may make them or when. Copied from PRODUCT.md by hand."
+
+[[claim]]
+supports = ["LIFE-7"]
+claim = "In the lifecycle of deployments, every state can be reached and none is stranded."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Life.lean"
+check = "deployment_sound"
+limits = "Which moves exist, not who may make them or when. Copied from PRODUCT.md by hand."
+
+[[claim]]
+supports = ["TKT-5", "TKT-11", "MQ-7"]
+claim = "The TLA+ and Lean versions of tickets and merging reach the same states."
+level = "tested"
+covers = "model"
+file = "spec/traces.py"
+check = "REPLAY"
+limits = "40 random behaviours of up to 30 steps for each. Workflows and messages have no Lean twin."

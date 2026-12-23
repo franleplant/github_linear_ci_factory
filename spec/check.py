@@ -21,7 +21,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 LIMIT = int(os.environ.get("TLC_LIMIT", "300"))  # seconds for one check
-JAR = os.environ.get("TLA2TOOLS", str(HERE / ".tools" / "tla2tools.jar"))
+JAR = os.environ.get("TLA2TOOLS_JAR", str(HERE / ".tools" / "tla2tools-1.7.4.jar"))
 
 MODELS = {
     "MergeQueue": {
