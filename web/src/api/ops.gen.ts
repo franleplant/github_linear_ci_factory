@@ -151,6 +151,20 @@ export type ApprovalGiven = {
   by: Author;
   review: number;
 };
+/** Something new for a notification of the browser. */
+export type Arrival = {
+  /** The object, such as `pull:12`. */
+  about: string;
+  /** Whoever did it. Absent if Plumbline did it by itself. */
+  by?: Author | null;
+  kind: NoticeKind;
+  /** The position of the log at which it happened. */
+  seq: number;
+  /** What the object is called now. */
+  title?: string | null;
+  /** What happened, in one sentence. */
+  what: string;
+};
 /** A file that a step left behind. */
 export type Artifact = {
   /** Whether that says something about the `code` or only about a `model` of it. */
@@ -1295,6 +1309,25 @@ export type NoticeReason = "asked" | {
 } | "yours" | "manages" | "mentioned" | {
   follows: string;
 };
+/** How everything of one kind from one source reaches someone. */
+export type NoticeRoute = {
+  kind: NoticeKind;
+  routes: NoticeRoutes;
+  source: NoticeSource;
+};
+/** By which ways one sort of thing reaches someone. */
+export type NoticeRoutes = {
+  /** The inbox. */
+  app: boolean;
+  /** A notification of the browser, while Plumbline is open in it. */
+  browser: boolean;
+  /** An email, a few minutes later unless it was dealt with by then. */
+  email: boolean;
+  /** The email that sums up each day. */
+  summary: boolean;
+};
+/** Who caused it. */
+export type NoticeSource = "person" | "agent" | "plumbline";
 /** One thing that happened. */
 export type Notification = {
   /** Milliseconds since 1970. */
@@ -1928,6 +1961,14 @@ export type ReviewRules = {
   threads?: boolean;
 };
 export type RoleName = "owner" | "admin" | "member" | "guest" | "outsider";
+/** One row of what someone can choose. */
+export type RouteShown = {
+  /** You chose it. Otherwise it is as it is for everyone to begin with. */
+  chosen: boolean;
+  kind: NoticeKind;
+  routes: NoticeRoutes;
+  source: NoticeSource;
+};
 /** A rule as it is kept. Every version stays, so that a merge can always show what it was judged by (PR-17). */
 export type Rule = {
   allow_delete?: boolean;
@@ -2220,6 +2261,13 @@ export type Subject = {
   member: string;
 } | {
   team: string;
+};
+/** When the daily summary goes out. */
+export type SummaryTime = {
+  /** The hour of the day, from 0 to 23. */
+  hour: number;
+  /** The time zone, such as `America/Argentina/Buenos_Aires`. */
+  zone: string;
 };
 export type TagView = {
   /** Milliseconds since 1970. */
@@ -3732,6 +3780,15 @@ export interface Ops {
   place: Scope;
   size: number;
 } };
+  /** What arrived since the last time that you chose to be shown by your browser. For a program that shows it at once. */
+  "inbox.arrived": { input: {
+  /** `seen` from the last time. Left out at first, which returns nothing but `seen`. */
+  after?: number | null;
+}; output: {
+  /** Oldest first, from the last ten minutes at most. */
+  items: (Arrival)[];
+  seen: number;
+} };
   /** Puts items that were cleared or put off in front of you again. What was dealt with in the meantime stays done. */
   "inbox.bring_back": { input: {
   /** The objects of the items, such as `pull:12`. */
@@ -3739,6 +3796,25 @@ export interface Ops {
 }; output: {
   /** The items that changed, by the objects they are about. */
   changed: (string)[];
+} };
+  /** Chooses what reaches you in the app, in the browser, by email and in the daily summary, when that summary is sent, and whether taking part in something follows it. */
+  "inbox.choose": { input: {
+  /** Whether taking part in something follows it from now on. */
+  follow_by_taking_part?: boolean | null;
+  /** Forget every way chosen before, and then change `routes`. */
+  reset?: boolean;
+  /** The ways to change. Those left out stay as they are. */
+  routes?: (NoticeRoute)[];
+  /** When the daily summary goes out. */
+  summary?: SummaryTime | null;
+}; output: {
+  /** Taking part in something follows it. */
+  follow_by_taking_part: boolean;
+  /** When the next summary goes out, in milliseconds since 1970. Absent if there is nothing in it yet. */
+  next_summary?: number | null;
+  /** One for each kind and source. */
+  routes: (RouteShown)[];
+  summary: SummaryTime;
 } };
   /** Takes items out of your inbox. They come back when something new happens. What you were asked to do is still yours to do. */
   "inbox.clear": { input: {
@@ -3827,6 +3903,16 @@ export interface Ops {
 }; output: {
   /** The items that changed, by the objects they are about. */
   changed: (string)[];
+} };
+  /** What reaches you in the app, in the browser, by email and in the daily summary, for each kind of thing and whoever caused it. */
+  "inbox.settings": { input: Record<string, never>; output: {
+  /** Taking part in something follows it. */
+  follow_by_taking_part: boolean;
+  /** When the next summary goes out, in milliseconds since 1970. Absent if there is nothing in it yet. */
+  next_summary?: number | null;
+  /** One for each kind and source. */
+  routes: (RouteShown)[];
+  summary: SummaryTime;
 } };
   /** Creates a larger goal that several projects serve. */
   "initiatives.create": { input: {
@@ -7830,7 +7916,9 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "files.discard": { title: "Discard upload", about: "Removes a file you uploaded and have not used anywhere.", query: false, destructive: false },
   "files.get": { title: "File", about: "What a file is, and its contents if it is small. Larger files have an address to download from.", query: true, destructive: false },
   "files.put": { title: "Upload file", about: "Uploads a small file that only you can see, to then use in a message, comment or release. Larger files go to the upload address.", query: false, destructive: false },
+  "inbox.arrived": { title: "What just arrived", about: "What arrived since the last time that you chose to be shown by your browser. For a program that shows it at once.", query: true, destructive: false },
   "inbox.bring_back": { title: "Bring back", about: "Puts items that were cleared or put off in front of you again. What was dealt with in the meantime stays done.", query: false, destructive: false },
+  "inbox.choose": { title: "Change notification settings", about: "Chooses what reaches you in the app, in the browser, by email and in the daily summary, when that summary is sent, and whether taking part in something follows it.", query: false, destructive: false },
   "inbox.clear": { title: "Clear", about: "Takes items out of your inbox. They come back when something new happens. What you were asked to do is still yours to do.", query: false, destructive: false },
   "inbox.count": { title: "Count your inbox", about: "How many items are open in your inbox, and how many of them wait for you to do something.", query: true, destructive: false },
   "inbox.follow": { title: "Follow or mute", about: "Chooses what you hear of a ticket, project, pull request, workflow, repository, or a path in a repository. What was chosen nearest to an object counts: the object itself, then what it is in.", query: false, destructive: false },
@@ -7838,6 +7926,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "inbox.follows": { title: "Whether you follow it", about: "Whether you follow an object, a repository or a path in it, and whether you chose that for it or for something it is in.", query: true, destructive: false },
   "inbox.list": { title: "Inbox", about: "What needs you or happened to what you follow, one item for each object, each with why you were told. What is dealt with elsewhere clears itself.", query: true, destructive: false },
   "inbox.put_off": { title: "Put off", about: "Takes items out of the way until a time. They come back sooner if you are asked for something new about them.", query: false, destructive: false },
+  "inbox.settings": { title: "Notification settings", about: "What reaches you in the app, in the browser, by email and in the daily summary, for each kind of thing and whoever caused it.", query: true, destructive: false },
   "initiatives.create": { title: "New initiative", about: "Creates a larger goal that several projects serve.", query: false, destructive: false },
   "initiatives.edit": { title: "Edit initiative", about: "Changes what you give and leaves the rest.", query: false, destructive: false },
   "initiatives.get": { title: "Initiative", about: "A larger goal, every project that serves it, and how far they have come.", query: true, destructive: false },
@@ -8024,6 +8113,7 @@ export const events: Record<string, string> = {
   "emergency.stopped": "All agent activity in a place was stopped at once.",
   "inbox.changed": "Something arrived in an inbox, came back, or was cleared.",
   "inbox.follow_changed": "Someone chose what they follow.",
+  "inbox.settings_changed": "Someone chose what reaches them, and how.",
   "initiative.changed": "A larger goal for projects was edited.",
   "initiative.created": "A larger goal for projects was created.",
   "invitation.accepted": "Someone accepted an invitation.",

@@ -71,6 +71,9 @@ pub(crate) fn followers(v: &View, about: &str, place: &Scope) -> Result<Vec<(Str
 /// otherwise. Agents are left out: they are told what is meant for them, and they take part in a
 /// great deal.
 pub(crate) fn takes_part(tx: &mut Tx, member: &str, about: &str, at: u64) -> Result<(), Fault> {
+    if crate::routes::chosen(tx, member)?.only_by_hand {
+        return Ok(());
+    }
     if !is_object(about) || !tx.get::<Member>(&member.to_owned())?.is_some_and(|m| m.is_active_person()) {
         return Ok(());
     }
