@@ -301,7 +301,7 @@ keep = [{ path = "results.xml", format = "junit" }]
 `;
 
 test("what a machine can show is shown again for what lands, and what a person read carries over", { tag: "@film" }, async ({ page, request }) => {
-  const s = await start(request, "counter", { retries: 1 }, { ...prices, "total.sh": "echo $(($1 * 2))\n" });
+  const s = await start(request, "lamp-till", { retries: 1 }, { ...prices, "total.sh": "echo $(($1 * 2))\n" });
   const { id: workflow } = await s.boss.use("workflows_save", { place: `repo:${s.code.id}`, text: trying("") });
   await s.boss.use("workflows_turn_on", { workflow });
   const p = await s.propose("add", "Add prices instead of doubling", { "total.sh": "echo $(($1 + $1))\n" });

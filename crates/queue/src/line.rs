@@ -940,6 +940,8 @@ pub fn result(tx: &mut Tx, repo: &str, commit: &str, check: &str, passed: bool, 
             let repo = change::repo(tx, &t.repo)?;
             code::checks::report(tx, &repo, t.tree, check, true, run)?;
         }
+        // Said in this same commit, so that nobody is told in between that it merges now.
+        t.proving = !t.asks && t.verdict(retries) == Verdict::Passed && !build::unproved(tx, &t)?.is_empty();
         tx.put(&t)?;
         if unreliable {
             let e = Unreliable {
