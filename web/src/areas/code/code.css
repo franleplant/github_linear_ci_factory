@@ -65,6 +65,9 @@
   .listing td:nth-child(1) { inline-size: auto; }
   .listing td:nth-child(3) { inline-size: 110px; }
   .code-beside { inline-size: 120px; }
+  /* There is room for one of the two, and the page of the commit says when. */
+  .code-beside a > time { display: none; }
+  .where .actions { margin-inline-start: 0; }
   .sheet { padding: var(--s4); }
 }
 

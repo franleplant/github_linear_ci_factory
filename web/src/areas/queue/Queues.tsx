@@ -4,7 +4,7 @@ import { Route, Routes, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Listed, QueueHalt, QueueRow, QueueTestShown } from "../../api/ops.gen";
 import { fromServer, fullTime, list, plural, rich, t } from "../../text";
-import { Act, CheckField, FormButton, Loaded, More, Notice, Page, Picker, Row, Rows, StatusMark, Tabs, TextField, Time, Who } from "../../ui";
+import { Act, By, CheckField, FormButton, Loaded, More, Notice, Page, Picker, Row, Rows, StatusMark, Tabs, TextField, Time } from "../../ui";
 import { OneEntry } from "./Entry";
 import { Measured } from "./Measured";
 import { Settings } from "./Settings";
@@ -134,7 +134,7 @@ function Halted(p: { halt: QueueHalt; title: string }) {
       <strong>{p.title}</strong>
       <p dir="auto">{p.halt.reason}</p>
       <p className="small">
-        <Who id={p.halt.by} /> <Time at={p.halt.at} />
+        <By of={p.halt.by} /> <Time at={p.halt.at} />
         {p.halt.until && <> · {t("Until {time}", { time: fullTime(p.halt.until) })}</>}
       </p>
     </div>
