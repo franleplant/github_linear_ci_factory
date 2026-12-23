@@ -17,7 +17,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/every-view.spec.ts"
 check = "every view can be used with the keyboard alone, and shows where it is"
-limits = "Does not judge whether the order makes sense, or operate each control."
+limits = "Two pages of one kind. Does not judge whether the order makes sense, or operate each control."
 
 [[claim]]
 supports = ["QUAL-7", "QUAL-6"]
@@ -26,7 +26,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/every-view.spec.ts"
 check = "every view fits a phone and the narrowest screen, with room for fingers"
-limits = "Shows that views fit, not that reviewing, triage and decisions are complete there. Those areas are not built yet."
+limits = "Two pages of one kind. Shows that views fit, not that reviewing, triage and decisions are complete there. Those areas are not built yet."
 
 [[claim]]
 supports = ["QUAL-7"]
@@ -35,7 +35,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/browsers.spec.ts"
 check = "a person writes a ticket, sees an agent take it, and finds it again"
-limits = "Playwright's builds of Firefox and WebKit on Linux, not the released browsers. No Android device."
+limits = "Two pages of one kind. Playwright's builds of Firefox and WebKit on Linux, not the released browsers. No Android device."
 
 [[claim]]
 supports = ["QUAL-8"]
@@ -44,7 +44,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/every-view.spec.ts"
 check = "every view says so when it is loading, offline, broken or closed to the reader"
-limits = "Failures are given by the check in place of the server. Does not judge the design of the states."
+limits = "One page of each kind. Failures are given by the check in place of the server. Does not judge the design of the states."
 
 [[claim]]
 supports = ["QUAL-8", "QUAL-12"]
