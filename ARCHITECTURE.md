@@ -78,6 +78,8 @@ A timer is a wish with nothing to do outside: `tx.at` sets it and `Registry::tim
 
 Large bytes go to the file store first, under the hash of their contents, and the commit then refers to them. A crash in between leaves an unused file, never a missing one.
 
+An operation may use the file store directly, through `view.service::<Files>()`, because something named by its hash is the same whenever it is read. `kernel::service` says what else may be a service. `crates/files` gives a file its place, and so its readers: upload it, then call `files::place` in the command that uses it.
+
 ## Storage
 
 Postgres holds two tables: key and value pairs, and the log. The meaning of keys belongs to the kernel, which also keeps every index in step with its record.
@@ -126,7 +128,7 @@ Postgres, the operating system, browsers, Git, the Rust and Lean compilers, and 
 
 ## Known limits today
 
-- 1,000 simultaneous claims against four servers and one Postgres, all sharing 4 cores, are answered in about 1 second at the median and 2 at worst. QUAL-3 asks for 1.
+- 1,000 simultaneous claims against four servers and one Postgres, all sharing 4 cores, are answered in about 0.4 seconds at the median and 0.6 at worst (QUAL-3 asks for 1). That is with 1,000 tickets, not yet at the reference size.
 - Live updates ask the log four times a second for each open page. They should wait for a Postgres notification.
 - Readiness is worked out by reading a ticket's links each time. At a million tickets, the number of unfinished waits should be kept on the ticket.
 - Connections to Postgres are not encrypted yet, and the server expects a TLS proxy in front.

@@ -14,3 +14,4 @@ tickets.workspace = true
 access.workspace = true
 docs.workspace = true
 events.workspace = true
+files.workspace = true

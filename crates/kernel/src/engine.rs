@@ -6,6 +6,7 @@ use crate::key::encode;
 use crate::log::{LogRecord, sha256_hex};
 use crate::op::{Fault, OpInfo, RefusalCode, Registry, Run};
 use crate::outbox::{self, Effect};
+use crate::service::Services;
 use crate::store::{Commit, Store, StoreError};
 use crate::tx::{State, Tx, View};
 use serde::{Deserialize, Serialize};
@@ -58,7 +59,7 @@ struct Done {
 }
 
 /// How many commands may share one commit.
-const BATCH: usize = 64;
+const BATCH: usize = 256;
 /// How far reactions may set off further reactions.
 const DEPTH: usize = 8;
 
@@ -84,6 +85,7 @@ struct Line {
 pub struct Engine {
     registry: Registry,
     store: Arc<dyn Store>,
+    services: Services,
     lines: Mutex<BTreeMap<String, Arc<Mutex<Line>>>>,
 }
 
@@ -96,7 +98,12 @@ pub(crate) fn head(state: &State) -> Result<Head, Fault> {
 
 impl Engine {
     pub fn new(registry: Registry, store: Arc<dyn Store>) -> Self {
-        Engine { registry, store, lines: Mutex::default() }
+        Engine { registry, store, services: Services::default(), lines: Mutex::default() }
+    }
+    /// Lets operations reach `service` through [`View::service`]. See [`crate::service`].
+    pub fn with<S: Send + Sync + 'static>(mut self, service: S) -> Self {
+        self.services.add(service);
+        self
     }
     pub fn registry(&self) -> &Registry {
         &self.registry
@@ -121,6 +128,44 @@ impl Engine {
         }
     }
 
+    /// Carries out one command as the last part of something larger, all in one commit: `before`
+    /// can still call it off, and `after` keeps what it answered. The log shows it as done by the
+    /// request's actor. This is how a workflow's step has its effect and is finished at the same
+    /// moment, so that it can neither happen twice nor after its run was stopped (G11, WF-15).
+    ///
+    /// `before` and `after` are Plumbline's own bookkeeping and are not checked against the actor's
+    /// access. The command is.
+    pub fn run_within(
+        &self,
+        realm: &str,
+        request: Request,
+        now: u64,
+        before: impl FnOnce(&mut Tx) -> Result<(), Fault> + Send + 'static,
+        after: impl FnOnce(&mut Tx, &Value) -> Result<(), Fault> + Send + 'static,
+    ) -> Answer {
+        let found = self.registry.ops.get(request.op.as_str()).map(|op| (op.name, op.needs_person, op.run));
+        let Some((name, needs_person, run)) = found else {
+            return Err(Fault::invalid(format!("There is no operation called {}.", request.op)));
+        };
+        let Request { actor, input, .. } = request;
+        if needs_person && !actor.in_person {
+            return Err(Fault::needs_person());
+        }
+        let all = move |tx: &mut Tx| {
+            tx.as_system("keeping track of who asked for this", before)?;
+            let output = match run {
+                Run::Command(f) => f(tx, input)?,
+                Run::Query(f) => f(tx, input)?,
+            };
+            tx.as_system("keeping track of who asked for this", |tx| after(tx, &output))?;
+            Ok(output)
+        };
+        self.line_up(
+            realm,
+            Box::new(move |engine, state, head, log| engine.commit(name, actor, now, state, head, log, false, all)),
+        )
+    }
+
     /// Reads as `actor`. Returns the log position that was read.
     pub fn look<T>(
         &self,
@@ -131,8 +176,9 @@ impl Engine {
     ) -> Result<(T, u64), Fault> {
         let mut result = Err(Fault::Broken("the store did not read".into()));
         self.store.read(realm, &mut |snapshot| {
-            let state = State::new(snapshot);
-            result = head(&state).and_then(|h| Ok((f(&View::new(&state, actor.clone(), now.max(h.clock)))?, h.seq)));
+            let state = State::new(snapshot, &self.services);
+            result = head(&state)
+                .and_then(|h| Ok((f(&View::new(&state, &self.registry, actor.clone(), now.max(h.clock)))?, h.seq)));
             Ok(())
         })?;
         result
@@ -166,6 +212,23 @@ impl Engine {
                 let run = |tx: &mut Tx| tx.as_system("work Plumbline does for itself", f);
                 engine.commit(name, actor, now, state, head, log, false, run)
             }),
+        )
+    }
+
+    /// Runs `f` as `actor`, checked like any operation, for a route that knows something no input
+    /// could be trusted to say, such as which bytes it just received. Everything else an actor can
+    /// do is a registered operation.
+    pub fn act(
+        &self,
+        realm: &str,
+        name: &'static str,
+        actor: Actor,
+        now: u64,
+        f: impl FnOnce(&mut Tx) -> Result<Value, Fault> + Send + 'static,
+    ) -> Answer {
+        self.line_up(
+            realm,
+            Box::new(move |engine, state, head, log| engine.commit(name, actor, now, state, head, log, false, f)),
         )
     }
 
@@ -280,7 +343,7 @@ impl Engine {
         let mut batch = Some(batch);
         let mut answers = Vec::new();
         let done = self.store.transact(realm, &mut |snapshot| {
-            let state = State::new(snapshot);
+            let state = State::new(snapshot, &self.services);
             let mut head = match head(&state) {
                 Ok(h) => Head { realm: realm.to_owned(), ..h },
                 Err(Fault::Store(e)) => return Err(e),
@@ -371,9 +434,8 @@ impl Engine {
     ) -> Answer {
         let next =
             Head { seq: head.seq + 1, hash: String::new(), clock: now.max(head.clock), realm: head.realm.clone() };
-        let known = |kind: &str| self.registry.events.contains_key(kind);
-        let view = View::new(state, actor.clone(), next.clock);
-        let mut tx = Tx::new(view, &next.realm, next.seq, &known);
+        let view = View::new(state, &self.registry, actor.clone(), next.clock);
+        let mut tx = Tx::new(view, &next.realm, next.seq);
         let output = f(&mut tx)?;
         let mut from = 0;
         for depth in 0.. {

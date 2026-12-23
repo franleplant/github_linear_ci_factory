@@ -102,6 +102,11 @@ impl Query for List {
         let end = v.end()?;
         let mut found: Vec<Change> = Vec::new();
         let Some(from) = i.after else {
+            if let Some(subject) = &i.subject {
+                let all = v.history(subject, None, LOOK)?;
+                let changes = all.into_iter().map(Change::from).filter(&wanted).take(limit).collect();
+                return Ok(Changes { changes, reached: end, more: false });
+            }
             // Backwards from the end, a stretch at a time.
             let mut to = end;
             let first = end.saturating_sub(LOOK as u64);

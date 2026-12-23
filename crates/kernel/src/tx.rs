@@ -4,16 +4,18 @@ use crate::access::{self, Actor, Grant, Member, Place, Scope, TeamMember};
 use crate::event::{Event, EventType};
 use crate::key::{KeyPart, encode};
 use crate::log::{LogRecord, sha256_hex};
-use crate::op::{Fault, RefusalCode};
+use crate::op::{Fault, RefusalCode, Registry};
 use crate::outbox::Effect;
 use crate::record::{Record, primary, primary_prefix, secondary};
+use crate::service::Services;
 use crate::store::{Pairs, Snapshot, StoreError};
 use rules::access::Level;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
-use std::ops::Deref;
+use std::ops::{Bound, Deref};
+use std::rc::Rc;
 
 type Layer = BTreeMap<Vec<u8>, Option<Vec<u8>>>;
 
@@ -30,12 +32,13 @@ pub struct Page<T> {
 /// the command now running. Private to the kernel.
 pub(crate) struct State<'a> {
     snapshot: &'a dyn Snapshot,
+    services: &'a Services,
     accepted: RefCell<Layer>,
     pending: RefCell<Layer>,
     read: RefCell<BTreeMap<Vec<u8>, Option<Vec<u8>>>>,
     /// Scans already made. The snapshot does not change, so commands
     /// that share a commit share these too.
-    scanned: RefCell<BTreeMap<Asked, Pairs>>,
+    scanned: RefCell<BTreeMap<Asked, Rc<Pairs>>>,
 }
 /// A scan's prefix, start and limit.
 type Asked = (Vec<u8>, Option<Vec<u8>>, usize);
@@ -46,9 +49,10 @@ const BLOCK: usize = 64;
 const PAGE: usize = 256;
 
 impl<'a> State<'a> {
-    pub fn new(snapshot: &'a dyn Snapshot) -> Self {
+    pub fn new(snapshot: &'a dyn Snapshot, services: &'a Services) -> Self {
         State {
             snapshot,
+            services,
             accepted: RefCell::default(),
             pending: RefCell::default(),
             read: RefCell::default(),
@@ -79,34 +83,57 @@ impl<'a> State<'a> {
         self.pending.borrow_mut().insert(key, value);
     }
     pub fn scan_raw(&self, prefix: &[u8], after: Option<&[u8]>, limit: usize) -> Result<Pairs, StoreError> {
-        let mut changed: Layer = BTreeMap::new();
-        for layer in [&self.accepted, &self.pending] {
-            let layer = layer.borrow();
-            let from = after.filter(|a| *a > prefix).unwrap_or(prefix).to_vec();
-            changed.extend(
-                layer
-                    .range(from..)
-                    .take_while(|(k, _)| k.starts_with(prefix))
-                    .filter(|(k, _)| after.is_none_or(|a| k.as_slice() > a))
-                    .map(|(k, v)| (k.clone(), v.clone())),
-            );
-        }
-        // Removed keys can hide at most this many, so asking for that many more is enough.
-        let removed = changed.values().filter(|v| v.is_none()).count();
-        let want = limit.saturating_add(removed).div_ceil(BLOCK).saturating_mul(BLOCK);
-        let asked = (prefix.to_vec(), after.map(<[u8]>::to_vec), want);
-        let known = self.scanned.borrow().get(&asked).cloned();
-        let stored = match known {
-            Some(pairs) => pairs,
-            None => {
-                let pairs = self.snapshot.scan(prefix, after, want)?;
-                self.scanned.borrow_mut().insert(asked, pairs.clone());
-                pairs
-            }
+        let (accepted, pending) = (self.accepted.borrow(), self.pending.borrow());
+        let from = match after.filter(|a| *a > prefix) {
+            Some(a) => Bound::Excluded(a),
+            None => Bound::Included(prefix),
         };
-        let mut merged: Layer = stored.into_iter().map(|(k, v)| (k, Some(v))).collect();
-        merged.append(&mut changed);
-        Ok(merged.into_iter().filter_map(|(k, v)| Some((k, v?))).take(limit).collect())
+        let mut accepted = accepted.range::<[u8], _>((from, Bound::Unbounded)).peekable();
+        let mut pending = pending.range::<[u8], _>((from, Bound::Unbounded)).peekable();
+
+        // What is stored is read a block at a time, because any number of keys can be removed since.
+        let size = limit.max(BLOCK).div_ceil(BLOCK).saturating_mul(BLOCK);
+        let mut block = self.block(prefix, after, size)?;
+        let mut at = 0;
+        let mut found = Vec::new();
+        while found.len() < limit {
+            if at == block.len() && at == size {
+                let last = block.last().map(|(k, _)| k.clone());
+                block = self.block(prefix, last.as_deref(), size)?;
+                at = 0;
+            }
+            let heads = [
+                pending.peek().map(|(k, _)| k.as_slice()).filter(|k| k.starts_with(prefix)),
+                accepted.peek().map(|(k, _)| k.as_slice()).filter(|k| k.starts_with(prefix)),
+                block.get(at).map(|(k, _)| k.as_slice()),
+            ];
+            let Some(key) = heads.into_iter().flatten().min().map(<[u8]>::to_vec) else { break };
+            // The latest change to a key is the one that counts.
+            let mut value = None;
+            if let Some((_, v)) = block.get(at).filter(|(k, _)| *k == key) {
+                value = Some(v.clone());
+                at += 1;
+            }
+            for layer in [&mut accepted, &mut pending] {
+                if let Some((_, v)) = layer.next_if(|(k, _)| **k == key) {
+                    value.clone_from(v);
+                }
+            }
+            if let Some(v) = value {
+                found.push((key, v));
+            }
+        }
+        Ok(found)
+    }
+    /// Stored pairs, shared by all the commands of one commit.
+    fn block(&self, prefix: &[u8], after: Option<&[u8]>, size: usize) -> Result<Rc<Pairs>, StoreError> {
+        let asked = (prefix.to_vec(), after.map(<[u8]>::to_vec), size);
+        if let Some(known) = self.scanned.borrow().get(&asked) {
+            return Ok(Rc::clone(known));
+        }
+        let pairs = Rc::new(self.snapshot.scan(prefix, after, size)?);
+        self.scanned.borrow_mut().insert(asked, Rc::clone(&pairs));
+        Ok(pairs)
     }
 
     pub fn get<R: Record>(&self, key: &R::Key) -> Result<Option<R>, Fault> {
@@ -175,6 +202,7 @@ fn unhex(s: &str) -> Result<Vec<u8>, Fault> {
 /// not exist.
 pub struct View<'a> {
     pub(crate) state: &'a State<'a>,
+    registry: &'a Registry,
     actor: Actor,
     now: u64,
     system: Cell<bool>,
@@ -191,15 +219,25 @@ pub struct Happened {
 }
 
 impl<'a> View<'a> {
-    pub(crate) fn new(state: &'a State<'a>, actor: Actor, now: u64) -> Self {
-        View { state, actor, now, system: Cell::new(false), levels: RefCell::default() }
+    pub(crate) fn new(state: &'a State<'a>, registry: &'a Registry, actor: Actor, now: u64) -> Self {
+        View { state, registry, actor, now, system: Cell::new(false), levels: RefCell::default() }
     }
     pub fn actor(&self) -> &Actor {
         &self.actor
     }
+    /// Everything the product can do and everything that can happen in it, for areas that work
+    /// with other areas' operations and events by name, as workflows do.
+    pub fn registry(&self) -> &Registry {
+        self.registry
+    }
     /// Milliseconds since 1970. Never goes backwards within an organization.
     pub fn now(&self) -> u64 {
         self.now
+    }
+    /// Something outside the log that this server was given, such as the file store. What it may
+    /// be used for is in [`crate::service`].
+    pub fn service<S: Send + Sync + 'static>(&self) -> Result<&'a S, Fault> {
+        self.state.services.get()
     }
     pub fn level(&self, scope: &Scope) -> Result<Level, Fault> {
         if self.system.get() {
@@ -291,6 +329,37 @@ impl<'a> View<'a> {
     pub fn end(&self) -> Result<u64, Fault> {
         Ok(crate::engine::head(self.state)?.seq)
     }
+    /// What happened to one object, newest first. `before` is the position of the last one already
+    /// seen. Access is checked on each event, because an object can move from one place to another.
+    pub fn history(&self, subject: &str, before: Option<u64>, limit: usize) -> Result<Vec<Happened>, Fault> {
+        let prefix = encode(&("history", subject));
+        let mut after = before.map(|b| encode(&("history", subject, u64::MAX - b)));
+        let mut seen = Vec::new();
+        while seen.len() < limit {
+            let found = self.state.scan_raw(&prefix, after.as_deref(), limit)?;
+            let last = found.len() < limit;
+            for (key, seq) in found {
+                let seq: u64 = serde_json::from_slice(&seq)?;
+                // A record of the commit now being made is not in the log yet.
+                for r in self.state.snapshot.log(seq.saturating_sub(1), 1)?.into_iter().filter(|r| r.seq == seq) {
+                    for event in r.events.into_iter().filter(|e| e.subject == subject) {
+                        if self.level(&event.scope)? >= Level::Read {
+                            seen.push(Happened { seq, at: r.at, actor: r.actor.clone(), event });
+                        }
+                    }
+                }
+                after = Some(key);
+                // Only between positions, so that `before` can continue from here.
+                if seen.len() >= limit {
+                    break;
+                }
+            }
+            if last {
+                break;
+            }
+        }
+        Ok(seen)
+    }
     /// The log itself, for people who manage the organization (ACC-8).
     pub fn log(&self, after: u64, limit: usize) -> Result<Vec<LogRecord>, Fault> {
         self.require(&Scope::org(), Level::Manage)?;
@@ -311,7 +380,6 @@ pub struct Tx<'a> {
     seq: u64,
     ids: u64,
     pub(crate) events: Vec<Event>,
-    known: &'a dyn Fn(&str) -> bool,
 }
 impl<'a> Deref for Tx<'a> {
     type Target = View<'a>;
@@ -321,8 +389,8 @@ impl<'a> Deref for Tx<'a> {
 }
 
 impl<'a> Tx<'a> {
-    pub(crate) fn new(view: View<'a>, realm: &str, seq: u64, known: &'a dyn Fn(&str) -> bool) -> Self {
-        Tx { view, realm: realm.to_owned(), seq, ids: 0, events: Vec::new(), known }
+    pub(crate) fn new(view: View<'a>, realm: &str, seq: u64) -> Self {
+        Tx { view, realm: realm.to_owned(), seq, ids: 0, events: Vec::new() }
     }
 
     /// Runs `f` without access checks. Only for consequences the actor did not choose, such as
@@ -387,10 +455,12 @@ impl<'a> Tx<'a> {
 
     /// Records that something happened to `subject`, and moves its version on.
     pub fn emit<E: EventType>(&mut self, scope: &Scope, subject: &str, e: &E) -> Result<(), Fault> {
-        if !(self.known)(E::KIND) {
+        if !self.view.registry.events.contains_key(E::KIND) {
             return Err(Fault::Broken(format!("event {} is not in the registry", E::KIND)));
         }
         self.state.put_raw(encode(&("version", subject)), Some(serde_json::to_vec(&self.seq)?));
+        let place = encode(&("history", subject, u64::MAX - self.seq));
+        self.state.put_raw(place, Some(serde_json::to_vec(&self.seq)?));
         self.events.push(Event {
             kind: E::KIND.into(),
             subject: subject.into(),

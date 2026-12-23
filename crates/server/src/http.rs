@@ -5,11 +5,10 @@
 //! - `POST /api/v1/{org}/{operation}`: any operation. The body is its input. `Idempotency-Key`,
 //!   `Expect-Version: subject@version` and `Preview: true` say how.
 
-use crate::{Clock, catalog, mcp};
+use crate::{Clock, catalog, follow, mcp};
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, get, post};
 use axum::{Json, Router};
@@ -17,11 +16,8 @@ use kernel::op::RefusalCode;
 use kernel::{Actor, Engine, Fault, Refusal, Request};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::convert::Infallible;
 use std::path::Path as FilePath;
 use std::sync::Arc;
-use std::time::Duration;
-use tokio_stream::wrappers::ReceiverStream;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::set_header::SetResponseHeaderLayer;
 
@@ -32,10 +28,22 @@ const COOKIE: &str = "session";
 pub struct Shared {
     pub engine: Arc<Engine>,
     pub clock: Clock,
+    /// Where people reach this server, such as `https://plumbline.example.com`. Set with
+    /// `PUBLIC_URL`. Without it, requests say.
+    pub public: Option<String>,
+}
+impl std::ops::Deref for Shared {
+    type Target = Engine;
+    fn deref(&self) -> &Engine {
+        &self.engine
+    }
 }
 impl Shared {
-    fn now(&self) -> u64 {
+    pub(crate) fn now(&self) -> u64 {
         (self.clock)()
+    }
+    pub(crate) fn address(&self, h: &HeaderMap) -> String {
+        self.public.clone().unwrap_or_else(|| format!("http://{}", text(h, "host").unwrap_or("localhost")))
     }
 }
 
@@ -61,11 +69,23 @@ pub fn doors() -> Vec<Door> {
             "/api/v1/{org}/follow",
             "What happens, as it happens, for keeping a page current.",
             "Follow a resource with subscriptions/listen.",
-            || get(follow),
+            || get(follow::follow),
         ),
         door("/api/catalog", "Every operation and event.", "tools/list and resources/templates/list.", || {
             get(|State(s): State<Shared>| async move { Json(catalog::catalog(s.engine.registry())) })
         }),
+        door(
+            "/files/{org}",
+            "Takes a file of any size.",
+            "files_put for up to 2 MB. For more, this same address with the agent's access token.",
+            crate::files::uploads,
+        ),
+        door(
+            "/files/{org}/{file}",
+            "Gives a file, or a part of it.",
+            "files_get for up to 2 MB. For more, this same address with the agent's access token.",
+            crate::files::downloads,
+        ),
         door(
             "/sign-in/{org}",
             "Signs a person in, in their browser.",
@@ -84,24 +104,32 @@ pub fn doors() -> Vec<Door> {
 /// The page may load from and talk to this server only, so the list of routes is all it can use.
 const PAGE_MAY: &str = "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
-pub fn router(engine: Arc<Engine>, clock: Clock, web: Option<&FilePath>) -> Router {
+/// Everything the server answers. A new address that is not an operation goes in [`doors`].
+pub fn router(engine: Arc<Engine>, web: Option<&FilePath>) -> Router {
+    router_at(engine, Arc::new(crate::now), web)
+}
+/// The same with a time of the caller's choosing.
+pub fn router_at(engine: Arc<Engine>, clock: Clock, web: Option<&FilePath>) -> Router {
+    let public = std::env::var("PUBLIC_URL").ok().map(|u| u.trim_end_matches('/').to_owned()).filter(|u| !u.is_empty());
     let mut r = Router::new().route(OPERATIONS, post(run));
     for d in doors() {
         r = r.route(d.path, (d.route)());
     }
-    let r = r.layer(DefaultBodyLimit::max(4 << 20)).with_state(Shared { engine, clock });
+    // A route that takes more says so itself.
+    let r = r.layer(DefaultBodyLimit::max(4 << 20)).with_state(Shared { engine, clock, public });
     let r = match web {
         // Addresses inside the web app are its own to understand.
         Some(dir) => r.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(dir.join("index.html")))),
         None => r,
     };
-    let always = |name, value| SetResponseHeaderLayer::overriding(name, HeaderValue::from_static(value));
+    // A file sets a stricter policy of its own.
+    let always = |name, value| SetResponseHeaderLayer::if_not_present(name, HeaderValue::from_static(value));
     r.layer(always(header::CONTENT_SECURITY_POLICY, PAGE_MAY))
         .layer(always(header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
         .layer(always(header::REFERRER_POLICY, "same-origin"))
 }
 
-fn fault(f: Fault) -> Response {
+pub(crate) fn fault(f: Fault) -> Response {
     let (status, body) = match f {
         Fault::Refused(r) => {
             let status = match r.code {
@@ -146,15 +174,15 @@ pub fn refused(r: &Refusal) -> Value {
 }
 
 /// Runs blocking work away from the threads that serve connections.
-async fn work<T: Send + 'static>(f: impl FnOnce() -> Result<T, Fault> + Send + 'static) -> Result<T, Fault> {
+pub(crate) async fn work<T: Send + 'static>(f: impl FnOnce() -> Result<T, Fault> + Send + 'static) -> Result<T, Fault> {
     tokio::task::spawn_blocking(f).await.unwrap_or_else(|e| Err(Fault::Broken(e.to_string())))
 }
 
-fn text<'a>(h: &'a HeaderMap, name: &str) -> Option<&'a str> {
+pub(crate) fn text<'a>(h: &'a HeaderMap, name: &str) -> Option<&'a str> {
     h.get(name).and_then(|v| v.to_str().ok())
 }
 
-async fn who(s: &Shared, org: &str, h: &HeaderMap, bearer_route: &'static str) -> Result<Actor, Fault> {
+pub(crate) async fn who(s: &Shared, org: &str, h: &HeaderMap, bearer_route: &'static str) -> Result<Actor, Fault> {
     let bearer = text(h, "authorization").and_then(|v| v.strip_prefix("Bearer "));
     let cookie = text(h, "cookie")
         .into_iter()
@@ -204,56 +232,6 @@ async fn run(
 }
 
 #[derive(Deserialize)]
-struct After {
-    /// The end of the log, if left out.
-    after: Option<u64>,
-}
-async fn follow(State(s): State<Shared>, Path(org): Path<String>, Query(q): Query<After>, h: HeaderMap) -> Response {
-    let mut actor = match who(&s, &org, &h, "api").await {
-        Ok(a) => a,
-        Err(f) => return fault(f),
-    };
-    // A browser that reconnects says what it saw last.
-    let from = text(&h, "last-event-id").and_then(|v| v.parse().ok()).or(q.after);
-    let (engine, realm, a, now) = (s.engine.clone(), org.clone(), actor.clone(), s.now());
-    let end = work(move || Ok(engine.look(&realm, a, now, |_| Ok(()))?.1));
-    let mut after = match (from, end.await) {
-        (Some(n), _) | (None, Ok(n)) => n,
-        (None, Err(f)) => return fault(f),
-    };
-    let (send, receive) = tokio::sync::mpsc::channel::<Result<Event, Infallible>>(64);
-    tokio::spawn(async move {
-        loop {
-            // Whether they are still signed in is checked again each time, as access is.
-            match who(&s, &org, &h, "api").await {
-                Ok(a) => actor = a,
-                Err(Fault::Store(_)) => {}
-                Err(_) => return,
-            }
-            let (engine, realm, a, now) = (s.engine.clone(), org.clone(), actor.clone(), s.now());
-            if let Ok((seen, at)) = work(move || Ok(engine.look(&realm, a, now, |v| v.events(after, 200))?.0)).await {
-                let full = at >= after + 200;
-                for happened in seen {
-                    let event = Event::default().id(happened.seq.to_string()).data(json!(happened).to_string());
-                    if send.send(Ok(event)).await.is_err() {
-                        return;
-                    }
-                }
-                after = at;
-                if full {
-                    continue;
-                }
-            }
-            tokio::select! {
-                () = tokio::time::sleep(Duration::from_millis(250)) => {}
-                () = send.closed() => return,
-            }
-        }
-    });
-    Sse::new(ReceiverStream::new(receive)).keep_alive(KeepAlive::default()).into_response()
-}
-
-#[derive(Deserialize)]
 struct Areas {
     #[serde(default)]
     areas: String,
@@ -265,27 +243,67 @@ async fn model_context(
     h: HeaderMap,
     Json(message): Json<Value>,
 ) -> Response {
+    if let Err(f) = same_origin(&s, &h) {
+        return f;
+    }
     if let Err(e) = mcp::headers_agree(&message, |name| text(&h, name)) {
         return (StatusCode::BAD_REQUEST, Json(e)).into_response();
     }
-    let actor = match who(&s, &org, &h, "mcp").await {
+    // Never the browser's cookie, which another page could make it send.
+    let mut bearer = HeaderMap::new();
+    bearer.extend(h.get(header::AUTHORIZATION).map(|v| (header::AUTHORIZATION, v.clone())));
+    let actor = match who(&s, &org, &bearer, "mcp").await {
         Ok(a) if !a.member.is_empty() => a,
-        Ok(_) => {
-            let mut r = fault(Fault::refuse(RefusalCode::SignIn, "Connect with an access token."));
-            r.headers_mut().insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
-            return r;
-        }
-        Err(f) => return fault(f),
+        Ok(_) => return sign_in_first(Fault::refuse(RefusalCode::SignIn, "Connect with an access token.")),
+        Err(f) => return sign_in_first(f),
     };
     let areas = q.areas.split(',').filter(|a| !a.is_empty()).map(Into::into).collect();
-    let now = s.now();
-    let answer =
-        work(move || Ok(mcp::answer(&mcp::Caller { engine: &s.engine, realm: &org, actor, areas, now }, &message)));
+    let address = s.address(&h);
+    if message["method"] == "subscriptions/listen" && mcp::is_newer(&message) {
+        return follow::listen(s, org, bearer, address, message).await;
+    }
+    let (now, newer) = (s.now(), mcp::is_newer(&message));
+    let answer = work(move || {
+        let caller = mcp::Caller { engine: &s, realm: &org, actor, areas, address: &address, now };
+        Ok(mcp::answer(&caller, &message))
+    });
     match answer.await {
-        Ok(Some(a)) => Json(a).into_response(),
+        Ok(Some(a)) => {
+            let status = match a["error"]["code"].as_i64() {
+                Some(-32601) if newer => StatusCode::NOT_FOUND,
+                _ => StatusCode::OK,
+            };
+            (status, Json(a)).into_response()
+        }
         Ok(None) => StatusCode::ACCEPTED.into_response(),
         Err(f) => fault(f),
     }
+}
+
+/// A page from somewhere else may not use this through a visitor's browser.
+fn same_origin(s: &Shared, h: &HeaderMap) -> Result<(), Response> {
+    let Some(origin) = text(h, "origin") else { return Ok(()) };
+    let local = |o: &str| {
+        let host = o.split_once("://").map_or(o, |(_, h)| h);
+        let name = host.rsplit_once(':').map_or(host, |(n, _)| n);
+        ["localhost", "127.0.0.1", "[::1]"].contains(&name)
+    };
+    let fine = match &s.public {
+        Some(public) => origin == public,
+        // Without a public address, this is a server for whoever is at this machine.
+        None => local(origin),
+    };
+    if fine { Ok(()) } else { Err((StatusCode::FORBIDDEN, Json(json!({ "jsonrpc": "2.0", "error": { "code": -32000, "message": "This page may not connect here." } }))).into_response()) }
+}
+
+/// Says how to sign in, along with what is wrong.
+fn sign_in_first(f: Fault) -> Response {
+    let sign_in = matches!(&f, Fault::Refused(r) if r.code == RefusalCode::SignIn);
+    let mut r = fault(f);
+    if sign_in {
+        r.headers_mut().insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+    }
+    r
 }
 
 #[derive(Deserialize)]

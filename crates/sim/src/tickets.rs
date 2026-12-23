@@ -5,9 +5,10 @@
 use crate::faults::FaultyStore;
 use crate::rng::Rng;
 use crate::world::{self, World};
+use files::store::Files;
 use kernel::log::first_tampered;
 use kernel::op::RefusalCode;
-use kernel::{Actor, Engine, Fault, Reply, Request};
+use kernel::{Actor, Fault, Reply, Request};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -88,7 +89,8 @@ const REALM: &str = "sim";
 pub fn run(seed: u64, steps: usize) -> Tally {
     let mut rng = Rng(seed);
     let store = Arc::new(FaultyStore::new(seed ^ 0xabcd, [0, 3, 10][rng.below(3)]));
-    let server = || Engine::new(app::registry(), store.clone());
+    let files = Files::memory();
+    let server = || app::engine(store.clone(), files.clone());
     let mut servers = [server(), server()];
     let World { owner, team } = world::found(&servers[0], REALM);
     let boss = Actor::member(&owner, "api");

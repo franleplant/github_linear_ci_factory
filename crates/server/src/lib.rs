@@ -5,6 +5,8 @@
 #![allow(clippy::disallowed_methods)]
 
 pub mod catalog;
+pub mod files;
+pub mod follow;
 pub mod http;
 pub mod mcp;
 pub mod upkeep;
