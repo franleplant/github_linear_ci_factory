@@ -28,6 +28,9 @@ pub struct Change {
     /// Who asked an agent to do it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_by: Option<String>,
+    /// They agreed to do what a model suggested.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub suggested: bool,
     /// The program that acted for the member, for `access.who`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
@@ -51,6 +54,7 @@ impl From<Happened> for Change {
             place: h.event.scope,
             by: h.actor.member,
             asked_by: h.actor.asked_by,
+            suggested: h.actor.suggested.is_some(),
             client: h.actor.client,
             route: h.actor.route,
             run: h.actor.run,

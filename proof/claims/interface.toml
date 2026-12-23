@@ -26,7 +26,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/every-view.spec.ts"
 check = "every view fits a phone and the narrowest screen, with room for fingers"
-limits = "Up to four pages of one kind. Shows that views fit, not that reviewing and decisions are complete there. Those areas are not built yet."
+limits = "Up to four pages of one kind. Shows that views fit, not that everything in them can be done there."
 
 [[claim]]
 supports = ["QUAL-7"]
@@ -39,12 +39,48 @@ limits = "Only triage, in Chrome's imitation of a phone. Suggestions and duplica
 
 [[claim]]
 supports = ["QUAL-7"]
+claim = "On a phone and with a finger, a person reads a conversation, replies in it and in a thread, and makes a decision that an agent waits for."
+level = "tested"
+covers = "code"
+file = "web/e2e/work-phone.spec.ts"
+check = "a person reads and replies from a phone, and decides what an agent waits for"
+limits = "Chrome's imitation of a phone, without its keyboard on screen. Files, editing and search in chat are not tried there."
+
+[[claim]]
+supports = ["QUAL-7"]
+claim = "On a phone and with a finger, a person claims and finishes work from the first screen."
+level = "tested"
+covers = "code"
+file = "web/e2e/work-phone.spec.ts"
+check = "a person takes and finishes work from a phone's first screen"
+limits = "One ticket, in Chrome's imitation of a phone."
+
+[[claim]]
+supports = ["QUAL-7"]
+claim = "On a phone and with a finger, a person sees what shows that a change works, and which step fails, reads its code, and asks for changes."
+level = "tested"
+covers = "code"
+file = "web/e2e/work-phone.spec.ts"
+check = "a person reviews a change from a phone: what shows that it works, its code, and an answer"
+limits = "Chrome's imitation of a phone. Comments on single lines, approving, merging and settling conflicts are not tried there."
+
+[[claim]]
+supports = ["QUAL-7"]
+claim = "On a phone and with a finger, a person tells a working agent something, pauses it, lets it go on, and stops it."
+level = "tested"
+covers = "code"
+file = "web/e2e/work-phone.spec.ts"
+check = "a person steers and stops an agent at work from a phone"
+limits = "A stand-in for the model, in Chrome's imitation of a phone. Runs without an agent, their logs and deployments are not tried."
+
+[[claim]]
+supports = ["QUAL-7"]
 claim = "Every view opens without errors, and a ticket can be written and followed live, in the engines of Firefox and Safari and on an iPhone's screen."
 level = "tested"
 covers = "code"
 file = "web/e2e/browsers.spec.ts"
 check = "a person writes a ticket, sees an agent take it, and finds it again"
-limits = "Up to four pages of one kind. Playwright's builds of Firefox and WebKit on Linux, not the released browsers. No Android device. The notice \"ResizeObserver loop completed with undelivered notifications\" is not counted as an error, on any view, so a part that keeps resizing itself would not be found here."
+limits = "Up to four pages of one kind. Playwright's builds of Firefox and WebKit on Linux, not the released browsers. No Android device."
 
 [[claim]]
 supports = ["QUAL-8"]
@@ -164,10 +200,28 @@ check = "forms in every area keep what others change, also where only the server
 limits = "A team and a template. That every form says what it edits is checked by the names of operations (`web/check/text.ts`), so one with an unusual name could be missed. Agents have to send `expect` themselves."
 
 [[claim]]
-supports = ["NAV-1"]
+supports = ["NAV-1", "NAV-12"]
 claim = "On a phone 320 pixels wide, every page that the page More names shows the same few main screens in full."
 level = "tested"
 covers = "code"
 file = "web/e2e/your-screens.spec.ts"
 check = "the main screens are on every page, also on a narrow phone"
 limits = "The first page of each area, in one browser. Whether these are the right main screens needs a person."
+
+[[claim]]
+supports = ["NAV-12"]
+claim = "Four places lead to the pages they hold, and every page that no place holds is on one list, which can be searched."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-screens.spec.ts"
+check = "a few main screens lead to every page there is"
+limits = "One page of each kind, in one browser. That no deeper page is reached only by its address is not shown by this."
+
+[[claim]]
+supports = ["NAV-12"]
+claim = "Without a model, the box on a phone still finds pages, and says that it cannot answer a question and who can change that."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-screens.spec.ts"
+check = "without a model the box still finds pages, and says that it cannot answer"
+limits = "One browser, one question and one page. Starting work from someone's words is not part of the box yet."

@@ -10,13 +10,13 @@ const ways: Record<string, string> = {
 };
 
 /** How something was done if it was not on screen, and who asked an agent for it (MCP-5). */
-export function Through(p: { route: string; askedBy?: string | null | undefined }) {
+export function Through(p: { route: string; askedBy?: string | null | undefined; suggested?: boolean | undefined }) {
   const name = useNames();
   const way = ways[p.route];
-  if (!way && !p.askedBy) return null;
+  if (!way && !p.askedBy && !p.suggested) return null;
   return (
     <span className="muted small">
-      {way} {p.askedBy && t("for {name}", { name: name(p.askedBy) })}
+      {way} {p.askedBy && t("for {name}", { name: name(p.askedBy) })} {p.suggested && t("as a model suggested")}
     </span>
   );
 }
