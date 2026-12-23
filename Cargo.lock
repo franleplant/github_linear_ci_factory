@@ -1792,6 +1792,7 @@ dependencies = [
  "kernel",
  "objects",
  "proptest",
+ "queue",
  "schemars",
  "serde",
  "serde_json",

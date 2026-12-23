@@ -43,22 +43,24 @@ pub fn before(v: &View, w: &Working, e: &Entry, group: usize) -> Result<Before, 
         [one] => pulls::model::get(v, one.pull)?.trial.map(|t| t.onto),
         _ => None,
     };
-    let recent = v.by::<Entry>("ended", &(&w.line.repo, &w.line.branch), None, BACK)?.items;
+    // Back from where the branch is, one landed pull request after the other.
     let (mut merged, mut since) = (Vec::new(), 0);
-    let mut found = false;
-    for m in recent.into_iter().filter(|m| m.state == State::Merged) {
-        for q in m.pulls.iter().rev() {
-            let Some(l) = v.get::<Pull>(&q.pull)?.and_then(|p| p.landed) else { continue };
-            merged.push((q.clone(), l.before, l.commit));
-            found |= Some(l.before) == known;
-        }
-        if m.ended.is_some_and(|t| t >= e.at) {
+    let mut at = change::tip(v, &w.repo, &w.line.branch)?;
+    while let Some(tip) = at.filter(|_| merged.len() < BACK) {
+        let landed = v.by::<Pull>("landed", &(&w.line.repo, tip.to_string()), None, 1)?.items.pop();
+        let Some((l, p)) = landed.and_then(|p| Some((p.landed.clone()?, p))) else { break };
+        merged.push((Queued { pull: p.id, head: p.head }, l.before, l.commit));
+        if l.at >= e.at {
             since = merged.len();
         }
-        if found && m.ended.is_none_or(|t| t < e.at) {
+        if Some(l.before) == known {
             since = merged.len();
             break;
         }
+        if known.is_none() && l.at < e.at {
+            break;
+        }
+        at = Some(l.before);
     }
     merged.truncate(since);
     parts.extend(merged.into_iter().rev());
