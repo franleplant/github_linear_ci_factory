@@ -9,6 +9,8 @@ Time, cost, waiting time and results of runs, by workflow, place and day, with s
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `usage_get` |

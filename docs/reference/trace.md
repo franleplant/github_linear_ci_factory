@@ -9,6 +9,8 @@ How one thing came to be and what came of it: who asked, the tickets, the runs, 
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `trace_show` |

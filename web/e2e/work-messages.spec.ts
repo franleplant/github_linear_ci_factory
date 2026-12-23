@@ -53,7 +53,12 @@ test("a message holds pictures, videos, files and the organization's own emoji, 
     { name: "opening.webm", mimeType: "video/webm", buffer: await clip(page) },
     { name: "prices.csv", mimeType: "text/csv", buffer: Buffer.from("size,price\nsmall,4\n") },
   ]);
-  await box.fill("**Here it is** :launch-day:\n\n```ts\nconst price = 4;\n```");
+  await box.fill("**Here it is** :launch-day:");
+  // Enter alone would send it.
+  for (const line of ["", "```ts", "const price = 4;", "```"]) {
+    await page.keyboard.press("Shift+Enter");
+    await page.keyboard.type(line);
+  }
   await expect(page.locator(".chat-attached li[aria-busy=false]")).toHaveCount(3);
   await page.keyboard.press("Enter");
   const m = says(page, "Here it is");
@@ -79,7 +84,7 @@ test("a message holds pictures, videos, files and the organization's own emoji, 
   await page.keyboard.press("Escape");
   await expect(m).toBeFocused();
   await page.keyboard.press("e");
-  const edit = m.getByRole("textbox", { name: "Edit message" });
+  const edit = page.getByRole("textbox", { name: "Edit message" });
   await edit.fill("**Here it is, once more** :launch-day:");
   await edit.press("Enter");
   await expect(says(page, "Here it is, once more")).toContainText("edited");

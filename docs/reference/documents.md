@@ -7,6 +7,8 @@ Everything that can be done with documents. [The guide](../guide/documents.md) e
 
 Takes a document out of the lists, or brings it back. Nobody can write in it meanwhile, and links to it still work.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `documents_archive` |
@@ -27,6 +29,8 @@ plumbline documents archive $DOC true
 ## Comment on document
 
 Comments on a passage of a document, or on all of it if you give no passage. Everyone who can read the document can comment.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -70,6 +74,8 @@ What was written and what was taken out between two versions of a document.
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `documents_compare` |
@@ -91,6 +97,8 @@ plumbline documents compare $DOC 1
 ## New document
 
 Creates a document for a team or a project, such as a specification. Everyone who can write there can write in it, at the same time.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -131,6 +139,8 @@ DOC=$(plumbline documents create "Opening hours" --team core --text "We open at 
 ## Edit document
 
 Changes the title, or replaces passages you quote. Works while others write in it: only what you quote is changed, and comments stay on their words.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -177,6 +187,8 @@ The text of a document, its comments, and whether you can write in it.
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `documents_get` |
@@ -209,6 +221,8 @@ Who wrote in a document and when, latest first. Edits by one person without a lo
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `documents_history` |
@@ -238,6 +252,8 @@ plumbline documents history $DOC
 Documents you can read, the one changed last first: all of them, or those of a team, of a project, or that mention an object.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -270,6 +286,8 @@ plumbline documents list --team core
 ## New ticket from passage
 
 Creates a ticket from a passage of a document. The passage becomes its description, and the document gets a link to the ticket behind it.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -344,6 +362,8 @@ plumbline documents make-ticket $DOC --quote "In December we open every day."
 
 Answers a comment on a document. If it was settled, it is open again.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `documents_reply` |
@@ -380,6 +400,8 @@ plumbline documents reply $COMMENT "Yes, on holidays too."
 
 Puts a comment aside once it is dealt with, or opens it again. Whoever wrote it and everyone who can write in the document can do this.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `documents_resolve` |
@@ -415,6 +437,8 @@ plumbline documents resolve $COMMENT true
 ## Go back to version
 
 Makes the text of a document what it was at an earlier version. This is a new edit, so nothing is lost, and it can be taken back the same way.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -456,6 +480,8 @@ The edits of a document's text after a version, in order, to bring a copy up to 
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `documents_since` |
@@ -483,6 +509,8 @@ plumbline documents since $DOC $VERSION
 ## Type in document
 
 Carries out an edit made to a certain version of the text, as an editor does while someone types. If the text has changed since, take in the edits from documents.since first. To change a passage you can quote, use documents.edit.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

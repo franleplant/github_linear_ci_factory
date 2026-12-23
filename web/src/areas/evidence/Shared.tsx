@@ -15,7 +15,7 @@ export function SharedResult(p: { id: string }) {
     <div className="shared">
       <ResultLine of={r} strength />
       {scene && <Scene scene={scene} subject={`evidence:${p.id}`} bare />}
-      {r.counterexample && <Steps found={r.counterexample} />}
+      {r.counterexample && <Steps found={r.counterexample} aside />}
     </div>
   );
 }
