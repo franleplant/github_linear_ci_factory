@@ -171,6 +171,8 @@ test("an urgent fix goes ahead, and the queue can be paused and frozen for all t
   await open(page, s.queue);
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByRole("spinbutton", { name: "Largest group" }).fill("4");
+  await page.getByLabel("Why").fill("Many small changes arrive at once");
+  await say(page, "How the queue works is a rule, so a person sets it and says why.");
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByText("Settings saved")).toBeVisible();
   await page.getByRole("link", { name: "Measures" }).click();
