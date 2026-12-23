@@ -1,6 +1,15 @@
 // Written by `cargo xtask generate` from the operation registry. Do not edit.
 import type { Kind } from "./command";
 
+/** An independent reviewer accepted that a check matches a claim (EV-26). It holds for exactly what they saw. */
+export type AcceptedMatch = {
+  by: string;
+  at: number;
+  /** The change they accepted it on. */
+  on?: string | null;
+  /** A hash of the claim's words, what the check states, and what the match says about it. */
+  of: string;
+};
 export type ActStep = {
   /** Any operation, such as `tickets.create`. */
   op: string;
@@ -72,6 +81,13 @@ export type AddressView = {
   created: number;
   /** Checks the signature on what arrives. */
   public_key: string;
+};
+/** Something that may be affected by a change, by name. */
+export type AffectedPlace = {
+  /** Such as `repo:k3f9` or `team:core`. */
+  place: string;
+  name: string;
+  why: string;
 };
 export type Age = {
   /** Open for at least this many days, and less than the next. */
@@ -253,6 +269,7 @@ export type AskStep = {
   /** The step fails if nobody answers in time. No answer is never an approval. */
   hours?: number | null;
 };
+export type AssumedKind = "unproved_step" | "added_axiom" | "disabled_check" | "excluded_cases";
 /** One time it was sent. */
 export type Attempt = {
   /** Milliseconds since 1970. */
@@ -294,6 +311,14 @@ export type Auto = {
   /** With all their limits, because it is still them who merges. */
   by: Actor;
   at: number;
+};
+/** The same thing before the change and after it (EV-14). */
+export type BeforeAfter = {
+  name: string;
+  kind: EvidenceKind;
+  /** Evidence by its identifier. [`Page::captures`] holds what it is. */
+  before?: CapturedSide | null;
+  after?: CapturedSide | null;
 };
 export type Branch = {
   name: string;
@@ -422,6 +447,43 @@ export type Caps = {
   /** The only operations allowed: names such as `tickets.claim`, or `tickets.*` for a whole area. Every operation, if left out. */
   operations?: (string)[] | null;
 };
+export type CaptureSide = "before" | "after";
+export type CapturedSide = {
+  evidence: string;
+  /** The tool, and what it calls the recording. For linking it to a claim. */
+  check: string;
+  recording: EvidenceRecording;
+  commit: Oid;
+  current: boolean;
+  reported: boolean;
+  at: number;
+};
+/** What one name was before a step and after it. */
+export type CaseChange = {
+  name: string;
+  /** Absent at the start. */
+  before?: string | null;
+  after: string;
+};
+export type CaseStep = {
+  /** What was done, such as `Take`. */
+  action: string;
+  changes?: (CaseChange)[];
+};
+/** A claim with everything known about it on this version. */
+export type CatalogProperty = {
+  claim: ClaimText;
+  state: ClaimState;
+  standing: ClaimStanding;
+  support: (ClaimSupport)[];
+  reviews: (ClaimExamined)[];
+  /** How it stood on the main branch, newest first. */
+  history: (ClaimPoint)[];
+  /** It was better supported before. */
+  weaker: boolean;
+  /** Something was linked to it and gives no current result any more. */
+  stopped: boolean;
+};
 /** The fixed categories. A team's own statuses each belong to one (PLAN-1). */
 export type Category = "triage" | "backlog" | "not_started" | "in_progress" | "in_review" | "done" | "cancelled" | "duplicate";
 export type Cause = {
@@ -448,6 +510,12 @@ export type Change = {
 } | {
   reopen: Which;
 };
+export type ChangeImpact = {
+  effects: (ImpactEffect)[];
+  revert: RevertSafety;
+  /** Repositories, services and teams it is likely to affect. */
+  affected: (AffectedPlace)[];
+};
 /** A file that differs between two versions. */
 export type Changed = {
   path: string;
@@ -464,6 +532,26 @@ export type Changed = {
   lines_added?: number | null;
   lines_removed?: number | null;
   kind: FileKind;
+};
+/** A piece of code that changed (EV-12, EV-13). */
+export type ChangedCode = {
+  path: string;
+  name?: string | null;
+  /** Its lines now. If it is gone, its lines before. */
+  from: number;
+  to: number;
+  changed: ((unknown)[])[];
+  added: number;
+  removed: number;
+  gone: boolean;
+  /** Why it is worth reading. */
+  reasons: (PickReason)[];
+  /** Checks that ran its changed lines, where the tool says which, and otherwise the name of the tool that measured it. */
+  ran_by: (string)[];
+  /** The claims those checks are evidence for. */
+  claims: (string)[];
+  /** Nothing says whether anything runs it. */
+  unknown: boolean;
 };
 export type Changes = {
   files: (FileChange)[];
@@ -483,6 +571,23 @@ export type Check = {
   /** The outside service that reported it (CI-19). Shown as reported, always. */
   reported_by?: string | null;
 };
+/** Something a result takes for granted (EV-7). */
+export type CheckAssumption = {
+  kind: AssumedKind;
+  what: string;
+};
+export type CheckEnded = "passed" | "failed" | "undecided";
+/** The only files a check could read, and what was in them (EV-9). */
+export type CheckInputs = {
+  paths: (string)[];
+  hash: string;
+};
+export type CheckRepeat = {
+  id: string;
+  ended: CheckEnded;
+  retry: boolean;
+  at: number;
+};
 export type CheckResult = {
   /** The run that gave it. Absent for a result reported by another service. */
   run?: string | null;
@@ -490,10 +595,215 @@ export type CheckResult = {
   passed: boolean;
   at: number;
 };
+/** One result of a check, as it is shown. */
+export type CheckShown = {
+  /** `batch.number`, which stays the same. */
+  id: string;
+  check: string;
+  tool: string;
+  version?: string | null;
+  /** What the tool calls it. With the tool, this is the check's identity from version to version. */
+  name: string;
+  kind: EvidenceKind;
+  ended: CheckEnded;
+  /** Why it failed or is undecided. */
+  why?: string | null;
+  /** Exactly what was proved or tested, in the tool's own language. */
+  statement?: string | null;
+  /** What bounds the result. */
+  limits?: (string)[];
+  cases?: number | null;
+  /** Distinct states explored. */
+  states?: number | null;
+  /** It did not look at every case within its limits. */
+  partial?: boolean;
+  /** How cases were made. */
+  generated?: string | null;
+  /** Repeats the same cases. */
+  seed?: string | null;
+  assumes?: (CheckAssumption)[];
+  counterexample?: FailingCase | null;
+  measured?: (MeasuredThing)[];
+  findings?: (ScanFinding)[];
+  /** How many there were, when only some are listed. */
+  all_findings?: number | null;
+  recording?: EvidenceRecording | null;
+  place?: CodePlace | null;
+  /** Claims it is meant for, by their identifiers. That is a proposal, for a reviewer to accept. */
+  claims?: (string)[];
+  /** What this kind of check and its result can establish. It may still not count, see `why_not`. */
+  strength: EvidenceStrength;
+  says?: CheckStatement | null;
+  source: EvidenceSource;
+  by: string;
+  at: number;
+  commit: Oid;
+  /** It was made from the exact version shown, or from inputs shown to be the same (G6). */
+  current: boolean;
+  /** Current because its inputs are the same, though it ran on another version. */
+  same_inputs: boolean;
+  /** It was made from the files as they would be once this change is merged. */
+  together: boolean;
+  /** It failed on these contents, and a retry within the limit passed. */
+  after_retry: boolean;
+  /** The same contents gave different results. */
+  inconsistent: boolean;
+  /** Every result on these contents, oldest first, when there were several. */
+  repeats: (CheckRepeat)[];
+  kept_for?: string | null;
+};
 export type CheckState = "running" | "passed" | "failed" | "none";
+export type CheckStatement = {
+  /** In the language of the tool or the code. */
+  text: string;
+  path?: string | null;
+  line?: number | null;
+  /** How many random cases it tries, when the code says so. */
+  cases?: number | null;
+  /** It says that a property holds for cases that a tool makes up. */
+  property?: boolean;
+};
+export type CheckWarning = {
+  id: string;
+  kind: WeakenedKind;
+  path: string;
+  line?: number | null;
+  /** The test, theorem or setting it is about. */
+  about: string;
+  before?: string | null;
+  after?: string | null;
+  accepted?: SaidAbout | null;
+};
 export type Choice = {
   text: string;
 } | "here" | "there";
+/** Someone looked at one version and says that a claim holds (EV-4, reviewed). */
+export type ClaimExamined = {
+  repo: string;
+  claim: string;
+  id: string;
+  tree: Oid;
+  commit: Oid;
+  /** False when they found that it does not hold. */
+  holds: boolean;
+  said: SaidAbout;
+  /** The claim's words they looked at, as a hash. */
+  of: string;
+  counts: boolean;
+  why_not?: WhyNotCounted | null;
+};
+/** A check is evidence for a claim. */
+export type ClaimMatch = {
+  repo: string;
+  claim: string;
+  /** The tool and what it calls the check, such as `Kani/proofs::a_cap_holds`. */
+  check: string;
+  /** What the check states, in plain language. */
+  reading: string;
+  /** It is about a model, and not about the code itself (EV-6). */
+  model: boolean;
+  /** Checks that run the code against the model. */
+  tied_by?: (string)[];
+  by: string;
+  at: number;
+  origin: Origin;
+  accepted?: AcceptedMatch | null;
+};
+/** How a claim stood on the main branch from one moment on (EV-23). */
+export type ClaimPoint = {
+  repo: string;
+  claim: string;
+  seq: number;
+  at: number;
+  commit: Oid;
+  standing: ClaimStanding;
+};
+/** A claim that a check is linked to. */
+export type ClaimShown = {
+  claim: ClaimText;
+  link: ClaimMatch;
+};
+/** Where a claim comes from (EV-3). */
+export type ClaimSource = {
+  ticket: {
+  ticket: string;
+  criterion: string;
+};
+} | {
+  repository: {
+  paths: (string)[];
+};
+} | {
+  author: {
+  on: string;
+};
+} | {
+  reviewer: {
+  on: string;
+};
+};
+/** The first line about a claim (EV-4), as the rule in `rules::evidence` gives it. */
+export type ClaimStanding = {
+  /** Current evidence says that it does not hold. */
+  failing: boolean;
+  /** The strongest that counts. `asserted` when nothing does. */
+  strength: EvidenceStrength;
+  supported: boolean;
+  /** An independent reviewer accepted that the evidence matches the claim. */
+  matched: boolean;
+};
+/** What happened to a claim in one repository. Kept apart from the claim, because the claims of a ticket live with the ticket. */
+export type ClaimState = {
+  repo: string;
+  claim: string;
+  /** The author disagrees with it. It still counts (EV-3). */
+  disputed?: SaidAbout | null;
+  /** It no longer counts. */
+  withdrawn?: SaidAbout | null;
+  wanted?: WantedEvidence | null;
+};
+/** A check that is linked to a claim, with its result. */
+export type ClaimSupport = {
+  link: ClaimMatch;
+  state: MatchState;
+  /** The accepted match comes from an earlier change. */
+  carried: boolean;
+  /** Absent when the check has given no result yet. */
+  result?: CheckShown | null;
+  /** It is about a model. */
+  model: boolean;
+  /** Something that ran ties the model to the code. */
+  tied: boolean;
+  counts: boolean;
+  /** Someone accepted this report against the claim. */
+  against: boolean;
+  why_not?: WhyNotCounted | null;
+};
+/** A claim, wherever it is kept. */
+export type ClaimText = {
+  id: string;
+  text: string;
+  from: ClaimSource;
+  /** Whoever added it. Absent for a ticket's. */
+  by?: string | null;
+};
+/** What a pull request shows about the claims of one ticket. */
+export type ClaimsOfChange = {
+  /** Such as `pull:12`. */
+  on: string;
+  repo: string;
+  claims: (JudgedClaim)[];
+};
+export type CodeLine = {
+  /** Its number before the change. Absent for a new line. */
+  before?: number | null;
+  after?: number | null;
+  text: string;
+};
+export type CodePlace = {
+  path: string;
+  line?: number | null;
+};
 export type CommitView = {
   id: Oid;
   /** The first line of its message. */
@@ -658,6 +968,47 @@ export type CriticalMark = {
   pattern: string;
   part: MarkedPart;
   reason: string;
+};
+export type CriticalPart = {
+  shown: (CriticalPiece)[];
+  lines_not_shown: number;
+  files_not_shown: number;
+  /** All other pieces, for adding one. */
+  others: (ChangedCode)[];
+  /** What readers took away. */
+  hidden: (PickedCode)[];
+};
+/** A piece to read here, with its text. */
+export type CriticalPiece = {
+  path: string;
+  name?: string | null;
+  /** Its lines now. If it is gone, its lines before. */
+  from: number;
+  to: number;
+  changed: ((unknown)[])[];
+  added: number;
+  removed: number;
+  gone: boolean;
+  /** Why it is worth reading. */
+  reasons: (PickReason)[];
+  /** Checks that ran its changed lines, where the tool says which, and otherwise the name of the tool that measured it. */
+  ran_by: (string)[];
+  /** The claims those checks are evidence for. */
+  claims: (string)[];
+  /** Nothing says whether anything runs it. */
+  unknown: boolean;
+  /** The old and new lines, one stretch after the other. */
+  lines: (CodeLine)[];
+  /** It is longer than what is shown. */
+  cut: boolean;
+  /** Who added it here, if a reader did. */
+  added_by?: SaidAbout | null;
+};
+/** A page that a repository brings along to show some of its evidence. */
+export type CustomView = {
+  /** The file it is in, on the main branch. */
+  path: string;
+  html: string;
 };
 /** Repeating cycles (PLAN-5). */
 export type CyclePlan = {
@@ -909,13 +1260,126 @@ export type EventOutcome = {
   why: string;
 };
 };
+/** Something a branch's rules ask of the evidence, and whether it is there. */
+export type EvidenceAsked = {
+  /** The rule it is in. */
+  rule: string;
+  /** Only for changes to these paths. All changes, if empty. */
+  paths: (string)[];
+  /** At least one claim supported at this level or a stronger one. */
+  at_least: EvidenceStrength;
+  /** Also a recording or picture of the same thing before and after. */
+  before_and_after: boolean;
+  met: boolean;
+  /** What is missing and what to do about it. */
+  missing?: string | null;
+  /** All that is missing is that a reviewer accepts a match. */
+  only_match: boolean;
+};
+/** One tool's output, from one run of it on one version of the code. */
+export type EvidenceBatch = {
+  id: string;
+  repo: string;
+  commit: Oid;
+  /** The exact contents of all files in that commit. */
+  tree: Oid;
+  tool: string;
+  version?: string | null;
+  source: EvidenceSource;
+  inputs?: CheckInputs | null;
+  /** The hash of the report in the file store. */
+  report: string;
+  /** Files that belong to it: the output itself first, then recordings and pictures. */
+  files: (string)[];
+  results: number;
+  failed: number;
+  /** Neither passed nor failed. */
+  undecided: number;
+  /** The member it was made or sent in by. For a run, whoever it ran for. */
+  by: string;
+  at: number;
+  /** Orders results of one check on the same contents. */
+  seq: number;
+  origin: Origin;
+  /** It justified a merge, and so is kept as long as the repository exists (EV-25). */
+  kept_for?: string | null;
+};
 /** Evidence a change has to come with (EV-21). */
 export type EvidenceDemand = {
   /** Changes to paths these patterns cover, such as `billing/**`. All changes, if empty. */
   paths?: (string)[];
   /** At least one claim supported at this level or a stronger one. */
   at_least: Strength;
+  /** Also a recording or picture of the same steps before and after the change. */
+  before_and_after?: boolean;
 };
+/** What a file holds. The names are those a workflow step uses. */
+export type EvidenceFormat = "lcov" | "cobertura" | "lean" | "tlc" | "kani" | "junit" | "cargo_test" | "go_test" | "go_cover" | "mutation" | "sarif" | "go_bench" | "pytest_benchmark" | "hyperfine" | "axe" | "evidence";
+/** The kinds of evidence with a view of their own (EV-19). */
+export type EvidenceKind = "theorem_prover" | "model_checker" | "property_test" | "simulation" | "fuzzing" | "test" | "coverage" | "mutation" | "static_check" | "security_scan" | "benchmark" | "video" | "screenshot" | "accessibility" | "document" | "model_based_test" | "output";
+/** The settings of one repository, with who set them. Every version stays. */
+export type EvidencePolicy = {
+  repo: string;
+  /** 0 when nobody has set anything. */
+  version: number;
+  /** Reports from these count, and stay labelled as reported. */
+  trusted?: (TrustedSource)[];
+  /** A pass within the retry limit counts. */
+  retries_count?: boolean;
+  /** Evidence that a branch requires only counts once its match to the claim is accepted. */
+  matches_accepted?: boolean;
+  /** Someone who did not make the change has to accept each weakened check before it merges. */
+  warnings_accepted?: boolean;
+  /** How long evidence that justified no merge is kept. For good, if left out. */
+  keep_days?: number | null;
+  set_by: string;
+  set_at: number;
+};
+/** Something recorded: a video, a picture, or text (EV-14, EV-15). */
+export type EvidenceRecording = {
+  /** The same for a before and an after that belong together. */
+  scene: string;
+  side?: CaptureSide | null;
+  /** The name of the file, among those handed in with this one. Replaced by its identifier once it is kept. */
+  file?: string | null;
+  /** The text itself, for [`Kind::Output`]. */
+  text?: string | null;
+  /** Parts of a video, for finding a moment. */
+  chapters?: (RecordingMoment)[];
+  /** What is happening, step by step. Two recordings of a scene are kept in step by these. */
+  captions?: (RecordingMoment)[];
+  /** How long it is, in milliseconds. */
+  length?: number | null;
+  /** What is seen, for people who cannot see it and for agents. */
+  account?: string;
+  /** The script that made it, if there was one. */
+  script?: string | null;
+};
+/** What a repository asks of evidence as such. What each branch needs is in the branch's rules. */
+export type EvidenceSettings = {
+  /** Reports from these count, and stay labelled as reported. */
+  trusted?: (TrustedSource)[];
+  /** A pass within the retry limit counts. */
+  retries_count?: boolean;
+  /** Evidence that a branch requires only counts once its match to the claim is accepted. */
+  matches_accepted?: boolean;
+  /** Someone who did not make the change has to accept each weakened check before it merges. */
+  warnings_accepted?: boolean;
+  /** How long evidence that justified no merge is kept. For good, if left out. */
+  keep_days?: number | null;
+};
+/** How evidence came to be (EV-8). */
+export type EvidenceSource = {
+  run: MadeBy;
+} | {
+  reported: {
+  /** Where it was made, in the words of whoever sent it. */
+  from?: string | null;
+  link?: string | null;
+};
+};
+/** How strong evidence is, weakest first (EV-4). */
+export type EvidenceStrength = "asserted" | "reviewed" | "demonstrated" | "tested" | "checked_within_limits" | "proved";
 /** Something said between the team and whoever submitted a ticket. */
 export type Exchange = {
   ticket: string;
@@ -934,6 +1398,16 @@ export type FailedCase = {
   test: string;
   /** The seed or the case that the test recorded, as it wrote it. */
   seed?: string | null;
+};
+/** A failing case, as steps (EV-16). */
+export type FailingCase = {
+  steps: (CaseStep)[];
+  /** The step, counted from 0, after which the claim no longer held. */
+  broke_at?: number | null;
+  /** From the last step it goes back to this one, forever. */
+  repeats_from?: number | null;
+  /** Text that repeats it, such as a test or a command. */
+  replay?: string | null;
 };
 export type Fate = "same" | "added" | "removed";
 export type FieldDef = {
@@ -1204,6 +1678,18 @@ export type HowFar = {
   /** Tickets that are in places you cannot see. They are not counted above. */
   hidden: number;
 };
+export type ImpactEffect = {
+  affects: ImpactKind;
+  path: string;
+  line?: number | null;
+  /** What it is about, such as a function or a package. */
+  what: string;
+  before?: string | null;
+  after?: string | null;
+  /** Something that relies on how it was can stop working. */
+  breaking: boolean;
+};
+export type ImpactKind = "public_interface" | "stored_data" | "permissions" | "dependencies" | "configuration" | "cost";
 /** Everything you were told about one object. */
 export type InboxItem = {
   /** The object, such as `pull:12`. */
@@ -1272,6 +1758,31 @@ export type Item = {
   id: Oid;
   /** The commit that last changed it. Absent if that was too long ago to look for. */
   changed?: Oid | null;
+};
+/** Two versions of a repository to compare, usually those of a pull request. */
+export type JudgedChange = {
+  /** Such as `pull:12`, or `compare:…` when there is no pull request. */
+  subject: string;
+  repo: string;
+  /** Where they part. Absent when everything is new. */
+  base?: Oid | null;
+  head: Oid;
+  /** What it goes into: the tip of that branch, by whose settings files it is judged (CODE-17). */
+  target?: Oid | null;
+  /** A commit with the files as they would be once merged, if that was tried. Checks run on it, so what they say about it counts for this version of the change as well. */
+  together?: Oid | null;
+  /** Everyone who contributed to it, who therefore cannot review it (PR-6). */
+  producers: (string)[];
+  /** It has not been merged or closed. */
+  open: boolean;
+};
+/** A claim with everything known about it on this version. */
+export type JudgedClaim = {
+  claim: ClaimText;
+  state: ClaimState;
+  standing: ClaimStanding;
+  support: (ClaimSupport)[];
+  reviews: (ClaimExamined)[];
 };
 /** How a pull request merged, kept for good (PR-17). */
 export type Landed = {
@@ -1494,6 +2005,18 @@ export type MachineWork = {
   /** Say something before this, or the step is given to another machine. */
   hold_until: number;
 };
+/** What it takes to make it again, here or elsewhere (EV-11). */
+export type MadeBy = {
+  run: string;
+  step: string;
+  command: string;
+  /** Such as the image it ran in, by its hash. */
+  environment?: string | null;
+  /** It says something about a model of the code only, so it needs a tie to the code (EV-6). */
+  model?: boolean;
+  /** It ran again after a failure, within the limit of the policy, and included the failing case where one was recorded (MQ-5). */
+  retry?: boolean;
+};
 /** Where the words of a comment are now, in characters from the start. */
 export type Marked = {
   comment: string;
@@ -1523,6 +2046,7 @@ export type Match = {
   /** In a search for a symbol, what was found. */
   symbol?: Definition | null;
 };
+export type MatchState = "proposed" | "accepted" | "reset";
 export type MatchedLine = {
   line: number;
   /** The line, or the part of a long one that matches. */
@@ -1534,6 +2058,41 @@ export type MatchedLine = {
 export type MayPush = "managers" | "writers" | {
   only: (Subject)[];
 } | "nobody";
+export type MeasuredDifference = "better" | "worse" | "within_variation" | "unknown";
+/** The middle, and what nearly all repeats lie between. */
+export type MeasuredSpread = {
+  low: number;
+  middle: number;
+  high: number;
+  repeats: number;
+};
+/** Repeated measurements of one thing (EV-17). */
+export type MeasuredThing = {
+  name: string;
+  /** Such as `ms` or `bytes`. */
+  unit: string;
+  more_is_better?: boolean;
+  /** One for each repeat. */
+  samples: (number)[];
+  /** The same on the base version, when the tool measured both. */
+  base?: (number)[];
+};
+/** A measurement against the base version (EV-17). */
+export type Measurement = {
+  evidence: string;
+  check: string;
+  name: string;
+  unit: string;
+  more_is_better: boolean;
+  before?: MeasuredSpread | null;
+  after: MeasuredSpread;
+  difference: MeasuredDifference;
+  /** The middle of the new one over the middle of the old one, less one, in percent. */
+  percent?: number | null;
+  /** So that every repeat can be drawn. */
+  samples: (number)[];
+  base: (number)[];
+};
 export type Member = {
   id: string;
   name: string;
@@ -1874,6 +2433,16 @@ export type Origin = {
   /** Absent when it was trusted from the start. */
   untrusted?: Untrusted | null;
 };
+/** Evidence that is linked to no claim, in one line each. */
+export type OtherEvidence = {
+  id: string;
+  check: string;
+  kind: EvidenceKind;
+  ended: CheckEnded;
+  strength: EvidenceStrength;
+  current: boolean;
+  reported: boolean;
+};
 /** One line that says who owns some paths. */
 export type Owned = {
   line: number;
@@ -1905,6 +2474,17 @@ export type PasskeyInfo = {
   created: number;
   last_used: number;
 };
+/** How a claim stood on the main branch from one moment on (EV-23). */
+export type PastStanding = {
+  repo: string;
+  claim: string;
+  seq: number;
+  at: number;
+  commit: Oid;
+  standing: ClaimStanding;
+  /** The pull request that brought the code it is about, such as `pull:12`. */
+  pull?: string | null;
+};
 export type Pending = {
   org: string;
   /** Why it did not work. Being worked on, if left out. */
@@ -1916,6 +2496,24 @@ export type Person = {
   email: string;
   /** Milliseconds since 1970. */
   at: number;
+};
+/** Why a piece was picked. */
+export type PickReason = "permissions" | "money" | "data_deletion" | "concurrency" | {
+  marked: string;
+} | {
+  added: string;
+} | {
+  complex: number;
+} | "not_covered";
+/** A reader added a piece of code to the critical ones, or took one away (EV-12). */
+export type PickedCode = {
+  repo: string;
+  on: string;
+  path: string;
+  /** The function or type. Without one, the file's changes outside of any. */
+  name?: string | null;
+  shown: boolean;
+  said: SaidAbout;
 };
 /** Lines next to each other that came from the same commit. */
 export type Piece = {
@@ -2443,6 +3041,11 @@ export type QueuedPull = {
 };
 /** Why someone has the level they have, one step for each thing that decided it (ACC-7). */
 export type Reason = "role" | "visibility" | "given" | "team" | "own" | "not_member" | "nothing" | "sponsor" | "paused" | "asked_by" | "owner" | "limit";
+export type RecordingMoment = {
+  /** Milliseconds from the start. */
+  at: number;
+  text: string;
+};
 export type Recurring = {
   id: string;
   team: string;
@@ -2542,6 +3145,8 @@ export type Retired = {
   /** Why it no longer holds. */
   reason: string;
 };
+/** Whether taking the change back restores how things were. */
+export type RevertSafety = "safe" | "care" | "loses";
 /** What a reviewer said, about which version, having seen which evidence. */
 export type Review = {
   pull: number;
@@ -2721,6 +3326,21 @@ export type RunPause = {
 export type RunPauseCause = "person" | "budget" | "emergency" | "owner" | "parent";
 export type RunStartedBy = "event" | "schedule" | "request" | "hand" | "workflow" | "plumbline";
 export type RunState = "running" | "paused" | "succeeded" | "failed" | "cancelled" | "queued" | "waiting" | "cancelling";
+/** Something a member said about a claim, and when. */
+export type SaidAbout = {
+  by: string;
+  at: number;
+  why: string;
+  origin: Origin;
+};
+/** One thing a scan found. */
+export type ScanFinding = {
+  rule: string;
+  text: string;
+  place?: CodePlace | null;
+  /** Whether it makes the check fail. */
+  serious: boolean;
+};
 /** A place with its own access: `org`, `team:…`, `repo:…`, `channel:…`, `member:…`. Everything stored is in exactly one, and access is never set on anything smaller. */
 export type Scope = string;
 /** How the plan changed after it began. */
@@ -3265,6 +3885,13 @@ export type TranscriptPart = {
 } | {
   ended: AgentOutcome;
 };
+/** A source of reports that a repository takes at its word (EV-8). */
+export type TrustedSource = {
+  /** The member that sends them in, such as the one an outside service uses. */
+  member: string;
+  /** Only what this tool says. All of it, if left out. */
+  tool?: string | null;
+};
 export type TypeDef = {
   id: string;
   name: string;
@@ -3368,6 +3995,16 @@ export type WaitStep = {
   /** The step fails if the event has not come by then. */
   at_most_minutes?: number | null;
 };
+/** Stronger support that someone asked for (EV-22). */
+export type WantedEvidence = {
+  at_least: EvidenceStrength;
+  by: string;
+  at: number;
+  why: string;
+  origin: Origin;
+  /** Who is to supply it. */
+  assignee?: string | null;
+};
 /** What a ticket was promised, and whether that was kept. */
 export type Watch = {
   ticket: string;
@@ -3384,6 +4021,7 @@ export type Watch = {
   /** When what was promised happened. */
   kept?: number | null;
 };
+export type WeakenedKind = "test_removed" | "test_skipped" | "assumption_added" | "check_disabled" | "limits_narrowed" | "fewer_cases" | "critical_marking_removed" | "owners_changed" | "policy_changed" | "workflow_changed" | "statement_changed" | "expectation_changed" | "check_missing" | "test_set_aside";
 export type Week = {
   /** When it began, in milliseconds since 1970. The last one ends now. */
   from: number;
@@ -3406,6 +4044,13 @@ export type Which = {
 };
 /** Whose work it is. */
 export type Whose = "people" | "agents" | "plumbline";
+/** Why evidence does not raise what is said about a claim. */
+export type WhyNotCounted = "failed" | "undecided" | "inconsistent" | "out_of_date" | "retried" | "reported" | "model_only" | "by_producer";
+/** A claim that no longer counts, with who said so and why. */
+export type WithdrawnClaim = {
+  claim: ClaimText;
+  said: SaidAbout;
+};
 export type Work = {
   id: string;
   /** The operation that started it. */
@@ -5726,6 +6371,417 @@ export interface Ops {
 }; output: {
   /** The version the text has now. */
   version: number;
+} };
+  /** What a run produced as evidence, or how the acceptance criteria of a ticket stand on the pull requests that address it. */
+  "evidence.about": { input: {
+  /** `run:ID` or `ticket:ID`. */
+  of: string;
+}; output: {
+  /** What the tools of a run said, in order. */
+  reports: (EvidenceBatch)[];
+  /** For a ticket, how its criteria stand on each pull request that addresses it. */
+  changes: (ClaimsOfChange)[];
+} };
+  /** Says, after comparing the two, that what a check states is what the claim means. Not for whoever made the change or proposed the link. Changing either asks for it again. */
+  "evidence.accept_match": { input: {
+  /** What you are looking at: a pull request such as `pull:12`, or `repo:NAME` for the main branch. */
+  on: string;
+  claim: string;
+  check: string;
+  /** The statement you read, if you want to be sure that it has not changed since. */
+  statement?: string | null;
+}; output: {
+  repo: string;
+  claim: string;
+  /** The tool and what it calls the check, such as `Kani/proofs::a_cap_holds`. */
+  check: string;
+  /** What the check states, in plain language. */
+  reading: string;
+  /** It is about a model, and not about the code itself (EV-6). */
+  model: boolean;
+  /** Checks that run the code against the model. */
+  tied_by?: (string)[];
+  by: string;
+  at: number;
+  origin: Origin;
+  accepted?: AcceptedMatch | null;
+} };
+  /** Takes a failing result that was sent in as true. The claim is then shown as failing, whatever else supports it. */
+  "evidence.accept_report": { input: {
+  repo: string;
+  claim: string;
+  /** The evidence, as `batch.number` or the batch. */
+  evidence: string;
+}; output: Record<string, never> };
+  /** Accepts that a change weakens one check, with a reason. A person who did not make the change has to do this. It covers exactly the old and new text shown. */
+  "evidence.accept_warning": { input: {
+  /** The pull request, such as `pull:12`. */
+  on: string;
+  /** The warning, by its identifier. */
+  warning: string;
+  why: string;
+}; output: {
+  repo: string;
+  on: string;
+  /** Identifies the warning with its old and new text. */
+  warning: string;
+  said: SaidAbout;
+} };
+  /** Says something that should hold, for a pull request or always in a repository, so that evidence can be linked to it. */
+  "evidence.add_claim": { input: {
+  /** The pull request it is about, such as `pull:12`. Leave it out for a claim that the repository says always holds. */
+  on?: string | null;
+  /** The repository, for a claim that always holds. */
+  repo?: string | null;
+  /** One sentence that can be true or false, such as "A refund never exceeds what was paid". */
+  text: string;
+  /** For a repository's claim: look at it for changes to these paths only. */
+  paths?: (string)[];
+}; output: {
+  /** Stays the same across pull requests, and when the words change. */
+  id: string;
+  repo: string;
+  text: string;
+  from: ClaimSource;
+  by: string;
+  at: number;
+  origin: Origin;
+} };
+  /** Asks for a claim to be supported more strongly, and can name a person or agent to supply it. It shows on the claim until the evidence is there. */
+  "evidence.ask": { input: {
+  repo: string;
+  claim: string;
+  at_least: EvidenceStrength;
+  /** What is missing, for whoever supplies it. */
+  why: string;
+  /** A person or agent who should supply it. */
+  assignee?: string | null;
+  /** The change it is asked for on. */
+  on?: string | null;
+}; output: {
+  repo: string;
+  claim: string;
+  /** The author disagrees with it. It still counts (EV-3). */
+  disputed?: SaidAbout | null;
+  /** It no longer counts. */
+  withdrawn?: SaidAbout | null;
+  wanted?: WantedEvidence | null;
+} };
+  /** How a claim stood on the main branch over time, and what people and agents did with it. */
+  "evidence.claim_history": { input: {
+  claim: string;
+  /** Only needed for a claim that comes from a ticket, which can stand differently in each repository. */
+  repo?: string | null;
+}; output: {
+  repo: string;
+  claim: ClaimText;
+  state: ClaimState;
+  /** How it stood on the main branch, newest first. */
+  points: (PastStanding)[];
+  /** What happened to it, newest first. */
+  events: (Happened)[];
+} };
+  /** The page that a repository itself has for this tool or kind of evidence, in .forge/views on its main branch. It is shown shut off from everything but the evidence. */
+  "evidence.custom_view": { input: {
+  /** `batch.number`, as shown with the evidence. */
+  evidence: string;
+}; output: {
+  view?: CustomView | null;
+  /** The files it could be in, first the one that wins. */
+  looked_for: (string)[];
+} };
+  /** Says that a claim is wrong or does not belong here. Everyone sees it, and the claim still counts until whoever it came from withdraws it. */
+  "evidence.dispute_claim": { input: {
+  repo: string;
+  claim: string;
+  why: string;
+  /** Takes it back. */
+  undo?: boolean;
+}; output: {
+  repo: string;
+  claim: string;
+  /** The author disagrees with it. It still counts (EV-3). */
+  disputed?: SaidAbout | null;
+  /** It no longer counts. */
+  withdrawn?: SaidAbout | null;
+  wanted?: WantedEvidence | null;
+} };
+  /** Changes the words of a claim, or which paths it is about. Matches that were accepted for the old words have to be accepted again. */
+  "evidence.edit_claim": { input: {
+  repo: string;
+  claim: string;
+  text?: string | null;
+  paths?: (string)[] | null;
+}; output: {
+  /** Stays the same across pull requests, and when the words change. */
+  id: string;
+  repo: string;
+  text: string;
+  from: ClaimSource;
+  by: string;
+  at: number;
+  origin: Origin;
+} };
+  /** Everything about one result: what was checked, how it ended, its limits and assumptions, and how to make it again. */
+  "evidence.get": { input: {
+  /** `batch.number`, as shown with the evidence. */
+  evidence: string;
+}; output: {
+  result: CheckShown;
+  repo: string;
+  /** The output it was read from and what came with it. */
+  files: (File)[];
+  /** The claims it is linked to in this repository. */
+  claims: (ClaimShown)[];
+  kept_for?: string | null;
+} };
+  /** Says that a check is evidence for a claim, with what it states in plain language. An independent reviewer then accepts that the two match. */
+  "evidence.link": { input: {
+  repo: string;
+  claim: string;
+  /** The tool and what it calls the check, such as `Kani/proofs::a_cap_holds`, as evidence shows it. */
+  check: string;
+  /** What the check states, in plain language, for whoever reviews it. */
+  reading: string;
+  /** It is about a model, and not about the code itself. */
+  model?: boolean;
+  /** Checks that run the code against the model. */
+  tied_by?: (string)[];
+}; output: {
+  repo: string;
+  claim: string;
+  /** The tool and what it calls the check, such as `Kani/proofs::a_cap_holds`. */
+  check: string;
+  /** What the check states, in plain language. */
+  reading: string;
+  /** It is about a model, and not about the code itself (EV-6). */
+  model: boolean;
+  /** Checks that run the code against the model. */
+  tied_by?: (string)[];
+  by: string;
+  at: number;
+  origin: Origin;
+  accepted?: AcceptedMatch | null;
+} };
+  /** What tools said about a repository's versions, newest first. */
+  "evidence.list": { input: {
+  repo: string;
+  /** Only for this commit, branch or tag. */
+  commit?: string | null;
+  after?: string | null;
+}; output: {
+  batches: (EvidenceBatch)[];
+  /** Pass as `after` for the next page. */
+  next?: string | null;
+} };
+  /** Opens a ticket with the steps that lead to the failure and how to repeat it. */
+  "evidence.open_ticket": { input: {
+  evidence: string;
+  /** The team that should look at it. */
+  team: string;
+}; output: {
+  ticket: string;
+} };
+  /** Adds a piece of a change to the code most worth reading, or takes one away. Everyone sees who did it and why. */
+  "evidence.pick_code": { input: {
+  on: string;
+  path: string;
+  name?: string | null;
+  /** False takes it away from the critical code. */
+  shown: boolean;
+  why?: string;
+}; output: {
+  repo: string;
+  on: string;
+  path: string;
+  /** The function or type. Without one, the file's changes outside of any. */
+  name?: string | null;
+  shown: boolean;
+  said: SaidAbout;
+} };
+  /** Whose reports a repository accepts, whether matches and weakened checks have to be accepted, and how long evidence is kept. */
+  "evidence.policy": { input: {
+  repo: string;
+}; output: {
+  now: EvidencePolicy;
+  /** Earlier versions, newest first. */
+  before: (EvidencePolicy)[];
+} };
+  /** What a repository says always holds, how strongly each is supported on the main branch, and what weakened or is no longer checked. */
+  "evidence.properties": { input: {
+  repo: string;
+}; output: {
+  repo: string;
+  commit?: Oid | null;
+  summary: string;
+  properties: (CatalogProperty)[];
+  withdrawn: (WithdrawnClaim)[];
+} };
+  /** Runs the step that made this evidence again, on the same contents. If it says something else, both are shown and the evidence counts as inconsistent. */
+  "evidence.repeat": { input: {
+  /** `batch.number`, as shown with the evidence. */
+  evidence: string;
+}; output: {
+  run: string;
+} };
+  /** Each result in what a tool said, the failed ones first. */
+  "evidence.results": { input: {
+  /** As in the list of a repository's evidence. */
+  report: string;
+  /** How many results to pass over. */
+  from?: number;
+}; output: {
+  report: EvidenceBatch;
+  /** Failed ones first. */
+  results: (OtherEvidence)[];
+  next?: number | null;
+} };
+  /** Says that you examined this version and whether the claim holds. It counts as reviewed evidence, and not as more than that. */
+  "evidence.review_claim": { input: {
+  on: string;
+  claim: string;
+  /** False if you found that it does not hold. */
+  holds: boolean;
+  /** What you looked at, and how. */
+  why: string;
+}; output: {
+  repo: string;
+  claim: string;
+  id: string;
+  tree: Oid;
+  commit: Oid;
+  /** False when they found that it does not hold. */
+  holds: boolean;
+  said: SaidAbout;
+  /** The claim's words they looked at, as a hash. */
+  of: string;
+} };
+  /** Sets whose reports count, what has to be accepted by a reviewer, and how long evidence is kept. Every version stays on record. */
+  "evidence.set_policy": { input: {
+  repo: string;
+  settings: EvidenceSettings;
+}; output: {
+  repo: string;
+  /** 0 when nobody has set anything. */
+  version: number;
+  /** Reports from these count, and stay labelled as reported. */
+  trusted?: (TrustedSource)[];
+  /** A pass within the retry limit counts. */
+  retries_count?: boolean;
+  /** Evidence that a branch requires only counts once its match to the claim is accepted. */
+  matches_accepted?: boolean;
+  /** Someone who did not make the change has to accept each weakened check before it merges. */
+  warnings_accepted?: boolean;
+  /** How long evidence that justified no merge is kept. For good, if left out. */
+  keep_days?: number | null;
+  set_by: string;
+  set_at: number;
+} };
+  /** Sends in what a tool printed about one version of the code. It is shown as reported, and only counts if the repository accepts reports from you. */
+  "evidence.submit": { input: {
+  repo: string;
+  /** The commit it was made from, as a full identifier, a branch or a tag. */
+  commit: string;
+  format: EvidenceFormat;
+  /** Files you uploaded: the output first, then what goes with it, such as recordings. */
+  files: (string)[];
+  /** Where it was made, such as the name of a service. */
+  from?: string | null;
+  link?: string | null;
+}; output: {
+  id: string;
+  repo: string;
+  commit: Oid;
+  /** The exact contents of all files in that commit. */
+  tree: Oid;
+  tool: string;
+  version?: string | null;
+  source: EvidenceSource;
+  inputs?: CheckInputs | null;
+  /** The hash of the report in the file store. */
+  report: string;
+  /** Files that belong to it: the output itself first, then recordings and pictures. */
+  files: (string)[];
+  results: number;
+  failed: number;
+  /** Neither passed nor failed. */
+  undecided: number;
+  /** The member it was made or sent in by. For a run, whoever it ran for. */
+  by: string;
+  at: number;
+  /** Orders results of one check on the same contents. */
+  seq: number;
+  origin: Origin;
+  /** It justified a merge, and so is kept as long as the repository exists (EV-25). */
+  kept_for?: string | null;
+} };
+  /** Takes back that a check matches a claim, whoever accepted it. The check stays linked, and someone can compare the two again. */
+  "evidence.take_back_match": { input: {
+  repo: string;
+  claim: string;
+  check: string;
+}; output: {
+  repo: string;
+  claim: string;
+  /** The tool and what it calls the check, such as `Kani/proofs::a_cap_holds`. */
+  check: string;
+  /** What the check states, in plain language. */
+  reading: string;
+  /** It is about a model, and not about the code itself (EV-6). */
+  model: boolean;
+  /** Checks that run the code against the model. */
+  tied_by?: (string)[];
+  by: string;
+  at: number;
+  origin: Origin;
+  accepted?: AcceptedMatch | null;
+} };
+  /** Says that a check is not evidence for a claim after all. The check and its results stay. */
+  "evidence.unlink": { input: {
+  repo: string;
+  claim: string;
+  check: string;
+}; output: Record<string, never> };
+  /** What a change claims and what shows that it holds: warnings, claims with their evidence, before and after, the code most worth reading, and what else it may affect. */
+  "evidence.view": { input: {
+  /** A pull request such as `pull:12`, `repo:NAME` for what is on its main branch, or `compare:REPOSITORY:BASE...HEAD` for any two versions. */
+  on: string;
+}; output: {
+  change: JudgedChange;
+  /** One sentence about all of it, worked out from the evidence. */
+  summary: string;
+  warnings: (CheckWarning)[];
+  claims: (JudgedClaim)[];
+  /** Claims of tickets that you cannot see. They count all the same. */
+  claims_not_shown: number;
+  scenes: (BeforeAfter)[];
+  measurements: (Measurement)[];
+  critical: CriticalPart;
+  impact: ChangeImpact;
+  /** What the branch's rules ask of the evidence. */
+  asked: (EvidenceAsked)[];
+  /** Failed ones first, and at most 300. */
+  other: (OtherEvidence)[];
+  other_count: number;
+  files: number;
+  added: number;
+  removed: number;
+} };
+  /** Stops counting a claim, with a reason that stays on record. For whoever it came from, or someone who manages the repository. */
+  "evidence.withdraw_claim": { input: {
+  repo: string;
+  claim: string;
+  why: string;
+  /** Takes it back. */
+  undo?: boolean;
+}; output: {
+  repo: string;
+  claim: string;
+  /** The author disagrees with it. It still counts (EV-3). */
+  disputed?: SaidAbout | null;
+  /** It no longer counts. */
+  withdrawn?: SaidAbout | null;
+  wanted?: WantedEvidence | null;
 } };
   /** Removes a file you uploaded and have not used anywhere. */
   "files.discard": { input: {
@@ -10535,6 +11591,32 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "documents.restore": { title: "Go back to version", about: "Makes the text of a document what it was at an earlier version. This is a new edit, so nothing is lost, and it can be taken back the same way.", query: false, destructive: false, needs: ["document","version"], fields: {"document":"text","version":"json"} },
   "documents.since": { title: "Edits since", about: "The edits of a document's text after a version, in order, to bring a copy up to date.", query: true, destructive: false, needs: ["document","version"], fields: {"document":"text","version":"json"} },
   "documents.type": { title: "Type in document", about: "Carries out an edit made to a certain version of the text, as an editor does while someone types. If the text has changed since, take in the edits from documents.since first. To change a passage you can quote, use documents.edit.", query: false, destructive: false, needs: ["document","version","puts"], fields: {"document":"text","version":"json","puts":"json"} },
+  "evidence.about": { title: "Evidence of a run or ticket", about: "What a run produced as evidence, or how the acceptance criteria of a ticket stand on the pull requests that address it.", query: true, destructive: false, needs: ["of"], fields: {"of":"text"} },
+  "evidence.accept_match": { title: "Accept match", about: "Says, after comparing the two, that what a check states is what the claim means. Not for whoever made the change or proposed the link. Changing either asks for it again.", query: false, destructive: false, needs: ["on","claim","check"], fields: {"on":"text","claim":"text","check":"text","statement":"text"} },
+  "evidence.accept_report": { title: "Accept report against claim", about: "Takes a failing result that was sent in as true. The claim is then shown as failing, whatever else supports it.", query: false, destructive: false, needs: ["repo","claim","evidence"], fields: {"repo":"text","claim":"text","evidence":"text"} },
+  "evidence.accept_warning": { title: "Accept weakened check", about: "Accepts that a change weakens one check, with a reason. A person who did not make the change has to do this. It covers exactly the old and new text shown.", query: false, destructive: false, needs: ["on","warning","why"], fields: {"on":"text","warning":"text","why":"text"} },
+  "evidence.add_claim": { title: "Add claim", about: "Says something that should hold, for a pull request or always in a repository, so that evidence can be linked to it.", query: false, destructive: false, needs: ["text"], fields: {"on":"text","repo":"text","text":"text","paths":"texts"} },
+  "evidence.ask": { title: "Ask for stronger evidence", about: "Asks for a claim to be supported more strongly, and can name a person or agent to supply it. It shows on the claim until the evidence is there.", query: false, destructive: false, needs: ["repo","claim","at_least","why"], fields: {"repo":"text","claim":"text","at_least":"text","why":"text","assignee":"text","on":"text"} },
+  "evidence.claim_history": { title: "Claim history", about: "How a claim stood on the main branch over time, and what people and agents did with it.", query: true, destructive: false, needs: ["claim"], fields: {"claim":"text","repo":"text"} },
+  "evidence.custom_view": { title: "Custom view of evidence", about: "The page that a repository itself has for this tool or kind of evidence, in .forge/views on its main branch. It is shown shut off from everything but the evidence.", query: true, destructive: false, needs: ["evidence"], fields: {"evidence":"text"} },
+  "evidence.dispute_claim": { title: "Dispute claim", about: "Says that a claim is wrong or does not belong here. Everyone sees it, and the claim still counts until whoever it came from withdraws it.", query: false, destructive: false, needs: ["repo","claim","why"], fields: {"repo":"text","claim":"text","why":"text","undo":"flag"} },
+  "evidence.edit_claim": { title: "Edit claim", about: "Changes the words of a claim, or which paths it is about. Matches that were accepted for the old words have to be accepted again.", query: false, destructive: false, needs: ["repo","claim"], fields: {"repo":"text","claim":"text","text":"text","paths":"texts"} },
+  "evidence.get": { title: "Piece of evidence", about: "Everything about one result: what was checked, how it ended, its limits and assumptions, and how to make it again.", query: true, destructive: false, needs: ["evidence"], fields: {"evidence":"text"} },
+  "evidence.link": { title: "Link check to claim", about: "Says that a check is evidence for a claim, with what it states in plain language. An independent reviewer then accepts that the two match.", query: false, destructive: false, needs: ["repo","claim","check","reading"], fields: {"repo":"text","claim":"text","check":"text","reading":"text","model":"flag","tied_by":"texts"} },
+  "evidence.list": { title: "Evidence of a repository", about: "What tools said about a repository's versions, newest first.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","commit":"text","after":"text"} },
+  "evidence.open_ticket": { title: "Open ticket for failing case", about: "Opens a ticket with the steps that lead to the failure and how to repeat it.", query: false, destructive: false, needs: ["evidence","team"], fields: {"evidence":"text","team":"text"} },
+  "evidence.pick_code": { title: "Add or remove critical code", about: "Adds a piece of a change to the code most worth reading, or takes one away. Everyone sees who did it and why.", query: false, destructive: false, needs: ["on","path","shown"], fields: {"on":"text","path":"text","name":"text","shown":"flag","why":"text"} },
+  "evidence.policy": { title: "Evidence settings", about: "Whose reports a repository accepts, whether matches and weakened checks have to be accepted, and how long evidence is kept.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
+  "evidence.properties": { title: "Property catalog", about: "What a repository says always holds, how strongly each is supported on the main branch, and what weakened or is no longer checked.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
+  "evidence.repeat": { title: "Make evidence again", about: "Runs the step that made this evidence again, on the same contents. If it says something else, both are shown and the evidence counts as inconsistent.", query: false, destructive: false, needs: ["evidence"], fields: {"evidence":"text"} },
+  "evidence.results": { title: "Results of one report", about: "Each result in what a tool said, the failed ones first.", query: true, destructive: false, needs: ["report"], fields: {"report":"text","from":"json"} },
+  "evidence.review_claim": { title: "Review claim", about: "Says that you examined this version and whether the claim holds. It counts as reviewed evidence, and not as more than that.", query: false, destructive: false, needs: ["on","claim","holds","why"], fields: {"on":"text","claim":"text","holds":"flag","why":"text"} },
+  "evidence.set_policy": { title: "Change evidence settings", about: "Sets whose reports count, what has to be accepted by a reviewer, and how long evidence is kept. Every version stays on record.", query: false, destructive: false, needs: ["repo","settings"], fields: {"repo":"text","settings":"json"} },
+  "evidence.submit": { title: "Send evidence", about: "Sends in what a tool printed about one version of the code. It is shown as reported, and only counts if the repository accepts reports from you.", query: false, destructive: false, needs: ["repo","commit","format","files"], fields: {"repo":"text","commit":"text","format":"text","files":"texts","from":"text","link":"text"} },
+  "evidence.take_back_match": { title: "Take back match", about: "Takes back that a check matches a claim, whoever accepted it. The check stays linked, and someone can compare the two again.", query: false, destructive: false, needs: ["repo","claim","check"], fields: {"repo":"text","claim":"text","check":"text"} },
+  "evidence.unlink": { title: "Unlink check from claim", about: "Says that a check is not evidence for a claim after all. The check and its results stay.", query: false, destructive: false, needs: ["repo","claim","check"], fields: {"repo":"text","claim":"text","check":"text"} },
+  "evidence.view": { title: "Evidence", about: "What a change claims and what shows that it holds: warnings, claims with their evidence, before and after, the code most worth reading, and what else it may affect.", query: true, destructive: false, needs: ["on"], fields: {"on":"text"} },
+  "evidence.withdraw_claim": { title: "Withdraw claim", about: "Stops counting a claim, with a reason that stays on record. For whoever it came from, or someone who manages the repository.", query: false, destructive: false, needs: ["repo","claim","why"], fields: {"repo":"text","claim":"text","why":"text","undo":"flag"} },
   "files.discard": { title: "Discard upload", about: "Removes a file you uploaded and have not used anywhere.", query: false, destructive: false, needs: ["file"], fields: {"file":"text"} },
   "files.get": { title: "File", about: "What a file is, and its contents if it is small. Larger files have an address to download from.", query: true, destructive: false, needs: ["file"], fields: {"file":"text"} },
   "files.put": { title: "Upload file", about: "Uploads a small file that only you can see, to then use in a message, comment or release. Larger files go to the upload address.", query: false, destructive: false, needs: ["name","base64"], fields: {"name":"text","base64":"text"} },
@@ -10768,6 +11850,18 @@ export const events: Record<string, string> = {
   "budget.set": "Someone changed how much may be spent.",
   "check.finished": "A check gave a result about an exact version.",
   "check.reported": "A check passed or failed on an exact version of the code.",
+  "claim.added": "A claim was added to a repository or a pull request.",
+  "claim.disputed": "The author of a change disputes a claim, or no longer does.",
+  "claim.edited": "The words of a claim, or where it applies, changed.",
+  "claim.evidence_wanted": "Someone asked for stronger evidence for a claim.",
+  "claim.match_accepted": "A reviewer accepted that a check matches a claim.",
+  "claim.match_proposed": "Someone says that a check is evidence for a claim.",
+  "claim.match_removed": "A check is no longer linked to a claim.",
+  "claim.match_taken_back": "Someone took back that a check matches a claim.",
+  "claim.report_accepted": "Someone took a report against a claim as true.",
+  "claim.reviewed": "Someone examined whether a claim holds.",
+  "claim.standing_changed": "How well a claim is supported on the main branch changed.",
+  "claim.withdrawn": "A claim no longer counts, or counts again.",
   "cycle.ended": "A cycle of a team ended, and its unfinished tickets went on to the next.",
   "cycle.planned": "The coming cycles of a team were laid out, or changed.",
   "cycle.started": "A cycle of a team began.",
@@ -10779,6 +11873,11 @@ export const events: Record<string, string> = {
   "document.renamed": "A document has a new title.",
   "emergency.lifted": "An emergency stop was lifted. Runs it paused can be continued.",
   "emergency.stopped": "All agent activity in a place was stopped at once.",
+  "evidence.arrived": "A tool's results came in for a version of the code.",
+  "evidence.critical_code_picked": "A reader changed which code is shown as critical in a change.",
+  "evidence.policy_changed": "What a repository asks of evidence changed.",
+  "evidence.removed": "Evidence that justified no merge was removed after the time set for it.",
+  "evidence.warning_accepted": "Someone accepted that a change weakens a check.",
   "inbox.changed": "Something arrived in an inbox, came back, or was cleared.",
   "inbox.follow_changed": "Someone chose what they follow.",
   "initiative.changed": "A larger goal for projects was edited.",

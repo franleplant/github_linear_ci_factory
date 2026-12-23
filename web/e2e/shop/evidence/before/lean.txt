@@ -1,0 +1,2 @@
+never_more_than_paid : ∀ (o : Order), (refund o).refunded ≤ o.paid
+'never_more_than_paid' does not depend on any axioms
