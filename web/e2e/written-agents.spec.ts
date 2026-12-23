@@ -50,8 +50,9 @@ test("a person says what they want, and gets an agent and a workflow to look at 
     await owner.use("access_create_team", { handle: "words", name: "Words" });
     await owner.use("providers_connect", { kind: "compatible", name: "Writers", address, key: "a-key-that-is-sealed", models: [{ name: "writer-large", context: 200_000, output: 16_000, costs: { input: 1, output: 5 } }] });
     const pick = async () => {
-      const model = page.getByLabel("Model that writes it");
-      if (await model.count()) await model.selectOption("writer-large");
+      // It is asked only where there is a choice, and appears when the models have arrived.
+      const { items } = await owner.use("providers_list", {});
+      if (items.flatMap((x: { models: unknown[] }) => x.models).length > 1) await page.getByLabel("Model that writes it").selectOption("writer-large");
     };
 
     await signIn(page);

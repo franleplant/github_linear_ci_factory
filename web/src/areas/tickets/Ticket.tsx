@@ -39,7 +39,7 @@ function WhyNot(p: { ticket: Ticket }) {
         ))}
       </ul>
       {why.roots.length > 0 && (
-        <p className="roots">
+        <p className="roots finger">
           <span className="muted">{t("Start here:")}</span>
           {why.roots.map((r) => (
             <Reference key={r.id} subject={subjectOf(r.kind, r.id)} />
@@ -66,7 +66,7 @@ function WaitsOutside(p: { ticket: Ticket; on: Detail["waits_on"] }) {
     <Section title={t("Told to wait on")}>
       <ul className="plain">
         {p.on.map((o) => (
-          <li key={o.kind + o.id} className="outside-wait">
+          <li key={o.kind + o.id} className="outside-wait finger">
             <Reference subject={subjectOf(o.kind, o.id)} />
             {!isClosed(p.ticket.category) && (
               <button type="button" className="icon-button" aria-label={t("Stop waiting on {title}", { title: o.title })} onClick={() => stop(o.kind as LinkKind, o.id)}>
@@ -204,7 +204,7 @@ function Moments(p: { ticket: string; before: number | undefined; onMore?: (next
         return (
           said !== undefined && (
             <li key={`${h.seq}:${i}`}>
-              <span className="happened">{said}</span>
+              <span className="happened finger">{said}</span>
               <Through route={h.actor.route} askedBy={h.actor.asked_by} suggested={Boolean(h.actor.suggested)} />
               <Time at={h.at} />
             </li>
@@ -383,7 +383,7 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
           ...promiseFacts(p.detail.promises),
           [t("Type"), type ? t(type.name) : flow ? <bdi key="type">{x.type}</bdi> : ""],
           ...(x.labels.length ? [[t("Labels"), <span key="labels" className="ticket-meta">{x.labels.map((l) => <Tag key={l}><bdi>{l}</bdi></Tag>)}</span>] as [string, ReactNode]] : []),
-          ...(x.due ? [[t("Due"), dayName(x.due)] as [string, ReactNode]] : []),
+          ...(x.due ? [[t("Due"), <time key="due" dateTime={x.due}>{dayName(x.due)}</time>] as [string, ReactNode]] : []),
           ...(x.estimate != null ? [[t("Estimate"), String(x.estimate)] as [string, ReactNode]] : []),
           ...(flow?.fields ?? []).filter((f) => x.fields[f.id] != null).map((f): [string, ReactNode] => [f.name, <OwnValue key={f.id} type={f.type} value={x.fields[f.id]} />]),
           ...(x.hold?.until ? [[t("Held until"), <Time key="until" at={x.hold.until} style="clock" />] as [string, ReactNode]] : []),
