@@ -245,7 +245,7 @@ a.code-number:hover, button.code-number:hover { color: var(--text); }
 .anchored { position: relative; scroll-margin-block: 80px; border-radius: var(--radius); }
 .anchored[data-here="true"] { background: var(--chalk-soft); box-shadow: 0 0 0 var(--s2) var(--chalk-soft); }
 .anchor { position: absolute; inset-block-start: 0; inset-inline-end: 0; opacity: 0; }
-.anchored:hover .anchor, .anchor:focus-visible { opacity: 1; }
+.anchored:hover > .anchor, .anchor:focus-visible { opacity: 1; }
 @media (hover: none) { .anchor { opacity: 1; } }
 /* Keys mean nothing without a keyboard. */
 @media (hover: none), (max-width: 720px) { .button .keys { display: none; } }

@@ -177,6 +177,7 @@ covers = "code"
 file = "web/e2e/your-inbox.spec.ts"
 check = "what needs someone reaches them once, says why, and leaves when it is dealt with"
 limits = "One story, in one browser."
+completes = true
 
 [[claim]]
 supports = ["NAV-4", "NAV-11"]
@@ -186,6 +187,7 @@ covers = "code"
 file = "web/e2e/your-inbox.spec.ts"
 check = "someone chooses what they follow, and by which way each thing reaches them"
 limits = "One story, in one browser."
+completes = true
 
 [[claim]]
 supports = ["NAV-4"]
@@ -204,3 +206,12 @@ covers = "code"
 file = "crates/sim/tests/inbox.rs"
 check = "what_was_said_and_asked_is_in_the_inbox_until_it_is_read_or_decided"
 limits = "One story. Direct messages, mentions of a group, and a decision whose deadline passed go the same way and are not tried here."
+
+[[claim]]
+supports = ["NAV-2", "NAV-3", "NAV-8", "CI-13"]
+claim = "Whoever can approve a deployment is asked in the inbox and on Now with what it brings, and nobody else, until it is answered. The trace of a pull request ends at the first deployment that brought it to each target, and is the same from there."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "a_deployment_asks_whoever_can_approve_it_and_is_where_a_trace_ends"
+limits = "One story with one target and one repository. Only the last 200 deployments to a target are looked through."
