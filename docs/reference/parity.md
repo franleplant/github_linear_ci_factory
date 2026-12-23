@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-467 views and actions. 364 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+473 views and actions. 370 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -332,6 +332,17 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | File | Not on screen | `files_get` | `plumbline files get` |
 | Upload file | Not on screen | `files_put` | `plumbline files put` |
 
+## flags
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Accept a repaired version | agents | `flags_accept` | `plumbline flags accept` |
+| Decide about a flag | agents | `flags_decide` | `plumbline flags decide` |
+| Flag | agents | `flags_get` | `plumbline flags get` |
+| Flags on the work of agents | agents | `flags_list` | `plumbline flags list` |
+| Change what is watched for | agents | `flags_watch` | `plumbline flags watch` |
+| What is watched for | agents | `flags_watched` | `plumbline flags watched` |
+
 ## inbox
 
 | View or action | On screen | MCP | Command line |
@@ -463,7 +474,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | New pull request | Not on screen | `pulls_create` | `plumbline pulls create` |
 | Changed lines | Not on screen | `pulls_diff` | `plumbline pulls diff` |
 | Edit pull request | Not on screen | `pulls_edit` | `plumbline pulls edit` |
-| Pull request | evidence, queue | `pulls_get` | `plumbline pulls get` |
+| Pull request | agents, evidence, queue | `pulls_get` | `plumbline pulls get` |
 | Ask an agent | Not on screen | `pulls_hand_over` | `plumbline pulls hand-over` |
 | History | Not on screen | `pulls_history` | `plumbline pulls history` |
 | Pull requests | evidence, queue | `pulls_list` | `plumbline pulls list` |
@@ -675,6 +686,9 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Accept change to rules. Accepts exactly one change to a file that decides what automation may do, such as a workflow that asks for more than it had. A person who manages the repository has to do this. Until then the earlier version stays in force.
 - Transfer repository. Makes a code with which someone in another organization can take a repository over, within 7 days. Once they do, it is theirs: code, branches, releases and rules move, old addresses lead there, and nobody here can change it. Pull requests and tickets stay here, and open pull requests are closed.
 - Take over repository. Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here.
+- Accept a repaired version. After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. Any other version stays held.
+- Decide about a flag. Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.
+- Change what is watched for. Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.
 - Accept commits from outside. Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.
 - Accept change to rules. Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.
 - Confirm what a policy reserves for a person.

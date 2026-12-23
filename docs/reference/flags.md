@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: flags
 
-Everything that can be done with flags.
+Everything that can be done with flags. [The guide](../guide/flags.md) explains how it fits together.
 
 ## Accept a repaired version
 
@@ -40,6 +40,9 @@ It answers:
 | `can_decide` | yes or no |  |
 | `holds` | yes or no | What came of the work waits for this. |
 
+```sh
+plumbline flags accept FLAG 'the last commit'   # refused
+```
 
 ## Decide about a flag
 
@@ -79,6 +82,9 @@ It answers:
 | `can_decide` | yes or no |  |
 | `holds` | yes or no | What came of the work waits for this. |
 
+```sh
+plumbline flags decide FLAG --harmless --reason 'I asked for it'   # refused
+```
 
 ## Flag
 
@@ -116,6 +122,9 @@ It answers:
 | `can_decide` | yes or no |  |
 | `holds` | yes or no | What came of the work waits for this. |
 
+```sh
+plumbline flags get FLAG   # refused, as there is no such flag yet
+```
 
 ## Flags on the work of agents
 
@@ -143,6 +152,10 @@ It answers:
 | `items` | list of {id, kind, place, at, runs, agents, seen, decisions, accepted, reaches, hidden, can_decide, holds} | The latest first. |
 | `cut` | yes or no | There are more than these. |
 
+```sh
+plumbline flags list --decided
+plumbline flags list
+```
 
 ## Change what is watched for
 
@@ -172,6 +185,9 @@ It answers:
 | `at` | number |  |
 | `reason` | text |  |
 
+```sh
+plumbline flags watch --policy '{"hold": true, "other_than_sponsor": false, "off": []}' --reason 'Look before it goes out'   # refused
+```
 
 ## What is watched for
 
@@ -194,3 +210,7 @@ It answers:
 | `kinds` | list of {kind, on, open, harmless, problems} |  |
 | `not_watched` | list of text | What nobody watches for, in words. |
 | `can_change` | yes or no |  |
+
+```sh
+plumbline flags watched
+```

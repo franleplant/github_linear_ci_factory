@@ -709,6 +709,30 @@ Someone accepted that a change weakens a check.
 | `warning` | text |  |
 
 
+## flag.changed
+
+A person decided about a flag, or accepted a version after a problem.
+
+| Field | Value | |
+|---|---|---|
+| `flag` | text |  |
+
+
+## flag.raised
+
+Something that agents did was flagged for a person to look at.
+
+| Field | Value | |
+|---|---|---|
+| `flag` | text |  |
+| `about` | insisted\|reached\|claimed |  |
+
+
+## flag.watching
+
+A person changed what is flagged, or what a flag holds up.
+
+
 ## group.changed
 
 A group that can be mentioned was changed or deleted.
@@ -1863,6 +1887,17 @@ A run asked for a decision and waits for it.
 | `at` | number |  |
 | `item` | number |  |
 | `attempt` | number |  |
+
+
+## step.blocked
+
+A machine blocked a connection to an address that the step may not reach.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `at` | number |  |
+| `item` | number |  |
 
 
 ## step.changed
