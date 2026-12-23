@@ -29,3 +29,7 @@
 .answer-looking { display: grid; gap: var(--s3); }
 .answer-looking .tag, .answered .notice .tag { margin-inline-end: var(--s1); }
 .asked-before { list-style: none; padding: 0; display: grid; gap: var(--s2); }
+.suggested { display: grid; gap: var(--s4); }
+.suggested h2 { font-size: var(--large); }
+.suggested ul { display: grid; gap: var(--s1); margin: 0; padding-inline-start: 1.4em; }
+.suggested-touches { list-style: none; padding: 0 !important; }

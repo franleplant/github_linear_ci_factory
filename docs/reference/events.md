@@ -1909,6 +1909,24 @@ Someone asked a question about what they can read.
 | `question` | text |  |
 
 
+## search.suggested
+
+Working out an action from someone's words came further, or ended.
+
+| Field | Value | |
+|---|---|---|
+| `suggestion` | text |  |
+
+
+## search.told
+
+Someone said in their own words what they want done.
+
+| Field | Value | |
+|---|---|---|
+| `suggestion` | text |  |
+
+
 ## secret.removed
 
 A secret was removed.

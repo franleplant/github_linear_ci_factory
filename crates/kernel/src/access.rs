@@ -432,6 +432,10 @@ pub struct Actor {
     /// ask (FAC-9, FAC-27). Only set by Plumbline, on what it then carries out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approved_by: Option<String>,
+    /// The suggestion of a model that the member agreed to by doing this (NAV-12). Only set by
+    /// Plumbline, once it has compared the two.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggested: Option<String>,
 }
 impl Actor {
     pub fn member(id: &str, route: &str) -> Self {
@@ -450,6 +454,7 @@ impl Actor {
             when_untrusted: None,
             in_person: false,
             approved_by: None,
+            suggested: None,
         }
     }
     pub fn nobody(route: &str) -> Self {
