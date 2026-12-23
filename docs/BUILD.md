@@ -79,7 +79,8 @@ scripts/record.sh e2e/tickets.spec.ts   # the ones tagged @film, at a human pace
 ```
 
 - Take `test` and `expect` from `./film`. Pointer movement, typing speed, and pauses then come by themselves. Do not add waits of your own.
-- Tag what is worth a person's time. Each film has to work alone on an empty database, because untagged scripts do not run before it.
+- Begin with `signIn` from `./product`. It signs Sam in with a passkey, as a person does. Sam set this Plumbline up in `setup.spec.ts`, which runs first. Only what a program does goes through a token, with `Agent`.
+- Tag what is worth a person's time. Each film has to work alone right after `setup.spec.ts`, because no other script runs before it.
 - Write captions as short, plain sentences that say who does what and why it matters. A film without them fails.
 - Aim for one to two minutes. Split a longer story.
 - Watch the film before you share it, and share the film, never the video of a test run.

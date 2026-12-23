@@ -206,6 +206,15 @@ A channel's name, topic, purpose or settings changed.
 | `channel` | text |  |
 
 
+## channel.connected
+
+A channel of another organization was connected, or something about it changed.
+
+| Field | Value | |
+|---|---|---|
+| `share` | text |  |
+
+
 ## channel.created
 
 A channel or direct conversation was created.
@@ -233,6 +242,16 @@ Someone left a channel or was removed from it.
 |---|---|---|
 | `channel` | text |  |
 | `member` | text |  |
+
+
+## channel.shared
+
+A channel was offered to another organization, or how it is shared changed.
+
+| Field | Value | |
+|---|---|---|
+| `share` | text |  |
+| `channel` | text |  |
 
 
 ## chat.draft
