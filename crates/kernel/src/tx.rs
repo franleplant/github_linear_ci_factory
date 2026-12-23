@@ -342,6 +342,7 @@ impl<'a> View<'a> {
         message += &match held_back.map(|s| s.reason) {
             Some(access::Reason::Limit) => "You have it, but this access token or run is limited to less.".into(),
             Some(access::Reason::Sponsor) => "This agent has it, but its sponsor does not.".into(),
+            Some(access::Reason::Owner) => "The owner of this workflow does not have it.".into(),
             Some(access::Reason::AskedBy) => "The person who asked for this does not have it.".into(),
             _ => {
                 // Names of members are for those who can see the members.
