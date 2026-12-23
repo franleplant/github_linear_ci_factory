@@ -287,6 +287,10 @@ impl<'a> View<'a> {
         }
         Ok((seen, at))
     }
+    /// The last position in the log. Following from here misses nothing.
+    pub fn end(&self) -> Result<u64, Fault> {
+        Ok(crate::engine::head(self.state)?.seq)
+    }
     /// The log itself, for people who manage the organization (ACC-8).
     pub fn log(&self, after: u64, limit: usize) -> Result<Vec<LogRecord>, Fault> {
         self.require(&Scope::org(), Level::Manage)?;

@@ -40,8 +40,8 @@ pub struct Reply {
 
 /// Where the log ends. Kept with the state, so it moves in the same commit.
 #[derive(Clone, Default, Serialize, Deserialize)]
-struct Head {
-    seq: u64,
+pub(crate) struct Head {
+    pub seq: u64,
     hash: String,
     /// The latest time any command ran at, so time never goes backwards.
     clock: u64,
@@ -90,7 +90,7 @@ pub struct Engine {
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
-fn head(state: &State) -> Result<Head, Fault> {
+pub(crate) fn head(state: &State) -> Result<Head, Fault> {
     Ok(state.get_raw(&encode("head"))?.map(|b| serde_json::from_slice(&b)).transpose()?.unwrap_or_default())
 }
 
