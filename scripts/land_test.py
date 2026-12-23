@@ -172,6 +172,15 @@ def a_conflict_stops_only_the_later_one(p):
     assert "conflicts with main" in p.log(2)
 
 
+def a_conflict_with_main_is_told_at_once(p):
+    p.pull(1, {"areas/a1": ""}, 12)
+    p.pull(2, {"shared": "1\nB\n3\n"}, 1)
+    p.commit(p.dir / "seed", {"shared": "1\nA\n3\n"}, "HEAD:main")
+    p.until(lambda: p.running[2].poll() is not None, 12)
+    assert p.running[1].poll() is None and "conflicts with main" in p.log(2)
+    assert p.outcome() == ["direct", "1"]
+
+
 def the_line_moves_on_when_scripts_die_and_main_moves(p):
     p.pull(1, {"areas/a1": ""}, 60)
     p.pull(2, {"areas/a2": ""}, 60)
@@ -185,7 +194,7 @@ def the_line_moves_on_when_scripts_die_and_main_moves(p):
 
 def main():
     tests = [a_group_lands_after_one_test_each, only_the_one_at_fault_drops_out,
-             of_two_that_do_not_go_together_the_later_drops_out, a_conflict_stops_only_the_later_one,
+             of_two_that_do_not_go_together_the_later_drops_out, a_conflict_stops_only_the_later_one, a_conflict_with_main_is_told_at_once,
              the_line_moves_on_when_scripts_die_and_main_moves]
 
     def one(test):

@@ -266,7 +266,7 @@ class Landing:
             if together.left_out:
                 say(f"Leaving out {names(n for n, _ in together.left_out)}, which conflicts with what is ahead of it.")
             if not together.fits:
-                if not ahead:
+                if not ahead or not Together(main, [], self.mine).fits:
                     raise Stop("Your branch conflicts with main. Merge main, resolve it, and run this again.")
                 say("Your branch conflicts with something ahead. When that lands, merge main and run this again.")
             elif together.tree not in self.passed:

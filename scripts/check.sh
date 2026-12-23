@@ -109,10 +109,8 @@ run() {
 together=() alone=()
 for stage in "$@"; do
   case "$stage" in
-    rust | kani | web | spec | evidence) together+=("$stage") ;;
-    postgres | e2e | speed) alone+=("$stage") ;;
     rust | kani | web | spec | runner | evidence) together+=("$stage") ;;
-    postgres | e2e) alone+=("$stage") ;;
+    postgres | e2e | speed) alone+=("$stage") ;;
     *) echo "No check called $stage" >&2; exit 2 ;;
   esac
 done
