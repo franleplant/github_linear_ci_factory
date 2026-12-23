@@ -64,7 +64,7 @@ It answers:
 | `needs` | list of {about, title, place, kind, what, said, holds_up, work, urgent, due, since, actions} | What needs you, whoever is held up first. |
 | `more` | number | How many more there are. |
 | `agents` | list of {agent, work} | What your agents are doing, those that are stuck first. |
-| `more_agents` | number | How many more agents there are after these. |
+| `more_agents` | number | How many more agents you answer for. Those shown are the ones that do something, as far as there are any. |
 | `landed` | list of {about, title, by, why, at} | What landed since your last visit and concerns you, the latest first: your work, your agents' work, and what you follow. |
 | `more_landed` | yes or no | There may be more than is shown. |
 | `last_visit` | number | When your last visit was, in milliseconds since 1970. `home.look` begins a new one. |

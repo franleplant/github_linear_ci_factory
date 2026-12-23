@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { AgentDefinition, Member, Scope } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Avatar, SelectField, Facts, FormButton, Loaded, Notice, ObjectPage, Row, Rows, Said, Section, Side, StatusMark, Tag, TextField, Time, Who, useNames, usePlaces } from "../../ui";
+import { Avatar, By, Facts, FormButton, Loaded, Notice, ObjectPage, Row, Rows, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Time, Who, useNames, usePlaces } from "../../ui";
 import { AreaPage } from "./Agents";
 import { Comparisons } from "./Compare";
 import { effortNames, levelNames } from "./Editor";
@@ -191,7 +191,7 @@ export function OneAgent() {
                             {t("Version {n}", { n: v.number })}
                           </button>{" "}
                           <span className="small muted">
-                            <Who id={v.by} /> <Time at={v.at} />
+                            <By of={v.by} /> <Time at={v.at} />
                           </span>
                         </li>
                       ))}

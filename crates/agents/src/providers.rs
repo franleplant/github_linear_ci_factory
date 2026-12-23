@@ -116,7 +116,7 @@ pub struct Provider {
     pub address: String,
     pub models: Vec<Model>,
     pub has_key: bool,
-    pub connected_by: String,
+    pub connected_by: kernel::Author,
     /// The position in the log at which it was connected. Earlier ones are preferred.
     pub since: u64,
     /// The last thing that went wrong with it, in words, until it answers again.
@@ -215,7 +215,7 @@ impl Command for Connect {
                 .to_owned(),
             models: i.models.or(old.map(|o| o.models.clone())).unwrap_or(models),
             has_key: i.key.is_some() || old.is_some_and(|o| o.has_key),
-            connected_by: tx.actor().member.clone(),
+            connected_by: tx.actor().author(),
             since: old.map_or(tx.seq(), |o| o.since),
             trouble: None,
         };

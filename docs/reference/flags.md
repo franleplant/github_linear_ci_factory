@@ -181,7 +181,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `policy` | {hold, other_than_sponsor, off} |  |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number |  |
 | `reason` | text |  |
 
