@@ -85,7 +85,7 @@ function Item(p: { item: FlowItem }) {
   const x = p.item;
   const agent = x.agents[0];
   return (
-    <li className="work" data-stage={x.stage}>
+    <li className="work finger" data-stage={x.stage}>
       <Link to={`/agents/run/${x.run}`} className="work-open">
         <RunMark state={x.state} />
         <Time at={x.since} style="age" />
@@ -113,8 +113,9 @@ function Lane(p: { lane: FlowLane }) {
     lane.usual_time != null && t("usually takes {time}", { time: duration(lane.usual_time) }),
     lane.ended.cost >= 500 && dollars(lane.ended.cost),
   ].filter(Boolean);
+  // Not a region of the page: there can be many, and two workflows can have the same name.
   return (
-    <section className="lane" aria-label={lane.place_name ? t("Work of {name} in {place}", { name: lane.name, place: lane.place_name }) : t("Work of {name}", { name: lane.name })}>
+    <article className="lane" aria-label={lane.place_name ? t("Work of {name} in {place}", { name: lane.name, place: lane.place_name }) : t("Work of {name}", { name: lane.name })}>
       <header>
         <h2>
           <Link to={lane.agent ? `/agents/a/${lane.agent}` : `/agents/w/${lane.workflow}`}>
@@ -144,7 +145,7 @@ function Lane(p: { lane: FlowLane }) {
           );
         })}
       </div>
-    </section>
+    </article>
   );
 }
 

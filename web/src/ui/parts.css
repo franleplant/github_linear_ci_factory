@@ -212,7 +212,8 @@ html:has(.object[data-sticky="true"]) { scroll-padding-block: 165px 40px; }
 summary { cursor: pointer; }
 .side-block h2 { font-weight: 600; }
 .connected { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--s1); }
-.connected > .reference { min-block-size: 24px; }
+/* One that stands by itself is large enough for a finger. In running text it follows the line. */
+.finger a.reference, .connected > .reference { min-block-size: 24px; }
 .fact-list { display: grid; gap: var(--s2); }
 .fact-list > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--s2); }
 /* The side is narrow: a title may take two lines, and its state goes below. */

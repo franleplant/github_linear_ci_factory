@@ -39,7 +39,7 @@ function WhyNot(p: { ticket: Ticket }) {
         ))}
       </ul>
       {why.roots.length > 0 && (
-        <p className="roots">
+        <p className="roots finger">
           <span className="muted">{t("Start here:")}</span>
           {why.roots.map((r) => (
             <Reference key={r.id} subject={subjectOf(r.kind, r.id)} />
@@ -66,7 +66,7 @@ function WaitsOutside(p: { ticket: Ticket; on: Detail["waits_on"] }) {
     <Section title={t("Told to wait on")}>
       <ul className="plain">
         {p.on.map((o) => (
-          <li key={o.kind + o.id} className="outside-wait">
+          <li key={o.kind + o.id} className="outside-wait finger">
             <Reference subject={subjectOf(o.kind, o.id)} />
             {!isClosed(p.ticket.category) && (
               <button type="button" className="icon-button" aria-label={t("Stop waiting on {title}", { title: o.title })} onClick={() => stop(o.kind as LinkKind, o.id)}>
@@ -204,7 +204,7 @@ function Moments(p: { ticket: string; before: number | undefined; onMore?: (next
         return (
           said !== undefined && (
             <li key={`${h.seq}:${i}`}>
-              <span className="happened">{said}</span>
+              <span className="happened finger">{said}</span>
               <Through route={h.actor.route} askedBy={h.actor.asked_by} suggested={Boolean(h.actor.suggested)} />
               <Time at={h.at} />
             </li>
