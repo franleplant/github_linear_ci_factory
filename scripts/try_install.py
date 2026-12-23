@@ -105,8 +105,16 @@ def set_up(mail: Callable[[], str]) -> str:
     send("/api/v1/-/account.create_organization", {"name": "Try", "handle": "try"})
     token = secrets.token_hex(32)
     hashed = hashlib.sha256(token.encode()).hexdigest()
-    send("/api/v1/try/access.add_token", {"name": "Trying it", "hash": hashed})
-    return token
+    for _ in range(60):
+        try:
+            send("/api/v1/try/access.add_token", {"name": "Trying it", "hash": hashed})
+            return token
+        except urllib.error.HTTPError as e:
+            # The organization is made just after the answer.
+            if e.code not in (401, 404):
+                raise
+        time.sleep(0.5)
+    sys.exit("The organization was not made.")
 
 
 class Working:
@@ -130,7 +138,8 @@ class Working:
                 ask(self.token, "tickets.create", {"team": "core", "title": title}, key=title)
                 self.made.append(title)
             except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
-                self.failed.append(f"{title}: {e}")
+                said = e.read().decode(errors="replace") if isinstance(e, urllib.error.HTTPError) else ""
+                self.failed.append(f"{title}: {e} {said}")
             self.slowest = max(self.slowest, time.monotonic() - start)
             time.sleep(0.02)
 
@@ -146,6 +155,8 @@ class Working:
         for c in self.clients:
             c.join()
         print(f"  {len(self.made)} tickets made meanwhile, {len(self.failed)} failed, the slowest took {self.slowest:.1f} s")
+        for f in self.failed[:3]:
+            print(f"    {f}")
 
 
 def titles(token: str) -> list[str]:
@@ -253,8 +264,8 @@ def main() -> None:
         i.compose("up", "--detach", "--wait", "--no-build", "--scale", "server=2", "server")
         with Working(token, "loss") as w:
             subprocess.run(["docker", "kill", i.servers()[0]], check=True, stdout=subprocess.DEVNULL)
-        # What was on its way to that server is cut off, and clients ask again with the same key.
-        check("at most one request of each client was cut off", len(w.failed) <= len(w.clients))
+        # What was on its way to that server is sent to the other one, with the same key.
+        check("nobody saw a failure", not w.failed)
         check("everything answered is there, once", once(w.made, token))
 
         print("== Backing up, losing everything, and restoring")

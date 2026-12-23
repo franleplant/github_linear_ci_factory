@@ -10,6 +10,16 @@
 		lb_try_duration 60s
 		lb_try_interval 250ms
 		fail_duration 2s
+		# A connection can end just as a request is sent on it. Whatever only reads is then sent
+		# again, and so is every change that has a key, because the server does it only once. For
+		# that it is kept until it is answered: 4 MB is the most an operation can take.
+		lb_retry_match {
+			method GET HEAD
+		}
+		lb_retry_match {
+			header Idempotency-Key *
+		}
+		request_buffers 4MiB
 		flush_interval -1
 	}
 }

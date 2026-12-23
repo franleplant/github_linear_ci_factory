@@ -43,7 +43,7 @@ STANDBY = """
       - bash
       - -c
       - >-
-        rm -rf /tmp/data && pg_basebackup -h database1 -U plumbline -D /tmp/data -X stream &&
+        until rm -rf /tmp/data && pg_basebackup -h database1 -U plumbline -D /tmp/data -X stream; do sleep 1; done;
         chmod 700 /tmp/data && touch /tmp/data/standby.signal &&
         exec postgres -D /tmp/data -c listen_addresses='*' -c primary_conninfo="host=database1,database2,database3
         user=plumbline password=pw dbname=plumbline target_session_attrs=read-write application_name=%s"

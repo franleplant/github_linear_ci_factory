@@ -94,6 +94,6 @@ docker compose build
 docker compose up --detach --wait
 ```
 
-A server that is told to stop takes nothing new, finishes what was begun for up to 30 seconds, and leaves. Then the new one starts. Requests that arrive in between wait at the proxy, so people see a pause and no failure. Runs go on: machines and agents hold their work for longer than this takes, and report again when the server is back. Open pages connect again by themselves.
+A server that is told to stop takes nothing new, finishes what was begun for up to 30 seconds, and leaves. Then the new one starts. Requests that arrive in between wait at the proxy, so people see a pause and no failure. The proxy repeats a change whose connection was cut, which is safe because each has an `Idempotency-Key` and is done only once. Another proxy has to be told that, as `deploy/Caddyfile` does. Runs go on: machines and agents hold their work for longer than this takes, and report again when the server is back. Open pages connect again by themselves.
 
 Servers of different releases never work at the same time, because an older one would drop what a newer one added. If you run several, start the new ones first: they get ready, wait until the last old one has stopped, and take over. There is no way back except the backup, because an older release refuses a database that a newer one has used.
