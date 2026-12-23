@@ -55,8 +55,11 @@ CARGO = """#!/usr/bin/env bash
 if [ "$1 $2" = "xtask generate" ]; then mkdir -p docs/reference; ls areas | sort >docs/reference/index; fi
 """
 CHECK = """#!/usr/bin/env bash
-ls areas | tr '\\n' ' ' >>../tested-$(basename "$PWD"); echo >>../tested-$(basename "$PWD")
-while [ -n "$HOLD" ] && [ -d "$HOLD" ] && [ ! -e "$HOLD/go-$(basename "$PWD")" ]; do sleep 0.2; done
+me=$(basename "$PWD")
+ls areas | tr '\\n' ' ' >>../tested-$me; echo >>../tested-$me
+# The first run is by itself, before it is in line, and has a signal of its own.
+go=$HOLD/go-$me; [ "$(wc -l <../tested-$me)" -gt 1 ] || go=$HOLD/alone-$me
+while [ -n "$HOLD" ] && [ -d "$HOLD" ] && [ ! -e "$go" ]; do sleep 0.2; done
 if grep -rqs broken areas; then echo "Failed: rust"; exit 1; fi
 if [ -e areas/x ] && [ -e areas/y ]; then echo "Failed: e2e"; exit 1; fi
 if [ "$(ls areas | sort)" != "$(cat docs/reference/index)" ]; then echo "Failed: web"; exit 1; fi
@@ -104,7 +107,9 @@ class Practice:
         return json.loads((self.dir / "pulls.json").read_text())
 
     def pull(self, number, files, hold=False):
-        """Opens a pull request and starts landing it. Returns once it is in line."""
+        """Opens a pull request and starts landing it. Returns once it is in line, or has ended. Its
+        test in line is held on request. For the first in line main moves, so that it has one."""
+        first = not self.running
         where = self.dir / str(number)
         self.git(self.dir, "clone", "-q", "up/origin.git", str(number))
         self.git(where, "checkout", "-q", "-b", f"branch-{number}")
@@ -116,6 +121,11 @@ class Practice:
         self.running[number] = subprocess.Popen(
             ["scripts/land.sh", str(number)], cwd=where, env=self.env | {"HOLD": str(self.dir) if hold else ""},
             stdout=open(self.dir / f"log-{number}", "w"), stderr=subprocess.STDOUT)
+        if hold:
+            self.until(lambda: self.tested(number))
+            if first:
+                self.commit(self.dir / "seed", {"areas/moved": ""}, "HEAD:main")
+            (self.dir / f"alone-{number}").touch()
         self.until(lambda: "In line behind" in self.log(number) or self.running[number].poll() is not None)
         time.sleep(1.1)  # places in line are told apart by the second
 
@@ -144,35 +154,50 @@ class Practice:
             if process.returncode != -signal.SIGKILL:
                 assert self.git(where, "branch", "--show-current") == f"branch-{number}"
                 assert self.git(where, "status", "--porcelain") == ""
-                assert "landing" not in next(p["body"] for p in self.pulls() if p["number"] == number)
+                assert "<!-- landing" not in next(p["body"] for p in self.pulls() if p["number"] == number)
         return self.git(self.dir / "up/origin.git", "log", "--format=%s", "--reverse", "main").split("\n")[1:]
 
 
-def a_group_lands_after_one_test_each(p):
+def a_group_lands_after_one_test_together(p):
     for n in (1, 2, 3):
         p.pull(n, {f"areas/a{n}": ""}, hold=True)
     p.go(1, 2, 3)
-    assert p.outcome() == ["1", "2", "3"]
-    assert p.tested(3) == [{"a1", "a2", "a3"}], p.tested(3)
+    assert p.outcome() == ["direct", "1", "2", "3"]
+    assert p.tested(3) == [{"moved", "a3"}, {"moved", "a1", "a2", "a3"}], p.tested(3)
 
 
-def only_the_one_at_fault_drops_out(p):
+def one_that_fails_by_itself_never_joins(p):
     p.pull(1, {"areas/a1": ""}, hold=True)
     p.pull(2, {"areas/a2": "broken"})
+    assert p.running[2].returncode == 1 and "In line" not in p.log(2)
     p.pull(3, {"areas/a3": ""})
-    p.until(lambda: p.running[2].poll() is not None)
-    assert p.running[1].poll() is None and p.running[2].returncode == 1
     p.go(1)
-    assert p.outcome() == ["1", "3"]
+    assert p.outcome() == ["direct", "1", "3"]
+    assert p.tested(3) == [{"moved", "a3"}, {"moved", "a1", "a3"}], p.tested(3)
 
 
-def of_two_that_do_not_go_together_the_later_drops_out(p):
-    p.pull(1, {"areas/x": ""}, hold=True)
+def the_one_that_does_not_go_together_steps_aside(p):
+    """2 clashes with 1. While 1 is still tested, 3 finds its place behind 1, and 2 starts over later."""
+    p.pull(0, {"areas/a0": ""}, hold=True)
+    p.pull(1, {"areas/x": ""})
     p.pull(2, {"areas/y": ""})
     p.pull(3, {"areas/a3": ""})
-    p.until(lambda: "They pass without the ones ahead" in p.log(2))
-    p.go(1)
-    assert p.outcome() == ["1", "3"]
+    p.until(lambda: "Stepping aside" in p.log(2))
+    p.until(lambda: "Every check passed" in p.log(3))
+    p.go(0)
+    assert p.outcome() == ["direct", "0", "1", "3"]
+    assert "not together with #0, #1" in p.log(2) and p.log(2).rstrip().endswith("run this again.")
+    assert p.running[2].returncode == 1
+
+
+def one_that_steps_aside_lands_when_the_other_leaves(p):
+    p.pull(0, {"areas/a0": ""}, hold=True)
+    p.pull(1, {"areas/x": ""})
+    p.pull(2, {"areas/y": ""})
+    p.until(lambda: "Stepping aside" in p.log(2))
+    p.running[1].terminate()
+    p.go(0)
+    assert p.outcome() == ["direct", "0", "2"]
 
 
 def a_conflict_stops_only_the_later_one(p):
@@ -181,18 +206,18 @@ def a_conflict_stops_only_the_later_one(p):
     p.pull(3, {"areas/a3": ""})
     p.until(lambda: "conflicts with something ahead" in p.log(2))
     p.go(1)
-    assert p.outcome() == ["1", "3"]
+    assert p.outcome() == ["direct", "1", "3"]
     assert "conflicts with main" in p.log(2)
 
 
 def a_conflict_with_main_is_told_at_once(p):
     p.pull(1, {"areas/a1": ""}, hold=True)
-    p.pull(2, {"shared": "1\nB\n3\n"})
+    p.pull(2, {"shared": "1\nB\n3\n"}, hold=True)
     p.commit(p.dir / "seed", {"shared": "1\nA\n3\n"}, "HEAD:main")
     p.until(lambda: p.running[2].poll() is not None)
     assert p.running[1].poll() is None and "conflicts with main" in p.log(2)
     p.go(1)
-    assert p.outcome() == ["direct", "1"]
+    assert p.outcome() == ["direct", "direct", "1"]
 
 
 def the_line_moves_on_when_scripts_die_and_main_moves(p):
@@ -202,13 +227,14 @@ def the_line_moves_on_when_scripts_die_and_main_moves(p):
     p.running[1].terminate()
     p.running[2].kill()
     p.commit(p.dir / "seed", {"areas/direct": ""}, "HEAD:main")
-    assert p.outcome() == ["direct", "3"]
-    assert p.tested(3)[-1] == {"direct", "a3"}, p.tested(3)
+    assert p.outcome() == ["direct", "direct", "3"]
+    assert p.tested(3)[-1] == {"moved", "direct", "a3"}, p.tested(3)
 
 
 def main():
-    tests = [a_group_lands_after_one_test_each, only_the_one_at_fault_drops_out,
-             of_two_that_do_not_go_together_the_later_drops_out, a_conflict_stops_only_the_later_one, a_conflict_with_main_is_told_at_once,
+    tests = [a_group_lands_after_one_test_together, one_that_fails_by_itself_never_joins,
+             the_one_that_does_not_go_together_steps_aside, one_that_steps_aside_lands_when_the_other_leaves,
+             a_conflict_stops_only_the_later_one, a_conflict_with_main_is_told_at_once,
              the_line_moves_on_when_scripts_die_and_main_moves]
 
     def one(test):
