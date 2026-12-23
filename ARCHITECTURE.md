@@ -14,7 +14,7 @@ step(state, now, actor, command) -> refused, or (new state, events)
 
 There are no locks, no partial writes, and no races for a proof about a rule to consider. What is left for concurrency is only what crosses commits: work outside the log, lost replies, and time. That part is small and always done the same way.
 
-What this costs: one organization's changes are not parallel. Reads are. Commands that arrive together share one commit to make up for it.
+What this costs: one organization's changes are not parallel. Reads are. Commands that arrive together share one commit to make up for it. What is slow and changes no state, such as keeping a piece of a log, is done before the command waits for its turn (`Command::prepare`), and a command never waits for a database connection behind those who only read.
 
 ## Parts
 
@@ -118,7 +118,7 @@ Each server remembers what it read, so that a command seldom has to ask. Every c
 
 A backup is made while servers work: the database at one moment, and the files it refers to. Restoring checks every history from its first entry (ADM-10). Servers of different releases never work at the same time, because an older one would drop what a newer one added to a record. A new one waits until the old ones have stopped.
 
-**What is stored stays readable.** `crates/sim/stored` keeps one record of each form as each release wrote it. In tests, the first record that is stored of a type makes the kernel read all the old ones of that type (`crates/kernel/src/stored.rs`), so an area lists nothing. A test fails, and says what to do, if one cannot be read, has another key, or is missing from an index. A new field gets `#[serde(default)]`. A new index gets `Registry::put_again`, with which servers enter the older records a few at a time while work goes on. An index that is made differently gets a new name. `scripts/keep_stored.py` adds the forms of a release before it goes out.
+**What is stored stays readable.** `crates/sim/stored` keeps one record of each form as each release wrote it. In tests, the first record that is stored of a type makes the kernel read all the old ones of that type (`crates/kernel/src/stored.rs`), so an area lists nothing. A test fails, and says what to do, if one cannot be read, has another key, or is missing from an index. A new field gets `#[serde(default)]`. A new index gets `Registry::put_again`, with which servers enter the older records a few at a time while work goes on, all of them or those in an older index. An index that is made differently gets a new name. `scripts/keep_stored.py` adds the forms of a release before it goes out.
 
 A server that is told to stop takes nothing new and finishes what was begun. Everything that works by itself in the background says after each round how it went, and `GET /health` answers with that: 503 only if the server itself cannot work, because one part that fails must not take away the rest (QUAL-4).
 

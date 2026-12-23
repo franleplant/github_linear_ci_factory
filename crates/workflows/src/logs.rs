@@ -150,19 +150,37 @@ pub struct Said {
     /// How many parts there are now.
     pub parts: u64,
 }
+/// Which of the steps in `doing` this machine writes about. The last words of a step that was
+/// stopped or took too long are worth having, so it is enough that it was the last to have it.
+fn writes_about(doing: &Doing, i: &SayIn) -> Option<usize> {
+    let a = &i.attempt;
+    let mine = |s: &StepRun| s.attempt == a.attempt && s.runner.as_deref() == Some(i.machine.machine.as_str());
+    doing.find(a.at, a.item).filter(|at| mine(&doing.steps[*at]))
+}
+
 impl Command for Say {
+    /// Keeps the text. Hundreds of steps write at once, and nobody should wait for a disk.
+    const PREPARES: bool = true;
+    fn prepare(v: &View, i: SayIn) -> Result<Later, Fault> {
+        v.as_system(WHY, |v| {
+            who(v, &i.machine)?;
+            let doing = Doing::named(v, &i.attempt)?;
+            let found = writes_about(&doing, &i).filter(|_| i.text.len() <= PART);
+            let at = found.ok_or_else(|| Fault::conflict("It is not kept."))?;
+            let text = crate::secrets::hidden(v, &doing, at, &i.text)?;
+            let files = v.service::<Files>()?.clone();
+            Ok(Box::new(move || Ok(files.put(&mut text.as_bytes())?.hash.into())) as Later)
+        })
+    }
     fn run(tx: &mut Tx, i: SayIn) -> Result<Said, Fault> {
         tx.as_system(WHY, |tx| {
-            let m = who(tx, &i.machine)?;
+            who(tx, &i.machine)?;
             if i.text.len() > PART {
                 return Err(Fault::invalid("A part has at most 512 KB."));
             }
             let doing = Doing::named(tx, &i.attempt)?;
             let a = &i.attempt;
-            // The last words of a step that was stopped or took too long are worth having, so
-            // it is enough that this machine was the last to have it.
-            let mine = |s: &StepRun| s.attempt == a.attempt && s.runner.as_deref() == Some(m.id.as_str());
-            let Some(at) = doing.find(a.at, a.item).filter(|at| mine(&doing.steps[*at])) else {
+            let Some(at) = writes_about(&doing, &i) else {
                 return Err(Fault::conflict("This step was given to another machine."));
             };
             let key = (a.run.clone(), a.at, a.item, a.attempt);
@@ -195,14 +213,12 @@ impl Command for Say {
             if log.first_error.is_none() {
                 log.first_error = (log.lines + 1..).zip(text.lines()).find(|(_, l)| is_error(l)).map(|(n, _)| n);
             }
-            let kept = tx.service::<Files>()?.put(&mut text.as_bytes())?;
-            let part = Part {
-                log: key,
-                number: log.parts,
-                place: doing.run.place.clone(),
-                from: log.lines + 1,
-                hash: kept.hash,
-            };
+            let mut hash = kernel::log::sha256_hex(text.as_bytes());
+            // Kept already, unless a secret or the size changed what it says since.
+            if *tx.prepared() != hash {
+                hash = tx.service::<Files>()?.put(&mut text.as_bytes())?.hash;
+            }
+            let part = Part { log: key, number: log.parts, place: doing.run.place.clone(), from: log.lines + 1, hash };
             log.parts += 1;
             log.lines += text.lines().count() as u64;
             log.bytes += text.len() as u64;

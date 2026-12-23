@@ -543,6 +543,7 @@ impl Record for StepRun {
         let mut all = Vec::new();
         if let (StepState::Pending | StepState::Running, Some(seq)) = (self.state, self.offered) {
             all.push(index("offered", (&self.machines, seq)));
+            all.push(index("offered_at", (&self.machines, &self.place.0, seq)));
         }
         if let (StepState::Running, Some(h)) = (self.state, &self.hold) {
             all.push(index("held", (&h.runner,)));
