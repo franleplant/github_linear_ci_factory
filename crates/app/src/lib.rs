@@ -13,7 +13,11 @@ use workflows::in_code::Repositories;
 
 /// The product on top of its storage: the log and state in one, large bytes in the other.
 pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
-    Engine::new(registry(), store)
+    over(registry(), store, files)
+}
+/// The same with another registry, such as one with parts that are broken on purpose.
+pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
+    Engine::new(registry, store)
         .with(code::packs::Packs::new(files.clone()))
         .with(files)
         .with(Repositories(Arc::new(checks::Trust)))

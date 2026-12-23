@@ -967,6 +967,17 @@ export type Lane = {
   percent: number;
   projects: (ProjectBrief)[];
 };
+/** Something that should have followed from an event, and has not yet. */
+export type Late = {
+  /** When it happened. Milliseconds since 1970. */
+  at: number;
+  /** The event's name, such as `ticket.closed`. */
+  event: string;
+  /** What it was about. Absent if you cannot see that. */
+  object?: string | null;
+  /** What has not heard of it, such as `inbox`. */
+  part: string;
+};
 export type Layout = "list" | "board" | "timeline" | "graph";
 /** Something that did not fit, or that a trusted run should not see by accident. */
 export type LeftOut = {
@@ -3095,6 +3106,12 @@ export interface Ops {
   level: LevelName;
   scope: Scope;
   subject: Subject;
+} };
+  /** What should have followed from something that happened and failed, such as telling another service. Each is tried again every minute. For administrators. If something stays here, its cause is in what the server prints. */
+  "access.held_up": { input: Record<string, never>; output: {
+  items: (Late)[];
+  /** There are more than these. */
+  more: boolean;
 } };
   /** Open invitations you can withdraw. */
   "access.invitations": { input: {
@@ -8303,6 +8320,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.create_team": { title: "New team", about: "Creates a team, with you in it and managing it. Everyone in a team can write to it.", query: false, destructive: false },
   "access.explain": { title: "Why can they do this?", about: "Says whether a member can do something to an object, and which rule decides it. For yourself, or for anyone where you have manage access.", query: true, destructive: false },
   "access.give": { title: "Give access", about: "Sets what a member or team can do in a team, repository or channel.", query: false, destructive: true },
+  "access.held_up": { title: "What is held up", about: "What should have followed from something that happened and failed, such as telling another service. Each is tried again every minute. For administrators. If something stays here, its cause is in what the server prints.", query: true, destructive: false },
   "access.invitations": { title: "Invitations", about: "Open invitations you can withdraw.", query: true, destructive: false },
   "access.invite": { title: "Invite", about: "Invites a person to the organization by email, by a link, or both. Whoever manages a place can invite guests to it.", query: false, destructive: false },
   "access.me": { title: "Who am I", about: "The member you are signed in as.", query: true, destructive: false },
