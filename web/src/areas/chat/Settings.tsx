@@ -2,8 +2,8 @@ import { BellOff, Smile } from "lucide-react";
 import { useRef, useState } from "react";
 import { type Refused, useAct, useRead } from "../../api/client";
 import type { WorkingHours } from "../../api/ops.gen";
-import { fullTime, language, plural, t } from "../../text";
-import { Act, Avatar, CheckField, Dialog, Emoji, Form, FormButton, Loaded, Notice, Page, Picker, RefusalText, Section, SelectField, TextField, toast, useMembers, useNames, useNow } from "../../ui";
+import { fullTime, language, plural, rich, t } from "../../text";
+import { Act, Avatar, By, CheckField, Dialog, Emoji, Form, FormButton, Loaded, Notice, Page, Picker, RefusalText, Section, SelectField, TextField, toast, useMembers, useNames, useNow } from "../../ui";
 import { EmojiPicker } from "./Message";
 import { SharedChannels } from "./Sharing";
 import { useMe } from "./talk";
@@ -163,7 +163,6 @@ function OwnEmoji() {
   const read = useRead("chat.emoji", {});
   const add = useAct("chat.add_emoji");
   const file = useRef<HTMLInputElement>(null);
-  const name = useNames();
   const [problem, setProblem] = useState<Refused | null>(null);
   return (
     <Section title={t("The organization's own emoji")}>
@@ -174,7 +173,7 @@ function OwnEmoji() {
               <li key={e.name}>
                 <img src={e.image} alt="" />
                 <span className="mono">{`:${e.name}:`}</span>
-                <span className="muted small">{t("added by {name}", { name: name(e.by) })}</span>
+                <span className="muted small">{rich("added by {who}", { who: <By of={e.by} /> })}</span>
                 <Act op="chat.remove_emoji" input={{ name: e.name }} label={t("Remove")} />
               </li>
             ))}

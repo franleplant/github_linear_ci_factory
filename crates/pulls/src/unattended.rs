@@ -100,7 +100,7 @@ pub struct Policy {
     #[serde(flatten)]
     pub limits: Limits,
     /// It counts only while they manage the repository.
-    pub set_by: String,
+    pub set_by: kernel::Author,
     /// Milliseconds since 1970.
     pub set_at: u64,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -242,8 +242,8 @@ fn why_not(v: &View, l: &Policy, p: &Pull, t: &Touched, untrusted: bool, about: 
         let found = (others(v)?.evidence)(v, p, std::slice::from_ref(&asks), about)?;
         unmet = found.unmet.get(&l.id).cloned().unwrap_or_default();
     }
-    let person = v.get::<Member>(&l.set_by)?.is_some_and(|m| m.is_active_person());
-    let manages = person && v.level_for(&Actor::member(&l.set_by, "policy"), &p.scope())? >= Level::Manage;
+    let person = v.get::<Member>(&l.set_by.member)?.is_some_and(|m| m.is_active_person());
+    let manages = person && v.level_for(&Actor::member(&l.set_by.member, "policy"), &p.scope())? >= Level::Manage;
     let change = rule::Change {
         files: t.files,
         lines: t.lines,
@@ -407,7 +407,7 @@ fn tried(v: &View, repo: &Repo, limits: &Limits) -> Result<Tried, Fault> {
         repo: repo.id.clone(),
         version: 0,
         limits: Limits { mode: Mode::On, ..limits.clone() },
-        set_by: String::new(),
+        set_by: Actor::nobody("system").author(),
         set_at: 0,
         removed: false,
     };
@@ -512,7 +512,7 @@ fn save(tx: &mut Tx, repo: &Repo, old: Option<Policy>, limits: Limits, removed: 
         repo: repo.id.clone(),
         version: old.map_or(1, |o| o.version + 1),
         limits,
-        set_by: tx.actor().member.clone(),
+        set_by: tx.actor().author(),
         set_at: tx.now(),
         removed,
     };

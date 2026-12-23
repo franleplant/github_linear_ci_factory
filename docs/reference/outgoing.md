@@ -32,7 +32,7 @@ It answers:
 | `kinds` | list of text | The kinds of event it is sent. Empty for all. |
 | `active` | yes or no |  |
 | `problem` | text | Optional. Why it is not active, if Plumbline stopped it. |
-| `by` | text | Whoever set it up. It is sent only what they can see. |
+| `by` | {member, client, run} | Whoever set it up. It is sent only what they can see. |
 | `created` | number | Milliseconds since 1970. |
 | `public_key` | text | Checks the signature on what arrives. |
 
@@ -72,7 +72,7 @@ It answers:
 | `kinds` | list of text | The kinds of event it is sent. Empty for all. |
 | `active` | yes or no |  |
 | `problem` | text | Optional. Why it is not active, if Plumbline stopped it. |
-| `by` | text | Whoever set it up. It is sent only what they can see. |
+| `by` | {member, client, run} | Whoever set it up. It is sent only what they can see. |
 | `created` | number | Milliseconds since 1970. |
 | `public_key` | text | Checks the signature on what arrives. |
 
@@ -183,7 +183,7 @@ It answers:
 | `kinds` | list of text | The kinds of event it is sent. Empty for all. |
 | `active` | yes or no |  |
 | `problem` | text | Optional. Why it is not active, if Plumbline stopped it. |
-| `by` | text | Whoever set it up. It is sent only what they can see. |
+| `by` | {member, client, run} | Whoever set it up. It is sent only what they can see. |
 | `created` | number | Milliseconds since 1970. |
 | `public_key` | text | Checks the signature on what arrives. |
 
@@ -295,7 +295,7 @@ It answers:
 | `operation` | text | The operation that started it. |
 | `subject` | text | What it works on, such as `outgoing_address:k3f9`. |
 | `place` | text |  |
-| `by` | text | Who started it. |
+| `by` | {member, client, run} | Who started it. |
 | `state` | going\|finished\|cancelled\|failed |  |
 | `done` | number | How many of `of` are done. |
 | `of` | number | Optional. Absent while it is not known. |

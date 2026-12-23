@@ -34,7 +34,7 @@ pub struct Work {
     pub subject: String,
     pub place: Scope,
     /// Who started it.
-    pub by: String,
+    pub by: kernel::Author,
     pub state: State,
     /// How many of `of` are done.
     pub done: u64,
@@ -90,7 +90,7 @@ pub fn start(tx: &mut Tx, operation: &str, on: &str, place: &Scope, of: Option<u
         operation: operation.into(),
         subject: on.into(),
         place: place.clone(),
-        by: tx.actor().member.clone(),
+        by: tx.actor().author(),
         state: State::Going,
         done: 0,
         of,
@@ -173,7 +173,7 @@ operation!(Cancel: Which => Work, "work.cancel", "Cancel lengthy work", "Stops s
 impl Command for Cancel {
     fn run(tx: &mut Tx, i: Which) -> Result<Work, Fault> {
         let w = find(tx, &i)?;
-        if w.by != tx.actor().member {
+        if w.by.member != tx.actor().member {
             tx.require(&w.place, Level::Manage)?;
         }
         if w.state != State::Going {

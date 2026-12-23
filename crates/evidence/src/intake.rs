@@ -60,7 +60,7 @@ pub fn produced(tx: &mut Tx, p: Produced) -> Result<Batch, Fault> {
                 media: k.media,
                 size: k.size,
                 hash: k.hash,
-                by: p.by.member.clone(),
+                by: p.by.clone(),
                 at: tx.now(),
             };
             tx.put(&f)?;

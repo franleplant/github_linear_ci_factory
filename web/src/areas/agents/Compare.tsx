@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { AgentOutcomeKind, Attempted, Better, ComparedTask, ComparisonMeasure, Ops } from "../../api/ops.gen";
 import { duration, number, plural, t } from "../../text";
-import { Act, FormButton, Loaded, type Mark, Notice, Page, Said, Section, SelectField, StatusMark, TextField, Time, type Tone, Who } from "../../ui";
+import { type Mark, type Tone, Act, By, FormButton, Loaded, Notice, Page, Said, Section, SelectField, StatusMark, TextField, Time } from "../../ui";
 import { dollars } from "./parts";
 
 type ComparisonOut = Ops["agents.comparison"]["output"];
@@ -54,7 +54,7 @@ export function Comparisons(p: { agent: string; versions: number[] }) {
               <li key={c.id}>
                 <Link to={`/agents/compare/${c.id}`}>{t("Version {a} and version {b}", { a: c.first, b: c.second })}</Link>{" "}
                 <span className="small muted">
-                  {plural(c.tasks, { one: "{n} task", other: "{n} tasks" })} <Who id={c.by} /> <Time at={c.at} />
+                  {plural(c.tasks, { one: "{n} task", other: "{n} tasks" })} <By of={c.by} /> <Time at={c.at} />
                 </span>
               </li>
             ))}
@@ -122,7 +122,7 @@ function Task(p: { x: ComparisonOut; task: ComparedTask; number: number }) {
       </div>
       {judged && task.judged ? (
         <p className="judged">
-          <Who id={task.judged.by} /> <span>{judged}</span> <Act op="agents.judge" input={{ comparison: x.id, task: task.past }} label={t("Take back")} />
+          <By of={task.judged.by} /> <span>{judged}</span> <Act op="agents.judge" input={{ comparison: x.id, task: task.past }} label={t("Take back")} />
         </p>
       ) : (
         ended && (

@@ -47,7 +47,7 @@ pub struct AddressView {
     /// Why it is not active, if Plumbline stopped it.
     pub problem: Option<String>,
     /// Whoever set it up. It is sent only what they can see.
-    pub by: String,
+    pub by: kernel::Author,
     /// Milliseconds since 1970.
     pub created: u64,
     /// Checks the signature on what arrives.
@@ -55,7 +55,7 @@ pub struct AddressView {
 }
 fn show(v: &View, a: Address) -> Result<AddressView, Fault> {
     let public_key = sign::public(v.service::<Files>()?, &a.key_name())?;
-    let (by, place) = (a.authority.member, a.place);
+    let (by, place) = (a.authority.author(), a.place);
     let Address { id, name, url, kinds, active, problem, created, .. } = a;
     Ok(AddressView { id, name, url, place, kinds, active, problem, by, created, public_key })
 }

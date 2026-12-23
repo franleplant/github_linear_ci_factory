@@ -88,7 +88,7 @@ fn about(v: &View, subject: &str) -> Result<Option<Included>, Fault> {
     Ok(pull.map(|p| Included {
         subject: p.subject(),
         title: p.title,
-        by: p.author.member,
+        by: p.author,
         tickets: p.closes.iter().map(|t| format!("ticket:{t}")).collect(),
     }))
 }
@@ -174,7 +174,7 @@ fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             let (Some(to), Some(m)) = (to, tx.by::<Message>("id", &(word("message"),), None, 1)?.items.pop()) else {
                 return Ok(());
             };
-            let by = Author { member: m.by.clone(), client: m.client.clone(), run: m.run.clone() };
+            let by = m.author();
             ::pulls::comments::heard(tx, to, &m.id, by, !m.automatic, m.origin)
         }
         "message.deleted" => ::pulls::comments::gone(tx, e.data["message"].as_str().unwrap_or_default()),

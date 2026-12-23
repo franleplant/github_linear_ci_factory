@@ -150,7 +150,7 @@ pub struct Flag {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "FlagDecision")]
 pub struct Decision {
-    pub by: String,
+    pub by: kernel::Author,
     pub at: u64,
     /// Nothing was wrong. Otherwise it was a problem.
     pub harmless: bool,
@@ -227,7 +227,7 @@ pub struct FlagPolicy {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct FlagPolicyChange {
     pub policy: FlagPolicy,
-    pub by: String,
+    pub by: kernel::Author,
     pub at: u64,
     pub reason: String,
 }
@@ -639,7 +639,7 @@ impl Command for Decide {
     fn run(tx: &mut Tx, i: DecideFlagIn) -> Result<FlagOut, Fault> {
         let mut f = deciding(tx, &i.flag)?;
         let reason = reason(&i.reason)?;
-        let by = tx.actor().member.clone();
+        let by = tx.actor().author();
         f.decisions.push(Decision { by, at: tx.now(), harmless: i.harmless, reason });
         // What was accepted before counts only for what was known then.
         f.accepted.clear();
@@ -749,7 +749,7 @@ impl Command for Watch {
         tx.require(&Scope::org(), Level::Manage)?;
         let reason = reason(&i.reason)?;
         let mut p = tx.get::<Policy>(&())?.unwrap_or_default();
-        let c = FlagPolicyChange { policy: i.policy, by: tx.actor().member.clone(), at: tx.now(), reason };
+        let c = FlagPolicyChange { policy: i.policy, by: tx.actor().author(), at: tx.now(), reason };
         p.changes.push(c.clone());
         tx.put(&p)?;
         tx.emit(&Scope::org(), "org", &Watching {})?;

@@ -61,7 +61,7 @@ pub fn actor_of(w: &Workflow, d: &Definition, run: &Run) -> Actor {
         run: Some(run.id.clone()),
         untrusted: run.untrusted,
         when_untrusted: Some(when_untrusted),
-        ..Actor::member(run.trial.as_ref().map_or(&w.owner, |t| &t.by), "run")
+        ..Actor::member(run.trial.as_ref().map_or(&w.owner, |t| &t.by.member), "run")
     }
 }
 pub fn version(v: &View, workflow: &str, number: u64) -> Result<Version, Fault> {

@@ -27,7 +27,7 @@ It answers:
 | `operation` | text | The operation that started it. |
 | `subject` | text | What it works on, such as `outgoing_address:k3f9`. |
 | `place` | text |  |
-| `by` | text | Who started it. |
+| `by` | {member, client, run} | Who started it. |
 | `state` | going\|finished\|cancelled\|failed |  |
 | `done` | number | How many of `of` are done. |
 | `of` | number | Optional. Absent while it is not known. |
@@ -65,7 +65,7 @@ It answers:
 | `operation` | text | The operation that started it. |
 | `subject` | text | What it works on, such as `outgoing_address:k3f9`. |
 | `place` | text |  |
-| `by` | text | Who started it. |
+| `by` | {member, client, run} | Who started it. |
 | `state` | going\|finished\|cancelled\|failed |  |
 | `done` | number | How many of `of` are done. |
 | `of` | number | Optional. Absent while it is not known. |

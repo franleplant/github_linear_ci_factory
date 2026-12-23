@@ -38,7 +38,7 @@ function Condition(p: { what: MergeCondition; waived: boolean }) {
     );
   if ("evidence" in what) return plural(what.evidence.shown.length, { one: "The evidence it needed was there: {n} item", other: "The evidence it needed was there: {n} items" });
   if ("rules_accepted" in what) return <>{rich("{who} accepted what it changes about how changes are judged", { who: <By of={what.rules_accepted.by} /> })}</>;
-  if ("unattended" in what) return <>{rich("The policy for merging without a person covered it. {who} turned that on", { who: <Who id={what.unattended.set_by} /> })}</>;
+  if ("unattended" in what) return <>{rich("The policy for merging without a person covered it. {who} turned that on", { who: <By of={what.unattended.set_by} /> })}</>;
   return <>{rich("{who} accepted its content, which came from outside", { who: <Who id={what.content_accepted.by} /> })}</>;
 }
 
