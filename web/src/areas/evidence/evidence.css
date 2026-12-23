@@ -166,7 +166,7 @@
 .impact > div { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: var(--s3); }
 .impact dt { color: var(--muted); line-height: var(--control); }
 .impact dd { min-inline-size: 0; }
-.affected { display: grid; gap: var(--s1); }
+.affected { display: grid; align-content: start; line-height: var(--control); }
 
 .catalog .row { min-block-size: 46px; }
 .catalog .row > .meta { min-inline-size: 0; white-space: normal; }

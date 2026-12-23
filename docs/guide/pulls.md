@@ -99,6 +99,8 @@ plumbline access give repo:$SHOP "{\"member\": \"$LIN\"}" write
 plumbline pulls ask-review $PULL "[{\"member\": \"$LIN\"}]"
 ```
 
+Those who own the files it changes, by the file `.forge/owners` on the branch it goes into, are asked by themselves once it is not a draft. Each is asked once, so a request you take back stays back.
+
 You can also ask a team. It can hand each review to the members who have the fewest waiting, and leave out those who should only be asked by name.
 
 ```sh

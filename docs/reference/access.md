@@ -396,7 +396,7 @@ It answers:
 | `role` | owner\|admin\|member\|guest\|outsider |  |
 | `place` | text | Optional. What they can also do once they join. |
 | `level` | none\|read\|write\|manage |  |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `expires` | number | Milliseconds since 1970. |
 
 ```sh

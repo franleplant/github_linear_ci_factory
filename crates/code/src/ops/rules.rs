@@ -80,7 +80,7 @@ fn save(
         repo: repo.id.clone(),
         version: old.as_ref().map_or(1, |o| o.version + 1),
         rule,
-        set_by: tx.actor().member.clone(),
+        set_by: tx.actor().author(),
         set_at: tx.now(),
         removed,
     };

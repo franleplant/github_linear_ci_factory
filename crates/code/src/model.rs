@@ -360,7 +360,7 @@ pub struct Rule {
     pub version: u64,
     #[serde(flatten)]
     pub rule: BranchRule,
-    pub set_by: String,
+    pub set_by: kernel::Author,
     /// Milliseconds since 1970.
     pub set_at: u64,
     /// This version ended the rule.

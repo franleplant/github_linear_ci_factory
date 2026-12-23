@@ -22,7 +22,7 @@ pub struct Publishing {
     pub from: Scope,
     pub workflow: String,
     pub to: Scope,
-    pub by: String,
+    pub by: crate::Author,
     pub at: u64,
 }
 impl Record for Publishing {

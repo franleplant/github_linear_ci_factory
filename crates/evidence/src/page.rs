@@ -197,6 +197,7 @@ impl Query for Show {
         let effects = impact::effects(&files);
         let affected = {
             let mut a = (l.owners)(v, &c, &paths)?;
+            a.extend((l.services)(v, &c, &paths)?);
             a.extend(crate::uses::affected(v, &c, &effects)?);
             a.sort();
             a.dedup();

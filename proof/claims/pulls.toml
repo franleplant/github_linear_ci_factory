@@ -337,20 +337,20 @@ check = "who_worked_on_it_cannot_set_a_review_aside"
 limits = "All cases of the rule. That the facts it goes by are right is shown by simulation. Those who manage the repository can set any review aside."
 [[claim]]
 supports = ["PR-10"]
-claim = "The page of a pull request shows critical lines first with the reason, before a larger file, and suggests the person who owns that code."
+claim = "The page of a pull request shows critical lines first with the reason, before a larger file, and asks the owners of that code for a review."
 level = "demonstrated"
 covers = "code"
 file = "web/e2e/work-pulls.spec.ts"
-check = "critical code comes first with its reason, and its owners are suggested"
+check = "critical code comes first with its reason, and its owners are asked"
 limits = "One mark on one function, and one team that owns one file."
 
 [[claim]]
 supports = ["PR-7"]
-claim = "The page of a pull request shows critical lines first with the reason, before a larger file, and suggests the person who owns that code."
+claim = "The page of a pull request shows critical lines first with the reason, before a larger file, and asks the owners of that code for a review."
 level = "demonstrated"
 covers = "code"
 file = "web/e2e/work-pulls.spec.ts"
-check = "critical code comes first with its reason, and its owners are suggested"
+check = "critical code comes first with its reason, and its owners are asked"
 limits = "One mark on one function, and one team that owns one file."
 completes = true
 
