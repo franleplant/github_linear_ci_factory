@@ -29,7 +29,7 @@ function One(p: { state: FollowState }) {
             <>
               <Icon aria-hidden="true" />
               {word}
-              <span className="unseen">{state.title ?? state.subject}</span>
+              <bdi className="unseen">{state.title ?? state.subject}</bdi>
             </>
           }
           choices={choices}

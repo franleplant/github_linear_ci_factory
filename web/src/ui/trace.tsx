@@ -24,6 +24,7 @@ const stages = (): Record<TraceStage, string> => ({
   deployment: t("Deployment"),
 });
 const marks: Record<TraceState, [Mark, Tone | undefined]> = {
+  waiting: ["empty", undefined],
   going: ["half", "active"],
   good: ["done", "good"],
   bad: ["failed", "bad"],

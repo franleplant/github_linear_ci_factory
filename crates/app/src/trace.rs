@@ -35,7 +35,7 @@ fn ticket(v: &View, subject: &str, t: Ticket) -> Result<Around, Fault> {
         Category::Duplicate => ("Duplicate", TraceState::Off),
         Category::InProgress => ("In progress", TraceState::Going),
         Category::InReview => ("In review", TraceState::Going),
-        Category::Triage | Category::Backlog | Category::NotStarted => ("Not started", TraceState::Going),
+        Category::Triage | Category::Backlog | Category::NotStarted => ("Not started", TraceState::Waiting),
     };
     let mut a = Around::default();
     match (&t.parent, &t.created_by.run) {
@@ -76,7 +76,7 @@ fn ticket(v: &View, subject: &str, t: Ticket) -> Result<Around, Fault> {
 
 fn pull(v: &View, subject: &str, p: Pull) -> Result<Around, Fault> {
     let (what, state) = match p.state {
-        State::Draft => ("Draft", TraceState::Going),
+        State::Draft => ("Draft", TraceState::Waiting),
         State::Open if p.needs_work => ("Needs work", TraceState::Bad),
         State::Open => ("Open", TraceState::Going),
         State::Queued => ("In the merge queue", TraceState::Going),

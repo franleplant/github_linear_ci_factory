@@ -29,6 +29,8 @@ pub enum Stage {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TraceState {
+    /// Nobody began on it.
+    Waiting,
     Going,
     Good,
     Bad,
