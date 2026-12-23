@@ -3,6 +3,7 @@
 mod checks;
 mod guidance;
 mod pulls;
+mod queue;
 
 pub use code::signing::{Signing, Ssh, SshAddress, sign_in_with_key};
 use files::store::Files;
@@ -23,6 +24,7 @@ pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
         .with(pulls::merged())
         .with(Repositories(Arc::new(checks::Trust)))
         .with(pulls::others())
+        .with(queue::others())
 }
 
 pub fn registry() -> Registry {
@@ -34,6 +36,9 @@ pub fn registry() -> Registry {
     let r = pulls::connect(::pulls::register(r));
     let r = r.reaction(checks::on_branch).reaction(checks::on_repository).reaction(checks::on_check);
     let r = r.reaction(guidance::follow);
+    // Before the queue hears that a run ended and starts it again.
+    let r = queue::connect(r);
+    let r = ::queue::register(r);
     let r = workflows::register(r);
     agents::register(r)
 }

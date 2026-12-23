@@ -153,6 +153,7 @@ dependencies = [
  "kernel",
  "objects",
  "pulls",
+ "queue",
  "tickets",
  "workflows",
 ]
@@ -2861,6 +2862,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "queue"
+version = "0.1.0"
+dependencies = [
+ "code",
+ "kernel",
+ "objects",
+ "pulls",
+ "rules",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "quick-error"
 version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3607,6 +3622,8 @@ dependencies = [
  "objects",
  "packages",
  "proptest",
+ "pulls",
+ "queue",
  "rules",
  "schemars",
  "serde",

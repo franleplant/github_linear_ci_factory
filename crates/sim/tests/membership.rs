@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use ::access::invitations::{Joining, accept};
+use files::store::Files;
 use kernel::access::Place;
 use kernel::log::sha256_hex;
 use kernel::op::RefusalCode;
@@ -21,7 +22,7 @@ struct Org {
 }
 impl Org {
     fn new() -> Self {
-        let engine = Engine::new(app::registry(), Arc::new(MemStore::default()));
+        let engine = app::engine(Arc::new(MemStore::default()), Files::memory());
         let owner = world::found(&engine, "r").owner;
         Org { engine, owner }
     }

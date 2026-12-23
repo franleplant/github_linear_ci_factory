@@ -30,6 +30,8 @@ pub enum What {
     Commits,
     ChangesRequested,
     CheckFailed,
+    /// The merge queue took it out, and nobody has done anything about it since.
+    LeftQueue,
     CheckWaiting,
     Approvals,
     Evidence,
@@ -103,10 +105,12 @@ pub struct Standing {
     pub trial: Option<Trial>,
     pub approvals: Vec<Counted>,
     pub evidence: Vec<String>,
-    pub(crate) met: Vec<Met>,
+    /// How each condition is met.
+    pub met: Vec<Met>,
     pub(crate) landing: Option<Landing>,
-    pub(crate) merge: Merge,
-    pub(crate) repo: Repo,
+    /// What to tell the gate when it lands.
+    pub merge: Merge,
+    pub repo: Repo,
 }
 impl Standing {
     /// Something here waits on the author (TKT-24).
@@ -122,7 +126,8 @@ pub struct Asking {
     pub waived_by: Option<String>,
     /// It merges by itself, so a rule may accept content from outside (ACC-14).
     pub unattended: bool,
-    /// The merge queue asks. It has tested the result and gives its own commit to the gate.
+    /// The merge queue asks, or someone who puts it in the queue. The queue tests what lands and
+    /// gives its own commit to the gate.
     pub queue: bool,
 }
 
@@ -353,6 +358,13 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
                 met.push(Met { rule: Some(r.id.clone()), what: Condition::Checks { tree, passed }, waived: false });
             }
         }
+    }
+
+    if let Some(l) = p.left_queue.as_ref().filter(|l| l.head == p.head && !asking.queue) {
+        items.push(
+            item(What::LeftQueue, Waits::Author, format!("The merge queue took it out. {}", l.reason))
+                .by("queue.add", json!({ "pull": p.id, "head": p.head })),
+        );
     }
 
     // Whatever has to finish first.

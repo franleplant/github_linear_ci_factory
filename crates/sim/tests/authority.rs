@@ -3,6 +3,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use files::store::Files;
 use kernel::store::MemStore;
 use kernel::{Actor, Engine, Fault, Refusal};
 use serde_json::{Value, json};
@@ -17,7 +18,7 @@ struct Org {
 }
 impl Org {
     fn new() -> Self {
-        let engine = Engine::new(app::registry(), Arc::new(MemStore::default()));
+        let engine = app::engine(Arc::new(MemStore::default()), Files::memory());
         let boss = world::found(&engine, "r").owner;
         Org { engine, boss }
     }

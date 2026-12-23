@@ -167,6 +167,15 @@ mod proofs {
         }
     }
 
+    /// MQ-1. All cases: nobody gets anything onto a branch that asks for the queue in another way.
+    #[kani::proof]
+    fn a_branch_with_a_queue_changes_only_through_it() {
+        let (d, m) = (demands(), a_move());
+        if missing(d, m).is_nothing() && d.queue && m.kind != Kind::Delete {
+            assert!(m.route == Route::Queue);
+        }
+    }
+
     /// MQ-1, CODE-8. All cases: a waiver covers approvals and evidence and nothing else.
     #[kani::proof]
     fn a_waiver_covers_only_approvals_and_evidence() {

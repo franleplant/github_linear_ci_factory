@@ -26,6 +26,7 @@ secrets = { path = "crates/secrets" }
 search = { path = "crates/search" }
 packages = { path = "crates/packages" }
 code = { path = "crates/code" }
+queue = { path = "crates/queue" }
 pulls = { path = "crates/pulls" }
 evidence = { path = "crates/evidence" }
 githost = { path = "crates/githost" }

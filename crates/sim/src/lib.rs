@@ -11,6 +11,7 @@ pub mod contract;
 pub mod faults;
 pub mod mind;
 pub mod pulls;
+pub mod queue;
 pub mod rng;
 pub mod runs;
 pub mod tickets;

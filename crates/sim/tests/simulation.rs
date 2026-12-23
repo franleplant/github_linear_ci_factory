@@ -8,7 +8,7 @@ use kernel::store::MemStore;
 use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
-use sim::{access, code, pulls, runs, tickets, trust, world};
+use sim::{access, code, pulls, queue, runs, tickets, trust, world};
 use std::sync::Arc;
 
 /// Runs one history for each seed. Set SIM_SEED to replay one, or SIM_SEEDS to try more. Says
@@ -254,6 +254,7 @@ fn an_outsider_cannot_tell_what_is_there() {
         ask("access.create_team", json!({ "name": "H", "handle": team, "visibility": "private" }), 1);
         let repo = if secret { "secret-code" } else { "other-code" };
         let repo = ask("code.create", json!({ "name": repo, "visibility": "private" }), 1)["id"].clone();
+        let mut entry = String::from("none");
         if secret {
             let push = |branch, parents: &[objects::Oid], text| {
                 let p =
@@ -261,8 +262,11 @@ fn an_outsider_cannot_tell_what_is_there() {
                 world::push(&engine, &files, "r", &boss, &p, 1).unwrap()
             };
             let first = push("main", &[], "1");
-            push("topic", &[first], "2");
+            let head = push("topic", &[first], "2");
             ask("pulls.create", json!({ "repo": repo, "branch": "topic", "title": "P", "description": "D" }), 1);
+            let rule = json!({ "pattern": "main", "queue": true, "checks": ["test"] });
+            ask("code.set_rule", json!({ "repo": repo, "rule": rule }), 1);
+            entry = ask("queue.add", json!({ "pull": 1, "head": head }), 1)["entry"]["id"].as_str().unwrap().to_owned();
         }
         let t = ask("tickets.create", json!({ "team": team, "title": "Secret" }), 1)["id"].as_str().unwrap().to_owned();
         let text = "name = 'Secret'\n[[on]]\nby_hand = true\n[[steps]]\nid = 'a'\nrun = 'true'\n";
@@ -270,7 +274,7 @@ fn an_outsider_cannot_tell_what_is_there() {
         let workflow = saved["id"].as_str().unwrap().to_owned();
         ask("workflows.turn_on", json!({ "workflow": workflow }), 1);
         let run = ask("workflows.start", json!({ "workflow": workflow }), 1)["id"].as_str().unwrap().to_owned();
-        (engine, guest, [t, workflow, run])
+        (engine, guest, [t, workflow, run, entry])
     };
     let (with, guest, hidden) = build(true);
     let (without, same_guest, _) = build(false);
@@ -278,17 +282,18 @@ fn an_outsider_cannot_tell_what_is_there() {
     let actor = Actor::member(&guest, "mcp");
     for op in app::registry().ops.values() {
         {
-            let input = |[t, w, r]: [&str; 3]| {
+            let input = |[t, w, r, e]: [&str; 4]| {
                 json!({
                     "ticket": t, "other": t, "team": "hidden", "place": "team:hidden", "kind": "blocked_by", "epoch": 1,
                     "workflow": w, "run": r, "at": 0, "ok": true, "text": "name = 'N'",
                     "title": "T", "name": "N", "handle": "new", "hash": "a".repeat(64), "to": { "member": guest }, "level": "read",
                     "repo": "secret-code", "rule": { "pattern": "main" }, "id": "none", "moves": [{ "name": "refs/heads/x" }],
                     "pull": 1, "branch": "topic", "review": 1, "reason": "R", "head": "0".repeat(40), "who": [], "on": true, "closes": [t],
+                    "entry": e, "until": 1000, "urgent": true, "days": 7,
                 })
             };
             let a = world::ask(&with, "r", &actor, op.name, input(hidden.each_ref().map(String::as_str)), None, 5);
-            let b = world::ask(&without, "r", &actor, op.name, input(["zzzzz"; 3]), None, 5);
+            let b = world::ask(&without, "r", &actor, op.name, input(["zzzzz"; 4]), None, 5);
             // Asked for its own things, such as a token, a guest succeeds in both.
             assert_eq!(a.map(|r| r.output), b.map(|r| r.output), "{} tells them apart", op.name);
         }
@@ -336,5 +341,20 @@ fn pull_requests_merge_exactly_when_nothing_is_missing_through_failures() {
         let merged = t.opened > 700 && t.merged > 100 && t.by_itself > 80 && t.waived > 8;
         let ruled = t.held > 300 && t.discounted > 1000 && t.approved > 60 && t.checked > 50 && t.conflicts > 500;
         assert!(merged && ruled, "{t:?}");
+    }
+}
+
+/// G1, G2, MQ-1 to MQ-7, MQ-10, MQ-13, MQ-14, LIFE-2.
+#[test]
+fn only_what_passed_lands_and_only_the_responsible_leave_through_failures() {
+    let (done, many) = histories(200, |seed| queue::run(seed, 150));
+    let mut t = queue::Tally::default();
+    done.into_iter().for_each(|d| t.add(d));
+    println!("{t:?}");
+    if many {
+        let landed = t.merged > 400 && t.together > 50 && t.retried > 70 && t.by_itself > 60;
+        let left = t.failed > 90 && t.conflicts > 100 && t.explained > 120 && t.policy > 130 && t.changed > 200;
+        let rare = t.unlucky > 4 && t.timed_out > 10 && t.worn_out > 10 && t.retested > 200 && t.overtaken > 100;
+        assert!(landed && left && rare, "{t:?}");
     }
 }

@@ -1,5 +1,5 @@
 // Text people and agents wrote, wherever it appears: descriptions, comments, messages, notes.
-import { useMemo } from "react";
+import { type ReactNode, createContext, useContext, useMemo } from "react";
 import Markdown, { type Components } from "react-markdown";
 import { Link } from "react-router";
 import remarkGfm from "remark-gfm";
@@ -85,6 +85,56 @@ const headings = () => (tree: Written): void => {
   walk(tree);
 };
 
+type Resolve = (href: string, kind: "link" | "image") => string;
+/** What the parts below need. It is not passed to them through functions made on every draw. */
+const Around = createContext<{ kinds: Kind[]; resolve?: Resolve }>({ kinds: [] });
+
+function Address(p: { written: string; children: ReactNode }) {
+  const { kinds, resolve } = useContext(Around);
+  const href = resolve?.(p.written, "link") ?? p.written;
+  const subject = pasted(href, kinds);
+  if (subject) return <Reference subject={subject} />;
+  if (href.startsWith("/who/")) return <WhoByName name={decodeURIComponent(href.slice(5))} />;
+  if (href.startsWith("/")) return <Link to={href}>{p.children}</Link>;
+  return (
+    <a href={href} rel="noreferrer nofollow ugc" target="_blank">
+      {p.children}
+    </a>
+  );
+}
+function Picture(p: { src: string | undefined; alt: string }) {
+  const { resolve } = useContext(Around);
+  return <img src={p.src && (resolve?.(p.src, "image") ?? p.src)} alt={p.alt} loading="lazy" />;
+}
+
+/**
+ * Made once. React takes a part that is made again for another part, and would build every paragraph
+ * anew whenever something near it changes, which loses what a person has selected.
+ */
+const components: Components = {
+  a: ({ href, children }) => <Address written={href ?? ""}>{children}</Address>,
+  p: ({ children }) => <p dir="auto">{children}</p>,
+  li: ({ children }) => <li dir="auto">{children}</li>,
+  blockquote: ({ children }) => <blockquote dir="auto">{children}</blockquote>,
+  td: ({ children }) => <td dir="auto">{children}</td>,
+  img: ({ src, alt }) => <Picture src={typeof src === "string" ? src : undefined} alt={alt ?? ""} />,
+  pre: ({ node }) => {
+    const code = node?.children[0];
+    if (code?.type !== "element") return null;
+    const text = code.children.map((c) => (c.type === "text" ? c.value : "")).join("");
+    const names = code.properties.className;
+    const language = (Array.isArray(names) ? String(names[0] ?? "") : "").replace("language-", "");
+    return language === "mermaid" ? <Diagram text={text} /> : <CodeSnippet text={text} language={language} />;
+  },
+  // The page has its own headings, so written ones start below them.
+  h1: ({ children }) => <h3 dir="auto">{children}</h3>,
+  h2: ({ children }) => <h4 dir="auto">{children}</h4>,
+  h3: ({ children }) => <h5 dir="auto">{children}</h5>,
+  h4: ({ children }) => <h6 dir="auto">{children}</h6>,
+  h5: ({ children }) => <h6 dir="auto">{children}</h6>,
+  h6: ({ children }) => <h6 dir="auto">{children}</h6>,
+};
+
 /**
  * Shows Markdown, with colored code and Mermaid diagrams. References such as `ticket:k3f9`, `#k3f9`, `@ada` and pasted addresses become
  * links with the object's title (NAV-9). Raw HTML is shown as text. Each paragraph takes its
@@ -93,49 +143,17 @@ const headings = () => (tree: Written): void => {
 export function Said(p: {
   text: string;
   /** Where addresses in it lead, for text that is a file next to other files. */
-  resolve?: (href: string, kind: "link" | "image") => string;
+  resolve?: Resolve;
 }) {
   const kinds = useKinds();
   const plugins = useMemo(() => [remarkGfm, headings, linkReferences(kinds)], [kinds.map((k) => k.kind).join()]);
-  const components: Components = {
-    a: ({ href: written = "", children }) => {
-      const href = p.resolve?.(written, "link") ?? written;
-      const subject = pasted(href, kinds);
-      if (subject) return <Reference subject={subject} />;
-      if (href.startsWith("/who/")) return <WhoByName name={decodeURIComponent(href.slice(5))} />;
-      if (href.startsWith("/")) return <Link to={href}>{children}</Link>;
-      return (
-        <a href={href} rel="noreferrer nofollow ugc" target="_blank">
-          {children}
-        </a>
-      );
-    },
-    p: ({ children }) => <p dir="auto">{children}</p>,
-    li: ({ children }) => <li dir="auto">{children}</li>,
-    blockquote: ({ children }) => <blockquote dir="auto">{children}</blockquote>,
-    td: ({ children }) => <td dir="auto">{children}</td>,
-    img: ({ src, alt }) => <img src={typeof src === "string" ? (p.resolve?.(src, "image") ?? src) : undefined} alt={alt ?? ""} loading="lazy" />,
-    pre: ({ node }) => {
-      const code = node?.children[0];
-      if (code?.type !== "element") return null;
-      const text = code.children.map((c) => (c.type === "text" ? c.value : "")).join("");
-      const names = code.properties.className;
-      const language = (Array.isArray(names) ? String(names[0] ?? "") : "").replace("language-", "");
-      return language === "mermaid" ? <Diagram text={text} /> : <CodeSnippet text={text} language={language} />;
-    },
-    // The page has its own headings, so written ones start below them.
-    h1: ({ children }) => <h3 dir="auto">{children}</h3>,
-    h2: ({ children }) => <h4 dir="auto">{children}</h4>,
-    h3: ({ children }) => <h5 dir="auto">{children}</h5>,
-    h4: ({ children }) => <h6 dir="auto">{children}</h6>,
-    h5: ({ children }) => <h6 dir="auto">{children}</h6>,
-    h6: ({ children }) => <h6 dir="auto">{children}</h6>,
-  };
   return (
-    <div className="said">
-      <Markdown remarkPlugins={plugins} components={components}>
-        {p.text}
-      </Markdown>
-    </div>
+    <Around value={p.resolve ? { kinds, resolve: p.resolve } : { kinds }}>
+      <div className="said">
+        <Markdown remarkPlugins={plugins} components={components}>
+          {p.text}
+        </Markdown>
+      </div>
+    </Around>
   );
 }
