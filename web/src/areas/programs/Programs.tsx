@@ -1,7 +1,7 @@
 // The programs that act for people here, and which may (MCP-6).
 import { ShieldCheck } from "lucide-react";
 import { Route, Routes } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import type { ConnectedProgram } from "../../api/ops.gen";
 import { list, rich, t } from "../../text";
 import { Act, CheckField, FormButton, Loaded, Notice, Page, Row, Rows, Section, Tabs, TextField, Time, Who } from "../../ui";
@@ -78,8 +78,8 @@ function Allowed() {
 
 function All(p: { everyone?: boolean }) {
   const everyone = p.everyone ?? false;
-  const read = useRead("programs.list", { everyone });
-  const teams = useRead("access.teams", {});
+  const read = useAll("programs.list", { everyone });
+  const teams = useAll("access.teams", {});
   const places = new Map(teams.data?.items.map((x) => [x.scope, x.name]));
   return (
     <Page

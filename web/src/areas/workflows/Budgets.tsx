@@ -1,6 +1,6 @@
 // What may be spent, and what was (G16).
 import { Coins } from "lucide-react";
-import { useRead } from "../../api/client";
+import { useAll } from "../../api/client";
 import type { Budget } from "../../api/ops.gen";
 import { rich, t } from "../../text";
 import { FormButton, Loaded, Notice, Reference, TextField, Time } from "../../ui";
@@ -17,7 +17,7 @@ const amounts = (form: FormData) => ({ dollars: Number(form.get("dollars")), day
 
 export function Budgets() {
   const place = useWhere();
-  const read = useRead("budgets.list", place ? { place } : {});
+  const read = useAll("budgets.list", place ? { place } : {});
   const add = (
     <FormButton op="budgets.set" editing={undefined} input={(form) => ({ budget: String(form.get("place")), ...amounts(form) })}>
       <PlaceField hint={t("Every run in it draws on it. One workflow gets its own on its page.")} />

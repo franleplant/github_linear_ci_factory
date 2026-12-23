@@ -1,7 +1,7 @@
 // Describing an agent, as a form or as text. Both are always the same agent (FAC-1).
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { titleOf, useRead } from "../../api/client";
+import { titleOf, useAll, useRead } from "../../api/client";
 import type { AgentDefinition, AgentHand, AgentProblem, Effort, MachineSize, Ops } from "../../api/ops.gen";
 import { fromServer, t } from "../../text";
 import { Form, Loaded, Notice, Page } from "../../ui";
@@ -67,7 +67,7 @@ function Tools(p: { tools: string[]; onChange: (tools: string[]) => void }) {
 }
 
 function Places(p: { d: AgentDefinition; onChange: (may: AgentDefinition["may"]) => void }) {
-  const teams = useRead("access.teams", {}).data?.items ?? [];
+  const teams = useAll("access.teams", {}).data?.items ?? [];
   const may = p.d.may ?? {};
   const levels: Level[] = ["read", "write", "manage"];
   const chosen = (scope: string) => levels.findLast((l) => may[l]?.includes(scope)) ?? "";

@@ -2,7 +2,7 @@
 import { FlaskConical, Play, Save } from "lucide-react";
 import { type ReactNode, useDeferredValue, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { useAct, useRead } from "../../api/client";
+import { useAct, useAll, useRead } from "../../api/client";
 import { type ConsideredEvent, type NotStartedReason, type Ops, type Scope, type WorkflowDefinition, type WorkflowProblem, events } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, t } from "../../text";
 import { Act, By, Facts, FormButton, Loaded, More, Notice, ObjectPage, Page, Reference, RefusalText, Side, StatusMark, Tabs, Tag, TextField, Time, Who, WithNames, toast } from "../../ui";
@@ -263,7 +263,7 @@ function Text(p: { detail: Detail }) {
           // One that waits is among the versions, and what is in force stays here.
           if (saved.waits) setText(version.text);
           else setBase({ text, at });
-          toast({ text: saved.waits ? t("Saved as version {n}. It waits for a second person.", { n: saved.waits.version }) : t("Saved as version {n}", { n: saved.version }) });
+          toast({ text: saved.waits ? t("Saved as version {n}. It waits to be accepted.", { n: saved.waits.version }) : t("Saved as version {n}", { n: saved.version }) });
         },
       },
     );
@@ -317,7 +317,7 @@ function Text(p: { detail: Detail }) {
 
 function Versions(p: { detail: Detail }) {
   const { workflow: w } = p.detail;
-  const lines = useRead("workflows.versions", { workflow: w.id });
+  const lines = useAll("workflows.versions", { workflow: w.id });
   const [chosen, setChosen] = useState<number>();
   const all = [...(lines.data?.items ?? [])].reverse();
   const shown = chosen ?? all[0]?.number ?? w.version;
@@ -508,24 +508,91 @@ function Actions(p: { detail: Detail }) {
   );
 }
 
-/** A change that waits because every change to this workflow needs a second person (WF-5). */
-function SecondPerson(p: { workflow: Detail["workflow"]; waits: NonNullable<Detail["workflow"]["waits"]> }) {
-  const { version, widens, by } = p.waits;
+/** A change that waits for others: because of who made it, or because every change needs a second person (WF-5, CODE-18). */
+function WaitsForOthers(p: { workflow: Detail["workflow"]; waits: NonNullable<Detail["workflow"]["waits"]> }) {
+  const { version, widens, by, beyond = [], outside = false, accepted = [] } = p.waits;
+  const w = p.workflow;
   const me = useRead("access.me", {}).data?.id;
-  const input = { workflow: p.workflow.id, version };
+  const input = { workflow: w.id, version };
   return (
     <div className="notice boxed" role="status">
-      <strong>{t("Version {n} waits for a second person", { n: version })}</strong>
+      <strong>{t("Version {n} waits to be accepted", { n: version })}</strong>
       <p>
-        {rich("{who} changed this workflow. Version {n} stays in force until someone else who manages it accepts the change.", { who: <By of={by} />, n: p.workflow.version })}
+        {rich("{who} changed this workflow. Version {n} stays in force until a person who manages it accepts the change.", { who: <By of={by} />, n: w.version })}
       </p>
-      {widens.length > 0 && <Abilities all={widens} />}
+      {outside && <p>{t("The run that changed it had read something from outside that nobody accepted. Look closely at what it says now.")}</p>}
+      {beyond.length > 0 && (
+        <>
+          <p>{accepted.length > 0 ? t("Nobody who accepted it so far may do this themselves, so it needs someone who may:") : t("Whoever changed it may not do this themselves, and the workflow would do it for them:")}</p>
+          <Abilities all={beyond} />
+        </>
+      )}
+      {accepted.length > 0 && (
+        <p className="muted">
+          {t("Accepted so far by:")} <Members ids={accepted} />
+        </p>
+      )}
+      {widens.length > 0 && (
+        <>
+          <p>{t("It would do more than before:")}</p>
+          <Abilities all={widens} />
+        </>
+      )}
       <div className="actions">
-        {me !== by.member && <Act op="workflows.accept" input={input} />}
+        {!(w.reviewed && me === by.member) && !(me && accepted.includes(me)) && <Act op="workflows.accept" input={input} />}
         <Act op="workflows.decline" input={input} />
-        <Link className="button quiet" to={`/workflows/w/${p.workflow.id}/versions`}>
+        <Link className="button quiet" to={`/workflows/w/${w.id}/versions`}>
           {t("See what changed")}
         </Link>
+      </div>
+    </div>
+  );
+}
+function Members(p: { ids: string[] }) {
+  return (
+    <span className="workflows-members">
+      {p.ids.map((id) => (
+        <Who key={id} id={id} />
+      ))}
+    </span>
+  );
+}
+
+/** Who made it what it is, where that limits it, and how a person ends that (CODE-18). */
+function MadeBy(p: { detail: Detail }) {
+  const { workflow: w, version, abilities } = p.detail;
+  const { agents, held_back, beyond_you } = p.detail.authors;
+  if (w.status === "draft" || (agents.length === 0 && held_back.length === 0)) return null;
+  return (
+    <div className="notice boxed" role="status">
+      {agents.length > 0 ? (
+        <>
+          <strong>{t("Agents had a part in this, and no person has accepted it since")}</strong>
+          <p>
+            <Members ids={agents} />
+          </p>
+          <p>{w.held ? t("It is paused, because one of them is paused or gone. It goes on when that agent can work again, or when you accept it.") : t("It can do no more than each of them may, and pauses when one of them does.")}</p>
+        </>
+      ) : (
+        <strong>{t("It cannot do everything that its text allows")}</strong>
+      )}
+      {held_back.length > 0 && (
+        <>
+          <p>{t("Its text allows this, but not everyone who changed it could do it then, so it does not happen:")}</p>
+          <Abilities all={held_back} />
+        </>
+      )}
+      <div className="actions">
+        <FormButton op="workflows.accept" label={t("Accept as it stands")} input={() => ({ workflow: w.id, version: version.number })}>
+          <p>{t("You agree with all of its text as it is now. From then on it can do this, as far as you may do it yourself at this moment:")}</p>
+          <Abilities all={abilities.filter((a) => !beyond_you.includes(a))} />
+          {beyond_you.length > 0 && (
+            <>
+              <p>{t("It still cannot do this, because you may not:")}</p>
+              <Abilities all={beyond_you} />
+            </>
+          )}
+        </FormButton>
       </div>
     </div>
   );
@@ -537,7 +604,7 @@ function Waits(p: { workflow: Detail["workflow"] }) {
   const repo = w.place.startsWith("repo:") ? w.place.slice("repo:".length) : "";
   const files = useRead("workflows.in_code", { repo }, Boolean(repo && w.path)).data?.files;
   const file = files?.find((f) => f.workflow === w.id);
-  if (w.waits) return <SecondPerson workflow={w} waits={w.waits} />;
+  if (w.waits) return <WaitsForOthers workflow={w} waits={w.waits} />;
   if (!file?.waits && !file?.problem) return null;
   return (
     <div className="notice boxed" role="status">
@@ -623,6 +690,7 @@ export function OneWorkflow() {
             }
           >
             <Waits workflow={w} />
+            {version.number === w.version && <MadeBy detail={d} />}
             <Failing workflow={w.id} />
             <NewerParts of={version.definition} />
             {tab === "text" ? (

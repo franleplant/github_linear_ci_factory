@@ -1,7 +1,7 @@
 // Everything about the part of a workflow that is chosen in the drawing.
 import { ChevronLeft, Plus, Trash2 } from "lucide-react";
 import { type FocusEvent, type ReactNode, useRef, useState } from "react";
-import { type Shape, titleOf, useCatalog, useRead } from "../../api/client";
+import { type Shape, titleOf, useAll, useCatalog, useRead } from "../../api/client";
 import type { ActStep, OpName, Scope, StepAfter, WorkflowDefinition, WorkflowInput, WorkflowLimits, WorkflowPermissions, WorkflowProblem, WorkflowTrigger } from "../../api/ops.gen";
 import { t } from "../../text";
 import { type Option, Picker } from "../../ui";
@@ -381,7 +381,7 @@ function OfStep(p: Props & { step: Step; put: (text: string) => void }) {
 function What(p: Props & { step: Step; kind: ReturnType<typeof kindOf>; problem: (field: string) => string | undefined }) {
   const { step: s, problem, onStep } = p;
   const agents = useRead("agents.list", {}, p.kind === "agent").data?.items ?? [];
-  const workflows = useRead("workflows.list", { place: p.place }, p.kind === "workflow").data?.items ?? [];
+  const workflows = useAll("workflows.list", { place: p.place }, p.kind === "workflow").data?.items ?? [];
   const targets = useRead("targets.list", {}, p.kind === "deploy").data?.targets ?? [];
   const events = useEvents();
   if (s.uses) return <Line label={t("Which one")} mono required hint={t("Its name and version, such as node-test@1.")} value={s.uses} problem={problem("uses")} onChange={(uses) => onStep({ ...s, uses })} />;

@@ -3,7 +3,7 @@
 import { ArrowDownUp, Group, ListChecks, Pin, PinOff, Save, SlidersHorizontal, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
-import { type Refused, call, useRead, useStart } from "../../api/client";
+import { type Refused, call, useAll, useRead, useStart } from "../../api/client";
 import type { Brief, GroupBy, Layout, Look, Ops, SortBy } from "../../api/ops.gen";
 import { number, plural, t } from "../../text";
 import { Act, CheckField, FormButton, Loaded, Menu, Notice, Reference, Section, SelectField, StatusMark, TextField, Timeline, Who, toast, useMembers, useNames } from "../../ui";
@@ -385,7 +385,7 @@ function Narrow(p: { label: string; value: string; options: [string, string][]; 
 function Filters(p: { team: string; q: URLSearchParams; set: (name: string, value: string) => void; flow: Flow | undefined }) {
   const members = useMembers();
   const name = useNames();
-  const projects = useRead("projects.list", { team: p.team }).data?.items ?? [];
+  const projects = useAll("projects.list", { team: p.team }).data?.items ?? [];
   const get = (name: string): string => p.q.get(name) ?? "";
   const field = (name: string, label: string, options: [string, string][]) => <Narrow label={label} value={get(name)} options={options} onChange={(v) => p.set(name, v)} />;
   return (

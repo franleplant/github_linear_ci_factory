@@ -37,7 +37,7 @@ It answers:
 | `last_at` | number |  |
 | `flags` | list of text | Open flags on this work. |
 | `says` | text | Optional. The first sentence of the latest retelling, written by a model. |
-| `lines` | list of {id, kind, talk, by, run, at, text, gone, left_out} | The original messages, in the order they were written. |
+| `lines` | list of {id, kind, talk, by, at, text, gone, left_out} | The original messages, in the order they were written. |
 | `retelling` | {id, writing, failed, at, says, terms, behind} | Optional. |
 | `cannot` | text | Optional. Why nothing can be retold, and what to do about it. |
 | `covers` | text |  |
@@ -78,7 +78,7 @@ It answers:
 | `last_at` | number |  |
 | `flags` | list of text | Open flags on this work. |
 | `says` | text | Optional. The first sentence of the latest retelling, written by a model. |
-| `lines` | list of {id, kind, talk, by, run, at, text, gone, left_out} | The original messages, in the order they were written. |
+| `lines` | list of {id, kind, talk, by, at, text, gone, left_out} | The original messages, in the order they were written. |
 | `retelling` | {id, writing, failed, at, says, terms, behind} | Optional. |
 | `cannot` | text | Optional. Why nothing can be retold, and what to do about it. |
 | `covers` | text |  |
@@ -149,7 +149,7 @@ It answers:
 | `last_at` | number |  |
 | `flags` | list of text | Open flags on this work. |
 | `says` | text | Optional. The first sentence of the latest retelling, written by a model. |
-| `lines` | list of {id, kind, talk, by, run, at, text, gone, left_out} | The original messages, in the order they were written. |
+| `lines` | list of {id, kind, talk, by, at, text, gone, left_out} | The original messages, in the order they were written. |
 | `retelling` | {id, writing, failed, at, says, terms, behind} | Optional. |
 | `cannot` | text | Optional. Why nothing can be retold, and what to do about it. |
 | `covers` | text |  |

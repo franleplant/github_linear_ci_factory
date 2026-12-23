@@ -9,8 +9,6 @@ Where a place deploys to: what is live on each, what is on its way, and what wai
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `targets_list` |
@@ -38,8 +36,6 @@ plumbline targets list --place team:core
 Removes a target with its secrets. What runs there goes on, and its history is kept.
 
 Has consequences that are hard to undo. Preview it first.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -73,8 +69,6 @@ plumbline targets remove team:core staging
 ## Save target
 
 Adds somewhere to deploy to, such as production, or changes who approves deployments to it and which branches they can come from.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

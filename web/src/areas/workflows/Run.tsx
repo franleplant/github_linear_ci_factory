@@ -2,7 +2,7 @@
 import { Bot, ChevronRight, Download, FileText, Lightbulb } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { fileUrl, useRead } from "../../api/client";
+import { fileUrl, useAll, useRead } from "../../api/client";
 import type { Artifact, LikelyCause, Ops, Run, RunPauseCause, StepRun } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, shortDate, t } from "../../text";
 import { Act, By, EvidenceOf, Facts, Loaded, More, ObjectPage, Reference, Section, Side, StatusMark, Tag, Time, Who, useNow } from "../../ui";
@@ -22,6 +22,7 @@ const pauses: Record<RunPauseCause, string> = {
   emergency: t("Paused by an emergency stop"),
   owner: t("Paused, because nobody is accountable for its workflow"),
   parent: t("Paused with the run that started it"),
+  author: t("Paused, because an agent that added or changed the workflow is paused or gone"),
 };
 
 const causes: Record<LikelyCause["kind"], string> = {
@@ -319,7 +320,7 @@ function Actions(p: { detail: Detail }) {
 export function OneRun() {
   const { id = "" } = useParams();
   const read = useRead("runs.get", { run: id });
-  const files = useRead("runs.files", { run: id });
+  const files = useAll("runs.files", { run: id });
   return (
     <Loaded read={read}>
       {(d) => {
@@ -443,7 +444,7 @@ export function Money(p: { money: NonNullable<Detail["money"]> }) {
 
 function AllFiles(p: { run: string }) {
   const [more, setMore] = useState(false);
-  const read = useRead("runs.files", { run: p.run });
+  const read = useAll("runs.files", { run: p.run });
   const all = read.data?.items ?? [];
   if (all.length === 0) return null;
   const shown = more ? all : all.slice(0, 8);
