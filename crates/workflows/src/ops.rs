@@ -150,6 +150,8 @@ pub(crate) fn ability(at: &Scope, level: Level) -> String {
     match level {
         Level::Manage => format!("Manage {at}, including who has access"),
         Level::Write => format!("Change things in {at}"),
+        // Whoever is in the organization can do that.
+        _ if at == "the whole organization" => format!("Read {at}, and open channels in it"),
         _ => format!("Read {at}"),
     }
 }
@@ -934,6 +936,14 @@ impl Command for Repeat {
         cases.extend(old.cases.iter().cloned());
         cases.sort();
         cases.dedup();
+        // From the start, the new run reads everything again, so what came from outside and was accepted
+        // since does not count against it (ACC-14). Results that it keeps do, and so do inputs, which
+        // say nothing about where they come from.
+        let again = !i.from_failed && old.inputs.is_empty() && old.cause.run.is_none();
+        let accepted = match tx.service::<Repositories>() {
+            Ok(r) if again => r.0.clone().was_accepted(tx, &old.cause.event)?,
+            _ => false,
+        };
         let s = Start {
             cases,
             inputs: old.inputs.clone(),
@@ -941,7 +951,10 @@ impl Command for Repeat {
             // Repeating does not get around a limit the first run had.
             asked_by: old.asked_by.clone(),
             audience: old.audience.clone(),
-            untrusted: old.untrusted || tx.is_untrusted_run(&old.id)? || tx.in_untrusted_run(),
+            // What its steps read counts only where their results are kept.
+            untrusted: (old.began_untrusted && !accepted)
+                || (i.from_failed && (old.untrusted || tx.is_untrusted_run(&old.id)?))
+                || tx.in_untrusted_run(),
             most: Some(old.limits.cost()),
             edited: old.edited,
             parent,

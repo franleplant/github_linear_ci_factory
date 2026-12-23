@@ -242,7 +242,8 @@ impl Command for CreateChannel {
             over: false,
         };
         let visibility = if i.private { Visibility::Sealed } else { Visibility::Organization };
-        save(tx, &Place { scope: c.place(), name: c.name.clone(), visibility })?;
+        let place = Place { scope: c.place(), name: c.name.clone(), visibility };
+        tx.as_system("anyone in the organization can make a channel", |tx| tx.put_new_place(&place))?;
         save(tx, &c)?;
         tx.emit(&c.place(), &c.subject(), &ChannelCreated { channel: c.id.clone() })?;
         let creator = member(tx, &my)?;

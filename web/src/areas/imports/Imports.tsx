@@ -382,7 +382,7 @@ function InStep(p: { of: Import }) {
       )}
       <Facts
         facts={[
-          [t("Turned on by"), <Who key="by" id={s.by} />],
+          [t("Turned on by"), <Who key="by" id={s.by.member} client={s.by.client} />],
           [t("Since"), <Time key="at" at={s.at} />],
           [t("Last looked"), s.looked_at ? <Time key="looked" at={s.looked_at} /> : t("Not yet")],
         ]}
@@ -435,7 +435,7 @@ function One() {
               <Facts
                 facts={[
                   ...(i.team ? [[t("Into"), <Reference key="team" subject={`team:${i.team}`} />] as [string, ReactNode]] : []),
-                  [t("Started by"), <Who key="by" id={i.by} />],
+                  [t("Started by"), <Who key="by" id={i.by.member} client={i.by.client} />],
                   ...(i.step ? [] : [[t("Times read"), String(i.round)] as [string, ReactNode]]),
                 ]}
               />

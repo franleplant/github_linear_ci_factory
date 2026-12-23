@@ -48,11 +48,15 @@ fn actor_of(w: &Workflow, d: &Definition, run: &Run, held: &Held) -> Actor {
         *has = (*has).max(Level::Read);
     }
     let (mut caps, mut helps) = (vec![caps], Vec::new());
-    let mut when_untrusted = d.may.when_untrusted.iter().cloned().collect();
+    let mut when_untrusted: BTreeSet<String> = d.may.when_untrusted.iter().cloned().collect();
     if let Some(w) = &run.within {
         caps.extend(w.caps.iter().cloned());
         helps.clone_from(&w.helps);
         when_untrusted = kernel::access::in_both(&when_untrusted, &w.when_untrusted);
+    }
+    if when_untrusted.contains("code.push") {
+        // What Git does first when it pushes. People only know the other name.
+        when_untrusted.insert("code.receive".into());
     }
     caps.extend(held.caps.iter().cloned());
     helps.extend(held.agents.iter().filter(|a| !helps.contains(a)).cloned().collect::<Vec<_>>());
@@ -349,6 +353,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         within: s.within,
         under: s.under,
         untrusted,
+        began_untrusted: untrusted,
         edited: s.edited,
         rehearsal: s.rehearsal,
         cases,
@@ -467,6 +472,7 @@ fn fresh(run: &Run, at: u64, item: u64, step: &Step, each: Option<Value>) -> Ste
         runner: None,
         started_at: None,
         ended_at: None,
+        reached: Vec::new(),
         until: None,
         output: Value::Null,
         awaits: None,

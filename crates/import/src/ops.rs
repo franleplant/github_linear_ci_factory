@@ -272,7 +272,7 @@ impl Command for Start {
             within,
             state: State::Reading,
             round: 1,
-            by: tx.actor().member.clone(),
+            by: tx.actor().author(),
             at: tx.now(),
             changed_at: tx.now(),
             counts: BTreeMap::new(),

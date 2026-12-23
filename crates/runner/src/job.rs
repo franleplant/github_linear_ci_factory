@@ -141,7 +141,7 @@ fn attempt(
     w: &Work,
     token: &str,
     images: &Mutex<Vec<UsedImage>>,
-    go_on: &dyn Fn() -> bool,
+    go_on: &(dyn Fn() -> bool + Sync),
 ) -> Result<Value> {
     let secrets = if w.secrets.is_empty() {
         BTreeMap::new()
@@ -157,7 +157,16 @@ fn attempt(
         let until = Instant::now();
         let patient = move || go_on_for(until);
         scope.spawn(move || log::send(from, s, &w.attempt, hider, &patient));
-        let step = Step { here, s, w, token, go_on, log: to, images };
+        let (tell, told) = std::sync::mpsc::channel::<Tell>();
+        scope.spawn(move || {
+            // Ends with the step's way out, which holds the other end.
+            for (host, answer) in told {
+                let input = json!({ "attempt": w.attempt, "reaches": host });
+                let agreed = call::<Renewed>(s, "machines.renew", &input, go_on).is_ok_and(|r| r.go_on);
+                let _ = answer.send(agreed);
+            }
+        });
+        let step = Step { here, s, w, token, go_on, log: to, tell, images };
         let result = step.run(&secrets, hidden);
         if let Err(Trouble::Failed(why) | Trouble::Command(why)) = &result {
             step.note(why);
@@ -199,6 +208,9 @@ fn go_on_for(since: Instant) -> bool {
     since.elapsed() < Duration::from_secs(7 * 24 * 3600)
 }
 
+/// An address that the step is about to reach, and where to say whether it can.
+type Tell = (String, Sender<bool>);
+
 pub struct Step<'a> {
     pub here: &'a Here,
     pub s: &'a dyn Server,
@@ -206,6 +218,7 @@ pub struct Step<'a> {
     token: &'a str,
     pub go_on: &'a dyn Fn() -> bool,
     pub log: Sender<Written>,
+    tell: Sender<Tell>,
     /// What it runs in, for the record of where its files came from.
     images: &'a Mutex<Vec<UsedImage>>,
 }
@@ -267,11 +280,21 @@ impl Step<'_> {
         let mut reach = here.reach.clone();
         reach.hosts = w.reach.clone();
         let log = self.log.clone();
+        let tell = self.tell.clone();
         let net = room.0.join("net");
-        let proxy = Proxy::serve(&net, reach, move |host| {
-            let text = format!("Blocked a connection to {host}. Add it to may.reach in the workflow to allow it");
-            let _ = log.send(Written::Note(text));
-        })
+        // Open until the step has ended.
+        let _way_out = Proxy::serve(
+            &net,
+            reach,
+            move |host| {
+                let text = format!("Blocked a connection to {host}. Add it to may.reach in the workflow to allow it");
+                let _ = log.send(Written::Note(text));
+            },
+            move |host| {
+                let (answer, agreed) = std::sync::mpsc::channel();
+                tell.send((host.to_owned(), answer)).is_ok() && agreed.recv().unwrap_or(false)
+            },
+        )
         .while_("Opening the way out")?;
         folder::own(&net.join(SOCKET), root).while_("Opening the way out")?;
         let mut pod = Pod::open(&here.program, here.users, &room.0, group)?;
@@ -287,7 +310,7 @@ impl Step<'_> {
                 self.command(&pod, &room.0, command, &image, env, folders).map(Some)
             }
             Kind::Agent => {
-                let hands = Hands { step: self, pod: &pod, room: &room.0, proxy: &proxy, hide };
+                let hands = Hands { step: self, pod: &pod, room: &room.0, hide };
                 hands.work(&image, env, folders).map(|()| None)
             }
             _ => Err(Trouble::Failed("This machine cannot do this kind of step. Update its runner program.".into())),

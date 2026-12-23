@@ -88,7 +88,7 @@ pub struct Import {
     pub state: State,
     /// How often it was read. Repeating it begins the next round.
     pub round: u32,
-    pub by: String,
+    pub by: kernel::Author,
     /// Milliseconds since 1970.
     pub at: u64,
     pub changed_at: u64,
@@ -122,7 +122,7 @@ pub struct Import {
 #[schemars(rename = "ImportInStep")]
 pub struct InStep {
     /// Who turned it on, and when.
-    pub by: String,
+    pub by: kernel::Author,
     pub at: u64,
     /// What changed there before this moment is here.
     pub seen: u64,

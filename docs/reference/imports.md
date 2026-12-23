@@ -38,7 +38,7 @@ It answers:
 | `within` | list of text | Only these teams or projects there. Everything the key can read, if there are none. |
 | `state` | writing\|done\|failed\|reading\|ready\|stopped |  |
 | `round` | number | How often it was read. Repeating it begins the next round. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
 | `counts` | {channel, comment, cycle, link, project, pull, release, repository, review, ticket} |  |
@@ -91,7 +91,7 @@ It answers:
 | `within` | list of text | Only these teams or projects there. Everything the key can read, if there are none. |
 | `state` | writing\|done\|failed\|reading\|ready\|stopped |  |
 | `round` | number | How often it was read. Repeating it begins the next round. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
 | `counts` | {channel, comment, cycle, link, project, pull, release, repository, review, ticket} |  |
@@ -177,7 +177,7 @@ It answers:
 | `within` | list of text | Only these teams or projects there. Everything the key can read, if there are none. |
 | `state` | writing\|done\|failed\|reading\|ready\|stopped |  |
 | `round` | number | How often it was read. Repeating it begins the next round. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
 | `counts` | {channel, comment, cycle, link, project, pull, release, repository, review, ticket} |  |
@@ -264,7 +264,7 @@ It answers:
 | `within` | list of text | Only these teams or projects there. Everything the key can read, if there are none. |
 | `state` | writing\|done\|failed\|reading\|ready\|stopped |  |
 | `round` | number | How often it was read. Repeating it begins the next round. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
 | `counts` | {channel, comment, cycle, link, project, pull, release, repository, review, ticket} |  |
@@ -478,7 +478,7 @@ It answers:
 | `within` | list of text | Only these teams or projects there. Everything the key can read, if there are none. |
 | `state` | writing\|done\|failed\|reading\|ready\|stopped |  |
 | `round` | number | How often it was read. Repeating it begins the next round. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
 | `counts` | {channel, comment, cycle, link, project, pull, release, repository, review, ticket} |  |
@@ -587,7 +587,7 @@ It answers:
 | `within` | list of text | Only these teams or projects there. Everything the key can read, if there are none. |
 | `state` | writing\|done\|failed\|reading\|ready\|stopped |  |
 | `round` | number | How often it was read. Repeating it begins the next round. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
 | `counts` | {channel, comment, cycle, link, project, pull, release, repository, review, ticket} |  |
@@ -639,7 +639,7 @@ It answers:
 | `within` | list of text | Only these teams or projects there. Everything the key can read, if there are none. |
 | `state` | writing\|done\|failed\|reading\|ready\|stopped |  |
 | `round` | number | How often it was read. Repeating it begins the next round. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
 | `counts` | {channel, comment, cycle, link, project, pull, release, repository, review, ticket} |  |

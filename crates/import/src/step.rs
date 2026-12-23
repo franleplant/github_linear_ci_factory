@@ -47,7 +47,7 @@ fn arm(tx: &mut Tx, i: &mut Import, at: u64) -> Result<(), Fault> {
 
 pub fn begin(tx: &mut Tx, i: &mut Import) -> Result<(), Fault> {
     let s = InStep {
-        by: tx.actor().member.clone(),
+        by: tx.actor().author(),
         at: tx.now(),
         seen: i.read_at,
         looking: 0,

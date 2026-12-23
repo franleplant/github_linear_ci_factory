@@ -2535,7 +2535,7 @@ export type Import = {
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
-  by: string;
+  by: Author;
   /** Milliseconds since 1970. */
   at: number;
   changed_at: number;
@@ -2608,7 +2608,7 @@ export type ImportCount = {
 /** How an import is kept in step, in both directions. */
 export type ImportInStep = {
   /** Who turned it on, and when. */
-  by: string;
+  by: Author;
   at: number;
   /** What changed there before this moment is here. */
   seen: number;
@@ -4943,6 +4943,8 @@ export type Run = {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -5402,6 +5404,8 @@ export type StepRun = {
   runner?: string | null;
   started_at?: number | null;
   ended_at?: number | null;
+  /** The addresses outside, apart from sources of packages, that its programs were connected to. The first makes the run untrusted. */
+  reached?: (string)[];
   /** When its attempt, its wait, or the delay before trying again is over. */
   until?: number | null;
   /** What it answered, read by later steps as `steps.id.output`. */
@@ -7138,6 +7142,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -11242,7 +11248,7 @@ export interface Ops {
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
-  by: string;
+  by: Author;
   /** Milliseconds since 1970. */
   at: number;
   changed_at: number;
@@ -11301,7 +11307,7 @@ export interface Ops {
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
-  by: string;
+  by: Author;
   /** Milliseconds since 1970. */
   at: number;
   changed_at: number;
@@ -11367,7 +11373,7 @@ export interface Ops {
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
-  by: string;
+  by: Author;
   /** Milliseconds since 1970. */
   at: number;
   changed_at: number;
@@ -11435,7 +11441,7 @@ export interface Ops {
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
-  by: string;
+  by: Author;
   /** Milliseconds since 1970. */
   at: number;
   changed_at: number;
@@ -11543,7 +11549,7 @@ export interface Ops {
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
-  by: string;
+  by: Author;
   /** Milliseconds since 1970. */
   at: number;
   changed_at: number;
@@ -11625,7 +11631,7 @@ export interface Ops {
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
-  by: string;
+  by: Author;
   /** Milliseconds since 1970. */
   at: number;
   changed_at: number;
@@ -11682,7 +11688,7 @@ export interface Ops {
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
-  by: string;
+  by: Author;
   /** Milliseconds since 1970. */
   at: number;
   changed_at: number;
@@ -12029,8 +12035,6 @@ export interface Ops {
   text: string;
   failed?: boolean;
   picture?: Picture | null;
-  /** The addresses outside that programs on the machine have connected to by now. */
-  reached?: (string)[];
 }; output: {
   /** False if nobody waits for this answer any more. */
   counted: boolean;
@@ -12124,6 +12128,8 @@ export interface Ops {
   /** The key its hash was given for. */
   key: string;
   attempt: StepAttempt;
+  /** An address outside that something in the step is about to be connected to. The machine says so before anything can come back from there, and does not connect it without an answer. */
+  reaches?: string | null;
 }; output: {
   /** If not, stop at once. The run was stopped or paused, or the step was given to another. */
   go_on: boolean;
@@ -14754,6 +14760,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -14959,6 +14967,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -15031,6 +15041,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -15101,6 +15113,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -15169,6 +15183,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -17307,7 +17323,7 @@ export interface Ops {
   /** What it could do if it were turned on. */
   abilities: (string)[];
 } };
-  /** Writes the GitHub Actions and CircleCI pipelines of a repository as workflows, and lists each part that needs a person, with the reason and what to do. Nothing is saved: put the text you want in .forge/workflows with `code.edit`, or save it with `workflows.save`. */
+  /** Writes what a repository runs on GitHub Actions and CircleCI as workflows, and lists each part that needs a person, with the reason and what to do. Nothing is saved: put the text you want in .forge/workflows with `code.edit`, or save it with `workflows.save`. */
   "workflows.convert": { input: {
   repo: string;
   /** The version to read. The newest of the default branch if left out. */
@@ -17548,6 +17564,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -17715,6 +17733,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -17840,6 +17860,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -18253,13 +18275,13 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "machines.add": { title: "Attach machine", about: "Attaches one of your own machines to run commands and agents. Then start the runner program on it with the same key.", query: false, destructive: false, needs: ["place","name","hash"], fields: {"place":"text","name":"text","group":"text","hash":"text"} },
   "machines.cache": { title: "Find cache", about: "For the runner program: the cache to start a step from, and whether it is exactly the one asked for.", query: true, destructive: false, needs: ["machine","key","attempt","name","wanted"], fields: {"machine":"text","key":"text","attempt":"json","name":"text","wanted":"text"} },
   "machines.errand": { title: "Next errand", about: "For the runner program: what the agent of a step it holds wants done next.", query: true, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json"} },
-  "machines.errand_done": { title: "Errand done", about: "For the runner program: what came of something an agent wanted done.", query: false, destructive: false, needs: ["machine","key","attempt","number","text"], fields: {"machine":"text","key":"text","attempt":"json","number":"json","text":"text","failed":"flag","picture":"json","reached":"texts"} },
+  "machines.errand_done": { title: "Errand done", about: "For the runner program: what came of something an agent wanted done.", query: false, destructive: false, needs: ["machine","key","attempt","number","text"], fields: {"machine":"text","key":"text","attempt":"json","number":"json","text":"text","failed":"flag","picture":"json"} },
   "machines.finish": { title: "Finish step", about: "For the runner program: says how a step went. Only the current holder's answer counts.", query: false, destructive: false, needs: ["machine","key","attempt","ok"], fields: {"machine":"text","key":"text","attempt":"json","ok":"flag","output":"json","note":"text","by_command":"flag","images":"json"} },
   "machines.line": { title: "Whose line is this", about: "For the server: whether this machine may hold lines open for visitors, and for which preview or terminal.", query: true, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json"} },
   "machines.list": { title: "Machines", about: "The machines attached to a place, whether each is answering, and what it is doing. Of every place you can see, if you name none.", query: true, destructive: false, needs: [], fields: {"place":"text","after":"text"} },
   "machines.ready": { title: "Preview is ready", about: "For the runner program: what it does can now be visited.", query: false, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json"} },
   "machines.remove": { title: "Detach machine", about: "Detaches a machine. What it was doing is given to another.", query: false, destructive: true, needs: ["machine"], fields: {"machine":"text"} },
-  "machines.renew": { title: "Still working", about: "For the runner program: keeps its hold on a step, and learns whether to go on.", query: false, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json"} },
+  "machines.renew": { title: "Still working", about: "For the runner program: keeps its hold on a step, and learns whether to go on.", query: false, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json","reaches":"text"} },
   "machines.say": { title: "Write to the log", about: "For the runner program: adds to the log of a step it holds, in whole lines.", query: false, destructive: false, needs: ["machine","key","attempt","part","text"], fields: {"machine":"text","key":"text","attempt":"json","part":"json","text":"text"} },
   "machines.secrets": { title: "Secrets for a step", about: "For the runner program: the values of the secrets of a step it holds. They are never kept in an answer to a command.", query: true, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json"} },
   "machines.take": { title: "Take work", about: "For the runner program: takes the next step, held for a minute at a time.", query: false, destructive: false, needs: ["machine","key"], fields: {"machine":"text","key":"text","doing":"json","token_hash":"text"} },
@@ -18476,7 +18498,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "workflows.accept": { title: "Accept workflow", about: "Accepts a change to a workflow that waits, and until then the earlier version runs. Where nothing waits, it accepts the version in force as it stands: the agents and people who made it no longer limit it, and what you may do at this moment does.", query: false, destructive: false, needs: ["workflow","version"], fields: {"workflow":"text","version":"json"} },
   "workflows.allow_publishing": { title: "Allow publishing", about: "Lets one workflow put what it reads in a restricted place where people can see it who cannot read that place, or stops letting it. For whoever manages the restricted place.", query: false, destructive: true, needs: ["from","workflow","to"], fields: {"from":"text","workflow":"text","to":"text","allowed":"flag"} },
   "workflows.check": { title: "Check a workflow", about: "Finds the mistakes in a workflow's text without saving it, and says in words what it could do.", query: true, destructive: false, needs: ["place","text"], fields: {"place":"text","text":"text"} },
-  "workflows.convert": { title: "Convert pipelines", about: "Writes the GitHub Actions and CircleCI pipelines of a repository as workflows, and lists each part that needs a person, with the reason and what to do. Nothing is saved: put the text you want in .forge/workflows with `code.edit`, or save it with `workflows.save`.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","commit":"text"} },
+  "workflows.convert": { title: "Convert workflows", about: "Writes what a repository runs on GitHub Actions and CircleCI as workflows, and lists each part that needs a person, with the reason and what to do. Nothing is saved: put the text you want in .forge/workflows with `code.edit`, or save it with `workflows.save`.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","commit":"text"} },
   "workflows.decline": { title: "Decline change", about: "Turns down a change to a workflow that waits. The version in force stays, and the text of the change can still be read among the versions.", query: false, destructive: false, needs: ["workflow","version"], fields: {"workflow":"text","version":"json"} },
   "workflows.get": { title: "Workflow", about: "One workflow: its text, the same as data, what it may do, and what it may do in words.", query: true, destructive: false, needs: ["workflow"], fields: {"workflow":"text","version":"json"} },
   "workflows.history": { title: "What it considered", about: "The events a workflow looked at, newest first, with the run each started or the reason it did not.", query: true, destructive: false, needs: ["workflow"], fields: {"workflow":"text","missed":"flag","after":"text"} },

@@ -2,6 +2,7 @@
 //! relied on, and the results of checks about it.
 
 use ::pulls::Pull;
+use ::pulls::model::Tried;
 use code::model::{BranchDeleted, BranchMoved, Changed, HEADS, Ref, Repo, RepoState};
 use code::packs::Reader;
 use kernel::access::Copy;
@@ -337,6 +338,17 @@ impl Code for Trust {
             Ok(v.get::<Repo>(&id.to_owned())?.is_some_and(|r| r.state != RepoState::Active))
         })
     }
+    fn was_accepted(&self, v: &View, event: &serde_json::Value) -> Result<bool, Fault> {
+        // It says which pull request and which commits, and nothing that anyone wrote.
+        if event["kind"] != Tried::KIND {
+            return Ok(false);
+        }
+        v.as_system("whether a run may be given secrets depends on it", |v| {
+            let Some(id) = event["data"]["pull"].as_u64() else { return Ok(false) };
+            let Some(p) = v.get::<Pull>(&id)? else { return Ok(false) };
+            Ok(event["data"]["head"] == p.head.to_string() && v.is_trusted(&Scope::repo(&p.repo), &p.content)?)
+        })
+    }
     fn is_trusted(&self, v: &View, repo: &str, commit: &str) -> Result<bool, Fault> {
         v.as_system("whether a run may be given secrets depends on it", |v| {
             let (Some(r), Ok(id)) = (v.get::<Repo>(&repo.to_owned())?, commit.parse::<Oid>()) else { return Ok(false) };
@@ -344,7 +356,13 @@ impl Code for Trust {
             let refs = v.list::<Ref>(&(repo,), None, usize::MAX)?.items;
             let mut good = Vec::new();
             for f in refs {
-                if v.is_trusted(&scope, f.origin())? {
+                // What a pull request would leave on its target branch is as good as its commits,
+                // whoever or whatever put them together.
+                let pull = f.name().strip_prefix("refs/pull/").and_then(|n| n.strip_suffix("/merge"));
+                let pull = pull.filter(|_| f.target() == id).and_then(|n| n.parse::<u64>().ok());
+                let pull = pull.map(|n| v.get::<Pull>(&n)).transpose()?.flatten();
+                let origin = pull.as_ref().map_or(f.origin(), |p| &p.content);
+                if v.is_trusted(&scope, origin)? {
                     if f.target() == id {
                         return Ok(true);
                     }

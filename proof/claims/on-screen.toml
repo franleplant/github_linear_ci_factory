@@ -1,0 +1,273 @@
+# What the films show about requirements whose own claims rest on tests without a screen. Each of these
+# scripts goes through it in a browser. Where the area's own file has a claim about the same rule, that
+# one says how far the rule holds, and this one that a person can see it.
+
+[[claim]]
+supports = ["ACC-12"]
+claim = "Where its sponsor cannot write, an agent cannot either, and once the sponsor can, it can. The page that answers whether it may names the rule that decides."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/who.spec.ts"
+check = "an agent is a member with a sponsor, and stops when nobody answers for it"
+limits = "One agent, one sponsor and one team. That nobody gives what they do not have is tested in crates/sim."
+
+[[claim]]
+supports = ["PR-4"]
+claim = "Beside a pull request stands what it still needs and from whom. The list follows what happens, and once nothing is left it merges by itself."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-pulls.spec.ts"
+check = "an agent proposes a change, a person judges it, and it merges by itself"
+limits = "One pull request with one missing approval at a time. Other reasons are in tests of their own."
+
+[[claim]]
+supports = ["PR-3"]
+claim = "A pull request is seen open, then waiting for its author after changes were asked for, and then merged."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-pulls.spec.ts"
+check = "an agent proposes a change, a person judges it, and it merges by itself"
+limits = "Draft, queued and closed are not in this film. Queued is in the films of the queue, and reopening is tested without a screen."
+
+[[claim]]
+supports = ["EV-4"]
+claim = "A claim that nobody has shown says so, with none of its marks filled and in words. Once a test that runs on every change is linked, it says that it is tested."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "a repository says what must always hold, and a bare claim gets its evidence"
+limits = "Two of the levels, in one theme. That the words and marks go together for every level is not compared picture by picture."
+
+[[claim]]
+supports = ["EV-7"]
+claim = "Every result has a page that says exactly what was checked, by which tool, and within which limits."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "a repository says what must always hold, and a bare claim gets its evidence"
+limits = "One result of one tool, without unproved steps. How those are shown is tested with real output of Lean, not on screen."
+
+[[claim]]
+supports = ["EV-9"]
+claim = "For the version that lands, a test is run again and counts for it. What a person read is about the change by itself, and its label says so."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/queue.spec.ts"
+check = "what a machine can show is shown again for what lands, and what a person read carries over"
+limits = "One test and one reading."
+
+[[claim]]
+supports = ["EV-19"]
+claim = "A model checker's failing case is read step by step, up to where the claim breaks. Removed tests are shown as they were and as they are."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "a change is judged by what shows that it works, and a failing case explains itself"
+limits = "The model checker is TLC. Other kinds are read from real output of their tools in tests, and not all are in a film."
+
+[[claim]]
+supports = ["EV-19"]
+claim = "Recordings play side by side in step, pictures mark what differs, and a measurement shows each repeat."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "what people will see is shown before and after, in step"
+limits = "One recording, one pair of pictures and one measurement, in Chromium."
+
+[[claim]]
+supports = ["EV-21"]
+claim = "A branch asks for a claim that is at least tested. A pull request that has one still cannot enter the queue while nothing would try it again on what lands, and says why."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/queue.spec.ts"
+check = "what a machine can show is shown again for what lands, and what a person read carries over"
+limits = "One level for all paths. Policies by path and risk are tested without a screen."
+
+[[claim]]
+supports = ["MQ-1"]
+claim = "An urgent fix goes ahead of everything, and is still tested, and waits for a freeze to end, before it lands."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/queue.spec.ts"
+check = "an urgent fix goes ahead, and the queue can be paused and frozen for all to see"
+limits = "Three pull requests. That nothing else can change the branch is tested and proved, see MQ-1 in queue.toml."
+
+[[claim]]
+supports = ["MQ-3"]
+claim = "Three pull requests are tested as one. They fail together, the queue tests parts of the group, the two that go together merge and the one responsible leaves."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/queue.spec.ts"
+check = "a bad combination never lands, and only the one responsible leaves the queue"
+limits = "One group of three. The search in larger groups is checked in crates/rules and in the model."
+
+[[claim]]
+supports = ["MQ-7"]
+claim = "A pull request whose check fails in the queue leaves it. Its page says so, and that a person can queue it again."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/queue.spec.ts"
+check = "the page of a pull request says that the queue took it out, and why"
+limits = "A failed check is the only reason shown. Approvals and permissions that no longer hold are tested without a screen."
+
+[[claim]]
+supports = ["TKT-5"]
+claim = "A link that would make two tickets wait for each other is refused, and the page says which tickets are in the circle."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/tickets.spec.ts"
+check = "a circle of waits is refused, and work can be found from the keyboard"
+limits = "Only links that make a ticket wait."
+
+[[claim]]
+supports = ["TKT-9"]
+claim = "The Ready list has only what can start now. When the first of two is done, the second appears there by itself."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/tickets.spec.ts"
+check = "a person plans work, and an agent claims and finishes it over MCP while they watch"
+limits = "Two tickets, one waiting for the other. The order of a long list is tested without a screen."
+
+[[claim]]
+supports = ["TKT-10"]
+claim = "Someone who starts a ticket that has to wait is refused, and told what it waits for."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/tickets.spec.ts"
+check = "a person plans work, and an agent claims and finishes it over MCP while they watch"
+limits = "One ticket that waits for one other."
+
+[[claim]]
+supports = ["TKT-11"]
+claim = "An agent takes the next ready ticket over MCP, and the person who watches sees at once who has it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/tickets.spec.ts"
+check = "a person plans work, and an agent claims and finishes it over MCP while they watch"
+limits = "One agent. Ten that take tickets at the same moment are in J4."
+
+[[claim]]
+supports = ["TKT-22"]
+claim = "Three tickets are changed in one step. When one of two cannot be changed, neither is, and the page says which one and why."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/upkeep.spec.ts"
+check = "many tickets are changed at once, from the keyboard"
+limits = "A few tickets. Large changes are tested without a screen."
+
+[[claim]]
+supports = ["PLAN-9"]
+claim = "The page of a project names what is most likely to delay it, and counts a ticket that was marked done without evidence as not shown to be done."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-plans.spec.ts"
+check = "a project shows how far it has come and what holds it up"
+limits = "The project is new, so there is no pace to forecast from yet, and the range is not in the film."
+
+[[claim]]
+supports = ["PLAN-12"]
+claim = "A team says how soon it answers urgent bugs. Such a ticket shows by when, and is flagged in the list while there is still time."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/upkeep.spec.ts"
+check = "tickets repeat on their days, and are flagged before they are late"
+limits = "One target. The time does not pass in the film."
+
+[[claim]]
+supports = ["PLAN-13"]
+claim = "Work that repeats says on which days its ticket comes and when the next one does, and can be paused."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/upkeep.spec.ts"
+check = "tickets repeat on their days, and are flagged before they are late"
+limits = "No ticket is created in the film, because that takes days. A test without a screen lets time pass."
+
+[[claim]]
+supports = ["WF-1"]
+claim = "A workflow with a trigger, steps in order and steps at the same time is written, checked, turned on and run. Its page says which part failed."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a workflow is written with help, runs live, fails, and is run again from the failure"
+limits = "One workflow with two browsers at once. Steps for each of a list and conditions are tested without a screen."
+
+[[claim]]
+supports = ["WF-20"]
+claim = "What happens while a workflow is paused is counted, and starts only if someone chooses it once the workflow is on again."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "each event shows the run it started or why it did not, and missed ones can be started"
+limits = "One missed event."
+
+[[claim]]
+supports = ["CI-2"]
+claim = "Someone opens a terminal in the environment of a step that failed, with its files as the step left them, and finds the cause there."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a change is tried in a preview, and a failure is looked into in a terminal"
+limits = "A script stands in for the machine. Real containers run in the journeys and in the tests of the runner."
+
+[[claim]]
+supports = ["CI-3"]
+claim = "One step runs in two browsers at once, each with its own result."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a workflow is written with help, runs live, fails, and is run again from the failure"
+limits = "One list of two. Combinations, exclusions and dividing tests by time are tested without a screen."
+
+[[claim]]
+supports = ["CI-10"]
+claim = "A run keeps a file, and its page gives it with a signed statement of what made it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "whoever has a file finds out what made it, and a changed file is not known"
+limits = "One text file. How long files are kept is tested without a screen."
+
+[[claim]]
+supports = ["MCP-1"]
+claim = "A page is copied as a command and as a request over MCP. The command gives the same members as the page."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/parity.spec.ts"
+check = "whatever is on screen can be copied as a call, and the call gives the same"
+limits = "One page is compared. That every view and action has a counterpart is checked for all of them by the parity page and its test."
+
+[[claim]]
+supports = ["LIFE-2"]
+claim = "An entry is seen waiting, being tested, removed with its reason, queued again and merged."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/queue.spec.ts"
+check = "a bad combination never lands, and only the one responsible leaves the queue"
+limits = "Passed and waiting for others is in the film about a freeze."
+
+[[claim]]
+supports = ["LIFE-3"]
+claim = "A ticket goes from ready to in progress, back to ready, to another holder, and is cancelled and opened again. It is not done while its evidence is missing."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/tickets.spec.ts"
+check = "an agent hands a ticket over with a note, and it is done only once its criteria are supported"
+limits = "One ticket. Every step from every state is compared with the proved model without a screen."
+
+[[claim]]
+supports = ["LIFE-4"]
+claim = "A run is seen queued, running and failed. Running it again makes a new one that succeeds, and the first one's record stays."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a workflow is written with help, runs live, fails, and is run again from the failure"
+limits = "Two runs. Paused, cancelled and stopped runs are tested without a screen."
+
+[[claim]]
+supports = ["LIFE-7"]
+claim = "A deployment waits for its approval, goes to a tenth of the target, then to all, and a later one is taken back."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a deployment waits for approval, goes out in parts, and goes back"
+limits = "One target. A script stands in for the machine, so nothing is really deployed."

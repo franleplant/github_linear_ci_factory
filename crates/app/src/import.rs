@@ -56,7 +56,7 @@ fn kind(l: Link) -> LinkKind {
 fn writer(tx: &mut Tx, to: &Into, item: &Item) -> Result<String, Fault> {
     match &item.by {
         Some(p) => to.member(tx, p),
-        None => Ok(to.import.by.clone()),
+        None => Ok(to.import.by.member.clone()),
     }
 }
 fn id(subject: &str) -> &str {
@@ -378,7 +378,7 @@ impl Target for Areas {
             What::Repository => {
                 let a: repositories::Arriving = serde_json::from_value(new)?;
                 let private = matches!(data, Some(Data::Repository(r)) if r.private);
-                Ok(format!("repo:{}", repositories::save(tx, old.map(id), &to.import.by, private, a)?))
+                Ok(format!("repo:{}", repositories::save(tx, old.map(id), &to.import.by.member, private, a)?))
             }
             What::Pull => {
                 let a: proposals::Arriving = serde_json::from_value(new)?;
@@ -526,7 +526,7 @@ impl Target for Areas {
             }
             let secret = to.key(tx)?;
             let from = Source { url: there.from, user: "x-access-token".into(), secret, pulls: there.pulls };
-            match repositories::fetch(tx, id(&repo), &to.import.by, to.import.began, from)? {
+            match repositories::fetch(tx, id(&repo), &to.import.by.member, to.import.began, from)? {
                 Fetched::Yes => {}
                 Fetched::No(why) => return Ok(Ready::No(why)),
             }
@@ -538,7 +538,7 @@ impl Target for Areas {
         for (repo, there) in to.repositories(tx)? {
             let secret = to.key(tx)?;
             let from = Source { url: there.from, user: "x-access-token".into(), secret, pulls: there.pulls };
-            repositories::beside(tx, id(&repo), &to.import.by, from)?;
+            repositories::beside(tx, id(&repo), &to.import.by.member, from)?;
         }
         Ok(())
     }
