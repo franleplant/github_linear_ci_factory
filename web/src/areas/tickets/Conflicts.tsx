@@ -4,7 +4,7 @@ import { useRead } from "../../api/client";
 import type { Conflict } from "../../api/ops.gen";
 import { list, rich, t } from "../../text";
 import { Act, By, Loaded, Notice, Reference, Said, Section, Time } from "../../ui";
-import { fieldNames } from "./Ticket";
+import { fieldNames } from "./history";
 import { priorities } from "./state";
 
 function value(c: Conflict): ReactNode {

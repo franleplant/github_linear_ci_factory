@@ -248,7 +248,7 @@ impl Query for Next {
 fn held(v: &View, m: &SignedIn, a: &Attempt) -> Result<(Doing, Desk), Fault> {
     let m = who(v, m)?;
     let over = || Fault::conflict("This step is no longer yours.");
-    let doing = Doing::load(v, &a.run)?;
+    let doing = Doing::named(v, a)?;
     let s = doing.live(a).map(|i| &doing.steps[i]).ok_or_else(over)?;
     if s.hold.as_ref().is_none_or(|h| h.runner != m.id) {
         return Err(over());

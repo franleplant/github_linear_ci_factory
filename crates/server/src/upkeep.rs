@@ -15,7 +15,7 @@ const REST: Duration = Duration::from_millis(200);
 const TURN: usize = 50;
 
 /// Runs `one` in every organization until it has nothing to do there, then rests. Never returns.
-fn keep(engine: &Engine, name: &str, one: impl Fn(&str) -> Result<bool, Fault>) {
+pub(crate) fn keep(engine: &Engine, name: &str, one: &dyn Fn(&str) -> Result<bool, Fault>) {
     loop {
         let mut did = false;
         match engine.realms() {
@@ -44,12 +44,13 @@ fn keep(engine: &Engine, name: &str, one: impl Fn(&str) -> Result<bool, Fault>) 
 /// Starts it in the background, for as long as the server runs. Each worker has a thread of its
 /// own, so a slow outside service holds up nothing else (QUAL-4).
 pub fn start(engine: &Arc<Engine>, post: Arc<Post>) {
+    crate::outgoing::start(engine);
     let e = Arc::clone(engine);
-    std::thread::spawn(move || keep(&e, "mail", |realm| mail::work(&e, realm, &post)));
+    std::thread::spawn(move || keep(&e, "mail", &|realm| mail::work(&e, realm, &post)));
     let e = Arc::clone(engine);
     std::thread::spawn(move || {
         let kinds: Vec<&str> = e.registry().timers.keys().copied().collect();
-        keep(&e, "timers", |realm| {
+        keep(&e, "timers", &|realm| {
             let mut did = false;
             for kind in &kinds {
                 did |= e.ring(realm, kind, now())?;
@@ -59,6 +60,6 @@ pub fn start(engine: &Arc<Engine>, post: Arc<Post>) {
     });
     for (&name, &work) in &engine.registry().workers {
         let e = Arc::clone(engine);
-        std::thread::spawn(move || keep(&e, name, |realm| work(&e, realm, now())));
+        std::thread::spawn(move || keep(&e, name, &|realm| work(&e, realm, now())));
     }
 }

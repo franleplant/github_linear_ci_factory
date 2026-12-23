@@ -1,4 +1,4 @@
-import { Bot, CloudOff, Contrast, Keyboard, LogOut, Menu as MenuIcon, Search, UserRound } from "lucide-react";
+import { Bot, CircleHelp, CloudOff, Contrast, Keyboard, LogOut, Menu as MenuIcon, Search, UserRound } from "lucide-react";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { org, rememberOrg, signOut, useLive, useRead } from "../api/client";
@@ -62,6 +62,7 @@ function SignedIn(p: { me: Member }) {
   const settings = [
     { id: "set:account", name: t("Your account"), icon: <UserRound aria-hidden="true" />, run: () => location.assign("/account/signing-in") },
     { id: "set:agents", name: t("This page for an agent"), icon: <Bot aria-hidden="true" />, run: () => setOpen("agents") },
+    { id: "set:help", name: t("Help"), icon: <CircleHelp aria-hidden="true" />, run: () => location.assign("/help/") },
     { id: "set:look", name: t("Appearance and language"), icon: <Contrast aria-hidden="true" />, run: () => setOpen("look") },
     { id: "set:keys", name: t("Keyboard shortcuts"), keys: "?", icon: <Keyboard aria-hidden="true" />, run: () => setOpen("keys") },
     { id: "set:out", name: t("Sign out"), icon: <LogOut aria-hidden="true" />, run: () => void signOut().then(() => location.reload()) },

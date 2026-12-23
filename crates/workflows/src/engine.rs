@@ -707,6 +707,13 @@ impl Doing {
         let helpers = led_to.into_iter().filter(|r| r.within.is_some() && !r.state.is_final()).map(|r| r.id).collect();
         Ok(Doing { helpers, stored: steps.clone(), stored_run: run.clone(), run, workflow, d, steps })
     }
+    /// The same for a run that a machine named, which may not exist.
+    pub fn named(tx: &View, a: &Attempt) -> Result<Self, Fault> {
+        match tx.get::<Run>(&a.run)? {
+            Some(_) => Self::load(tx, &a.run),
+            None => Err(Fault::conflict("This step is no longer yours.")),
+        }
+    }
     pub fn actor(&self) -> Actor {
         actor_of(&self.workflow, &self.d, &self.run)
     }

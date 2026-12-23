@@ -496,8 +496,13 @@ pub fn run(seed: u64, steps: usize) -> Tally {
             break;
         }
         // Mostly slowly, so that machines can finish, and sometimes past the limit of a pause.
-        // An agent that waits for a machine needs some time, so it is mostly left some.
-        let working = hidden::<Session>(&sim.servers[0], sim.now).iter().any(|s| s.phase != Phase::Ended);
+        // An agent at work with a machine needs some time, so it is mostly left some. One whose run was
+        // stopped, or that waits for a person, does not: that can take days.
+        let running = |run: &String| {
+            open["items"].as_array().unwrap().iter().any(|r| r["id"] == json!(run) && r["state"] == "running")
+        };
+        let sessions = hidden::<Session>(&sim.servers[0], sim.now);
+        let working = sessions.iter().any(|s| s.phase != Phase::Ended && running(&s.run));
         sim.now += if sim.rng.one_in(if working { 60 } else { 5 }) { 61 * MINUTE } else { 30_000 };
     }
     assert!(

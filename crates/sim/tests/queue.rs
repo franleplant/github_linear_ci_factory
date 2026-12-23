@@ -776,3 +776,37 @@ fn a_run_that_ends_without_a_result_is_one_try() {
     let tries = e["tests"][0]["test"]["checks"][0]["tries"].clone();
     assert_eq!((&tries[0]["silent"], &tries[1]["passed"]), (&json!(true), &json!(true)), "{tries}");
 }
+
+/// MQ-5: whoever answers for the workflow hears of a check that cannot be relied on, and the author
+/// of a pull request that it did not merge.
+#[test]
+fn an_unreliable_check_is_reported_to_its_owner() {
+    let o = Org::new(json!({ "retries": 1, "wait_minutes": 0 }));
+    let m = Machine::attach(&o);
+    let ada = o.add("Ada", Some("write"));
+    let inbox = |who: &Actor| {
+        while inbox::sort::work(&o.engine, "r", o.now.get()).unwrap() {}
+        let all = o.ok(who, "inbox.list", json!({}))["items"].as_array().unwrap().clone();
+        let one = |i: &Value| (i["title"].clone(), i["notifications"][0]["what"].clone());
+        all.iter().map(one).collect::<Vec<_>>()
+    };
+    let p = o.propose_as(&ada, "x", &[("x", "1")]);
+    let e = o.queue(p);
+    m.end(&m.take(), false, &sums(42, false));
+    assert_eq!(inbox(&ada), []);
+    m.end(&m.take(), true, &sums(42, true));
+    assert_eq!(o.entry(&e)["entry"]["state"], "merged");
+    let what = "The check test failed and then passed on the same contents.";
+    assert!(inbox(&o.boss).contains(&(json!("Test"), json!(what))), "{:?}", inbox(&o.boss));
+    assert_eq!(inbox(&ada), [(json!("x"), json!("This pull request was merged."))]);
+
+    let p = o.propose_as(&ada, "y", &[("y", "1")]);
+    o.queue(p);
+    m.end(&m.take(), false, &sums(7, false));
+    m.end(&m.take(), false, &sums(7, false));
+    let left = (json!("y"), json!("This pull request left the merge queue without merging."));
+    assert!(inbox(&ada).contains(&left), "{:?}", inbox(&ada));
+    // It clears itself once it is in line again.
+    o.queue(p);
+    assert!(!inbox(&ada).contains(&left));
+}

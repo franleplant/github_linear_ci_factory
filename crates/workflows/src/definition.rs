@@ -664,10 +664,17 @@ pub struct Problem {
     pub message: String,
 }
 
+/// The library that reads TOML starts without a capital and ends without a full stop.
+pub fn sentence(text: &str) -> String {
+    let mut rest = text.chars();
+    let first = rest.next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
+    format!("{first}{}{}", rest.as_str(), if text.ends_with('.') { "" } else { "." })
+}
+
 pub fn read(text: &str) -> Result<Definition, Problem> {
     toml::from_str(text).map_err(|e: toml::de::Error| {
         let line = e.span().map(|s| text[..s.start.min(text.len())].matches('\n').count() + 1);
-        Problem { line, step: None, field: String::new(), message: e.message().to_owned() }
+        Problem { line, step: None, field: String::new(), message: sentence(e.message()) }
     })
 }
 pub fn write(d: &Definition) -> Result<String, String> {
