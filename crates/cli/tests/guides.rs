@@ -191,6 +191,9 @@ const NOT_YET: &[(&str, &str)] = &[
     ("code.undismiss_vulnerability", "needs one that was dismissed"),
     ("machines.errand", "needs an agent at work on a machine"),
     ("machines.errand_done", "needs an agent at work on a machine"),
+    ("agents.tell", "needs an agent at work, and here it finishes at once"),
+    ("agents.set_limit", "needs an agent at work, and here it finishes at once"),
+    ("agents.correct_memory", "needs something that an agent remembers"),
     ("search.ask", "needs a model, and guides connect none"),
     ("search.answer", "needs a question that was asked"),
     ("tickets.guidance", "needs a repository with files in it, and guides push nothing"),
@@ -199,22 +202,8 @@ const NOT_YET: &[(&str, &str)] = &[
 /// What arrived before its guide was written: an operation, or a whole area when it ends with a
 /// dot. The guides are not complete until this is empty, and an entry goes as soon as it has an
 /// example. New areas do not belong here.
-const OWED: &[&str] = &[
-    // These need an agent at work, with a model that answers.
-    "agents.correct_memory",
-    "agents.judge",
-    "agents.set_limit",
-    "agents.tell",
-    "agents.transcript",
-    "agents.work",
-    "chat.",
-    "decisions.",
-    "deployments.",
-    "targets.",
-    "usage.",
-    "budgets.list",
-    "workflows.language",
-];
+const OWED: &[&str] =
+    &["chat.", "decisions.", "deployments.", "targets.", "usage.", "budgets.list", "workflows.language"];
 
 fn owed(op: &str) -> bool {
     OWED.iter().any(|o| *o == op || (o.ends_with('.') && op.starts_with(o)))
@@ -264,7 +253,7 @@ fn every_example_in_the_guides_works() {
             }
             ran += 1;
             // What only a person can confirm is shown as refused, because nobody is here in person.
-            let person = registry.ops.get(op.as_str()).is_some_and(|o| o.needs_person);
+            let person = said.err.starts_with("A person has to confirm this");
             if !refused || person || NOT_YET.iter().any(|(o, _)| *o == op) {
                 shown.insert(op);
             }
