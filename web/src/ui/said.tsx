@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import remarkGfm from "remark-gfm";
 import { org } from "../api/client";
 import { t } from "../text";
+import { CodeSnippet, Diagram } from "./code";
 import { type Kind, Reference, useKinds } from "./things";
 import { WhoByName } from "./who";
 
@@ -75,15 +76,20 @@ function pasted(href: string, kinds: Kind[]): string | undefined {
 }
 
 /**
- * Shows Markdown. References such as `ticket:k3f9`, `#k3f9`, `@ada` and pasted addresses become
+ * Shows Markdown, with colored code and Mermaid diagrams. References such as `ticket:k3f9`, `#k3f9`, `@ada` and pasted addresses become
  * links with the object's title (NAV-9). Raw HTML is shown as text. Each paragraph takes its
  * direction from its own first letter (QUAL-9).
  */
-export function Said(p: { text: string }) {
+export function Said(p: {
+  text: string;
+  /** Where addresses in it lead, for text that is a file next to other files. */
+  resolve?: (href: string, kind: "link" | "image") => string;
+}) {
   const kinds = useKinds();
   const plugins = useMemo(() => [remarkGfm, linkReferences(kinds)], [kinds.map((k) => k.kind).join()]);
   const components: Components = {
-    a: ({ href = "", children }) => {
+    a: ({ href: written = "", children }) => {
+      const href = p.resolve?.(written, "link") ?? written;
       const subject = pasted(href, kinds);
       if (subject) return <Reference subject={subject} />;
       if (href.startsWith("/who/")) return <WhoByName name={decodeURIComponent(href.slice(5))} />;
@@ -100,12 +106,15 @@ export function Said(p: { text: string }) {
     blockquote: ({ children }) => <blockquote dir="auto">{children}</blockquote>,
     td: ({ children }) => <td dir="auto">{children}</td>,
     th: ({ children }) => <th dir="auto">{children}</th>,
-    pre: ({ children }) => (
-      // Wide code scrolls, and what scrolls has to be reachable from the keyboard.
-      <pre dir="ltr" tabIndex={0}>
-        {children}
-      </pre>
-    ),
+    img: ({ src, alt }) => <img src={typeof src === "string" ? (p.resolve?.(src, "image") ?? src) : undefined} alt={alt ?? ""} loading="lazy" />,
+    pre: ({ node }) => {
+      const code = node?.children[0];
+      if (code?.type !== "element") return null;
+      const text = code.children.map((c) => (c.type === "text" ? c.value : "")).join("");
+      const names = code.properties.className;
+      const language = (Array.isArray(names) ? String(names[0] ?? "") : "").replace("language-", "");
+      return language === "mermaid" ? <Diagram text={text} /> : <CodeSnippet text={text} language={language} />;
+    },
     // The page has its own headings, so written ones start below them.
     h1: ({ children }) => <h3 dir="auto">{children}</h3>,
     h2: ({ children }) => <h4 dir="auto">{children}</h4>,

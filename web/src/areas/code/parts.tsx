@@ -1,0 +1,227 @@
+// What the pages of a repository share.
+import { ArrowRight, GitBranch, type LucideIcon, Search } from "lucide-react";
+import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { useRead } from "../../api/client";
+import type { CommitView, RepoView, VisibilityName } from "../../api/ops.gen";
+import { t } from "../../text";
+import { Dialog, Page, Row, Rows, Tabs, Tag, Time, useCommand } from "../../ui";
+import * as links from "./links";
+
+/** The branch, tag or commit this page is about, if its address names one. */
+export const useAt = (): string | undefined => useSearchParams()[0].get("at") ?? undefined;
+export const isCommit = (at: string | undefined): at is string => /^[0-9a-f]{40}$/.test(at ?? "");
+export const short = (id: string): string => id.slice(0, 9);
+
+export function Visibility(p: { repo: RepoView }) {
+  const words: Record<VisibilityName, string> = { public: t("Public"), organization: t("Organization"), private: t("Private"), sealed: t("Sealed") };
+  return <Tag>{words[p.repo.visibility]}</Tag>;
+}
+
+export function RepoPage(p: { repo: RepoView; at: "files" | "commits" | "branches" | "rules"; version?: string | undefined; actions?: ReactNode; children: ReactNode }) {
+  const { name } = p.repo;
+  const tabs = [
+    { key: "files", to: links.files(name, "", p.version), name: t("Files") },
+    { key: "commits", to: links.view("commits", name, "", p.version), name: t("Commits") },
+    { key: "branches", to: `${links.home(name)}/branches`, name: t("Branches") },
+    { key: "rules", to: `${links.home(name)}/rules`, name: t("Rules") },
+  ];
+  return (
+    <Page
+      title={name}
+      crumbs={[{ name: t("Code"), to: "/code" }]}
+      wide
+      actions={
+        <>
+          {p.actions}
+          <Visibility repo={p.repo} />
+        </>
+      }
+      tabs={<Tabs label={t("Parts of the repository")} at={tabs.find((x) => x.key === p.at)?.to ?? ""} tabs={tabs} />}
+    >
+      {p.children}
+    </Page>
+  );
+}
+
+/** A button that opens a list to choose from by typing. */
+export function Finder(p: {
+  label: string;
+  button: ReactNode;
+  icon: LucideIcon;
+  keys: string;
+  find: (text: string, open: boolean) => { groups: { name: string; items: { name: string; to: string }[] }[]; more?: string };
+}) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [entered, setEntered] = useState(false);
+  const go = useNavigate();
+  const { groups, more } = p.find(text, open);
+  const close = () => {
+    setEntered(false);
+    setOpen(false);
+    setText("");
+  };
+  useCommand({ id: `find:${p.label}`, name: p.label, keys: p.keys, icon: <p.icon aria-hidden="true" />, run: () => setOpen(true) });
+  const first = groups.flatMap((g) => g.items)[0];
+  // Whoever types faster than the answer comes still gets there.
+  useEffect(() => {
+    if (!entered || !first) return;
+    close();
+    void go(first.to);
+  }, [entered, first?.to]);
+  const down = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      setEntered(true);
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      e.currentTarget.closest(".dialog")?.querySelector<HTMLElement>("a.row-main")?.focus();
+    }
+  };
+  return (
+    <>
+      <button type="button" className="button finder-button" aria-haspopup="dialog" aria-keyshortcuts={p.keys} title={p.label} onClick={() => setOpen(true)}>
+        <p.icon aria-hidden="true" />
+        {p.button}
+      </button>
+      <Dialog open={open} label={p.label} onClose={close}>
+        <div className="finder" onClick={(e) => (e.target as Element).closest("a") && close()}>
+          <div className="field">
+            <input type="text" autoFocus aria-label={p.label} placeholder={t("Type to find")} dir="auto" value={text} onChange={(e) => {
+                setEntered(false);
+                setText(e.target.value);
+              }} onKeyDown={down} />
+          </div>
+          {groups.map(
+            (g) =>
+              g.items.length > 0 && (
+                <section key={g.name}>
+                  <h3 className="muted small">{g.name}</h3>
+                  <Rows label={g.name}>
+                    {g.items.map((x) => (
+                      <Row key={x.name} title={x.name} to={x.to} />
+                    ))}
+                  </Rows>
+                </section>
+              ),
+          )}
+          {!first && <p className="nothing">{t("Nothing matches.")}</p>}
+          {more && <p className="hint">{more}</p>}
+        </div>
+      </Dialog>
+    </>
+  );
+}
+
+/** Goes to the same page at another branch, tag or commit. */
+export function VersionFinder(p: { repo: RepoView; at?: string | undefined; label?: string; keys?: string; to: (at: string) => string }) {
+  const now = p.at ?? p.repo.default_branch;
+  return (
+    <Finder
+      label={p.label ?? t("Switch branch or tag")}
+      icon={GitBranch}
+      keys={p.keys ?? "b"}
+      button={<span className="mono">{isCommit(now) ? short(now) : now}</span>}
+      find={(text, open) => {
+        const found = useRead("code.find_version", { repo: p.repo.id, text }, open).data;
+        const items = (names: string[] | undefined) => (names ?? []).map((name) => ({ name, to: p.to(name) }));
+        const commit = /^[0-9a-f]{7,40}$/i.test(text) ? [{ name: text, to: p.to(text) }] : [];
+        return {
+          groups: [
+            { name: t("Branches"), items: items(found?.branches) },
+            { name: t("Tags"), items: items(found?.tags) },
+            { name: t("Commit"), items: commit },
+          ],
+        };
+      }}
+    />
+  );
+}
+
+/** Goes to a file by any letters of its path, in order. */
+export function FileFinder(p: { repo: RepoView; at?: string | undefined }) {
+  return (
+    <Finder
+      label={t("Find a file")}
+      icon={Search}
+      keys="f"
+      button={t("Find a file")}
+      find={(text, open) => {
+        const all = useRead("code.files", { repo: p.repo.id, at: p.at ?? null }, open).data;
+        const items = best(all?.paths ?? [], text, 40).map((path) => ({ name: path, to: links.files(p.repo.name, path, p.at) }));
+        return { groups: [{ name: t("Files"), items }], ...(all?.more ? { more: t("This version has more files than can be searched here. Open a folder to see all of it.") } : {}) };
+      }}
+    />
+  );
+}
+
+/** Paths that have the letters in order. Those together, and those in the file's name, come first. */
+export function best(paths: string[], text: string, most: number): string[] {
+  const want = text.toLowerCase().replaceAll(" ", "");
+  if (!want) return paths.slice(0, most);
+  const scored: [number, string][] = [];
+  for (const path of paths) {
+    const low = path.toLowerCase();
+    const name = low.slice(low.lastIndexOf("/") + 1);
+    let score = name === want ? 0 : name.startsWith(want) ? 1 : name.includes(want) ? 2 : low.includes(want) ? 3 : 4;
+    if (score === 4) {
+      let at = -1;
+      for (const c of want) {
+        at = low.indexOf(c, at + 1);
+        if (at < 0) break;
+      }
+      if (at < 0) continue;
+      score = 4;
+    }
+    scored.push([score * 1000 + path.length, path]);
+  }
+  return scored
+    .sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : 1))
+    .slice(0, most)
+    .map((x) => x[1]);
+}
+
+/** The path as links to each folder on the way. */
+export function PathLinks(p: { repo: RepoView; path: string; at?: string | undefined }) {
+  const names = p.path.split("/").filter(Boolean);
+  return (
+    <nav className="path mono" dir="ltr" aria-label={t("Path")}>
+      <FolderLink to={links.files(p.repo.name, "", p.at)} name={p.repo.name} last={names.length === 0} />
+      {names.map((name, i) => (
+        <FolderLink key={i} to={links.files(p.repo.name, names.slice(0, i + 1).join("/"), p.at)} name={name} last={i === names.length - 1} />
+      ))}
+    </nav>
+  );
+}
+function FolderLink(p: { to: string; name: string; last: boolean }) {
+  return (
+    <>
+      <Link to={p.to} aria-current={p.last ? "page" : undefined}>
+        {p.name}
+      </Link>
+      {!p.last && <span aria-hidden="true">/</span>}
+    </>
+  );
+}
+
+export function CommitRows(p: { repo: RepoView; commits: CommitView[]; label: string }) {
+  return (
+    <Rows label={p.label}>
+      {p.commits.map((c) => (
+        <Row
+          key={c.id}
+          title={c.title || t("No message")}
+          to={links.commit(p.repo.name, c.id)}
+          meta={
+            <>
+              <bdi>{c.author.name}</bdi>, <Time at={c.author.at} />
+            </>
+          }
+          status={<span><span className="mono muted small">{short(c.id)}</span></span>}
+        />
+      ))}
+    </Rows>
+  );
+}
+export const Arrow = () => <ArrowRight className="flip" aria-hidden="true" />;

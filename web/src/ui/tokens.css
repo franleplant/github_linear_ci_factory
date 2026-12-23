@@ -24,6 +24,17 @@
   --warn-soft: light-dark(#f7ebd0, #33270c);
   --bad: light-dark(#b0281a, #ff9582);
   --bad-soft: light-dark(#fae3df, #3c1814);
+  /* Code. Quiet, so that a mark on a line is what stands out. */
+  --code-foreground: var(--text);
+  --code-token-keyword: light-dark(#7a3a78, #d3a6d8);
+  --code-token-string: light-dark(#7b4a12, #dcb888);
+  --code-token-string-expression: var(--code-token-string);
+  --code-token-constant: light-dark(#8a3b22, #e6a88f);
+  --code-token-function: light-dark(#0f5a68, #8ccbd8);
+  --code-token-parameter: var(--text);
+  --code-token-punctuation: var(--muted);
+  --code-token-comment: var(--muted);
+  --code-token-link: light-dark(#0f5a68, #8ccbd8);
   --shadow: light-dark(0 1px 2px rgb(22 25 26 / 0.06) , 0 0 #0000);
   --lift: 0 2px 6px rgb(0 0 0 / 0.08), 0 18px 48px rgb(0 0 0 / 0.2);
 
