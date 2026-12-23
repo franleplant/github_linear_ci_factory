@@ -4,7 +4,7 @@ import { useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Ops, QueueNote, QueuePriority, QueueRow, QueueTestShown } from "../../api/ops.gen";
 import { fromServer, plural, rich, t } from "../../text";
-import { By, Act, Anchored, Facts, FormButton, Loaded, ObjectPage, Reference, Section, SelectField, Side, StatusMark, TextField, Time, Who } from "../../ui";
+import { Act, Anchored, By, Facts, FormButton, Loaded, ObjectPage, Reference, Section, SelectField, Side, StatusMark, TextField, Time, Who } from "../../ui";
 import { Checks, EntryState, Expected, Place, VerdictMark, causes, lineAt, money, priorities, pullsNamed, short, titleOfEntry } from "./state";
 import "./queue.css";
 
@@ -188,7 +188,7 @@ function told(note: QueueNote, tests: QueueTestShown[]): ReactNode {
   if ("retried" in what) return rich("{check} failed and is tried again", { check: <bdi key="c" className="mono">{what.retried.check}</bdi> });
   if ("moved" in what) {
     const { by, priority, reason, urgent } = what.moved;
-    const values = { who: <Who key="w" id={by} />, priority: priorities[priority], reason: <bdi key="r">{reason}</bdi> };
+    const values = { who: <By key="w" of={by} />, priority: priorities[priority], reason: <bdi key="r">{reason}</bdi> };
     return urgent ? rich("{who} made it an urgent fix: {reason}", values) : rich("{who} changed its priority to {priority}: {reason}", values);
   }
   if ("overtaken" in what) return rich("{entry} went ahead of it", { entry: <Reference key="e" subject={`queue_entry:${what.overtaken.by}`} /> });
@@ -226,7 +226,7 @@ function Shown(p: { detail: Detail }) {
         <Side title={t("Details")}>
           <Facts
             facts={[
-              [t("Queued by"), <Who key="w" id={entry.by.member} />],
+              [t("Queued by"), <By key="w" of={entry.by} />],
               [t("Queued"), entry.automatic ? <span key="q"><Time at={entry.at} /> {t("by itself, once it was ready")}</span> : <Time key="q" at={entry.at} />],
               [t("Priority"), entry.urgent ? t("Urgent fix") : priorities[entry.priority]],
               ...(held.length ? [[t("Held up by"), <span key="h">{held.map((x) => <div key={x}>{x}</div>)}</span>] as [string, ReactNode]] : []),
@@ -237,7 +237,7 @@ function Shown(p: { detail: Detail }) {
               ...(cost > 0 ? [[t("Cost"), money(cost)] as [string, ReactNode]] : []),
               ...(entry.commit ? [[t("Merged as"), <span key="c" className="mono">{short(entry.commit)}</span>] as [string, ReactNode]] : []),
               ...(entry.removal ? [[t("Cause"), causes[entry.removal.cause]] as [string, ReactNode]] : []),
-              ...(entry.removal?.by ? [[t("Taken out by"), <Who key="b" id={entry.removal.by} />] as [string, ReactNode]] : []),
+              ...(entry.removal?.by ? [[t("Taken out by"), <By key="b" of={entry.removal.by} />] as [string, ReactNode]] : []),
             ]}
           />
         </Side>
@@ -248,7 +248,7 @@ function Shown(p: { detail: Detail }) {
         <ol className="queue-what">
           {pulls.map((x) => (
             <li key={x.id}>
-              <span className="queue-number mono">#{x.id}</span> <span dir="auto">{x.title}</span> <Who id={x.author.member} />{" "}
+              <span className="queue-number mono">#{x.id}</span> <span dir="auto">{x.title}</span> <By of={x.author} />{" "}
               <span className="mono muted">{short(x.head)}</span>
             </li>
           ))}

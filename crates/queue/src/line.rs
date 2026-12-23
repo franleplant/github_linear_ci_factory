@@ -957,7 +957,7 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
                 Some("closed") => "It was closed.".into(),
                 _ => text("reason"),
             };
-            let by = Some(tx.actor().member.clone()).filter(|m| !m.is_empty());
+            let by = Some(tx.actor().author()).filter(|a| !a.member.is_empty());
             for old in tx.by::<Entry>("pull", &(p.id, false), None, usize::MAX)?.items {
                 // It may be in line again already, with its new commits.
                 let as_queued = old.pulls.iter().any(|q| q.pull == p.id && q.head == p.head);

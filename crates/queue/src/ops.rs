@@ -675,7 +675,7 @@ impl Command for AllowTry {
                 "This can be queued as it is. One more try is for a pull request that failed too often with the same contents.",
             ));
         };
-        let (repo, by) = (p.repo.clone(), tx.actor().member.clone());
+        let (repo, by) = (p.repo.clone(), tx.actor().author());
         tx.put(&Allowance { repo, branch: branch.clone(), pull: p.id, own: q.own, by, reason, at: tx.now() })?;
         let e = TryAllowed { repo: p.repo.clone(), branch, pull: p.id };
         tx.emit(&Scope::repo(&p.repo), &p.subject(), &e)?;
@@ -728,7 +728,7 @@ impl Command for LetCasesGo {
                 "No test has to be let go. This is for a pull request that left the queue because a test which failed before was not tried again.",
             ));
         }
-        let (by, at) = (tx.actor().member.clone(), tx.now());
+        let (by, at) = (tx.actor().author(), tx.now());
         let tests: BTreeSet<String> = cases.iter().map(|c| c.test.clone()).collect();
         let e = CasesLetGo { repo: p.repo.clone(), pull: p.id, count: cases.len() as u64 };
         for case in cases {
@@ -751,10 +751,10 @@ pub struct RemoveIn {
 impl Command for Remove {
     fn run(tx: &mut Tx, i: RemoveIn) -> Result<Detail, Fault> {
         let e = in_line(tx, &i.entry)?;
-        let me = tx.actor().member.clone();
+        let me = tx.actor().author();
         let mut own = false;
         for q in &e.pulls {
-            own |= pulls::model::get(tx, q.pull)?.is_author(&me);
+            own |= pulls::model::get(tx, q.pull)?.is_author(&me.member);
         }
         if !own {
             tx.require(&Scope::repo(&e.repo), Level::Write)?;
@@ -833,7 +833,7 @@ impl Command for Prioritize {
         }
         let mut w = Working::open(tx, &repo, &e.branch)?;
         let out = outcome(tx, &w, &e)?;
-        let by = tx.actor().member.clone();
+        let by = tx.actor().author();
         let moved = Step::Moved { priority: e.priority, urgent: e.urgent, by, reason };
         note(&mut e, tx, moved);
         tx.as_system("whoever may change the order may move those behind", |tx| {
@@ -898,7 +898,7 @@ impl Command for Pause {
                 return Err(Fault::conflict("This queue is paused already."));
             }
             let reason = reason(&i.reason, "pausing the queue")?;
-            w.line.paused = Some(Halt { by: tx.actor().member.clone(), reason, at: tx.now(), until: None });
+            w.line.paused = Some(Halt { by: tx.actor().author(), reason, at: tx.now(), until: None });
             delay(tx, w, |d| &mut d.pauses)?;
             let e = Paused { repo: w.line.repo.clone(), branch: w.line.branch.clone() };
             tx.emit(&w.line.scope(), &w.line.subject(), &e)
@@ -939,7 +939,7 @@ impl Command for Freeze {
             if !w.line.is_frozen(tx.now()) {
                 delay(tx, w, |d| &mut d.freezes)?;
             }
-            let by = tx.actor().member.clone();
+            let by = tx.actor().author();
             w.line.frozen = Some(Halt { by, reason, at: tx.now(), until: Some(i.until) });
             let e = Frozen { repo: w.line.repo.clone(), branch: w.line.branch.clone(), until: i.until };
             tx.emit(&w.line.scope(), &w.line.subject(), &e)
