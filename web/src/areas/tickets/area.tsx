@@ -11,6 +11,7 @@ export const tickets: Area = {
   name: t("Tickets"),
   icon: CircleDot,
   key: "t",
+  outside: { path: "send", page: lazy(() => import("./Outside").then((m) => ({ default: m.FromOutside }))) },
   page: lazy(() => import("./Tickets").then((m) => ({ default: m.Tickets }))),
   kinds: [
     {

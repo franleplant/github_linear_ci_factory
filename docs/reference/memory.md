@@ -47,6 +47,7 @@ It answers:
 | `place` | text | The team or repository it is about. |
 | `text` | text |  |
 | `source` | text | Optional. Where it was learned, such as `ticket:k3f9` or `run:12`. |
+| `came_from` | list of text | Optional. The places it was learned from, besides the one it is about. Only those who can read all of them see it, checked each time. |
 | `by` | {member, client, run} |  |
 | `at` | number |  |
 | `confirmed_at` | number | When someone last said that it still holds, or corrected it. |
@@ -75,6 +76,7 @@ It takes:
 | `fact` | text |  |
 | `text` | text |  |
 | `source` | text | Optional. |
+| `came_from` | list of text | Optional. Places the correction was learned from. They are added to those it came from before, because what it said before stays with it. |
 
 It answers:
 
@@ -84,6 +86,7 @@ It answers:
 | `place` | text | The team or repository it is about. |
 | `text` | text |  |
 | `source` | text | Optional. Where it was learned, such as `ticket:k3f9` or `run:12`. |
+| `came_from` | list of text | Optional. The places it was learned from, besides the one it is about. Only those who can read all of them see it, checked each time. |
 | `by` | {member, client, run} |  |
 | `at` | number |  |
 | `confirmed_at` | number | When someone last said that it still holds, or corrected it. |
@@ -119,6 +122,7 @@ It answers:
 | `place` | text | The team or repository it is about. |
 | `text` | text |  |
 | `source` | text | Optional. Where it was learned, such as `ticket:k3f9` or `run:12`. |
+| `came_from` | list of text | Optional. The places it was learned from, besides the one it is about. Only those who can read all of them see it, checked each time. |
 | `by` | {member, client, run} |  |
 | `at` | number |  |
 | `confirmed_at` | number | When someone last said that it still holds, or corrected it. |
@@ -155,6 +159,7 @@ It answers:
 | `place` | text | The team or repository it is about. |
 | `text` | text |  |
 | `source` | text | Optional. Where it was learned, such as `ticket:k3f9` or `run:12`. |
+| `came_from` | list of text | Optional. The places it was learned from, besides the one it is about. Only those who can read all of them see it, checked each time. |
 | `by` | {member, client, run} |  |
 | `at` | number |  |
 | `confirmed_at` | number | When someone last said that it still holds, or corrected it. |
@@ -183,6 +188,7 @@ It takes:
 | `place` | text | `team:…` or `repo:…`. |
 | `text` | text |  |
 | `source` | text | Optional. Where you learned it, such as `ticket:k3f9`. The run is noted by itself. |
+| `came_from` | list of text | Optional. Every other place you learned it from, such as `team:…`, `repo:…` or `channel:…`. Only those who can read all of them will see it. |
 
 It answers:
 
@@ -192,6 +198,7 @@ It answers:
 | `place` | text | The team or repository it is about. |
 | `text` | text |  |
 | `source` | text | Optional. Where it was learned, such as `ticket:k3f9` or `run:12`. |
+| `came_from` | list of text | Optional. The places it was learned from, besides the one it is about. Only those who can read all of them see it, checked each time. |
 | `by` | {member, client, run} |  |
 | `at` | number |  |
 | `confirmed_at` | number | When someone last said that it still holds, or corrected it. |
@@ -229,7 +236,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `facts` | list of {id, place, text, source, by, at, confirmed_at, earlier, retired, origin, untrusted} | The best match first, or the most recently confirmed first if no words were given. |
+| `facts` | list of {id, place, text, source, came_from, by, at, confirmed_at, earlier, retired, origin, untrusted} | The best match first, or the most recently confirmed first if no words were given. |
 | `held_back` | number | Matches left out because they came from outside and nobody has accepted them. Reading them would make this run untrusted. Ask for them with `untrusted`. |
 
 ```sh

@@ -11,7 +11,7 @@ How the rest is split so that many threads can work at once. Each row is one thr
 | 1. Accounts and access | `crates/access`, `kernel/src/access.rs`, `rules/src/{access,trust}.rs`, sign-in | ACC, G8, G9, trust in ACC-14 | nothing |
 | 2. Interface | `web/src/{ui,shell}`, command menu, themes, phone, accessibility | NAV-1, NAV-7, NAV-9, QUAL-6 to QUAL-12 | nothing |
 | 3. Code hosting | `crates/code`, Git over HTTPS and SSH, file store | CODE | nothing |
-| 4. Tickets and planning | `crates/tickets`, `rules/src/{graph,lease,tickets}.rs`, documents | TKT, PLAN, LIFE-3, G3 to G5 | Pull requests, runs, decisions and evidence tell tickets what changed through `tickets::outside` |
+| 4. Tickets and planning | `crates/tickets`, `rules/src/{graph,lease,plan,repeat,splice,target,tickets}.rs`, documents | TKT, PLAN, LIFE-3, G3 to G5 | Pull requests, runs, decisions and evidence tell tickets what changed through `tickets::outside` |
 | 5. Workflows and runners | `crates/workflows`, `crates/runner`, `rules/src/{runs,budget}.rs` | WF, CI, LIFE-4, LIFE-5, LIFE-7, G10, G11, G14, G16 | Checkout needs thread 3. Start with steps that need no code |
 | 6. Chat | `crates/chat` | CHAT, LIFE-6, G12 | nothing |
 | 7. MCP, API, and command line | `crates/server`, `crates/cli`, reference documentation | MCP, G15, QUAL-13 | nothing |
@@ -97,7 +97,7 @@ scripts/land.sh 12          # ask GitHub to check and merge pull request 12
 - **Its own checks on GitHub have to pass first.** If they fail, push a fix. The label stays, so what you push lands once it passes. Take the label off to stop that.
 - **Everyone ready is tested together.** Each becomes one merge commit on top of the one before, every check runs on the last one, and main moves to it in one step.
 - **When they fail together,** the first half goes next by itself, and so on until the one at fault is alone. That one gets a comment and loses its label.
-- **A conflict with main** gets a comment too. Merge main, resolve it, and run `land.sh` again.
+- **A conflict with main** gets a comment too. Merge main, resolve it, and run `land.sh` again. It then gets the label `land-first`: while its new checks run, those that conflict with it wait, so that nobody loses again and again.
 - **A change to `.github/workflows` lands from your machine,** because GitHub lets no workflow change workflows. `land.sh` sees that by itself. Then stay in the same turn until it has ended, because a cloud session that goes quiet is put to sleep. Leave the checkout and the pull request's description alone meanwhile. `LAND_HERE=1` does the same for any pull request, if Actions does not work. How that goes is in `scripts/land.py`.
 - **A check is not repeated on files it already passed on.** `kani` and the models and proofs in `spec` are slow and read few files, listed in `reads` in `scripts/check.sh`. If you make one of them read something else, add it there, or a change to it could land unchecked.
 - **`postgres` and `e2e` run alone**, because they wait for real time to pass. The rest run side by side. `speed` measures 1,000 claims on main after landing and never stops a merge.
