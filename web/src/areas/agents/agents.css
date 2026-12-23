@@ -32,6 +32,8 @@
 .outcomes li > [data-of="abandoned"], .outcomes figcaption [data-of="abandoned"]::before { background: repeating-linear-gradient(45deg, var(--muted) 0 1px, transparent 1px 4px); outline: 1px solid var(--muted); outline-offset: -1px; }
 .outcomes li > [data-of="reverted"], .outcomes figcaption [data-of="reverted"]::before { background: repeating-linear-gradient(135deg, var(--bad) 0 2px, transparent 2px 4px); outline: 1px solid var(--bad); outline-offset: -1px; }
 .table-room { overflow-x: auto; }
+.latest { list-style: none; padding: 0; display: grid; gap: var(--s2); margin-block-start: var(--s2); }
+.latest li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); }
 
 .lane { display: grid; gap: var(--s3); grid-template-columns: minmax(0, 1fr); }
 .lane > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s4); }

@@ -303,3 +303,21 @@ covers = "code"
 file = "web/e2e/written-agents.spec.ts"
 check = "a person says what they want, and gets an agent and a workflow to look at before saving"
 limits = "A stand-in model that says what the script wants, in Chrome."
+
+[[claim]]
+supports = ["FAC-22"]
+claim = "What became of the changes a workflow or agent made is counted once each as merged, taken back, sent back or abandoned, with about how long people spent on them and what a merged one cost, and only for places the reader can see."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "the_work_of_a_workflow_is_measured_by_what_became_of_it"
+limits = "One history of four changes with costs of zero. Time is worked out from when people did something, so reading alone is not counted. Work that is not a pull request is not counted."
+
+[[claim]]
+supports = ["FAC-22"]
+claim = "The time counted for one person is never more than the time that passed plus five minutes for the first thing they did, however often they act."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/agents.rs"
+check = "attention_is_not_counted_twice"
+limits = "The rule for one step of one person. That every step is told to it is only tested."

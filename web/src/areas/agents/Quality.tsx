@@ -95,13 +95,13 @@ export function Quality(p: { workflow: string } | { agent: string }) {
               )}
               <details>
                 <summary>{t("The latest changes")}</summary>
-                <ul className="plain">
+                <ul className="latest">
                   {x.changes.map((c) => {
                     const [name, mark, tone] = became[c.became];
                     return (
                       <li key={c.subject}>
                         <Reference subject={c.subject} />{" "}
-                        <StatusMark mark={mark} tone={tone}>
+                        <StatusMark mark={mark} {...(tone && { tone })}>
                           {name}
                         </StatusMark>
                         {c.sent_back > 0 && <span className="small muted"> {plural(c.sent_back, { one: "sent back once", other: "sent back {n} times" })}</span>}
