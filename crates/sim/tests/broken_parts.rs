@@ -20,7 +20,7 @@ fn broken(_: &mut Tx, h: &Happened) -> Result<(), Fault> {
 /// one more that wants to hear of everything.
 #[test]
 fn code_is_pushed_and_merged_while_everything_that_follows_is_broken() {
-    let mut registry = app::registry().follower("broken", |_| true, broken);
+    let mut registry = app::registry().follower("broken", |_, _| Ok(true), broken);
     for f in registry.followers.values_mut() {
         f.hear = broken;
     }
@@ -31,6 +31,9 @@ fn code_is_pushed_and_merged_while_everything_that_follows_is_broken() {
     let ok = |op: &str, input: Value| ask(&boss, op, input).unwrap().output;
     let hear = || while engine.registry().workers["follow"](&engine, "r", 10).unwrap() {};
     let again = |now| engine.ring("r", "follow.again", now);
+
+    // Something has to be waiting for what follows, or there is nothing to break.
+    ok("outgoing.create", json!({ "name": "Ours", "url": "https://example.com/hook" }));
 
     let repo = ok("code.create", json!({ "name": "app" }))["id"].as_str().unwrap().to_owned();
     let push = |branch, parents: &[_], files_: &[(&str, &str)]| {
@@ -54,9 +57,11 @@ fn code_is_pushed_and_merged_while_everything_that_follows_is_broken() {
 
     // Whoever looks after the organization sees it, and nobody else.
     let held = ok("access.held_up", json!({}));
-    let about =
-        |object: &str| held["items"].as_array().unwrap().iter().any(|i| i["object"] == object && i["part"] == "broken");
-    assert!(about(&format!("pull:{}", pull.as_u64().unwrap())), "{held}");
+    let landed = format!("pull:{}", pull.as_u64().unwrap());
+    for part in ["broken", "outgoing"] {
+        let about = |i: &Value| i["object"] == *landed && i["part"] == part;
+        assert!(held["items"].as_array().unwrap().iter().any(about), "{part}: {held}");
+    }
     let bo = ok("access.add_member", json!({ "name": "Bo", "kind": "person" }))["id"].clone();
     let refused = ask(&Actor::member(bo.as_str().unwrap(), "web"), "access.held_up", json!({}));
     assert!(matches!(refused, Err(Fault::Refused(_))));
