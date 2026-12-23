@@ -91,7 +91,7 @@ pub(crate) fn check(tx: &mut Tx, operation: &'static str, input: &Value) -> Resu
         until: a.answer.as_ref().map_or(0, |x| x.at + COUNTS),
     };
     let before = latest(tx, &who.member, &action)?;
-    let found = before.into_iter().find(|a| a.by.run == who.run && a.state != State::Lapsed);
+    let found = before.into_iter().find(|a| !a.tells && a.by.run == who.run && a.state != State::Lapsed);
     match (rule::next(true, found.as_ref().map(mine), now), found) {
         (Next::Go, Some(mut a)) => {
             a.state = State::Used;
@@ -128,6 +128,7 @@ pub(crate) fn check(tx: &mut Tx, operation: &'static str, input: &Value) -> Resu
                 at: now,
                 state: State::Waiting,
                 decision: None,
+                tells: false,
                 answer: None,
             };
             let e = Fault::conflict(format!(
@@ -147,7 +148,7 @@ pub(crate) fn is_asking(r: &Refusal) -> bool {
 pub(crate) fn keep(tx: &mut Tx, _: &Author, r: &Refusal) -> Result<(), Fault> {
     let mut a: Approval = serde_json::from_value(r.detail["asks"].clone())?;
     for old in latest(tx, &a.by.member, &a.action)? {
-        if old.by.run == a.by.run {
+        if old.by.run == a.by.run && !old.tells {
             // Asked twice at the same moment.
             if old.state == State::Waiting && old.would == a.would && old.rules == a.rules {
                 return Ok(());
@@ -172,7 +173,8 @@ pub fn asked_with(tx: &mut Tx, id: &str, decision: &str) -> Result<(), Fault> {
 pub fn answered(tx: &mut Tx, id: &str, approve: bool, by: &str, comment: &str) -> Result<(), Fault> {
     let Some(mut a) = tx.get::<Approval>(&id.to_owned())? else { return Ok(()) };
     let who = Actor::member(by, "web");
-    let mut manages = tx.level_for(&who, &a.place)? >= Level::Manage;
+    let needs = if a.tells { Level::Read } else { Level::Manage };
+    let mut manages = tx.level_for(&who, &a.place)? >= needs;
     for r in &a.rules {
         let place = r.split_once(':').map_or("org", |(_, p)| p);
         manages &= tx.level_for(&who, &Scope(place.into()))? >= Level::Manage;
@@ -190,6 +192,62 @@ pub fn answered(tx: &mut Tx, id: &str, approve: bool, by: &str, comment: &str) -
     tx.put(&a)?;
     tx.emit(&a.place, &a.subject(), &ApprovalAnswered { approval: a.id.clone(), state })
 }
+/// Asks a person to let a run tell exactly this where others can read it, after it was refused
+/// because of what the run read (FAC-27). None if that is no way out: the request would show what
+/// the run read to people who cannot read all of it, or someone refused the same already.
+pub fn ask_to_tell(tx: &mut Tx, who: &Actor, operation: &str, input: &Value, r: &Refusal) -> Result<Option<String>, Fault> {
+    let (Some(run), Some(from)) = (&who.run, r.detail["from"].as_str()) else { return Ok(None) };
+    let from = Scope(from.into());
+    let kept = shown(input);
+    // Nobody can approve what they are not shown.
+    if r.detail["leaks"] != true || kept != *input || !tx.all_readers_can_read(&from, &tx.read_by_run(run)?)? {
+        return Ok(None);
+    }
+    let action = action(operation, input)?;
+    for old in latest(tx, &who.member, &action)?.into_iter().filter(|a| a.tells && a.by.run == who.run) {
+        match old.state {
+            State::Waiting => return Ok(Some(old.id)),
+            State::Refused => return Ok(None),
+            _ => {}
+        }
+    }
+    let a = Approval {
+        id: tx.new_id(),
+        place: from,
+        rules: vec![],
+        operation: operation.into(),
+        input: kept,
+        action,
+        would: vec![],
+        by: who.author(),
+        at: tx.now(),
+        state: State::Waiting,
+        decision: None,
+        tells: true,
+        answer: None,
+    };
+    tx.put(&a)?;
+    let e = ApprovalAsked { approval: a.id.clone(), operation: a.operation.clone(), run: a.by.run.clone() };
+    tx.emit(&a.place, &a.subject(), &e)?;
+    Ok(Some(a.id))
+}
+/// The approval with which this run may tell exactly this, and the person who gave it.
+pub fn may_tell(v: &View, who: &Actor, operation: &str, input: &Value) -> Result<Option<(String, String)>, Fault> {
+    let counts = |a: &Approval| {
+        let in_time = a.answer.as_ref().is_some_and(|x| v.now() < x.at + COUNTS);
+        a.tells && a.state == State::Approved && a.by.run == who.run && in_time
+    };
+    let found = latest(v, &who.member, &action(operation, input)?)?.into_iter().find(counts);
+    Ok(found.and_then(|a| Some((a.id, a.answer?.by))))
+}
+/// It is told in this commit, and the approval does not count again.
+pub fn told(tx: &mut Tx, id: &str) -> Result<(), Fault> {
+    let found = tx.get::<Approval>(&id.to_owned())?.filter(|a| a.state == State::Approved);
+    let mut a = found.ok_or_else(|| Fault::conflict("The approval for this does not count any more."))?;
+    a.state = State::Used;
+    tx.put(&a)?;
+    tx.emit(&a.place, &a.subject(), &ApprovalUsed { approval: a.id.clone() })
+}
 /// Nobody will answer it any more, or an approval will not be used.
 pub fn lapse(tx: &mut Tx, id: &str) -> Result<(), Fault> {
     let Some(mut a) = tx.get::<Approval>(&id.to_owned())? else { return Ok(()) };
@@ -204,7 +262,7 @@ pub fn lapse(tx: &mut Tx, id: &str) -> Result<(), Fault> {
 pub fn redo_of(v: &View, r: &Refusal, who: &Author) -> Result<Option<String>, Fault> {
     let action = r.detail["asks"]["action"].as_str().unwrap_or_default();
     let found = latest(v, &who.member, action)?;
-    Ok(found.into_iter().find(|a| a.by.run == who.run && a.state == State::Waiting).map(|a| a.id))
+    Ok(found.into_iter().find(|a| !a.tells && a.by.run == who.run && a.state == State::Waiting).map(|a| a.id))
 }
 
 #[cfg(test)]

@@ -58,7 +58,8 @@ pub struct Decider {
     pub is_person: bool,
     /// They confirmed it themselves, and not a program for them.
     pub in_person: bool,
-    /// They manage every place whose rule asks for the approval.
+    /// They manage every place whose rule asks for the approval. If it is about telling others what
+    /// came from a place, they can read that place.
     pub manages: bool,
 }
 /// What an answer makes of it. None if this answer does not count.

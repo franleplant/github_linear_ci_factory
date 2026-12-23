@@ -773,3 +773,12 @@ covers = "code"
 file = "crates/runner/tests/steps.rs"
 check = "an_agent_works_on_code_and_pushes_it"
 limits = "One file, AGENTS.md, in one repository, with a stand-in model. That a real model does what the file says is not shown."
+
+[[claim]]
+supports = ["FAC-27"]
+claim = "A person who can read what a run read can let it tell others one exact text, once. The request is shown only to people who can read the source, and other words need another approval."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_reader_of_the_source_approves_the_exact_text_that_others_may_read"
+limits = "One agent and one ticket. An agent has to ask for it. It is not offered if the run read several private places that no single one covers, or if the input holds something that may be a secret. If the text refers to something else, such as a file, that thing is named and not shown."

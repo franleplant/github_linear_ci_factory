@@ -601,6 +601,50 @@ fn a_workflow_publishes_only_where_a_manager_of_the_source_allowed_it() {
     assert_eq!(go(&workflow), [false, false, false]);
 }
 
+/// FAC-27: a person who can read what a run read lets it tell others one exact text, once. Nobody
+/// else is asked or can answer, and other words need another approval.
+#[test]
+fn a_reader_of_the_source_approves_the_exact_text_that_others_may_read() {
+    let o = Org::new().with_a_model();
+    let (ana, bo) = (o.person("Ana", Some("read")), o.person("Bo", None));
+    o.ok(&o.owner, "access.change_team", json!({ "team": "core", "visibility": "private" }));
+    o.ok(&o.owner, "access.create_team", json!({ "handle": "open", "name": "Open" }));
+    let to = json!({ "member": bo });
+    o.ok(&o.owner, "access.give", json!({ "place": "team:open", "to": to, "level": "manage" }));
+    let agent = o.agent(&o.owner, "tools = ['tickets.*']\nmay = { write = ['team:core', 'team:open'] }").unwrap();
+    let agent = agent["agent"]["id"].clone();
+    o.ok(&o.owner, "tickets.create", json!({ "team": "core", "title": "Secret plan" }));
+    let tell = |title: &str, ask: bool| {
+        ("use", json!({ "operation": "tickets.create", "input": { "team": "open", "title": title }, "ask": ask }))
+    };
+    let read = ("use", json!({ "operation": "tickets.list", "input": { "team": "core" } }));
+    let waiting = |who: &str| o.ok(who, "approvals.list", json!({ "waiting": true }))["items"].as_array().unwrap().clone();
+    o.says(vec![vec![read], vec![tell("One", false)], vec![tell("One", true)]]);
+    let run = o.ok(&o.owner, "agents.assign", json!({ "agent": agent, "task": "Go.", "place": "team:core" }));
+    o.settle();
+
+    // It was refused, then asked. Only those who can read the source see what it wants to tell.
+    let asked = waiting(&o.owner);
+    assert_eq!((asked.len(), &asked[0]["input"]["title"], &asked[0]["tells"]), (1, &json!("One"), &json!(true)));
+    assert_eq!((waiting(&ana).len(), waiting(&bo).len()), (1, 0));
+    let decision = asked[0]["decision"].clone();
+    let answer = |who: &str| {
+        let who = Actor { in_person: true, ..Actor::member(who, "web") };
+        let input = json!({ "decision": decision, "option": 0 });
+        world::ask(&o.engine, "r", &who, "decisions.answer", input, None, 10)
+    };
+    answer(&bo).unwrap_err();
+    // The same once more, and other words, after it was told.
+    o.says(vec![vec![tell("One", false), tell("Two", false)], finish()]);
+    answer(&o.owner).unwrap();
+    o.settle();
+    let titles: Vec<Value> = o.ok(&bo, "tickets.list", json!({ "team": "open" }))["items"].as_array().unwrap().iter().map(|t| t["title"].clone()).collect();
+    assert_eq!(titles, ["One"], "exactly this, and once");
+    let after = o.ok(&ana, "approvals.list", json!({}))["items"].as_array().unwrap().clone();
+    assert_eq!((after.len(), &after[0]["state"]), (1, &json!("used")));
+    assert_eq!(o.ok(&o.owner, "runs.get", json!({ "run": run["id"] }))["run"]["state"], "succeeded");
+}
+
 /// FAC-1, WF-4: a person says what they want, and gets a text that works, or what is wrong with it.
 /// Nothing is saved, it is paid for, and only they can read it.
 #[test]

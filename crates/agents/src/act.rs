@@ -2,6 +2,7 @@
 //! What it does and the note of what came of it are one commit, so it happens once however often
 //! it is tried, and not at all once its run was stopped (G11).
 
+use crate::talk::Use;
 use crate::work::{self, ACT, Wish};
 use crate::{flags, people};
 use kernel::op::{Refusal, RefusalCode};
@@ -32,7 +33,7 @@ pub fn act(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
             Err(Fault::Refused(r)) => tell(engine, realm, &w, refusal(r), true, now)?,
             Err(e) => return Err(e),
         }
-    } else if let Some(Prepared { actor, op, input, .. }) = prepared {
+    } else if let Some(Prepared { actor, op, input, told, .. }) = prepared {
         let name = op.clone();
         let request = Request { actor, op, input, key: None, expect: None, preview: false };
         let (before, after, asks) = (w.clone(), w.clone(), asks);
@@ -40,7 +41,10 @@ pub fn act(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
             realm,
             request,
             now,
-            move |tx| allowed(tx, &before),
+            move |tx| {
+                allowed(tx, &before)?;
+                told.as_ref().map_or(Ok(()), |id| approvals::told(tx, id))
+            },
             move |tx, output| {
                 if asks { people::asked(tx, &after, output) } else { work::did(tx, &after, &shown(output), false) }
             },
@@ -84,6 +88,9 @@ fn waits_for_approval(engine: &Engine, realm: &str, w: &Wish, r: &Refusal, now: 
     Ok(waits.output == true)
 }
 fn refusal(r: Refusal) -> String {
+    if r.detail["leaks"] == true && r.detail["from"].is_string() {
+        return format!("{} To ask a person to approve exactly this, do the same with \"ask\": true.", r.message);
+    }
     if r.detail.is_null() { r.message } else { format!("{} {}", r.message, r.detail) }
 }
 fn tell(engine: &Engine, realm: &str, w: &Wish, text: String, failed: bool, now: u64) -> Result<(), Fault> {
@@ -109,6 +116,17 @@ struct Prepared {
     rehearsed: bool,
     /// People are asked, and the agent hears the answer.
     asks: bool,
+    /// The approval that is used up by it.
+    told: Option<String>,
+}
+/// The operation that an agent asked for, and what it gave it.
+pub(crate) fn wanted(what: &Use) -> (String, Value) {
+    let input = match &what.input["input"] {
+        // Some models write the input as text.
+        Value::String(t) => serde_json::from_str(t).unwrap_or(Value::Null),
+        v => v.clone(),
+    };
+    (what.input["operation"].as_str().unwrap_or_default().to_owned(), input)
 }
 /// What is to be done, or in words why it cannot be.
 fn prepare(v: &View, w: &Wish) -> Result<Result<Option<Prepared>, String>, Fault> {
@@ -119,17 +137,15 @@ fn prepare(v: &View, w: &Wish) -> Result<Result<Option<Prepared>, String>, Fault
         (actor.caps, actor.when_untrusted) = (Vec::new(), None);
         let input = people::question(v, &s, &what)?;
         return Ok(
-            input.map(|input| Some(Prepared { actor, op: people::ASK.into(), input, rehearsed: false, asks: true }))
+            input.map(|input| Some(Prepared { actor, op: people::ASK.into(), input, rehearsed: false, asks: true, told: None }))
         );
     }
-    let op = what.input["operation"].as_str().unwrap_or_default().to_owned();
-    let input = match &what.input["input"] {
-        // Some models write the input as text.
-        Value::String(t) => serde_json::from_str(t).unwrap_or(Value::Null),
-        v => v.clone(),
-    };
+    let (op, input) = wanted(&what);
+    // A person approved that exactly this is told where others can read it (FAC-27).
+    let told = approvals::may_tell(v, &actor, &op, &input)?;
+    actor.approved_by = told.as_ref().map(|(_, by)| by.clone());
     let changes = v.registry().ops.get(op.as_str()).is_some_and(|o| !o.is_query());
-    Ok(Ok(Some(Prepared { actor, op, input, rehearsed: s.rehearses && changes, asks: false })))
+    Ok(Ok(Some(Prepared { actor, op, input, rehearsed: s.rehearses && changes, asks: false, told: told.map(|t| t.0) })))
 }
 
 /// The last moment to call it off, because the run was stopped. What the agent may do is checked by

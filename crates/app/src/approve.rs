@@ -31,10 +31,19 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
 fn deciders(tx: &Tx, a: &Approval) -> Result<Vec<String>, Fault> {
     let mut places = vec![a.place.clone()];
     places.extend(a.rules.iter().filter_map(|r| r.split_once(':')).map(|(_, p)| Scope(p.into())));
+    let sponsor = tx.get::<Member>(&a.by.member)?.and_then(|m| m.sponsor);
     let mut found = Vec::new();
     for m in tx.list::<Member>(&(), None, usize::MAX)?.items {
         if m.active && m.kind == MemberKind::Person {
             let who = Actor::member(&m.id, "web");
+            if a.tells {
+                // Whoever answers for the agent, if they can read it, and whoever manages the place.
+                let level = tx.level_for(&who, &a.place)?;
+                if level >= Level::Manage || (level >= Level::Read && sponsor == Some(Subject::Member(m.id.clone()))) {
+                    found.push(m.id);
+                }
+                continue;
+            }
             let mut all = true;
             for p in &places {
                 all &= tx.level_for(&who, p)? >= Level::Manage;
@@ -55,13 +64,20 @@ fn ask(tx: &mut Tx, id: &str) -> Result<(), Fault> {
     let about = std::iter::once(a.subject()).chain(about).take(20).collect();
     let input = AskIn {
         conversation: a.subject(),
-        question: format!("Approve this action: {title}?"),
+        question: if a.tells {
+            format!("Let others read exactly this, which may tell them what came from a place they cannot read: {title}?")
+        } else {
+            format!("Approve this action: {title}?")
+        },
         options: vec![
             PollChoice {
                 label: "Approve".into(),
-                consequence:
+                consequence: if a.tells {
+                    "It is done once, exactly as shown, and whoever can read the place it goes to can read it.".into()
+                } else {
                     "It is done once, exactly as shown. If something it touches changes first, you are asked again."
-                        .into(),
+                        .into()
+                },
                 approves: true,
             },
             PollChoice {

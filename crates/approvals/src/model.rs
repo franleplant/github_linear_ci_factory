@@ -98,6 +98,10 @@ pub struct Approval {
     /// The question that people were asked. No other one counts as an answer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decision: Option<String>,
+    /// It is about telling others what came from `place`, and not about a rule (FAC-27). Whoever can
+    /// read that place can approve it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tells: bool,
     /// Who answered, when and why.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer: Option<Answered>,

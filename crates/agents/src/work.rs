@@ -665,6 +665,7 @@ pub fn tools(hands: &[Hand], helped: bool, memory: bool) -> Vec<Tool> {
                 "properties": {
                     "operation": text("Its exact name, such as tickets.comment."),
                     "input": { "type": "object", "description": "What it takes, as shown by find." },
+                    "ask": { "type": "boolean", "description": "true if you were refused because others could read what you read, and a person should decide about exactly this. You wait for their answer." },
                 },
             }),
         ),

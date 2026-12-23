@@ -13,7 +13,7 @@ mod check;
 mod model;
 mod ops;
 
-pub use check::{WAITS, answered, asked_with, lapse, redo_of};
+pub use check::{WAITS, answered, ask_to_tell, asked_with, lapse, may_tell, redo_of, told};
 pub use model::*;
 pub use ops::*;
 

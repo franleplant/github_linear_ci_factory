@@ -167,16 +167,19 @@ export function OneApproval() {
               ]),
             ]}
           />
-          <Section title={t("What it would do")}>
-            <ul className="approval-would">
-              {x.would.map((w, i) => (
-                <li key={`${w.event} ${w.to ?? i}`}>
-                  {w.to ? rich("{thing}: {what}", { thing: <Reference subject={w.to} />, what: fromServer(x.happens[i] ?? w.event) }) : fromServer(x.happens[i] ?? w.event)}
-                </li>
-              ))}
-              {x.hidden > 0 && <li className="muted">{plural(x.hidden, { one: "{n} more, in a place that you cannot read", other: "{n} more, in places that you cannot read" })}</li>}
-            </ul>
-          </Section>
+          {x.tells && <p>{t("Its run read something that not everyone who could read this may see. Approve it only if they may know what it says.")}</p>}
+          {x.would.length + x.hidden > 0 && (
+            <Section title={t("What it would do")}>
+              <ul className="approval-would">
+                {x.would.map((w, i) => (
+                  <li key={`${w.event} ${w.to ?? i}`}>
+                    {w.to ? rich("{thing}: {what}", { thing: <Reference subject={w.to} />, what: fromServer(x.happens[i] ?? w.event) }) : fromServer(x.happens[i] ?? w.event)}
+                  </li>
+                ))}
+                {x.hidden > 0 && <li className="muted">{plural(x.hidden, { one: "{n} more, in a place that you cannot read", other: "{n} more, in places that you cannot read" })}</li>}
+              </ul>
+            </Section>
+          )}
           <Section title={t("With exactly this")}>
             <dl className="approval-input">
               {Object.entries((x.input ?? {}) as Record<string, unknown>).map(([name, value]) => (

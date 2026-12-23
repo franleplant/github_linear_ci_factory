@@ -1,6 +1,7 @@
 //! An agent asks people to decide something (FAC-8). The question is a decision like any other, asked
 //! by the agent as itself. The agent waits for the answer, or goes on with other work and hears it.
 
+use crate::act;
 use crate::own::Awaited;
 use crate::talk::Use;
 use crate::work::{self, Heard, Session, Wish};
@@ -104,12 +105,21 @@ pub(crate) fn asked(tx: &mut Tx, w: &Wish, decision: &Value) -> Result<(), Fault
 
 /// If the refusal says that people were asked to approve it, the agent waits for their answer.
 pub(crate) fn waits_for_approval(tx: &mut Tx, w: &Wish, r: &Refusal) -> Result<bool, Fault> {
-    if r.detail["asks"].is_null() {
+    let tells = r.detail["leaks"] == true;
+    if r.detail["asks"].is_null() && !tells {
         return Ok(false);
     }
-    let Some((s, _)) = work::undone(tx, w)? else { return Ok(false) };
-    let Some(who) = work::actor(tx, &s)?.map(|a| a.author()) else { return Ok(false) };
-    let Some(approval) = approvals::redo_of(tx, r, &who)? else { return Ok(false) };
+    let Some((s, what)) = work::undone(tx, w)? else { return Ok(false) };
+    let Some(who) = work::actor(tx, &s)? else { return Ok(false) };
+    let approval = if !tells {
+        approvals::redo_of(tx, r, &who.author())?
+    } else if what.input["ask"] == true {
+        let (op, input) = act::wanted(&what);
+        approvals::ask_to_tell(tx, &who, &op, &input, r)?
+    } else {
+        None
+    };
+    let Some(approval) = approval else { return Ok(false) };
     let id = format!("approval:{approval}");
     tx.put(&Awaited { id: id.clone(), session: s.key(), aside: 0 })?;
     work::waits(tx, w, id)?;
