@@ -1,4 +1,5 @@
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, look, say, test } from "./film";
@@ -22,9 +23,10 @@ async function change(page: Parameters<typeof shop>[0], request: Parameters<type
   await made.shop.submit("first", first);
   return { ...made, pull: pull.id as number, on, first, ids, path: `evidence/pull/${pull.id}` };
 }
-async function fix(shop: Shop): Promise<void> {
+async function fix(shop: Shop): Promise<string> {
   const second = shop.push("second", "refund-a-part", "Read and pay out in one step");
   await shop.submit("second", second);
+  return second;
 }
 
 test("a change is judged by what shows that it works, and a failing case explains itself", { tag: "@film" }, async ({ page, request }) => {
@@ -457,4 +459,65 @@ preview = { port = 3000, hours = 4 }
   await look(page);
   await page.screenshot({ path: "../evidence-out/evidence-of-release.png" });
   program.close();
+});
+
+test("a run and what it deployed show their evidence, and the next change says what it may affect", { tag: "@film" }, async ({ page, request }) => {
+  const { shop, pull, boss } = await change(page, request, "kiosk");
+  const { repo } = shop;
+  const place = `repo:${repo}`;
+  const machine = await Machine.attach(request, boss, "kiosk", place, "kiosk");
+  await boss.use("targets_set", { place, name: "production", url: "https://shop.example", policy: { branches: ["main"] } });
+  const text = `name = "Release the shop"
+on = [{ by_hand = true }]
+
+[may]
+deploy = ["production"]
+
+[[steps]]
+id = "test"
+name = "Tests"
+run = "cargo test"
+machines = "kiosk"
+keep = [{ path = "cargo-test.txt", format = "cargo_test" }]
+
+[[steps]]
+id = "out"
+name = "The shop"
+run = "./deploy.sh"
+machines = "kiosk"
+deploy = { to = "production", parts = [100] }
+`;
+  const { id: workflow } = await boss.use("workflows_save", { place, text });
+  await boss.use("workflows_turn_on", { workflow });
+  await boss.use("pulls_merge", { pull, head: await fix(shop) });
+  const { items } = await boss.use("code_branches", { repo });
+  const main = items.find((b: { name: string }) => b.name === "main").commit;
+  const { id: run } = await boss.use("workflows_start", { workflow, contents: { repo, commit: main.id ?? main } });
+  const tests = await machine.take();
+  await machine.keep(tests, "cargo-test.txt", readFileSync("e2e/shop/evidence/second/cargo-test.txt"));
+  await machine.finish(tests, true);
+  await machine.finish(await machine.take(), true);
+
+  await signIn(page);
+  await open(page, `at/run:${run}`);
+  const evidence = page.locator("section", { has: page.getByRole("heading", { name: "Evidence", exact: true }) }).last();
+  await expect(evidence.getByText("cargo test").first()).toBeVisible();
+  await evidence.scrollIntoViewIfNeeded();
+  await say(page, "This run tested the shop and put it into production. What its tools said is read here, with the same parts as everywhere.");
+  await page.screenshot({ path: "../evidence-out/evidence-of-run.png" });
+  await page.getByRole("button", { name: /^The shop/ }).click();
+  await page.getByRole("link", { name: "The shop to production" }).first().click();
+  await expect(evidence.getByText("5 of 6 claims are supported")).toBeVisible();
+  await evidence.scrollIntoViewIfNeeded();
+  await say(page, "The deployment shows each change that is in it, and how its claims stand.");
+  await page.screenshot({ path: "../evidence-out/evidence-of-deployment.png" });
+
+  shop.push("second", "say-thanks", "Thank people on the receipt", { "src/thanks.rs": "/// The last line of each receipt.\npub const THANKS: &str = \"Thank you\";\n" });
+  const { pull: thanks } = await shop.ada.use("pulls_create", { repo, branch: "say-thanks", title: "Thank people on the receipt", description: "Customers asked for it." });
+  await open(page, `evidence/pull/${thanks.id}`);
+  const affected = page.locator(".affected");
+  await expect(affected).toContainText("production");
+  await affected.scrollIntoViewIfNeeded();
+  await say(page, "The next change says that production runs this code, so whoever reviews it knows what it may affect.");
+  await page.screenshot({ path: "../evidence-out/evidence-affected.png" });
 });
