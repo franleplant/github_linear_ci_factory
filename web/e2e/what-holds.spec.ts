@@ -357,7 +357,7 @@ test("evidence is shared in a conversation, and read and played there", { tag: "
 
 test("a change is tried beside its evidence, and its release says what shows that it works", { tag: "@film" }, async ({ page, request }) => {
   const boss = Agent.owner(request);
-  const made = await shop(page, request, "counter");
+  const made = await shop(page, request, "front-desk");
   const { repo } = made.shop;
   const place = `repo:${repo}`;
   const machine = await Machine.attach(request, boss, "counter", place, "counter");
@@ -395,7 +395,7 @@ preview = { port = 3000, hours = 4 }
 
   await made.shop.ada.use("pulls_merge", { pull: pull.id, head });
   await boss.use("code_create_release", { repo, tag: "v2", at: "main", title: "Give back a part", notes: "Clerks can give back a part of an order." });
-  await open(page, "code/counter/releases");
+  await open(page, "code/front-desk/releases");
   await say(page, "The change was merged and released. Whoever wants to know what is in the release sees what shows it.");
   await page.getByText("1 pull request, with its evidence").click();
   const evidence = page.locator("section", { has: page.getByRole("heading", { name: "Evidence", exact: true }) }).last();
