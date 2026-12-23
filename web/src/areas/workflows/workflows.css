@@ -174,6 +174,10 @@
 .failing li { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); align-items: baseline; }
 .proposed { list-style: none; padding: 0; display: grid; gap: var(--s4); }
 .proposed p { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; margin-block-end: var(--s2); }
+.converted { display: grid; gap: var(--s3); justify-items: start; padding-block: var(--s3); border-block-end: 1px solid var(--line); }
+.converted > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); }
+.converted details { inline-size: 100%; min-inline-size: 0; }
+.converted-notes { list-style: none; padding: 0; display: grid; gap: var(--s3); max-inline-size: 72ch; overflow-wrap: anywhere; }
 .origin { display: grid; gap: var(--s3); justify-items: start; }
 .origin label:focus-within { outline: 2px solid var(--chalk); outline-offset: 2px; }
 .hash { overflow-wrap: anywhere; }

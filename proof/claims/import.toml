@@ -1,4 +1,67 @@
 [[claim]]
+supports = ["ADM-5"]
+claim = "Ordinary pipelines of GitHub Actions and CircleCI become workflows with the same triggers, jobs, order, matrix, services, conditions, files and secrets, and what is made passes the checks that every workflow has to pass."
+level = "tested"
+covers = "code"
+file = "crates/convert/src/tests.rs"
+check = "an_ordinary_pipeline_of_github_comes_out_whole"
+limits = "Pipelines written for the test, with the parts that are used most. No run on GitHub or CircleCI was compared with a run here."
+
+[[claim]]
+supports = ["ADM-5"]
+claim = "Each workflow of CircleCI becomes one here, with its commands, executors and parameters filled in, its approvals as questions, and its branch filters as conditions."
+level = "tested"
+covers = "code"
+file = "crates/convert/src/tests.rs"
+check = "each_workflow_of_circleci_becomes_one_here"
+limits = "One configuration written for the test. Orbs are not read, and are listed as not converted."
+
+[[claim]]
+supports = ["ADM-5"]
+claim = "What cannot be converted is listed with its line, the reason and a suggestion. A condition that is not understood never holds, and a program that is missing makes the step fail."
+level = "tested"
+covers = "code"
+file = "crates/convert/src/tests.rs"
+check = "what_cannot_be_converted_is_named_and_does_not_pass"
+limits = "Nine kinds of parts in one pipeline. A setting that GitHub adds later and that is not known here would not be listed."
+
+[[claim]]
+supports = ["ADM-5"]
+claim = "The parts of a converted job stop at the first failure, hand on variables and outputs, keep their folder and shell apart, and run cleanup after a failure, as they did there."
+level = "tested"
+covers = "code"
+file = "crates/convert/src/tests.rs"
+check = "the_steps_of_a_job_behave_as_they_did"
+limits = "One job, run in a real shell. That it matches GitHub follows from its documentation, and was not compared with a run there."
+
+[[claim]]
+supports = ["ADM-5"]
+claim = "Values in a converted command, such as the name of a branch, are never read as commands."
+level = "tested"
+covers = "code"
+file = "crates/convert/src/tests.rs"
+check = "values_reach_a_command_only_as_values"
+limits = "One value between double quotes, run in a real shell. A command that passes its text on to another shell can still do so."
+
+[[claim]]
+supports = ["ADM-5"]
+claim = "No file makes the conversion fail without an answer, and whatever it answers can be read as a workflow."
+level = "tested"
+covers = "code"
+file = "crates/convert/src/tests.rs"
+check = "nothing_makes_it_fall_over"
+limits = "Random files made of words that pipelines use, and random text, a few hundred at a time."
+
+[[claim]]
+supports = ["ADM-5"]
+claim = "Whoever can read a repository can see what its pipelines become, and the workflows that are made can be saved as they are."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/convert.rs"
+check = "pipelines_of_a_repository_become_workflows_that_can_be_saved"
+limits = "One repository with two pipelines and one file that cannot be read."
+
+[[claim]]
 supports = ["ADM-6", "ADM-7"]
 claim = "When a field can change both here and in another service, a value that somebody changed is never replaced without asking, and two different changes are always a conflict."
 level = "checked_within_limits"
