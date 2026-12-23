@@ -140,7 +140,7 @@ function Editing(p: { repo: RepoView; branch: Branch; path: string; from: string
         </div>
       )}
       {isMarkdown && (
-        <div className="choose" role="group" aria-label={t("Show")}>
+        <div className="code-choose" role="group" aria-label={t("Show")}>
           <button type="button" className="button" aria-pressed={!page} onClick={() => setPage(false)}>
             {t("Text")}
           </button>

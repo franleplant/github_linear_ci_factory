@@ -96,6 +96,18 @@ test("what people will see is shown before and after, in step", { tag: "@film" }
   await expect(page.getByRole("figure").first()).toContainText("The page says what went back");
   // Before, that moment came sooner in the recording. On screen they are together.
   await expect.poll(async () => { const [before = 0, after = 0] = await at(); return after - before; }).toBeGreaterThan(1);
+  // Going elsewhere before a video has arrived must not leave it behind.
+  for (let i = 0; i < 5; i++) {
+    const both = await page.getByRole("list", { name: "Chapters" }).first().getByRole("button").evaluateAll(async (all) => {
+      const chapter = all.find((b) => b.textContent?.includes("The page says what went back"));
+      (all[0] as HTMLButtonElement).click();
+      await new Promise((r) => requestAnimationFrame(r));
+      (chapter as HTMLButtonElement).click();
+      return all.length;
+    });
+    expect(both).toBeGreaterThan(1);
+    await expect.poll(async () => { const [before = 0, after = 0] = await at(); return after - before; }).toBeGreaterThan(1);
+  }
   await say(page, "Chapters go to a moment in both at once. This address leads there too.");
   await page.getByRole("button", { name: "Copy link to this moment" }).click();
   const link = await page.evaluate(() => navigator.clipboard.readText());
@@ -299,4 +311,9 @@ test("a ticket shows how what it asks for stands, wherever that is shown", async
   await page.screenshot({ path: "../evidence-out/evidence-ticket.png" });
   await evidence.getByRole("link", { name: asked }).click();
   await expect(page.getByRole("heading", { name: asked })).toBeInViewport();
+  // And from what was checked back to the ticket.
+  await page.getByRole("link", { name: /never_more_than_was_paid/ }).first().click();
+  await expect(page.getByRole("heading", { name: "Shows these claims" })).toBeVisible();
+  await page.getByRole("link", { name: asked }).click();
+  await expect(page.getByRole("heading", { name: "Give back a part of an order at the desk" })).toBeVisible();
 });

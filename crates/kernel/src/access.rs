@@ -336,6 +336,10 @@ pub struct Token {
     /// The run it was made for. Whoever holds it is that run, and not the member themselves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub for_run: Option<ForRun>,
+    /// The connected program it is one of the short-lived tokens of. They follow each other, and
+    /// what is done with any of them is done by that program.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection: Option<String>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ForRun {
@@ -358,7 +362,7 @@ pub struct ForRun {
 impl Token {
     /// Names the token without helping anyone to use it.
     pub fn client(&self) -> String {
-        self.hash.chars().take(16).collect()
+        self.connection.clone().unwrap_or_else(|| self.hash.chars().take(16).collect())
     }
 }
 

@@ -12,6 +12,7 @@ use crate::record::{Record, primary, primary_prefix, secondary};
 use crate::service::Services;
 use crate::store::{Pairs, Snapshot, StoreError};
 use crate::trust::{Acceptance, How, Origin, Untrusted};
+use crate::watch::{Footprint, Stretch};
 use rules::access::{self as rule, Action, Level, Missing};
 use rules::trust::{self, Accepting, Writing};
 use serde::{Deserialize, Serialize};
@@ -46,6 +47,8 @@ pub(crate) struct State<'a> {
     scanned: RefCell<BTreeMap<Asked, Rc<Pairs>>>,
     /// For each part of an index, how many records to read at once the next time one is missing.
     ahead: RefCell<BTreeMap<Vec<u8>, usize>>,
+    /// Whether anyone asked where the log ends.
+    log: Cell<bool>,
 }
 /// A scan's prefix, start and limit.
 type Asked = (Vec<u8>, Option<Vec<u8>>, usize);
@@ -54,6 +57,9 @@ type Asked = (Vec<u8>, Option<Vec<u8>>, usize);
 const BLOCK: usize = 64;
 
 const PAGE: usize = 256;
+
+/// Where it is kept where the log ends.
+pub(crate) const HEAD: &str = "head";
 
 impl<'a> State<'a> {
     pub fn new(realm: &'a str, snapshot: &'a dyn Snapshot, services: &'a Services) -> Self {
@@ -66,6 +72,7 @@ impl<'a> State<'a> {
             read: RefCell::default(),
             scanned: RefCell::default(),
             ahead: RefCell::default(),
+            log: Cell::default(),
         }
     }
     pub fn accept(&self) {
@@ -73,6 +80,22 @@ impl<'a> State<'a> {
     }
     pub fn discard(&self) {
         self.pending.borrow_mut().clear();
+    }
+    /// Everything that was read, for a state that nothing was written to.
+    pub fn into_footprint(self) -> Footprint {
+        // Every commit moves the head on. Whoever needs to know that asks for it.
+        let head = encode(HEAD);
+        let keys = self.read.into_inner().into_keys().filter(|k| *k != head).collect();
+        let stretch = |((prefix, after, size), found): (Asked, Rc<Pairs>)| {
+            let last = found.last().filter(|_| found.len() == size).map(|(k, _)| k.clone());
+            Stretch { prefix, after, last }
+        };
+        let scans = self.scanned.into_inner().into_iter().map(stretch).collect();
+        Footprint { keys, scans, log: self.log.get() }
+    }
+    fn log(&self, after: u64, limit: usize) -> Result<Vec<LogRecord>, StoreError> {
+        self.log.set(true);
+        self.snapshot.log(after, limit)
     }
     pub fn into_writes(self) -> Layer {
         self.accepted.into_inner()
@@ -274,6 +297,13 @@ pub struct Happened {
     pub at: u64,
     pub actor: Actor,
     pub event: Event,
+}
+
+impl Happened {
+    pub(crate) fn all(r: LogRecord) -> impl Iterator<Item = Happened> {
+        let LogRecord { seq, at, actor, events, .. } = r;
+        events.into_iter().map(move |event| Happened { seq, at, actor: actor.clone(), event })
+    }
 }
 
 impl<'a> View<'a> {
@@ -572,7 +602,7 @@ impl<'a> View<'a> {
     }
 
     /// Whether the actor can see what happened at a place, which counts as reading there.
-    fn shows(&self, scope: &Scope) -> Result<bool, Fault> {
+    pub(crate) fn shows(&self, scope: &Scope) -> Result<bool, Fault> {
         let shown = self.level(scope)? >= Level::Read;
         if shown && !self.system.get() {
             self.note_read(scope)?;
@@ -583,11 +613,11 @@ impl<'a> View<'a> {
     pub fn events(&self, after: u64, limit: usize) -> Result<(Vec<Happened>, u64), Fault> {
         let mut seen = Vec::new();
         let mut at = after;
-        for r in self.state.snapshot.log(after, limit)? {
+        for r in self.state.log(after, limit)? {
             at = r.seq;
-            for event in r.events {
-                if self.shows(&event.scope)? {
-                    seen.push(Happened { seq: r.seq, at: r.at, actor: r.actor.clone(), event });
+            for h in Happened::all(r) {
+                if self.shows(&h.event.scope)? {
+                    seen.push(h);
                 }
             }
         }
@@ -599,7 +629,8 @@ impl<'a> View<'a> {
     }
     /// The position of the last command, which is how long the log is.
     pub fn position(&self) -> Result<u64, Fault> {
-        let head = self.state.get_raw(&encode("head"))?;
+        self.state.log.set(true);
+        let head = self.state.get_raw(&encode(HEAD))?;
         let head: Option<Value> = head.map(|b| serde_json::from_slice(&b)).transpose()?;
         Ok(head.and_then(|h| h["seq"].as_u64()).unwrap_or(0))
     }
@@ -638,7 +669,7 @@ impl<'a> View<'a> {
     /// they may not see, so filter what is shown by [`View::level`] of each event's place.
     pub fn log(&self, after: u64, limit: usize) -> Result<Vec<LogRecord>, Fault> {
         self.require(&Scope::org(), Level::Manage)?;
-        Ok(self.state.snapshot.log(after, limit)?)
+        Ok(self.state.log(after, limit)?)
     }
     /// The log position of the last change to an object, to pass back as `expect` (MCP-9).
     pub fn version(&self, subject: &str) -> Result<u64, Fault> {

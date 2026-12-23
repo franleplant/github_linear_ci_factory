@@ -60,7 +60,7 @@ export function Explain(p: { member: string }) {
       {asked && (
         <Loaded read={answer}>
           {(a) => (
-            <div className="answer" role="status">
+            <div className="access-answer" role="status">
               <StatusMark mark={a.allowed ? "done" : "crossed"} tone={a.allowed ? "good" : "bad"}>
                 {a.allowed ? t("Yes") : t("No")}
               </StatusMark>

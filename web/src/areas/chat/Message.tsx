@@ -125,7 +125,7 @@ function Files(p: { m: MessageShown }) {
         ) : f.media.startsWith("video/") ? (
           <video key={f.id} src={fileUrl(f.id)} controls preload="metadata" aria-label={f.name} />
         ) : (
-          <a key={f.id} className="file" href={fileUrl(f.id)} download={f.name}>
+          <a key={f.id} className="chat-file" href={fileUrl(f.id)} download={f.name}>
             <FileText aria-hidden="true" />
             <bdi>{f.name}</bdi>
             <span className="muted small tabular">{size(f.size)}</span>
@@ -177,10 +177,10 @@ export function Content(p: { m: MessageShown }) {
   const { m } = p;
   const cards = useContext(Cards);
   if (m.deleted_by)
-    return <p className="muted gone">{m.deleted_by === m.by ? t("This message was deleted by whoever wrote it.") : t("This message was removed by someone who manages this place.")}</p>;
+    return <p className="muted chat-gone">{m.deleted_by === m.by ? t("This message was deleted by whoever wrote it.") : t("This message was removed by someone who manages this place.")}</p>;
   if (m.private)
     return (
-      <p className="muted gone">
+      <p className="muted chat-gone">
         <Lock aria-hidden="true" /> {t("A private conversation is linked here. You need access to what it is about to read it.")}
       </p>
     );
@@ -216,7 +216,7 @@ export function Content(p: { m: MessageShown }) {
         if (card === undefined) return null;
         if (card) return <LiveCard key={o} card={card} />;
         return (
-          <p key={o} className="muted small gone">
+          <p key={o} className="muted small chat-gone">
             <Lock aria-hidden="true" /> {t("Something private is linked here.")}
           </p>
         );
@@ -292,7 +292,7 @@ function Edit(p: { m: MessageShown; onClose: () => void }) {
   const reaches = (error?.refusal.detail as { reaches?: number } | undefined)?.reaches;
   return (
     <form
-      className="editing"
+      className="chat-editing"
       onSubmit={(e) => {
         e.preventDefault();
         void save(reaches);
@@ -402,7 +402,7 @@ export function Message(p: { m: MessageShown; place: Place; head: boolean; here?
         {m.edited_at && !m.deleted_by && <span className="muted small edited">{t("edited")}</span>}
         <Reactions m={m} />
         {m.thread && thread && (
-          <Link className="replies" to={thread}>
+          <Link className="chat-replies" to={thread}>
             {m.thread.lately.map((a) => (
               <Avatar key={a.id} member={a} />
             ))}
@@ -411,7 +411,7 @@ export function Message(p: { m: MessageShown; place: Place; head: boolean; here?
           </Link>
         )}
       </div>
-      <div className="tools">
+      <div className="chat-tools">
         {alive && place.canWrite && (
           <>
             {QUICK.map((e) => (

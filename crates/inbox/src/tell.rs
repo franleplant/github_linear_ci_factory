@@ -35,6 +35,11 @@ fn source(h: &Happened, by: Option<&Member>) -> Source {
 
 /// Tells one member, unless they did it themselves, muted it, or cannot read it (G8).
 pub fn tell(tx: &mut Tx, h: &Happened, to: &str, why: Why, n: &Notice) -> Result<(), Fault> {
+    tell_quietly(tx, h, to, why, n, 0)
+}
+
+/// The same for someone who does not want to be disturbed until a time (CHAT-11).
+pub fn tell_quietly(tx: &mut Tx, h: &Happened, to: &str, why: Why, n: &Notice, quiet_until: u64) -> Result<(), Fault> {
     let own = h.actor.member == to;
     let kind = n.kind.into();
     let following = match &why {
@@ -60,7 +65,7 @@ pub fn tell(tx: &mut Tx, h: &Happened, to: &str, why: Why, n: &Notice) -> Result
         cleared: None,
         settled: false,
     };
-    let routes = routes::send(tx, to, &n.about, &line, source(h, by.as_ref()))?;
+    let routes = routes::send(tx, to, &n.about, &line, source(h, by.as_ref()), quiet_until)?;
     if kind.is_for_them() {
         follow::takes_part(tx, to, &n.about, h.at)?;
     }

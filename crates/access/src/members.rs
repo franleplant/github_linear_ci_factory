@@ -38,6 +38,7 @@ pub fn found(tx: &mut Tx, organization: &str, owner: &str, how: Founder) -> Resu
                 last_used: None,
                 made_by: None,
                 for_run: None,
+                connection: None,
             };
             tx.put(&Client { id: t.client(), name: t.name.clone(), member: m.id.clone() })?;
             tx.put(&t)?;

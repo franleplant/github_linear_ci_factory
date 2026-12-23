@@ -74,7 +74,7 @@ function Lines(p: { messages: MessageShown[]; place: Place; newFrom: number | nu
           </p>
         )}
         {folded && n > 0 && fold && (
-          <button type="button" className="fold" onClick={() => setUnfolded(new Set([...unfolded, fold]))}>
+          <button type="button" className="chat-fold" onClick={() => setUnfolded(new Set([...unfolded, fold]))}>
             <Avatar member={m.author} />
             {plural(n, { one: "Show {n} earlier post by {name}", other: "Show {n} earlier posts by {name}" }, { name: m.author.name })}
           </button>
@@ -290,7 +290,7 @@ function Typed(p: { talk: Talk; at?: number | null; inline: boolean; inThread: b
         )}
         {draftFor ? (
           <form
-            className="editing"
+            className="chat-editing"
             onSubmit={(e) => {
               e.preventDefault();
               const w = out.waiting.find((x) => x.key === draftFor.key);
