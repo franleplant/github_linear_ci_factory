@@ -969,6 +969,12 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             }
             Ok(())
         }
+        "pull.created" | "pull.updated" | "pull.edited" => {
+            match tx.get::<Pull>(&e.data["pull"].as_u64().unwrap_or_default())? {
+                Some(p) => crate::same::note(tx, &p),
+                None => Ok(()),
+            }
+        }
         "branch.moved" | "branch.deleted" => {
             if tx
                 .get::<Line>(&(text("repo"), text("branch")))?

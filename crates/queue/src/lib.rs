@@ -14,6 +14,7 @@ pub mod line;
 pub mod model;
 pub mod ops;
 pub mod others;
+pub mod same;
 
 pub use line::{enqueue, result, run_ended};
 pub use others::Others;

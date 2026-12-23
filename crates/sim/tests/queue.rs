@@ -709,6 +709,38 @@ fn a_pass_that_leaves_out_what_failed_does_not_count() {
     assert!(o.no(&o.boss, "queue.let_cases_go", ask).contains("No test has to be let go"));
 }
 
+/// MQ-5: opening another pull request does not lose what failed.
+#[test]
+fn another_with_the_same_contents_takes_over_what_failed() {
+    let o = Org::new(json!({ "retries": 0, "wait_minutes": 0 }));
+    let m = Machine::attach(&o);
+    let first = o.queue(o.propose("x", &[("x", "1")]));
+    m.end(&m.take(), false, &sums(42, false));
+    assert_eq!(o.entry(&first)["entry"]["state"], "removed");
+    let other = o.propose("other", &[("y", "1")]);
+    let same = o.propose("again", &[("x", "1")]);
+    let e = o.queue(other);
+    let work = m.take();
+    assert_eq!(work["cases"], Value::Null, "that one has other contents: {work}");
+    m.end(&work, true, &sums(1, true));
+    assert_eq!(o.entry(&e)["entry"]["state"], "merged");
+    // It stays so with new contents, and for one more that copies those.
+    let next = o.push(&o.boss, "again", Some(same.1), &[same.1], &[("a", "1"), ("x", "2")]);
+    let copy = o.propose("copy", &[("x", "2")]);
+    for p in [(same.0, next), copy] {
+        let e = o.queue(p);
+        let work = m.take();
+        assert_eq!(work["cases"][0]["seed"], "42", "{work}");
+        m.end(&work, true, &sums(7, true));
+        assert_eq!(o.entry(&e)["entry"]["removal"]["cause"], "untried");
+    }
+    // Someone accepts for one of them that the test is gone, and that counts for that one only.
+    o.ok(&o.boss, "queue.let_cases_go", json!({ "pull": copy.0, "reason": "It was replaced." }));
+    let e = o.queue(copy);
+    m.end(&m.take(), true, &sums(7, true));
+    assert_eq!(o.entry(&e)["entry"]["state"], "merged");
+}
+
 /// MQ-5.
 #[test]
 fn a_run_that_ends_without_a_result_is_one_try() {

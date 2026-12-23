@@ -289,3 +289,12 @@ covers = "code"
 file = "web/e2e/queue.spec.ts"
 check = "a test that failed once has to pass, and leaving it out does not help"
 limits = "One test with one recorded case. The machine is a script that writes CASES the way the runner does."
+
+[[claim]]
+supports = ["MQ-5"]
+claim = "A pull request with the same contents as an earlier one to the same branch takes over what failed there, and keeps it when its contents change."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "another_with_the_same_contents_takes_over_what_failed"
+limits = "Three pull requests with one recorded case, written by hand. Not in the executable spec."

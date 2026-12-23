@@ -4,6 +4,7 @@
 use ::pulls::model::Version;
 use ::queue::model::{Case, Failure, LetGo, Test, Testing};
 use ::queue::others::{Ended, Others};
+use ::queue::same::with_earlier;
 use kernel::*;
 use std::collections::BTreeSet;
 use workflows::engine::{self, Start};
@@ -120,11 +121,16 @@ fn remember(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     }
     Ok(())
 }
-/// Everything that failed for a pull request in a workflow, in runs other than one, unless someone
+/// Everything that failed in a workflow for a pull request, or for an earlier one with the same
+/// contents, in runs other than one, unless someone
 /// has accepted since that it can no longer be tried.
 fn failed(v: &View, pull: u64, workflow: &str, but: &str) -> Result<Vec<FailedCase>, Fault> {
     let mut all = Vec::new();
-    for f in v.list::<Failure>(&(pull, workflow), None, usize::MAX)?.items.iter().filter(|f| f.run != but) {
+    let mut found = Vec::new();
+    for p in with_earlier(v, pull)? {
+        found.extend(v.list::<Failure>(&(p, workflow), None, usize::MAX)?.items);
+    }
+    for f in found.iter().filter(|f| f.run != but) {
         for c in results::failed(v, &f.run)? {
             if v.get::<LetGo>(&(pull, named(workflow, &c).key()))?.is_none_or(|l| l.at < f.at) {
                 all.push(c);
@@ -163,10 +169,18 @@ pub fn cases(v: &View, workflow: &str, c: &Contents) -> Result<Vec<FailedCase>, 
 /// its own failures again by itself. Gives nothing if nothing ever failed.
 fn covers(v: &View, run: &str, pull: u64) -> Result<Option<bool>, Fault> {
     let Some(r) = v.get::<Run>(&run.to_owned())? else {
-        let failed = v.list::<Failure>(&(pull,), None, 1)?.items;
-        return Ok((!failed.is_empty()).then_some(false));
+        for p in with_earlier(v, pull)? {
+            if !v.list::<Failure>(&(p,), None, 1)?.items.is_empty() {
+                return Ok(Some(false));
+            }
+        }
+        return Ok(None);
     };
-    if v.list::<Failure>(&(pull, &r.workflow), None, 1)?.items.is_empty() {
+    let mut any = false;
+    for p in with_earlier(v, pull)? {
+        any |= !v.list::<Failure>(&(p, &r.workflow), None, 1)?.items.is_empty();
+    }
+    if !any {
         return Ok(None);
     }
     Ok(Some(failed(v, pull, &r.workflow, &r.id)?.iter().all(|c| r.cases.contains(c))))
