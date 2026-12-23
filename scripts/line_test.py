@@ -41,7 +41,7 @@ class Hub:
     """What line.py asks of GitHub, and what it told it."""
 
     def __init__(self):
-        self.pulls, self.comments, self.asked, self.red, self.running = {}, {}, [], set(), set()
+        self.pulls, self.told, self.waiting, self.asked, self.red, self.running = {}, {}, [], [], set(), set()
 
     def open(self, number, files, labels=("land",), fork=False, red=False, base="origin/main"):
         author = work / "author"
@@ -67,14 +67,21 @@ class Hub:
             return self.pulls[int(m[1])]
         if m := re.match(r"commits/(\w+)/check-runs", path):
             return {"check_runs": [{"id": 1, "app": {"slug": "github-actions"}, "conclusion": "failure" if m[1] in self.red else None if m[1] in self.running else "success"}]}
+        if path == "check-runs":
+            said = dict(x.split("=", 1) for x in args if "=" in x)
+            number = next(n for n, p in self.pulls.items() if p["head"]["sha"] == said["head_sha"])
+            self.told[number] = said["output[summary]"]
+            assert (said["name"], said["conclusion"]) == ("landing", "failure")
+            return None
+        if "/runs?" in path:
+            return {"workflow_runs": [{"id": n} for n in self.waiting] if "status=pending" in path else []}
         if path.startswith("actions/"):
             self.asked.append(path.split("/")[2])
             return None
         number, what = re.match(r"issues/(\d+)/(.+)", path).groups()
         pull = self.pulls[int(number)]
-        if what == "comments":
-            self.comments[int(number)] = new
-        elif new:
+        assert what != "comments", "A comment sends an email."
+        if new:
             pull["labels"].append({"name": new})
         elif "DELETE" in args:
             pull["labels"] = [x for x in pull["labels"] if x["name"] != what.split("/")[1]]
@@ -95,8 +102,8 @@ def on_main(path="areas"):
     return sh("git", "ls-tree", "-r", "--name-only", "main", path, at=work / "origin.git").split()
 
 
-def turn(hub, meanwhile=None):
-    """One run of the workflow. Returns who was tested together."""
+def turn(hub, meanwhile=None, bad=None):
+    """One run of the workflow. Returns who was tested together. bad replaces what the parts say."""
     line.api = hub.api
     sh("git", "fetch", "-q", "origin")
     sh("git", "checkout", "-q", "--detach", "origin/main")
@@ -118,7 +125,8 @@ def turn(hub, meanwhile=None):
         meanwhile()
     if out["numbers"] or out["conflicts"]:
         os.environ |= {"NUMBERS": out["numbers"], "CONFLICTS": out["conflicts"], "MAIN": out["main"], "TOP": out["top"],
-                       "RESULT": {True: "success", False: "failure", None: "skipped"}[good], "LINK": "https://example.com/run"}
+                       "PARTS": bad or {True: "passed passed passed passed", False: "passed passed  passed", None: "   "}[good],
+                       "CANCELLED": "false", "LINK": "https://example.com/run"}
         line.finish()
     Path("landing.bundle").unlink(missing_ok=True)
     return [int(n) for n in out["numbers"].split()]
@@ -144,7 +152,7 @@ def the_one_at_fault_is_found_and_the_others_land(hub):
         hub.open(n, {f"areas/b{n}": "broken" if n == 14 else ""})
     turns = [turn(hub) for _ in range(6)]
     assert turns == [[11, 12, 13, 14, 15], [11, 12], [13, 14, 15], [13], [14, 15], [14]], turns
-    assert "fail on main with only this pull request" in hub.comments[14] and not hub.labels(14)
+    assert "fail on main with only this pull request" in hub.told[14] and not hub.labels(14)
     assert turn(hub) == [15]
     assert "areas/b14" not in on_main() and "areas/b15" in on_main()
 
@@ -153,28 +161,28 @@ def two_that_clash_land_one(hub):
     hub.open(21, {"areas/x": ""})
     hub.open(22, {"areas/y": ""})
     assert [turn(hub) for _ in range(3)] == [[21, 22], [21], [22]]
-    assert list(hub.comments) == [22] and "areas/x" in on_main() and "areas/y" not in on_main()
+    assert list(hub.told) == [22] and "areas/x" in on_main() and "areas/y" not in on_main()
 
     def solve():
         hub.open(23, {"areas/z": ""})
 
     hub.open(23, {"areas/y": ""})
-    assert turn(hub, solve) == [23] and 23 not in hub.comments
+    assert turn(hub, solve) == [23] and 23 not in hub.told
     assert turn(hub) == [23] and "areas/z" in on_main()
 
 
 def a_conflict_waits_for_the_one_before_and_is_told_later(hub):
     hub.open(31, {"shared": "A\n"})
     hub.open(32, {"shared": "B\n"})
-    assert turn(hub) == [31] and not hub.comments
+    assert turn(hub) == [31] and not hub.told
 
 
     def solve():
         hub.open(33, {"shared": "A\nC\n"})
 
     hub.open(33, {"shared": "C\n"}, base="origin/main~1")
-    assert turn(hub, solve) == [] and "conflicts with main" in hub.comments[32] and hub.labels(32) == {"land-first"}
-    assert 33 not in hub.comments and turn(hub) == [33]
+    assert turn(hub, solve) == [] and "conflicts with main" in hub.told[32] and hub.labels(32) == {"land-first"}
+    assert 33 not in hub.told and turn(hub) == [33]
 
 
 def who_lost_to_a_conflict_goes_before_those_it_conflicts_with(hub):
@@ -183,9 +191,9 @@ def who_lost_to_a_conflict_goes_before_those_it_conflicts_with(hub):
     hub.open(53, {"other": "B\n"}, labels=("land", "land-first"))
     sha = hub.pulls[53]["head"]["sha"]
     hub.running.add(sha)
-    assert turn(hub) == [52] and not hub.comments
+    assert turn(hub) == [52] and not hub.told
     hub.running.clear()
-    assert turn(hub) == [53] and turn(hub) == [] and 51 in hub.comments
+    assert turn(hub) == [53] and turn(hub) == [] and 51 in hub.told
     # It does not hold up another that lost.
     hub.open(56, {"third": "A\n"}, labels=("land", "land-first"))
     hub.open(57, {"third": "B\n"}, labels=("land", "land-first"))
@@ -203,7 +211,7 @@ def what_can_not_be_generated_is_told_at_once(hub):
     hub.open(61, {"areas/name1": ""})
     hub.open(62, {"areas/name2": ""})
     assert [turn(hub) for _ in range(3)] == [[61, 62], [61], []]
-    assert "`cargo xtask generate` fails" in hub.comments[62] and hub.labels(62) == {"land-first"}
+    assert "`cargo xtask generate` fails" in hub.told[62] and hub.labels(62) == {"land-first"}
 
 
 def nothing_lands_when_main_moved_meanwhile(hub):
@@ -219,13 +227,32 @@ def nothing_lands_when_main_moved_meanwhile(hub):
     assert turn(hub) == [41] and "areas/c1" in on_main()
 
 
+def it_only_lands_when_every_part_said_that_it_passed(hub):
+    before = on_main()
+    for n, bad in enumerate(("   ", " passed passed passed", "passed passed passed ", "passed passed passed failed", "passed passed passed", "success"), 71):
+        hub.open(n, {f"areas/e{n}": ""})
+        assert turn(hub, bad=bad) == [n] and n in hub.told and on_main() == before, bad
+    hub.open(79, {"areas/e79": ""})
+    assert turn(hub) == [79] and "areas/e79" in on_main()
+
+
+def of_those_that_wait_only_the_last_works(hub):
+    line.api = hub.api
+    os.environ["GITHUB_RUN_ID"] = "5"
+    for hub.waiting, go in (([], "yes"), ([4], "yes"), ([4, 6], "")):
+        (work / "output").write_text("")
+        line.newest()
+        assert (work / "output").read_text() == f"go={go}\n"
+
+
 write(work / "author", {"areas/base": "", "shared": "1\n"})
 sh("git", "push", "-q", "origin", "HEAD:main", at=work / "author")
 sh("git", "fetch", "-q", "origin", at=work / "author")
 for test in (those_ready_land_in_one_step, the_one_at_fault_is_found_and_the_others_land, two_that_clash_land_one,
              a_conflict_waits_for_the_one_before_and_is_told_later,
              who_lost_to_a_conflict_goes_before_those_it_conflicts_with,
-             what_can_not_be_generated_is_told_at_once, nothing_lands_when_main_moved_meanwhile):
+             what_can_not_be_generated_is_told_at_once, nothing_lands_when_main_moved_meanwhile,
+             it_only_lands_when_every_part_said_that_it_passed, of_those_that_wait_only_the_last_works):
     sh("git", "fetch", "-q", "origin", at=work / "author")
     test(Hub())
     print("PASS ", test.__name__)

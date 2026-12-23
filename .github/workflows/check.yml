@@ -1,3 +1,6 @@
+# No run here may end as failed or cancelled, because GitHub sends an email for each. So every job has
+# "continue-on-error": it still shows as failed by itself, but the run does not. What counts is the job
+# "checked", which only passes when each part said that it passed. scripts/workflows_test.py holds this.
 name: check
 on:
   pull_request:
@@ -7,14 +10,23 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  # Every pull request wants its newest result. On main a run that started is left to finish.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  # For scripts/while_newest.sh. Every pull request wants its newest result. Empty on main, where every run finishes.
+  BRANCH: ${{ github.head_ref }}
+  SHA: ${{ github.event.pull_request.head.sha }}
+  URL: ${{ github.event.pull_request.head.repo.clone_url }}
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    continue-on-error: true
+    # Longer than its steps may take together, because a job that runs out of time counts as cancelled.
+    timeout-minutes: 90
+    outputs:
+      part0: ${{ steps.passed.outputs.part0 }}
+      part1: ${{ steps.passed.outputs.part1 }}
+      part2: ${{ steps.passed.outputs.part2 }}
+      part3: ${{ steps.passed.outputs.part3 }}
+      old: ${{ steps.old.outputs.old }}
     strategy:
       fail-fast: false
       matrix:
@@ -22,8 +34,13 @@ jobs:
         stage: [rust web evidence, e2e-1, e2e-2, kani spec runner postgres]
     steps:
       - uses: actions/checkout@v4
-      - uses: cachix/install-nix-action@v31
-      - uses: actions/cache@v4
+      - run: scripts/while_newest.sh true
+      - if: env.OLD != 'yes'
+        uses: cachix/install-nix-action@v31
+        timeout-minutes: 10
+      - if: env.OLD != 'yes'
+        uses: actions/cache@v4
+        timeout-minutes: 10
         with:
           path: |
             ~/.cargo/registry
@@ -33,20 +50,30 @@ jobs:
             target
           key: ${{ matrix.stage }}-${{ hashFiles('Cargo.lock', 'flake.lock', 'rust-toolchain.toml') }}
           restore-keys: ${{ matrix.stage }}-
-      - run: scripts/check.sh ${{ matrix.stage }}
+      - if: env.OLD != 'yes'
+        run: scripts/while_newest.sh scripts/check.sh ${{ matrix.stage }}
+        timeout-minutes: 40
       # Films take minutes, so they are made once for each change that reached main.
       - if: github.ref == 'refs/heads/main' && matrix.stage == 'e2e-2'
         run: scripts/record.sh
+        timeout-minutes: 20
       - if: always() && startsWith(matrix.stage, 'e2e')
         uses: actions/upload-artifact@v4
         with:
           name: recordings-${{ matrix.stage }}
           path: evidence-out
+      - if: env.OLD != 'yes'
+        id: passed
+        run: echo "part${{ strategy.job-index }}=passed" >> "$GITHUB_OUTPUT"
+      - if: always() && env.OLD == 'yes'
+        id: old
+        run: echo "old=yes" >> "$GITHUB_OUTPUT"
   # Shown on main and not part of "checked": how busy the machine is can fail it.
   speed:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    continue-on-error: true
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
@@ -61,12 +88,17 @@ jobs:
       - run: |
           set -o pipefail
           scripts/check.sh speed 2>&1 | tee speed.log
+        timeout-minutes: 30
       - if: always()
         run: grep -E 'claims (answered|took)' speed.log >> "$GITHUB_STEP_SUMMARY"
-  # The one name a branch rule needs to require.
+  # The one name a branch rule needs to require, and what scripts/line.py reads. Skipped, which is not
+  # passed, when something newer was pushed.
   checked:
-    if: always()
+    if: always() && needs.check.outputs.old != 'yes'
     needs: check
     runs-on: ubuntu-latest
+    continue-on-error: true
     steps:
-      - run: test "${{ needs.check.result }}" = success
+      - run: test "$PARTS" = "passed passed passed passed"
+        env:
+          PARTS: ${{ needs.check.outputs.part0 }} ${{ needs.check.outputs.part1 }} ${{ needs.check.outputs.part2 }} ${{ needs.check.outputs.part3 }}

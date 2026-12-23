@@ -434,7 +434,7 @@ class Landing:
         # For when its checks have passed already. If not, their end starts it.
         run("gh", "api", "-X", "POST", f"repos/{self.github.repo}/actions/workflows/land.yml/dispatches", "-f", "ref=main", ok=True)
         say("Labelled. GitHub lands it when its checks there have passed, with this machine on or off. "
-            "If it can not, it says why in a comment. What you push until then lands too.")
+            "If it can not, it says why in a failed check called \"landing\" on the commit. What you push until then lands too.")
         return True
 
     def leave(self):

@@ -4,6 +4,7 @@ The rule is the same as in land.py: main only moves to contents that were tested
 land. Here everyone ready goes together. Each becomes one merge commit on top of the one before, all
 checks run on the last of them, and main moves to it in a single step.
 
+    newest   says whether this run goes on, or leaves it to one that started later and waits behind it
     pick     says who goes together, and makes the commits
     tell     says at once who conflicts with main
     finish   moves main when every check passed. When one failed, the first half goes next by itself,
@@ -27,6 +28,7 @@ from land import git, names, run
 READY, NEXT, FIRST = "land", "land-next", "land-first"
 REPO = os.environ.get("GITHUB_REPOSITORY", "")
 WORKFLOWS = ".github/workflows"
+PARTS = 4  # how many jobs the checks are split into, see land.yml
 
 
 def api(path, *args):
@@ -57,10 +59,12 @@ def unlabel(number, *which):
         api(f"issues/{number}/labels/{name}", "-X", "DELETE")
 
 
-def out(number, why):
-    """Takes a pull request out of the line and says why, which also reaches whoever watches it."""
+def out(number, sha, why):
+    """Takes a pull request out of the line and says why, in a failed check called "landing" on its commit.
+    That also reaches whoever watches it. A comment would send its author an email."""
     unlabel(number, READY, NEXT)
-    api(f"issues/{number}/comments", "-X", "POST", "-f", f"body=Not landed. {why}\n\nThen run `scripts/land.sh {number}` again.")
+    api("check-runs", "-X", "POST", "-f", "name=landing", "-f", f"head_sha={sha}", "-f", "status=completed", "-f", "conclusion=failure",
+        "-f", "output[title]=Not landed", "-f", f"output[summary]=Not landed. {why}\n\nThen run `scripts/land.sh {number}` again.")
 
 
 def passed(sha):
@@ -127,6 +131,15 @@ def tell(**values):
             f.write(f"{name}={value}\n")
 
 
+def newest():
+    """A run that waits sees everything this one would, and more. So of those that wait only the last works."""
+    mine = int(os.environ["GITHUB_RUN_ID"])
+    waiting = [r for how in ("pending", "queued") for r in api(f"actions/workflows/land.yml/runs?status={how}&per_page=100")["workflow_runs"]]
+    later = [r["id"] for r in waiting if r["id"] > mine]
+    print(f"{len(later)} started later and wait.")
+    tell(go="" if later else "yes")
+
+
 def pick():
     pulls, first = ready()
     print("Ready:", names(p["number"] for p in pulls))
@@ -149,7 +162,7 @@ def tell_conflicts():
         # It may have been told already, or solved meanwhile.
         if READY in labels(pull) and pull["head"]["sha"] == sha:
             what = "Together with main, `cargo xtask generate` fails" if generate else "The branch conflicts with main"
-            out(int(number), f"{what}. Merge main into it and resolve that. It then goes before those it conflicts with.")
+            out(int(number), sha, f"{what}. Merge main into it and resolve that. It then goes before those it conflicts with.")
             api(f"issues/{number}/labels", "-X", "POST", "-f", f"labels[]={FIRST}")
 
 
@@ -159,11 +172,13 @@ def finish():
     tell_conflicts()
     if not numbers:
         return
-    main, top, result, link = (os.environ[x] for x in ("MAIN", "TOP", "RESULT", "LINK"))
-    if result == "cancelled":
+    main, top, link = (os.environ[x] for x in ("MAIN", "TOP", "LINK"))
+    if os.environ["CANCELLED"] == "true":
         return
     git("fetch", "-q", "landing.bundle", "landing")
-    if result == "success":
+    # Each part says itself that it passed. GitHub's own result would not do, because the workflow lets
+    # no failed part fail the run.
+    if os.environ["PARTS"].split(" ") == ["passed"] * PARTS:
         git("merge-base", "--is-ancestor", main, top)
         moved = run("git", "push", "origin", f"{top}:refs/heads/main", f"--force-with-lease=refs/heads/main:{main}", ok=True)
         if moved.returncode == 0:
@@ -178,8 +193,9 @@ def finish():
             print("main moved meanwhile. Testing again.")
     elif len(numbers) == 1:
         # What was pushed meanwhile was not tested, and stays in line.
-        if api(f"pulls/{numbers[0]}")["head"]["sha"] == git("rev-parse", f"{top}^2"):
-            out(numbers[0], f"These checks fail on main with only this pull request: {link}. Fix them.")
+        sha = git("rev-parse", f"{top}^2")
+        if api(f"pulls/{numbers[0]}")["head"]["sha"] == sha:
+            out(numbers[0], sha, f"These checks fail on main with only this pull request: {link}. Fix them.")
     else:
         half = numbers[: len(numbers) // 2]
         print("They fail together. Next:", names(half))
@@ -192,4 +208,4 @@ def finish():
 
 
 if __name__ == "__main__":
-    {"pick": pick, "tell": tell_conflicts, "finish": finish}[sys.argv[1]]()
+    {"newest": newest, "pick": pick, "tell": tell_conflicts, "finish": finish}[sys.argv[1]]()

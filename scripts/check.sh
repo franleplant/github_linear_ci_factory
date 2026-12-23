@@ -70,6 +70,7 @@ evidence() {
   cargo xtask evidence
   python3 scripts/line_test.py
   python3 scripts/land_test.py
+  python3 scripts/workflows_test.py
 }
 # Real steps in real container images. Only root can give them all the users that images expect.
 runner() {

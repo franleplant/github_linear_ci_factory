@@ -1,5 +1,6 @@
 # Lands every pull request labelled "land" once its own checks have passed. See scripts/line.py.
 # All of this comes from main, never from the pull request, and only "finish" may change anything.
+# No run may end as failed or cancelled here either, see check.yml.
 name: land
 on:
   workflow_run:
@@ -10,17 +11,21 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-# One at a time. Whoever comes meanwhile goes with the next.
+# One at a time. Whoever comes meanwhile goes with the next. Without "queue", GitHub cancels one that waits
+# when another comes. All but the last of those that wait end at once, see "newest" in line.py.
 concurrency:
   group: landing
+  queue: max
 jobs:
   pick:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    continue-on-error: true
+    timeout-minutes: 45
     permissions:
       contents: read
       pull-requests: read
       checks: read
+      actions: read
     outputs:
       numbers: ${{ steps.pick.outputs.numbers }}
       conflicts: ${{ steps.pick.outputs.conflicts }}
@@ -32,8 +37,16 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: false
-      - uses: cachix/install-nix-action@v31
-      - uses: actions/cache/restore@v4
+      - id: newest
+        run: python3 scripts/line.py newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: steps.newest.outputs.go == 'yes'
+        uses: cachix/install-nix-action@v31
+        timeout-minutes: 10
+      - if: steps.newest.outputs.go == 'yes'
+        uses: actions/cache/restore@v4
+        timeout-minutes: 10
         with:
           path: |
             ~/.cargo/registry
@@ -44,6 +57,8 @@ jobs:
           key: rust web evidence-${{ hashFiles('Cargo.lock', 'flake.lock', 'rust-toolchain.toml') }}
           restore-keys: rust web evidence-
       - id: pick
+        if: steps.newest.outputs.go == 'yes'
+        timeout-minutes: 15
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -61,9 +76,11 @@ jobs:
     needs: pick
     if: needs.pick.outputs.conflicts != ''
     runs-on: ubuntu-latest
+    continue-on-error: true
     timeout-minutes: 5
     permissions:
       contents: read
+      checks: write
       pull-requests: write
       issues: write
     steps:
@@ -78,8 +95,15 @@ jobs:
     needs: pick
     if: needs.pick.outputs.numbers != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    continue-on-error: true
+    timeout-minutes: 90
+    outputs:
+      part0: ${{ steps.passed.outputs.part0 }}
+      part1: ${{ steps.passed.outputs.part1 }}
+      part2: ${{ steps.passed.outputs.part2 }}
+      part3: ${{ steps.passed.outputs.part3 }}
     strategy:
+      fail-fast: false
       matrix:
         # Few jobs, because GitHub runs about twenty at once, and everyone waits for the same ones.
         stage: [rust web evidence, e2e-1, e2e-2, kani spec runner postgres]
@@ -99,7 +123,9 @@ jobs:
         env:
           TOP: ${{ needs.pick.outputs.top }}
       - uses: cachix/install-nix-action@v31
+        timeout-minutes: 10
       - uses: actions/cache/restore@v4
+        timeout-minutes: 10
         with:
           path: |
             ~/.cargo/registry
@@ -110,13 +136,18 @@ jobs:
           key: ${{ matrix.stage }}-${{ hashFiles('Cargo.lock', 'flake.lock', 'rust-toolchain.toml') }}
           restore-keys: ${{ matrix.stage }}-
       - run: scripts/check.sh ${{ matrix.stage }}
+        timeout-minutes: 40
+      - id: passed
+        run: echo "part${{ strategy.job-index }}=passed" >> "$GITHUB_OUTPUT"
   finish:
     needs: [pick, check]
     if: always() && needs.pick.result == 'success' && needs.pick.outputs.numbers != ''
     runs-on: ubuntu-latest
+    continue-on-error: true
     timeout-minutes: 10
     permissions:
       contents: write
+      checks: write
       pull-requests: write
       issues: write
       actions: write
@@ -135,5 +166,6 @@ jobs:
           CONFLICTS: ${{ needs.pick.outputs.conflicts }}
           MAIN: ${{ needs.pick.outputs.main }}
           TOP: ${{ needs.pick.outputs.top }}
-          RESULT: ${{ needs.check.result }}
+          CANCELLED: ${{ needs.check.result == 'cancelled' }}
+          PARTS: ${{ needs.check.outputs.part0 }} ${{ needs.check.outputs.part1 }} ${{ needs.check.outputs.part2 }} ${{ needs.check.outputs.part3 }}
           LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
