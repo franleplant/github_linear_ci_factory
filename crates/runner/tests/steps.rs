@@ -487,6 +487,91 @@ echo global >> /etc/apk/mine
     assert!(log.contains("up to date") && log.contains("had onetwoand global"), "{log}");
 }
 
+/// CI-4, EV-9, G6: a step that says what it depends on is given nothing else of the repository.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn a_step_is_given_only_what_it_says_it_depends_on() {
+    let s = Site::new("only");
+    let code =
+        s.push("shop", &[("src/a b.txt", "one"), ("src/deep/c", "two"), ("Makefile", "all:"), ("README.md", "words")]);
+    let w = s.workflow(&format!(
+        r#"
+name = "Only"
+on = [{{ by_hand = true }}]
+[[steps]]
+id = "a"
+image = "{ALPINE}"
+reuse = ["src", "Make*"]
+run = "find . -type f | sort | tr '\\n' '|'; echo; cat 'src/a b.txt'; ls -a | tr '\\n' ' '"
+"#
+    ));
+    let run = s.start(&w, &code);
+    let (r, log) = (s.ended(&run), s.log(&run, 0));
+    assert_eq!(step(&r, 0)["state"], "succeeded", "{r}\n{log}");
+    assert!(log.contains("./Makefile|./src/a b.txt|./src/deep/c|") && log.contains("one"), "{log}");
+    assert!(!log.contains("README.md") && !log.contains(".git "), "{log}");
+    assert!(log.contains("Checked out 3 files of"), "{log}");
+}
+
+/// CI-4, EV-9: a result that is used again is evidence about the new version too, also when it
+/// depends on what another step made.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn evidence_of_a_result_used_again_counts_for_the_new_version() {
+    let s = Site::new("again");
+    let first = s.push("shop", &[("src/a", "one"), ("README.md", "words")]);
+    let repo = first["repo"].as_str().unwrap();
+    let claim = s.must("evidence.add_claim", json!({ "repo": repo, "text": "It adds up" }))["id"].clone();
+    let link = json!({ "repo": repo, "claim": claim, "check": "JUnit/s::adds_up", "reading": "It adds." });
+    s.must("evidence.link", link);
+    let w = s.workflow(&format!(
+        r#"
+name = "Again"
+on = [{{ by_hand = true }}]
+[[steps]]
+id = "make"
+image = "{ALPINE}"
+reuse = ["src/**"]
+keep = [{{ path = "made" }}]
+run = "cp src/a made"
+[[steps]]
+id = "test"
+image = "{ALPINE}"
+take = ["make"]
+reuse = ["Makefile"]
+keep = [{{ path = "r.xml", format = "junit" }}]
+run = '''
+cat made
+echo '<testsuite name="s"><testcase classname="s" name="adds_up"/></testsuite>' > r.xml
+'''
+"#
+    ));
+    let stands = || {
+        let all = s.must("evidence.properties", json!({ "repo": repo }))["properties"].clone();
+        (all[0]["standing"]["supported"].clone(), all[0]["support"][0]["result"].clone())
+    };
+    let go = |code: &Value| {
+        let run = s.start(&w, code);
+        let r = s.ended(&run);
+        assert_eq!(r["run"]["state"], "succeeded", "{r}\n{}{}", s.log(&run, 0), s.log(&run, 1));
+        r
+    };
+    let made = go(&first)["run"]["id"].clone();
+    assert_eq!(stands().0, true);
+
+    let words = s.push("shop", &[("README.md", "other words")]);
+    // What it takes from another step comes from files that it does not name.
+    assert_eq!(stands().0, false);
+    let r = go(&words);
+    assert_eq!(step(&r, 1)["reused_from"], made, "{r}");
+    let (supported, result) = stands();
+    assert_eq!((&supported, &result["current"]), (&json!(true), &json!(true)), "{result}");
+
+    let code = s.push("shop", &[("src/a", "two")]);
+    assert_eq!(stands().0, false);
+    assert_eq!(step(&go(&code), 1)["reused_from"], Value::Null);
+}
+
 /// LIFE-5, CI-15: what is stopped really ends, and a step survives the loss of its machine.
 #[test]
 #[ignore = "fetches container images: scripts/check.sh runner"]
