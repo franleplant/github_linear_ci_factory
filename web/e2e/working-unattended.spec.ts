@@ -37,6 +37,7 @@ test("a person tries a policy on what merged before, turns it on, and only what 
   const form = page.getByRole("dialog");
   await form.getByLabel("Only in").fill("docs/**");
   await say(page, "Only documentation, only in one folder, and only up to a size.");
+  await form.getByLabel("Why").fill("Small fixes to the handbook waited for days, and none needed a change");
   await form.getByRole("button", { name: "Try it" }).click();
 
   await expect(part.getByText("Only reports")).toBeVisible();
@@ -51,7 +52,9 @@ test("a person tries a policy on what merged before, turns it on, and only what 
   const early = await propose("lunch", "Say when lunch is", { "docs/lunch.md": "At one.\n" });
   expect((await state(early.id)).state).toBe("open");
   await part.getByRole("button", { name: "Turn on" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Turn on" }).click();
+  await form.getByLabel("Why").fill("It would have let in only what we would have accepted");
+  await look(page);
+  await form.getByRole("button", { name: "Turn on" }).click();
   await expect(part.getByText("On", { exact: true })).toBeVisible();
 
   await expect(async () => expect((await state(early.id)).state).toBe("merged")).toPass();
@@ -64,5 +67,7 @@ test("a person tries a policy on what merged before, turns it on, and only what 
   expect((await state(other.id)).state).toBe("open");
   await look(page);
   await part.getByRole("button", { name: "Only report" }).click();
+  await form.getByLabel("Why").fill("Only a trial for now");
+  await form.getByRole("button", { name: "Only report" }).click();
   await expect(part.getByText("Only reports")).toBeVisible();
 });

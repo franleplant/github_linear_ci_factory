@@ -105,6 +105,12 @@ impl Lab {
             }
         }
     }
+    /// Everything that is due happens.
+    pub fn ring(&mut self) {
+        self.now += 1;
+        let (e, now) = (&self.engine, self.now);
+        while e.registry().timers.keys().any(|kind| e.ring(REALM, kind, now).unwrap()) {}
+    }
     /// Pushes a commit with exactly these files. A new branch `pr-1` becomes pull request 1.
     pub fn push(&mut self, who: &Actor, branch: &str, parents: &[Oid], files: &[(&str, &str)]) -> Oid {
         let mut all = BTreeMap::new();

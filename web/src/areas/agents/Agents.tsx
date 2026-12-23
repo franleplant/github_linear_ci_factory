@@ -11,6 +11,7 @@ import { Models } from "./Models";
 import { OneComparison } from "./Compare";
 import { Connections, OneConnection } from "./Connections";
 import { Ready } from "./Ready";
+import { OneRule, RuleList } from "./Rules";
 import "./agents.css";
 
 /** What the pages of this area have in common. */
@@ -19,6 +20,7 @@ export function AreaPage(p: { at: string; actions?: ReactNode; children: ReactNo
     { to: "/agents", name: t("Flow of work") },
     { to: "/agents/all", name: t("Agents") },
     { to: "/agents/flags", name: t("Odd behavior") },
+    { to: "/agents/rules", name: t("Rules") },
     { to: "/agents/ready", name: t("Ready-made") },
     { to: "/agents/connections", name: t("Connections") },
     { to: "/agents/models", name: t("Models") },
@@ -42,6 +44,8 @@ export function Agents() {
       <Route path="flags" element={<FlagList />} />
       <Route path="flags/:which" element={<FlagList />} />
       <Route path="flag/:id" element={<OneFlag />} />
+      <Route path="rules" element={<RuleList />} />
+      <Route path="rule/:id" element={<OneRule />} />
       <Route path="compare/:id" element={<OneComparison />} />
       <Route path="w/new" element={<NewWorkflow />} />
       <Route path="w/:id" element={<OneWorkflow />} />

@@ -121,6 +121,12 @@
 .starter[aria-pressed="true"] { background: var(--surface); border-color: var(--text); }
 .write { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--s5); align-items: start; }
 .object .columns:has(.write) { grid-template-columns: minmax(0, 1fr); }
+.object .columns:has(.write) > .main { padding-inline-start: 0; border: 0; }
+.write-main { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--s3); }
+.write-main > :not(fieldset) { inline-size: 100%; }
+/* A drawing has the details of what is chosen beside it, so the rest goes above. */
+.write[data-by="drawing"] { grid-template-columns: minmax(0, 1fr); }
+.write[data-by="drawing"] > aside { order: -1; position: static; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: var(--s5); }
 .write > aside { display: grid; gap: var(--s4); position: sticky; inset-block-start: var(--s5); }
 .write-actions { display: grid; gap: var(--s2); justify-items: start; }
 .workflows-problems { display: grid; gap: var(--s2); }
@@ -207,7 +213,7 @@
 .budgets .money { flex: 1 1 200px; }
 
 @media (max-width: 900px) {
-  .write, .workflows-versions { grid-template-columns: minmax(0, 1fr); }
+  .write, .write[data-by="drawing"] > aside, .workflows-versions { grid-template-columns: minmax(0, 1fr); }
   .write > aside { position: static; }
 }
 @media (max-width: 720px) {
