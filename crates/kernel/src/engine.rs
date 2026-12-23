@@ -217,6 +217,9 @@ impl Engine {
         duration: u64,
         now: u64,
     ) -> Result<Option<Effect>, Fault> {
+        if !self.is_due(realm, kind, now)? {
+            return Ok(None);
+        }
         let (kind, worker) = (kind.to_owned(), worker.to_owned());
         let r = self.system(realm, "effects.take", now, move |tx| {
             Ok(serde_json::to_value(outbox::take(tx, &kind, &worker, duration)?)?)
@@ -234,6 +237,41 @@ impl Engine {
         let r =
             self.system(realm, "effects.finish", now, move |tx| Ok(outbox::finish(tx, &id, &result, on)?.into()))?;
         Ok(r.output == Value::Bool(true))
+    }
+
+    /// Whether there is work of this kind to do. Reads only, so asking often costs little.
+    fn is_due(&self, realm: &str, kind: &str, now: u64) -> Result<bool, Fault> {
+        let look = |v: &View| v.as_system("finding work shows nobody anything", |v| outbox::is_due(v, kind));
+        Ok(self.look(realm, Actor::nobody("system"), now, look)?.0)
+    }
+    /// Rings the first timer of this kind that is due, in one commit with what it leads to. If
+    /// that fails, it is put off for a minute, so that one defect does not hold up the others.
+    pub fn ring(&self, realm: &str, kind: &str, now: u64) -> Result<bool, Fault> {
+        const PUT_OFF: u64 = 60_000;
+        let Some((&kind, &on_due)) = self.registry.timers.get_key_value(kind) else {
+            return Err(Fault::Broken(format!("timer {kind} is not in the registry")));
+        };
+        if !self.is_due(realm, kind, now)? {
+            return Ok(false);
+        }
+        let rung = self.system(realm, "timers.ring", now, move |tx| {
+            let Some(e) = outbox::take(tx, kind, "timer", PUT_OFF)? else { return Ok(false.into()) };
+            tx.remove(&e)?;
+            on_due(tx, &e.payload)?;
+            Ok(true.into())
+        });
+        match rung {
+            Ok(r) => Ok(r.output == Value::Bool(true)),
+            Err(Fault::Store(e)) => Err(Fault::Store(e)),
+            Err(defect) => {
+                self.take_effect(realm, kind, "timer", PUT_OFF, now)?;
+                Err(defect)
+            }
+        }
+    }
+    /// Every organization there is.
+    pub fn realms(&self) -> Result<Vec<String>, Fault> {
+        Ok(self.store.realms()?)
     }
 
     /// Waits for a turn. Whoever finds nobody working does the work for everyone waiting, so many

@@ -3,6 +3,7 @@
 //! The web client, the MCP tools, the HTTP API, the command line and the parity page are all
 //! generated from the [`Registry`], so a feature that exists for one exists for all (G15, MCP-1).
 
+use crate::engine::Engine;
 use crate::event::{Event, EventType};
 use crate::store::StoreError;
 use crate::tx::{Tx, View};
@@ -148,12 +149,22 @@ pub type Reaction = fn(&mut Tx, &Event) -> Result<(), Fault>;
 /// What to do with the result of work done outside the log. See [`crate::outbox`].
 pub type OnResult = fn(&mut Tx, payload: &Value, result: &Value) -> Result<(), Fault>;
 
+/// What to do when a time set with [`Tx::at`] comes. It cannot be taken back once set, so check
+/// here whether it still applies.
+pub type OnDue = fn(&mut Tx, payload: &Value) -> Result<(), Fault>;
+/// One piece of work that Plumbline does by itself outside the log, such as calling another service.
+/// Answers whether there was anything to do. Every server runs all of them for every
+/// organization, so what they do has to go through the outbox.
+pub type Worker = fn(&Engine, realm: &str, now: u64) -> Result<bool, Fault>;
+
 #[derive(Clone, Default)]
 pub struct Registry {
     pub ops: BTreeMap<&'static str, OpInfo>,
     pub events: BTreeMap<&'static str, EventInfo>,
     pub reactions: Vec<Reaction>,
     pub effects: BTreeMap<&'static str, OnResult>,
+    pub timers: BTreeMap<&'static str, OnDue>,
+    pub workers: BTreeMap<&'static str, Worker>,
     /// Two things registered under one name. Checked by a test over the whole product.
     pub duplicates: Vec<&'static str>,
 }
@@ -200,6 +211,18 @@ impl Registry {
     pub fn effect(mut self, kind: &'static str, on_result: OnResult) -> Self {
         if self.effects.insert(kind, on_result).is_some() {
             self.duplicates.push(kind);
+        }
+        self
+    }
+    pub fn timer(mut self, kind: &'static str, on_due: OnDue) -> Self {
+        if self.timers.insert(kind, on_due).is_some() {
+            self.duplicates.push(kind);
+        }
+        self
+    }
+    pub fn worker(mut self, name: &'static str, w: Worker) -> Self {
+        if self.workers.insert(name, w).is_some() {
+            self.duplicates.push(name);
         }
         self
     }
