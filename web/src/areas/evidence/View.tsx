@@ -2,7 +2,7 @@ import { Eye, EyeOff, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { useRead, useStart } from "../../api/client";
 import type { CheckWarning, CriticalPiece, EvidenceAsked, Ops } from "../../api/ops.gen";
-import { list, number, plural, t } from "../../text";
+import { fromServer, list, number, plural, t } from "../../text";
 import { Act, Anchored, By, FormButton, Loaded, Picker, Reference, Row, Rows, Section, StatusMark, Tag, TextField, Time } from "../../ui";
 import { Claim } from "./Claim";
 import { compare } from "./compare";
@@ -244,7 +244,7 @@ function Asked(p: { of: EvidenceAsked[] }) {
           </StatusMark>
           {(a.kinds?.length ?? 0) > 0 && <span className="muted small">{t("Because it changes: {kinds}", { kinds: list((a.kinds ?? []).map((k) => does[k].toLowerCase())) })}</span>}
           {a.paths.length > 0 && <span className="mono muted small">{a.paths.join(" ")}</span>}
-          {a.missing && <span className="small">{a.missing}</span>}
+          {a.missing && <span className="small">{fromServer(a.missing)}</span>}
         </li>
       ))}
     </ul>

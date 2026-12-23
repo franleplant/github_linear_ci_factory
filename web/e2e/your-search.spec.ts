@@ -13,7 +13,7 @@ test("one search finds everything someone can read, and nothing else", { tag: "@
   const boss = Agent.owner(request);
   const agent = await Agent.join(request, "Finder", "shed");
   const add = async (team: string, title: string, description = "") => (await boss.use("tickets_create", { team, title, description })).id as string;
-  await add("shed", "The quayside crane sticks", "It stops halfway when the wind is strong.");
+  await add("shed", "The quayside capstan sticks", "It stops halfway when the wind is strong.");
   const sail = await add("shed", "Order new sailcloth", "Ask the quayside office which colour is allowed.");
   await add("cove", "The secret quayside plan");
   await boss.use("tickets_cancel", { ticket: sail, reason: "There is enough." });
@@ -26,7 +26,7 @@ test("one search finds everything someone can read, and nothing else", { tag: "@
   const box = page.getByRole("textbox", { name: "Search everything" });
   await expect(box).toHaveValue("quayside");
   const found = page.getByRole("list", { name: "Found", exact: true }).getByRole("listitem");
-  await expect(found.filter({ hasText: "The quayside crane sticks" })).toBeVisible();
+  await expect(found.filter({ hasText: "The quayside capstan sticks" })).toBeVisible();
   await expect(found.filter({ hasText: "Order new sailcloth" }).locator("mark")).toHaveText("quayside");
   await expect(found).toHaveCount(3);
   await say(page, "It looks in titles and in text, and shows where in the text the word is.");
@@ -37,15 +37,15 @@ test("one search finds everything someone can read, and nothing else", { tag: "@
   await say(page, "Filters narrow it down. This leaves out what is closed.");
   await look(page);
 
-  await box.fill("crane");
+  await box.fill("capstan");
   await expect(found).toHaveCount(1);
-  await expect(page).toHaveURL(/q=crane/);
+  await expect(page).toHaveURL(/q=capstan/);
   await box.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "The quayside crane sticks" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "The quayside capstan sticks" })).toBeVisible();
   await say(page, "The arrow and Enter open it.");
   await page.goBack();
-  await expect(box).toHaveValue("crane");
+  await expect(box).toHaveValue("capstan");
   await expect(found).toHaveCount(1);
   await say(page, "Going back shows the same search again. Its address can be sent to anyone.");
 
@@ -56,7 +56,7 @@ test("one search finds everything someone can read, and nothing else", { tag: "@
   await expect(found).toHaveCount(2);
   await say(page, "An agent searches in the same way, and only finds what it may read. The plan of the hidden cove is not among it.");
   const its = await agent.use("search_find", { text: "quayside", kinds: ["ticket"] });
-  expect(its.items.map((x: { title: string }) => x.title).sort()).toEqual(["Order new sailcloth", "The quayside crane sticks"]);
+  expect(its.items.map((x: { title: string }) => x.title).sort()).toEqual(["Order new sailcloth", "The quayside capstan sticks"]);
 });
 
 test("what was written just now is found within a minute", async ({ page, request }) => {
