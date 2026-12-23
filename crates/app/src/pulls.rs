@@ -118,5 +118,11 @@ fn tell(tx: &mut Tx, p: &Pull, opened_by: Option<&Actor>) -> Result<(), Fault> {
         waiting_since: None,
         merged: None,
     };
-    tickets::outside::pull_changed(tx, new, opened_by)
+    let mut told: BTreeSet<String> =
+        tx.get::<Known>(&new.id)?.map(|k| k.closes).unwrap_or_default().into_iter().collect();
+    told.extend(new.closes.iter().cloned());
+    tickets::outside::pull_changed(tx, new, opened_by)?;
+    tx.as_system("which tickets hear of its evidence is not the choice of whoever changed it", |tx| {
+        ::evidence::standing::moved(tx, &p.repo, &p.subject(), p.state == State::Merged, told)
+    })
 }

@@ -519,6 +519,25 @@ impl Policy {
     }
 }
 
+/// A merged pull request with a ticket that is not finished. Evidence that comes after the merge can
+/// still finish it (TKT-3), so it is followed until then.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Unfinished {
+    pub repo: String,
+    pub on: String,
+    pub tickets: Vec<String>,
+}
+impl Record for Unfinished {
+    const TABLE: &'static str = "evidence_unfinished";
+    type Key = (String, String);
+    fn key(&self) -> Self::Key {
+        (self.repo.clone(), self.on.clone())
+    }
+    fn scope(&self) -> Scope {
+        Scope::repo(&self.repo)
+    }
+}
+
 /// How a claim stood on the main branch from one moment on (EV-23).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "ClaimPoint")]
