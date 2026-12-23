@@ -41,7 +41,7 @@ level = "checked_within_limits"
 covers = "code"
 file = "crates/rules/src/runs.rs"
 check = "an_uncertain_call_is_not_repeated_unasked"
-limits = "The rule only. Calls to outside services are not built yet."
+limits = "The rule only. The simulation covers the calls themselves."
 
 [[claim]]
 supports = ["LIFE-5", "WF-16"]
@@ -122,7 +122,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/simulation.rs"
 check = "runs_keep_their_promises_through_failures"
-limits = "300 seeds of 80 steps, two servers and up to three machines that can die. Machines are simulated, and no real command runs. Every event is a created ticket. Schedules and incoming web requests are not built yet."
+limits = "300 seeds of 80 steps, two servers and up to three machines that can die. Machines are simulated, and no real command runs. Events here are created tickets and a schedule."
 
 [[claim]]
 supports = ["G11", "WF-16"]
@@ -168,3 +168,111 @@ covers = "code"
 file = "crates/sim/tests/simulation.rs"
 check = "runs_keep_their_promises_through_failures"
 limits = "300 seeds of 80 steps, two servers and up to three machines that can die. Machines are simulated, and no real command runs. A hold lasts 60 seconds."
+
+[[claim]]
+supports = ["WF-2"]
+claim = "A schedule is due at the first minute that fits, by the clock on the wall."
+level = "tested"
+covers = "code"
+file = "crates/workflows/src/schedule.rs"
+check = "the_next_time_is_the_first_minute_that_fits"
+limits = "256 random schedules in one zone, compared with looking at every minute. Changes of the clock are in the next claim."
+
+[[claim]]
+supports = ["WF-2"]
+claim = "When a clock is put forward or back, a daily schedule still runs once a day and an hourly one every hour."
+level = "tested"
+covers = "code"
+file = "crates/workflows/src/schedule.rs"
+check = "a_schedule_follows_the_clock_on_the_wall"
+limits = "Chosen examples in Berlin, Buenos Aires and UTC. Zones are as published when Plumbline was built."
+
+[[claim]]
+supports = ["WF-2", "G10"]
+claim = "Every time of a schedule starts one run or records one reason, through crashes and pauses."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "runs_keep_their_promises_through_failures"
+limits = "300 seeds of 80 steps, two servers and up to three machines that can die. Machines are simulated, and no real command runs. One schedule, every two minutes. After a time when no server ran, it starts once and not once for each time missed."
+
+[[claim]]
+supports = ["WF-2", "ACC-14"]
+claim = "A request from another service starts a run only if it is signed with the shared secret, and once however often it is delivered."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_signed_request_starts_one_run_and_any_other_none"
+limits = "Repeats are recognised only if the sender names each delivery. What the request says is always untrusted."
+
+[[claim]]
+supports = ["WF-3", "WF-12"]
+claim = "A call that is not safe to repeat is made once, unless the service refused it or the author allows more. If nobody knows whether it was made, the run says so and waits for a person."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "runs_keep_their_promises_through_failures"
+limits = "300 seeds of 80 steps, two servers and up to three machines that can die. Machines are simulated, and no real command runs. The outside service is simulated."
+
+[[claim]]
+supports = ["WF-9"]
+claim = "Nothing filled into an address or a header changes which service is called or adds a header."
+level = "tested"
+covers = "code"
+file = "crates/workflows/src/outside.rs"
+check = "a_value_cannot_change_where_a_call_goes_or_what_it_says"
+limits = "Chosen examples."
+
+[[claim]]
+supports = ["WF-9"]
+claim = "A workflow cannot reach addresses inside the server's own network, whatever a name points at."
+level = "tested"
+covers = "code"
+file = "crates/server/src/network.rs"
+check = "nothing_inside_a_network_is_public"
+limits = "Chosen addresses of every special kind known to us. When the server goes out through a proxy, the proxy decides instead."
+
+[[claim]]
+supports = ["G14", "WF-17"]
+claim = "A secret is given to the step that names it, while that step runs, and to no other. Nobody can read it back, and each use is logged."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_secret_goes_to_the_step_that_names_it_while_it_runs_and_nowhere_else"
+limits = "One history over the operations that machines use. No real command runs."
+
+[[claim]]
+supports = ["G14", "WF-17"]
+claim = "A secret limited to branches or places is given to no other run."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_secret_for_some_branches_or_places_is_given_to_no_other"
+limits = "Chosen examples. The branch is taken from the event that started the run. Secrets of deployment targets are not built yet."
+
+[[claim]]
+supports = ["G14"]
+claim = "No run is given a secret after it kept an answer from an outside service, and no secret stays in a run's record when a service says it back."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "runs_keep_their_promises_through_failures"
+limits = "300 seeds of 80 steps, two servers and up to three machines that can die. Machines are simulated, and no real command runs. Outside answers are the only untrusted content here. Reading untrusted tickets or code is checked for runs in general by the access area."
+
+[[claim]]
+supports = ["G14"]
+claim = "A secret is hidden in a stream however the stream is cut, also in base64, hexadecimal, web addresses and JSON, and over broken lines."
+level = "tested"
+covers = "code"
+file = "crates/workflows/src/hide.rs"
+check = "no_common_form_of_a_secret_gets_through"
+limits = "256 random values and surroundings. In base64 up to two characters at each end can remain. A step that disguises a secret on purpose is not covered."
+
+[[claim]]
+supports = ["G14", "WF-17"]
+claim = "Stored secrets can be opened only with the servers' key, and only where they were stored."
+level = "tested"
+covers = "code"
+file = "crates/workflows/src/vault.rs"
+check = "only_the_right_key_and_place_open_a_secret"
+limits = "256 random values. That the cipher itself holds is taken as given. Whoever controls a server can read its key."

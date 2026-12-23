@@ -1,0 +1,162 @@
+//! Workflows over HTTP: requests from other services, and what a machine is given.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods)]
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use files::store::Files;
+use hmac::{Hmac, Mac};
+use kernel::log::sha256_hex;
+use kernel::store::MemStore;
+use kernel::{Actor, Engine, Fault};
+use serde_json::{Value, json};
+use sim::world;
+use std::sync::Arc;
+use tower::ServiceExt;
+use workflows::vault::Vault;
+
+const HOOK: &str = "a secret shared with them";
+const TOKEN: &str = "npm_0123456789";
+
+struct Site {
+    engine: Arc<Engine>,
+    boss: Actor,
+}
+impl Site {
+    fn new() -> Self {
+        let engine = app::engine(Arc::new(MemStore::default()), Files::memory());
+        let engine = Arc::new(engine.with(Vault::new(vec![[1; 32]]).unwrap()));
+        let boss = Actor::member(&world::found(&engine, "r").owner, "api");
+        let s = Site { engine, boss };
+        s.must("secrets.set", json!({ "place": "team:core", "name": "HOOK", "value": HOOK }));
+        s.must("secrets.set", json!({ "place": "org", "name": "TOKEN", "value": TOKEN }));
+        s.must("machines.add", json!({ "place": "org", "name": "M", "hash": sha256_hex(b"key") }));
+        s
+    }
+    fn ask(&self, who: &Actor, op: &str, input: Value) -> Result<Value, Fault> {
+        world::ask(&self.engine, "r", who, op, input, None, 5).map(|r| r.output)
+    }
+    fn must(&self, op: &str, input: Value) -> Value {
+        self.ask(&self.boss, op, input).unwrap()
+    }
+    fn workflow(&self, text: &str) -> String {
+        let w = self.must("workflows.save", json!({ "place": "team:core", "text": text }))["id"].clone();
+        self.must("workflows.turn_on", json!({ "workflow": w }));
+        w.as_str().unwrap().to_owned()
+    }
+    fn machine(&self, op: &str, mut input: Value) -> Result<Value, Fault> {
+        input["machine"] = self.must("machines.list", json!({ "place": "org" }))["items"][0]["machine"]["id"].clone();
+        input["key"] = "key".into();
+        self.ask(&Actor::nobody("api"), op, input)
+    }
+    fn tick(&self) {
+        while self.engine.ring("r", "workflows.queue", 5).unwrap() {}
+    }
+    fn runs(&self) -> Vec<Value> {
+        self.must("runs.list", json!({ "place": "team:core" }))["items"].as_array().unwrap().clone()
+    }
+    async fn hook(&self, at: &str, id: &str, body: &str, key: &str) -> StatusCode {
+        let mut m = Hmac::<sha2::Sha256>::new_from_slice(key.as_bytes()).unwrap();
+        m.update(body.as_bytes());
+        let hex: String = m.finalize().into_bytes().iter().map(|b| format!("{b:02x}")).collect();
+        let r = Request::post(format!("/hooks/r/{at}"))
+            .header("x-hub-signature-256", format!("sha256={hex}"))
+            .header("x-github-delivery", id);
+        let r = r.body(Body::from(body.to_owned())).unwrap();
+        server::http::router(self.engine.clone(), None).oneshot(r).await.unwrap().status()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_signed_request_starts_one_run_and_any_other_none() {
+    let s = Site::new();
+    let id = s.workflow(
+        "name = 'W'\non = [{ request = 'deploy', signed_with = 'HOOK', when = \"event.data.body.env == 'prod'\" }]\n\
+         may = { secrets = ['HOOK', 'TOKEN'] }\n[[steps]]\nid = 'a'\nrun = 'true'\nsecrets = ['TOKEN']\n",
+    );
+    let (at, body) = (format!("{id}/deploy"), r#"{"env":"prod"}"#);
+    assert_eq!(s.hook(&at, "1", body, "a guess").await, StatusCode::UNAUTHORIZED);
+    // What does not exist answers the same.
+    assert_eq!(s.hook(&format!("{id}/other"), "1", body, HOOK).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(s.hook("none/deploy", "1", body, HOOK).await, StatusCode::UNAUTHORIZED);
+    assert!(s.runs().is_empty());
+    // Sent twice, as services do when they do not hear back.
+    assert_eq!(s.hook(&at, "1", body, HOOK).await, StatusCode::ACCEPTED);
+    assert_eq!(s.hook(&at, "1", body, HOOK).await, StatusCode::ACCEPTED);
+    assert_eq!(s.runs().len(), 1);
+    // The condition reads the body. Its sender is not told that nothing started, its owner is.
+    assert_eq!(s.hook(&at, "2", r#"{"env":"test"}"#, HOOK).await, StatusCode::ACCEPTED);
+    assert_eq!(s.runs().len(), 1);
+    let history = s.must("workflows.history", json!({ "workflow": id }));
+    assert_eq!(history["items"][0]["outcome"]["not"]["reason"], "condition", "{history}");
+
+    // What came in is from outside, so the run is given no secret, and says why.
+    s.tick();
+    assert_eq!(s.machine("machines.take", json!({})).unwrap()["work"], Value::Null);
+    let run = s.must("runs.get", json!({ "run": s.runs()[0]["id"] }));
+    let note = run["steps"][0]["note"].as_str().unwrap();
+    assert_eq!(run["steps"][0]["state"], "failed");
+    assert!(note.contains("not given TOKEN"), "{note}");
+}
+
+#[test]
+fn a_secret_goes_to_the_step_that_names_it_while_it_runs_and_nowhere_else() {
+    let s = Site::new();
+    let id = s.workflow(
+        "name = 'W'\non = [{ by_hand = true }]\nmay = { secrets = ['TOKEN'] }\n\
+         [[steps]]\nid = 'with'\nrun = 'publish'\nsecrets = ['TOKEN']\n[[steps]]\nid = 'without'\nrun = 'true'\n",
+    );
+    s.must("workflows.start", json!({ "workflow": id }));
+    s.tick();
+    let work = s.machine("machines.take", json!({})).unwrap()["work"].clone();
+    assert_eq!(work["secrets"], json!(["TOKEN"]));
+    assert!(!work.to_string().contains(TOKEN));
+    let attempt = json!({ "attempt": work["attempt"] });
+    assert_eq!(s.machine("machines.secrets", attempt.clone()).unwrap()["values"], json!({ "TOKEN": TOKEN }));
+    // It comes back in base64, inside something else.
+    let output = json!({ "said": "eyJfYXV0aCI6Im5wbV8wMTIzNDU2Nzg5In0=", "plain": format!("<{TOKEN}>") });
+    s.machine("machines.finish", json!({ "attempt": work["attempt"], "ok": true, "output": output, "note": TOKEN }))
+        .unwrap();
+    let run = s.must("runs.get", json!({ "run": work["attempt"]["run"] }));
+    assert_eq!(run["steps"][0]["output"]["plain"], "<***>");
+    assert!(run["steps"][0]["output"]["said"].as_str().unwrap().contains("***"), "{run}");
+    assert!(!run.to_string().contains(TOKEN));
+    // The step has ended, and the next one names no secret.
+    assert!(s.machine("machines.secrets", attempt).is_err());
+    let next = s.machine("machines.take", json!({})).unwrap()["work"].clone();
+    assert_eq!(s.machine("machines.secrets", json!({ "attempt": next["attempt"] })).unwrap()["values"], json!({}));
+
+    let listed = s.must("secrets.list", json!({ "place": "org" }));
+    assert_eq!(listed["items"][0]["used_at"], 5);
+    assert!(!listed.to_string().contains(TOKEN));
+    let used = s.engine.look("r", s.boss.clone(), 5, |v| v.log(0, 1000)).unwrap().0;
+    assert_eq!(used.iter().flat_map(|r| &r.events).filter(|e| e.kind == "secret.used").count(), 1);
+}
+
+#[test]
+fn a_secret_for_some_branches_or_places_is_given_to_no_other() {
+    let s = Site::new();
+    let id = s.workflow(
+        "name = 'W'\non = [{ by_hand = true }]\nmay = { secrets = ['TOKEN'] }\n\
+         [[steps]]\nid = 'a'\nrun = 'publish'\nsecrets = ['TOKEN']\n",
+    );
+    let limited = |more: Value| {
+        let mut input = json!({ "place": "org", "name": "TOKEN" });
+        input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        s.must("secrets.set", input);
+        let run = s.must("workflows.start", json!({ "workflow": id }))["id"].clone();
+        s.tick();
+        let taken = s.machine("machines.take", json!({})).unwrap()["work"].clone();
+        let note = s.must("runs.get", json!({ "run": run }))["steps"][0]["note"].as_str().unwrap().to_owned();
+        if !taken.is_null() {
+            s.machine("machines.finish", json!({ "attempt": taken["attempt"], "ok": true })).unwrap();
+        }
+        (!taken.is_null(), note)
+    };
+    assert!(limited(json!({ "only_for": ["team:core"] })).0);
+    assert!(!limited(json!({ "only_for": ["repo:x"] })).0);
+    // Started by hand, nothing shows which branch it is for.
+    let (given, note) = limited(json!({ "branches": ["main"] }));
+    assert!(!given && note.contains("main"), "{note}");
+    assert!(limited(json!({})).0);
+}

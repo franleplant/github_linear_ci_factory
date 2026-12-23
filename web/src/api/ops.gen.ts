@@ -49,6 +49,39 @@ export type Author = {
   /** The run it came from (ACC-5). */
   run?: string | null;
 };
+export type Branch = {
+  commit: Oid;
+  /** It is where people start, and where pull requests go if nobody says otherwise. */
+  default: boolean;
+  /** Milliseconds since 1970. */
+  moved_at: number;
+  moved_by: string;
+  name: string;
+  /** Rules decide what can go into it. */
+  protected: boolean;
+};
+/** What a rule asks of the branches it covers. Several rules can cover one branch, and then all of them hold. */
+export type BranchRule = {
+  allow_delete?: boolean;
+  /** Let a push take commits off the branch. */
+  allow_rewrite?: boolean;
+  /** How many approvals a pull request needs. */
+  approvals?: number;
+  /** Who may merge without the approvals or evidence, or ahead of others in the queue, giving a reason. Nobody can merge without the checks. */
+  bypass?: (Subject)[];
+  /** Checks that have to pass on exactly the contents the branch would have. */
+  checks?: (string)[];
+  evidence?: (EvidenceDemand)[];
+  /** No merge commits. */
+  linear?: boolean;
+  /** The branches it covers: a name, or a pattern such as `release/*`. */
+  pattern: string;
+  push?: MayPush;
+  /** The merge queue is the only way in. */
+  queue?: boolean;
+  /** Say what it would have refused, and refuse nothing. */
+  report_only?: boolean;
+};
 /** A limit on money that runs share (G16). Amounts are in millionths of a dollar. */
 export type Budget = {
   aside: number;
@@ -64,6 +97,8 @@ export type Budget = {
 export type CallStep = {
   body?: unknown;
   headers?: Record<string, string>;
+  /** Keep only the status. An answer comes from outside, so a run that keeps one is given no secrets afterwards. */
+  ignore_answer?: boolean;
   /** `GET` if left out. */
   method?: string | null;
   url: string;
@@ -135,6 +170,13 @@ export type EventOutcome = {
   reason: NotStartedReason;
   why: string;
 };
+};
+/** Evidence a change has to come with (EV-21). */
+export type EvidenceDemand = {
+  /** At least one claim supported at this level or a stronger one. */
+  at_least: Strength;
+  /** Changes to paths these patterns cover, such as `billing/**`. All changes, if empty. */
+  paths?: (string)[];
 };
 export type File = {
   at: number;
@@ -215,11 +257,17 @@ export type MachineWork = {
   name: string;
   /** The only network addresses it may reach. */
   reach: (string)[];
+  /** The names of secrets to ask for with `machines.secrets`, and to set in the environment. */
+  secrets: (string)[];
   size: MachineSize;
   /** When it has to have ended, in milliseconds since 1970. */
   until: number;
   workflow: string;
 };
+/** Who may push to a branch directly. Merging a pull request is not a push. */
+export type MayPush = "managers" | "writers" | {
+  only: (Subject)[];
+} | "nobody";
 export type Member = {
   /** The person's account, which is how they sign in. Agents have none. */
   account?: string | null;
@@ -241,7 +289,23 @@ export type MemberCan = {
   sponsor: boolean;
 };
 export type MemberKind = "person" | "agent";
+/** One move, as asked for. */
+export type Move = {
+  /** Where it is now, as far as you know. Absent if it does not exist. The move is refused if it has moved since. */
+  from?: Oid | null;
+  /** In full, such as `refs/heads/main` or `refs/tags/v1`. */
+  name: string;
+  /** Where it should be. Absent to delete it. */
+  to?: Oid | null;
+};
+export type Moved = {
+  name: string;
+  /** Why it was not moved, and what to do. Absent if it was. */
+  refused?: Refusal | null;
+};
 export type NotStartedReason = "condition" | "overlap" | "too_many" | "loop" | "emergency" | "paused" | "access" | "broken";
+/** A Git object identifier: 40 hexadecimal digits. */
+export type Oid = string;
 /** A place and its visibility. */
 export type Place = {
   name: string;
@@ -250,12 +314,70 @@ export type Place = {
 };
 /** Why someone has the level they have, one step for each thing that decided it (ACC-7). */
 export type Reason = "role" | "visibility" | "given" | "team" | "own" | "not_member" | "nothing" | "sponsor" | "paused" | "asked_by" | "limit";
+/** Why something was not done, in words the person or agent asking can act on (MCP-8). */
+export type Refusal = {
+  code: RefusalCode;
+  /** Facts behind the message, such as who holds the ticket. */
+  detail?: unknown;
+  /** What is wrong and what to do instead. */
+  message: string;
+};
+export type RefusalCode = "forbidden" | "invalid" | "not_found" | "conflict" | "stale" | "key_reused" | "sign_in" | "needs_person";
 /** An exact version of a repository's contents. */
 export type RepoContents = {
   commit: string;
   repo: string;
 };
+export type RepoState = "active" | "archived" | "deleted";
+/** A repository, and what you can do in it. */
+export type RepoView = {
+  /** Your own level: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Milliseconds since 1970. */
+  created_at: number;
+  created_by: string;
+  default_branch: string;
+  description: string;
+  /** Whether anything has been pushed yet. */
+  empty: boolean;
+  /** Never changes, unlike the name. */
+  id: string;
+  name: string;
+  state: RepoState;
+  visibility: VisibilityName;
+};
 export type RoleName = "owner" | "admin" | "member" | "guest" | "outsider";
+/** A rule as it is kept. Every version stays, so that a merge can always show what it was judged by (PR-17). */
+export type Rule = {
+  allow_delete?: boolean;
+  /** Let a push take commits off the branch. */
+  allow_rewrite?: boolean;
+  /** How many approvals a pull request needs. */
+  approvals?: number;
+  /** Who may merge without the approvals or evidence, or ahead of others in the queue, giving a reason. Nobody can merge without the checks. */
+  bypass?: (Subject)[];
+  /** Checks that have to pass on exactly the contents the branch would have. */
+  checks?: (string)[];
+  evidence?: (EvidenceDemand)[];
+  id: string;
+  /** No merge commits. */
+  linear?: boolean;
+  /** The branches it covers: a name, or a pattern such as `release/*`. */
+  pattern: string;
+  push?: MayPush;
+  /** The merge queue is the only way in. */
+  queue?: boolean;
+  /** This version ended the rule. */
+  removed?: boolean;
+  repo: string;
+  /** Say what it would have refused, and refuse nothing. */
+  report_only?: boolean;
+  /** Milliseconds since 1970. */
+  set_at: number;
+  set_by: string;
+  /** Goes up by one with each change. */
+  version: number;
+};
 export type Run = {
   /** Runs about the same subject take turns (WF-11). */
   about: string;
@@ -326,6 +448,19 @@ export type RunStartedBy = "event" | "schedule" | "request" | "hand" | "workflow
 export type RunState = "running" | "paused" | "succeeded" | "failed" | "cancelled" | "queued" | "waiting" | "cancelling";
 /** A place with its own access: `org`, `team:…`, `repo:…`, `channel:…`, `member:…`. Everything stored is in exactly one, and access is never set on anything smaller. */
 export type Scope = string;
+/** What can be seen of a secret. Its value cannot be read back by anyone. */
+export type Secret = {
+  /** Only runs for these branches are given it, such as `main` or `release/*`. Any, if empty. */
+  branches: (string)[];
+  id: string;
+  name: string;
+  /** For a secret of the organization: the only teams and repositories whose workflows are given it. All of them, if empty. */
+  only_for: (Scope)[];
+  place: Scope;
+  set_at: number;
+  set_by: string;
+  used_at?: number | null;
+};
 export type Status = "backlog" | "not_started" | "in_progress" | "done" | "cancelled";
 export type Step = {
   level: LevelName;
@@ -395,10 +530,20 @@ export type StepRun = {
   until?: number | null;
 };
 export type StepState = "pending" | "running" | "waiting" | "succeeded" | "failed" | "skipped" | "cancelled" | "unknown";
+/** How strong evidence has to be, strongest first (EV-4). */
+export type Strength = "proved" | "checked_within_limits" | "tested" | "demonstrated" | "reviewed" | "asserted";
 export type Subject = {
   member: string;
 } | {
   team: string;
+};
+export type TagView = {
+  /** Milliseconds since 1970. */
+  moved_at: number;
+  moved_by: string;
+  name: string;
+  /** A commit, or a tag object that says more about one. */
+  target: Oid;
 };
 export type Ticket = {
   /** How many times it has been claimed. */
@@ -590,10 +735,12 @@ export type WorkflowTrigger = {
   lends_access?: boolean;
   /** Where it happened, such as `team:core`. The workflow's own place if left out. */
   place?: Scope | null;
-  /** An incoming web request to the address with this name, signed with the workflow's secret. */
+  /** An incoming web request to the workflow's address with this name at its end. */
   request?: string | null;
   /** Five fields: minute, hour, day of the month, month, day of the week. */
   schedule?: string | null;
+  /** With `request`: the name of the secret that the sender signs its requests with. */
+  signed_with?: string | null;
   /** A condition, such as `event.data.branch == 'main'`. */
   when?: string | null;
   /** The time zone of the schedule, such as `America/Argentina/Buenos_Aires`. UTC if left out. */
@@ -1031,6 +1178,149 @@ export interface Ops {
 }; output: {
   checks: (Check)[];
 } };
+  /** A repository's branches, by name, with the commit each is at. */
+  "code.branches": { input: {
+  after?: string | null;
+  repo: string;
+  /** Only names that start with this. */
+  starting?: string;
+}; output: {
+  items: (Branch)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Creates an empty repository, with you managing it. Push to it with Git, or add files here. */
+  "code.create": { input: {
+  /** `main` if left out. */
+  default_branch?: string | null;
+  description?: string;
+  /** Such as `payments`. Used in its address. */
+  name: string;
+  /** Who can read it without being invited. `organization` if left out. */
+  visibility?: VisibilityName | null;
+}; output: {
+  /** Your own level: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Milliseconds since 1970. */
+  created_at: number;
+  created_by: string;
+  default_branch: string;
+  description: string;
+  /** Whether anything has been pushed yet. */
+  empty: boolean;
+  /** Never changes, unlike the name. */
+  id: string;
+  name: string;
+  state: RepoState;
+  visibility: VisibilityName;
+} };
+  /** Creates, moves or deletes branches and tags, to commits that are already in the repository. The rules for each branch apply, as with git push. */
+  "code.push": { input: {
+  /** Make all of the moves or none. Otherwise each one is made or refused by itself. */
+  all_or_nothing?: boolean;
+  /** At most 1,000. */
+  moves: (Move)[];
+  /** New commits that a `git push` just brought. Leave it out. */
+  received?: string | null;
+  repo: string;
+}; output: {
+  moves: (Moved)[];
+} };
+  /** Ends a rule. The branches it covered can then change without it. What it said stays on record. */
+  "code.remove_rule": { input: {
+  id: string;
+  repo: string;
+}; output: Record<string, never> };
+  /** The repositories you can read, by name. */
+  "code.repositories": { input: {
+  after?: string | null;
+}; output: {
+  items: (RepoView)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** One repository: its settings, who can see it, and what you can do in it. */
+  "code.repository": { input: {
+  /** Its name or identifier. */
+  repo: string;
+}; output: {
+  /** Your own level: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Milliseconds since 1970. */
+  created_at: number;
+  created_by: string;
+  default_branch: string;
+  description: string;
+  /** Whether anything has been pushed yet. */
+  empty: boolean;
+  /** Never changes, unlike the name. */
+  id: string;
+  name: string;
+  state: RepoState;
+  visibility: VisibilityName;
+} };
+  /** Every version of a branch rule, oldest first, with who set it and when. */
+  "code.rule_history": { input: {
+  id: string;
+  repo: string;
+}; output: {
+  rules: (Rule)[];
+} };
+  /** What has to be true before branches change: who can push, checks, approvals, evidence, and the merge queue. */
+  "code.rules": { input: {
+  /** Only the rules that cover this branch. */
+  branch?: string | null;
+  repo: string;
+}; output: {
+  rules: (Rule)[];
+} };
+  /** Adds a rule for branches, or changes one. All rules that cover a branch apply together. Every change is recorded. */
+  "code.set_rule": { input: {
+  /** The rule to change. A new one, if left out. */
+  id?: string | null;
+  repo: string;
+  rule: BranchRule;
+}; output: {
+  allow_delete?: boolean;
+  /** Let a push take commits off the branch. */
+  allow_rewrite?: boolean;
+  /** How many approvals a pull request needs. */
+  approvals?: number;
+  /** Who may merge without the approvals or evidence, or ahead of others in the queue, giving a reason. Nobody can merge without the checks. */
+  bypass?: (Subject)[];
+  /** Checks that have to pass on exactly the contents the branch would have. */
+  checks?: (string)[];
+  evidence?: (EvidenceDemand)[];
+  id: string;
+  /** No merge commits. */
+  linear?: boolean;
+  /** The branches it covers: a name, or a pattern such as `release/*`. */
+  pattern: string;
+  push?: MayPush;
+  /** The merge queue is the only way in. */
+  queue?: boolean;
+  /** This version ended the rule. */
+  removed?: boolean;
+  repo: string;
+  /** Say what it would have refused, and refuse nothing. */
+  report_only?: boolean;
+  /** Milliseconds since 1970. */
+  set_at: number;
+  set_by: string;
+  /** Goes up by one with each change. */
+  version: number;
+} };
+  /** A repository's tags, by name. */
+  "code.tags": { input: {
+  after?: string | null;
+  repo: string;
+  /** Only names that start with this. */
+  starting?: string;
+}; output: {
+  items: (TagView)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
   /** Removes a file you uploaded and have not used anywhere. */
   "files.discard": { input: {
   file: string;
@@ -1121,6 +1411,15 @@ export interface Ops {
   /** If not, stop at once. The run was stopped or paused, or the step was given to another. */
   go_on: boolean;
   hold_until: number;
+} };
+  /** For the runner program: the values of the secrets of a step it holds. They are never kept in an answer to a command. */
+  "machines.secrets": { input: {
+  attempt: StepAttempt;
+  /** The key its hash was given for. */
+  key: string;
+  machine: string;
+}; output: {
+  values: Record<string, string>;
 } };
   /** For the runner program: takes the next step, held for a minute at a time. */
   "machines.take": { input: {
@@ -1401,6 +1700,42 @@ export interface Ops {
   worked: number;
   workflow: string;
 } };
+  /** The secrets of a place, with their limits and when each was last used. Never their values. */
+  "secrets.list": { input: {
+  after?: string | null;
+  place: Scope;
+}; output: {
+  items: (Secret)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Removes a secret and its value. Steps that name it fail from then on. */
+  "secrets.remove": { input: {
+  name: string;
+  place: Scope;
+}; output: Record<string, never> };
+  /** Adds a secret for workflows to use, or replaces its value. Nobody can read the value back. Everyone who can change the code that runs with it, including scripts that a step calls, is trusted with it. */
+  "secrets.set": { input: {
+  branches?: (string)[];
+  /** In capitals, such as `NPM_TOKEN`. A step reads it from the environment variable of this name. */
+  name: string;
+  only_for?: (Scope)[];
+  /** `org`, or the team or repository whose workflows use it. */
+  place: Scope;
+  /** At least 8 characters. Leave out to change only the limits. */
+  value?: string | null;
+}; output: {
+  /** Only runs for these branches are given it, such as `main` or `release/*`. Any, if empty. */
+  branches: (string)[];
+  id: string;
+  name: string;
+  /** For a secret of the organization: the only teams and repositories whose workflows are given it. All of them, if empty. */
+  only_for: (Scope)[];
+  place: Scope;
+  set_at: number;
+  set_by: string;
+  used_at?: number | null;
+} };
   /** Closes a ticket without doing it. */
   "tickets.cancel": { input: {
   /** Needed when you hold it. */
@@ -1624,6 +1959,8 @@ export interface Ops {
   workflow: string;
 }; output: {
   abilities: (string)[];
+  /** When its next schedule is due, if it has one and is on. */
+  next_at?: number | null;
   version: WorkflowVersion;
   workflow: Workflow;
 } };
@@ -1667,6 +2004,19 @@ export interface Ops {
   status: WorkflowStatus;
   /** The version that runs. Versions count from 1. */
   version: number;
+} };
+  /** For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account. */
+  "workflows.receive": { input: {
+  /** The request's body, exactly as it was signed. At most 64 KB. */
+  body: string;
+  /** The name of the request in the workflow. */
+  name: string;
+  /** HMAC-SHA256 of the body with the shared secret, in hexadecimal, with or without `sha256=`. */
+  signature: string;
+  workflow: string;
+}; output: {
+  /** Whether a run started, or why not, is for those who can see the workflow. */
+  received: boolean;
 } };
   /** Removes a workflow and stops its runs. The record of its runs is kept. */
   "workflows.remove": { input: {
@@ -1888,6 +2238,16 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "budgets.get": { title: "Budget", about: "What a team, repository, workflow, run or the organization may spend, and has spent. Amounts are in millionths of a dollar.", query: true, destructive: false },
   "budgets.set": { title: "Set budget", about: "Limits what a team, repository, workflow, run or the organization may spend. Work that does not fit is paused, not lost.", query: false, destructive: false },
   "checks.list": { title: "Checks", about: "Every check on one exact version of a repository, with all of its results.", query: true, destructive: false },
+  "code.branches": { title: "Branches", about: "A repository's branches, by name, with the commit each is at.", query: true, destructive: false },
+  "code.create": { title: "New repository", about: "Creates an empty repository, with you managing it. Push to it with Git, or add files here.", query: false, destructive: false },
+  "code.push": { title: "Move branches", about: "Creates, moves or deletes branches and tags, to commits that are already in the repository. The rules for each branch apply, as with git push.", query: false, destructive: true },
+  "code.remove_rule": { title: "Remove branch rule", about: "Ends a rule. The branches it covered can then change without it. What it said stays on record.", query: false, destructive: true },
+  "code.repositories": { title: "Repositories", about: "The repositories you can read, by name.", query: true, destructive: false },
+  "code.repository": { title: "Repository", about: "One repository: its settings, who can see it, and what you can do in it.", query: true, destructive: false },
+  "code.rule_history": { title: "Rule history", about: "Every version of a branch rule, oldest first, with who set it and when.", query: true, destructive: false },
+  "code.rules": { title: "Branch rules", about: "What has to be true before branches change: who can push, checks, approvals, evidence, and the merge queue.", query: true, destructive: false },
+  "code.set_rule": { title: "Set branch rule", about: "Adds a rule for branches, or changes one. All rules that cover a branch apply together. Every change is recorded.", query: false, destructive: true },
+  "code.tags": { title: "Tags", about: "A repository's tags, by name.", query: true, destructive: false },
   "files.discard": { title: "Discard upload", about: "Removes a file you uploaded and have not used anywhere.", query: false, destructive: false },
   "files.get": { title: "File", about: "What a file is, and its contents if it is small. Larger files have an address to download from.", query: true, destructive: false },
   "files.put": { title: "Upload file", about: "Uploads a small file that only you can see, to then use in a message, comment or release. Larger files go to the upload address.", query: false, destructive: false },
@@ -1896,6 +2256,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "machines.list": { title: "Machines", about: "The machines attached to a place, whether each is answering, and what it is doing.", query: true, destructive: false },
   "machines.remove": { title: "Detach machine", about: "Detaches a machine. What it was doing is given to another.", query: false, destructive: false },
   "machines.renew": { title: "Still working", about: "For the runner program: keeps its hold on a step, and learns whether to go on.", query: false, destructive: false },
+  "machines.secrets": { title: "Secrets for a step", about: "For the runner program: the values of the secrets of a step it holds. They are never kept in an answer to a command.", query: true, destructive: false },
   "machines.take": { title: "Take work", about: "For the runner program: takes the next step, held for a minute at a time.", query: false, destructive: false },
   "machines.waiting": { title: "Is there work", about: "For the runner program: whether there is work this machine could take.", query: true, destructive: false },
   "runs.cancel": { title: "Cancel run", about: "Stops a run. Its cleanup steps still run.", query: false, destructive: false },
@@ -1905,6 +2266,9 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "runs.record_step": { title: "Say what happened", about: "For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.", query: false, destructive: false },
   "runs.rerun": { title: "Run again", about: "Makes a new run like a finished one, from the start or only from what did not succeed. The first run's record does not change.", query: false, destructive: false },
   "runs.resume": { title: "Resume run", about: "Lets a paused run go on from where it was.", query: false, destructive: false },
+  "secrets.list": { title: "Secrets", about: "The secrets of a place, with their limits and when each was last used. Never their values.", query: true, destructive: false },
+  "secrets.remove": { title: "Remove secret", about: "Removes a secret and its value. Steps that name it fail from then on.", query: false, destructive: true },
+  "secrets.set": { title: "Save secret", about: "Adds a secret for workflows to use, or replaces its value. Nobody can read the value back. Everyone who can change the code that runs with it, including scripts that a step calls, is trusted with it.", query: false, destructive: false },
   "tickets.cancel": { title: "Cancel ticket", about: "Closes a ticket without doing it.", query: false, destructive: false },
   "tickets.claim": { title: "Claim", about: "Takes a ticket that is ready, so that nobody else works on it. The answer has the epoch to quote when changing it.", query: false, destructive: false },
   "tickets.claim_next": { title: "Claim next", about: "Claims the first ready ticket of a team in one step. No ticket in the answer means nothing is ready.", query: false, destructive: false },
@@ -1923,6 +2287,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "workflows.history": { title: "What it considered", about: "The events a workflow looked at, newest first, with the run each started or the reason it did not.", query: true, destructive: false },
   "workflows.list": { title: "Workflows", about: "The workflows of a team, a repository or the organization, by name.", query: true, destructive: false },
   "workflows.pause": { title: "Pause workflow", about: "Stops a workflow from starting runs. Runs already started go on. Events it misses are kept, and can be replayed.", query: false, destructive: false },
+  "workflows.receive": { title: "Receive a web request", about: "For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account.", query: false, destructive: false },
   "workflows.remove": { title: "Remove workflow", about: "Removes a workflow and stops its runs. The record of its runs is kept.", query: false, destructive: true },
   "workflows.replay": { title: "Replay event", about: "Starts a workflow on purpose from an event it considered before, such as one it missed while paused.", query: false, destructive: false },
   "workflows.save": { title: "Save workflow", about: "Creates a workflow, or saves a new version of one. A new one does nothing until it is turned on.", query: false, destructive: false },
@@ -1937,8 +2302,13 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
 export const events: Record<string, string> = {
   "access.given": "A member or team was given a new access level to a place, higher or lower.",
   "agent.sponsor_changed": "Someone else became accountable for an agent.",
+  "branch.deleted": "A branch was deleted.",
+  "branch.moved": "Commits were pushed or merged to a branch, or a branch was created.",
+  "branch_rule.changed": "A rule for branches was added, changed or removed.",
+  "branch_rule.would_refuse": "A rule that only reports would have refused a change to a branch.",
   "budget.set": "Someone changed how much may be spent.",
   "check.finished": "A check gave a result about an exact version.",
+  "check.reported": "A check passed or failed on an exact version of the code.",
   "emergency.lifted": "An emergency stop was lifted. Runs it paused can be continued.",
   "emergency.stopped": "All agent activity in a place was stopped at once.",
   "invitation.accepted": "Someone accepted an invitation.",
@@ -1951,10 +2321,17 @@ export const events: Record<string, string> = {
   "member.removed": "Someone left the organization or was removed from it.",
   "member.role_changed": "A member was given another role in the organization.",
   "organization.changed": "A setting of the whole organization changed.",
+  "repository.changed": "A repository was renamed, or its settings changed.",
+  "repository.created": "A repository was created.",
   "run.changed": "A run was queued, started, or is waiting, paused or stopping.",
   "run.finished": "A run succeeded, failed, or was cancelled.",
+  "secret.removed": "A secret was removed.",
+  "secret.set": "A secret was added, or its value or limits were changed.",
+  "secret.used": "A step of a run was given a secret.",
   "step.asks": "A run asked for a decision and waits for it.",
   "step.changed": "A step of a run started, ended, or is waiting.",
+  "tag.deleted": "A tag was deleted.",
+  "tag.moved": "A tag was created or moved.",
   "team.changed": "A team's name or visibility changed.",
   "team.created": "A team was created.",
   "team.joined": "A member was added to a team.",

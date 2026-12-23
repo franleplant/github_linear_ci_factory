@@ -27,6 +27,9 @@
 .check input { inline-size: 18px; block-size: 18px; accent-color: var(--chalk); }
 .check .hint { grid-column: 2; }
 .with-button { position: relative; }
+.with-button input { padding-inline-end: 36px; }
+[dir="rtl"] .with-button input { padding-inline: 36px; }
+.field input:placeholder-shown, .field textarea:placeholder-shown { direction: inherit; }
 .with-button .icon-button { position: absolute; inset-block: 2px; inset-inline-end: 2px; min-block-size: 0; }
 .form { display: grid; gap: var(--s4); padding: var(--s5); }
 .end { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); }

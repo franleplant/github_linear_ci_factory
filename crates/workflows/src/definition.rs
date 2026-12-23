@@ -78,9 +78,12 @@ pub struct Trigger {
     /// The time zone of the schedule, such as `America/Argentina/Buenos_Aires`. UTC if left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zone: Option<String>,
-    /// An incoming web request to the address with this name, signed with the workflow's secret.
+    /// An incoming web request to the workflow's address with this name at its end.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<String>,
+    /// With `request`: the name of the secret that the sender signs its requests with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signed_with: Option<String>,
     /// Someone with write access can start it, giving its inputs.
     #[serde(default, skip_serializing_if = "is_default")]
     pub by_hand: bool,
@@ -702,6 +705,21 @@ pub fn problems(d: &Definition, known: &Known) -> Vec<Problem> {
         }
         if t.zone.is_some() && t.schedule.is_none() {
             c.say("on", "Only a schedule has a time zone.");
+        }
+        if let Some(name) = &t.request
+            && (!is_name(name) || d.on.iter().filter(|o| o.request.as_ref() == Some(name)).count() > 1)
+        {
+            c.say("on", format!("{name} is not a name, or is used twice. Use letters, digits, - and _."));
+        }
+        match &t.signed_with {
+            Some(s) if t.request.is_some() && !d.may.secrets.contains(s) => {
+                c.say("on", format!("Add {s} to may.secrets, so that whoever turns this on sees it."));
+            }
+            Some(_) if t.request.is_none() => c.say("on", "Only an incoming request is signed."),
+            None if t.request.is_some() => {
+                c.say("on", "Say which secret the sender signs with, in signed_with. Otherwise anyone could start it.");
+            }
+            _ => {}
         }
         if let Some(Err(why)) = t.schedule.as_ref().map(|s| crate::schedule::read(s, t.zone.as_deref())) {
             c.say("on", why);

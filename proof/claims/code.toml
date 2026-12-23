@@ -1,0 +1,89 @@
+[[claim]]
+supports = ["G1", "CODE-8"]
+claim = "The rule for moving a branch never lets in contents that did not pass every required check, whoever asks and whatever is waived."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/branch.rs"
+check = "a_branch_never_takes_contents_that_did_not_pass"
+limits = "All cases of the rule. That the facts it is given are true is shown by simulation."
+
+[[claim]]
+supports = ["MQ-1", "CODE-8"]
+claim = "A waiver covers approvals and evidence and nothing else. It never replaces a check or the queue."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/branch.rs"
+check = "a_waiver_covers_only_approvals_and_evidence"
+limits = "All cases of the rule. The queue itself is another area."
+
+[[claim]]
+supports = ["CODE-8", "ADM-2"]
+claim = "Where several rules cover a branch, adding one never allows more."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/branch.rs"
+check = "another_rule_never_allows_more"
+limits = "All cases of the rule. Rules set for a whole organization are not built yet."
+
+[[claim]]
+supports = ["CODE-17"]
+claim = "A change to who owns code, to what is critical, or to a required check never reaches the branch without acceptance."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/branch.rs"
+check = "changing_the_rules_always_needs_acceptance"
+limits = "All cases of the rule. Which files count is a list in the code. Accepting one on screen is not built yet."
+
+[[claim]]
+supports = ["G1", "G2", "CODE-8", "CODE-17"]
+claim = "Branches move exactly when a separately written model says so, while two servers push, merge, change rules and report checks, and their store fails."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "branches_move_only_as_their_rules_allow_through_failures"
+limits = "600 seeds of 80 steps, one repository, up to 3 rules. Approvals and the queue are played by the test. Signed commits, evidence by path, and named people are not in it."
+
+[[claim]]
+supports = ["CODE-1"]
+claim = "The unmodified git program clones, clones in part, fetches, pushes and deletes, with protocol versions 0, 1 and 2."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "git_clones_fetches_and_pushes_as_with_any_other_host"
+limits = "One version of git, over HTTP, on small repositories. SSH and large file storage are not built yet."
+
+[[claim]]
+supports = ["G8", "CODE-2"]
+claim = "Over Git, a repository is readable by exactly those who may read it, and one that is hidden looks like one that is not there."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "git_shows_a_repository_only_to_those_who_can_read_it"
+limits = "Chosen cases. How long an answer takes is not compared."
+
+[[claim]]
+supports = ["G1", "CODE-8"]
+claim = "A git push is judged by the rules for each branch it moves, and says what is missing."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_push_is_judged_by_the_rules_for_the_branch"
+limits = "Chosen cases with the real program."
+
+[[claim]]
+supports = ["CODE-1"]
+claim = "A push that is damaged, incomplete, or holds names that reach outside changes nothing, and nothing in it can be read."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_push_that_lies_about_its_contents_changes_nothing"
+limits = "Chosen lies. What counts as damaged is decided by git's own checks, except for eight old and harmless mistakes that are let through."
+
+[[claim]]
+supports = ["CODE-1", "CODE-4"]
+claim = "Objects, ancestry, common ancestors, history of a path, changed files, changed lines, and who wrote each line are what git says they are."
+level = "tested"
+covers = "code"
+file = "crates/objects/tests/git.rs"
+check = "answers_about_history_are_those_of_git"
+limits = "40 random histories of up to 25 commits, with moves, merges and wrong clocks. Every line in them is different, because git and Plumbline may differ on which of two equal lines is new."

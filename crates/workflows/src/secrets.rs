@@ -253,6 +253,10 @@ pub fn values(v: &View, a: &Attempt) -> Result<BTreeMap<String, String>, Fault> 
     };
     allowed(v, &doing, i)?.map_err(Fault::conflict)?.into_iter().map(|s| Ok((s.name.clone(), open(v, &s)?))).collect()
 }
+/// The value that Plumbline itself checks signatures with. It leaves nowhere.
+pub(crate) fn shared(v: &View, place: &Scope, name: &str) -> Result<Option<String>, Fault> {
+    find(v, place, name)?.map(|s| open(v, &s)).transpose()
+}
 fn open(v: &View, s: &Secret) -> Result<String, Fault> {
     let sealed = v.get::<Sealed>(&s.id)?.ok_or_else(|| Fault::Broken("a secret has no value".into()))?;
     v.service::<Vault>()?.open(&s.id, &sealed.value)

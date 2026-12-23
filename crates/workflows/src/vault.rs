@@ -31,6 +31,17 @@ pub fn hmac(key: &[u8], parts: &[&[u8]]) -> [u8; 32] {
     m.finalize().into_bytes().into()
 }
 
+/// Whether `signature` is what the holder of `key` would write for `body`. Takes as long for any
+/// wrong one.
+pub fn signed(key: &str, body: &[u8], signature: &str) -> bool {
+    let hex = signature.strip_prefix("sha256=").unwrap_or(signature);
+    let byte = |i: usize| hex.get(2 * i..2 * i + 2).and_then(|b| u8::from_str_radix(b, 16).ok());
+    let Some(given) = (0..32).map(byte).collect::<Option<Vec<u8>>>() else { return false };
+    let Ok(mut m) = <Hmac<Sha256> as Mac>::new_from_slice(key.as_bytes()) else { return false };
+    m.update(body);
+    hex.len() == 64 && m.verify_slice(&given).is_ok()
+}
+
 impl Vault {
     /// Nothing if there is no key at all.
     pub fn new(keys: Vec<[u8; 32]>) -> Option<Self> {
@@ -75,6 +86,16 @@ impl Vault {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn a_signature_fits_one_body_and_one_key() {
+        // The example from GitHub's documentation of its webhooks.
+        let (key, body) = ("It's a Secret to Everybody", "Hello, World!");
+        let good = "757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e17";
+        assert!(signed(key, body.as_bytes(), good) && signed(key, body.as_bytes(), &format!("sha256={good}")));
+        assert!(!signed(key, b"Hello, World", good) && !signed("other", body.as_bytes(), good));
+        assert!(!signed(key, body.as_bytes(), &good[..62]) && !signed(key, body.as_bytes(), ""));
+    }
 
     proptest! {
         #[test]

@@ -14,6 +14,9 @@ app.workspace = true
 workflows.workspace = true
 ureq.workspace = true
 files.workspace = true
+githost.workspace = true
+base64.workspace = true
+flate2.workspace = true
 access.workspace = true
 store-pg.workspace = true
 serde.workspace = true
@@ -27,5 +30,8 @@ getrandom.workspace = true
 
 [dev-dependencies]
 sim.workspace = true
+code.workspace = true
+objects.workspace = true
 tower.workspace = true
 sha2.workspace = true
+hmac.workspace = true

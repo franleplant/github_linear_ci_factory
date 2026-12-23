@@ -62,7 +62,7 @@ export function useKeys(): void {
       if (mod) c = e.altKey || e.shiftKey ? undefined : find(`mod+${e.key.toLowerCase()}`);
       else if (!e.altKey && !typing(e) && prefs().letterKeys && e.key.length === 1) {
         // While a dialog is open, the page behind it does not answer.
-        if (document.querySelector("[role=dialog], [role=alertdialog], [role=menu]")) return;
+        if (document.querySelector(".overlay:not([data-exiting]), [role=menu]")) return;
         c = (first && find(`${first} ${e.key}`)) || find(e.key);
         clearTimeout(timer);
         first = c ? "" : e.key;

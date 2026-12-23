@@ -1,8 +1,9 @@
 use files::store::Files;
+use githost::Host;
 use kernel::log::sha256_hex;
 use kernel::{Engine, Fault};
 use server::network::Internet;
-use server::{http, now, upkeep};
+use server::{git, http, now, upkeep};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -13,10 +14,11 @@ use workflows::vault::Vault;
 
 const HELP: &str = "\
 server init --org NAME --owner NAME   Create an organization and print the owner's first access token.
-server serve [--listen ADDRESS] [--web DIR] [--files DIR]   Serve Plumbline. The address is 127.0.0.1:8080 if left out.
+server serve [--listen ADDRESS] [--web DIR] [--files DIR] [--copies DIR]   Serve Plumbline. The address is 127.0.0.1:8080 if left out.
 
 --files is where code, recordings and other files are kept: plumbline-files if left out. Several
-servers can share one directory.
+servers can share one directory. --copies is where this server keeps working copies of repositories,
+plumbline-copies if left out. It is this server's own, and can be deleted while it is stopped.
 
 SECRETS_KEY seals the secrets of workflows: 64 hexadecimal digits, the same on every server. To change
 it, put the new one first and the old one after a comma. If it is not set, a key is made and kept in
@@ -92,10 +94,12 @@ fn init(org: &str, owner: &str, files: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn serve(listen: &str, web: Option<PathBuf>, files: &str) -> Result<(), String> {
+fn serve(listen: &str, web: Option<PathBuf>, files: &str, copies: &str) -> Result<(), String> {
     let engine = engine(files)?;
     upkeep::start(&engine);
-    let app = http::router(engine, web.as_deref());
+    let host = Host::new(Arc::clone(&engine), copies.as_ref());
+    let host = host.map_err(|e| format!("Cannot use {copies} for working copies: {e}"))?;
+    let app = http::router(Arc::clone(&engine), web.as_deref()).merge(git::routes(engine, host));
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     runtime.block_on(async {
         let listener =
@@ -116,11 +120,12 @@ fn main() -> ExitCode {
     let options: BTreeMap<&str, &str> =
         args.iter().skip(1).zip(args.iter().skip(2)).step_by(2).map(|(k, v)| (k.as_str(), v.as_str())).collect();
     let option = |name: &str| options.get(name).copied();
+    let copies = option("--copies").unwrap_or("plumbline-copies");
     let files = option("--files").unwrap_or("plumbline-files");
     let result = match (args.first().map(String::as_str), option("--org"), option("--owner")) {
         (Some("init"), Some(org), Some(owner)) => init(org, owner, files),
         (Some("serve"), ..) => {
-            serve(option("--listen").unwrap_or("127.0.0.1:8080"), option("--web").map(Into::into), files)
+            serve(option("--listen").unwrap_or("127.0.0.1:8080"), option("--web").map(Into::into), files, copies)
         }
         _ => Err(HELP.into()),
     };

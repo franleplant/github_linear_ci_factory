@@ -1,0 +1,321 @@
+//! The unmodified `git` program against the real server, over HTTP (CODE-1).
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods)]
+
+use files::store::Files;
+use githost::Host;
+use kernel::log::sha256_hex;
+use kernel::store::MemStore;
+use kernel::{Actor, Engine, Fault, Scope};
+use serde_json::{Value, json};
+use sim::world;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+struct Site {
+    engine: Arc<Engine>,
+    folder: PathBuf,
+    at: String,
+    boss: Actor,
+    _runtime: tokio::runtime::Runtime,
+}
+impl Drop for Site {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}
+impl Site {
+    fn new() -> Self {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let folder = std::env::temp_dir().join(format!("git-{}-{n}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let files = Files::directory(&folder.join("files")).unwrap();
+        let engine = Arc::new(app::engine(Arc::new(MemStore::default()), files));
+        let boss = Actor::member(&world::found(&engine, "acme").owner, "api");
+        let host = Host::new(engine.clone(), &folder.join("copies")).unwrap();
+        let app = server::http::router(engine.clone(), None).merge(server::git::routes(engine.clone(), host));
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
+        let at = listener.local_addr().unwrap().to_string();
+        runtime.spawn(async { axum::serve(listener, app).await.unwrap() });
+        let s = Site { engine, folder, at, boss, _runtime: runtime };
+        s.ask("access.add_token", json!({ "name": "boss", "hash": sha256_hex(b"boss") })).unwrap();
+        s
+    }
+    fn ask(&self, op: &str, input: Value) -> Result<Value, Fault> {
+        world::ask(&self.engine, "acme", &self.boss, op, input, None, server::now()).map(|r| r.output)
+    }
+    /// A member whose token is their name, with a level in a repository.
+    fn member(&self, name: &str, repo: &str, level: &str) -> String {
+        let m = self.ask("access.add_member", json!({ "name": name, "kind": "agent" })).unwrap();
+        let hash = sha256_hex(name.as_bytes());
+        self.ask("access.add_token", json!({ "name": name, "hash": hash, "member": m["id"] })).unwrap();
+        self.ask("access.give", json!({ "place": repo, "to": { "member": m["id"] }, "level": level })).unwrap();
+        m["id"].as_str().unwrap().to_owned()
+    }
+    fn create(&self, name: &str, visibility: &str) -> Value {
+        self.ask("code.create", json!({ "name": name, "visibility": visibility })).unwrap()
+    }
+    fn url(&self, token: &str, repo: &str) -> String {
+        let user = if token.is_empty() { String::new() } else { format!("me:{token}@") };
+        format!("http://{user}{}/git/acme/{repo}", self.at)
+    }
+    fn local(&self, name: &str) -> Local {
+        let at = self.folder.join(name);
+        std::fs::create_dir_all(&at).unwrap();
+        let l = Local { home: self.folder.clone(), at };
+        l.git(&["init", "-q", "-b", "main"]);
+        l
+    }
+    fn clone(&self, token: &str, repo: &str, into: &str, options: &[&str]) -> Result<Local, String> {
+        let l = Local { home: self.folder.clone(), at: self.folder.clone() };
+        let url = self.url(token, repo);
+        l.try_git(&[&["clone", "-q"], options, &[&url, into]].concat())?;
+        Ok(Local { home: self.folder.clone(), at: self.folder.join(into) })
+    }
+}
+
+struct Local {
+    home: PathBuf,
+    at: PathBuf,
+}
+impl Local {
+    /// What it printed, or what it complained about.
+    fn try_git(&self, args: &[&str]) -> Result<String, String> {
+        let mut c = Command::new("git");
+        c.env_clear().env("PATH", std::env::var_os("PATH").unwrap()).env("HOME", &self.home);
+        c.env("GIT_TERMINAL_PROMPT", "0").env("GIT_CONFIG_NOSYSTEM", "1").current_dir(&self.at);
+        for (k, v) in [("AUTHOR", "Ada"), ("COMMITTER", "Ada")] {
+            c.env(format!("GIT_{k}_NAME"), v).env(format!("GIT_{k}_EMAIL"), "ada@example.com");
+        }
+        let o = c.args(args).output().unwrap();
+        let text = |b: &[u8]| String::from_utf8_lossy(b).trim().to_owned();
+        if o.status.success() { Ok(text(&o.stdout)) } else { Err(text(&o.stderr)) }
+    }
+    fn git(&self, args: &[&str]) -> String {
+        self.try_git(args).unwrap_or_else(|e| panic!("git {args:?}: {e}"))
+    }
+    fn commit(&self, path: &str, text: &str) -> String {
+        let p = self.at.join(path);
+        std::fs::create_dir_all(p.parent().unwrap_or(Path::new("."))).unwrap();
+        std::fs::write(p, text).unwrap();
+        self.git(&["add", "-A"]);
+        self.git(&["commit", "-q", "-m", path]);
+        self.git(&["rev-parse", "HEAD"])
+    }
+}
+
+#[test]
+fn git_clones_fetches_and_pushes_as_with_any_other_host() {
+    let s = Site::new();
+    let repo = s.create("payments", "private");
+    assert_eq!((&repo["empty"], &repo["access"]), (&json!(true), &json!("manage")));
+    let a = s.local("a");
+    let mut last = String::new();
+    for i in 0..30 {
+        last = a.commit(&format!("dir{}/f{i}.txt", i % 3), &"some text\n".repeat(500 + i));
+    }
+    a.git(&["tag", "-a", "v1", "-m", "First"]);
+    a.git(&["tag", "light"]);
+    a.git(&["remote", "add", "origin", &s.url("boss", "payments.git")]);
+    a.git(&["push", "-q", "origin", "main", "--tags"]);
+    let branches = s.ask("code.branches", json!({ "repo": "payments" })).unwrap();
+    assert_eq!((&branches["items"][0]["name"], &branches["items"][0]["commit"]), (&json!("main"), &json!(last)));
+    assert_eq!(s.ask("code.tags", json!({ "repo": "payments" })).unwrap()["items"].as_array().unwrap().len(), 2);
+
+    // Whole, shallow, and without contents until they are needed.
+    let b = s.clone("boss", "payments", "b", &[]).unwrap();
+    b.git(&["fsck", "--strict"]);
+    assert_eq!((b.git(&["rev-parse", "HEAD"]), b.git(&["describe"])), (last.clone(), "v1".into()));
+    let shallow = s.clone("boss", "Payments", "shallow", &["--depth", "2"]).unwrap();
+    assert_eq!(shallow.git(&["rev-list", "--count", "HEAD"]), "2");
+    let partial = s.clone("boss", "payments", "partial", &["--filter=blob:none", "--no-checkout"]).unwrap();
+    assert!(partial.git(&["rev-list", "--objects", "--missing=print", "HEAD"]).contains('?'));
+    partial.git(&["checkout", "-q", "main"]);
+    assert_eq!(std::fs::read_to_string(partial.at.join("dir0/f0.txt")).unwrap(), "some text\n".repeat(500));
+    for old in ["0", "1"] {
+        s.clone("boss", "payments", &format!("v{old}"), &["-c", &format!("protocol.version={old}")]).unwrap();
+    }
+
+    // A push from a shallow clone, and someone else fetching it.
+    let next = shallow.commit("new.txt", "new\n");
+    shallow.git(&["push", "-q", "origin", "HEAD:main", "HEAD:refs/heads/topic/one"]);
+    b.git(&["pull", "-q", "--ff-only"]);
+    assert_eq!(b.git(&["rev-parse", "HEAD"]), next);
+    b.git(&["push", "-q", "origin", "--delete", "topic/one"]);
+    assert_eq!(s.ask("code.branches", json!({ "repo": "payments" })).unwrap()["items"].as_array().unwrap().len(), 1);
+    // One commit by its identifier, as a workflow checks it out.
+    let one = s.local("one");
+    one.git(&["fetch", "-q", "--depth", "1", &s.url("boss", "payments"), &last]);
+    assert_eq!(one.git(&["rev-parse", "FETCH_HEAD"]), last);
+}
+
+#[test]
+fn git_shows_a_repository_only_to_those_who_can_read_it() {
+    let s = Site::new();
+    let hidden = s.create("hidden", "private");
+    let open = s.create("open", "public");
+    let a = s.local("a");
+    a.commit("a", "a");
+    a.git(&["push", "-q", &s.url("boss", "hidden"), "main"]);
+    a.git(&["push", "-q", &s.url("boss", "open"), "main"]);
+    let place = |r: &Value| format!("repo:{}", r["id"].as_str().unwrap());
+    let reader = s.member("reader", &place(&hidden), "read");
+    s.member("nobody", &place(&open), "none");
+
+    // Someone who may not know that it exists is told the same as if it did not.
+    let refused = |r: Result<Local, String>, name: &str| r.err().expect("refused").replace(name, "X");
+    let strange = refused(s.clone("nobody", "hidden", "x", &[]), "hidden");
+    assert_eq!(strange, refused(s.clone("nobody", "missing", "x", &[]), "missing"));
+    assert_eq!(
+        refused(s.clone("", "hidden", "x", &[]), "hidden"),
+        refused(s.clone("", "missing", "x", &[]), "missing")
+    );
+    assert!(s.clone("wrong", "hidden", "x", &[]).is_err());
+
+    s.clone("", "open", "anyone", &[]).unwrap();
+    let r = s.clone("reader", "hidden", "reader", &[]).unwrap();
+    r.commit("b", "b");
+    let e = r.try_git(&["push", "origin", "main"]).unwrap_err();
+    assert!(e.contains("403"), "{e}");
+    // What someone loses, they lose at once.
+    s.ask("access.give", json!({ "place": place(&hidden), "to": { "member": reader }, "level": "none" })).unwrap();
+    assert!(r.try_git(&["fetch"]).unwrap_err().contains("not found"));
+}
+
+#[test]
+fn a_push_is_judged_by_the_rules_for_the_branch() {
+    let s = Site::new();
+    let repo = s.create("app", "organization");
+    let id = repo["id"].as_str().unwrap().to_owned();
+    s.member("ada", &format!("repo:{id}"), "write");
+    let a = s.local("a");
+    let first = a.commit("a", "a");
+    a.git(&["remote", "add", "origin", &s.url("ada", "app")]);
+    a.git(&["push", "-q", "origin", "main"]);
+    let rule = |r: Value| s.ask("code.set_rule", json!({ "repo": "app", "rule": r })).unwrap();
+    rule(json!({ "pattern": "main", "checks": ["test"], "push": "writers" }));
+
+    let second = a.commit("b", "b");
+    let e = a.try_git(&["push", "origin", "main", "main:refs/heads/topic"]).unwrap_err();
+    assert!(
+        e.contains("! [remote rejected] main -> main (These checks have not passed on exactly this version: test)"),
+        "{e}"
+    );
+    assert!(e.contains("remote: These checks have not passed"), "{e}");
+    // The other branch went through by itself. With --atomic neither does.
+    let at = |name: &str| {
+        let all = s.ask("code.branches", json!({ "repo": "app" })).unwrap();
+        all["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|b| b["name"] == name)
+            .map(|b| b["commit"].as_str().unwrap().to_owned())
+    };
+    assert_eq!((at("main"), at("topic")), (Some(first), Some(second.clone())));
+    assert!(a.try_git(&["push", "--atomic", "origin", "main", "main:refs/heads/other"]).is_err());
+    assert_eq!(at("other"), None);
+
+    // Once the check passed on exactly those contents, the same push goes through.
+    let tree = a.git(&["rev-parse", "HEAD^{tree}"]);
+    let id2 = id.clone();
+    s.engine
+        .system("acme", "test", server::now(), move |tx| {
+            let repo = code::ops::find(tx, &id2)?;
+            code::checks::report(tx, &repo, tree.parse().unwrap(), "test", true, "run")?;
+            Ok(Value::Null)
+        })
+        .unwrap();
+    a.git(&["push", "-q", "origin", "main"]);
+    assert_eq!(at("main"), Some(second));
+
+    // Nothing is taken off a protected branch, and an old view of it moves nothing.
+    a.git(&["reset", "-q", "--hard", "HEAD~1"]);
+    let e = a.try_git(&["push", "--force", "origin", "main"]).unwrap_err();
+    assert!(e.contains("This would take commits off main"), "{e}");
+    let e = a.try_git(&["push", "origin", "--delete", "main"]).unwrap_err();
+    assert!(e.contains("main is the default branch"), "{e}");
+}
+
+#[test]
+fn a_push_that_lies_about_its_contents_changes_nothing() {
+    let s = Site::new();
+    s.create("app", "organization");
+    let a = s.local("a");
+    a.commit("a", "a");
+    a.git(&["remote", "add", "origin", &s.url("boss", "app")]);
+    a.git(&["push", "-q", "origin", "main"]);
+    // A commit whose folder is nowhere, and a folder with a name that reaches outside.
+    let post = |id: &str, pack: &[u8]| {
+        let line = format!("{} {id} refs/heads/bad\0report-status", "0".repeat(40));
+        let mut body = format!("{:04x}{line}0000", line.len() + 4).into_bytes();
+        body.extend(pack);
+        let file = s.folder.join("body");
+        std::fs::write(&file, body).unwrap();
+        let url = format!("{}/git-receive-pack", s.url("boss", "app"));
+        let o =
+            Command::new("curl").args(["-s", "--data-binary", &format!("@{}", file.display()), &url]).output().unwrap();
+        String::from_utf8_lossy(&o.stdout).into_owned()
+    };
+    use objects::{Commit, Entry, Kind, Mode, Object, Person, pack};
+    let who = Person { name: "M".into(), email: "m@x".into(), at: 1, zone: 0 };
+    let commit = |tree| {
+        let (author, committer) = (who.clone(), who.clone());
+        Object::from_commit(&Commit { tree, parents: vec![], author, committer, signature: None, message: "m".into() })
+    };
+    let blob = Object::new(Kind::Blob, b"x".to_vec());
+    let c = commit(blob.id());
+    let lies = [
+        (vec![commit(Object::new(Kind::Tree, vec![1]).id())], "Part of the history is missing"),
+        (vec![c.clone(), blob.clone()], "is not a commit"),
+        (
+            {
+                let t = Object::from_tree(vec![Entry { mode: Mode::File, name: b"..".to_vec(), id: blob.id() }]);
+                vec![commit(t.id()), t, blob.clone()]
+            },
+            "not in order",
+        ),
+    ];
+    for (all, why) in &lies {
+        let tip = all[0].id();
+        let answer = post(&tip.to_string(), &pack::write(all).unwrap().pack);
+        assert!(answer.contains("ng refs/heads/bad"), "{why}: {answer}");
+    }
+    let mut broken = pack::write(std::slice::from_ref(&blob)).unwrap().pack;
+    let n = broken.len();
+    broken[n - 25] ^= 1;
+    assert!(post(&blob.id().to_string(), &broken).contains("ng refs/heads/bad"));
+    assert!(
+        post(&blob.id().to_string(), &pack::write(std::slice::from_ref(&blob)).unwrap().pack)
+            .contains("is not a commit")
+    );
+    let branches = s.ask("code.branches", json!({ "repo": "app" })).unwrap();
+    assert_eq!(branches["items"].as_array().unwrap().len(), 1);
+    // None of it can be reached by its identifier either.
+    let b = s.local("b");
+    assert!(b.try_git(&["fetch", "-q", &s.url("boss", "app"), &c.id().to_string()]).is_err());
+}
+
+#[test]
+fn a_server_that_lost_its_copies_goes_on_from_the_log() {
+    let s = Site::new();
+    s.create("app", "organization");
+    let a = s.local("a");
+    a.git(&["remote", "add", "origin", &s.url("boss", "app")]);
+    for i in 0..3 {
+        a.commit(&format!("{i}"), "x");
+        a.git(&["push", "-q", "origin", "main"]);
+        std::fs::remove_dir_all(s.folder.join("copies/copies")).unwrap();
+    }
+    let b = s.clone("boss", "app", "b", &[]).unwrap();
+    assert_eq!(b.git(&["rev-parse", "HEAD"]), a.git(&["rev-parse", "HEAD"]));
+    // The place where access is decided is the repository's own.
+    let repo = s.ask("code.repository", json!({ "repo": "app" })).unwrap();
+    let seen =
+        s.engine.look("acme", s.boss.clone(), 1, |v| v.level(&Scope::repo(repo["id"].as_str().unwrap()))).unwrap();
+    assert_eq!(seen.0, kernel::Level::Manage);
+}

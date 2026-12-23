@@ -5,8 +5,12 @@ use crate::definition::{Definition, Trigger};
 use crate::engine::{self, Doing, Start, start, version};
 use crate::expr;
 use crate::model::*;
-use crate::schedule;
-use kernel::{Event, Fault, Level, Tx};
+use crate::ops::operation;
+use crate::{schedule, secrets, vault};
+use kernel::op::RefusalCode;
+use kernel::{Command, Event, Fault, Level, Operation, Tx};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// Rings when a schedule is due.
@@ -182,4 +186,57 @@ fn awaited(tx: &mut Tx, s: &StepRun, e: &Event, event: &Value) -> Result<(), Fau
     let when = doing.step(i)?.wait.as_ref().and_then(|w| w.when.clone());
     let holds = when.is_none_or(|t| expr::parse(&t).is_ok_and(|c| expr::holds(&c, &about)));
     if holds { engine::happened(tx, doing, i, event.clone(), e.untrusted) } else { Ok(()) }
+}
+
+operation!(Receive: ReceiveIn => Received, "workflows.receive", "Receive a web request", "For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowReceiveIn")]
+pub struct ReceiveIn {
+    pub workflow: String,
+    /// The name of the request in the workflow.
+    pub name: String,
+    /// The request's body, exactly as it was signed. At most 64 KB.
+    pub body: String,
+    /// HMAC-SHA256 of the body with the shared secret, in hexadecimal, with or without `sha256=`.
+    pub signature: String,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowReceived")]
+pub struct Received {
+    /// Whether a run started, or why not, is for those who can see the workflow.
+    pub received: bool,
+}
+impl Command for Receive {
+    fn run(tx: &mut Tx, i: ReceiveIn) -> Result<Received, Fault> {
+        tx.as_system("the sender is let in by its signature", |tx| {
+            // The same for everything that is wrong, so that nothing can be found out by trying.
+            let no = || Fault::refuse(RefusalCode::SignIn, "Nothing listens here, or the signature is wrong.");
+            let w = tx.get::<Workflow>(&i.workflow)?.ok_or_else(no)?;
+            if !matches!(w.status, Status::On | Status::Paused) {
+                return Err(no());
+            }
+            let d = version(tx, &w.id, w.version)?.definition;
+            let t = d.on.iter().find(|t| t.request.as_ref() == Some(&i.name)).ok_or_else(no)?;
+            let key = secrets::shared(tx, &w.place, t.signed_with.as_deref().unwrap_or_default())?.ok_or_else(no)?;
+            if !vault::signed(&key, i.body.as_bytes(), &i.signature) {
+                return Err(no());
+            }
+            if i.body.len() > engine::OUTPUT {
+                return Err(Fault::invalid("A request has at most 64 KB."));
+            }
+            let body = serde_json::from_str(&i.body).unwrap_or(Value::String(i.body));
+            let e = Event {
+                kind: "request".into(),
+                subject: subject(&w.id),
+                scope: w.place.clone(),
+                data: json!({ "name": i.name, "body": body }),
+                // A signature says who sent it, and not that what it says can be relied on (ACC-14).
+                untrusted: true,
+                audited: false,
+            };
+            let event = seen(tx, &e);
+            consider(tx, &w, &d, &[t], StartedBy::Request, &e, &event, None)?;
+            Ok(Received { received: true })
+        })
+    }
 }

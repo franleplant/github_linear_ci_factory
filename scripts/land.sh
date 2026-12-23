@@ -35,7 +35,8 @@ for attempt in 1 2 3 4 5; do
   git fetch -q origin main
   base=$(git rev-parse origin/main)
   bring_main_in
-  scripts/check.sh
+  # Main may have brought a newer environment, so this enters it again.
+  env -u IN_DEV_ENV scripts/check.sh
   git push -q origin "$branch"
   git fetch -q origin main
   if [ "$(git rev-parse origin/main)" != "$base" ]; then

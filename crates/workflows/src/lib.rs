@@ -27,6 +27,7 @@ pub fn register(r: Registry) -> Registry {
     let r = ops::register(r);
     let r = secrets::register(r);
     runners::register(r)
+        .command::<triggers::Receive>()
         .reaction(triggers::on_event)
         .timer(engine::QUEUE, engine::on_queue)
         .timer(engine::ALARM, engine::on_alarm)
