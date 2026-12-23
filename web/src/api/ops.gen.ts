@@ -8,6 +8,19 @@ export type Caps = {
   operations?: (string)[] | null;
   places: Record<string, LevelName>;
 };
+export type File = {
+  at: number;
+  by: string;
+  /** SHA-256 of the contents. */
+  hash: string;
+  id: string;
+  /** Such as `image/png`. Worked out from the contents, never taken from whoever uploaded it. */
+  media: string;
+  name: string;
+  /** Whoever can read this place can read the file. Its uploader's own until it is used. */
+  place: Scope;
+  size: number;
+};
 /** A time-limited hold on a ticket. */
 export type Hold = {
   /** Quote this to act as the holder. It goes up each time the ticket is claimed. */
@@ -168,6 +181,37 @@ export interface Ops {
   items: (Place)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** Removes a file you uploaded and have not used anywhere. */
+  "files.discard": { input: {
+  file: string;
+}; output: Record<string, never> };
+  /** What a file is, and its contents if it is small. Larger files have an address to download from. */
+  "files.get": { input: {
+  file: string;
+}; output: {
+  /** The contents, in base64, up to 2 MB. Get a larger file from `GET /files/{organization}/{file}`. */
+  base64?: string | null;
+  file: File;
+} };
+  /** Uploads a small file that only you can see, to then use in a message, comment or release. Larger files go to the upload address. */
+  "files.put": { input: {
+  /** The contents, in base64. At most 2 MB; send a larger file to `POST /files/{organization}?name=…`. */
+  base64: string;
+  /** Such as `before.png`. */
+  name: string;
+}; output: {
+  at: number;
+  by: string;
+  /** SHA-256 of the contents. */
+  hash: string;
+  id: string;
+  /** Such as `image/png`. Worked out from the contents, never taken from whoever uploaded it. */
+  media: string;
+  name: string;
+  /** Whoever can read this place can read the file. Its uploader's own until it is used. */
+  place: Scope;
+  size: number;
 } };
   /** Closes a ticket without doing it. */
   "tickets.cancel": { input: {
@@ -385,6 +429,9 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.members": { title: "Members", about: "Everyone in the organization, people and agents.", query: true, destructive: false },
   "access.revoke_token": { title: "Revoke access token", about: "Stops an access token from working, at once.", query: false, destructive: true },
   "access.teams": { title: "Teams", about: "The teams you can see.", query: true, destructive: false },
+  "files.discard": { title: "Discard upload", about: "Removes a file you uploaded and have not used anywhere.", query: false, destructive: false },
+  "files.get": { title: "File", about: "What a file is, and its contents if it is small. Larger files have an address to download from.", query: true, destructive: false },
+  "files.put": { title: "Upload file", about: "Uploads a small file that only you can see, to then use in a message, comment or release. Larger files go to the upload address.", query: false, destructive: false },
   "tickets.cancel": { title: "Cancel ticket", about: "Closes a ticket without doing it.", query: false, destructive: false },
   "tickets.claim": { title: "Claim", about: "Takes a ticket that is ready, so that nobody else works on it. The answer has the epoch to quote when changing it.", query: false, destructive: false },
   "tickets.claim_next": { title: "Claim next", about: "Claims the first ready ticket of a team in one step. No ticket in the answer means nothing is ready.", query: false, destructive: false },

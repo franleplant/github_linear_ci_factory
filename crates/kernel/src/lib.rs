@@ -16,6 +16,7 @@ pub mod log;
 pub mod op;
 pub mod outbox;
 pub mod record;
+pub mod service;
 pub mod store;
 pub mod trust;
 pub mod tx;

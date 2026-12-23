@@ -408,6 +408,8 @@ fn sponsor_of(state: &State, agent: &Member, scope: &Scope) -> Result<(Standing,
         return Ok((Standing { level: Level::None, inside: false }, step));
     }
     let (standing, _) = match &agent.sponsor {
+        // The agent's own things, such as its inbox, are nobody else's to limit.
+        Some(_) if *scope == Scope::member(&agent.id) => own(state, &agent.id, scope)?,
         Some(Subject::Member(m)) => own(state, m, scope)?,
         Some(team) => from_grants(state, rule::Role::Member, std::slice::from_ref(team), scope)?,
         None => return Err(Fault::Broken("an agent without a sponsor was not paused".into())),
