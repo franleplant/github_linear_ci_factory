@@ -689,7 +689,8 @@ run = "echo left behind > found; exit 3"
             ("cat price.txt found; echo $SHOP-$((40+2))\r", "12 euros\r\nleft behind\r\nnorth-42"),
             ("echo \"[$TOKEN]\"; stty size\r", "[]\r\n33 91"),
             // Only a terminal of its own passes this on to the program that runs in it.
-            ("echo star''ted; sleep 1000; echo went $((1+1))\r", "started"),
+            // What it interrupts says itself that it runs: before that, only the shell would hear it.
+            ("sh -c 'echo star\"\"ted; exec sleep 1000'; echo went $((1+1))\r", "started"),
             ("\u{3}", "^C"),
             ("test -t 0 && echo is $((3+3))\r", "is 6"),
         ] {
