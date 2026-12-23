@@ -1,0 +1,9 @@
+name = "plumbline-spec"
+defaultTargets = ["Plumbline", "oracle"]
+
+[[lean_lib]]
+name = "Plumbline"
+
+[[lean_exe]]
+name = "oracle"
+root = "Oracle"
