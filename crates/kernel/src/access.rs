@@ -330,6 +330,9 @@ pub struct Actor {
     /// The program acting for the member, if it is not themselves: a [`Client`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
+    /// The signed-in device the person used (ACC-9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
     /// The run this came from (ACC-5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
@@ -349,6 +352,7 @@ impl Actor {
             caps: Vec::new(),
             route: route.into(),
             client: None,
+            device: None,
             run: None,
             untrusted: false,
             in_person: false,

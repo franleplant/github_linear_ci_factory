@@ -4,12 +4,19 @@
 // The one place that knows the real time and real randomness.
 #![allow(clippy::disallowed_methods)]
 
+pub mod auth;
 pub mod catalog;
 pub mod files;
+pub mod front;
 pub mod git;
 pub mod http;
+pub mod mail;
 pub mod mcp;
+pub mod outside;
+pub mod scim;
+pub mod sso;
 pub mod upkeep;
+pub mod who;
 
 /// Milliseconds since 1970.
 pub fn now() -> u64 {

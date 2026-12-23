@@ -13,6 +13,7 @@ rules = { path = "crates/rules" }
 kernel = { path = "crates/kernel" }
 tickets = { path = "crates/tickets" }
 access = { path = "crates/access" }
+identity = { path = "crates/identity" }
 files = { path = "crates/files" }
 objects = { path = "crates/objects" }
 code = { path = "crates/code" }

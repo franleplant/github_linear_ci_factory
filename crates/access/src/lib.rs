@@ -1,11 +1,13 @@
 //! Members, teams, access, tokens, trust and the audit log (ACC). What decides access is in
 //! `kernel::access` and `rules::access`. This is how people and agents see and change it.
 
+pub mod account;
 pub mod audit;
 pub mod explain;
 pub mod invitations;
 pub mod members;
 pub mod model;
+pub mod sso;
 pub mod teams;
 pub mod tokens;
 
@@ -14,7 +16,8 @@ pub use members::found;
 use kernel::Registry;
 
 pub fn register(r: Registry) -> Registry {
-    r.query::<members::Me>()
+    account::register(r)
+        .query::<members::Me>()
         .query::<members::Members>()
         .query::<members::Get>()
         .query::<members::Who>()
@@ -42,6 +45,11 @@ pub fn register(r: Registry) -> Registry {
         .command::<tokens::RevokeToken>()
         .query::<explain::Explain>()
         .query::<audit::Audit>()
+        .query::<sso::GetSingleSignOn>()
+        .command::<sso::SetSingleSignOn>()
+        .command::<sso::SetProvisioning>()
+        .event::<model::SingleSignOnChanged>()
+        .event::<model::ProvisioningChanged>()
         .event::<model::MemberAdded>()
         .event::<model::MemberChanged>()
         .event::<model::MemberRemoved>()

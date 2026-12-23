@@ -206,3 +206,84 @@ covers = "code"
 file = "crates/sim/tests/membership.rs"
 check = "a_picture_is_a_picture"
 limits = "Looks at the first bytes. The image is not decoded."
+
+[[claim]]
+supports = ["ACC-1", "ACC-2", "ACC-9", "ACC-10", "ACC-11"]
+claim = "Who is signed in where, as whom, and in which organizations is what a separately written model says, through sign-up, repeated answers, sign-out, expiry, recovery, leaving and deletion over months, also when what carries news between the logs dies halfway."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "accounts_agree_with_the_model_through_failures"
+limits = "300 random histories of 120 steps with four people and three organizations, using passkeys. Failures are simulated for the work between logs and not for the signing in itself, where someone starts again."
+
+[[claim]]
+supports = ["ACC-2", "ACC-1", "G8"]
+claim = "One sign-in opens every organization of a person and shows nothing of any other."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/accounts.rs"
+check = "one_sign_in_opens_all_organizations_of_a_person_and_no_others"
+limits = "Written cases over the real routes, with storage in memory."
+
+[[claim]]
+supports = ["ACC-1"]
+claim = "A password opens nothing without its code, a code works once, guessing is stopped, and neither says who has an account."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/accounts.rs"
+check = "a_password_needs_its_code_and_guessing_stops"
+limits = "Written cases. Guessing is limited for each address and not for each place it comes from. The time an answer takes is made alike, and not measured."
+
+[[claim]]
+supports = ["ACC-9", "ACC-10", "ACC-11"]
+claim = "A device is signed out at once, a token never counts as the person, and a lost account comes back with the code that was written down while every other way in is closed."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/accounts.rs"
+check = "devices_are_signed_out_at_once_and_a_token_is_never_the_person"
+limits = "Written cases over the real routes, with an authenticator made for the test."
+
+[[claim]]
+supports = ["ACC-1"]
+claim = "Another web site cannot use someone's cookies to sign in or change how they do."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/accounts.rs"
+check = "another_site_cannot_use_the_cookies"
+limits = "One case, on top of cookies that browsers do not send for other sites."
+
+[[claim]]
+supports = ["ACC-1", "ACC-2", "G8"]
+claim = "An organization's identity provider opens that organization and nothing else, even when it names someone else's address, and an answer works once, in the browser that asked."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/accounts.rs"
+check = "an_identity_provider_opens_its_own_organization_and_nothing_else"
+limits = "OpenID Connect with a provider written for the test. No real provider was tried. Owners can still sign in without it, on purpose."
+
+[[claim]]
+supports = ["ACC-1"]
+claim = "People an identity provider adds are members before they first sign in, get in with SAML as that member, and are out at once when it removes them."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/accounts.rs"
+check = "a_provider_adds_people_lets_them_in_with_saml_and_removes_them"
+limits = "Requests in the forms that Okta and Entra document, not sent by them. Teams are not taken from the provider. Access tokens of someone removed end too, which `access_agrees_with_the_model_through_failures` does not cover."
+
+[[claim]]
+supports = ["ACC-1"]
+claim = "A signature in a SAML answer never vouches for anything but the part it covers, in eleven known ways of moving or adding parts."
+level = "tested"
+covers = "code"
+file = "crates/identity/src/saml.rs"
+check = "a_signature_never_vouches_for_something_else"
+limits = "Known attacks, and single changed characters in `a_changed_character_never_changes_who_it_is`. Encrypted answers are refused."
+
+[[claim]]
+supports = ["ACC-1"]
+claim = "Addresses that people type in for an identity provider cannot reach what is inside the server's own network."
+level = "tested"
+covers = "code"
+file = "crates/server/src/outside.rs"
+check = "nothing_inside_is_asked"
+limits = "Lists of addresses. Does not apply when the server itself runs on localhost, or sends its requests through a proxy."
