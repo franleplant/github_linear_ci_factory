@@ -132,6 +132,7 @@ impl Engine {
             .get(request.op.as_str())
             .cloned()
             .ok_or_else(|| Fault::invalid(format!("There is no operation called {}.", request.op)))?;
+        op.belongs_in(realm)?;
         match op.run {
             Run::Query(f) => self
                 .look(realm, request.actor, now, |view| {
@@ -186,10 +187,11 @@ impl Engine {
         before: impl FnOnce(&mut Tx) -> Result<(), Fault> + Send + 'static,
         after: impl FnOnce(&mut Tx, &Value) -> Result<(), Fault> + Send + 'static,
     ) -> Answer {
-        let found = self.registry.ops.get(request.op.as_str()).map(|op| (op.name, op.needs_person, op.run));
-        let Some((name, needs_person, run)) = found else {
+        let Some(op) = self.registry.ops.get(request.op.as_str()) else {
             return Err(Fault::invalid(format!("There is no operation called {}.", request.op)));
         };
+        op.belongs_in(realm)?;
+        let (name, needs_person, run) = (op.name, op.needs_person, op.run);
         let Request { actor, input, .. } = request;
         if needs_person && !actor.in_person {
             return Err(Fault::needs_person());

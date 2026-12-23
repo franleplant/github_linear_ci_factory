@@ -661,6 +661,10 @@ impl<'a> Tx<'a> {
         }
     }
 
+    /// The organization whose log this is.
+    pub fn realm(&self) -> &str {
+        &self.realm
+    }
     /// The log position this command will have. Orders things created in the same millisecond.
     pub fn seq(&self) -> u64 {
         self.seq

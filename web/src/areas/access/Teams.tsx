@@ -1,0 +1,124 @@
+import { useState } from "react";
+import { useNavigate, useParams } from "react-router";
+import { useAct, useRead } from "../../api/client";
+import type { VisibilityName } from "../../api/ops.gen";
+import { plural, t } from "../../text";
+import {
+  Act,
+  Avatar,
+  Facts,
+  FormButton,
+  Loaded,
+  ObjectPage,
+  Picker,
+  PlaceAccess,
+  RefusalText,
+  Row,
+  Rows,
+  Section,
+  SelectField,
+  Side,
+  Tag,
+  TextField,
+  levels,
+  useMembers,
+  visibilities,
+} from "../../ui";
+
+const visibilityOptions = (["organization", "private", "public"] as const).map((v) => ({ value: v, name: visibilities[v] }));
+
+export function NewTeam() {
+  const go = useNavigate();
+  return (
+    <FormButton
+      op="access.create_team"
+      primary
+      submit={t("Create team")}
+      input={(form) => ({ name: String(form.get("name")), handle: String(form.get("handle")).trim(), visibility: String(form.get("visibility")) as VisibilityName })}
+      onDone={(x) => void go(`/members/t/${x.scope.slice("team:".length)}`)}
+    >
+      <TextField name="name" label={t("Name")} required autoFocus maxLength={100} />
+      <TextField name="handle" label={t("Name in addresses")} hint={t("Lower-case letters, digits and dashes, such as core. It cannot be changed.")} required pattern="[a-z][a-z0-9\-]{0,39}" mono />
+      <SelectField name="visibility" label={t("Who can read it")} options={visibilityOptions} />
+    </FormButton>
+  );
+}
+
+function AddTo(p: { team: string; inside: string[] }) {
+  const add = useAct("access.add_to_team");
+  const members = useMembers();
+  const [round, setRound] = useState(0);
+  const others = [...members.values()].filter((m) => !p.inside.includes(m.id));
+  return (
+    <div>
+      <Picker
+        key={round}
+        label={t("Add someone")}
+        busy={add.isPending}
+        options={others.map((m) => ({ value: m.id, name: m.name, ...(m.kind === "agent" ? { note: t("Agent") } : {}) }))}
+        onPick={(member) => add.mutate({ team: p.team, member }, { onSuccess: () => setRound(round + 1) })}
+      />
+      <RefusalText error={add.error} />
+    </div>
+  );
+}
+
+export function OneTeam() {
+  const { handle = "" } = useParams();
+  const read = useRead("access.team", { team: handle });
+  const members = useMembers();
+  return (
+    <Loaded read={read}>
+      {({ place, members: inside, access, can_manage }) => (
+        <ObjectPage
+          subject={`team:${handle}`}
+          title={place.name}
+          crumbs={[
+            { name: t("Members"), to: "/members" },
+            { name: t("Teams"), to: "/members/teams" },
+          ]}
+          facts={plural(inside.length, { one: "{n} member", other: "{n} members" })}
+          actions={
+            can_manage && (
+              <FormButton
+                op="access.change_team"
+                input={(form) => ({ team: handle, name: String(form.get("name")), visibility: String(form.get("visibility")) as VisibilityName })}
+              >
+                <TextField name="name" label={t("Name")} required autoFocus defaultValue={place.name} maxLength={100} />
+                <SelectField name="visibility" label={t("Who can read it")} options={visibilityOptions} defaultValue={place.visibility} />
+              </FormButton>
+            )
+          }
+          side={
+            access.length > 0 && (
+              <Side title={t("What the team can reach")}>
+                <Facts facts={access.map((g) => [g.scope, levels[g.level]])} />
+              </Side>
+            )
+          }
+        >
+          <Section title={t("In the team")}>
+            <Rows label={t("In the team")}>
+              {inside.map((id) => {
+                const m = members.get(id);
+                const name = m?.name ?? t("Someone");
+                return (
+                  <Row
+                    key={id}
+                    to={`/members/m/${id}`}
+                    title={name}
+                    lead={<Avatar member={m} />}
+                    status={m?.kind === "agent" && <Tag>{t("Agent")}</Tag>}
+                    actions={can_manage && <Act op="access.remove_from_team" input={{ team: handle, member: id }} label={t("Remove")} undo={() => ({ op: "access.add_to_team", input: { team: handle, member: id } })} done={t("{name} is out of the team", { name })} />}
+                  />
+                );
+              })}
+            </Rows>
+            {can_manage && <AddTo team={handle} inside={inside} />}
+          </Section>
+          <PlaceAccess place={place.scope} />
+        </ObjectPage>
+      )}
+    </Loaded>
+  );
+}

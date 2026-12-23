@@ -61,7 +61,7 @@ level = "tested"
 covers = "code"
 file = "crates/kernel/tests/access.rs"
 check = "an_agent_has_no_more_than_a_sponsor_who_is_still_here"
-limits = "Fixed cases. Workflow owners are not built yet."
+limits = "Fixed cases. Workflow owners are shown in `crates/sim/tests/authority.rs`."
 
 [[claim]]
 supports = ["ACC-7"]
@@ -142,7 +142,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/simulation.rs"
 check = "access_agrees_with_the_model_through_failures"
-limits = "300 random histories of 60 steps, with one organization, three teams and about ten members. Workflows that lose their owner are not built yet."
+limits = "300 random histories of 60 steps, with one organization, three teams and about ten members. Workflows that lose their owner are shown in `crates/sim/tests/authority.rs`."
 
 [[claim]]
 supports = ["ACC-3", "ACC-1"]
@@ -206,3 +206,233 @@ covers = "code"
 file = "crates/sim/tests/membership.rs"
 check = "a_picture_is_a_picture"
 limits = "Looks at the first bytes. The image is not decoded."
+
+[[claim]]
+supports = ["ACC-1", "ACC-2", "ACC-9", "ACC-10", "ACC-11"]
+claim = "Who is signed in where, as whom, and in which organizations is what a separately written model says, through sign-up, repeated answers, sign-out, expiry, recovery, leaving and deletion over months, also when what carries news between the logs dies halfway."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "accounts_agree_with_the_model_through_failures"
+limits = "300 random histories of 120 steps with four people and three organizations, using passkeys. Failures are simulated for the work between logs and not for the signing in itself, where someone starts again."
+
+[[claim]]
+supports = ["ACC-2", "ACC-1", "G8"]
+claim = "One sign-in opens every organization of a person and shows nothing of any other."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/accounts.rs"
+check = "one_sign_in_opens_all_organizations_of_a_person_and_no_others"
+limits = "Written cases over the real routes, with storage in memory."
+
+[[claim]]
+supports = ["ACC-1"]
+claim = "A password opens nothing without its code, a code works once, guessing is stopped, and neither says who has an account."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/accounts.rs"
+check = "a_password_needs_its_code_and_guessing_stops"
+limits = "Written cases. Guessing is limited for each address and not for each place it comes from. The time an answer takes is made alike, and not measured."
+
+[[claim]]
+supports = ["ACC-9", "ACC-10", "ACC-11"]
+claim = "A device is signed out at once, a token never counts as the person, and a lost account comes back with the code that was written down while every other way in is closed."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/accounts.rs"
+check = "devices_are_signed_out_at_once_and_a_token_is_never_the_person"
+limits = "Written cases over the real routes, with an authenticator made for the test."
+
+[[claim]]
+supports = ["ACC-1"]
+claim = "Another web site cannot use someone's cookies to sign in or change how they do."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/accounts.rs"
+check = "another_site_cannot_use_the_cookies"
+limits = "One case, on top of cookies that browsers do not send for other sites."
+
+[[claim]]
+supports = ["ACC-1", "ACC-2", "G8"]
+claim = "An organization's identity provider opens that organization and nothing else, even when it names someone else's address, and an answer works once, in the browser that asked."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/accounts.rs"
+check = "an_identity_provider_opens_its_own_organization_and_nothing_else"
+limits = "OpenID Connect with a provider written for the test. No real provider was tried. Owners can still sign in without it, on purpose."
+
+[[claim]]
+supports = ["ACC-1"]
+claim = "People an identity provider adds are members before they first sign in, get in with SAML as that member, and are out at once when it removes them."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/accounts.rs"
+check = "a_provider_adds_people_lets_them_in_with_saml_and_removes_them"
+limits = "Requests in the forms that Okta and Entra document, not sent by them. Teams are not taken from the provider. Access tokens of someone removed end too, which `access_agrees_with_the_model_through_failures` does not cover."
+
+[[claim]]
+supports = ["ACC-1"]
+claim = "A signature in a SAML answer never vouches for anything but the part it covers, in eleven known ways of moving or adding parts."
+level = "tested"
+covers = "code"
+file = "crates/identity/src/saml.rs"
+check = "a_signature_never_vouches_for_something_else"
+limits = "Known attacks, and single changed characters in `a_changed_character_never_changes_who_it_is`. Encrypted answers are refused."
+
+[[claim]]
+supports = ["ACC-1"]
+claim = "Addresses that people type in for an identity provider cannot reach what is inside the server's own network."
+level = "tested"
+covers = "code"
+file = "crates/server/src/outside.rs"
+check = "nothing_inside_is_asked"
+limits = "Lists of addresses. Does not apply when the server itself runs on localhost, or sends its requests through a proxy."
+
+[[claim]]
+supports = ["ACC-2"]
+claim = "A person signs up with a passkey, creates two organizations and moves between them, and a colleague joins one by invitation and sees nothing of the other."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/accounts.spec.ts"
+check = "a person signs up with a passkey, creates an organization, and a colleague joins by invitation"
+limits = "The passkey is made by software the browser has for tests. Mail is read from a folder and not sent."
+completes = true
+
+[[claim]]
+supports = ["ACC-1", "ACC-3"]
+claim = "A person signs up with a passkey, creates two organizations and moves between them, and a colleague joins one by invitation and sees nothing of the other."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/accounts.spec.ts"
+check = "a person signs up with a passkey, creates an organization, and a colleague joins by invitation"
+limits = "The passkey is made by software the browser has for tests. Mail is read from a folder and not sent."
+
+[[claim]]
+supports = ["ACC-9", "ACC-10"]
+claim = "A person signs a lost laptop out from another device, and gets their account back in a new browser with the recovery code."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/accounts.spec.ts"
+check = "a person signs a lost laptop out, and gets the account back after losing everything"
+limits = "Waiting instead of giving the code is shown by tests of the server only, because it takes days."
+completes = true
+
+[[claim]]
+supports = ["ACC-1", "ACC-10", "ACC-11"]
+claim = "A password always goes with a code, and adding a passkey, removing the password and deleting the account ask for the person again."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/accounts.spec.ts"
+check = "a password always goes with a code, and what matters asks for the person again"
+limits = "The code comes from the script, which calculates it as an authenticator app does."
+
+[[claim]]
+supports = ["ACC-1"]
+claim = "An organization connects its identity provider and requires it, and someone new gets in with nothing but the company's sign-in."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/accounts.spec.ts"
+check = "an organization brings its identity provider, and requires it"
+limits = "The provider was written for the test. No commercial one was tried, and SAML is shown by tests of the server only."
+completes = true
+
+[[claim]]
+supports = ["ACC-7"]
+claim = "An agent has a picture, a purpose and a sponsor. Asking why it cannot do something names the sponsor's own access, and it stops when the sponsor leaves until someone else takes it over."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/who.spec.ts"
+check = "an agent is a member with a sponsor, and stops when nobody answers for it"
+limits = "Mentions, assignments, messages and runs belong to other areas and are not shown here."
+completes = true
+
+[[claim]]
+supports = ["ACC-4", "ACC-5"]
+claim = "An agent has a picture, a purpose and a sponsor. Asking why it cannot do something names the sponsor's own access, and it stops when the sponsor leaves until someone else takes it over."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/who.spec.ts"
+check = "an agent is a member with a sponsor, and stops when nobody answers for it"
+limits = "Mentions, assignments, messages and runs belong to other areas and are not shown here."
+
+[[claim]]
+supports = ["ACC-6", "ACC-8"]
+claim = "A token for reading one team's tickets does only that and stops when revoked, and the audit log shows it all, can be filtered, and is downloaded."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/who.spec.ts"
+check = "a limited token does only what it was made for, and the log shows who and through what"
+limits = "The script asks for three operations the token does not allow. The file downloaded is not read back."
+completes = true
+
+[[claim]]
+supports = ["ACC-11"]
+claim = "A token for reading one team's tickets does only that and stops when revoked, and the audit log shows it all, can be filtered, and is downloaded."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/who.spec.ts"
+check = "a limited token does only what it was made for, and the log shows who and through what"
+limits = "The script asks for three operations the token does not allow. The file downloaded is not read back."
+
+[[claim]]
+supports = ["ACC-3"]
+claim = "A guest who joins by a link sees only the team they were invited to, and the link then opens nothing more."
+level = "tested"
+covers = "code"
+file = "web/e2e/who.spec.ts"
+check = "an invitation by link works once, for a guest of one team"
+limits = "One guest and one team."
+
+[[claim]]
+supports = ["QUAL-6", "QUAL-7"]
+claim = "Every way in and a person's own pages meet the automatic checks for WCAG 2.2 AA, in light and dark, and fit a 320 pixel wide screen."
+level = "tested"
+covers = "code"
+file = "web/e2e/every-view.spec.ts"
+check = "the way in, and a person's own pages, are held to the same"
+limits = "A program finds only part of what WCAG asks. The steps after an email code are not checked one by one."
+
+[[claim]]
+supports = ["ACC-11"]
+claim = "The history of a ticket names the program that acted for a person, and does not when the person acted themselves."
+level = "tested"
+covers = "code"
+file = "web/e2e/who.spec.ts"
+check = "what a program did for a person says so, and what the person did does not"
+limits = "Tickets only. The notes on a ticket, chat, pull requests and evidence show only the member so far."
+
+[[claim]]
+supports = ["G9", "ACC-12"]
+claim = "A run changes something only if its workflow and the workflow's owner may both do so when it acts, whatever they had when it started."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/authority.rs"
+check = "a_run_acts_with_what_its_owner_and_its_workflow_have_at_that_moment"
+limits = "Every level of the owner with a workflow that may read or write, for one kind of action. Steps run by agents are not built yet."
+
+[[claim]]
+supports = ["ACC-5", "G9"]
+claim = "When a workflow's owner leaves, its runs pause at once and stay paused until someone who manages it takes it over."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/authority.rs"
+check = "a_run_stops_when_its_owner_leaves_until_someone_takes_it_over"
+limits = "Written case. A run asked for by someone who has left can do nothing more, also after the workflow is taken over."
+
+[[claim]]
+supports = ["ACC-5"]
+claim = "What an agent owns pauses too when its sponsor leaves, or the last person leaves the team that sponsors it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/authority.rs"
+check = "what_an_agent_owns_stops_when_nobody_answers_for_the_agent"
+limits = "Written cases."
+
+[[claim]]
+supports = ["ACC-12"]
+claim = "No one turns on or takes over a workflow that may do more than they can."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/authority.rs"
+check = "no_one_gives_a_workflow_what_they_do_not_have"
+limits = "Written cases for access to places. Budgets are not covered."

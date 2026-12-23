@@ -16,9 +16,10 @@ export const signInToEmpty = (page: Page) => signInTo(page, "empty", process.env
 async function signInTo(page: Page, name: string, token: string): Promise<void> {
   await page.goto("/");
   await say(page, "Signing in.");
+  await page.getByRole("button", { name: "Use an access token" }).click();
   await page.getByLabel("Organization").fill(name);
   await page.getByLabel("Access token").fill(token);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Areas" }).filter({ visible: true })).toBeVisible();
 }
 

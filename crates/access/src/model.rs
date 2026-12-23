@@ -38,6 +38,8 @@ events! {
     RoleChanged "member.role_changed" "A member was given another role in the organization." { member: String, from: names::RoleName, to: names::RoleName }
     SponsorChanged "agent.sponsor_changed" "Someone else became accountable for an agent." { agent: String, sponsor: Subject }
     OrganizationChanged "organization.changed" "A setting of the whole organization changed." { trusts_members: bool }
+    SingleSignOnChanged "organization.single_sign_on_changed" "How members sign in through the identity provider changed." { on: bool, required: bool }
+    ProvisioningChanged "organization.provisioning_changed" "Whether the identity provider can add and remove members changed." { on: bool }
     TeamCreated "team.created" "A team was created." { team: String }
     TeamChanged "team.changed" "A team's name or visibility changed." { team: String, visibility: names::VisibilityName }
     TeamJoined "team.joined" "A member was added to a team." { team: String, member: String }
@@ -84,6 +86,25 @@ impl Record for Profile {
     }
     fn origins(&self) -> Vec<&Origin> {
         vec![&self.origin]
+    }
+}
+
+/// That a member has a picture, and which. Small enough to read for every member at once.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Pictured {
+    pub member: String,
+    /// The start of its SHA-256, so that whoever has shown it knows when it changed.
+    pub hash: String,
+}
+impl Record for Pictured {
+    const TABLE: &'static str = "pictured";
+    const WRITE: Level = Level::Manage;
+    type Key = String;
+    fn key(&self) -> String {
+        self.member.clone()
+    }
+    fn scope(&self) -> Scope {
+        Scope::org()
     }
 }
 

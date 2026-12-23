@@ -42,6 +42,7 @@ What this costs: one organization's changes are not parallel. Reads are. Command
 |---|---|---|
 | `crates/rules` | The decisions behind guarantees, as total functions with no input, output, or other crates. | nothing |
 | `crates/kernel` | The log, access checks, repeat keys, versions, previews, reactions, outbox, operation registry. | rules |
+| `crates/identity` | Checking passkeys, passwords, codes, and what identity providers say. Pure functions. | nothing |
 | `crates/<area>` | Records, events, and operations of one area. | kernel, rules |
 | `crates/objects` | Git's objects, packs, history, comparison, and authorship, as functions. | nothing |
 | `crates/githost` | Serves Git clients. Runs the `git` program. | code, files |
@@ -66,6 +67,16 @@ What this costs: one organization's changes are not parallel. Reads are. Command
 6. **Work outside the log goes through the outbox** (below).
 7. **The log holds no text people wrote and no secrets**, only references. Deleting a message then does not rewrite history.
 8. **Expiry is computed, not swept.** A lease that ran out counts as over at that moment, whether or not anything noticed. A timer only announces it.
+
+## People and organizations
+
+A person can be in several organizations, and an organization's log knows only its own members. So people's accounts are in a log of their own, `accounts`: addresses, passkeys, devices, and a list of where they belong. An operation with `PERSONAL` is about the account of whoever asks and runs there. Every other operation runs in an organization, and neither kind can run in the wrong log.
+
+- **What someone may do is always read in the organization.** The list of where they belong is a copy for switching between organizations. If it is behind, nothing opens that should not.
+- **What concerns both goes through the outbox.** Creating or joining an organization, and deleting an account, is asked for in one log and carried to the other by a worker. Carrying it twice changes nothing more.
+- **`in_person`** is true only for a signed-in device whose person used their passkey, or password and code, in the last ten minutes. A token never has it, whatever it can do.
+- **An identity provider is believed only about its own organization.** It never opens an account by naming an email address, and a device it alone signed in opens nothing else.
+- Showing who one is, under `/auth/`, is the only thing the web app does that is not an operation. The steps and what may follow them are decided in `access::account::ways`, so a server cannot skip one.
 
 ## Work outside the log
 

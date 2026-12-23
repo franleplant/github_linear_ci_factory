@@ -22,6 +22,8 @@
 .field input, .field textarea, .field select { inline-size: 100%; min-block-size: calc(var(--control) + 4px); padding: 6px 10px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--surface); }
 .field textarea { resize: vertical; line-height: 1.5; field-sizing: content; min-block-size: 6lh; max-block-size: 50vh; }
 .field ::placeholder { color: var(--muted); opacity: 1; }
+/* Its day, month, year and calendar are each a stop, and the browser shows the focus on none of them. */
+.field input[type="date"]:focus-within { outline: 2px solid var(--chalk); outline-offset: 2px; }
 .field input:user-invalid, .field textarea:user-invalid { border-color: var(--bad); }
 .check { display: grid; grid-template-columns: auto 1fr; gap: var(--s1) var(--s2); align-items: center; }
 .check input { inline-size: 18px; block-size: 18px; accent-color: var(--chalk); }
@@ -57,7 +59,7 @@
 
 .notice { display: grid; gap: var(--s2); justify-items: start; max-inline-size: 60ch; padding: var(--s5) 0; color: var(--muted); }
 .notice > .lucide { inline-size: 20px; block-size: 20px; }
-.notice strong { color: var(--text); font-size: var(--large); font-weight: 620; font-stretch: 90%; }
+.notice > :is(strong, h1) { color: var(--text); font-size: var(--large); font-weight: 620; font-stretch: 90%; }
 .notice .button { margin-block-start: var(--s2); }
 .notice.boxed { max-inline-size: none; padding: var(--s4); border-radius: var(--radius); background: var(--warn-soft); color: var(--text); }
 /* Stays in sight above the end of a long form, whichever field it is about. */
@@ -98,7 +100,8 @@ a.reference:hover > span:not(.status) { text-decoration-color: currentColor; }
 .row { position: relative; display: flex; align-items: center; gap: var(--s3); min-block-size: var(--row); padding: 6px var(--s2); border-block-end: 1px solid var(--line); }
 .row > .mono { inline-size: 54px; flex: none; }
 .tabs + .rows { border-block-start: 0; margin-block-start: calc(-1 * var(--s5)); }
-.row-main { flex: 1; min-inline-size: 0; text-decoration: none; }
+/* A long remark beside it wraps before the name does. */
+.row-main { flex: 1; min-inline-size: min(18ch, 40%); text-decoration: none; }
 /* The whole line is the link, and what is on top of it still works. */
 a.row-main::after { content: ""; position: absolute; inset: 0; }
 a.row-main:focus-visible { outline: none; }
@@ -109,6 +112,11 @@ a.row-main:focus-visible { outline: none; }
 .row .name { font-weight: 530; overflow-wrap: anywhere; }
 .row .meta { color: var(--muted); font-size: var(--small); }
 .row-actions { position: relative; display: flex; gap: var(--s1); }
+.copyable { display: flex; gap: var(--s2); align-items: stretch; }
+.copyable code { flex: 1; min-inline-size: 0; display: flex; align-items: center; padding: 6px 10px; border-radius: var(--radius); background: var(--sunk); font-family: var(--mono); font-size: var(--small); overflow-wrap: anywhere; user-select: all; }
+.copyable .button { inline-size: auto; }
+.inline-select { min-block-size: var(--control); padding: 0 var(--s2); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); cursor: pointer; }
+.avatar img { inline-size: 100%; block-size: 100%; object-fit: cover; border-radius: inherit; }
 .tabs { display: flex; gap: var(--s4); border-block-end: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
 .tabs a { display: inline-flex; align-items: center; gap: 6px; min-block-size: calc(var(--control) + 4px); text-decoration: none; color: var(--muted); font-weight: 560; white-space: nowrap; border-block-end: 2px solid transparent; outline-offset: -2px; }
 .tabs a:hover { color: var(--text); }

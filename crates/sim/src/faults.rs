@@ -3,6 +3,7 @@
 use crate::rng::Rng;
 use kernel::store::{Decide, Look, MemStore, Store, StoreError};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Something another server does, and in how many commits from now.
 type Meanwhile = (usize, Box<dyn FnOnce() + Send>);
@@ -13,10 +14,18 @@ pub struct FaultyStore {
     rng: Mutex<Rng>,
     /// One in this many commits goes wrong. `0` for never.
     pub every: usize,
+    /// While set, nothing goes wrong.
+    pub calm: AtomicBool,
 }
 impl FaultyStore {
     pub fn new(seed: u64, every: usize) -> Self {
-        FaultyStore { meanwhile: Mutex::default(), inner: MemStore::default(), rng: Mutex::new(Rng(seed)), every }
+        FaultyStore {
+            meanwhile: Mutex::default(),
+            inner: MemStore::default(),
+            rng: Mutex::new(Rng(seed)),
+            every,
+            calm: AtomicBool::new(false),
+        }
     }
     /// Does `what` just before the commit that comes after `commits` others, so that it falls
     /// between the parts of something that takes several.
@@ -45,7 +54,11 @@ impl Store for FaultyStore {
         }
         let what = {
             let mut rng = self.rng.lock().unwrap();
-            if self.every > 0 && rng.one_in(self.every) { rng.below(4) } else { 9 }
+            if self.every > 0 && !self.calm.load(Ordering::Relaxed) && rng.one_in(self.every) {
+                rng.below(4)
+            } else {
+                9
+            }
         };
         match what {
             // Not reachable.
