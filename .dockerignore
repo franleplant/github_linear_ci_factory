@@ -1,0 +1,9 @@
+**/node_modules
+**/target
+**/dist
+.git
+.tools
+evidence-out
+plumbline-files
+plumbline-copies
+deploy/.env

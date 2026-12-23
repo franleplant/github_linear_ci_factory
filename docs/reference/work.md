@@ -28,6 +28,8 @@ It answers:
 | `subject` | text | What it works on, such as `outgoing_address:k3f9`. |
 | `place` | text |  |
 | `by` | text | Who started it. |
+| `client` | text | Optional. The program that did it for them, if one did. |
+| `run` | text | Optional. The run it came from, if it came from one. |
 | `state` | going\|finished\|cancelled\|failed |  |
 | `done` | number | How many of `of` are done. |
 | `of` | number | Optional. Absent while it is not known. |
@@ -66,6 +68,8 @@ It answers:
 | `subject` | text | What it works on, such as `outgoing_address:k3f9`. |
 | `place` | text |  |
 | `by` | text | Who started it. |
+| `client` | text | Optional. The program that did it for them, if one did. |
+| `run` | text | Optional. The run it came from, if it came from one. |
 | `state` | going\|finished\|cancelled\|failed |  |
 | `done` | number | How many of `of` are done. |
 | `of` | number | Optional. Absent while it is not known. |
@@ -99,7 +103,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, operation, subject, place, by, state, done, of, problem, started, ended} |  |
+| `items` | list of {id, operation, subject, place, by, client, run, state, done, of, problem, started, ended} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh

@@ -5,7 +5,7 @@ import { Link } from "react-router";
 import { useRead } from "../../api/client";
 import type { Ops } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Act, FormButton, Notice, Said, Section, Tag, TextField, Time, Who } from "../../ui";
+import { Act, By, FormButton, Notice, Said, Section, Tag, TextField, Time, Who } from "../../ui";
 
 type Entry = Ops["agents.memory"]["output"]["items"][number];
 
@@ -21,7 +21,7 @@ function One(p: { agent: string; e: Entry }) {
         {e.corrected_by && (
           <>
             {" "}
-            {t("Corrected by")} <Who id={e.corrected_by} />
+            {t("Corrected by")} <By of={e.corrected_by} />
           </>
         )}
         {e.accepted && (
@@ -77,7 +77,7 @@ export function Memory(p: { agent: string; name: string; on: boolean }) {
       {nothing ? (
         <p className="muted">{search ? t("Nothing it remembers has these words.") : t("{name} remembers nothing yet that you can see.", { name: p.name })}</p>
       ) : (
-        <ul className="memory" aria-label={t("What it remembers")}>
+        <ul className="agents-memory" aria-label={t("What it remembers")}>
           {x.items.map((e) => (
             <One key={e.id} agent={p.agent} e={e} />
           ))}

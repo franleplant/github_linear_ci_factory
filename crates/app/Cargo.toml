@@ -9,15 +9,17 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-chat.workspace = true
 serde_json.workspace = true
+chat.workspace = true
 kernel.workspace = true
+rulebook.workspace = true
 tickets.workspace = true
 access.workspace = true
 docs.workspace = true
 activity.workspace = true
 work.workspace = true
 outgoing.workspace = true
+connect.workspace = true
 files.workspace = true
 agents.workspace = true
 workflows.workspace = true
@@ -29,4 +31,5 @@ objects.workspace = true
 queue.workspace = true
 import.workspace = true
 inbox.workspace = true
+exchanges.workspace = true
 find.workspace = true

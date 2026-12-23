@@ -5,7 +5,8 @@
 //! be added.
 
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::LazyLock;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Way {
@@ -13,6 +14,17 @@ enum Way {
     In,
     /// What programs read. Whatever they look for is still there.
     Out,
+}
+
+/// Whether an operation is settled, so that a change which breaks programs is announced a year before.
+/// `cargo xtask promise AREA` settles those of an area.
+pub fn is_promised(op: &str) -> bool {
+    static ALL: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
+        let all: BTreeMap<String, Value> =
+            serde_json::from_str(include_str!("../../../docs/api/promised.json")).unwrap_or_default();
+        all.into_keys().collect()
+    });
+    ALL.contains(op)
 }
 
 /// What breaks between two forms of the same operation, in words. Both have `input` and `output`.

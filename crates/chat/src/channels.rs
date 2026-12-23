@@ -232,7 +232,7 @@ impl Command for CreateChannel {
             name,
             purpose: fits("The purpose", &i.purpose, 0, 500)?,
             topic: String::new(),
-            created_by: my.clone(),
+            created_by: tx.actor().author(),
             created_at: tx.now(),
             archived: false,
             keep_days: None,
@@ -478,13 +478,14 @@ impl Command for OpenDirect {
                 sponsors.push(Sponsoring { agent: id.clone(), sponsor });
             }
         }
-        between(tx, &my, tx.now(), all, sponsors)
+        let by = tx.actor().author();
+        between(tx, by, tx.now(), all, sponsors)
     }
 }
 /// The direct conversation between these, which is made the first time.
 fn between(
     tx: &mut Tx,
-    my: &str,
+    by: Author,
     at: u64,
     mut all: BTreeSet<String>,
     sponsors: Vec<Sponsoring>,
@@ -511,7 +512,7 @@ fn between(
         name: String::new(),
         purpose: String::new(),
         topic: String::new(),
-        created_by: my.into(),
+        created_by: by,
         created_at: at,
         archived: false,
         keep_days: None,
@@ -548,7 +549,7 @@ pub(crate) fn direct(tx: &mut Tx, by: &str, at: u64, members: &[String]) -> Resu
             sponsors.push(Sponsoring { agent: id.clone(), sponsor });
         }
     }
-    let c = between(tx, by, at, members.iter().cloned().collect(), sponsors)?;
+    let c = between(tx, Actor::member(by, "import").author(), at, members.iter().cloned().collect(), sponsors)?;
     // What is older would be shown after it.
     if crate::reading::line(tx, &c.subject())?.is_some_and(|l| l.last > 0) {
         return Err(Fault::conflict(

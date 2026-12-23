@@ -1,8 +1,8 @@
 // Lists of pull requests, and proposing a new one.
 import { ChevronDown, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router";
-import { useRead } from "../../api/client";
+import { Link, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { useAll, useRead } from "../../api/client";
 import type { Listed, Ops } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
 import { CheckField, Form, Loaded, Menu, More, Notice, Page, Picker, Reference, Tabs, TextField } from "../../ui";
@@ -53,7 +53,7 @@ function List(p: { view: View }) {
   const [query, setQuery] = useSearchParams();
   const repo = query.get("repo");
   const me = useRead("access.me", {}).data?.id;
-  const repos = useRead("code.repositories", {}).data?.items ?? [];
+  const repos = useAll("code.repositories", {}).data?.items ?? [];
   const here = repos.find((r) => r.id === repo || r.name === repo);
   const asked: Asked = {
     ...(repo ? { repo } : {}),
@@ -120,11 +120,20 @@ function Brings(p: { repo: string; from: string; into: string }) {
 function New() {
   const go = useNavigate();
   const [query, setQuery] = useSearchParams();
-  const repos = useRead("code.repositories", {});
+  // What was already said about the change, when it was made on screen.
+  const { state } = useLocation();
+  const [said] = useState(() => (state ?? {}) as { title?: string; why?: string });
+  const [asked, fork] = [query.get("repo"), query.get("from")];
+  const repos = useAll("code.repositories", {});
+  // Asked for by name, as reading the whole list can take longer.
+  const named = useRead("code.repository", { repo: asked ?? "" }, asked !== null);
+  const other = useRead("code.repository", { repo: fork ?? "" }, fork !== null);
+  if (asked !== null && !named.data) return <Loaded read={named}>{() => null}</Loaded>;
+  if (fork !== null && other.isPending) return <Loaded read={other}>{() => null}</Loaded>;
   return (
     <Loaded read={repos}>
       {(all) => {
-        const repo = all.items.find((r) => r.name === query.get("repo") || r.id === query.get("repo")) ?? all.items[0];
+        const repo = asked === null ? all.items[0] : named.data;
         const set = (change: Record<string, string>) => setQuery({ ...Object.fromEntries(query), ...change });
         if (!repo)
           return (
@@ -138,7 +147,7 @@ function New() {
             </Page>
           );
         // `from` names a copy of the repository that has the branch: /pulls/new?repo=shop&from=my-shop&branch=fix
-        const copy = all.items.find((r) => r !== repo && (r.name === query.get("from") || r.id === query.get("from")));
+        const copy = fork !== null && other.data?.id !== repo.id ? other.data : undefined;
         const [from, into] = [query.get("branch"), query.get("into") ?? repo.default_branch];
         return (
           <Page title={t("New pull request")} crumbs={[{ name: t("Pull requests"), to: "/pulls" }]}>
@@ -160,13 +169,13 @@ function New() {
                         <bdi>{repo.name}</bdi> <ChevronDown aria-hidden="true" />
                       </>
                     }
-                    choices={all.items.map((r) => ({ name: r.name, chosen: r === repo, run: () => setQuery({ repo: r.name }) }))}
+                    choices={all.items.map((r) => ({ name: r.name, chosen: r.id === repo.id, run: () => setQuery({ repo: r.name }) }))}
                   />
                 )}
                 <Branches key={`${(copy ?? repo).id}-from`} repo={(copy ?? repo).id} label={t("Branch with the change")} at={from} not={copy ? undefined : into} onPick={(branch) => set({ repo: repo.name, branch })} />
                 <Branches key={`${repo.id}-into`} repo={repo.id} label={t("Goes into")} at={into} onPick={(into) => set({ repo: repo.name, into })} />
               </div>
-              {query.get("from") && !copy && query.get("from") !== repo.name && query.get("from") !== repo.id ? (
+              {fork !== null && !other.data ? (
                 <Notice title={t("That copy cannot be seen")}>
                   <p>{t("It does not exist, or you have no access to it. Ask whoever made it, or choose a branch of this repository above.")}</p>
                 </Notice>
@@ -192,8 +201,8 @@ function New() {
                     })}
                     onDone={(d) => void go(home(d.pull.id))}
                   >
-                    <TextField name="title" label={t("Title")} required autoFocus maxLength={300} />
-                    <TextField name="description" label={t("What was asked, and what this changes")} hint={t("In plain words, for whoever has to judge it. A ticket that says so is enough.")} rows={6} />
+                    <TextField name="title" label={t("Title")} defaultValue={said.title ?? ""} required autoFocus maxLength={300} />
+                    <TextField name="description" label={t("What was asked, and what this changes")} hint={t("In plain words, for whoever has to judge it. A ticket that says so is enough.")} defaultValue={said.why ?? ""} rows={6} />
                     <TextField name="closes" label={t("Tickets it finishes")} hint={t("Their identifiers, such as k3f9x. They are done when this merges.")} mono />
                     <CheckField name="draft" label={t("It is a draft")} hint={t("Nobody is asked to review it yet.")} />
                   </Form>

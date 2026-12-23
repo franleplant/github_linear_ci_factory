@@ -1,0 +1,719 @@
+// One workflow: its runs, its text and versions, and what it considered.
+import { FlaskConical, Play, Save } from "lucide-react";
+import { type ReactNode, useDeferredValue, useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { useAct, useAll, useRead } from "../../api/client";
+import { type ConsideredEvent, type NotStartedReason, type Ops, type Scope, type WorkflowDefinition, type WorkflowProblem, events } from "../../api/ops.gen";
+import { fromServer, number, plural, rich, t } from "../../text";
+import { Act, By, Facts, FormButton, Loaded, More, Notice, ObjectPage, Page, Reference, RefusalText, Side, StatusMark, Tabs, Tag, TextField, Time, Who, toast } from "../../ui";
+import "../agents/agents.css";
+import { Canvas } from "../agents/Canvas";
+import { Describe } from "../agents/Describe";
+import { Editor } from "./Editor";
+import { RunPages } from "./rows";
+import { NewerParts } from "./Components";
+import { ChoosePlace, PlaceName, PlainLink, usePlaces, useWhere } from "./common";
+import { InputField, inputsOf } from "./inputs";
+import { WorkflowMark } from "./marks";
+import { Money } from "./Run";
+import { TryIt } from "./Try";
+import { Failing } from "./Problems";
+import { starters } from "./starters";
+
+type Detail = Ops["workflows.get"]["output"];
+
+/** Checks a text a moment after the last change. The answer before stays until the next. */
+function useChecked(place: string, text: string) {
+  const [settled, setSettled] = useState(text);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(text), 250);
+    return () => clearTimeout(timer);
+  }, [text]);
+  const now = useRead("workflows.check", { place, text: settled });
+  return { read: now, checked: useDeferredValue(now.data) };
+}
+
+/** What a workflow could do, in words, for whoever turns it on (WF-9). */
+export function Abilities(p: { all: string[] }) {
+  const places = usePlaces();
+  const named = (text: string) => text.replace(/\b[a-z]+:\w+/, (scope) => places.find((x) => x.scope === scope)?.name ?? scope);
+  return (
+    <ul className="abilities">
+      {p.all.map((a) => (
+        <li key={a}>{named(fromServer(a))}</li>
+      ))}
+    </ul>
+  );
+}
+
+function Problems(p: { problems: WorkflowProblem[] | undefined }) {
+  if (!p.problems) return null;
+  if (p.problems.length === 0)
+    return (
+      <StatusMark mark="done" tone="good">
+        {t("No mistakes found")}
+      </StatusMark>
+    );
+  return (
+    <div role="status" className="workflows-problems">
+      <StatusMark mark="failed" tone="bad">
+        {plural(p.problems.length, { one: "{n} mistake", other: "{n} mistakes" })}
+      </StatusMark>
+      <ul>
+        {p.problems.map((x, i) => (
+          <li key={i}>
+            {(x.line || x.step !== null) && (
+              <span className="muted">
+                {x.line ? t("Line {n}", { n: x.line }) : t("Step {n}", { n: (x.step ?? 0) + 1 })}
+                {x.field && (
+                  <>
+                    {" "}
+                    <span className="mono">{x.field}</span>
+                  </>
+                )}
+              </span>
+            )}{" "}
+            {fromServer(x.message)}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+type By = "drawing" | "text";
+const REMEMBERED = "workflow-shown-as";
+/** Whoever prefers one of the two finds it the next time as well. */
+function useShownAs(): [By, (by: By) => void] {
+  const [by, set] = useState<By>(() => (localStorage.getItem(REMEMBERED) === "text" ? "text" : "drawing"));
+  return [
+    by,
+    (next) => {
+      localStorage.setItem(REMEMBERED, next);
+      set(next);
+    },
+  ];
+}
+function ShownAs(p: { by: By; onChange: (by: By) => void }) {
+  return (
+    <fieldset className="workflows-choice">
+      <legend className="unseen">{t("Shown as")}</legend>
+      <button type="button" aria-pressed={p.by === "drawing"} onClick={() => p.onChange("drawing")}>
+        {t("Drawing")}
+      </button>
+      <button type="button" aria-pressed={p.by === "text"} onClick={() => p.onChange("text")}>
+        {t("Text")}
+      </button>
+    </fieldset>
+  );
+}
+
+/**
+ * The same workflow as a drawing. The server writes each change of it into the text, so that
+ * comments and order there stay. `definition` is what the text says now.
+ */
+function Drawn(p: { place: string; text: string; definition: WorkflowDefinition; problems: WorkflowProblem[]; onText: (text: string) => void; onBusy: (busy: boolean) => void }) {
+  const [drawn, setDrawn] = useState<{ definition: WorkflowDefinition; from: string }>();
+  const [asked, setAsked] = useState(drawn);
+  const wrote = useRef(p.text);
+  useEffect(() => {
+    const timer = setTimeout(() => setAsked(drawn), 250);
+    return () => clearTimeout(timer);
+  }, [drawn]);
+  const written = useRead("workflows.rewrite", { place: p.place, text: asked?.from ?? "", definition: asked?.definition ?? p.definition }, asked !== undefined);
+  const result = drawn && asked === drawn && !written.isPlaceholderData ? written.data?.text : undefined;
+  useEffect(() => {
+    if (result === undefined || result === wrote.current) return;
+    wrote.current = result;
+    p.onText(result);
+  }, [result]);
+  useEffect(() => () => p.onBusy(false), []);
+  useEffect(() => p.onBusy(drawn !== undefined && result === undefined && !written.error), [drawn, result, written.error]);
+  // The text was changed elsewhere, such as by undoing everything. The drawing begins again from it.
+  useEffect(() => {
+    if (p.text === wrote.current) return;
+    wrote.current = p.text;
+    setDrawn(undefined);
+  }, [p.text]);
+  return (
+    <>
+      <Canvas place={p.place} definition={drawn?.definition ?? p.definition} problems={p.problems} onChange={(definition) => setDrawn({ definition, from: drawn?.from ?? p.text })} />
+      <RefusalText error={written.error} />
+    </>
+  );
+}
+
+/** A workflow as a drawing or as text, with what is wrong with it and what it could do beside it. */
+function Write(p: { place: string; text: string; onText: (text: string) => void; actions: (ready: boolean) => ReactNode; onSave: () => void }) {
+  const { read, checked } = useChecked(p.place, p.text);
+  const [by, setBy] = useShownAs();
+  const [busy, setBusy] = useState(false);
+  // The last change of the drawing is written into the text before the text is shown.
+  const [next, setNext] = useState<By>();
+  useEffect(() => {
+    if (busy || !next) return;
+    setNext(undefined);
+    setBy(next);
+  }, [busy, next]);
+  const problems = checked?.problems ?? [];
+  return (
+    <div className="write" data-by={by}>
+      <div className="write-main">
+        <ShownAs by={next ?? by} onChange={setNext} />
+        <details className="workflows-describe">
+          <summary>{t("Say it in your own words")}</summary>
+          <Describe what="workflow" place={p.place as Scope} isNew={false} text={p.text} onText={p.onText} />
+        </details>
+        {by === "text" ? (
+          <Editor text={p.text} place={p.place} label={t("The workflow as text")} onChange={p.onText} onSave={p.onSave} problems={problems} />
+        ) : checked?.definition ? (
+          <Drawn place={p.place} text={p.text} definition={checked.definition} problems={problems.map((x) => ({ ...x, message: fromServer(x.message) }))} onText={p.onText} onBusy={setBusy} />
+        ) : (
+          checked && (
+            <Notice title={t("This text cannot be drawn")}>
+              <p>{t("Put the mistakes in it right first.")}</p>
+              <button type="button" className="button" onClick={() => setBy("text")}>
+                {t("Show the text")}
+              </button>
+            </Notice>
+          )
+        )}
+      </div>
+      <aside aria-label={t("What this workflow means")}>
+        <div className="write-actions">{p.actions(!busy)}</div>
+        {checked ? <Problems problems={checked.problems} /> : <Loaded read={read}>{() => null}</Loaded>}
+        {checked && checked.problems.length === 0 && (
+          <Side title={t("Once it is on, it")}>
+            <Abilities all={checked.abilities} />
+          </Side>
+        )}
+      </aside>
+    </div>
+  );
+}
+
+export function NewWorkflow() {
+  const go = useNavigate();
+  const place = useWhere() ?? "org";
+  const given = (useLocation().state as { text?: string } | null)?.text;
+  const [text, setText] = useState(given ?? starters[0]?.text ?? "");
+  const save = useAct("workflows.save");
+  const send = () => !save.isPending && save.mutate({ place, text }, { onSuccess: (w) => void go(`/workflows/w/${w.id}/text`) });
+  return (
+    <Page title={t("New workflow")} crumbs={[{ name: t("Workflows"), to: "/workflows/all" }]} actions={<ChoosePlace every={false} />} wide>
+      <div className="starters" role="group" aria-label={t("Start from")}>
+        {starters.map((s) => (
+          <button key={s.name} type="button" className="starter" aria-pressed={text === s.text} onClick={() => setText(s.text)}>
+            <strong>{s.name}</strong>
+            <span className="muted small">{s.about}</span>
+          </button>
+        ))}
+      </div>
+      <Write
+        place={place}
+        text={text}
+        onText={setText}
+        onSave={send}
+        actions={(ready) => (
+          <>
+            <button type="button" className="button primary" disabled={!ready} aria-busy={save.isPending} onClick={send}>
+              <Save aria-hidden="true" />
+              {t("Save workflow")}
+            </button>
+            <p className="muted small">{t("It does nothing until you turn it on.")}</p>
+            <RefusalText error={save.error} />
+          </>
+        )}
+      />
+    </Page>
+  );
+}
+
+function Text(p: { detail: Detail }) {
+  const { workflow: w, version, at } = p.detail;
+  const [base, setBase] = useState({ text: version.text, at });
+  const [by, setBy] = useShownAs();
+  const [text, setText] = useState(version.text);
+  const save = useAct("workflows.save", () => ({ expect: { subject: `workflow:${w.id}`, version: base.at } }));
+  const changed = text !== base.text;
+  // Someone else saved. Without changes of one's own there is nothing to decide.
+  useEffect(() => {
+    if (version.text !== base.text && !changed) {
+      setText(version.text);
+      setBase({ text: version.text, at });
+    } else if (version.text === base.text && at !== base.at) setBase({ text: base.text, at });
+  }, [version.text, at, changed, base]);
+  if (w.path)
+    return (
+      <>
+        <p className="muted">
+          {rich("It is kept in {path}. Change it there, through a pull request.", { path: <span className="mono">{w.path}</span> })}
+        </p>
+        <ShownAs by={by} onChange={setBy} />
+        {by === "text" ? <Editor text={version.text} place={w.place} label={t("The workflow as text")} /> : <Canvas place={w.place} definition={version.definition} />}
+      </>
+    );
+  const theirs = version.text !== base.text;
+  const send = () => {
+    if (save.isPending || !changed) return;
+    save.mutate(
+      { workflow: w.id, text },
+      {
+        onSuccess: (saved) => {
+          // One that waits is among the versions, and what is in force stays here.
+          if (saved.waits) setText(version.text);
+          else setBase({ text, at });
+          toast({ text: saved.waits ? t("Saved as version {n}. It waits to be accepted.", { n: saved.waits.version }) : t("Saved as version {n}", { n: saved.version }) });
+        },
+      },
+    );
+  };
+  return (
+    <Write
+      place={w.place}
+      text={text}
+      onText={setText}
+      onSave={send}
+      actions={(ready) => (
+        <>
+          {theirs && (
+            <div className="notice boxed" role="alert">
+              <strong>{t("Someone else saved another version")}</strong>
+              <p>{t("Your text is kept here and not saved.")}</p>
+              <button type="button" className="button" onClick={() => setBase({ text: version.text, at })}>
+                {t("Go on with mine")}
+              </button>
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  setText(version.text);
+                  setBase({ text: version.text, at });
+                }}
+              >
+                {t("Take theirs")}
+              </button>
+            </div>
+          )}
+          <button type="button" className="button primary" disabled={!changed || theirs || !ready} aria-busy={save.isPending} onClick={send}>
+            <Save aria-hidden="true" />
+            {t("Save workflow")}
+          </button>
+          {changed && !theirs && (
+            <button type="button" className="button quiet" onClick={() => setText(base.text)}>
+              {t("Undo all changes")}
+            </button>
+          )}
+          <Link className="button quiet" to={`/workflows/w/${w.id}/test`} state={{ text }}>
+            <FlaskConical aria-hidden="true" />
+            {t("Test this")}
+          </Link>
+          <RefusalText error={theirs ? null : save.error} />
+        </>
+      )}
+    />
+  );
+}
+
+function Versions(p: { detail: Detail }) {
+  const { workflow: w } = p.detail;
+  const lines = useAll("workflows.versions", { workflow: w.id });
+  const [chosen, setChosen] = useState<number>();
+  const all = [...(lines.data?.items ?? [])].reverse();
+  const shown = chosen ?? all[0]?.number ?? w.version;
+  const now = useRead("workflows.get", { workflow: w.id, version: shown });
+  const before = useRead("workflows.get", { workflow: w.id, version: shown - 1 }, shown > 1);
+  const save = useAct("workflows.save");
+  return (
+    <Loaded read={lines}>
+      {() => (
+        <div className="workflows-versions">
+          <ol aria-label={t("Versions")}>
+            {all.map((v) => (
+              <li key={v.number}>
+                <button type="button" aria-pressed={v.number === shown} onClick={() => setChosen(v.number)}>
+                  <strong className="tabular">{t("Version {n}", { n: v.number })}</strong>
+                  {v.number === w.version && <Tag tone="active">{t("In force")}</Tag>}
+                  <span className="muted small">
+                    <By of={v.by} /> <Time at={v.at} />
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+          <Loaded read={now}>
+            {(d) => (
+              <div className="version">
+                <header>
+                  <p className="muted small">{shown > 1 ? t("What version {n} changed", { n: shown }) : t("The first version")}</p>
+                  {!w.path && shown !== w.version && (
+                    <button
+                      type="button"
+                      className="button"
+                      aria-busy={save.isPending}
+                      onClick={() => save.mutate({ workflow: w.id, text: d.version.text }, { onSuccess: (x) => toast({ text: t("Version {old} is in force again, as version {n}", { old: shown, n: x.version }) }) })}
+                    >
+                      {t("Restore this version")}
+                    </button>
+                  )}
+                </header>
+                <RefusalText error={save.error} />
+                {(shown === 1 || before.data) && (
+                  <Editor key={shown} text={d.version.text} place={w.place} label={t("Version {n}", { n: shown })} {...(shown > 1 && before.data ? { before: before.data.version.text } : {})} />
+                )}
+              </div>
+            )}
+          </Loaded>
+        </div>
+      )}
+    </Loaded>
+  );
+}
+
+const reasons: Record<NotStartedReason, string> = {
+  condition: t("A condition did not hold"),
+  paused: t("The workflow was paused"),
+  overlap: t("Another run was active"),
+  too_many: t("Too many runs in the hour"),
+  loop: t("It would have gone in a circle"),
+  access: t("No access"),
+  broken: t("It could not be worked out"),
+  emergency: t("An emergency stop was in force"),
+};
+
+function OneConsidered(p: { event: ConsideredEvent }) {
+  const go = useNavigate();
+  const { outcome, replayed, at, id } = p.event;
+  const event = p.event.event as { kind: string; subject?: string };
+  const run = "started" in outcome ? outcome.started.run : replayed;
+  return (
+    <li>
+      <div className="considered">
+        <span>{t((events[event.kind] ?? event.kind).replace(/\.$/, ""))}</span>
+        {event.subject && <Reference subject={event.subject} plain />}
+        <span className="muted small">
+          <Time at={at} />
+        </span>
+      </div>
+      <div className="considered">
+        {run ? (
+          <Reference subject={`run:${run}`} />
+        ) : (
+          "not" in outcome && (
+            <>
+              <StatusMark mark="empty">{reasons[outcome.not.reason]}</StatusMark>
+              <span className="small">{fromServer(outcome.not.why)}</span>
+              {outcome.not.reason === "loop" && p.event.from && <PlainLink to={`/workflows/run/${p.event.from}`}>{t("Show the whole chain")}</PlainLink>}
+            </>
+          )
+        )}
+        {!run && <Act op="workflows.replay" input={{ considered: id }} label={t("Start it now")} onDone={(r) => void go(`/workflows/run/${r.id}`)} />}
+        <Link className="button quiet" to={`/workflows/w/${p.event.workflow}/test?event=${id}`}>
+          {t("Test with this")}
+        </Link>
+      </div>
+    </li>
+  );
+}
+function Considered(p: { workflow: string; missed: number }) {
+  const [after, setAfter] = useState<(string | undefined)[]>([undefined]);
+  const [missed, setMissed] = useState(false);
+  return (
+    <>
+      {p.missed > 0 && (
+        <fieldset className="workflows-choice">
+          <legend className="unseen">{t("Which events")}</legend>
+          {[false, true].map((m) => (
+            <button key={String(m)} type="button" aria-pressed={missed === m} onClick={() => setMissed(m)}>
+              {m ? t("Missed while paused, {n}", { n: p.missed }) : t("All")}
+            </button>
+          ))}
+        </fieldset>
+      )}
+      <ol className="considered-list">
+        {after.map((a, i) => (
+          <ConsideredPage key={a ?? "first"} workflow={p.workflow} missed={missed} after={a} {...(i === after.length - 1 ? { onMore: (n: string) => setAfter([...after, n]) } : {})} />
+        ))}
+      </ol>
+    </>
+  );
+}
+function ConsideredPage(p: { workflow: string; missed: boolean; after: string | undefined; onMore?: (next: string) => void }) {
+  const read = useRead("workflows.history", { workflow: p.workflow, missed: p.missed, ...(p.after ? { after: p.after } : {}) });
+  return (
+    <Loaded read={read}>
+      {(r) => (
+        <>
+          {r.items.map((e) => (
+            <OneConsidered key={e.id} event={e} />
+          ))}
+          {r.items.length === 0 && !p.after && (
+            <li>
+              <Notice title={t("Nothing to consider yet")}>
+                <p>{t("Every event it listens to appears here, with the run it started or the reason it did not.")}</p>
+              </Notice>
+            </li>
+          )}
+          {p.onMore && r.next && (
+            <li>
+              <More next={r.next} busy={read.isFetching} onMore={() => r.next && p.onMore?.(r.next)} />
+            </li>
+          )}
+        </>
+      )}
+    </Loaded>
+  );
+}
+
+/** Starts it by hand. If it asks for something, that is asked first. */
+function StartByHand(p: { detail: Detail }) {
+  const go = useNavigate();
+  const { workflow: w, version } = p.detail;
+  const inputs = version.definition.inputs ?? [];
+  const open = (r: { id: string }) => void go(`/workflows/run/${r.id}`);
+  if (inputs.length === 0) return <Act op="workflows.start" input={{ workflow: w.id }} icon={Play} primary onDone={open} />;
+  return (
+    <FormButton op="workflows.start" primary icon={<Play aria-hidden="true" />} input={(form) => ({ workflow: w.id, inputs: inputsOf(inputs, form) })} onDone={open}>
+      {inputs.map((i) => (
+        <InputField key={i.name} input={i} />
+      ))}
+    </FormButton>
+  );
+}
+
+function Actions(p: { detail: Detail }) {
+  const { workflow: w, version, abilities, at } = p.detail;
+  const go = useNavigate();
+  const me = useRead("access.me", {}).data?.id;
+  const expect = { subject: `workflow:${w.id}`, version: at };
+  if (w.status === "removed") return null;
+  const byHand = version.definition.on?.some((x) => x.by_hand);
+  return (
+    <>
+      {w.status === "on" && byHand && <StartByHand detail={p.detail} />}
+      {w.status !== "on" && (
+        <FormButton op="workflows.turn_on" primary editing={expect} input={() => ({ workflow: w.id })}>
+          <p>{t("From then on, it does these things by itself:")}</p>
+          <Abilities all={abilities} />
+          {w.status === "draft" && <p className="muted small">{t("You will be accountable for it, and it can do no more than you can.")}</p>}
+        </FormButton>
+      )}
+      {w.status === "on" && <Act op="workflows.pause" input={{ workflow: w.id }} undo={() => ({ op: "workflows.turn_on", input: { workflow: w.id } })} />}
+      {me && me !== w.owner && <Act op="workflows.take_over" input={{ workflow: w.id }} />}
+      {!w.path && w.status !== "draft" && !w.waits && (
+        <Act op="workflows.review" input={{ workflow: w.id, needed: !w.reviewed }} label={w.reviewed ? t("Stop asking for a second person") : t("Ask for a second person")} />
+      )}
+      {!w.path && <Act op="workflows.remove" input={{ workflow: w.id }} onDone={() => void go("/workflows/all")} />}
+    </>
+  );
+}
+
+/** A change that waits for others: because of who made it, or because every change needs a second person (WF-5, CODE-18). */
+function WaitsForOthers(p: { workflow: Detail["workflow"]; waits: NonNullable<Detail["workflow"]["waits"]> }) {
+  const { version, widens, by, beyond = [], outside = false, accepted = [] } = p.waits;
+  const w = p.workflow;
+  const me = useRead("access.me", {}).data?.id;
+  const input = { workflow: w.id, version };
+  return (
+    <div className="notice boxed" role="status">
+      <strong>{t("Version {n} waits to be accepted", { n: version })}</strong>
+      <p>
+        {rich("{who} changed this workflow. Version {n} stays in force until a person who manages it accepts the change.", { who: <By of={by} />, n: w.version })}
+      </p>
+      {outside && <p>{t("The run that changed it had read something from outside that nobody accepted. Look closely at what it says now.")}</p>}
+      {beyond.length > 0 && (
+        <>
+          <p>{accepted.length > 0 ? t("Nobody who accepted it so far may do this themselves, so it needs someone who may:") : t("Whoever changed it may not do this themselves, and the workflow would do it for them:")}</p>
+          <Abilities all={beyond} />
+        </>
+      )}
+      {accepted.length > 0 && (
+        <p className="muted">
+          {t("Accepted so far by:")} <Members ids={accepted} />
+        </p>
+      )}
+      {widens.length > 0 && (
+        <>
+          <p>{t("It would do more than before:")}</p>
+          <Abilities all={widens} />
+        </>
+      )}
+      <div className="actions">
+        {!(w.reviewed && me === by.member) && !(me && accepted.includes(me)) && <Act op="workflows.accept" input={input} />}
+        <Act op="workflows.decline" input={input} />
+        <Link className="button quiet" to={`/workflows/w/${w.id}/versions`}>
+          {t("See what changed")}
+        </Link>
+      </div>
+    </div>
+  );
+}
+function Members(p: { ids: string[] }) {
+  return (
+    <span className="workflows-members">
+      {p.ids.map((id) => (
+        <Who key={id} id={id} />
+      ))}
+    </span>
+  );
+}
+
+/** Who made it what it is, where that limits it, and how a person ends that (CODE-18). */
+function MadeBy(p: { detail: Detail }) {
+  const { workflow: w, version, abilities } = p.detail;
+  const { agents, held_back, beyond_you } = p.detail.authors;
+  if (w.status === "draft" || (agents.length === 0 && held_back.length === 0)) return null;
+  return (
+    <div className="notice boxed" role="status">
+      {agents.length > 0 ? (
+        <>
+          <strong>{t("Agents had a part in this, and no person has accepted it since")}</strong>
+          <p>
+            <Members ids={agents} />
+          </p>
+          <p>{w.held ? t("It is paused, because one of them is paused or gone. It goes on when that agent can work again, or when you accept it.") : t("It can do no more than each of them may, and pauses when one of them does.")}</p>
+        </>
+      ) : (
+        <strong>{t("It cannot do everything that its text allows")}</strong>
+      )}
+      {held_back.length > 0 && (
+        <>
+          <p>{t("Its text allows this, but not everyone who changed it could do it then, so it does not happen:")}</p>
+          <Abilities all={held_back} />
+        </>
+      )}
+      <div className="actions">
+        <FormButton op="workflows.accept" label={t("Accept as it stands")} input={() => ({ workflow: w.id, version: version.number })}>
+          <p>{t("You agree with all of its text as it is now. From then on it can do this, as far as you may do it yourself at this moment:")}</p>
+          <Abilities all={abilities.filter((a) => !beyond_you.includes(a))} />
+          {beyond_you.length > 0 && (
+            <>
+              <p>{t("It still cannot do this, because you may not:")}</p>
+              <Abilities all={beyond_you} />
+            </>
+          )}
+        </FormButton>
+      </div>
+    </div>
+  );
+}
+
+/** A change in the code that waits, because it could do more than before (CODE-18). */
+function Waits(p: { workflow: Detail["workflow"] }) {
+  const w = p.workflow;
+  const repo = w.place.startsWith("repo:") ? w.place.slice("repo:".length) : "";
+  const files = useRead("workflows.in_code", { repo }, Boolean(repo && w.path)).data?.files;
+  const file = files?.find((f) => f.workflow === w.id);
+  if (w.waits) return <WaitsForOthers workflow={w} waits={w.waits} />;
+  if (!file?.waits && !file?.problem) return null;
+  return (
+    <div className="notice boxed" role="status">
+      {file.problem && (
+        <>
+          <strong>{t("The text on the default branch cannot be used")}</strong>
+          <p>{fromServer(file.problem)}</p>
+          <p className="muted">{t("The version before it stays in force.")}</p>
+        </>
+      )}
+      {file.waits && (
+        <>
+          <strong>{t("Version {n} would do more than before", { n: file.waits.version })}</strong>
+          <Abilities all={file.waits.widens} />
+          <p className="muted">
+            {rich("{who} brought it to the default branch. Until someone who manages the repository accepts it, the version before it runs.", { who: <By of={file.waits.by} /> })}
+          </p>
+          <Act op="workflows.accept" input={{ workflow: w.id, version: file.waits.version }} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function Budget(p: { workflow: string; run: number | null | undefined }) {
+  const budget = useRead("budgets.get", { budget: `workflow:${p.workflow}` }).data?.budget;
+  return (
+    <Side title={t("Budget")}>
+      {budget ? <Money money={budget} /> : <p className="muted">{t("No limit of its own. One run can cost {amount} at most.", { amount: number(p.run ?? 5, { style: "currency", currency: "USD" }) })}</p>}
+      <FormButton op="budgets.set" editing={budget ? `budget:${budget.id}` : undefined} input={(form) => ({ budget: `workflow:${p.workflow}`, dollars: Number(form.get("dollars")), days: Number(form.get("days")) || 30 })}>
+        <TextField name="dollars" label={t("Dollars")} type="number" required autoFocus {...(budget ? { defaultValue: String(budget.limit / 1e6) } : {})} />
+        <TextField name="days" label={t("Days until it starts again from nothing")} type="number" required defaultValue={String((budget?.period ?? 30 * 86_400_000) / 86_400_000)} />
+      </FormButton>
+    </Side>
+  );
+}
+
+export function OneWorkflow() {
+  const { id = "", tab = "runs" } = useParams();
+  const read = useRead("workflows.get", { workflow: id });
+  return (
+    <Loaded read={read}>
+      {(d) => {
+        const { workflow: w, version, abilities, next_at } = d;
+        const to = `/workflows/w/${w.id}`;
+        const tabs = [
+          { to, name: t("Runs") },
+          { to: `${to}/text`, name: t("Steps") },
+          { to: `${to}/test`, name: t("Test") },
+          { to: `${to}/versions`, name: t("Versions") },
+          { to: `${to}/events`, name: t("What it considered"), ...(w.missed > 0 ? { count: w.missed } : {}) },
+        ];
+        const facts: [string, ReactNode][] = [
+          [t("Accountable"), <Who key="o" id={w.owner} />],
+          [t("Where"), <PlaceName key="p" scope={w.place} />],
+          [t("Version"), number(w.version)],
+          ...(w.reviewed ? [[t("Changes"), t("Need a second person")] as [string, ReactNode]] : []),
+          ...(next_at ? [[t("Next start"), <Time key="n" at={next_at} />] as [string, ReactNode]] : []),
+        ];
+        return (
+          <ObjectPage
+            key={w.id}
+            subject={`workflow:${w.id}`}
+            title={w.name}
+            crumbs={[{ name: t("Workflows"), to: "/workflows/all" }]}
+            status={<WorkflowMark status={w.status} />}
+            facts={w.about && <bdi>{w.about}</bdi>}
+            actions={<Actions detail={d} />}
+            tabs={<Tabs label={t("About this workflow")} at={tab === "runs" ? to : `${to}/${tab}`} tabs={tabs} />}
+            side={
+              tab !== "text" && (
+                <>
+                  <Side title={t("About this workflow")}>
+                    <Facts facts={facts} />
+                  </Side>
+                  <Side title={t("What it does")}>
+                    <Abilities all={abilities} />
+                    {w.shared && w.status !== "removed" && <PlainLink to={`/workflows/component/${w.id}`}>{t("How others use it")}</PlainLink>}
+                  </Side>
+                  <Budget workflow={w.id} run={version.definition.limits?.dollars} />
+                </>
+              )
+            }
+          >
+            <Waits workflow={w} />
+            {version.number === w.version && <MadeBy detail={d} />}
+            <Failing workflow={w.id} />
+            <NewerParts of={version.definition} />
+            {tab === "text" ? (
+              <Text detail={d} />
+            ) : tab === "test" ? (
+              <TryIt detail={d} />
+            ) : tab === "versions" ? (
+              <Versions detail={d} />
+            ) : tab === "events" ? (
+              <Considered workflow={w.id} missed={w.missed} />
+            ) : (
+              <RunPages
+                workflow={w.id}
+                empty={
+                  <Notice title={t("It has not run yet")}>
+                    <p>{w.status === "on" ? t("It waits for something to start it.") : t("Turn it on, and it runs when something starts it.")}</p>
+                  </Notice>
+                }
+              />
+            )}
+          </ObjectPage>
+        );
+      }}
+    </Loaded>
+  );
+}

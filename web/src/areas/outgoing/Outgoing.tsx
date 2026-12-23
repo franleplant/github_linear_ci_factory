@@ -2,10 +2,10 @@
 import { Pencil, Plus, Send } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Route, Routes, useNavigate, useParams } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import { type AddressView, type Attempt, type Delivery, events } from "../../api/ops.gen";
 import { list, plural, t } from "../../text";
-import { Act, Facts, FormButton, Loaded, More, Notice, ObjectPage, Page, Reference, Row, Rows, Section, SelectField, Side, Tabs, TextField, Time, Who } from "../../ui";
+import { Act, By, Facts, FormButton, Loaded, More, Notice, ObjectPage, Page, Reference, Row, Rows, Section, SelectField, Side, Tabs, TextField, Time } from "../../ui";
 import { AddressState, DeliveryState } from "./state";
 import "./outgoing.css";
 
@@ -35,7 +35,7 @@ function AddressFields(p: { address?: AddressView }) {
 
 function NewAddress() {
   const go = useNavigate();
-  const teams = useRead("access.teams", {});
+  const teams = useAll("access.teams", {});
   return (
     <FormButton
       op="outgoing.create"
@@ -86,7 +86,8 @@ function Addresses() {
 }
 
 function Stretch(p: { address: string; failed: boolean; after: string | undefined; onMore?: (next: string) => void }) {
-  const read = useRead("outgoing.deliveries", { address: p.address, failed: p.failed, ...(p.after ? { after: p.after } : {}) }, true, (r) => r.items.some(sending));
+  // A new request comes just after what it tells about, and nothing says so. Older ones only change while they are sent.
+  const read = useRead("outgoing.deliveries", { address: p.address, failed: p.failed, ...(p.after ? { after: p.after } : {}) }, true, (r) => !p.after || r.items.some(sending));
   const next = read.data?.next;
   return (
     <>
@@ -175,7 +176,7 @@ function Address(p: { failed?: boolean }) {
                   [t("Web address"), <span key="url" className="mono long">{a.url}</span>],
                   [t("Sends"), a.kinds.length ? list(a.kinds) : t("Everything")],
                   [t("From where"), a.place === ORG ? t("The whole organization") : <Reference key="place" subject={a.place} />],
-                  [t("Sees what is visible to"), <Who key="by" id={a.by} />],
+                  [t("Sees what is visible to"), <By key="by" of={{ member: a.by, client: a.client ?? null }} />],
                   [t("Key for checking"), <span key="key" className="mono long">{a.public_key}</span>],
                 ]}
               />

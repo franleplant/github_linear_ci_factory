@@ -1,6 +1,7 @@
 use crate::account::model::{Mail, send};
 use crate::members::check_role;
 use crate::model::*;
+use crate::teams::{forget, remember};
 use kernel::access::{Place, names};
 use kernel::tx::Page;
 use kernel::*;
@@ -71,7 +72,7 @@ impl Command for Invite {
             if tx.get::<Place>(&p.0)?.is_none() {
                 return Err(Fault::not_found("such place"));
             }
-            tx.allow(Action::ChangePolicy, p)?;
+            tx.allow(Action::ChangeAccess, p)?;
         }
         if role != Role::Guest {
             check_role(tx, me(tx)?.as_ref(), None, role)?;
@@ -86,7 +87,7 @@ impl Command for Invite {
             role,
             place: i.place,
             level,
-            by: tx.actor().member.clone(),
+            by: tx.actor().author(),
             expires: tx.now() + days * DAY,
         };
         tx.put(&v)?;
@@ -151,10 +152,10 @@ pub fn accept(tx: &mut Tx, j: &Joining) -> Result<Member, Fault> {
         (None, None) => None,
     };
     let v = found.filter(|v| v.expires > tx.now()).ok_or_else(gone)?;
-    let by = Actor::member(&v.by, "system");
+    let by = Actor::member(&v.by.member, "system");
     let still = tx.explain(&by, &v.scope())?.standing.level >= Level::Manage;
     let owner_still = !matches!(v.role, Role::Owner | Role::Admin)
-        || tx.get::<Member>(&v.by)?.is_some_and(|m| m.active && m.role == Role::Owner);
+        || tx.get::<Member>(&v.by.member)?.is_some_and(|m| m.active && m.role == Role::Owner);
     if !still || !owner_still {
         return Err(Fault::conflict("Whoever invited you can no longer do so. Ask for a new invitation."));
     }
@@ -172,11 +173,13 @@ pub fn accept(tx: &mut Tx, j: &Joining) -> Result<Member, Fault> {
         }
     };
     tx.put(&member)?;
+    forget(tx, &Scope::org(), &member.id)?;
     if let Some(place) = &v.place {
         let to = Subject::Member(member.id.clone());
         let now = tx.list::<Grant>(&(&place.0, "member", &member.id), None, 1)?.items.first().map(|g| g.level);
         if now.is_none_or(|l| l < v.level) {
-            tx.put(&Grant { scope: place.clone(), subject: to, level: v.level })?;
+            tx.put(&Grant { scope: place.clone(), subject: to.clone(), level: v.level })?;
+            remember(tx, (place, &to), (now.unwrap_or(Level::None), v.level), false, None)?;
         }
     }
     tx.remove(&v)?;

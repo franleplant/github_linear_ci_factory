@@ -430,6 +430,10 @@ pub enum Trouble {
     Refused {
         why: String,
     },
+    /// Evidence that the rules ask for is not there for what was tested (MQ-2).
+    Evidence {
+        why: String,
+    },
 }
 
 /// What a pull request adds to a combined version.
@@ -479,6 +483,14 @@ pub struct Test {
     /// Why what is in it cannot be relied on, if it cannot (ACC-14).
     #[serde(default)]
     pub untrusted: Option<Untrusted>,
+    /// Its checks may have passed, and runs still have to make evidence again that the rules ask
+    /// for (MQ-2).
+    #[serde(default)]
+    pub proving: bool,
+    /// The workflow files that count here as this version has them, because people who manage the
+    /// repository accepted every change to them (CODE-17).
+    #[serde(default)]
+    pub redefined: Vec<String>,
     /// In millionths of a dollar.
     pub cost: u64,
 }
@@ -501,7 +513,8 @@ impl Test {
             return Verdict::Untested;
         }
         let all = self.checks.iter().map(|c| c.verdict(retries).into());
-        all.fold(rule::Verdict::Passed, rule::both).into()
+        let more = if self.proving { rule::Verdict::Testing } else { rule::Verdict::Passed };
+        all.fold(more, rule::both).into()
     }
 }
 impl Record for Test {

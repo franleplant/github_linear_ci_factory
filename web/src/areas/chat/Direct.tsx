@@ -2,10 +2,10 @@
 import { Eye, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { useAct, useRead } from "../../api/client";
+import { useAct, useAll, useRead } from "../../api/client";
 import type { AnsweringFor, Channel, Member } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { Act, Avatar, Dialog, Picker, RefusalText, useCommand, useMembers } from "../../ui";
+import { Act, Dialog, Picker, RefusalText, Who, useCommand, useMembers } from "../../ui";
 
 /** Who reads a conversation because they are responsible for an agent in it. */
 export function AnsweredFor(p: { sponsors: AnsweringFor[] }) {
@@ -71,7 +71,7 @@ function Choose(p: { from: string[]; onDone: () => void }) {
   const act = useAct("chat.open_direct");
   const go = useNavigate();
   const members = useMembers();
-  const teams = new Map(useRead("access.teams", {}).data?.items.map((s) => [s.scope, s.name]));
+  const teams = new Map(useAll("access.teams", {}).data?.items.map((s) => [s.scope, s.name]));
   const me = useRead("access.me", {}).data?.id;
   const rest = [...members.values()].filter((m) => m.active && m.id !== me && !who.includes(m.id));
   const sponsors = who.flatMap((id) => {
@@ -85,8 +85,7 @@ function Choose(p: { from: string[]; onDone: () => void }) {
         <ul className="chosen">
           {who.map((id) => (
             <li key={id}>
-              <Avatar member={members.get(id)} />
-              <bdi>{members.get(id)?.name}</bdi>
+              <Who id={id} />
               <button type="button" className="icon-button" aria-label={t("Remove {name}", { name: members.get(id)?.name ?? "" })} onClick={() => setWho(who.filter((x) => x !== id))}>
                 <X aria-hidden="true" />
               </button>

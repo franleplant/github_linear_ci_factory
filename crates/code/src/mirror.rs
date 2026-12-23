@@ -53,7 +53,7 @@ pub struct Mirror {
     #[serde(default)]
     pub pulls: Option<String>,
     /// It works with their access, and stops when they lose it.
-    pub set_by: String,
+    pub set_by: kernel::Author,
     pub set_at: u64,
     /// Which of the times it was asked for counts. Earlier ones do nothing.
     pub turn: u64,
@@ -192,7 +192,7 @@ pub fn job(v: &View, payload: &Value) -> Result<Option<Result<Job, String>>, Fau
     let Some(repo) = found.filter(|r| r.state == RepoState::Active) else {
         return Ok(Some(Err("This repository is archived or deleted.".into())));
     };
-    if v.level_for(&Actor::member(&mirror.set_by, "mirror"), &repo.scope())? < Level::Manage {
+    if v.level_for(&Actor::member(&mirror.set_by.member, "mirror"), &repo.scope())? < Level::Manage {
         let why = "Whoever set this up no longer manages this repository. Someone who does has to set it up again.";
         return Ok(Some(Err(why.into())));
     }
@@ -310,7 +310,7 @@ pub fn arrived(tx: &mut Tx, job: &Job, pack: Option<Pack>, moves: &[Move]) -> Re
 }
 
 /// For setting one up.
-pub(crate) fn set(tx: &mut Tx, repo: &Repo, by: &str, new: NewMirror) -> Result<Mirror, Fault> {
+pub(crate) fn set(tx: &mut Tx, repo: &Repo, by: kernel::Author, new: NewMirror) -> Result<Mirror, Fault> {
     let NewMirror { direction, url, user, secret, branches, pulls, beside } = new;
     let old = get(tx, &repo.id, direction)?;
     let same = old.as_ref().filter(|o| o.url == url && o.user == user);
@@ -327,7 +327,7 @@ pub(crate) fn set(tx: &mut Tx, repo: &Repo, by: &str, new: NewMirror) -> Result<
         branches,
         beside,
         pulls,
-        set_by: by.into(),
+        set_by: by,
         set_at: tx.now(),
         turn: old.as_ref().map_or(0, |o| o.turn),
         wanted: 0,

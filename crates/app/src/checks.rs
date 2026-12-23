@@ -1,14 +1,16 @@
 //! Connects code with workflows: the workflows that a repository keeps, whether its code can be
 //! relied on, and the results of checks about it.
 
+use ::pulls::Pull;
 use code::model::{BranchDeleted, BranchMoved, Changed, HEADS, Ref, Repo, RepoState};
 use kernel::access::Copy;
 use kernel::{Event, EventType, Fault, Scope, Tx, View};
 use objects::object::Mode;
 use objects::{Oid, Source, walk};
+use tickets::model::Ticket;
 use workflows::expr::fits;
-use workflows::in_code::{self, Code, CodeFile, FOLDER};
-use workflows::model::{Check, CheckEnded, CheckState, Contents, FailedCase};
+use workflows::in_code::{self, Brought, Code, CodeFile, FOLDER};
+use workflows::model::{Check, CheckEnded, CheckReceived, CheckState, Contents, FailedCase};
 
 /// The most files, and bytes in one, that are looked at.
 const FILES: usize = 200;
@@ -28,6 +30,10 @@ pub fn on_branch(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         let Some(repo) = tx.get::<Repo>(&repo.to_owned())? else { return Ok(None) };
         if is_outside(tx, &repo)? {
             return Ok(None);
+        }
+        if deleted {
+            workflows::doors::branch_gone(tx, &repo.id, branch)?;
+            workflows::trouble::branch_gone(tx, &repo.id, branch)?;
         }
         let at = |k: &str| e.data[k].as_str().and_then(|t| t.parse::<Oid>().ok());
         // What was accepted only counts where it takes effect.
@@ -116,7 +122,8 @@ pub fn on_check(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         let tree = code.commit(id).map_err(code::packs::fault)?.tree;
         // The queue counts tries, and says itself what passed on a version it made. And what passed
         // on exactly these contents stays that way (MQ-5).
-        let known = code::checks::not_passed(tx, &r, tree, std::slice::from_ref(&name))?.is_empty();
+        let known = tx.get::<code::checks::CheckResult>(&(r.id.clone(), tree.to_string(), name.clone()))?;
+        let known = known.is_some_and(|r| r.passed);
         if queue::line::is_ours(tx, &repo, &commit)? || (known && !passed) {
             return Ok(());
         }
@@ -124,9 +131,89 @@ pub fn on_check(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     })
 }
 
+/// Whether a rule for branches asks for a check of this name, in this repository or in any.
+pub fn is_required(v: &View, repo: Option<&str>, name: &str) -> Result<bool, Fault> {
+    let rules = match repo {
+        Some(r) => v.list::<code::model::Rule>(&(r,), None, usize::MAX)?,
+        None => v.list::<code::model::Rule>(&(), None, usize::MAX)?,
+    };
+    Ok(rules.items.iter().any(|r| !r.removed && !r.rule.report_only && r.rule.checks.iter().any(|c| c == name)))
+}
+
+/// Another service has said how its check went (CI-19).
+pub fn on_reported(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let (Some(passed), true) = (e.data["passed"].as_bool(), e.kind == CheckReceived::KIND) else { return Ok(()) };
+    let text = |name: &str| e.data[name].as_str().unwrap_or_default().to_owned();
+    let (Some(r), Ok(id)) = (tx.get::<Repo>(&text("repo"))?, text("commit").parse::<Oid>()) else { return Ok(()) };
+    let tree = r.reader(tx)?.commit(id).map_err(code::packs::fault)?.tree;
+    code::checks::reported(tx, &r, tree, &text("name"), passed)
+}
+
 /// How workflows know whether code can be relied on.
 pub struct Trust;
 impl Code for Trust {
+    fn brought(&self, v: &View, repo: &str, commits: &[String]) -> Result<Vec<Brought>, Fault> {
+        let mut all = Vec::new();
+        for c in commits {
+            for p in v.by::<Pull>("landed", &(repo, c), None, usize::MAX)?.items {
+                let mut tickets = Vec::new();
+                for id in &p.closes {
+                    tickets.extend(v.get::<Ticket>(id)?.map(|t| t.subject()));
+                }
+                all.push(Brought { pull: p.subject(), tickets });
+            }
+        }
+        Ok(all)
+    }
+    fn files(&self, v: &View, repo: &str, commit: &str) -> Result<Vec<String>, Fault> {
+        let (Some(r), Ok(id)) = (v.get::<Repo>(&repo.to_owned())?, commit.parse::<Oid>()) else {
+            return Ok(Vec::new());
+        };
+        let code = r.reader(v)?;
+        let mut open =
+            std::collections::VecDeque::from([(String::new(), code.commit(id).map_err(code::packs::fault)?.tree)]);
+        let mut found = Vec::new();
+        while let Some((folder, tree)) = open.pop_front() {
+            for e in code.tree(tree).map_err(code::packs::fault)? {
+                let path = format!("{folder}{}", String::from_utf8_lossy(&e.name));
+                match e.mode {
+                    Mode::Folder => open.push_back((format!("{path}/"), e.id)),
+                    Mode::File | Mode::Executable => found.push(path),
+                    _ => {}
+                }
+            }
+            if found.len() > ENTRIES / 4 {
+                break;
+            }
+        }
+        Ok(found)
+    }
+    fn text(&self, v: &View, repo: &str, commit: &str, path: &str) -> Result<Option<String>, Fault> {
+        let (Some(r), Ok(id)) = (v.get::<Repo>(&repo.to_owned())?, commit.parse::<Oid>()) else { return Ok(None) };
+        let code = r.reader(v)?;
+        let damaged = |e| code::packs::fault(e);
+        let tree = code.commit(id).map_err(damaged)?.tree;
+        let Some(e) = walk::at_path(&code, tree, path).map_err(damaged)? else { return Ok(None) };
+        if !matches!(e.mode, Mode::File | Mode::Executable) {
+            return Ok(None);
+        }
+        let bytes = code.blob(e.id).map_err(damaged)?;
+        Ok((bytes.len() <= LARGEST).then(|| String::from_utf8_lossy(&bytes).into_owned()))
+    }
+    fn agreed(&self, v: &View, repo: &str, commit: &str) -> Result<Vec<CodeFile>, Fault> {
+        v.as_system("what the queue tests follows the changes that were accepted", |v| {
+            let all = v.by::<queue::model::Test>("commit", &(repo, commit), None, usize::MAX)?.items;
+            let Some(t) = all.into_iter().rfind(|t| !t.redefined.is_empty()) else { return Ok(Vec::new()) };
+            let Some(r) = v.get::<Repo>(&t.repo)? else { return Ok(Vec::new()) };
+            if is_outside(v, &r)? {
+                return Ok(Vec::new());
+            }
+            let tip = ::pulls::change::tip(v, &r, &t.branch)?;
+            let mut files = read(v, &r, tip, t.commit)?;
+            files.retain(|f| t.redefined.contains(&f.path));
+            Ok(files)
+        })
+    }
     fn cases(&self, v: &View, workflow: &str, contents: &Contents) -> Result<Vec<FailedCase>, Fault> {
         crate::queue::cases(v, workflow, contents)
     }
@@ -156,6 +243,45 @@ impl Code for Trust {
             found.sort();
             Ok(Some(kernel::log::sha256_hex(found.join("\n").as_bytes())))
         })
+    }
+    fn is_on(&self, v: &View, repo: &str, commit: &str, branches: &[String]) -> Result<bool, Fault> {
+        v.as_system("only whether a version is on a branch is learned from it", |v| {
+            let (Some(r), Ok(id)) = (v.get::<Repo>(&repo.to_owned())?, commit.parse::<Oid>()) else { return Ok(false) };
+            let code = r.reader(v)?;
+            if code.kind(id)? != Some(objects::object::Kind::Commit) {
+                return Ok(false);
+            }
+            for f in v.list::<Ref>(&(repo,), None, usize::MAX)?.items {
+                let Some(name) = f.name().strip_prefix(HEADS) else { continue };
+                if branches.iter().any(|b| workflows::expr::matches(b, name))
+                    && walk::is_ancestor(&code, id, f.target()).map_err(code::packs::fault)?
+                {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        })
+    }
+    fn newest(&self, v: &View, repo: &str) -> Result<Option<String>, Fault> {
+        let Some(r) = v.get::<Repo>(&repo.to_owned())? else { return Ok(None) };
+        let head = v.get::<Ref>(&(r.id.clone(), format!("{HEADS}{}", r.default_branch)))?;
+        Ok(head.map(|h| h.target().to_string()))
+    }
+    fn between(&self, v: &View, repo: &str, old: Option<&str>, commit: &str) -> Result<Vec<String>, Fault> {
+        let (Some(r), Ok(id)) = (v.get::<Repo>(&repo.to_owned())?, commit.parse::<Oid>()) else {
+            return Ok(Vec::new());
+        };
+        let code = r.reader(v)?;
+        let old: Vec<Oid> = old.and_then(|o| o.parse().ok()).into_iter().collect();
+        for c in old.iter().chain([&id]) {
+            if code.kind(*c)? != Some(objects::object::Kind::Commit) {
+                return Ok(Vec::new());
+            }
+        }
+        // Without an earlier version, all of history would be new.
+        let most = if old.is_empty() { 1 } else { 300 };
+        let all = walk::log(&code, &[id], &old, 0, most).map_err(code::packs::fault)?;
+        Ok(all.into_iter().map(|(id, _)| id.to_string()).collect())
     }
     fn changed(&self, v: &View, repo: &str, base: Option<&str>, commit: &str) -> Result<Vec<String>, Fault> {
         let (Some(r), Ok(id)) = (v.get::<Repo>(&repo.to_owned())?, commit.parse::<Oid>()) else {

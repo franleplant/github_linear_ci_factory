@@ -1,7 +1,7 @@
 // The fields of a project, for adding and for editing one.
 import { X } from "lucide-react";
 import { useState } from "react";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import type { Milestone, Ops, Project } from "../../api/ops.gen";
 import { t } from "../../text";
 import { Picker, SelectField, TextField, useMembers } from "../../ui";
@@ -75,7 +75,7 @@ function Milestones(p: { milestones: Milestone[] }) {
 }
 
 export const useTeams = (): { value: string; name: string }[] =>
-  (useRead("access.teams", {}).data?.items ?? []).map((x) => ({ value: x.scope.slice("team:".length), name: x.name }));
+  (useAll("access.teams", {}).data?.items ?? []).map((x) => ({ value: x.scope.slice("team:".length), name: x.name }));
 
 export function ProjectFields(p: { project?: Project }) {
   const x = p.project;

@@ -239,7 +239,7 @@ export const Arrow = () => <ArrowRight className="flip" aria-hidden="true" />;
 /** The pull request that brought something, where its evidence is, and the tickets it was for. */
 export function Behind(p: { why: Included }) {
   return (
-    <span className="behind">
+    <span className="code-behind">
       <Reference subject={p.why.subject} />
       {p.why.tickets.map((x) => (
         <Reference key={x} subject={x} plain />

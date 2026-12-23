@@ -1,6 +1,8 @@
 //! How areas read and change state. Access is checked here, on every record, and nowhere else.
 
-use crate::access::{self, Actor, Copy, Decided, Grant, Member, Organization, Place, Scope, TeamMember};
+use crate::access::{
+    self, Actor, Client, Copy, Decided, Grant, Member, Organization, Place, Scope, Subject, Taken, TeamMember,
+};
 use crate::event::{Event, EventType};
 use crate::key::{KeyPart, encode};
 use crate::log::{LogRecord, sha256_hex};
@@ -10,6 +12,7 @@ use crate::record::{Record, primary, primary_prefix, secondary};
 use crate::service::Services;
 use crate::store::{Pairs, Snapshot, StoreError};
 use crate::trust::{Acceptance, How, Origin, Untrusted};
+use crate::watch::{Footprint, Stretch};
 use rules::access::{self as rule, Action, Level, Missing};
 use rules::trust::{self, Accepting, Writing};
 use serde::{Deserialize, Serialize};
@@ -44,6 +47,8 @@ pub(crate) struct State<'a> {
     scanned: RefCell<BTreeMap<Asked, Rc<Pairs>>>,
     /// For each part of an index, how many records to read at once the next time one is missing.
     ahead: RefCell<BTreeMap<Vec<u8>, usize>>,
+    /// Whether anyone asked where the log ends.
+    log: Cell<bool>,
 }
 /// A scan's prefix, start and limit.
 type Asked = (Vec<u8>, Option<Vec<u8>>, usize);
@@ -52,6 +57,9 @@ type Asked = (Vec<u8>, Option<Vec<u8>>, usize);
 const BLOCK: usize = 64;
 
 const PAGE: usize = 256;
+
+/// Where it is kept where the log ends.
+pub(crate) const HEAD: &str = "head";
 
 impl<'a> State<'a> {
     pub fn new(realm: &'a str, snapshot: &'a dyn Snapshot, services: &'a Services) -> Self {
@@ -64,6 +72,7 @@ impl<'a> State<'a> {
             read: RefCell::default(),
             scanned: RefCell::default(),
             ahead: RefCell::default(),
+            log: Cell::default(),
         }
     }
     pub fn accept(&self) {
@@ -71,6 +80,22 @@ impl<'a> State<'a> {
     }
     pub fn discard(&self) {
         self.pending.borrow_mut().clear();
+    }
+    /// Everything that was read, for a state that nothing was written to.
+    pub fn into_footprint(self) -> Footprint {
+        // Every commit moves the head on. Whoever needs to know that asks for it.
+        let head = encode(HEAD);
+        let keys = self.read.into_inner().into_keys().filter(|k| *k != head).collect();
+        let stretch = |((prefix, after, size), found): (Asked, Rc<Pairs>)| {
+            let last = found.last().filter(|_| found.len() == size).map(|(k, _)| k.clone());
+            Stretch { prefix, after, last }
+        };
+        let scans = self.scanned.into_inner().into_iter().map(stretch).collect();
+        Footprint { keys, scans, log: self.log.get() }
+    }
+    fn log(&self, after: u64, limit: usize) -> Result<Vec<LogRecord>, StoreError> {
+        self.log.set(true);
+        self.snapshot.log(after, limit)
     }
     pub fn into_writes(self) -> Layer {
         self.accepted.into_inner()
@@ -274,6 +299,13 @@ pub struct Happened {
     pub event: Event,
 }
 
+impl Happened {
+    pub(crate) fn all(r: LogRecord) -> impl Iterator<Item = Happened> {
+        let LogRecord { seq, at, actor, events, .. } = r;
+        events.into_iter().map(move |event| Happened { seq, at, actor: actor.clone(), event })
+    }
+}
+
 impl<'a> View<'a> {
     pub(crate) fn new(state: &'a State<'a>, registry: &'a Registry, actor: Actor, now: u64) -> Result<Self, Fault> {
         let known = match &actor.run {
@@ -338,6 +370,11 @@ impl<'a> View<'a> {
     pub fn level_for(&self, actor: &Actor, scope: &Scope) -> Result<Level, Fault> {
         Ok(access::decide(self.state, actor, scope)?.standing.level)
     }
+    /// Everything that whoever acts may do at this moment, to limit later what they leave behind, such
+    /// as a workflow. Only for keeping: it says where they have access.
+    pub fn could(&self, also: &[Scope]) -> Result<access::Caps, Fault> {
+        access::could(self.state, &self.actor, also)
+    }
     /// Refuses what a member may not do now with this operation, for something that is carried out
     /// after they asked. It counts as a change, also for a run that read something from outside.
     pub fn may_do(&self, actor: &Actor, operation: &str) -> Result<(), Fault> {
@@ -361,6 +398,18 @@ impl<'a> View<'a> {
             return Ok(());
         }
         let has = self.decided(scope)?.standing;
+        // Whoever can read can comment, but a workflow says beforehand what it changes (WF-9).
+        let says_so = self.actor.run.is_none() || self.actor.caps.iter().all(|c| c.at(scope) >= Level::Write);
+        if action == Action::Comment && has.level > Level::None && !says_so {
+            return Err(Fault::refuse(
+                RefusalCode::Forbidden,
+                format!(
+                    "This workflow only said that it reads {}. Add {} to may.write.",
+                    self.place_name(scope)?,
+                    scope.0
+                ),
+            ));
+        }
         match rule::allowed(action, has, !self.actor.member.is_empty(), self.actor.in_person) {
             Ok(()) => Ok(()),
             Err(missing) => Err(self.refusal(missing, scope)?),
@@ -400,6 +449,15 @@ impl<'a> View<'a> {
             Some(w) if missing != Missing::Invitation => format!("This needs {w} access to {place}. "),
             _ => format!("This needs {what} to {place}. "),
         };
+        let taken = match held_back {
+            None => self.taken_from(&self.actor.member, scope, needs)?,
+            Some(_) => None,
+        };
+        // Names of members are for those who can see the members.
+        let sees_members = self.decided(&Scope::org())?.standing.level >= Level::Read;
+        if let Some(t) = &taken {
+            message += &self.how_taken(t, sees_members)?;
+        }
         let mut people = Vec::new();
         message += &match held_back.map(|s| s.reason) {
             Some(access::Reason::Limit) => "You have it, but this access token or run is limited to less.".into(),
@@ -408,8 +466,7 @@ impl<'a> View<'a> {
             Some(access::Reason::Helps) => "This is help for someone who does not have it.".into(),
             Some(access::Reason::AskedBy) => "The person who asked for this does not have it.".into(),
             _ => {
-                // Names of members are for those who can see the members.
-                if self.decided(&Scope::org())?.standing.level >= Level::Read {
+                if sees_members {
                     people = access::who_can_give(self.state, scope)?;
                 }
                 match people.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().as_slice() {
@@ -420,7 +477,43 @@ impl<'a> View<'a> {
             }
         };
         let ask: Vec<String> = people.into_iter().map(|m| m.id).collect();
-        Ok(Fault::refuse(RefusalCode::Forbidden, message).with(json!({ "scope": scope, "needs": word, "ask": ask })))
+        Ok(Fault::refuse(RefusalCode::Forbidden, message).with(json!({ "scope": scope, "needs": word, "ask": ask,
+            "taken": taken.map(|t| json!({ "at": t.at, "why": t.why, "by": sees_members.then_some(t.by) })) })))
+    }
+    /// Who took this access away from a member, if someone did and it was not given back (FAC-28).
+    /// For themselves, and for whoever manages the place. A reason that is untrusted is left out,
+    /// so that a refusal never brings one into a run.
+    pub fn taken_from(&self, member: &str, scope: &Scope, needs: Level) -> Result<Option<Taken>, Fault> {
+        let Some(mut t) = access::taken_from(self.state, member, scope, needs)? else { return Ok(None) };
+        if !self.is_trusted(&t.scope, &t.origin)? {
+            t.why = None;
+        }
+        Ok(Some(t))
+    }
+    fn how_taken(&self, t: &Taken, sees_members: bool) -> Result<String, Fault> {
+        let who = match self.state.get::<Member>(&t.by.member)? {
+            _ if t.by.member.is_empty() => "An automatic change".into(),
+            Some(m) if sees_members => match &t.by.client {
+                Some(c) if !m.is_agent() => {
+                    let program = self.state.get::<Client>(c)?.map_or_else(|| "a program".into(), |c| c.name);
+                    format!("{}, through {program},", m.name)
+                }
+                _ => m.name,
+            },
+            _ => "Someone who manages it".into(),
+        };
+        let what = match &t.from {
+            _ if t.out_of_team => format!("took you out of {}, which has it", self.place_name(&t.scope)?),
+            Subject::Team(team) => format!("took it away from {}", self.place_name(&Scope::team(team))?),
+            Subject::Member(_) => "took it away from you".into(),
+        };
+        Ok(match &t.why {
+            Some(why) => format!("{who} {what}, with this reason: “{why}”. "),
+            None if t.origin.untrusted.is_some() => {
+                format!("{who} {what}. The reason is left out here, because it is untrusted. ")
+            }
+            None => format!("{who} {what}, without giving a reason. "),
+        })
     }
     pub(crate) fn place_name(&self, scope: &Scope) -> Result<String, Fault> {
         if *scope == Scope::org() {
@@ -520,13 +613,18 @@ impl<'a> View<'a> {
     pub fn list<R: Record>(&self, prefix: &impl KeyPart, after: Option<&str>, limit: usize) -> Result<Page<R>, Fault> {
         self.state.pages(primary_prefix::<R>(prefix), after, limit, false, &|r| self.can_see(r))
     }
+    /// Like [`View::list`] of everything, beginning at the first record whose key comes after `from`.
+    pub fn list_from<R: Record>(&self, from: &impl KeyPart, limit: usize) -> Result<Page<R>, Fault> {
+        let from = hex(&primary_prefix::<R>(from));
+        self.state.pages(primary_prefix::<R>(&()), Some(&from), limit, false, &|r| self.can_see(r))
+    }
     /// Whether anything has this key, seen or not. Only for choosing a new identifier.
     pub fn is_taken<R: Record>(&self, key: &R::Key) -> Result<bool, Fault> {
         Ok(self.state.get::<R>(key)?.is_some())
     }
 
     /// Whether the actor can see what happened at a place, which counts as reading there.
-    fn shows(&self, scope: &Scope) -> Result<bool, Fault> {
+    pub(crate) fn shows(&self, scope: &Scope) -> Result<bool, Fault> {
         let shown = self.level(scope)? >= Level::Read;
         if shown && !self.system.get() {
             self.note_read(scope)?;
@@ -537,11 +635,11 @@ impl<'a> View<'a> {
     pub fn events(&self, after: u64, limit: usize) -> Result<(Vec<Happened>, u64), Fault> {
         let mut seen = Vec::new();
         let mut at = after;
-        for r in self.state.snapshot.log(after, limit)? {
+        for r in self.state.log(after, limit)? {
             at = r.seq;
-            for event in r.events {
-                if self.shows(&event.scope)? {
-                    seen.push(Happened { seq: r.seq, at: r.at, actor: r.actor.clone(), event });
+            for h in Happened::all(r) {
+                if self.shows(&h.event.scope)? {
+                    seen.push(h);
                 }
             }
         }
@@ -553,7 +651,8 @@ impl<'a> View<'a> {
     }
     /// The position of the last command, which is how long the log is.
     pub fn position(&self) -> Result<u64, Fault> {
-        let head = self.state.get_raw(&encode("head"))?;
+        self.state.log.set(true);
+        let head = self.state.get_raw(&encode(HEAD))?;
         let head: Option<Value> = head.map(|b| serde_json::from_slice(&b)).transpose()?;
         Ok(head.and_then(|h| h["seq"].as_u64()).unwrap_or(0))
     }
@@ -592,7 +691,7 @@ impl<'a> View<'a> {
     /// they may not see, so filter what is shown by [`View::level`] of each event's place.
     pub fn log(&self, after: u64, limit: usize) -> Result<Vec<LogRecord>, Fault> {
         self.require(&Scope::org(), Level::Manage)?;
-        Ok(self.state.snapshot.log(after, limit)?)
+        Ok(self.state.log(after, limit)?)
     }
     /// The log position of the last change to an object, to pass back as `expect` (MCP-9).
     pub fn version(&self, subject: &str) -> Result<u64, Fault> {
@@ -727,7 +826,10 @@ impl<'a> Tx<'a> {
         for (name, parts) in r.indexes() {
             self.state.put_raw(entry::<R>(name, &parts, &key), Some(key.clone()));
         }
-        self.state.put_raw(key, Some(serde_json::to_vec(r)?));
+        let value = serde_json::to_vec(r)?;
+        #[cfg(feature = "stored")]
+        crate::stored::note(r, &value);
+        self.state.put_raw(key, Some(value));
         self.forget_levels::<R>();
         Ok(())
     }

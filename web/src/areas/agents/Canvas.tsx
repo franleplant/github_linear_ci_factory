@@ -1,6 +1,6 @@
 // A workflow as a drawing that can be changed (WF-1). What starts it is at the top, and steps
 // hang below what they wait for. The same workflow as text says the same thing.
-import { Bot, CalendarClock, CircleHelp, Globe, Hourglass, type LucideIcon, Plus, Redo2, SquareTerminal, Undo2, Workflow as WorkflowIcon, Zap } from "lucide-react";
+import { Bot, CalendarClock, CircleHelp, Eye, Globe, Hourglass, type LucideIcon, Plus, Redo2, Rocket, SquareTerminal, Undo2, Workflow as WorkflowIcon, Zap } from "lucide-react";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { titleOf, useRead } from "../../api/client";
 import { type OpName, type Scope, type StepKind, type StepState, type WorkflowDefinition, type WorkflowProblem, type WorkflowTrigger, ops } from "../../api/ops.gen";
@@ -13,6 +13,8 @@ import { StepMark } from "./parts";
 export const kinds: Record<StepKind, { name: string; about: string; icon: LucideIcon; new: () => Partial<Step> }> = {
   agent: { name: t("Agent"), about: t("Hands a task to an agent"), icon: Bot, new: () => ({ agent: { agent: "", task: "" } }) },
   command: { name: t("Command"), about: t("Runs on an isolated machine"), icon: SquareTerminal, new: () => ({ run: "" }) },
+  deploy: { name: t("Deployment"), about: t("Puts a version where people use it"), icon: Rocket, new: () => ({ run: "", deploy: { to: "" } }) },
+  preview: { name: t("Preview"), about: t("Keeps a copy running for people to try"), icon: Eye, new: () => ({ run: "", preview: { port: 3000 } }) },
   ask: { name: t("Question"), about: t("Waits for a person to decide"), icon: CircleHelp, new: () => ({ ask: { question: "", options: [t("Yes"), t("No")] } }) },
   act: { name: t("Action"), about: t("Does something in Plumbline"), icon: Zap, new: () => ({ act: { op: "", input: {} } }) },
   call: { name: t("Call"), about: t("Asks another service"), icon: Globe, new: () => ({ call: { url: "https://" } }) },
@@ -30,6 +32,8 @@ export function sayTrigger(x: WorkflowTrigger): string {
 }
 function sayStep(s: Step, agents: Map<string, string>): string {
   if (s.agent) return [agents.get(s.agent.agent) ?? s.agent.agent, s.agent.task.trim().split("\n")[0]].filter(Boolean).join(": ") || t("No agent chosen yet");
+  if (s.uses) return s.uses;
+  if (s.deploy) return s.deploy.to ? t("To {target}", { target: s.deploy.to }) : t("No target chosen yet");
   if (s.run != null) return s.run.trim().split("\n")[0] || t("No command yet");
   if (s.ask) return s.ask.question || t("No question yet");
   if (s.act) return s.act.op in ops ? titleOf(s.act.op as OpName) : s.act.op || t("Nothing chosen yet");
@@ -162,7 +166,7 @@ export function Canvas(p: Props) {
           </div>
           {p.onChange && (
             <div className="node-add" style={{ left: top, top: size.height }}>
-              <Menu label={t("Add a step at the start")} className="add" button={<Named icon={Plus} name={t("Add a step at the start")} />} choices={choices((s) => insertAfter(steps, undefined, s))} />
+              <Menu label={t("Add a step at the start")} className="agents-add" button={<Named icon={Plus} name={t("Add a step at the start")} />} choices={choices((s) => insertAfter(steps, undefined, s))} />
             </div>
           )}
           {steps.map((s, i) => {
@@ -206,7 +210,7 @@ export function Canvas(p: Props) {
                 {p.onChange && !s.cleanup && (
                   <>
                     <div className="node-add" style={{ left: size.width / 2, top: size.height }}>
-                      <Menu className="add" button={<Named icon={Plus} name={t("Add a step after {step}", { step: title })} />} label={t("Add a step after {step}", { step: title })} choices={choices((x) => insertAfter(steps, s.id, x))} />
+                      <Menu className="agents-add" button={<Named icon={Plus} name={t("Add a step after {step}", { step: title })} />} label={t("Add a step after {step}", { step: title })} choices={choices((x) => insertAfter(steps, s.id, x))} />
                     </div>
                     <span className="node-pull" title={t("Pull a line to another step")} aria-hidden="true" {...handles(s.id)} />
                   </>

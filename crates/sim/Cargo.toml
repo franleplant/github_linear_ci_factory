@@ -11,7 +11,7 @@ workspace = true
 [dependencies]
 evidence.workspace = true
 base64.workspace = true
-kernel.workspace = true
+kernel = { workspace = true, features = ["stored"] }
 app.workspace = true
 chat.workspace = true
 files.workspace = true
@@ -25,6 +25,7 @@ access.workspace = true
 tickets.workspace = true
 identity.workspace = true
 inbox.workspace = true
+exchanges.workspace = true
 find.workspace = true
 workflows.workspace = true
 agents.workspace = true

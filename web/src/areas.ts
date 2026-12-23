@@ -6,6 +6,7 @@ import { outgoing } from "./areas/outgoing/area";
 import { activity } from "./areas/activity/area";
 import { imports } from "./areas/imports/area";
 import { members } from "./areas/access/area";
+import { programs } from "./areas/programs/area";
 import { agents } from "./areas/agents/area";
 import { evidence } from "./areas/evidence/area";
 import { documents } from "./areas/documents/area";
@@ -14,8 +15,9 @@ import { code } from "./areas/code/area";
 import { pulls } from "./areas/pulls/area";
 import { plans } from "./areas/plans/area";
 import { search } from "./areas/search/area";
-import { tickets } from "./areas/tickets/area";
 import { organization } from "./areas/access/settings";
+import { tickets } from "./areas/tickets/area";
+import { workflows } from "./areas/workflows/area";
 import { chat } from "./areas/chat/area";
 import type { Area } from "./ui";
 
@@ -23,13 +25,13 @@ import type { Area } from "./ui";
 export const start = home;
 
 export const areas: Area[] = [
-  tickets, //
-  pulls,
   home, //
   inbox,
   tickets,
+  pulls,
   code,
   plans,
+  workflows,
   agents,
   evidence,
   documents,
@@ -37,6 +39,7 @@ export const areas: Area[] = [
   search,
   members,
   activity,
+  programs,
   outgoing,
   imports,
   organization,

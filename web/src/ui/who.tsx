@@ -1,21 +1,23 @@
 import { useQuery } from "@tanstack/react-query";
-import { call, org, useRead } from "../api/client";
+import { call, org, useAll, useRead } from "../api/client";
 import type { Author, Member } from "../api/ops.gen";
 import { rich, t } from "../text";
 import { Reference } from "./things";
 
 /** Members by identifier. */
 export function useMembers(): Map<string, Member> {
-  const members = useRead("access.members", {});
+  const members = useAll("access.members", {});
   return new Map(members.data?.items.map((m) => [m.id, m]));
 }
-/** Member names by identifier, for sentences. */
+/** Member names by identifier, for sentences, where no picture tells an agent from a person (ACC-4). */
 export function useNames(): (id: string) => string {
   const members = useMembers();
-  return (id) => members.get(id)?.name ?? t("Someone");
+  return (id) => {
+    const m = members.get(id);
+    if (!m) return t("Someone");
+    return m.kind === "agent" ? t("{name} (agent)", { name: m.name }) : m.name;
+  };
 }
-
-const hue = (id: string): number => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 
 const shown = new Map<string, Promise<string | null>>();
 /** A member's picture, if they have one. Asked for once, until it changes. */
@@ -42,7 +44,7 @@ export function Avatar(p: { member: Pick<Member, "id" | "name" | "kind"> | undef
   const m = p.member;
   const picture = usePicture(m?.id);
   return (
-    <span className="avatar" data-kind={m?.kind} data-large={p.large} style={{ "--hue": hue(m?.id ?? "") } as React.CSSProperties} aria-hidden="true">
+    <span className="avatar" data-kind={m?.kind} data-large={p.large} aria-hidden="true">
       {picture ? <img src={picture} alt="" /> : [...(m?.name ?? "?")][0]?.toUpperCase()}
     </span>
   );
@@ -67,6 +69,7 @@ function Through(p: { member: string; client: string }) {
  * A member, with picture and whether it is an agent. For who did or wrote something, use `By`.
  */
 export function Who(p: { id: string; client?: string | null | undefined }) {
+  // The first page is on every screen anyway. Anyone else is asked for by themselves.
   const members = useRead("access.members", {});
   const m = members.data?.items.find((m) => m.id === p.id);
   // Someone who left, or who is not on the first page of a large organization.

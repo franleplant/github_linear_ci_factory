@@ -11,6 +11,7 @@ test("a person watches agents work, with who did what and how, and never presses
   await page.getByRole("navigation", { name: "Which activity" }).getByRole("link", { name: "Agents" }).click();
   await say(page, "Sam keeps this page open. It shows what agents do in the organization, as they do it.");
 
+  await Agent.owner(request).use("access_create_team", { name: "Core", handle: "core" }).catch(() => undefined);
   const agent = await Agent.join(request, `Scout ${mark}`, "core");
   const title = `Find slow queries ${mark}`;
   const told = page.getByRole("list", { name: "Activity" }).getByRole("listitem").filter({ has: page.getByRole("link", { name: title }) });
@@ -74,7 +75,7 @@ test("a person connects another service, and sees a request that did not arrive 
 
     await say(page, "It does. Then the website breaks, just before someone creates a team.");
     works = false;
-    await Agent.owner(request).use("access_create_team", { name: "Shop", handle: "shop" });
+    await Agent.owner(request).use("access_create_team", { name: "Website", handle: "website" });
     await expect(first).toContainText("A team was created.");
     await expect(first).toContainText("Trying again");
     await first.getByRole("link").click();

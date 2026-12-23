@@ -57,7 +57,7 @@ impl Lab {
     pub fn new(store: Arc<dyn Store>) -> Self {
         let files = Files::memory();
         let engine = engine(&store, &files);
-        let boss = Actor::member(&world::found(&engine, REALM).owner, "api");
+        let boss = Actor { in_person: true, ..Actor::member(&world::found(&engine, REALM).owner, "web") };
         let nobody = Actor::nobody("api");
         let mut l = Lab {
             store,
@@ -104,6 +104,12 @@ impl Lab {
                 answer => return answer.map(|r| r.output),
             }
         }
+    }
+    /// Everything that is due happens.
+    pub fn ring(&mut self) {
+        self.now += 1;
+        let (e, now) = (&self.engine, self.now);
+        while e.registry().timers.keys().any(|kind| e.ring(REALM, kind, now).unwrap()) {}
     }
     /// Pushes a commit with exactly these files. A new branch `pr-1` becomes pull request 1.
     pub fn push(&mut self, who: &Actor, branch: &str, parents: &[Oid], files: &[(&str, &str)]) -> Oid {

@@ -56,6 +56,7 @@ It answers:
 ```sh
 plumbline teams set-workflow --team core --agent-minutes 45 --proof supported
 plumbline teams set-workflow --team core --cycles '{"first_day": "2026-01-05", "weeks": 2, "capacity": 20}'
+plumbline teams set-workflow --team core --intake '{"introduction": "Tell us what does not work.", "form": true, "email": "help@shop.example.com"}'
 ```
 
 ## Team workflow

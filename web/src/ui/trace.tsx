@@ -8,9 +8,9 @@ import { Side } from "./page";
 import { type Mark, StatusMark, type Tone } from "./status";
 import { useKind } from "./things";
 import { Time } from "./time";
-import { Who } from "./who";
+import { By } from "./who";
 
-const TRACED = ["ticket", "pull", "run"];
+const TRACED = ["ticket", "pull", "run", "release", "deployment"];
 export const canTrace = (subject: string): boolean => TRACED.includes(subject.split(":")[0] ?? "");
 
 const stages = (): Record<TraceStage, string> => ({
@@ -45,7 +45,7 @@ function Item(p: { item: TraceItem; here: boolean }) {
         <StatusMark mark={mark} {...(tone && { tone })}>
           {fromServer(item.what)}
         </StatusMark>
-        {item.by && <Who id={item.by.member} />}
+        {item.by && <By of={item.by} />}
         <Time at={item.at} />
       </span>
     </li>

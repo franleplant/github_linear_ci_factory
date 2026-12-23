@@ -5,9 +5,10 @@
 //! - `POST /api/v1/{org}/{operation}`: any operation. The body is its input. `Idempotency-Key`,
 //!   `Expect-Version: subject@version` and `Preview: true` say how.
 
+use crate::live::Live;
+use crate::pages::{Asking, Pages};
 use crate::who::{who, who_runs};
-use crate::{Clock, auth, catalog, describe, follow, mcp, scim, sso};
-use axum::body::Body;
+use crate::{Clock, auth, catalog, describe, follow, mcp, oauth, scim, sso};
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -23,7 +24,6 @@ use std::sync::Arc;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::set_header::{SetResponseHeader, SetResponseHeaderLayer};
 
-pub(crate) const COOKIE: &str = "session";
 /// The page that shows a repository's own view of evidence. The web app puts it in a frame.
 const FRAME: &str = "frame.html";
 /// What a view that others wrote may do there: run what it brought along, as nobody, and nothing over
@@ -38,6 +38,8 @@ pub struct Shared {
     /// Where people reach this server, such as `https://plumbline.example.com`. Set with
     /// `PUBLIC_URL`. Without it, requests say.
     pub public: Option<String>,
+    pub(crate) live: Arc<Live>,
+    pub(crate) pages: Arc<Pages>,
 }
 impl std::ops::Deref for Shared {
     type Target = Engine;
@@ -99,6 +101,16 @@ pub fn doors() -> Vec<Door> {
             get(|State(s): State<Shared>| async move { Json(catalog::catalog(s.engine.registry())) })
         }),
         Door::new(
+            "/api/catalog/{area}",
+            "The operations of one area, for a program that carries out one command.",
+            "tools/list with the areas it wants in the address.",
+            || {
+                get(|State(s): State<Shared>, Path(area): Path<String>| async move {
+                    Json(catalog::area(s.engine.registry(), &area))
+                })
+            },
+        ),
+        Door::new(
             "/api/openapi.json",
             "The HTTP API in the form that tools for programmers read.",
             "tools/list, which describes the same operations.",
@@ -151,22 +163,46 @@ pub fn doors() -> Vec<Door> {
             crate::machines::fetching,
         ),
         Door::new(
-            "/sign-in/{org}",
-            "Signs a person in, in their browser.",
-            "Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request.",
-            || post(sign_in),
+            "/.well-known/oauth-protected-resource/mcp/{org}",
+            "Tells a program where to ask for access.",
+            "The same: programs read it by themselves.",
+            oauth::resource,
         ),
         Door::new(
-            "/sign-out",
-            "Forgets the browser's sign-in.",
-            "Nothing to do: an agent is not signed in between requests.",
-            || post(|| async { with_cookie(json!({}), "", 0) }),
+            "/.well-known/oauth-authorization-server/oauth/{org}",
+            "Tells a program how to ask for access.",
+            "The same: programs read it by themselves.",
+            oauth::server,
+        ),
+        Door::new(
+            "/oauth/{org}/authorize",
+            "Takes a person to the page where they decide about a program.",
+            "programs_review and programs_approve do what that page does.",
+            oauth::authorize,
+        ),
+        Door::new(
+            "/oauth/{org}/token",
+            "Gives a connected program its next access token.",
+            "The same: programs use it by themselves.",
+            oauth::token,
+        ),
+        Door::new(
+            "/oauth/{org}/register",
+            "Registers a program that has no page about itself.",
+            "The same: programs use it by themselves.",
+            oauth::register,
+        ),
+        Door::new(
+            "/oauth/{org}/revoke",
+            "Lets a program give up its access.",
+            "The same, or programs_remove.",
+            oauth::revoke,
         ),
         git("/git/{org}/{repo}/info/refs"),
         git("/git/{org}/{repo}/git-upload-pack"),
         git("/git/{org}/{repo}/git-receive-pack"),
     ];
-    all.extend([auth::doors(), sso::doors(), scim::doors()].into_iter().flatten());
+    all.extend([auth::doors(), sso::doors(), scim::doors(), crate::doors::routes()].into_iter().flatten());
     all
 }
 
@@ -187,7 +223,9 @@ pub fn router_at(engine: Arc<Engine>, clock: Clock, web: Option<&FilePath>) -> R
         }
     }
     // A route that takes more says so itself.
-    let r = r.layer(DefaultBodyLimit::max(4 << 20)).with_state(Shared { engine, clock, public });
+    let live = Live::new(Arc::clone(&engine), Arc::clone(&clock));
+    let pages = Pages::new(Arc::clone(&engine), Arc::clone(&clock));
+    let r = r.layer(DefaultBodyLimit::max(4 << 20)).with_state(Shared { engine, clock, public, live, pages });
     let r = match web {
         // Addresses inside the web app are its own to understand.
         Some(dir) => {
@@ -269,6 +307,12 @@ pub(crate) fn text<'a>(h: &'a HeaderMap, name: &str) -> Option<&'a str> {
     h.get(name).and_then(|v| v.to_str().ok())
 }
 
+/// What a page says about itself when it reads something. See [`crate::pages`].
+fn asking(h: &HeaderMap) -> Option<Asking> {
+    let shows = text(h, "shows").unwrap_or_default().split(',').filter_map(|n| n.parse().ok()).collect();
+    let turn = text(h, "turn")?.parse().ok()?;
+    Some(Asking { page: text(h, "page")?.to_owned(), number: text(h, "question")?.parse().ok()?, shows, turn })
+}
 async fn run(
     State(s): State<Shared>,
     Path((org, op)): Path<(String, String)>,
@@ -287,10 +331,30 @@ async fn run(
     let key = text(&h, "idempotency-key");
     let org_shown = s.engine.registry().ops.get(op.as_str()).filter(|o| !o.personal).map(|_| org.as_str());
     let link = confirm_link(&s.address(&h), org_shown, &op, &input, key);
-    let (org, actor) = match who_runs(&s, &org, &h, &op, route).await {
+    let (org, mut actor) = match who_runs(&s, &org, &h, &op, route).await {
         Ok(a) => a,
         Err(f) => return fault(f),
     };
+    if let Some(asking) = asking(&h).filter(|_| s.registry().ops.get(op.as_str()).is_some_and(|o| o.is_query())) {
+        let (s, org, op, input, actor) = (s.clone(), org.clone(), op.clone(), input.clone(), actor.clone());
+        let answer = work(move || Ok(s.pages.answer(&org, &actor, &asking, &op, &input))).await;
+        match answer {
+            Ok(None) => {}
+            Ok(Some(Ok(a))) => return Json(a).into_response(),
+            Ok(Some(Err(f))) | Err(f) => return fault(f),
+        }
+    }
+    if let Some(id) = text(&h, "suggestion").map(str::to_owned) {
+        let (s, org, who, op, input) = (s.clone(), org.clone(), actor.clone(), op.clone(), input.clone());
+        let same = {
+            let id = id.clone();
+            work(move || s.engine.look(&org, who, s.now(), |v| find::suggest::check(v, &id, &op, &input))).await
+        };
+        match same {
+            Ok(_) => actor.suggested = Some(id),
+            Err(f) => return fault(f),
+        }
+    }
     let request = Request {
         actor,
         op,
@@ -399,8 +463,15 @@ async fn model_context(
     bearer.extend(h.get(header::AUTHORIZATION).map(|v| (header::AUTHORIZATION, v.clone())));
     let actor = match who(&s, &org, &bearer, "mcp").await {
         Ok(a) if !a.member.is_empty() => a,
-        Ok(_) => return sign_in_first(Fault::refuse(RefusalCode::SignIn, "Connect with an access token.")),
-        Err(f) => return sign_in_first(f),
+        Ok(_) => {
+            let first =
+                "Connect first. Programs that know MCP ask their person by themselves. An access token works too.";
+            return sign_in_first(
+                Fault::refuse(RefusalCode::SignIn, first),
+                &oauth::challenge(&s.address(&h), &org, false),
+            );
+        }
+        Err(f) => return sign_in_first(f, &oauth::challenge(&s.address(&h), &org, true)),
     };
     let areas = q.areas.split(',').filter(|a| !a.is_empty()).map(Into::into).collect();
     let address = s.address(&h);
@@ -434,7 +505,8 @@ fn same_origin(s: &Shared, h: &HeaderMap) -> Result<(), Response> {
         ["localhost", "127.0.0.1", "[::1]"].contains(&name)
     };
     let fine = match &s.public {
-        Some(public) => origin == public,
+        // One's own machine has several names.
+        Some(public) => origin == public || (local(public) && local(origin)),
         // Without a public address, this is a server for whoever is at this machine.
         None => local(origin),
     };
@@ -452,39 +524,13 @@ fn same_origin(s: &Shared, h: &HeaderMap) -> Result<(), Response> {
 }
 
 /// Says how to sign in, along with what is wrong.
-fn sign_in_first(f: Fault) -> Response {
+fn sign_in_first(f: Fault, how: &str) -> Response {
     let sign_in = matches!(&f, Fault::Refused(r) if r.code == RefusalCode::SignIn);
     let mut r = fault(f);
-    if sign_in {
-        r.headers_mut().insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+    if sign_in && let Ok(how) = HeaderValue::from_str(how) {
+        r.headers_mut().insert(header::WWW_AUTHENTICATE, how);
     }
     r
-}
-
-#[derive(Deserialize)]
-struct SignIn {
-    token: String,
-}
-async fn sign_in(State(s): State<Shared>, Path(org): Path<String>, Json(i): Json<SignIn>) -> Response {
-    let (secret, realm, now) = (i.token.clone(), org.clone(), s.now());
-    match work(move || s.engine.sign_in(&realm, &secret, "web", now)).await {
-        Ok(_) => with_cookie(json!({}), &format!("{org}.{}", i.token), 60 * 60 * 24 * 30),
-        Err(f) => fault(f),
-    }
-}
-
-/// The page itself cannot read the cookie, and other sites cannot make the browser send it.
-fn with_cookie(body: Value, value: &str, seconds: u32) -> Response {
-    let cookie = format!("{COOKIE}={value}; HttpOnly; SameSite=Strict; Path=/; Max-Age={seconds}");
-    match HeaderValue::from_str(&cookie) {
-        Ok(v) => {
-            let mut r = Response::new(Body::from(body.to_string()));
-            r.headers_mut().insert(header::SET_COOKIE, v);
-            r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
-            r
-        }
-        Err(_) => fault(Fault::invalid("That is not an access token.")),
-    }
 }
 
 #[cfg(test)]

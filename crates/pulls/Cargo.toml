@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 code.workspace = true
 kernel.workspace = true
+rulebook.workspace = true
 objects.workspace = true
 rules.workspace = true
 serde.workspace = true

@@ -59,7 +59,7 @@ plumbline pulls get $PULL
 plumbline pulls checks $PULL
 ```
 
-Checks run on what the target branch would be after the merge, not on the branch alone. If the target has moved, ask for a new test.
+Checks run on what the target branch would be after the merge, not on the branch alone. A workflow gives a check for a pull request when it starts on `pull.tried`, which happens each time those files are ready. If the target has moved, ask for a new test.
 
 ```sh
 plumbline pulls try-merge $PULL
@@ -98,6 +98,8 @@ SHOP=$(plumbline code repository shop --only id)
 plumbline access give repo:$SHOP "{\"member\": \"$LIN\"}" write
 plumbline pulls ask-review $PULL "[{\"member\": \"$LIN\"}]"
 ```
+
+Those who own the files it changes, by the file `.forge/owners` on the branch it goes into, are asked by themselves once it is not a draft. Each is asked once, so a request you take back stays back.
 
 You can also ask a team. It can hand each review to the members who have the fewest waiting, and leave out those who should only be asked by name.
 
@@ -252,3 +254,24 @@ Commits by someone who is not trusted here run no checks with secrets, and no ag
 plumbline pulls accept-content $TARTS $ASIDE   # refused
 plumbline pulls accept-rules $TARTS $ASIDE   # refused
 ```
+
+## Merge small changes without a person
+
+A policy lets changes merge by themselves, within limits: which files, how many lines, what risk, by whom. There is none to begin with. It takes away nothing that the branch asks for. `try-unattended` says what a policy would have done with the latest pull requests that merged.
+
+```sh
+plumbline pulls try-unattended shop --policy '{"pattern": "main", "paths": ["*.toml"], "files": 1, "lines": 5}'
+```
+
+Until you turn it on, a policy only reports what it would let through. `why-unattended` says what keeps a pull request out.
+
+```sh
+plumbline rules propose pulls.set_unattended '{"repo": "shop", "policy": {"pattern": "main", "paths": ["*.toml"], "files": 1, "lines": 5}}' "Settings this small need nobody to read them"
+# A person agrees to it in Plumbline, under Agents, Rules.
+POLICY=$(plumbline pulls unattended shop --only items.0.id)
+plumbline pulls why-unattended $TARTS
+plumbline pulls set-unattended shop --id $POLICY --policy '{"pattern": "main", "mode": "on"}' --reason "It works"   # refused
+plumbline pulls remove-unattended shop $POLICY "Not needed"   # refused
+```
+
+Only a person can set or end a policy, so a program [proposes](rules.md) it. With `"mode": "on"` it merges. It counts only while that person manages the repository.

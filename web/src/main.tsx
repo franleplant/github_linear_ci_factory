@@ -1,6 +1,6 @@
-import "@fontsource-variable/instrument-sans/standard.css";
-import "@fontsource-variable/instrument-sans/standard-italic.css";
-import "@fontsource-variable/jetbrains-mono/wght.css";
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist/wght-italic.css";
+import "@fontsource-variable/geist-mono";
 import { prefs } from "./ui/prefs";
 import { loadLanguage } from "./text";
 

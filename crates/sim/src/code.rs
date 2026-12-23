@@ -178,7 +178,9 @@ pub fn run(seed: u64, steps: usize) -> Tally {
     let mut servers = [server(), server()];
     let boss = Actor::member(&world::found(&servers[0], REALM).owner, "git");
     let ask = |s: &kernel::Engine, who: &Actor, op: &str, input: Value, key: String, now: u64| {
-        world::insist(s, REALM, who, op, input, &key, now)
+        // Rules are set on screen, by a person.
+        let who = Actor { in_person: op.ends_with("_rule"), ..who.clone() };
+        world::insist(s, REALM, &who, op, input, &key, now)
     };
     let m = ask(&servers[0], &boss, "access.add_member", json!({ "name": "Ada", "kind": "agent" }), "ada".into(), 1);
     let ada = Actor::member(m.unwrap().output["id"].as_str().unwrap(), "git");
@@ -231,12 +233,12 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 let change =
                     if m.rules.len() > 2 || rng.one_in(3) { m.rules.first().map(|r| r.0.clone()) } else { None };
                 if let Some(id) = change.as_ref().filter(|_| rng.one_in(2)) {
-                    let input = json!({ "repo": repo, "id": id });
+                    let input = json!({ "repo": repo, "id": id, "reason": "We agreed on it." });
                     ask(&servers[s], &boss, "code.remove_rule", input, format!("{step}"), now).unwrap();
                     m.rules.remove(0);
                     continue;
                 }
-                let input = json!({ "repo": repo, "id": change, "rule": {
+                let input = json!({ "repo": repo, "id": change, "reason": "We agreed on it.", "rule": {
                     "pattern": if new.main_only { "main" } else { "**" }, "report_only": new.report_only,
                     "push": if new.managers { "managers" } else { "writers" }, "queue": new.queue,
                     "checks": new.check.into_iter().collect::<Vec<_>>(), "approvals": new.approvals, "critical": { "approvals": new.critical }, "linear": new.linear, "signed": new.signed,

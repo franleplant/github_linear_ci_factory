@@ -41,7 +41,7 @@ pub struct Channel {
     pub purpose: String,
     /// What is going on now.
     pub topic: String,
-    pub created_by: String,
+    pub created_by: kernel::Author,
     pub created_at: u64,
     /// Nothing can be added while it is archived.
     pub archived: bool,
@@ -208,6 +208,9 @@ pub struct Message {
     pub text: String,
     /// It was written by an agent, a workflow or a connected program, not by a person on screen.
     pub automatic: bool,
+    /// A step of a workflow posted it, in the name of whoever owns the workflow.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub workflow: bool,
     /// How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route: Option<String>,
@@ -260,6 +263,9 @@ pub struct Message {
     pub pinned: bool,
 }
 impl Message {
+    pub fn author(&self) -> kernel::Author {
+        kernel::Author { member: self.by.clone(), client: self.client.clone(), run: self.run.clone() }
+    }
     pub fn subject(&self) -> String {
         format!("message:{}", self.id)
     }
@@ -374,6 +380,8 @@ pub enum Why {
     Direct,
     /// You were asked to decide something.
     Decision,
+    /// An agent is done with what you asked.
+    Answer,
     /// A message you scheduled could not be sent.
     NotSent,
 }
@@ -518,7 +526,7 @@ pub struct Group {
     pub handle: String,
     pub name: String,
     pub members: Vec<String>,
-    pub created_by: String,
+    pub created_by: kernel::Author,
 }
 impl Record for Group {
     const TABLE: &'static str = "group";
@@ -538,7 +546,7 @@ pub struct Emoji {
     pub name: String,
     /// The picture as a data address: `data:image/png;base64,…`.
     pub image: String,
-    pub by: String,
+    pub by: kernel::Author,
 }
 impl Record for Emoji {
     const TABLE: &'static str = "emoji";
@@ -656,7 +664,7 @@ pub struct Decision {
     pub needs_person: bool,
     pub deadline: Option<u64>,
     pub on_silence: Silence,
-    pub asked_by: String,
+    pub asked_by: kernel::Author,
     pub asked_at: u64,
     pub conversation: String,
     pub message: String,
@@ -674,7 +682,7 @@ pub struct Decision {
     pub state: Outcome,
     /// The option that was chosen, or taken when nobody answered.
     pub chosen: Option<usize>,
-    pub closed_by: Option<String>,
+    pub closed_by: Option<kernel::Author>,
     pub closed_at: Option<u64>,
     #[serde(default)]
     pub comment: String,

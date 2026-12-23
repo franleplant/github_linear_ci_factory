@@ -93,7 +93,7 @@ pub fn fetch(tx: &mut Tx, repo: &str, me: &str, since: u64, from: Source) -> Res
                 pulls: Some(pulls),
                 beside: false,
             };
-            mirror::set(tx, &r, me, new)?;
+            mirror::set(tx, &r, kernel::Actor::member(me, "import").author(), new)?;
             Ok(Fetched::No(None))
         }
     }

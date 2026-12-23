@@ -5,6 +5,7 @@
 use crate::account::across::member_of;
 use crate::members;
 use crate::model::*;
+use crate::teams::forget;
 use kernel::record::index;
 use kernel::*;
 use schemars::JsonSchema;
@@ -337,21 +338,24 @@ pub fn put_user(tx: &mut Tx, u: User, account: Option<&str>) -> Result<User, Fau
     match (is_in, u.active) {
         (true, false) => {
             tx.put(&m)?;
-            members::remove(tx, m)?;
+            members::remove(tx, m, Some(PROVIDER.into()))?;
         }
         (false, true) => {
             tx.put(&Member { active: true, role, ..m.clone() })?;
+            forget(tx, &Scope::org(), &m.id)?;
             tx.emit(&Scope::org(), &subject_of(&m), &MemberAdded { member: m.id.clone() })?;
         }
         _ => tx.put(&m)?,
     }
     user(tx, &p.member)
 }
+/// Why someone is out when nobody here did it.
+const PROVIDER: &str = "The identity provider took them out.";
 pub fn delete_user(tx: &mut Tx, id: &str) -> Result<(), Fault> {
     let p = tx.get::<Provisioned>(&id.to_owned())?.ok_or_else(|| Fault::not_found("such user"))?;
     tx.remove(&p)?;
     match tx.get::<Member>(&p.member)?.filter(|m| m.active) {
-        Some(m) => members::remove(tx, m).map(|_| ()),
+        Some(m) => members::remove(tx, m, Some(PROVIDER.into())).map(|_| ()),
         None => Ok(()),
     }
 }

@@ -164,7 +164,7 @@ pub struct Connection {
     /// it what all of them can read. If not, a run that read something that is not public can tell
     /// it nothing.
     pub inside: bool,
-    pub connected_by: String,
+    pub connected_by: kernel::Author,
     pub at: u64,
     /// The last time it sent something, if it ever did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -446,7 +446,7 @@ impl Command for Connect {
             },
             has_key: i.key.is_some() || old.is_some_and(|c| c.has_key),
             inside: i.inside.or(old.map(|c| c.inside)).unwrap_or(false),
-            connected_by: tx.actor().member.clone(),
+            connected_by: tx.actor().author(),
             at: old.map_or(tx.now(), |c| c.at),
             heard_at: old.and_then(|c| c.heard_at),
             trouble: None,

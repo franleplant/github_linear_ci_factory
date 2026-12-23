@@ -74,7 +74,7 @@ impl Query for Tokens {
             return Err(Fault::not_found("such member"));
         }
         let all = view.as_system("decided above", |v| v.by::<Token>("member", &(&member,), None, 1000))?;
-        Ok(all.items.into_iter().map(Into::into).collect())
+        Ok(all.items.into_iter().filter(|t| t.connection.is_none()).map(Into::into).collect())
     }
 }
 
@@ -105,7 +105,7 @@ impl Command for AddToken {
             return Err(Fault::conflict("This token already exists."));
         }
         let me = tx.actor().clone();
-        if me.asked_by.is_some() || me.run.is_some() {
+        if me.asked_by.is_some() || me.audience.is_some() || me.run.is_some() {
             return Err(forbidden("A run cannot create access tokens that outlive it."));
         }
         tx.require(&Scope::member(&me.member), Level::Write)?;
@@ -129,6 +129,7 @@ impl Command for AddToken {
             last_used: None,
             made_by: me.client,
             for_run: None,
+            connection: None,
         };
         let client = t.client();
         tx.as_system("decided above", |tx| {
@@ -159,6 +160,11 @@ impl Command for RevokeToken {
         let mut left = find(tx, "client", &i.client)?;
         if left.is_empty() || !allowed(tx, &left[0])? {
             return Err(Fault::not_found("such token"));
+        }
+        if left[0].connection.is_some() {
+            return Err(Fault::conflict(
+                "This is a connected program, and not a token of its own. Remove it with programs.remove.",
+            ));
         }
         while let Some(t) = left.pop() {
             left.extend(find(tx, "made_by", &t.client())?);

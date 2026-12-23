@@ -1,10 +1,10 @@
 // The page of one ticket.
-import { CopyPlus, Link2, Pencil } from "lucide-react";
+import { CopyPlus, GitBranch, Link2, Pencil, X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { type Refused, useAct, useActNow, useRead, useStart } from "../../api/client";
-import { type Category, type Happened, type LinkKind, type Ops, type Project, events } from "../../api/ops.gen";
-import { list, plural, rich, t } from "../../text";
+import { type Refused, useAct, useActNow, useAll, useRead, useStart } from "../../api/client";
+import { type LinkKind, type Ops, type Project } from "../../api/ops.gen";
+import { plural, t } from "../../text";
 import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers } from "../../ui";
 import { ConflictsOf } from "./Conflicts";
 import { promiseFacts } from "./Flagged";
@@ -12,7 +12,8 @@ import { Exchange } from "./Outside";
 import { AskForTickets } from "./Proposals";
 import { Suggestions } from "./Triage";
 import { TicketFields, cleared, fieldsOf } from "./fields";
-import { State, TicketRows, categories, cycleName, dayName, isClosed, priorities, useFlow } from "./state";
+import { sentence } from "./history";
+import { OwnValue, State, TicketRows, categories, cycleName, dayName, isClosed, priorities, useFlow } from "./state";
 import type { Detail, Ticket } from "./types";
 
 const kinds: [LinkKind, string][] = [
@@ -21,6 +22,9 @@ const kinds: [LinkKind, string][] = [
   ["related_to", t("Is related to")],
   ["replaces", t("Replaces")],
   ["found_while", t("Was found while working on")],
+  ["decision", t("Waits on a decision")],
+  ["pull_request", t("Waits on a pull request")],
+  ["run", t("Waits on a run")],
 ];
 
 /** Says what holds the ticket up, down to the work at the bottom of it (TKT-10). */
@@ -35,14 +39,43 @@ function WhyNot(p: { ticket: Ticket }) {
         ))}
       </ul>
       {why.roots.length > 0 && (
-        <p className="roots">
+        <p className="roots finger">
           <span className="muted">{t("Start here:")}</span>
           {why.roots.map((r) => (
-            <Reference key={r.id} subject={`${r.kind === "pull_request" ? "pull" : r.kind}:${r.id}`} />
+            <Reference key={r.id} subject={subjectOf(r.kind, r.id)} />
           ))}
         </p>
       )}
       {why.hidden > 0 && <p className="muted small">{plural(why.hidden, { one: "One more is in a place you cannot see.", other: "{n} more are in places you cannot see." })}</p>}
+    </Section>
+  );
+}
+
+const subjectOf = (kind: string, id: string): string => `${kind === "pull_request" ? "pull" : kind}:${id}`;
+
+/** The decisions, pull requests and runs it was told to wait on, and a way to stop that. */
+function WaitsOutside(p: { ticket: Ticket; on: Detail["waits_on"] }) {
+  const start = useStart();
+  if (p.on.length === 0) return null;
+  const stop = (kind: LinkKind, other: string) => {
+    const link = { ticket: p.ticket.id, kind, other };
+    const problem = (e: Refused) => toast({ text: e.refusal.message, problem: true });
+    start("tickets.unlink", link).then(() => toast({ text: t("Link removed"), undo: () => void start("tickets.link", link).catch(problem) }), problem);
+  };
+  return (
+    <Section title={t("Told to wait on")}>
+      <ul className="plain">
+        {p.on.map((o) => (
+          <li key={o.kind + o.id} className="outside-wait finger">
+            <Reference subject={subjectOf(o.kind, o.id)} />
+            {!isClosed(p.ticket.category) && (
+              <button type="button" className="icon-button" aria-label={t("Stop waiting on {title}", { title: o.title })} onClick={() => stop(o.kind as LinkKind, o.id)}>
+                <X aria-hidden="true" />
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
     </Section>
   );
 }
@@ -67,7 +100,7 @@ function Criteria(p: { ticket: Ticket; pulls: Closer[] }) {
   const { criteria, proof } = p.ticket;
   if (criteria.length === 0) return null;
   const landed = p.pulls.some((x) => x.state === "merged") && p.pulls.every((x) => x.state === "merged" || x.state === "closed");
-  const open = !["done", "cancelled", "duplicate"].includes(p.ticket.category);
+  const open = !isClosed(p.ticket.category);
   return (
     <Section title={t("Acceptance criteria")}>
       <ul className="criteria">
@@ -161,65 +194,6 @@ function History(p: { ticket: string }) {
 }
 const PAGE = 50;
 
-type Data = Record<string, string | number | boolean | string[] | null | undefined>;
-/** What happened, for the page of the ticket it happened to. `undefined` where another line already says it. */
-function sentence(h: Happened, ticket: string): ReactNode | undefined {
-  const d = h.event.data as Data;
-  const by = h.actor.route === "system" ? null : <By of={h.actor} />;
-  const other = d.other && (d.ticket === ticket ? d.other : d.ticket);
-  const link = other ? <Reference subject={`${d.kind === "pull_request" ? "pull" : d.kind === "run" || d.kind === "decision" ? d.kind : "ticket"}:${other}`} plain /> : null;
-  switch (h.event.kind) {
-    case "ticket.created":
-      return rich("{who} added it", { who: by });
-    case "ticket.changed":
-      return rich("{who} edited the {fields}", { who: by, fields: list((d.fields as string[]).map((f) => fieldNames[f] ?? f)) });
-    case "ticket.assigned":
-      return d.member ? rich("{who} assigned it to {member}", { who: by, member: <Who id={String(d.member)} /> }) : rich("{who} assigned it to nobody", { who: by });
-    case "ticket.moved": {
-      // These causes have an event of their own, which says more.
-      const told = ["claimed", "hold_ended", "taken_over", "reopened"];
-      if (told.includes(String(d.cause))) return undefined;
-      const to = categories[d.to as Category].name;
-      return by ? rich("{who} moved it to {status}", { who: by, status: to }) : t("It moved to {status} by itself", { status: to });
-    }
-    case "ticket.closed":
-      return undefined;
-    case "ticket.claimed":
-      return rich("{who} claimed it", { who: h.actor.member === d.holder ? by : <Who id={String(d.holder)} /> });
-    case "ticket.taken_over":
-      return rich("{who} took it over from {holder}", { who: by, holder: <Who id={String(d.from)} /> });
-    case "ticket.released":
-      return rich("{who} gave it back", { who: by });
-    case "ticket.hold_expired":
-      return rich("The hold of {who} ran out", { who: <Who id={String(d.holder)} /> });
-    case "ticket.noted":
-      return rich("{who} wrote a note", { who: by });
-    case "ticket.reopened":
-      return by ? rich("{who} opened it again", { who: by }) : t("It was opened again by itself");
-    case "ticket.linked":
-      return rich("{who} linked it with {other}", { who: by, other: link });
-    case "ticket.unlinked":
-      return rich("{who} removed the link with {other}", { who: by, other: link });
-    case "ticket.ready":
-      return t("What it waited on has finished");
-    default:
-      return t(events[h.event.kind] ?? h.event.kind);
-  }
-}
-const fieldNames: Record<string, string> = {
-  title: t("title"),
-  description: t("description"),
-  priority: t("priority"),
-  type: t("type"),
-  labels: t("labels"),
-  criteria: t("acceptance criteria"),
-  proof: t("evidence it needs"),
-  due: t("due date"),
-  start: t("start date"),
-  estimate: t("estimate"),
-  assignee: t("assignee"),
-};
-
 function Moments(p: { ticket: string; before: number | undefined; onMore?: (next: number) => void }) {
   const items = useRead("tickets.history", { ticket: p.ticket, ...(p.before ? { before: p.before } : {}) }).data ?? [];
   const last = items.at(-1);
@@ -230,8 +204,8 @@ function Moments(p: { ticket: string; before: number | undefined; onMore?: (next
         return (
           said !== undefined && (
             <li key={`${h.seq}:${i}`}>
-              <span className="happened">{said}</span>
-              <Through route={h.actor.route} askedBy={h.actor.asked_by} />
+              <span className="happened finger">{said}</span>
+              <Through route={h.actor.route} askedBy={h.actor.asked_by} suggested={Boolean(h.actor.suggested)} />
               <Time at={h.at} />
             </li>
           )
@@ -263,11 +237,24 @@ function Circle(p: { error: Refused | null }) {
   );
 }
 
+/** What a ticket can be linked to in this way: only what is not over, for things to wait on. */
+function useOthers(kind: LinkKind, ticket: Ticket): { value: string; name: string; note?: string }[] {
+  const outside = kind === "decision" || kind === "pull_request" || kind === "run";
+  // The first page of each, which has the newest. What is older cannot be chosen here yet.
+  const tickets = useRead("tickets.list", { team: ticket.team, limit: 500 }, !outside).data;
+  const decisions = useRead("decisions.list", {}, kind === "decision").data;
+  const pulls = useRead("pulls.list", {}, kind === "pull_request").data;
+  const runs = useRead("runs.list", { open: true }, kind === "run").data;
+  if (kind === "decision") return decisions?.items.map(({ decision: d }) => ({ value: d.id, name: d.question })) ?? [];
+  if (kind === "pull_request") return pulls?.items.map(({ pull, repo_name }) => ({ value: String(pull.id), name: pull.title, note: `${repo_name} #${pull.id}` })) ?? [];
+  if (kind === "run") return runs?.items.map((r) => ({ value: r.id, name: r.name, note: r.id })) ?? [];
+  return tickets?.items.filter((x) => x.id !== ticket.id).map((x) => ({ value: x.id, name: x.title, note: x.id })) ?? [];
+}
+
 function AddLink(p: { ticket: Ticket }) {
   const [kind, setKind] = useState<LinkKind>("blocked_by");
   const link = useAct("tickets.link");
-  const open = useRead("tickets.list", { team: p.ticket.team, limit: 500 });
-  const others = open.data?.items.filter((x) => x.id !== p.ticket.id) ?? [];
+  const others = useOthers(kind, p.ticket);
   const here = useRef<HTMLDivElement>(null);
   useCommand({ id: "add-link", name: t("Add a link"), keys: "l", icon: <Link2 aria-hidden="true" />, run: () => here.current?.querySelector("select")?.focus() });
   return (
@@ -283,9 +270,10 @@ function AddLink(p: { ticket: Ticket }) {
         </select>
       </label>
       <Picker
-        label={t("Other ticket")}
+        key={kind}
+        label={kind === "decision" ? t("Decision") : kind === "pull_request" ? t("Pull request") : kind === "run" ? t("Run") : t("Other ticket")}
         busy={link.isPending}
-        options={others.map((x) => ({ value: x.id, name: x.title, note: x.id }))}
+        options={others}
         onPick={(other) => link.mutate({ ticket: p.ticket.id, kind, other })}
       />
       <RefusalText error={link.error} />
@@ -338,7 +326,7 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
   });
   const [error, setError] = useState<Refused | null>(null);
   const act = { onError: setError, onSuccess: () => setError(null) };
-  const projects = useRead("projects.list", { team: x.team }).data?.items.map((s) => s.project) ?? [];
+  const projects = useAll("projects.list", { team: x.team }).data?.items.map((s) => s.project) ?? [];
   const cycles = (useRead("cycles.list", { team: x.team }, Boolean(flow?.cycles)).data ?? []).filter((c) => !c.ended).toReversed();
   const status = flow?.statuses.find((s) => s.id === x.status);
   const type = flow?.types.find((k) => k.id === x.type);
@@ -396,8 +384,9 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
           ...promiseFacts(p.detail.promises),
           [t("Type"), type ? t(type.name) : flow ? <bdi key="type">{x.type}</bdi> : ""],
           ...(x.labels.length ? [[t("Labels"), <span key="labels" className="ticket-meta">{x.labels.map((l) => <Tag key={l}><bdi>{l}</bdi></Tag>)}</span>] as [string, ReactNode]] : []),
-          ...(x.due ? [[t("Due"), dayName(x.due)] as [string, ReactNode]] : []),
+          ...(x.due ? [[t("Due"), <time key="due" dateTime={x.due}>{dayName(x.due)}</time>] as [string, ReactNode]] : []),
           ...(x.estimate != null ? [[t("Estimate"), String(x.estimate)] as [string, ReactNode]] : []),
+          ...(flow?.fields ?? []).filter((f) => x.fields[f.id] != null).map((f): [string, ReactNode] => [f.name, <OwnValue key={f.id} type={f.type} value={x.fields[f.id]} />]),
           ...(x.hold?.until ? [[t("Held until"), <Time key="until" at={x.hold.until} style="clock" />] as [string, ReactNode]] : []),
           ...(x.put_off ? [[t("Put off until"), <Time key="off" at={x.put_off} />] as [string, ReactNode]] : []),
           [t("Added by"), x.created_by.member ? <By key="who" of={x.created_by} /> : t("Someone outside")],
@@ -406,6 +395,19 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
       />
       <RefusalText error={error} />
     </Side>
+  );
+}
+
+/** A branch that starts with the ticket's id belongs to it: only whoever holds the ticket can push to it. */
+function CopyBranch(p: { ticket: Ticket }) {
+  const words = p.ticket.title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").slice(0, 40).replace(/^-+|-+$/g, "");
+  const copy = () => void navigator.clipboard.writeText(`${p.ticket.id}-${words || "work"}`).then(() => toast({ text: t("Branch name copied") }));
+  useCommand({ id: "copy-branch", name: t("Copy branch name"), icon: <GitBranch aria-hidden="true" />, run: copy });
+  return (
+    <button type="button" className="button" onClick={copy}>
+      <GitBranch aria-hidden="true" />
+      {t("Copy branch name")}
+    </button>
   );
 }
 
@@ -425,7 +427,7 @@ function Actions(p: { detail: Detail; mine: number | undefined }) {
         submit={t("Save")}
         icon={<Pencil aria-hidden="true" />}
         editing={`ticket:${x.id}`}
-        input={(form) => ({ ticket: x.id, ...fieldsOf(form), clear: cleared(form) })}
+        input={(form) => ({ ticket: x.id, ...fieldsOf(form, flow, x.fields), clear: cleared(form) })}
       >
         <TicketFields flow={flow} ticket={x} />
       </FormButton>
@@ -505,6 +507,7 @@ export function One() {
                 <Side title={t("More")}>
                   <div className="stacked">
                     {!isClosed(x.category) && <Link to={`/tickets/t/${x.id}/context`}>{t("What an agent starts with")}</Link>}
+                    {!isClosed(x.category) && <CopyBranch ticket={x} />}
                     {!isClosed(x.category) && <AskForTickets team={x.team} ticket={x} />}
                     <FormButton
                       op="templates.save_ticket"
@@ -562,12 +565,13 @@ export function One() {
                 <ul className="plain">
                   {d.pulls.map((pull) => (
                     <li key={pull.id}>
-                      <Reference subject={`pull:${pull.id}`} /> <Stands state={pull.state} />
+                      <Reference subject={`pull:${pull.id}`} plain /> <Stands state={pull.state} />
                     </li>
                   ))}
                 </ul>
               </Section>
             )}
+            <WaitsOutside ticket={x} on={d.waits_on} />
             {lists.map(
               ([title, tickets]) =>
                 tickets.length > 0 && (
