@@ -39,6 +39,8 @@ test("every form of a plural is given to translators", () => {
 test("words we do not use are found", () => {
   for (const text of ["Close issue", "Open a PR", "Pipeline failed", "Saved successfully", "Oops, try again", "Invalid title", "Saving…"]) assert.equal(wordsIn(text).length, 1, text);
   assert.deepEqual(wordsIn("Open a pull request for this ticket."), []);
+  for (const text of ["Write registry.npmjs.org in full.", "It belongs to `org` or repo:….", "Nothing is at acme/repo."]) assert.deepEqual(wordsIn(text), [], text);
+  assert.equal(wordsIn("See example.com: this repo is closed.").length, 1);
   assert.deepEqual(wordsIn("A branch is written refs/heads/… in full."), []);
 });
 

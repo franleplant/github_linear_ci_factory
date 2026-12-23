@@ -34,8 +34,12 @@ const WORDS: [RegExp, string][] = [
   [/!$/, "a full stop"],
   [/(\.\.\.|…)$/, "no dots: say what is happening"],
 ];
+/** What is typed as it is, not read: an address, a name with a colon or a dot, or text in backticks. */
+const TYPED = /`[^`]*`|\S*\w[.:/]\S*[\w…]\S*/g;
+
 export function wordsIn(text: string): string[] {
-  return WORDS.filter(([w]) => w.test(text)).map(([w, use]) => `"${text}" has "${w.exec(text)?.[0]}". Use: ${use}.`);
+  const read = text.replace(TYPED, "0");
+  return WORDS.filter(([w]) => w.test(read)).map(([w, use]) => `"${text}" has "${w.exec(read)?.[0]}". Use: ${use}.`);
 }
 
 /** Attributes and properties that people read. */
