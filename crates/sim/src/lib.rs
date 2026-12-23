@@ -11,6 +11,7 @@ pub mod contract;
 pub mod faults;
 pub mod leaks;
 pub mod memories;
+pub mod inbox;
 pub mod mind;
 pub mod pulls;
 pub mod queue;

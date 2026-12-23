@@ -131,6 +131,8 @@ Files that decide how changes are judged are read from the branch being changed:
 
 **Search.** A follower keeps full-text and trigram indexes in Postgres. Every hit is read again through `View` before it is shown, so an old index cannot leak anything.
 
+**Inbox.** A follower of the log sorts what happened into inboxes, a hundred commands at a time and in one commit with how far it read. So no command waits for its notifications, a refused one tells nobody, and after a crash each thing is still told once. Who hears of an event is written in one place, `crates/app/src/inbox.rs`: an area adds its events there and never writes to an inbox itself. What waits for someone is named, and settled by that name when it is done. An item keeps no text that people wrote, and each line is shown only to who can read its place at that moment.
+
 **Between organizations.** A shared channel belongs to one organization, and the other's members take part as guests of it. No commit spans two organizations.
 
 ## Choices
