@@ -276,6 +276,10 @@ pub struct Work {
     pub reach: Vec<String>,
     /// The contents to work on.
     pub contents: Option<Contents>,
+    /// The only files of those contents that the command is given, because its result is used again
+    /// while they stay the same. All of them, if empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub only: Vec<String>,
     /// When it has to have ended, in milliseconds since 1970.
     pub until: u64,
     /// Say something before this, or the step is given to another machine.
@@ -468,6 +472,7 @@ pub(crate) fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, Str
         secrets: d.secrets.clone(),
         reach: doing.d.may.reach.clone(),
         contents: doing.run.contents.clone(),
+        only: d.reuse.clone(),
         until: s.until.unwrap_or(u64::MAX),
         hold_until: s.hold.as_ref().map_or(0, |h| h.until),
     }))

@@ -317,6 +317,36 @@ fn authors_cannot_remove_what_others_ask() {
     assert!(l.view(&ben, "pull:1")["claims"].as_array().unwrap().is_empty());
 }
 
+/// G6, EV-9: evidence never counts as current because of a file that its command was given and that
+/// was not compared.
+#[test]
+fn what_a_command_is_given_is_what_is_compared() {
+    let parts = ["a", "b", "*", "**", "a*", "?", ".", ""];
+    let names = ["a", "b", "ab", ".a"];
+    let mut patterns: Vec<String> = parts.iter().map(|p| (*p).to_owned()).collect();
+    let mut paths: Vec<String> = names.iter().map(|p| (*p).to_owned()).collect();
+    for a in parts {
+        for b in parts {
+            patterns.extend([format!("{a}/{b}"), format!("{a}/{b}/a")]);
+        }
+    }
+    for a in names {
+        for b in names {
+            paths.extend([format!("{a}/{b}"), format!("{a}/{b}/a")]);
+        }
+    }
+    let mut both = 0;
+    for p in &patterns {
+        for path in &paths {
+            let given = workflows::expr::fits(p, path);
+            let compared = evidence::intake::is_input(std::slice::from_ref(p), path);
+            assert!(!given || compared, "{p} gives {path}, which is not compared");
+            both += u32::from(given);
+        }
+    }
+    assert!(both > 100);
+}
+
 fn waits(l: &mut Lab, who: &Actor) -> Vec<Value> {
     while world::follow(&l.engine, sim::lab::REALM, l.now).unwrap() {}
     let all = l.ask(who, "inbox.list", json!({})).unwrap();
