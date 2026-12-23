@@ -95,7 +95,7 @@ test("every view says so when it is loading, offline, broken or closed to the re
   page.on("pageerror", (e) => defects.push(`${page.url()}: ${e.message}`));
   // Pages of one shape fail in the same way, so one of each is enough.
   const seen = new Set<string>();
-  for (const { path, reads } of await views(page)) {
+  for (const { path, reads } of await views(page, 15_000)) {
     if (seen.has(shape(path))) continue;
     seen.add(shape(path));
     const failing = async (ops: string[], answer: (typeof failures)[number]["answer"] | "never") => {

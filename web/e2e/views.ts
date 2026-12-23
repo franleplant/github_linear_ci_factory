@@ -1,6 +1,7 @@
 // Finding every view there is, by following links as a person would.
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { Page, Request } from "@playwright/test";
-import { expect } from "./film";
+import { expect, test } from "./film";
 import { open, org, signIn } from "./product";
 
 /** At most this many pages of one shape, such as `tickets/t/…`, because the rest are alike. */
@@ -10,7 +11,28 @@ export const shape = (path: string): string => {
   const [area, , what] = path.split("/");
   return what ? `${area}/*/${what} ${/\.\w+$/.exec(path)?.[0] ?? ""}` : path;
 };
-let found: { path: string; reads: string[] }[] | undefined;
+type View = { path: string; reads: string[] };
+/** Goes with the run, so that each view is looked for once and not again in every browser. */
+const kept = process.env.MAIL_DIR ? `${process.env.MAIL_DIR}/../views.json` : undefined;
+
+/**
+ * Every view there is. The caller then has as long as they take, `each` milliseconds for one:
+ * more areas mean more views, and only a view that is slow by itself should fail.
+ */
+export async function views(page: Page, each = 5_000): Promise<View[]> {
+  const start = Date.now();
+  test.setTimeout(600_000);
+  await signIn(page);
+  const all = kept && existsSync(kept) ? (JSON.parse(readFileSync(kept, "utf8")) as View[]) : await crawl(page);
+  if (kept) {
+    // Others may be reading it.
+    const mine = `${kept}.${process.pid}`;
+    writeFileSync(mine, JSON.stringify(all));
+    renameSync(mine, kept);
+  }
+  test.setTimeout(Date.now() - start + 60_000 + all.length * each);
+  return all;
+}
 
 export async function settle(page: Page): Promise<void> {
   // Every view has one, and an address that leads on to another shows nothing for a moment.
@@ -19,13 +41,11 @@ export async function settle(page: Page): Promise<void> {
   await page.waitForLoadState("domcontentloaded");
 }
 
-export async function views(page: Page): Promise<{ path: string; reads: string[] }[]> {
-  await signIn(page);
-  if (found) return found;
+async function crawl(page: Page): Promise<View[]> {
   const waiting = [""];
   const known = new Set(waiting);
   const alike = new Map<string, number>();
-  const out: { path: string; reads: string[] }[] = [];
+  const out: View[] = [];
   for (let path = waiting.shift(); path !== undefined; path = waiting.shift()) {
     const reads = new Set<string>();
     const listen = (r: Request) => {
@@ -51,7 +71,6 @@ export async function views(page: Page): Promise<{ path: string; reads: string[]
     }
   }
   expect(out.length, "the crawl found the areas").toBeGreaterThan(3);
-  found = out;
   return out;
 }
 
