@@ -90,7 +90,9 @@ fn check<R: Record>(old: &[(String, Stored)]) -> Result<(), String> {
     for (what, before, now) in read {
         // The old entry would stay for good, because nobody knows any more how it was made.
         if let Some((name, _)) = before.iter().find(|i| used.contains(&i.0) && !now.contains(i)) {
-            return Err(format!("{what} is at another place in the index `{name}` now. Give the changed index a new name."));
+            return Err(format!(
+                "{what} is at another place in the index `{name}` now. Give the changed index a new name."
+            ));
         }
         if let Some((name, _)) = now.iter().find(|i| !before.contains(i))
             && !crate::again::is_put_again(R::TABLE)
@@ -201,8 +203,10 @@ mod tests {
         assert!(why::<Keyed>().contains("another key"));
         thing!(Moved { id: String, size: u64 }, |t| t.id.clone(), |t| vec![index("size", t.size + 1)]);
         assert!(why::<Moved>().contains("another place in the index `size`"));
-        thing!(Added { id: String, size: u64 }, |t| t.id.clone(),
-            |t| vec![index("size", t.size), index("id", t.id.clone())]);
+        thing!(Added { id: String, size: u64 }, |t| t.id.clone(), |t| vec![
+            index("size", t.size),
+            index("id", t.id.clone())
+        ]);
         assert!(why::<Added>().contains("not in the index `id`"));
     }
 }
