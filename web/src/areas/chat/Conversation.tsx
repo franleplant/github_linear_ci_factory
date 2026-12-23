@@ -184,7 +184,9 @@ function useReading(talk: Talk | undefined, seeing: () => boolean, me: string | 
     };
     if (before === undefined) setFrom(unseen());
     else if (about.upto < before) {
-      held.current = true;
+      // They marked it as unread, unless an agent's answer took the place of its progress.
+      const first = talk.messages.find((m) => m.n > about.upto);
+      held.current = !first?.progress || first.progress.state === "working";
       setFrom(unseen());
     } else if (!seeing() && about.upto < last && (from === null || from <= about.upto)) setFrom(unseen());
     if (talk.messages.at(-1)?.by === me && before !== undefined && about.upto >= before && last > before) held.current = false;

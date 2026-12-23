@@ -152,6 +152,7 @@ const why = {
   everyone: t("To everyone"),
   direct: t("To you"),
   decision: t("Asks you to decide"),
+  answer: t("Answers you"),
   not_sent: t("Could not be sent"),
 };
 export function Mentions() {

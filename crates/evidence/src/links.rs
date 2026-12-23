@@ -43,6 +43,13 @@ pub struct Criterion {
     pub text: String,
 }
 
+/// Whose evidence counts for an unfinished ticket.
+pub struct Counting {
+    pub criteria: Vec<Criterion>,
+    /// The subjects of its pull requests that are open, or merged since it was last reopened.
+    pub changes: Vec<String>,
+}
+
 /// What a change does, for rules that ask for evidence of some changes only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -104,6 +111,8 @@ pub struct Links {
     /// The subjects of pull requests that address a ticket and are open or merged, as far as the
     /// reader may see them.
     pub addressing: fn(&View, &str) -> Answer<Vec<String>>,
+    /// Whose evidence counts for a ticket. Nothing once it is finished.
+    pub counting: fn(&View, &str) -> Answer<Option<Counting>>,
     /// The subjects of open pull requests in a repository.
     pub open: fn(&View, &str) -> Answer<Vec<String>>,
     /// The acceptance criteria a pull request addresses.

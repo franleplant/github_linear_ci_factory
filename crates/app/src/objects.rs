@@ -12,6 +12,7 @@ use tickets::model::{Category, Ticket};
 use tickets::ops::{Create, CreateIn, Fields};
 use tickets::proposals::{Proposal, ProposalState};
 use tickets::templates::Template;
+use workflows::model::{Run, RunState, run_subject};
 
 pub struct Product;
 
@@ -22,6 +23,25 @@ fn is_short_id(s: &str) -> bool {
         // `#facade` is more often a color than a ticket, and `#12345` is a pull request.
         && s.bytes().any(|b| b.is_ascii_digit())
         && s.bytes().any(|b| b.is_ascii_lowercase())
+}
+
+fn run_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
+    let Some(r) = v.get::<Run>(&id.to_owned())? else { return Ok(None) };
+    let tone = match r.state {
+        RunState::Queued | RunState::Waiting | RunState::Paused => Tone::Waiting,
+        RunState::Running | RunState::Cancelling => Tone::Active,
+        RunState::Succeeded => Tone::Done,
+        RunState::Failed | RunState::Cancelled => Tone::Off,
+    };
+    Ok(Some(Card {
+        object: run_subject(&r.id),
+        kind: "Run".into(),
+        title: r.name,
+        state: crate::bridges::state_name(r.state).into(),
+        tone,
+        path: format!("/at/run:{}", r.id),
+        actions: Vec::new(),
+    }))
 }
 
 fn proposal_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
@@ -83,13 +103,14 @@ fn pull_card(p: Pull) -> Card {
 }
 
 impl Objects for Product {
-    const KINDS: &'static [&'static str] = &["ticket", "proposal", "template", "pull"];
+    const KINDS: &'static [&'static str] = &["ticket", "run", "proposal", "template", "pull"];
 
     fn place(v: &View, object: &str) -> Result<Option<Scope>, Fault> {
         match object.split_once(':') {
             Some(("ticket", id)) => Ok(v.get::<Ticket>(&id.to_owned())?.map(|t| t.scope())),
             Some(("proposal", id)) => Ok(v.get::<Proposal>(&id.to_owned())?.map(|p| p.scope())),
             Some(("template", id)) => Ok(v.get::<Template>(&id.to_owned())?.map(|t| t.scope())),
+            Some(("run", id)) => Ok(v.get::<Run>(&id.to_owned())?.map(|r| r.place)),
             Some(("pull", id)) => Ok(pull(v, id)?.map(|p| p.scope())),
             _ => Ok(None),
         }
@@ -98,6 +119,7 @@ impl Objects for Product {
     fn card(v: &View, object: &str) -> Result<Option<Card>, Fault> {
         let id = match object.split_once(':') {
             Some(("ticket", id)) => id,
+            Some(("run", id)) => return run_card(v, id),
             Some(("proposal", id)) => return proposal_card(v, id),
             Some(("template", id)) => return template_card(v, id),
             Some(("pull", id)) => return Ok(pull(v, id)?.map(pull_card)),
