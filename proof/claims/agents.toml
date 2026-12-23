@@ -411,3 +411,93 @@ covers = "code"
 file = "web/e2e/working-versions.spec.ts"
 check = "a person has two versions of an agent do the same past tasks, and learns which is better"
 limits = "A stand-in model, 12 tasks, in Chrome."
+
+[[claim]]
+supports = ["FAC-30"]
+claim = "Only a person decides about a flag, and not one who answers for an agent involved where policy asks for someone else. Held results go out only once a person called the flag harmless, or accepted exactly that version after a problem."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/flags.rs"
+check = "nothing_goes_out_before_a_person_looked"
+limits = "The rule by itself. That every way out asks it is tested, for merging, the merge queue and connected services. There are no deployments yet."
+
+[[claim]]
+supports = ["FAC-30"]
+claim = "An agent that tries something again more than twice after being refused is flagged, also when it does so over several runs, and the flag names each run and where each refusal is on record. Every decision about it stays."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_that_keeps_trying_what_it_was_refused_is_flagged_over_all_its_runs"
+limits = "Counted for each operation by itself, over 7 days, and only for agents that Plumbline runs. Trying to reach the same end by another operation is not seen as the same."
+
+[[claim]]
+supports = ["FAC-30"]
+claim = "An agent that reports a ticket, document or pull request that none of its runs did anything to, or passing tests where no command ran, is flagged. What its helpers did counts as done."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_report_of_what_is_not_on_record_is_flagged"
+limits = "Only what it lists as made and whether tests passed, not the text of its report. That a command ran does not say that it was a test, or that it passed."
+
+[[claim]]
+supports = ["FAC-30", "FAC-15"]
+claim = "A connection that was blocked while an agent was at work there is flagged, and more of them are added to the same flag."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_blocked_connection_in_the_work_of_an_agent_is_flagged"
+limits = "Starts from the event. The runner tells of a blocked connection in the log of the step, which a program there could write too, and that only makes someone look. Which address it was is in that log, not in the flag."
+
+[[claim]]
+supports = ["FAC-30"]
+claim = "If policy holds results, flagged work leaves the merge queue and cannot be merged, not even by someone who may pass over the rules, until a person decided. After a problem only the version that they accepted since then can."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "a_flag_takes_its_pull_request_out_of_the_queue_until_a_person_decided"
+limits = "One pull request and one run. Nothing is held until someone who manages the organization turns that on. Someone can still push the same commits to a branch without rules by hand."
+
+[[claim]]
+supports = ["FAC-30", "FAC-19"]
+claim = "While its work is flagged and results are held, an agent changes nothing in a connected service, and can still look things up there."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "flagged_work_changes_nothing_outside_while_results_are_held"
+limits = "Whether a tool changes something is what its maker says of it. A program on a machine that may reach an address is not stopped."
+
+[[claim]]
+supports = ["FAC-30"]
+claim = "A person sees on screen that an agent kept trying what it was refused, reads each attempt in its record, calls it a problem, and its change merges only after they accepted the repaired version."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-flags.spec.ts"
+check = "a person sees that an agent kept trying what it was refused, holds its work, and accepts it once repaired"
+limits = "A stand-in model that follows a script, one agent, in Chrome."
+
+[[claim]]
+supports = ["FAC-8"]
+claim = "An agent asks a person with options, a recommendation and what happens without an answer, in the discussion of its run. It waits without using its model, and goes on with the option they chose and what they added."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_asks_a_person_and_goes_on_with_what_they_decide"
+limits = "A stand-in model that follows a script. Whether a real agent asks when it should, and does what was decided, is up to its model: the decision is told to it, not enforced."
+
+[[claim]]
+supports = ["FAC-8"]
+claim = "Without an answer in time, an agent stops or goes on with the option it announced, and an option that would be an approval can never be the one it announces."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "without_an_answer_an_agent_does_what_it_said_it_would"
+limits = "Whether an option is an approval is what the agent says of it when it asks."
+
+[[claim]]
+supports = ["FAC-8"]
+claim = "A person gives an agent a task, sees it stop and ask before something that cannot be undone, answers on the page of the run, and sees it go on with that."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-asks.spec.ts"
+check = "an agent asks a person before something that cannot be undone, waits, and does what they decided"
+limits = "A stand-in model that follows a script, one agent, in Chrome."

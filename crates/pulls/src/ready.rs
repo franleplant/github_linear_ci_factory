@@ -41,6 +41,8 @@ pub enum What {
     Untrusted,
     /// It was to merge under a policy, which does not cover it any more.
     Policy,
+    /// Agents did something unusual in the work behind it, and a person has to look (FAC-30).
+    Flagged,
     Before,
     /// The branch takes changes only through the queue, and nothing runs one.
     Queue,
@@ -357,6 +359,12 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
             item(What::Policy, Waits::Writer, why.clone()).by("pulls.auto_merge", json!({ "pull": p.id, "on": true })),
         ),
         None => {}
+    }
+
+    // Nobody can waive this by merging: whoever may, decides about the flag, which is on record.
+    for flag in (others(v)?.flagged)(v, p)? {
+        let text = "Something that agents did in this work was flagged. A person has to look at it and decide.";
+        items.push(item(What::Flagged, Waits::Manager, text).by("flags.get", json!({ "flag": flag })));
     }
 
     // Content from outside, and changes to the rules.

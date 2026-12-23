@@ -7,6 +7,7 @@ import type { FlowDay, FlowItem, FlowLane, FlowStage, Ops } from "../../api/ops.
 import { Act, By, Dialog, FormButton, Loaded, Menu, Notice, Reference, SelectField, Time, Who, usePlaces } from "../../ui";
 import { duration, fromServer, fullTime, number, plural, shortDate, t } from "../../text";
 import { AreaPage } from "./Agents";
+import { OpenFlags } from "./Flags";
 import { RunMark, dollars } from "./parts";
 import { RunInPlace } from "./Work";
 
@@ -198,6 +199,7 @@ export function Flow() {
         {(flow) => (
           <div className="flow">
             <Stopped flow={flow} />
+            <OpenFlags />
             {flow.lanes.length === 0 ? (
               <Notice title={t("No work has gone through a workflow yet")}>
                 <p>{t("A workflow starts work by itself when something happens, such as a new ticket. Once one is on, everything it does is on this page while it happens.")}</p>

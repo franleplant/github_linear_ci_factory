@@ -100,6 +100,9 @@ It answers:
 | `errand` | {number, what} | Optional. Nothing for now if absent. Ask again soon. |
 | `done` | yes or no | The agent is done. Keep what the step keeps, and finish it. |
 
+```sh
+plumbline machines errand $MACHINE $KEY "$ATTEMPT"   # refused
+```
 
 ## Errand done
 
@@ -130,6 +133,9 @@ It answers:
 |---|---|---|
 | `counted` | yes or no | False if nobody waits for this answer any more. |
 
+```sh
+plumbline machines errand-done $MACHINE $KEY "$ATTEMPT" 0 "All tests passed"   # refused
+```
 
 ## Finish step
 

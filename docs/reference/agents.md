@@ -138,7 +138,7 @@ It answers:
 | `alarm` | number | Optional. When it next looks at its own time limits. |
 
 ```sh
-plumbline agents assign $TRIAGE "Find tickets about the same thing" --place team:core --dollars 0.2
+RUN=$(plumbline agents assign $TRIAGE "Find tickets about the same thing" --place team:core --dollars 0.2 --only id)
 ```
 
 ## Check an agent
@@ -510,6 +510,9 @@ It answers:
 | `at` | number |  |
 | `tasks` | list of {past, first, second, judged} |  |
 
+```sh
+plumbline agents judge $COMPARISON $RUN --better second   # refused
+```
 
 ## Lift emergency stop
 
@@ -699,6 +702,9 @@ It takes:
 | `item` | number | Optional. For a step with `each`, which item, from 1. |
 | `dollars` | number | The most this step may cost in all, what it cost already included. |
 
+```sh
+plumbline agents set-limit $RUN 0 1   # refused
+```
 
 ## Stop all agents
 
@@ -749,6 +755,9 @@ It takes:
 | `item` | number | Optional. For a step with `each`, which item, from 1. |
 | `text` | text |  |
 
+```sh
+plumbline agents tell $RUN 0 "Only look at open tickets."   # refused
+```
 
 ## Record of an agent
 
@@ -779,6 +788,10 @@ It answers:
 | `items` | list of {run, at, item, number, time, part} |  |
 | `next` | number | Optional. Where to go on, if there is more. |
 
+```sh
+plumbline agents transcript $RUN 0 --search tickets
+plumbline agents transcript $RUN 0
+```
 
 ## Versions of an agent
 
@@ -834,3 +847,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `work` | {agent, agent_version, model, phase, plan, guidance, helpers, now, cost, limit, used, requests, entries, started_at, ended_at, can_steer, outcome} | Optional. Absent if the agent has not begun. |
+
+```sh
+plumbline agents work $RUN 0
+```

@@ -10,6 +10,7 @@ use kernel::log::{LogRecord, sha256_hex};
 use kernel::store::{MemStore, Store};
 use serde_json::{Value, json};
 use server::http;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tower::ServiceExt;
@@ -42,13 +43,37 @@ pub struct Side {
     pub clock: Arc<AtomicU64>,
 }
 
+/// An answer without what may differ: the route, and what it says of the program or device
+/// it was done with. A person in a browser acts themselves, and a token is a program acting
+/// for them (ACC-5).
+pub fn whoever_carried_it(answer: &Value) -> Value {
+    fn without(v: Value) -> Value {
+        match v {
+            Value::Object(o) => o
+                .into_iter()
+                .filter(|(k, _)| !["client", "client_name", "automatic", "device", "this"].contains(&k.as_str()))
+                .map(|(k, v)| (k, without(v)))
+                .collect(),
+            Value::Array(a) => a.into_iter().map(without).collect(),
+            other => other,
+        }
+    }
+    without(sim::inputs::whatever_the_route(answer))
+}
+
 /// The secret of a member's token, by name.
 pub fn secret(name: &str) -> String {
     format!("secret-of-{name}")
 }
 
+/// What the browser of a signed-in person sends, by name.
+pub fn session(name: &str) -> String {
+    format!("session-of-{name}")
+}
+
 impl Side {
-    /// `owner`, `guest` and `agent` each have a token, and there is a team called core.
+    /// `owner`, `guest` and `agent` each have a token, the first two are also signed in in a
+    /// browser, and there is a team called core.
     pub async fn new() -> Self {
         Self::with(()).await
     }
@@ -91,8 +116,32 @@ impl Side {
                 })
                 .unwrap();
         }
-        sim::accounts::account(&s.engine, "r", "Owner", 1000);
+        for name in ["Owner", "guest"] {
+            sim::accounts::account(&s.engine, "r", name, 1000);
+        }
+        s.sign_browsers_in();
         s
+    }
+    /// The owner and the guest are signed in, each in a browser.
+    ///
+    /// It is a while since they confirmed that it is them: a program with a token cannot do that at
+    /// all, and everything else has to be the same for both. The browser was last used in the year
+    /// 2100, so that using it now is not written down.
+    pub fn sign_browsers_in(&self) {
+        for who in ["owner", "guest"] {
+            let signed_in = access::account::model::Session {
+                hash: sha256_hex(session(who).as_bytes()),
+                account: format!("account-of-{who}"),
+                device: "Test browser".into(),
+                created: 1000,
+                last_used: 4_102_444_800_000,
+                confirmed: 0,
+                only: None,
+                vouched: BTreeMap::new(),
+            };
+            let put = move |tx: &mut kernel::Tx| tx.put(&signed_in).map(|()| Value::Null);
+            self.engine.system(kernel::op::ACCOUNTS, "test.session", 1000, put).unwrap();
+        }
     }
     /// Makes a few things that others need before they can be done at all: most of what there is
     /// to do about a run or an address cannot happen before there is one.
@@ -187,14 +236,17 @@ impl Side {
     pub async fn ask(&self, way: Way, who: &str, op: &str, input: &Value, how: &How) -> Result<Value, Value> {
         match way {
             Way::Api | Way::Web => {
-                let mut r = Request::post(format!("/api/v1/r/{op}")).header("content-type", "application/json").header(
-                    if way == Way::Api { "authorization" } else { "cookie" },
-                    if way == Way::Api {
-                        format!("Bearer {}", secret(who))
-                    } else {
-                        format!("session=r.{}", secret(who))
-                    },
-                );
+                let r = Request::post(format!("/api/v1/r/{op}")).header("content-type", "application/json");
+                // An agent has no browser. Using a token is written down now and then. The same
+                // happens here for a person, so that what follows has the same number in every log.
+                let now = self.clock.load(Ordering::SeqCst);
+                let in_browser =
+                    way == Way::Web && who != "agent" && self.engine.sign_in("r", &secret(who), "web", now).is_ok();
+                let mut r = if in_browser {
+                    r.header("cookie", format!("account={}", session(who)))
+                } else {
+                    r.header("authorization", format!("Bearer {}", secret(who)))
+                };
                 if let Some(k) = &how.key {
                     r = r.header("idempotency-key", k);
                 }
@@ -249,8 +301,8 @@ impl Side {
         }
     }
 
-    /// Everything that happened, without what may differ: the route, and the seals over it.
-    pub fn history(&self) -> Vec<LogRecord> {
+    /// Everything that happened.
+    pub fn log(&self) -> Vec<LogRecord> {
         let mut out = Vec::new();
         self.store
             .read("r", &mut |s| {
@@ -258,8 +310,20 @@ impl Side {
                 Ok(())
             })
             .unwrap();
+        out
+    }
+    /// The same without what may differ between routes: the route, through which program or device,
+    /// and the seals over it.
+    pub fn history(&self) -> Vec<LogRecord> {
+        let mut out = self.log();
         for r in &mut out {
             r.actor.route.clear();
+            (r.actor.client, r.actor.device) = (None, None);
+            for e in &mut r.events {
+                e.data = whoever_carried_it(&e.data);
+            }
+            // Revoking a token revokes what was made with it, and a browser makes nothing with one.
+            r.events.dedup_by(|a, b| a.kind == "token.revoked" && b.kind == a.kind && a.subject == b.subject);
             r.hash.clear();
             r.previous.clear();
         }
