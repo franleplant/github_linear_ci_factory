@@ -323,7 +323,7 @@ needs = []
 
 const greeter = `name = "Answer new tickets"
 about = "Looks into a ticket and opens a follow-up"
-may = { write = ["team:help"], reach = ["status.example.com"] }
+may = { write = ["team:service"], reach = ["status.example.com"] }
 
 [[on]]
 event = "ticket.created"
@@ -343,16 +343,16 @@ call = { method = "POST", url = "https://status.example.com/news", body = { abou
 [[steps]]
 id = "follow"
 name = "Open a follow-up"
-act = { op = "tickets.create", input = { team = "help", title = "Follow up {{ event.subject }}" } }
+act = { op = "tickets.create", input = { team = "service", title = "Follow up {{ event.subject }}" } }
 `;
 
 test("a workflow is tested with something that happened, before it does anything", { tag: "@film" }, async ({ page, request }) => {
   const owner = Agent.owner(request);
-  await owner.use("access_create_team", { name: "Help", handle: "help" });
-  await owner.use("tickets_create", { team: "help", title: "The shop is slow at noon" });
-  const count = async () => (await owner.use("tickets_list", { team: "help", limit: 200 })).items.length;
+  await owner.use("access_create_team", { name: "Service", handle: "service" });
+  await owner.use("tickets_create", { team: "service", title: "The shop is slow at noon" });
+  const count = async () => (await owner.use("tickets_list", { team: "service", limit: 200 })).items.length;
   const before = await count();
-  const w = await owner.use("workflows_save", { place: "team:help", text: greeter });
+  const w = await owner.use("workflows_save", { place: "team:service", text: greeter });
   await signIn(page);
   await say(page, "Sam wrote a workflow that acts on new tickets, and wants to see what it does first.");
   await open(page, `workflows/w/${w.id}/text`);
