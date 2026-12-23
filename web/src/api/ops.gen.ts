@@ -1769,7 +1769,7 @@ export type QueueEntryState = "testing" | "merged" | "removed" | "waiting" | "pa
 export type QueueHalt = {
   /** Milliseconds since 1970. */
   at: number;
-  by: string;
+  by: Author;
   reason: string;
   /** When it ends by itself. A pause does not. */
   until?: number | null;
@@ -1803,7 +1803,7 @@ export type QueueRemoval = {
   /** Whether that is still being found out. */
   asking?: boolean;
   /** Who took it out, if someone did. */
-  by?: string | null;
+  by?: Author | null;
   cause: QueueRemovalCause;
   /** The test that showed it. */
   test?: string | null;
@@ -1872,7 +1872,7 @@ export type QueueStep = "added" | "removed" | {
 };
 } | {
   moved: {
-  by: string;
+  by: Author;
   priority: QueuePriority;
   reason: string;
   urgent: boolean;
