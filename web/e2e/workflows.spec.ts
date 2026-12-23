@@ -1,0 +1,731 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import type { Locator } from "@playwright/test";
+import { expect, look, say, test } from "./film";
+import { Machine } from "./stand-in";
+import { Agent, goTo, open, signIn } from "./product";
+import { Repository } from "./repository";
+
+/** As a person does it. `fill` selects the text behind the editor's back, which may draw itself again before the new text comes. */
+async function rewrite(editor: Locator, to: string) {
+  await editor.click();
+  await editor.press("ControlOrMeta+a");
+  await editor.page().keyboard.insertText(to);
+}
+
+const checks = `name = "Check the shop"
+about = "Builds the shop and runs its tests"
+on = [{ by_hand = true }]
+
+[[steps]]
+id = "build"
+name = "Build"
+run = "make shop"
+
+[[steps]]
+id = "test"
+name = "Tests"
+run = "make test"
+keep = [{ path = "results/*.xml", format = "junit" }]
+matrix = { browser = ["chrome", "firefox"] }
+
+[[steps]]
+id = "tidy"
+name = "Tidy up"
+run = "make clean"
+needs = []
+cleanup = true
+`;
+const cases = (failing: string[]) =>
+  `<testsuite name="shop">${["adds a product", "pays by card", "sends a receipt", "empties the basket"]
+    .map((n, i) => `<testcase classname="checkout" name="${n}" file="tests/checkout.ts" time="${0.2 + i * 0.7}">${failing.includes(n) ? '<failure message="expected 200, got 502">at tests/checkout.ts:41</failure>' : ""}</testcase>`)
+    .join("")}</testsuite>`;
+
+test("a workflow is written with help, runs live, fails, and is run again from the failure", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  // A team of its own, so that the machine gets no work of other scripts.
+  await owner.use("access_create_team", { name: "Storefront", handle: "storefront" });
+  const machine = await Machine.attach(request, owner, "builder-1", "team:storefront");
+  await signIn(page);
+  await say(page, "Sam wants the shop to be built and tested by itself.");
+  await goTo(page, "Workflows");
+  await open(page, "workflows/all?in=team:storefront");
+  await page.getByRole("link", { name: "New workflow" }).click();
+  const text = page.getByRole("textbox", { name: "The workflow as text" });
+  await expect(page.getByText("No mistakes found")).toBeVisible();
+  await say(page, "A workflow is text. Sam pastes one, with a mistake in it.");
+  await rewrite(text, checks.replace('run = "make test"', 'run = "make test"\nneeds = ["biuld"]'));
+  await expect(page.getByText("1 mistake")).toBeVisible();
+  await expect(page.getByText("There is no step called biuld")).toBeVisible();
+  await say(page, "The mistake is found before saving, and shown at the step it is in.");
+  await rewrite(text, checks);
+  await expect(page.getByText("No mistakes found")).toBeVisible();
+  await page.getByRole("button", { name: "Save workflow" }).click();
+  await expect(page.getByRole("heading", { name: "Check the shop" })).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/workflow-text.png" });
+
+  await say(page, "Before it is turned on, Plumbline says in words what it will do.");
+  await page.getByRole("button", { name: "Turn on" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Reach nothing on the network");
+  await look(page);
+  await page.getByRole("dialog").getByRole("button", { name: "Turn on" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByRole("heading", { name: "Steps" })).toBeVisible();
+
+  const build = await machine.take();
+  await say(page, "A machine took the first step. Its log appears as it is written.");
+  await machine.say(build, "::group::Install 214 packages\nresolved lodash\nresolved react\n::endgroup::\nCompiling shop\n");
+  await expect(page.getByText("Compiling shop")).toBeVisible();
+  await machine.say(build, "\u001b[32m✓\u001b[0m built in 4.1 s\n");
+  await expect(page.getByText("built in 4.1 s")).toBeVisible();
+  await look(page);
+  await expect(page.getByText("resolved react")).toBeHidden();
+  await page.getByText("Install 214 packages").click();
+  await expect(page.getByText("resolved react")).toBeVisible();
+  await page.getByRole("button", { name: "Copy link to line 3" }).click();
+  await expect(page.getByText("Link copied")).toBeVisible();
+  await machine.finish(build, true, { output: { size: 48213 } });
+
+  await say(page, "The tests run in two browsers at once.");
+  const first = await machine.take();
+  await machine.say(first, "4 tests\nall passed\n");
+  await machine.keep(first, "results/shop.xml", cases([]));
+  await machine.finish(first, true);
+  const second = await machine.take();
+  await machine.say(second, `${Array.from({ length: 60 }, (_, i) => `GET /product/${i} 200`).join("\n")}\nerror: POST /pay answered 502\n1 test failed\n`);
+  await machine.keep(second, "results/shop.xml", cases(["pays by card"]));
+  await machine.finish(second, false, { note: "The command ended with 1.", by_command: true });
+  const tidy = await machine.take();
+  await machine.finish(tidy, true);
+
+  await expect(page.getByRole("heading", { name: "Why it probably failed" })).toBeVisible();
+  await expect(page.locator(".test").first()).toContainText("pays by card");
+  await say(page, "One test failed. The page leads with the likely reason, and the log opens at the first error.");
+  await expect(page.locator('.log-line[data-error="true"]').first()).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/run-failed.png", fullPage: true });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.screenshot({ path: "../evidence-out/run-failed-dark.png" });
+  await page.emulateMedia({ colorScheme: "light" });
+
+  await page.getByRole("searchbox", { name: "Search this log" }).first().fill("product/1");
+  await expect(page.getByText("lines with this text")).toBeVisible();
+  await say(page, "Sam runs it again, only from what failed. What had succeeded is kept.");
+  await page.getByRole("button", { name: "Run again from the failure" }).click();
+  await expect(page.getByText("Run again by")).toBeVisible();
+  const again = await machine.take();
+  await machine.say(again, "4 tests\nall passed\n");
+  await machine.keep(again, "results/shop.xml", cases([]));
+  await machine.finish(again, true);
+  await machine.finish(await machine.take(), true);
+  await expect(page.locator(".facts").getByText("Succeeded")).toBeVisible();
+  await say(page, "It passes now. The first run's record stays as it was, and this one links to it.");
+  await page.screenshot({ path: "../evidence-out/run-again.png", fullPage: true });
+});
+
+const release = `name = "Release the shop"
+about = "Goes to production, a tenth first"
+on = [{ by_hand = true }]
+
+[may]
+deploy = ["production"]
+
+[[steps]]
+id = "out"
+name = "The shop"
+run = "./deploy.sh"
+machines = "deploy"
+deploy = { to = "production", parts = [10, 100], minutes = 30 }
+`;
+const RELEASE = ".forge/workflows/release.toml";
+
+test("a deployment waits for approval, goes out in parts, and goes back", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  const repo = await Repository.create(owner, "boutique");
+  const place = `repo:${repo.id}`;
+  const machine = await Machine.attach(request, owner, "deployer", place, "deploy");
+  await owner.use("targets_set", { place, name: "production", url: "https://shop.example", policy: { approvals: 1, own: true, branches: ["main"] } });
+  const done = async (log: string) => {
+    const step = await machine.take();
+    await machine.say(step, log);
+    await machine.finish(step, true);
+  };
+  repo.push("Open the shop", { [RELEASE]: release, "deploy.sh": "echo deploy" });
+  const { items } = await owner.use("workflows_list", { place });
+  const workflow = items[0].id;
+  // Deploying is more than a workflow in the code may do by itself.
+  const { files } = await owner.use("workflows_in_code", { repo: repo.id });
+  if (files[0].waits) await owner.use("workflows_accept", { workflow, version: files[0].waits.version });
+
+  await signIn(page);
+  const deploy = async () => {
+    await open(page, `workflows/w/${workflow}`);
+    await page.getByRole("button", { name: "Start" }).click();
+    await page.getByRole("link", { name: "The shop to production" }).click();
+    await expect(page.locator(".facts").getByText("Waits for approval")).toBeVisible();
+  };
+  await deploy();
+  await say(page, "A deployment to production. This target needs an approval, so nothing has happened yet.");
+  await page.getByRole("button", { name: "Approve deployment" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Approve deployment" }).click();
+  await done("deployed to 10%\n");
+  await expect(page.locator(".facts").getByText("10% out")).toBeVisible();
+  await say(page, "A tenth of the target has it. The rest follows in half an hour, or when Sam says so.");
+  await page.screenshot({ path: "../evidence-out/deployment-part.png", fullPage: true });
+  await page.getByRole("button", { name: "Promote deployment" }).click();
+  await done("deployed to 100%\n");
+  await expect(page.locator(".facts").getByText("Live")).toBeVisible();
+
+  repo.push("Show prices with tax", { "prices.txt": "with tax" });
+  await deploy();
+  await say(page, "The next version waits for its own approval, and shows which commits it brings.");
+  await expect(page.getByRole("heading", { name: "Brings 1 commit" })).toBeVisible();
+  await page.getByRole("button", { name: "Approve deployment" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Approve deployment" }).click();
+  await done("deployed to 10%\n");
+  await expect(page.locator(".facts").getByText("10% out")).toBeVisible();
+  await say(page, "Customers see wrong prices. Sam takes it back.");
+  await page.getByRole("button", { name: "Roll back deployment" }).click();
+  await page.getByRole("textbox", { name: "Reason" }).fill("Prices are wrong");
+  await page.getByRole("dialog").getByRole("button", { name: "Roll back deployment" }).click();
+  await done("restored the version before\n");
+  await expect(page.locator(".facts").getByText("Rolled back")).toBeVisible();
+  await say(page, "The version before is restored, and the reason stays with the deployment.");
+  await page.screenshot({ path: "../evidence-out/deployment-back.png", fullPage: true });
+  await open(page, "workflows/targets");
+  await expect(page.getByRole("heading", { name: "production" })).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/targets.png", fullPage: true });
+  // Left waiting, so that there is something to look at.
+  await owner.use("workflows_start", { workflow });
+});
+
+test("a machine, a secret and a budget are added, and nobody can read the secret", async ({ page }) => {
+  await signIn(page);
+  await open(page, "workflows/machines");
+  await page.getByRole("button", { name: "Attach machine" }).click();
+  await page.getByRole("textbox", { name: "Name" }).fill("gpu-1");
+  await page.getByRole("textbox", { name: "Group" }).fill("gpu");
+  await page.getByRole("dialog").getByRole("button", { name: "Attach machine" }).click();
+  await expect(page.getByText("RUNNER_KEY=")).toBeVisible();
+  await page.getByRole("button", { name: "I have it" }).click();
+  await expect(page.getByText("Never started").first()).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/machines.png" });
+
+  await open(page, "workflows/secrets");
+  await page.getByRole("button", { name: "New secret" }).click();
+  await page.getByRole("textbox", { name: "Name" }).fill("PAYMENTS_KEY");
+  await page.getByLabel("Value").fill("sk-very-secret");
+  await page.getByRole("textbox", { name: "Only on these branches" }).fill("main");
+  await page.getByRole("button", { name: "Save secret" }).click();
+  await expect(page.getByText("PAYMENTS_KEY")).toBeVisible();
+  await expect(page.getByText("Never used")).toBeVisible();
+  expect(await page.content()).not.toContain("sk-very-secret");
+  await page.screenshot({ path: "../evidence-out/secrets.png" });
+
+  await open(page, "workflows/budgets");
+  await page.getByRole("button", { name: "Set budget" }).click();
+  await page.getByRole("spinbutton", { name: "Dollars" }).fill("200");
+  await page.getByRole("dialog").getByRole("button", { name: "Set budget" }).click();
+  await expect(page.getByText("of $200")).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/budgets.png" });
+});
+
+const shop = (price: string) => `<!doctype html><html lang="en"><title>The shop</title><meta name="viewport" content="width=device-width">
+<style>body{font:18px system-ui;margin:0;background:#fbf6ee;color:#2b2118}header{padding:28px 48px;background:#2b2118;color:#fbf6ee;font-size:26px;font-weight:700}main{padding:48px;display:flex;gap:28px}section{background:#fff;padding:28px;border-radius:14px;width:220px;box-shadow:0 2px 12px #0001}b{display:block;font-size:22px;margin:8px 0}button{font:inherit;background:#c2532d;color:#fff;border:0;border-radius:8px;padding:10px 18px;margin-top:14px}</style>
+<header>The shop</header><main>${["Teapot", "Two cups", "Tray"].map((n) => `<section>${n}<b>${price}</b><button>Add to basket</button></section>`).join("")}</main></html>`;
+
+test("a change is tried in a preview, and a failure is looked into in a terminal", { tag: "@film" }, async ({ page, request, playwright }) => {
+  const owner = Agent.owner(request);
+  const repo = await Repository.create(owner, "storefront");
+  const place = `repo:${repo.id}`;
+  const machine = await Machine.attach(request, owner, "previewer", place, "try");
+  const asked: (string | undefined)[] = [];
+  const stranger = await playwright.request.newContext({ baseURL: process.env.E2E_URL ?? "" });
+  const program = createServer((r, a) => {
+    asked.push(r.headers.cookie);
+    a.setHeader("content-type", "text/html").end(shop("14.50 with tax"));
+  });
+  await new Promise<void>((r) => program.listen(0, "127.0.0.1", r));
+  const { port } = program.address() as AddressInfo;
+  const commit = repo.push("Show prices with tax", { "prices.txt": "with tax" });
+  const text = `name = "Try the storefront"
+on = [{ by_hand = true }]
+
+[[steps]]
+id = "test"
+name = "Tests"
+run = "make test"
+machines = "try"
+
+[[steps]]
+id = "show"
+name = "Storefront"
+run = "make serve"
+machines = "try"
+preview = { port = 3000, hours = 4 }
+needs = []
+`;
+  const { id: workflow } = await owner.use("workflows_save", { place, text });
+  await owner.use("workflows_turn_on", { workflow });
+  const { id: run } = await owner.use("workflows_start", { workflow, contents: { repo: repo.id, commit } });
+
+  await signIn(page);
+  await open(page, `workflows/run/${run}`);
+  const tests = await machine.take();
+  const show = await machine.take(tests);
+  await machine.say(show, "Serving the shop at port 3000\n");
+  await machine.serve(show, port);
+  await say(page, "One step of this run shows the change itself, running on a machine.");
+  await page.getByRole("button", { name: /Storefront/ }).click();
+  await page.getByRole("link", { name: /Storefront/ }).click();
+  await expect(page.locator(".facts").getByText("Open")).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/preview.png", fullPage: true });
+  await say(page, "Whoever may see it can open it. It has an address of its own, apart from Plumbline.");
+  const link = page.getByRole("link", { name: "Open preview" });
+  await expect(link).toHaveAttribute("target", "_blank");
+  // In the same tab, so that a recording shows it.
+  await page.goto((await link.getAttribute("href")) ?? "");
+  await expect(page.getByText("14.50 with tax").first()).toBeVisible();
+  expect(new URL(page.url()).hostname).toMatch(/^\w+-\w+\.localhost$/);
+  // The program that serves it learns nothing that lets it act as whoever looks.
+  expect(asked.every((c) => !c)).toBe(true);
+  await page.screenshot({ path: "../evidence-out/preview-itself.png" });
+  await look(page);
+  // Nobody else gets in with its address alone.
+  const refused = await stranger.get("/", { headers: { host: new URL(page.url()).host }, maxRedirects: 0 });
+  expect(refused.status()).toBe(303);
+  await open(page, `workflows/run/${run}`);
+
+  await machine.say(tests, "error: cannot read prices.txt\n");
+  await machine.finish(tests, false, { note: "The command ended with code 1.", by_command: true });
+  await expect(page.locator(".facts").getByText("Failed")).toBeVisible();
+  await say(page, "The tests fail, but only there. Sam opens a terminal in the same environment.");
+  await page.getByRole("button", { name: "Open terminal" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Open terminal" }).click();
+  const inside = await machine.take(show);
+  const prompt = "\u001b[32m/work\u001b[0m # ";
+  await machine.terminal(inside, `error: cannot read prices.txt\r\n\r\nThe step's command ended with code 1.\r\n${prompt}`, (c) => (c.startsWith("ls") ? "-rw-------  1 1000  1000  9 prices.txt\r\n" : "") + prompt);
+  const screen = page.getByRole("textbox", { name: "Terminal of Tests" });
+  await expect(page.getByText("The step's command ended with code 1.").first()).toBeVisible();
+  await screen.pressSequentially("ls -ln prices.txt", { delay: 40 });
+  await screen.press("Enter");
+  await expect(page.getByText("1000 9 prices.txt").first()).toBeVisible();
+  await machine.say(inside, `error: cannot read prices.txt\n\nThe step's command ended with code 1.\n${prompt}ls -ln prices.txt\n-rw-------  1 1000  1000  9 prices.txt\n`);
+  await say(page, "The file belongs to another user there. That explains it.");
+  await page.screenshot({ path: "../evidence-out/terminal.png", fullPage: true });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.screenshot({ path: "../evidence-out/terminal-dark.png" });
+  await page.emulateMedia({ colorScheme: "light" });
+  // A keyboard can leave it again.
+  await screen.press("F6");
+  await expect(screen).not.toBeFocused();
+  await page.getByRole("button", { name: "Close terminal" }).click();
+  await expect(page.locator(".facts").getByText("Closed")).toBeVisible();
+  await expect(page.getByText("Closed by Sam.")).toBeVisible();
+  await expect(page.locator(".log-text").getByText("ls -ln prices.txt")).toBeVisible();
+  await say(page, "Who opened it, and what was typed and shown, stays on record.");
+  await page.screenshot({ path: "../evidence-out/terminal-closed.png", fullPage: true });
+  await stranger.dispose();
+  program.close();
+});
+
+const greeter = `name = "Answer new tickets"
+about = "Looks into a ticket and opens a follow-up"
+may = { write = ["team:service"], reach = ["status.example.com"] }
+
+[[on]]
+event = "ticket.created"
+when = "event.subject matches 'ticket:*'"
+
+[[steps]]
+id = "look"
+name = "Look for the cause"
+run = "./look.sh"
+env = { TICKET = "{{ event.subject }}" }
+
+[[steps]]
+id = "tell"
+name = "Tell the status page"
+call = { method = "POST", url = "https://status.example.com/news", body = { about = "{{ event.subject }}", cause = "{{ steps.look.output.cause }}" } }
+
+[[steps]]
+id = "follow"
+name = "Open a follow-up"
+act = { op = "tickets.create", input = { team = "service", title = "Follow up {{ event.subject }}" } }
+`;
+
+test("a workflow is tested with something that happened, before it does anything", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  await owner.use("access_create_team", { name: "Service", handle: "service" });
+  await owner.use("tickets_create", { team: "service", title: "The shop is slow at noon" });
+  const count = async () => (await owner.use("tickets_list", { team: "service", limit: 200 })).items.length;
+  const before = await count();
+  const w = await owner.use("workflows_save", { place: "team:service", text: greeter });
+  await signIn(page);
+  await say(page, "Sam wrote a workflow that acts on new tickets, and wants to see what it does first.");
+  await open(page, `workflows/w/${w.id}/text`);
+  const text = page.getByRole("textbox", { name: "The workflow as text" });
+  await rewrite(text, greeter.replace("Follow up", "Look again at"));
+  await expect(page.getByText("No mistakes found")).toBeVisible();
+  await page.getByRole("link", { name: "Test this text" }).click();
+  await expect(page.getByText("This tests your text, which is not saved.")).toBeVisible();
+  await say(page, "A test takes something that really happened, or a made-up event.");
+  await expect(page.getByRole("radio").first()).toBeChecked();
+  await look(page);
+  await page.getByRole("button", { name: "Test workflow" }).click();
+  await expect(page.getByText("This was a test. Nothing outside of it changed.")).toBeVisible();
+  const steps = page.getByRole("region", { name: "Steps" }).or(page.locator(".workflows-steps").first()).first();
+  await expect(steps.getByText("Not done").first()).toBeVisible();
+  await say(page, "Each step shows what it would do, with the values of that ticket filled in.");
+  await expect(page.getByText("Look again at ticket:").first()).toBeVisible();
+  await expect(page.getByText("{{ steps.look.output.cause }}").first()).toBeVisible();
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/workflow-test.png", fullPage: true });
+  expect(await count()).toBe(before);
+
+  await say(page, "The first step is slow, so Sam writes its result, to see the rest.");
+  await page.getByRole("link", { name: "Test again" }).click();
+  await page.getByLabel("Look for the cause").selectOption({ label: "Uses a result that I write" });
+  await page.getByLabel("Its output, as JSON").fill('{ "cause": "The cache is too small" }');
+  await say(page, "The last step may really act this time.");
+  await page.getByLabel("Open a follow-up").selectOption({ label: "Really does it" });
+  await page.getByRole("button", { name: "Test workflow" }).click();
+  await expect(page.getByText("Only the steps that were allowed to act")).toBeVisible();
+  await expect(page.getByText("The cache is too small").first()).toBeVisible();
+  await expect.poll(count).toBe(before + 1);
+  await say(page, "One ticket was made, by the step that Sam let act. The status page heard nothing.");
+});
+
+test("whoever has a file finds out what made it, and a changed file is not known", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  await owner.use("access_create_team", { handle: "origins", name: "Origins" });
+  const machine = await Machine.attach(request, owner, "signer", "team:origins");
+  const text = `name = "Build the app"\non = [{ by_hand = true }]\n[[steps]]\nid = "build"\nname = "Build"\nrun = "make app"\nkeep = [{ path = "app.js" }]\n`;
+  const w = await owner.use("workflows_save", { place: "team:origins", text });
+  await owner.use("workflows_turn_on", { workflow: w.id });
+  const run = await owner.use("workflows_start", { workflow: w.id });
+  const build = await machine.take();
+  await machine.keep(build, "app.js", "console.log('the shop')\n");
+  await machine.finish(build, true, { images: [{ name: "docker.io/library/node:22", digest: `sha256:${"c0ffee12".repeat(8)}` }] });
+  await signIn(page);
+  await open(page, `workflows/run/${run.id}`);
+  await say(page, "This run built a file. Every file it keeps carries a signed statement of what made it.");
+  await page.getByRole("link", { name: "Where it came from" }).first().click();
+  await expect(page.getByText("The signature fits this statement")).toBeVisible();
+  await expect(page.getByText("docker.io/library/node:22")).toBeVisible();
+  await expect(page.getByText("BEGIN PUBLIC KEY")).toBeVisible();
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/origin.png", fullPage: true });
+  await say(page, "Later someone only has the file. Choosing it finds the same statement.");
+  await open(page, "workflows/origin");
+  const choose = async (body: string) => page.getByLabel("Choose a file").setInputFiles({ name: "app.js", mimeType: "text/javascript", buffer: Buffer.from(body) });
+  await choose("console.log('the shop')\n");
+  await expect(page.getByText("The signature fits this statement")).toBeVisible();
+  await say(page, "With one character changed, it is a file that nothing here made.");
+  await choose("console.log('the shoq')\n");
+  await expect(page.getByText("No step here made this file")).toBeVisible();
+});
+
+test("a repository without checks is offered some that fit it, and one action turns them on", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  const repo = await Repository.create(owner, "bakery");
+  const machine = await Machine.attach(request, owner, "tester", `repo:${repo.id}`);
+  repo.push("Start", {
+    "shop/package.json": JSON.stringify({ name: "bakery", scripts: { build: "vite build", test: "node --test" }, engines: { node: ">=24" } }),
+    "shop/package-lock.json": "{}",
+    "shop/bake.test.js": "",
+    "api/go.mod": "module bakery\n\ngo 1.24\n",
+    "tools/package.json": JSON.stringify({ name: "tools" }),
+  });
+  await signIn(page);
+  await open(page, `workflows/all?in=repo:${repo.id}`);
+  await say(page, "This repository is new and has no checks. Plumbline read its files, and proposes how to test it.");
+  await expect(page.getByText("npm run test")).toBeVisible();
+  await expect(page.getByText("go vet ./...")).toBeVisible();
+  await expect(page.getByText("tools/package.json")).toBeVisible();
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/quick.png", fullPage: true });
+  await say(page, "One click accepts it, and the first run starts at once for the newest version.");
+  await page.getByRole("button", { name: "Turn on these checks" }).click();
+  await expect(page.getByRole("heading", { name: "Checks" })).toBeVisible();
+  const first = await machine.take();
+  const second = await machine.take(first);
+  await machine.say(first, "4 tests\nall passed\n");
+  await machine.finish(first, true);
+  await machine.finish(second, true);
+  await expect(page.locator(".facts").getByText("Succeeded")).toBeVisible();
+  await say(page, "Both parts pass. From now on every push is tested the same way.");
+  repo.push("Bake longer", { "bake.js": "// 40 minutes\n" });
+  await machine.finish(await machine.take(), true);
+  await machine.finish(await machine.take(), true);
+  await open(page, `workflows/runs?in=repo:${repo.id}`);
+  await expect(page.locator(".rows li")).toHaveCount(2);
+});
+
+test("a step that keeps failing is one problem, until it succeeds", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  // A team of its own, so that the machine gets no work of other scripts.
+  await owner.use("access_create_team", { name: "Nightly", handle: "nightly" });
+  const machine = await Machine.attach(request, owner, "nightly", "team:nightly");
+  const text = `name = "Nightly backup"\non = [{ by_hand = true }]\n[[steps]]\nid = "copy"\nrun = "./backup"\n`;
+  const w = await owner.use("workflows_save", { place: "team:nightly", text, on: true });
+  const once = async (ok: boolean) => {
+    await owner.use("workflows_start", { workflow: w.id });
+    await machine.finish(await machine.take(), ok, ok ? {} : { note: "The command ended with 1.", by_command: true });
+  };
+  await once(true);
+  for (let i = 0; i < 3; i++) await once(false);
+  await signIn(page);
+  await open(page, `workflows/w/${w.id}`);
+  await expect(page.getByLabel("What fails now").getByText("in 3 runs")).toBeVisible();
+  await say(page, "The backup failed three nights in a row. That is one problem, told once, with its first and latest run.");
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/problem.png", fullPage: true });
+  await once(true);
+  await expect(page.getByLabel("What fails now")).toBeHidden();
+  await say(page, "Once the step succeeds, the problem is over by itself. If it fails again, that is news again.");
+});
+
+test("what another service reports about a version is shown next to our own checks, as reported", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  const repo = await Repository.create(owner, "cider");
+  const machine = await Machine.attach(request, owner, "picker", `repo:${repo.id}`);
+  const text = `name = "Orchard"\non = [{ event = "branch.moved" }]\n[[steps]]\nid = "test"\nrun = "make test"\ncheck = "tests"\n`;
+  await owner.use("workflows_save", { place: `repo:${repo.id}`, text, on: true });
+  const commit = repo.push("Start", { a: "a\n" });
+  const step = await machine.take();
+  await machine.finish(step, true);
+  await signIn(page);
+  await open(page, `workflows/run/${step.run}`);
+  await say(page, "This run is a check on one exact version. The commit leads to all checks on it.");
+  await page.getByTitle("All checks on this version").click();
+  await expect(page.getByRole("link", { name: /tests/ })).toBeVisible();
+  await say(page, "Now a license scanner somewhere else reports how its own check goes.");
+  const report = { repo: repo.id, commit, name: "licenses", link: "https://scanner.example/7" };
+  await owner.use("checks_report", { ...report, state: "running" });
+  await expect(page.getByText("Running")).toBeVisible();
+  await owner.use("checks_report", { ...report, state: "failed" });
+  await expect(page.getByText("Failed")).toBeVisible();
+  await expect(page.getByText("Reported", { exact: true })).toBeVisible();
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/checks.png", fullPage: true });
+  await say(page, "It appears at once, and always says that it was reported, and by whom.");
+});
+
+test("a shared step is found in the catalog, used, and never changes by itself", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  const shared = (say: string) => `name = "Notify the harbor"
+about = "Tells the harbor office about a ship"
+help = "Name the ship. The office answers within the hour."
+on = [{ called = true }]
+inputs = [{ name = "ship", about = "The name of the ship" }]
+
+[[steps]]
+id = "tell"
+env = { SHIP = "{{ inputs.ship }}" }
+run = "${say} $SHIP"
+`;
+  const harbor = await owner.use("workflows_save", { place: "org", text: shared("./tell"), on: true });
+  await signIn(page);
+  await open(page, "workflows/components");
+  await say(page, "Some steps are needed again and again. The catalog has those that come with Plumbline, and those that colleagues share.");
+  await expect(page.getByRole("link", { name: "Find secrets" })).toBeVisible();
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/components.png", fullPage: true });
+  await page.getByRole("searchbox", { name: "Find a component" }).fill("harbor");
+  await page.getByRole("link", { name: "Notify the harbor" }).click();
+  await say(page, "Its page says what it asks for, how to use it, and everything it does.");
+  await expect(page.getByText("Has to be given")).toBeVisible();
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/component.png", fullPage: true });
+  await page.getByRole("link", { name: "Use in a new workflow" }).click();
+  const text = page.getByRole("textbox", { name: "The workflow as text" });
+  await expect(text).toContainText(`uses = "${harbor.id}@1"`);
+  await expect(page.getByText("No mistakes found")).toBeVisible();
+  await say(page, "One click starts a workflow with it.");
+  await page.getByRole("button", { name: "Save workflow" }).click();
+  await expect(page.getByRole("link", { name: "Runs", exact: true })).toBeVisible();
+
+  await owner.use("workflows_save", { workflow: harbor.id, text: shared("./shout") });
+  await page.getByRole("link", { name: "Runs", exact: true }).click();
+  await expect(page.getByText("A component it uses has a newer version")).toBeVisible();
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/newer-component.png", fullPage: true });
+  await say(page, "When the step is changed, this workflow stays as it is, and says that there is something newer.");
+});
+
+test("a failed run is handed to an agent, and a paused one says what it holds up", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  // A team of its own, so that the machine gets no work of other scripts.
+  await owner.use("access_create_team", { name: "Press", handle: "press" });
+  const machine = await Machine.attach(request, owner, "press", "team:press");
+  const text = `name = "Print the paper"\non = [{ by_hand = true }]\n[[steps]]\nid = "press"\nrun = "./press"\n`;
+  const w = await owner.use("workflows_save", { place: "team:press", text, on: true });
+  const failed = await owner.use("workflows_start", { workflow: w.id });
+  await machine.finish(await machine.take(), false, { note: "The command ended with 1.", by_command: true });
+  const mender = await owner.use("agents_save", { text: `name = "Mender"\nabout = "Repairs what breaks"\ninstructions = "Find the cause first."\n` });
+  await signIn(page);
+  await open(page, `workflows/run/${failed.id}`);
+  await say(page, "The press failed. Nobody has set up an agent for this yet, so Plumbline offers to.");
+  await page.getByRole("link", { name: "Let an agent fix failures like this" }).click();
+  await expect(page.getByRole("textbox", { name: "The workflow as text" })).toContainText(mender.agent.id);
+  await expect(page.getByText("No mistakes found")).toBeVisible();
+  await look(page);
+  await page.getByRole("button", { name: "Save workflow" }).click();
+  await page.getByRole("button", { name: "Turn on" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Turn on" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await open(page, `workflows/run/${failed.id}`);
+  await expect(page.getByRole("button", { name: "Ask an agent: Fix what failed" })).toBeVisible();
+  await say(page, "From now on, one click hands a failure to the agent.");
+  await page.screenshot({ path: "../evidence-out/ask-an-agent.png", fullPage: true });
+  await page.getByRole("button", { name: "Ask an agent: Fix what failed" }).click();
+  await expect(page.getByRole("heading", { name: "Fix what failed" })).toBeVisible();
+
+  const first = await owner.use("workflows_start", { workflow: w.id });
+  const second = await owner.use("workflows_start", { workflow: w.id });
+  await owner.use("runs_pause", { run: first.id });
+  await open(page, `workflows/run/${second.id}`);
+  await expect(page.getByText("an earlier run is paused")).toBeVisible();
+  await say(page, "This run waits for one that somebody paused. It says so, and leads there.");
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/held-up.png", fullPage: true });
+  await page.getByRole("link", { name: "Open that run" }).click();
+  await expect(page.getByText("Paused by hand")).toBeVisible();
+});
+
+test("a change to a workflow waits for a second person", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  const text = (say: string) => `name = "Pay the invoices"\non = [{ by_hand = true }]\n[[steps]]\nid = "pay"\nrun = "./pay ${say}"\n`;
+  const w = await owner.use("workflows_save", { place: "org", text: text("--limit 100"), on: true });
+  await signIn(page);
+  await open(page, `workflows/w/${w.id}`);
+  await say(page, "This workflow pays invoices, so no one should change it alone.");
+  await page.getByRole("button", { name: "Ask for a second person" }).click();
+  await expect(page.getByText("Need a second person")).toBeVisible();
+  await page.getByRole("link", { name: "Text", exact: true }).click();
+  await expect(page.getByText("No mistakes found")).toBeVisible();
+  await rewrite(page.getByRole("textbox", { name: "The workflow as text" }), text("--limit 9000"));
+  await page.getByRole("button", { name: "Save workflow" }).click();
+  await expect(page.getByText("Version 2 waits for a second person")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Accept workflow" })).toHaveCount(0);
+  await say(page, "The change is saved, and does nothing yet. Whoever made it cannot accept it.");
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/second-person.png", fullPage: true });
+  await page.getByRole("link", { name: "See what changed" }).click();
+  await expect(page.getByText("--limit 9000")).toBeVisible();
+  await look(page);
+  await page.getByRole("button", { name: "Decline change" }).click();
+  await expect(page.getByText("Version 2 waits for a second person")).toHaveCount(0);
+  await say(page, "Sam sees the mistake and declines it. The version before stays in force.");
+});
+
+test("what is written is completed with what exists, and an earlier version is compared and restored", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  const secret = { place: "org", name: "BAKERY_KEY", value: "flour-and-water" };
+  await owner.use("secrets_set", secret);
+  const text = (when: string) => `name = "Bake at night"\non = [{ schedule = "${when}", zone = "Etc/UTC" }]\n[[steps]]\nid = "bake"\nrun = "./bake"\n`;
+  const w = await owner.use("workflows_save", { place: "org", text: text("0 3 * * *"), on: true });
+  await owner.use("workflows_save", { workflow: w.id, text: text("0 5 * * *") });
+  await signIn(page);
+  await open(page, `workflows/w/${w.id}/text`);
+  const box = page.getByRole("textbox", { name: "The workflow as text" });
+  await say(page, "The baker needs a key. The text offers the secrets that exist here.");
+  await box.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type('secrets = ["BAK');
+  await page.getByRole("option", { name: /BAKERY_KEY/ }).click();
+  await expect(box).toContainText('"BAKERY_KEY"');
+  await expect(page.getByText("Add BAKERY_KEY to may.secrets")).toBeVisible();
+  await say(page, "It also says at once what is still missing.");
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/suggestions.png", fullPage: true });
+  await page.getByRole("button", { name: "Undo all changes" }).click();
+  await page.getByRole("link", { name: "Versions", exact: true }).click();
+  await expect(page.getByText("What version 2 changed")).toBeVisible();
+  await say(page, "Every version is kept. The second one moved baking to five.");
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/versions.png", fullPage: true });
+  await page.getByRole("button", { name: /^Version 1/ }).click();
+  await page.getByRole("button", { name: "Restore this version" }).click();
+  await expect(page.getByText("Version 1 is in force again, as version 3")).toBeVisible();
+  await say(page, "One click brings the first back, as a new version, so nothing is lost.");
+});
+
+test("each event shows the run it started or why it did not, and missed ones can be started", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  const team = await owner.use("access_create_team", { name: "Harbor", handle: "harbor" });
+  const text = `name = "Greet each urgent ticket"\non = [{ event = "ticket.created", when = "event.about.type == 'bug'" }]\n[[steps]]\nid = "greet"\nrun = "./greet"\n`;
+  const w = await owner.use("workflows_save", { place: team.scope, text, on: true });
+  const ticket = (title: string, kind: string) => owner.use("tickets_create", { team: team.scope.slice("team:".length), title, type: kind });
+  await ticket("The crane is stuck", "bug");
+  await ticket("Paint the crane", "task");
+  await signIn(page);
+  await open(page, `workflows/w/${w.id}/events`);
+  await expect(page.getByText("A condition did not hold")).toBeVisible();
+  await say(page, "Two tickets, one run. For the other, it says which condition did not hold, and what was there instead.");
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/considered.png", fullPage: true });
+  await page.getByRole("button", { name: "Pause workflow" }).click();
+  await ticket("The gate is open", "bug");
+  await expect(page.getByRole("button", { name: "Missed while paused, 1" })).toBeVisible();
+  await page.getByRole("button", { name: "Turn on" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Turn on" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Missed while paused, 1" }).click();
+  await say(page, "What happened while it was paused is kept, and starts only if someone wants it to.");
+  await page.getByRole("button", { name: "Start it now" }).click();
+  await expect(page.getByRole("heading", { name: "Steps" })).toBeVisible();
+});
+
+test("a test that cannot be relied on is found, looked into, and set aside for a while", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  const repo = await Repository.create(owner, "clock");
+  const place = `repo:${repo.id}`;
+  const machine = await Machine.attach(request, owner, "tester", place);
+  const text = `name = "Test the clock"\non = [{ by_hand = true }]\n[[steps]]\nid = "test"\nrun = "make test"\nkeep = [{ path = "results/*.xml", format = "junit" }]\n`;
+  const w = await owner.use("workflows_save", { place, text, on: true });
+  const main = repo.push("Start", { a: "a\n" });
+  const once = async (failing: string[], commit?: string) => {
+    const run = await owner.use("workflows_start", { workflow: w.id, ...(commit ? { contents: { repo: repo.id, commit } } : {}) });
+    const step = await machine.take();
+    await machine.keep(step, "results/clock.xml", cases(failing));
+    await machine.finish(step, failing.length === 0, failing.length ? { note: "The command ended with 1.", by_command: true } : {});
+    return run.id;
+  };
+  await once([]);
+  const failed = await once(["sends a receipt"]);
+  await signIn(page);
+  await open(page, `workflows/run/${failed}`);
+  await expect(page.locator(".test").first()).toContainText("sends a receipt");
+  await expect(page.locator(".test").first()).toContainText("Unreliable");
+  await say(page, "The same code passed a moment ago, so this test is marked as unreliable. Failures come first.");
+  await page.getByRole("button", { name: "Slowest first" }).click();
+  await expect(page.locator(".test").first()).toContainText("empties the basket");
+  await page.getByRole("button", { name: "Failures first" }).click();
+  await page.locator(".test").first().getByRole("button", { name: "History" }).click();
+  await expect(page.getByRole("dialog").getByText("It passed and failed on the same contents")).toBeVisible();
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/test-history.png" });
+  await page.keyboard.press("Escape");
+
+  await once([]);
+  repo.git("checkout", "-q", "-b", "faster");
+  await once(["pays by card"], repo.push("Skip a check", { a: "b\n" }));
+  const later = await once(["pays by card"], repo.push("Change nothing that matters", { b: "b\n" }));
+  await open(page, `workflows/run/${later}`);
+  await expect(page.locator(".test").first()).toContainText("pays by card");
+  await expect(page.locator(".test").first()).toContainText("Passed before");
+  await expect(page.getByText(`Compared with ${main.slice(0, 8)}`)).toBeVisible();
+  await say(page, "On a branch, tests are compared with the main branch. This one was broken by the branch, two commits ago.");
+  await look(page);
+  await open(page, `workflows/tests?in=${encodeURIComponent(place)}`);
+  await say(page, "It is on the list of unreliable tests, with someone who looks after it.");
+  await page.getByRole("button", { name: "Set test aside" }).click();
+  await page.getByRole("textbox", { name: "Reason" }).fill("Waits for a real clock.");
+  await page.getByRole("dialog").getByRole("button", { name: "Set test aside" }).click();
+  await expect(page.getByText("the check that has it counts as weakened")).toBeVisible();
+  await say(page, "Setting it aside takes a reason and an end date, and shows as a weakened check.");
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/unreliable.png", fullPage: true });
+});

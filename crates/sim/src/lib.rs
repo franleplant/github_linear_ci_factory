@@ -11,6 +11,8 @@ pub mod access;
 pub mod accounts;
 pub mod code;
 pub mod contract;
+pub mod deployments;
+pub mod doors;
 pub mod evidence;
 pub mod faults;
 pub mod find;

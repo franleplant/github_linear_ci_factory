@@ -4,9 +4,10 @@
 //! A step and its services share one network, which a small process of ours holds open. Each of them
 //! is started into it, from its own image.
 
+use crate::door::TOLD;
 use crate::image::Image;
 use crate::limits::Group;
-use crate::proxy::PORT;
+use crate::proxy::{BACK, PORT};
 use crate::{Result, Trouble, While, folder};
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
@@ -15,7 +16,9 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
+use std::sync::OnceLock;
 use std::time::Duration;
+use tokio::signal::unix::{SignalKind, signal};
 
 /// The first of the users outside that stand for those inside.
 const FIRST: u32 = 100_000;
@@ -68,10 +71,33 @@ fn clean(program: &str) -> Command {
     c
 }
 
+/// A runner that was started in the background, or with nohup, was told to ignore signals such as
+/// Ctrl-C, and every program that it starts would ignore them as well. A signal that has a handler
+/// is back to normal in the programs, so what is ignored gets one that does nothing.
+fn listen_again() -> std::io::Result<()> {
+    let told = std::fs::read_to_string("/proc/self/status")?;
+    let ignored = told.lines().find_map(|l| l.strip_prefix("SigIgn:"));
+    let ignored = ignored.and_then(|m| u64::from_str_radix(m.trim(), 16).ok()).unwrap_or(0);
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    let _inside = runtime.enter();
+    for kind in [SignalKind::hangup(), SignalKind::interrupt(), SignalKind::quit(), SignalKind::terminate()] {
+        if ignored >> (kind.as_raw_value() - 1) & 1 == 1 {
+            // The handler stays when this is dropped.
+            drop(signal(kind)?);
+        }
+    }
+    Ok(())
+}
+
 /// Ends the process if this is dropped.
 pub struct Running(Child);
 impl Running {
     pub fn start(c: &mut Command) -> Result<Running> {
+        static DONE: OnceLock<()> = OnceLock::new();
+        if DONE.get().is_none() {
+            listen_again().while_("Setting up signals")?;
+            let _ = DONE.set(());
+        }
         let name = c.get_program().to_string_lossy().into_owned();
         c.spawn().map(Running).while_(format!("Starting {name}"))
     }
@@ -185,6 +211,21 @@ impl Pod {
         Running::start(c.stdin(Stdio::null()))
     }
 
+    /// Carries connections from a socket in the step's folder to a port of the shared network.
+    pub fn back(&self, program: &Path, port: u16) -> Result<Running> {
+        let doing = "Letting visitors in";
+        let at = folder::make(&self.folder.join("net"), BACK, self.users.root()).while_(doing)?;
+        let mut c = self.into();
+        c.arg(program).arg("back").arg(at).arg(port.to_string());
+        let mut c = joined(&self.group, &c);
+        let mut r = Running::start(c.stdin(Stdio::null()).stdout(Stdio::piped()))?;
+        let out = r.0.stdout.take().ok_or_else(|| Trouble::Failed(doing.into()))?;
+        match BufReader::new(out).read_line(&mut String::new()) {
+            Ok(1..) => Ok(r),
+            _ => Err(Trouble::Failed(format!("{doing} failed."))),
+        }
+    }
+
     /// Starts a program from an image. `name` is that of its folder for what it writes.
     pub fn start(&self, name: &str, image: &Image, p: &Program) -> Result<Running> {
         let doing = "Preparing the image's files";
@@ -209,7 +250,11 @@ impl Pod {
         for a in ["pid", "ipc", "uts", "cgroup-try"] {
             add(&[s(&format!("--unshare-{a}"))]);
         }
-        add(&[s("--die-with-parent"), s("--new-session"), s("--hostname"), s("step")]);
+        add(&[s("--die-with-parent"), s("--hostname"), s("step")]);
+        // A program at a terminal has a session already, which belongs to that terminal.
+        if matches!(p.output, At::File(_)) {
+            add(&[s("--new-session")]);
+        }
         // What programs in images expect of root, and nothing that reaches the machine or its network.
         add(&[s("--cap-drop"), s("ALL")]);
         for c in CAPABILITIES {
@@ -234,9 +279,16 @@ impl Pod {
         // Settings can hold secrets, and other programs on this machine can see a program's
         // arguments, so they are given through a pipe.
         let mut c = self.into();
-        c.args(["bwrap", "--args", "0", "--"]).args(&p.command);
+        let (told, out, err): (_, Stdio, Stdio) = match &p.output {
+            At::File(o) => ("0", o.try_clone().while_(doing)?.into(), o.try_clone().while_(doing)?.into()),
+            At::Terminal(o, program) => {
+                c.arg(program).arg("lead");
+                (TOLD, o.try_clone().while_(doing)?.into(), o.try_clone().while_(doing)?.into())
+            }
+        };
+        c.args(["bwrap", "--args", told, "--"]).args(&p.command);
         let mut c = joined(&self.group, &c);
-        c.stdin(Stdio::piped()).stdout(p.output.try_clone().while_(doing)?).stderr(p.output.try_clone().while_(doing)?);
+        c.stdin(Stdio::piped()).stdout(out).stderr(err);
         let mut r = Running::start(&mut c)?;
         let all = args.iter().fold(Vec::new(), |mut all, a| {
             all.extend(a.as_bytes());
@@ -286,7 +338,13 @@ pub struct Program<'a> {
     pub env: Vec<(String, String)>,
     /// Folders of this machine, and where the program finds them.
     pub folders: Vec<(PathBuf, String)>,
-    pub output: &'a File,
+    pub output: At<'a>,
+}
+/// Where a program writes.
+pub enum At<'a> {
+    File(&'a File),
+    /// Also where it reads. With this program, which gives the terminal to the one it starts.
+    Terminal(&'a std::os::fd::OwnedFd, &'a Path),
 }
 
 /// The settings with which programs find the way out.

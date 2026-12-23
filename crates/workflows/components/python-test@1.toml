@@ -1,0 +1,26 @@
+name = "Test a Python project"
+about = "Installs requirements and runs pytest, with results for each test"
+help = """
+Installs the requirements file if there is one, then pytest. Add pypi.org and files.pythonhosted.org to may.reach.
+"""
+on = [{ called = true }]
+inputs = [
+  { name = "python", about = "The version of Python", default = "3.13" },
+  { name = "requirements", about = "The file that lists what to install", default = "requirements.txt" },
+  { name = "tests", about = "The folder or file with the tests", default = "." },
+]
+
+[may]
+reach = ["pypi.org", "files.pythonhosted.org"]
+
+[[steps]]
+id = "test"
+image = "docker.io/library/python:{{ inputs.python }}"
+env = { CI = "true", REQUIREMENTS = "{{ inputs.requirements }}", TESTS = "{{ inputs.tests }}" }
+run = """
+if [ -f "$REQUIREMENTS" ]; then pip install -r "$REQUIREMENTS"; fi
+pip install pytest
+python -m pytest --junitxml=results.xml "$TESTS"
+"""
+cache = [{ name = "pip", paths = ["/root/.cache/pip"] }]
+keep = [{ path = "results.xml", format = "junit" }]

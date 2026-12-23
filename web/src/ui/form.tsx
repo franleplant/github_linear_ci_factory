@@ -11,14 +11,15 @@ import { verbOf, verbs } from "./verbs";
 
 type FieldProps = {
   name: string;
-  label: string;
+  /** What someone else wrote goes in `bdi`. */
+  label: ReactNode;
   /** Shown under the label: what it is for, or the form it takes. */
-  hint?: string;
+  hint?: ReactNode;
   required?: boolean;
   autoFocus?: boolean;
 };
 
-function Labelled(p: { label: string; hint?: string | undefined; id: string; required?: boolean | undefined; children: ReactNode }) {
+function Labelled(p: { label: ReactNode; hint?: ReactNode; id: string; required?: boolean | undefined; children: ReactNode }) {
   return (
     <div className="field">
       <label htmlFor={p.id}>
@@ -82,7 +83,7 @@ export function SelectField(p: FieldProps & { options: Option[]; defaultValue?: 
   );
 }
 
-export function CheckField(p: { name: string; label: string; hint?: string; defaultChecked?: boolean; onChange?: (checked: boolean) => void }) {
+export function CheckField(p: { name: string; label: ReactNode; hint?: ReactNode; defaultChecked?: boolean; onChange?: (checked: boolean) => void }) {
   const id = useId();
   return (
     <div className="check">
