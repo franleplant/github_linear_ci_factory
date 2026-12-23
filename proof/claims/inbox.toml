@@ -1,0 +1,89 @@
+[[claim]]
+supports = ["NAV-11", "NAV-3"]
+claim = "Nobody hears of what they did themselves, muting something leaves only what is meant for exactly them, and only following brings news."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/inbox.rs"
+check = "muting_leaves_only_what_is_meant_for_them"
+limits = "All cases of the rule. Which kind an event is, is a choice made for each event and only tested."
+
+[[claim]]
+supports = ["NAV-4"]
+claim = "Until someone chooses otherwise, what a program does never reaches them by a route by which the same from a person would not, and a decision reaches them by at least every route that anything else does."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/inbox.rs"
+check = "people_and_decisions_come_first"
+limits = "All cases of the rule. Choosing for oneself, the browser, email and the daily summary are not built yet."
+
+[[claim]]
+supports = ["NAV-3"]
+claim = "Clearing takes away everything that was seen and nothing that came later."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/inbox.rs"
+check = "clearing_leaves_what_was_not_seen"
+limits = "All inputs, for one line of an item."
+
+[[claim]]
+supports = ["NAV-3"]
+claim = "What was put off comes back at its time, and sooner when something other than news arrives."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/inbox.rs"
+check = "what_was_put_off_comes_back"
+limits = "All inputs, for one item."
+
+[[claim]]
+supports = ["NAV-3", "NAV-11", "G8"]
+claim = "Every inbox has exactly what a separately written model says, each thing told once, while two servers sort the same log, commits fail or lose their reply, and people lose and get back access."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "everyone_is_told_what_concerns_them_once_through_failures"
+limits = "200 seeds of 150 steps with 4 members, 6 tickets and one project. The model takes where tickets stand from the log. Pull requests, workflows, repositories and paths are not in it."
+
+[[claim]]
+supports = ["NAV-3"]
+claim = "What someone was asked to do leaves their inbox once it is done on another page, and all that happened to one object is one item."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "a_request_clears_itself_once_it_is_dealt_with_elsewhere"
+limits = "One story, with a ticket."
+
+[[claim]]
+supports = ["NAV-3"]
+claim = "A review that was asked of a person or a team leaves every inbox once it is given, taken back, or not needed any more."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "a_review_is_asked_for_and_answered_by_one_or_by_a_team"
+limits = "One story."
+
+[[claim]]
+supports = ["G8", "NAV-3"]
+claim = "Someone who cannot read a place is not told what happens there, is not shown what they were told before they lost access, and cannot find out by following whether something exists."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "what_someone_cannot_read_never_reaches_them"
+limits = "One story, with a private team. In the app only, because other routes are not built yet."
+
+[[claim]]
+supports = ["NAV-11"]
+claim = "What was chosen nearest to an object decides: the object, then the longest path it touches, then its repository."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "what_is_nearest_decides_what_someone_hears"
+limits = "One story, with pull requests. Commits pushed without a pull request are not told to who follows a path."
+
+[[claim]]
+supports = ["MQ-5"]
+claim = "Whoever answers for a workflow is told of a check of it that failed and then passed on the same contents, and an author is told when their pull request leaves the queue."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "an_unreliable_check_is_reported_to_its_owner"
+limits = "One story with real workflow runs, where a simulated machine says how each step went. A check reported by another service has no owner to tell."

@@ -103,6 +103,19 @@ fn about(v: &View, run: &Run, c: &Contents) -> Result<BTreeSet<u64>, Fault> {
     }
     Ok(all)
 }
+/// The same, for a run that may have no contents.
+pub fn pulls_of(v: &View, run: &Run) -> Result<BTreeSet<u64>, Fault> {
+    run.contents.as_ref().map_or(Ok(BTreeSet::new()), |c| about(v, run, c))
+}
+/// Whether a run was about what a pull request has in it now, and not about earlier commits or a
+/// combination that the queue tried.
+pub fn is_current(v: &View, run: &Run, p: &::pulls::Pull) -> Result<bool, Fault> {
+    let Some(c) = &run.contents else { return Ok(false) };
+    let own = p.head.to_string() == c.commit;
+    let tried = p.trial.as_ref().and_then(|t| t.commit).is_some_and(|t| t.to_string() == c.commit);
+    Ok((own || tried) && !::queue::line::is_ours(v, &c.repo, &c.commit)?)
+}
+
 /// Keeps in mind which runs had tests that failed for a pull request (MQ-5).
 fn remember(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     if e.kind != RunEnded::KIND {

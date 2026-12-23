@@ -172,7 +172,8 @@ pub fn keeps_out(i: &Item) -> bool {
 /// Confirms everything the policy asks apart from checks (MQ-7): what each pull request of an
 /// entry has, or what is missing.
 pub fn confirm(v: &View, e: &Entry) -> Result<Result<Vec<(Pull, Standing)>, String>, Fault> {
-    let asking = Asking { waived_by: e.bypass.as_ref().map(|b| b.by.clone()), unattended: e.automatic, queue: true };
+    let asking =
+        Asking { waived_by: e.bypass.as_ref().map(|b| b.by.member.clone()), unattended: e.automatic, queue: true };
     if v.level_for(&e.by, &Scope::repo(&e.repo))? < Level::Write {
         return Ok(Err("Whoever queued it no longer has write access.".into()));
     }

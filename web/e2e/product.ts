@@ -67,7 +67,12 @@ export class Agent {
 
   async use(tool: string, input: object): Promise<any> {
     const response = await this.request.post(`/mcp/${org}`, {
-      headers: { authorization: `Bearer ${this.token}`, "mcp-method": "tools/call", "mcp-name": tool },
+      headers: {
+        authorization: `Bearer ${this.token}`,
+        "mcp-protocol-version": "2026-07-28",
+        "mcp-method": "tools/call",
+        "mcp-name": tool,
+      },
       data: {
         jsonrpc: "2.0",
         id: 1,
