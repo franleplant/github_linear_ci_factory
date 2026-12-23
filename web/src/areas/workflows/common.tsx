@@ -7,6 +7,8 @@ import { type Run, events } from "../../api/ops.gen";
 import { duration, fromServer, number, rich, t } from "../../text";
 import { Menu, SelectField, Tag, Who, useNow } from "../../ui";
 
+export const percent = (n: number): string => number(n / 100, { style: "percent" });
+
 export type Where = { scope: string; name: string };
 /** Everywhere a workflow, a machine or a secret can belong: the organization, teams and repositories. */
 export function usePlaces(): Where[] {
@@ -85,10 +87,17 @@ type Event = { kind?: string; subject?: string; actor?: string; data?: { branch?
 export const eventOf = (run: Pick<Run, "cause">): Event => run.cause.event as Event;
 
 /** What started a run, in a few words. */
-export function Cause(p: { run: Pick<Run, "cause" | "asked_by"> }): ReactNode {
+export function Cause(p: { run: Pick<Run, "cause" | "asked_by" | "deploys"> }): ReactNode {
   const { by, repeats, member } = p.run.cause;
   const event = eventOf(p.run);
   const who = p.run.asked_by ?? member;
+  const { deploys } = p.run;
+  if (deploys) {
+    const target = <bdi>{deploys.target}</bdi>;
+    if (deploys.phase === "back") return rich("Takes {target} back", { target });
+    const how = { target, percent: percent(deploys.percent) };
+    return deploys.phase === "health" ? rich("Checks {percent} of {target}", how) : rich("Deploys {percent} of {target}", how);
+  }
   if (repeats) return who ? rich("Run again by {who}", { who: <Who id={who} /> }) : t("Run again");
   switch (by) {
     case "hand":

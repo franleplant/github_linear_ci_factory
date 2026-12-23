@@ -438,3 +438,48 @@ covers = "code"
 file = "crates/server/tests/git.rs"
 check = "a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy"
 limits = "One history. The commands are answered by the test and not by the runner. Links to pull requests and tickets are not built yet."
+
+[[claim]]
+supports = ["WF-15", "CI-18"]
+claim = "Of a step that is done for each item of a list, repeating from a failure does only the items that failed, and later steps see the results of all. Usage counts both runs by workflow, place and day."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "repeating_from_a_failure_does_only_the_items_that_failed"
+limits = "One history. If the list itself has to be made again, every item is done again."
+
+[[claim]]
+supports = ["WF-6", "WF-14", "WF-15", "CI-6", "CI-7", "CI-9"]
+claim = "On screen, a mistake in a workflow is named before it is saved, a run shows each step and its log while it is written, a failure leads with the likely reason and the failed test, and it is run again from there."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a workflow is written with help, runs live, fails, and is run again from the failure"
+limits = "One history in one browser. The commands are answered by the test and not by the runner. That fields suggest real values is not checked."
+
+[[claim]]
+supports = ["CI-12", "CI-13", "WF-14"]
+claim = "On screen, a deployment shows that it waits for approval, how much of it is out, what it brings and when it goes on, and it can be approved, promoted and rolled back."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a deployment waits for approval, goes out in parts, and goes back"
+limits = "One history in one browser. The commands are answered by the test and not by the runner."
+
+[[claim]]
+supports = ["CI-15", "WF-17", "WF-10"]
+claim = "On screen, a machine is attached, a secret is saved and a budget is set, and the page never holds the secret's value afterwards."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a machine, a secret and a budget are added, and nobody can read the secret"
+limits = "Looks at the page and not at every answer of the server, which other checks cover."
+
+[[claim]]
+supports = ["CI-18"]
+claim = "Suggestions for spending less name what costs most, and say nothing about small amounts."
+level = "tested"
+covers = "code"
+file = "crates/workflows/src/usage.rs"
+check = "suggestions_name_what_costs_most_and_say_nothing_about_little"
+limits = "Invented figures. Another check compares the number of runs and how they ended in each total, but not times and costs."

@@ -145,6 +145,7 @@ a.row-main:focus-visible { outline: none; }
 .side-block { font-size: var(--small); }
 .side-block h2 { font-size: var(--small); color: var(--muted); font-weight: 560; }
 .connected { display: grid; gap: var(--s1); }
+.connected > .reference { min-block-size: 24px; }
 .fact-list { display: grid; gap: var(--s2); }
 .fact-list > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--s2); align-items: center; }
 .fact-list dt { color: var(--muted); }
@@ -179,6 +180,9 @@ a.row-main:focus-visible { outline: none; }
   .row { flex-wrap: wrap; row-gap: 0; }
   .row-main { flex-basis: calc(100% - 54px - var(--s3)); }
   .row > .status, .row > .meta { margin-inline-start: calc(54px + var(--s3)); }
+  /* A row that leads with a state has nothing to line up with. */
+  .row > .status:first-child { flex-basis: 100%; margin-inline-start: 0; }
+  .row > .status:first-child ~ .meta { margin-inline-start: 0; }
   .tabs + .rows { margin-block-start: calc(-1 * var(--s4)); }
   .toasts { inset-block-end: calc(68px + env(safe-area-inset-bottom)); }
 }

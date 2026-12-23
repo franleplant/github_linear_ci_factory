@@ -279,4 +279,9 @@ fn repeating_from_a_failure_does_only_the_items_that_failed() {
     };
     assert_eq!(of(0)["output"], json!(["test x", "test y", "test z"]));
     assert_eq!((&of(1)["reused_from"], &of(2)["reused_from"]), (&first, &Value::Null));
+    // CI-18: both runs count, in every total.
+    let used = s.must("usage.get", json!({}));
+    for sum in [&used["all"], &used["by_workflow"][0]["sum"], &used["by_place"][0]["sum"], &used["by_day"][0]["sum"]] {
+        assert_eq!((&sum["runs"], &sum["succeeded"], &sum["failed"]), (&json!(2), &json!(1), &json!(1)), "{used:#}");
+    }
 }

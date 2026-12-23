@@ -163,12 +163,12 @@ function Inside(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[] 
 /** Where a step was in the time of the whole run, so that what it waited for can be seen. */
 function Bar(p: { step: StepRun; from: number; until: number }) {
   const { started_at, ended_at, state } = p.step;
-  if (!started_at) return <span className="bar" aria-hidden="true" />;
+  if (!started_at) return <span className="length" aria-hidden="true" />;
   const all = Math.max(1, p.until - p.from);
   const start = Math.max(0, (started_at - p.from) / all);
   const span = Math.max(0.004, ((ended_at ?? p.until) - started_at) / all);
   return (
-    <span className="bar" aria-hidden="true">
+    <span className="length" aria-hidden="true">
       <i data-state={state} style={{ marginInlineStart: `${Math.min(99.5, start * 100)}%`, inlineSize: `${Math.min(1 - start, span) * 100}%` }} />
     </span>
   );

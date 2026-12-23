@@ -43,7 +43,7 @@ function History(p: { workflow: string; step: string; test: string }) {
               {h.results.map((r) => (
                 <li key={`${r.run}-${r.item}-${r.attempt}`}>
                   <Outcome of={r.outcome} />
-                  <span className="bar" aria-hidden="true">
+                  <span className="length" aria-hidden="true">
                     <i style={{ inlineSize: `${(100 * r.millis) / longest}%` }} />
                   </span>
                   <span className="tabular small">{took(r.millis)}</span>

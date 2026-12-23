@@ -4,12 +4,11 @@ import type { ReactNode } from "react";
 import { useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { DeployPolicy, Deployment, Ops, TargetNow } from "../../api/ops.gen";
-import { list, number, plural, rich, t } from "../../text";
+import { list, plural, rich, t } from "../../text";
 import { Act, CheckField, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Section, Side, StatusMark, Tag, TextField, Time, Who, useNames } from "../../ui";
-import { Commit, PlaceField, PlaceName, Told, useWhere } from "./common";
+import { Commit, PlaceField, PlaceName, Told, useWhere, percent } from "./common";
 import { DeploymentMark, RunMark, percentOut } from "./marks";
 
-const percent = (n: number): string => number(n / 100, { style: "percent" });
 const words = (form: FormData, name: string): string[] =>
   String(form.get(name) ?? "")
     .split(/[\s,]+/)
