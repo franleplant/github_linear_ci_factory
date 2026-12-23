@@ -254,4 +254,24 @@ test("what a program did for a person says so, and what the person did does not"
   await expect(added).toContainText("Agent for Ida Holm");
   await expect(added).not.toContainText("Through");
   await page.screenshot({ path: "../evidence-out/members-behind.png" });
+
+  // The same in chat, on a decision, and where only a name is written.
+  const milo = async (op: string, data: object) => {
+    const r = await request.post(`/api/v1/quiet-works/${op}`, { headers: { authorization: `Bearer ${key}` }, data });
+    expect(r.ok(), await r.text()).toBe(true);
+    return (await r.json()).output;
+  };
+  const about = `ticket:${made.id}`;
+  await program("chat.post", { conversation: about, text: "The black one is sold out." });
+  await milo("chat.post", { conversation: about, text: "The blue one is not." });
+  const options = [{ label: "Blue" }, { label: "Wait" }];
+  await program("decisions.ask", { conversation: about, question: "Which ink?", options });
+  await page.goto(`/quiet-works/at/${about}`);
+  const said = (text: string) => page.locator(".message").filter({ hasText: text });
+  await expect(said("The black one is sold out.")).toContainText("Stock script");
+  await expect(said("The blue one is not.")).toContainText("Agent");
+  await expect(said("Which ink?")).toContainText("Stock script");
+  await milo("tickets.claim", { ticket: (await milo("tickets.create", { team: "core", title: "Count shelves", unrelated: true })).id });
+  await page.goto("/quiet-works/tickets/core/views?show=board&group=assignee");
+  await expect(page.getByRole("region", { name: "Board" })).toContainText("Milo (agent)");
 });
