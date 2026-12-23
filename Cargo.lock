@@ -1072,6 +1072,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "network"
+version = "0.1.0"
+dependencies = [
+ "ureq",
+ "workflows",
+]
+
+[[package]]
 name = "num-traits"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1448,6 +1456,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "runner"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "kernel",
+ "network",
+ "serde",
+ "serde_json",
+ "ureq",
+ "workflows",
+]
+
+[[package]]
 name = "rustix"
 version = "1.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1652,6 +1673,7 @@ dependencies = [
  "githost",
  "hmac 0.12.1",
  "kernel",
+ "network",
  "objects",
  "serde",
  "serde_json",
@@ -1663,7 +1685,6 @@ dependencies = [
  "tokio-util",
  "tower",
  "tower-http",
- "ureq",
  "workflows",
 ]
 

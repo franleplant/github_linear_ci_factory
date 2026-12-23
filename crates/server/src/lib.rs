@@ -9,7 +9,6 @@ pub mod files;
 pub mod git;
 pub mod http;
 pub mod mcp;
-pub mod network;
 pub mod upkeep;
 
 /// Milliseconds since 1970.

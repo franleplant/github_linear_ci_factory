@@ -19,7 +19,7 @@ kani() {
   fi
   (cd crates/rules && CARGO_TARGET_DIR=../../target/kani cargo kani --output-format terse)
 }
-# Again whenever the list of packages changed, such as after merging main.
+# Installed again whenever the list of packages is newer than what is installed.
 packages() { [ web/node_modules/.package-lock.json -nt web/package-lock.json ] || (cd web && npm ci --silent); }
 web() {
   packages
@@ -39,7 +39,11 @@ web() {
   (cd web && npm run -s build)
 }
 e2e() { packages; scripts/e2e.sh; }
-spec() { if [ -x spec/check.sh ]; then spec/check.sh; else echo "spec/check.sh is not here yet"; fi; }
+spec() {
+  spec/check.sh
+  # The product answers the way the proved ticket rules do.
+  ORACLE="$PWD/spec/lean/.lake/build/bin/oracle" cargo test -q -p sim --test oracle -- --ignored
+}
 evidence() { cargo xtask evidence; }
 
 [ $# -gt 0 ] || set -- rust web evidence postgres kani e2e spec

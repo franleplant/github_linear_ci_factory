@@ -228,7 +228,7 @@ supports = ["WF-9"]
 claim = "A workflow cannot reach addresses inside the server's own network, whatever a name points at."
 level = "tested"
 covers = "code"
-file = "crates/server/src/network.rs"
+file = "crates/network/src/lib.rs"
 check = "nothing_inside_a_network_is_public"
 limits = "Chosen addresses of every special kind known to us. When the server goes out through a proxy, the proxy decides instead."
 

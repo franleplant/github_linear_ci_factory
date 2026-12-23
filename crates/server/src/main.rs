@@ -2,7 +2,7 @@ use files::store::Files;
 use githost::Host;
 use kernel::log::sha256_hex;
 use kernel::{Engine, Fault};
-use server::network::Internet;
+use network::Internet;
 use server::{git, http, now, upkeep};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

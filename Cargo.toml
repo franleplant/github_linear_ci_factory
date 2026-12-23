@@ -15,6 +15,7 @@ tickets = { path = "crates/tickets" }
 access = { path = "crates/access" }
 files = { path = "crates/files" }
 workflows = { path = "crates/workflows" }
+network = { path = "crates/network" }
 objects = { path = "crates/objects" }
 code = { path = "crates/code" }
 githost = { path = "crates/githost" }
