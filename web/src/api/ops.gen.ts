@@ -5208,7 +5208,7 @@ export type Told = {
   text: string;
 };
 /** How a state is shown, next to its word. */
-export type Tone = "waiting" | "active" | "done" | "off";
+export type Tone = "waiting" | "active" | "done" | "off" | "failed";
 /** What came of something the model wanted done. */
 export type ToolResult = {
   id: string;
