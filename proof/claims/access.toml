@@ -445,3 +445,30 @@ covers = "code"
 file = "crates/sim/tests/authority.rs"
 check = "what_is_written_through_a_program_or_a_run_says_so_wherever_it_is_kept"
 limits = "Written cases, for the areas of tickets and projects only. An edit made offline is kept the same way and is not tried here. How it is shown is another claim."
+
+[[claim]]
+supports = ["G8", "ACC-3", "ACC-13"]
+claim = "Whatever an owner does in private places with any operation of any area, a guest or member without access who names the same things is told none of the texts and changes nothing there."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/nobody_learns.rs"
+check = "nobody_learns_or_changes_what_they_have_no_access_to"
+limits = "100 random histories of 1,500 steps, about 50,000 requests without access. Finds texts and events, and not that something exists, which `an_outsider_cannot_tell_what_is_there` looks for. Up to a third of the operations, about one in eight today, are never carried out by an insider, and are only shown to refuse. Requests run in the engine and not over the network. Operations of the runner program are asked without a machine's key."
+
+[[claim]]
+supports = ["ACC-1", "ADM-9"]
+claim = "Whoever installs Plumbline creates their own account with a passkey and then an organization, which they own, without a command or a token."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/setup.spec.ts"
+check = "whoever installs Plumbline creates an account and an organization, and owns it"
+limits = "On the machine Plumbline runs on, with a pretend passkey and with mail written to files. Installing the program itself is not part of it."
+
+[[claim]]
+supports = ["ACC-1"]
+claim = "Only the first person to come is told that nobody uses this Plumbline yet, and coming later opens nothing that others own."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/accounts.rs"
+check = "whoever_comes_first_to_a_new_plumbline_owns_what_they_create_and_nobody_is_told_so_again"
+limits = "One history over the real routes, with a store in memory. Two people who begin at the same moment are both welcomed, and each owns only what they create."
