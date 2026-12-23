@@ -35,15 +35,19 @@
 .latest { list-style: none; padding: 0; display: grid; gap: var(--s2); margin-block-start: var(--s2); }
 .latest li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); }
 
-.lane { display: grid; gap: var(--s3); grid-template-columns: minmax(0, 1fr); }
-.lane > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s4); }
-/* The line runs through all four stages, and work hangs on it. */
-.stages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 var(--s4); border-block-start: 1px solid var(--edge); }
-.stages > div { padding-block-start: var(--s3); position: relative; min-inline-size: 0; }
-.stages > div::before { content: ""; position: absolute; inset-block-start: -4px; inset-inline-start: 0; inline-size: 7px; block-size: 7px; border-radius: 50%; background: var(--edge); }
-.stages > div[data-empty="true"]::before { background: var(--bg); border: 1px solid var(--edge); }
-.stages h3 { font-weight: 500; }
-.stages ul { list-style: none; padding: 0; margin-block-start: var(--s2); display: grid; gap: var(--s3); }
+/* Every workflow is a row, and its work moves through the same four columns. */
+.lanes { --columns: minmax(160px, 1.3fr) repeat(4, minmax(0, 1fr)); display: grid; grid-template-columns: minmax(0, 1fr); }
+.lanes-head { display: grid; grid-template-columns: var(--columns); gap: var(--s4); padding-block-end: var(--s2); }
+.lane { display: grid; grid-template-columns: var(--columns); gap: var(--s1) var(--s4); padding-block: 10px; border-block-start: 1px solid var(--line); }
+.page .lane > header { display: grid; align-content: start; justify-content: start; justify-items: start; gap: 1px; min-block-size: 0; overflow-wrap: anywhere; }
+.lane > header h2 { font-size: var(--body); font-weight: 500; }
+.lane > header h2 a { text-decoration: none; }
+.lane > header h2 a:hover { text-decoration: underline; }
+.stages { display: grid; grid-column: 2 / -1; grid-template-columns: subgrid; }
+.stages > div { min-inline-size: 0; }
+/* The names of the columns are above all of them. */
+.stages h3 { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.stages ul { list-style: none; padding: 0; display: grid; gap: var(--s2); }
 .work { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; justify-items: start; min-inline-size: 0; }
 .work > * { max-inline-size: 100%; }
 .work-open { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); min-block-size: 24px; text-decoration: none; }
@@ -51,9 +55,12 @@
 .work-open time { color: var(--muted); font-size: var(--small); }
 @media (pointer: coarse) { .work-open { min-block-size: 44px; } }
 @media (max-width: 720px) {
-  .stages { grid-template-columns: minmax(0, 1fr); border-block-start: 0; border-inline-start: 1px solid var(--edge); padding-inline-start: var(--s4); }
-  .stages > div { padding-block: var(--s2); }
-  .stages > div::before { inset-block-start: 14px; inset-inline-start: calc(-1 * var(--s4) - 4px); }
+  .lanes-head { display: none; }
+  .lane { grid-template-columns: minmax(0, 1fr); gap: var(--s2); padding-block: var(--s3); }
+  .stages { display: grid; grid-column: auto; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
+  .stages > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: var(--s2); align-items: start; }
+  .stages > div[data-empty="true"] { display: none; }
+  .stages h3 { position: static; inline-size: auto; block-size: auto; clip-path: none; padding-block-start: 3px; font-size: var(--small); font-weight: 400; color: var(--muted); }
 }
 
 /* One agent at work. */
@@ -190,4 +197,10 @@
 .judged { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .rule-says { list-style: none; padding: 0; display: grid; gap: var(--s1); margin-block: var(--s2); }
 .proposed-rule { padding-block: var(--s3); border-block-start: 1px solid var(--line); }
-.proposed-rule h3 { font-size: var(--body); font-weight: 560; }
+.proposed-rule h3 { font-size: var(--body); font-weight: 500; }
+.between-says { list-style: none; padding: 0; display: grid; gap: var(--s2); max-inline-size: 72ch; }
+.between-from { display: inline-flex; gap: var(--s1); font-size: var(--small); font-variant-numeric: tabular-nums; }
+.between-who { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s1); }
+.between-lines { list-style: none; padding: 0; }
+.between-lines > li { display: grid; grid-template-columns: 2.5ch 1fr; gap: var(--s2); padding-block: var(--s2); border-block-start: 1px solid var(--line); }
+.between-lines > li:target { background: var(--chosen); }

@@ -14,6 +14,7 @@ pub mod contract;
 pub mod deployments;
 pub mod doors;
 pub mod evidence;
+pub mod exchanges;
 pub mod faults;
 pub mod find;
 pub mod inbox;

@@ -230,7 +230,8 @@ test("a claim is disputed, asked about and reviewed, and settings decide whose r
   // Reports stop counting when their sender is no longer accepted.
   await open(page, "evidence/r/ledger/settings");
   await page.getByRole("button", { name: "Remove" }).click();
-  await page.getByLabel("Why").fill("The machine that sent them is gone");
+  // A rule says what it is for, to whoever it stops.
+  await page.getByRole("textbox", { name: "Why" }).fill("Our own runs check this now.");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("1 earlier version")).toBeVisible();
   const view = await boss.use("evidence_view", { on });
@@ -242,7 +243,7 @@ test("a claim is disputed, asked about and reviewed, and settings decide whose r
 });
 
 test("an agent is asked for evidence and supplies it, and what was asked for is settled by what ran", { tag: "@film" }, async ({ page, request }) => {
-  const { shop, path, boss, on } = await change(page, request, "stall");
+  const { shop, path, boss, on } = await change(page, request, "booth");
   const { id: claim } = await shop.ada.use("evidence_add_claim", { on, text: "An order that was given back cannot be given back a second time." });
   const link = { repo: shop.repo, claim, check: "cargo test/refund::an_order_goes_back_once", reading: "One order is given back whole. Trying it again is refused." };
   const script: Line[] = [
@@ -279,6 +280,8 @@ test("an agent is asked for evidence and supplies it, and what was asked for is 
     // Nobody has to say that it is done. The claim is supported as strongly as was asked, so it is.
     await expect(row.getByText("asks for this to be at least")).toBeHidden({ timeout: 30_000 });
     await expect(row.getByText("Tested").first()).toBeVisible();
+    // It stays where Sam is looking, though claims that need a look come first when the page opens.
+    await expect(row).toBeInViewport({ ratio: 0.5 });
     await expect(row.getByText("One order is given back whole. Trying it again is refused.")).toBeVisible();
     await say(page, "It linked a test that ran on this version. That is as strong as Sam asked for, so the request is settled.");
     await expect(row.getByRole("button", { name: "Accept match" })).toBeVisible();

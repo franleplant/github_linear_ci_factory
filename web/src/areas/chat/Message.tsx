@@ -229,7 +229,7 @@ export function Content(p: { m: MessageShown }) {
         );
       })}
       {(m.became?.length ?? 0) > 0 && (
-        <p className="became small">
+        <p className="became small finger">
           <CornerDownRight aria-hidden="true" className="flip" />
           <span className="muted">{t("Became")}</span>
           {m.became?.map((o) => (

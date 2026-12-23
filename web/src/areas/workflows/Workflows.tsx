@@ -36,6 +36,9 @@ const views: Record<string, { name: string; show: () => ReactNode }> = {
   usage: { name: t("Usage"), show: () => <Usage /> },
 };
 
+/** What is set up once. */
+const rare = new Set(["components", "machines", "secrets", "budgets", "usage"]);
+
 function List() {
   const { view = "runs" } = useParams();
   const where = useWhere();
@@ -57,7 +60,7 @@ function List() {
         <Tabs
           label={t("What to show")}
           at={inPlace(`/workflows/${known}`, where)}
-          tabs={Object.entries(views).map(([path, x]) => ({ to: inPlace(`/workflows/${path}`, where), name: x.name }))}
+          tabs={Object.entries(views).map(([path, x]) => ({ to: inPlace(`/workflows/${path}`, where), name: x.name, rare: rare.has(path) }))}
         />
       }
     >
