@@ -69,7 +69,7 @@ pub struct Import {
     pub state: State,
     /// How often it was read. Repeating it begins the next round.
     pub round: u32,
-    pub by: String,
+    pub by: kernel::Author,
     /// Milliseconds since 1970.
     pub at: u64,
     pub changed_at: u64,
