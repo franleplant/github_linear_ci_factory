@@ -220,3 +220,36 @@ test("a change the page had not heard of is not overwritten by saving", async ({
   await expect(page.getByRole("dialog")).toBeHidden();
   expect((await now()).description).toBe("Mine");
 });
+
+test("what cannot be undone says so, and what it does, before it is confirmed", async ({ page, request }) => {
+  const { boss } = await team(request);
+  const made = await boss.use("tickets_create", { team: "core", title: "Release checks" });
+  const template = await boss.use("templates_save_ticket", { ticket: made.ticket?.id ?? made.id, name: "Release" });
+  const left = async () => (await boss.use("templates_list", { team: "core" })).items.map((x: { id: string }) => x.id);
+  await signIn(page);
+  await open(page, `at/template:${template.id}`);
+  const ask = page.getByRole("alertdialog", { name: "Remove template" });
+
+  // From the button, the safe answer has focus, so Enter keeps it.
+  await page.getByRole("button", { name: "Remove template" }).click();
+  await expect(ask).toContainText("This cannot be undone.");
+  await expect(ask).toContainText("What will happen:");
+  await expect(ask.getByRole("button", { name: "Keep things as they are" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(ask).toBeHidden();
+  expect(await left()).toContain(template.id);
+
+  // The command menu asks the same.
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox").fill("Remove template");
+  await page.keyboard.press("Enter");
+  await expect(ask).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(ask).toBeHidden();
+  expect(await left()).toContain(template.id);
+
+  await page.getByRole("button", { name: "Remove template" }).click();
+  await ask.getByRole("button", { name: "Remove template" }).click();
+  await expect(page).toHaveURL(/\/tickets\/core\/templates$/);
+  expect(await left()).not.toContain(template.id);
+});

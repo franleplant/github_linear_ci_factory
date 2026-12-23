@@ -135,3 +135,12 @@ covers = "code"
 file = "web/e2e/ui.spec.ts"
 check = "a change the page had not heard of is not overwritten by saving"
 limits = "Tickets only, with the live connection cut and the rest of the network working."
+
+[[claim]]
+supports = ["QUAL-11"]
+claim = "An action that cannot be undone says so and lists what it would do before it is confirmed, from its button and from the command menu, and the safe answer is the first one."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/ui.spec.ts"
+check = "what cannot be undone says so, and what it does, before it is confirmed"
+limits = "One action, removing a template. Forms for such operations carry a sentence instead of a second question, which no script opens yet. MCP and the command line are not covered."

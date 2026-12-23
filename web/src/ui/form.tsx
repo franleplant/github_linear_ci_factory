@@ -2,7 +2,7 @@ import { ChevronDown } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { ComboBox, Input, Button as Press, ListBox, ListBoxItem, Popover } from "react-aria-components";
 import { type Asking, titleOf, useAct } from "../api/client";
-import type { OpName, Ops } from "../api/ops.gen";
+import { type OpName, type Ops, ops } from "../api/ops.gen";
 import { t } from "../text";
 import { useCommand } from "./commands";
 import { Dialog } from "./dialog";
@@ -259,6 +259,7 @@ export function Form<O extends OpName>(p: FormProps<O>) {
         </div>
       )}
       {!stale && <RefusalText error={act.error} />}
+      {ops[p.op].destructive && <p className="muted">{t("This takes effect at once, and there is no undo.")}</p>}
       <div className="end">
         {p.onCancel && (
           <button type="button" className="button" onClick={p.onCancel}>
