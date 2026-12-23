@@ -424,6 +424,20 @@ pub fn keep(tx: &mut Tx, repo: &Repo, name: &str, to: Option<Oid>) -> Result<(),
     }
     save(tx, repo, name, to, &Through::Push)
 }
+/// The same for something Plumbline made out of what others wrote. `untrusted` says why that cannot
+/// be relied on, if it cannot (ACC-14).
+pub fn keep_made(
+    tx: &mut Tx,
+    repo: &Repo,
+    name: &str,
+    to: Option<Oid>,
+    untrusted: Option<Untrusted>,
+) -> Result<(), Fault> {
+    if !name.starts_with("refs/queue/") {
+        return Err(Fault::Broken(format!("{name} is not a name to keep the queue's commits under")));
+    }
+    save(tx, repo, name, to, &Through::Merge(Merge { untrusted, ..Merge::default() }))
+}
 
 fn save(tx: &mut Tx, repo: &Repo, name: &str, to: Option<Oid>, through: &Through) -> Result<(), Fault> {
     let old =

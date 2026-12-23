@@ -20,3 +20,4 @@ evidence.workspace = true
 objects.workspace = true
 serde_json.workspace = true
 pulls.workspace = true
+queue.workspace = true
