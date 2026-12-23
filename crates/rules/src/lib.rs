@@ -6,7 +6,9 @@
 
 pub mod access;
 pub mod branch;
+pub mod budget;
 pub mod graph;
 pub mod lease;
+pub mod runs;
 pub mod tickets;
 pub mod trust;
