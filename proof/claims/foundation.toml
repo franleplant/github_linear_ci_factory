@@ -152,6 +152,8 @@ covers = "code"
 file = "crates/server/tests/follow.rs"
 check = "what_someone_cannot_see_is_not_told_and_a_revoked_token_ends_it"
 limits = "One token, noticed because something about access happened in the organization. Without that, or after signing out on another device, it takes up to 15 seconds."
+
+[[claim]]
 supports = ["QUAL-5"]
 claim = "Nothing that was answered as saved is lost with the database's machine, and nothing is done twice, in the recommended installation."
 level = "tested"
