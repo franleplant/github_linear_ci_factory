@@ -6095,7 +6095,7 @@ export type WorkflowStep = {
   may_fail?: boolean;
   /** Runs when everything else has ended, also after a failure or when the run is cancelled. */
   cleanup?: boolean;
-  /** Reports its result as a check with this name, for the version the run is about. */
+  /** Reports its result as a check with this name, for the version the run is about. The workflow of a repository reports only about that repository. */
   check?: string | null;
 };
 /** Exactly one of `event`, `schedule`, `request`, `by_hand` and `called`. */

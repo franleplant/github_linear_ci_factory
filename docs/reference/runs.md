@@ -388,6 +388,8 @@ plumbline runs pause $RUN
 
 For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.
 
+A person has to confirm it with their own sign-in.
+
 | Through | Call |
 |---|---|
 | MCP | `runs_record_step` |
@@ -447,7 +449,7 @@ It answers:
 | `alarm` | number | Optional. When it next looks at its own time limits. |
 
 ```sh
-plumbline runs record-step $DOUBT 0 true
+plumbline runs record-step $DOUBT 0 true   # refused, so do it on its page
 ```
 
 ## Run again

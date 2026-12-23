@@ -702,7 +702,8 @@ fn a_failed_run_is_offered_to_the_agents_that_repair() {
 fn a_change_waits_for_a_second_person_where_that_is_asked_for() {
     let s = Site::new();
     let add = json!({ "name": "Bo", "kind": "person", "role": "admin" });
-    let bo = Actor { in_person: true, ..Actor::member(s.must("access.add_member", add)["id"].as_str().unwrap(), "api") };
+    let bo =
+        Actor { in_person: true, ..Actor::member(s.must("access.add_member", add)["id"].as_str().unwrap(), "api") };
     let text = |say: &str| format!("name = 'W'\non = [{{ by_hand = true }}]\n[[steps]]\nid = 'a'\nrun = '{say}'\n");
     let w = s.workflow(&text("one"));
     let save = |say: &str| s.must("workflows.save", json!({ "workflow": w, "text": text(say) }));
@@ -784,7 +785,9 @@ fn letting_a_workflow_use_a_secret_needs_a_person() {
     let s = Site::new();
     let token = Actor { in_person: false, ..s.boss.clone() };
     let text = |may: &str, step: &str| {
-        format!("name = 'W'\non = [{{ by_hand = true }}]\n{may}\n[[steps]]\nid = 'a'\nrun = 'one'\n{step}\n[[steps]]\nid = 'b'\nrun = 'two'\n")
+        format!(
+            "name = 'W'\non = [{{ by_hand = true }}]\n{may}\n[[steps]]\nid = 'a'\nrun = 'one'\n{step}\n[[steps]]\nid = 'b'\nrun = 'two'\n"
+        )
     };
     let (may, step) = ("may = { secrets = ['TOKEN'] }", "secrets = ['TOKEN']");
     let refused = |op: &str, input: Value| {

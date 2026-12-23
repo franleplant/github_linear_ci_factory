@@ -66,5 +66,5 @@ It answers:
 | `link` | text | Optional. Where that service says more. |
 
 ```sh
-plumbline checks report $REPO 1111111111111111111111111111111111111111 licenses passed # refused
+plumbline checks report $REPO $COMMIT licenses passed
 ```
