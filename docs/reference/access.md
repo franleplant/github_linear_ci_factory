@@ -325,6 +325,9 @@ It answers:
 | `items` | list of {part, event, object, at} |  |
 | `more` | yes or no | There are more than these. |
 
+```sh
+plumbline access held-up
+```
 
 ## Invitations
 
