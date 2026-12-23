@@ -38,6 +38,16 @@ structure Move where
   cases : List (Nat × Nat)
   since : Nat → Nat
 
+/-- What a pull request itself contains. Two that are equal have the same files.
+`first p` is what `p` was opened with. -/
+inductive Files where
+  | first (p : Nat)
+  | named (n : Nat)
+  deriving DecidableEq, Repr
+
+/-- The limit in MQ-5 unless policy sets another. -/
+def usualLimit : Nat := 3
+
 structure State where
   content : Content := []
   required : List Nat := []
@@ -57,18 +67,22 @@ structure State where
   since : Nat → Nat := fun _ => 0
   /-- What each pull request itself contains now. An empty commit is a new
   version with the same files. -/
-  files : Nat → Nat := fun _ => 0
+  files : Nat → Files := .first
   /-- Every removal for a failed or timed-out check: the pull request, and what
   it contained. -/
-  failed : List (Nat × Nat) := []
+  failed : List (Nat × Files) := []
   /-- How many such removals of the same files there can be before the pull
   request is refused. `none` if policy sets no limit. -/
-  limit : Option Nat := some 3
+  limit : Option Nat := some usualLimit
+  /-- Refused contents that a person with manage access allowed one more try. -/
+  oneMore : List (Nat × Files) := []
+  /-- It merges with no person involved (FAC-25). -/
+  unattended : Nat → Bool := fun _ => false
   moves : List Move := []
 
 inductive Cmd where
   | require (checks : List Nat)
-  | push (p files : Nat)
+  | push (p : Nat) (files : Files)
   | approve (p ver : Nat)
   | withdraw (p : Nat)
   | waive (p : Nat)
@@ -81,6 +95,9 @@ inductive Cmd where
   /-- The case can no longer be run, and that was accepted as a weakened check (EV-10). -/
   | retire (p case : Nat)
   | setLimit (limit : Option Nat)
+  /-- Someone with manage access allows one more try for refused contents. -/
+  | allowTry (p : Nat)
+  | setUnattended (p : Nat) (unattended : Bool)
   | land (n : Nat)
   deriving DecidableEq, Repr
 
@@ -103,8 +120,20 @@ def casesPassed (retries : Nat) (cases : List (Nat × Nat)) (since : Nat → Nat
     (batch : List Change) (c : Content) : Bool :=
   cases.all fun k => !batch.any (·.pr = k.1) || checkPassed retries (results.drop (since k.1)) c k.2
 
-def withinLimit (limit : Option Nat) (times : Nat) : Bool :=
-  match limit with | none => true | some n => times < n
+/-- FAC-25: the limit cannot be removed for changes that merge unattended. -/
+def limitFor (s : State) (p : Nat) : Option Nat :=
+  if s.unattended p then some (s.limit.getD usualLimit) else s.limit
+
+/-- How often a pull request failed with the files it has now. If it merges
+unattended, those of every pull request with the same files count (FAC-25). -/
+def failures (s : State) (p : Nat) : Nat :=
+  s.failed.countP fun x => x.2 = s.files p && (x.1 = p || s.unattended p)
+
+def atLimit (s : State) (p : Nat) : Bool :=
+  match limitFor s p with | none => false | some n => n ≤ failures s p
+
+/-- MQ-5: whether a pull request is refused for having failed too often. -/
+def tooOften (s : State) (p : Nat) : Bool := atLimit s p && !s.oneMore.contains (p, s.files p)
 
 def isMerged (s : State) (p : Nat) : Bool := s.content.any (·.pr = p)
 def isQueued (s : State) (p : Nat) : Bool := s.queue.any (·.pr = p)
@@ -137,14 +166,15 @@ def step (s : State) : Cmd → Except Refusal State
     if isMerged s p then .error .merged
     else if isQueued s p then .error .queued
     else if !mayMerge s c then .error .notApproved
-    else if !withinLimit s.limit (s.failed.count (p, s.files p)) then .error .tooOften
+    else if tooOften s p then .error .tooOften
     else .ok { s with
       queue := s.queue ++ [c], since := upd s.since p s.results.length }
   | .remove p failed =>
     if !isQueued s p then .error .notQueued
     else .ok { s with
       queue := s.queue.filter (·.pr ≠ p)
-      failed := if failed then s.failed ++ [(p, s.files p)] else s.failed }
+      failed := if failed then s.failed ++ [(p, s.files p)] else s.failed
+      oneMore := if failed then s.oneMore.filter (· ≠ (p, s.files p)) else s.oneMore }
   | .result content check pass entry =>
     .ok { s with results := s.results ++ [⟨content, check, pass, entry⟩] }
   | .record p case =>
@@ -154,6 +184,13 @@ def step (s : State) : Cmd → Except Refusal State
     if !s.cases.contains (p, case) then .error .badInput
     else .ok { s with cases := s.cases.filter (· ≠ (p, case)) }
   | .setLimit limit => .ok { s with limit }
+  | .allowTry p =>
+    if !tooOften s p then .error .badInput
+    else .ok { s with oneMore := s.oneMore ++ [(p, s.files p)] }
+  | .setUnattended p u =>
+    -- Whoever is queued was counted the other way, so it leaves the queue first.
+    if isQueued s p then .error .queued
+    else .ok { s with unattended := upd s.unattended p u }
   | .land n =>
     let batch := s.queue.take n
     let after := s.content ++ batch
@@ -301,7 +338,7 @@ theorem case_stays {s s' : State} {c : Cmd} (hs : step s c = .ok s') {p k : Nat}
        intro he; cases he; exact hc rfl)
 
 /-- What a command adds to the failures that count. -/
-def newFailure (s : State) : Cmd → List (Nat × Nat)
+def newFailure (s : State) : Cmd → List (Nat × Files)
   | .remove p true => [(p, s.files p)]
   | _ => []
 
@@ -315,36 +352,83 @@ theorem failures_counted {s s' : State} {c : Cmd} (hs : step s c = .ok s') :
     | (cases hs; simp [newFailure]; done)
     | (cases hs; simp_all [newFailure]; done)
 
-/-- MQ-5: a pull request removed for failed checks as often as the limit allows,
-with these files, is refused. -/
-theorem queue_limit {s s' : State} {p n : Nat} (hs : step s (.enqueue p) = .ok s')
-    (hn : s.limit = some n) : s.failed.count (p, s.files p) < n := by
+theorem atLimit_grows {s s' : State} {p : Nat} (hl : limitFor s' p = limitFor s p)
+    (hf : failures s p ≤ failures s' p) (h : atLimit s p = true) : atLimit s' p = true := by
+  simp only [atLimit, hl] at h ⊢
+  split at h
+  · simp at h
+  · simp only [decide_eq_true_eq] at h ⊢
+    exact Nat.le_trans h hf
+
+/-- MQ-5: contents that failed as often as the limit allows are not queued,
+unless one more try was allowed. -/
+theorem queue_limit {s s' : State} {p : Nat} (hs : step s (.enqueue p) = .ok s') :
+    tooOften s p = false := by
   simp only [step] at hs
   repeat (split at hs; · cases hs)
-  simp_all [withinLimit]
+  simp_all
 
-/-- MQ-5: it stays refused until new files are pushed to it or policy changes the
-limit, whatever else happens. In particular, a move of the branch does not help,
-and neither does a commit that changes nothing. -/
-theorem refusal_lasts {s s' : State} {c : Cmd} {p n : Nat} (hs : step s c = .ok s')
-    (hn : s.limit = some n) (hf : n ≤ s.failed.count (p, s.files p))
-    (hl : ∀ l, c ≠ .setLimit l) (hp : ∀ f, c = .push p f → f = s.files p) :
-    s'.limit = some n ∧ n ≤ s'.failed.count (p, s'.files p) := by
-  have hcount := failures_counted hs
-  have hkeep : s'.limit = s.limit ∧ s'.files p = s.files p := by
+/-- MQ-5: a pull request stays refused until new files are pushed to it, policy
+changes, or someone allows one more try for it, whatever else happens. In
+particular, a move of the branch does not help, and neither does a commit that
+changes nothing. -/
+theorem refusal_lasts {s s' : State} {c : Cmd} {p : Nat} (hs : step s c = .ok s')
+    (hr : tooOften s p = true) (hl : ∀ l, c ≠ .setLimit l) (hu : ∀ u, c ≠ .setUnattended p u)
+    (ht : c ≠ .allowTry p) (hp : ∀ f, c = .push p f → f = s.files p) : tooOften s' p = true := by
+  have hkeep : s'.limit = s.limit ∧ s'.files p = s.files p ∧ s'.unattended p = s.unattended p ∧
+      ((p, s.files p) ∈ s'.oneMore → (p, s.files p) ∈ s.oneMore) := by
     cases c <;> simp only [step] at hs <;> repeat' split at hs
     all_goals first
       | (cases hs; done)
-      | (cases hs; exact ⟨rfl, rfl⟩)
+      | (cases hs; exact ⟨rfl, rfl, rfl, id⟩)
       | exact absurd rfl (hl _)
+      | (cases hs; exact ⟨rfl, rfl, rfl, fun h => (List.mem_filter.1 h).1⟩)
       | (cases hs
-         refine ⟨rfl, ?_⟩
+         refine ⟨rfl, ?_, rfl, id⟩
          simp only [upd]
          split
          · rename_i he; subst he; exact hp _ rfl
          · rfl)
-  rw [hkeep.1, hkeep.2, hcount, List.count_append]
-  exact ⟨hn, by omega⟩
+      | (cases hs
+         refine ⟨rfl, rfl, ?_, id⟩
+         simp only [upd]
+         split
+         · rename_i he; subst he; exact absurd rfl (hu _)
+         · rfl)
+      | (cases hs
+         refine ⟨rfl, rfl, rfl, fun h => ?_⟩
+         rcases List.mem_append.1 h with h | h
+         · exact h
+         · cases List.mem_singleton.1 h; exact absurd rfl ht)
+  have hgrow : failures s p ≤ failures s' p := by
+    simp only [failures, hkeep.2.1, hkeep.2.2.1, failures_counted hs, List.countP_append]
+    omega
+  simp only [tooOften, hkeep.2.1, Bool.and_eq_true, Bool.not_eq_true', ← Bool.not_eq_true,
+    List.contains_iff_mem] at hr ⊢
+  exact ⟨atLimit_grows (by simp [limitFor, hkeep.1, hkeep.2.2.1]) hgrow hr.1,
+    fun h => hr.2 (hkeep.2.2.2 h)⟩
+
+/-- MQ-5: one more try is one. When it fails, the pull request is refused again. -/
+theorem one_more_is_one {s s' : State} {p : Nat} (hs : step s (.remove p true) = .ok s')
+    (hl : atLimit s p = true) : tooOften s' p = true := by
+  simp only [step] at hs
+  split at hs
+  · cases hs
+  cases hs
+  simp only [tooOften, Bool.and_eq_true]
+  refine ⟨atLimit_grows (s := s) rfl ?_ hl, by simp⟩
+  simp only [failures, ite_true, List.countP_append]
+  omega
+
+/-- FAC-25: without a person involved there is always a limit. -/
+theorem unattended_limited {s : State} {p : Nat} (h : s.unattended p = true) :
+    (limitFor s p).isSome = true := by simp [limitFor, h]
+
+/-- FAC-25: for changes that merge unattended, a second pull request with the
+same files has reached the limit exactly when the first has. -/
+theorem new_pull_request_no_help {s : State} {p q : Nat} (hp : s.unattended p = true)
+    (hq : s.unattended q = true) (hf : s.files q = s.files p) : atLimit s q = atLimit s p := by
+  simp [atLimit, limitFor, failures, hp, hq, hf]
 
 /-- G2: every pull request that merged met the policy when it merged. -/
 theorem only_allowed {retries : Nat} {s : State} (h : Reachable retries s) :
@@ -398,13 +482,26 @@ def again : List Cmd :=
 #guard refused (run (again ++ [.result [⟨1, 1⟩] 8 true 2, .land 1])) = none
 #guard refused (run (again ++ [.retire 1 8, .land 1])) = none
 -- New commits do not clear it.
-#guard refused (run (again ++ [.push 1 1, .approve 1 2, .enqueue 1, .result [⟨1, 2⟩] 7 true 3, .land 1]))
+#guard refused (run (again ++ [.push 1 (.named 1), .approve 1 2, .enqueue 1, .result [⟨1, 2⟩] 7 true 3, .land 1]))
   = some .caseUntested
 -- Removed for a failed check three times, and then refused. An empty commit does not help. New files do.
 def thrice : List Cmd := again ++ [.remove 1 true, .enqueue 1, .remove 1 true]
 #guard refused (run (thrice ++ [.enqueue 1])) = some .tooOften
-#guard refused (run (thrice ++ [.push 1 0, .approve 1 2, .enqueue 1])) = some .tooOften
-#guard refused (run (thrice ++ [.push 1 1, .approve 1 2, .enqueue 1])) = none
+#guard refused (run (thrice ++ [.push 1 (.first 1), .approve 1 2, .enqueue 1])) = some .tooOften
+#guard refused (run (thrice ++ [.push 1 (.named 1), .approve 1 2, .enqueue 1])) = none
+-- The same files are refused when they come back.
+#guard refused (run (thrice ++ [.push 1 (.named 1), .push 1 (.first 1), .approve 1 3, .enqueue 1])) = some .tooOften
+-- One more try is one, and only for what is refused.
+#guard refused (run (thrice ++ [.allowTry 1, .enqueue 1])) = none
+#guard refused (run (thrice ++ [.allowTry 1, .enqueue 1, .remove 1 false, .enqueue 1])) = none
+#guard refused (run (thrice ++ [.allowTry 1, .enqueue 1, .remove 1 true, .enqueue 1])) = some .tooOften
+#guard refused (run (again ++ [.allowTry 1])) = some .badInput
+-- A second pull request with the same files starts again, unless it merges unattended.
+def second : List Cmd := thrice ++ [.push 2 (.first 1), .approve 2 2]
+#guard refused (run (second ++ [.enqueue 2])) = none
+#guard refused (run (second ++ [.setUnattended 2 true, .enqueue 2])) = some .tooOften
+#guard refused (run (second ++ [.setLimit none, .enqueue 1])) = none
+#guard refused (run (second ++ [.setUnattended 2 true, .setLimit none, .enqueue 2])) = some .tooOften
 #guard refused (run (thrice ++ [.setLimit (some 4), .enqueue 1])) = none
 -- Removals for other reasons do not count.
 #guard refused (run (again ++ [.remove 1 true, .enqueue 1, .remove 1 false, .enqueue 1])) = none
