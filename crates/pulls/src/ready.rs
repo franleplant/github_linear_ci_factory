@@ -347,7 +347,7 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
 
     // The policy it merges under, if no person asked for that.
     let under = p.auto.as_ref().and_then(|a| a.under.as_ref()).filter(|_| asking.unattended);
-    let policy = under.map(|u| crate::unattended::still(v, p, u)).transpose()?;
+    let policy = under.map(|u| crate::unattended::still(v, p, u, about)).transpose()?;
     match &policy {
         Some(Ok(l)) => {
             let what = Condition::Unattended { policy: l.id.clone(), version: l.version, set_by: l.set_by.clone() };

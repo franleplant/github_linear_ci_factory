@@ -348,7 +348,8 @@ test("what a machine can show is shown again for what lands, and what a person r
   await expect(tried).toBeVisible();
   await expect(tried).not.toContainText("About the change by itself");
   await expect(read).toContainText(`About the change by itself, at ${p.head.slice(0, 7)}`);
-  await read.scrollIntoViewIfNeeded();
+  // Captions are at the bottom.
+  await read.evaluate((e) => e.scrollIntoView({ block: "start" }));
   await say(page, "The test describes what merged. What the reader said is about the change by itself, and the label says so.");
   await page.screenshot({ path: "../evidence-out/queue-evidence-carried.png", fullPage: true });
   await look(page);
