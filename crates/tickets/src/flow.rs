@@ -287,6 +287,7 @@ impl Command for SetFlow {
         tx.require(&Scope::team(&flow.team), Level::Manage)?;
         flow.check()?;
         tx.put(&flow)?;
+        crate::compact::due(tx, &flow.team, tx.now())?;
         tx.emit(&flow.scope(), &format!("team:{}", flow.team), &said::FlowChanged { team: flow.team.clone() })?;
         Ok(flow)
     }
