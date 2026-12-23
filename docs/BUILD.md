@@ -95,6 +95,7 @@ scripts/land.sh 12          # line up, check, and merge pull request 12
 - **Those in line are tested together.** Yours is tested on top of main and everything ahead of it, on your machine, while the others test theirs. When those ahead land as expected, yours goes straight in.
 - **When it passes alone but fails with those ahead,** everyone's results show who was first to fail. That one steps aside until those ahead have landed, and starts over by itself. The others keep their places. If the clash is real, it then fails on main, and is yours to fix.
 - **`land.sh` always runs main's version of `land.py`**, so that everyone in line follows the same rules.
+- **Stay until it has ended.** A cloud session that goes quiet is put to sleep, and its landing with it. Start it in the background and wait for its last line in steps of a few minutes, in the same turn.
 - **Leave the checkout alone while it runs.** It checks out what is being tested, and puts your branch back at the end. To work on something else meanwhile, use another worktree.
 - **Its place in line is hidden at the end of the pull request's description.** Do not edit the description while it runs. If the script dies, the place is free again after five minutes.
 - **A check is not repeated on files it already passed on.** `kani` and the models and proofs in `spec` are slow and read few files, listed in `reads` in `scripts/check.sh`. If you make one of them read something else, add it there, or a change to it could land unchecked.
