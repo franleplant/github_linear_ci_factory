@@ -7,6 +7,7 @@ Plumbline is one product for code, tickets, CI, chat, and agents. Read these bef
 - `docs/PROOF.md`: what counts as evidence.
 - `docs/BUILD.md`: who owns what, how to add an area, how to land.
 - `docs/INTERFACE.md`: before building any screen. The visual language and the shared parts.
+- `docs/EVIDENCE.md`: before making evidence or reading what a tool wrote.
 
 Rules that are easy to miss:
 

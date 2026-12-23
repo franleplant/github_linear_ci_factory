@@ -6,18 +6,18 @@ import type { Refused } from "../api/client";
 import { t } from "../text";
 
 /** Says what is so and what to do next, where content would be. */
-export function Notice(p: { title: string; icon?: LucideIcon; children?: ReactNode; state?: string }) {
+export function Notice(p: { title: string; icon?: LucideIcon; children?: ReactNode; state?: string; /** It is all there is on the page. */ alone?: boolean }) {
   return (
     <div className="notice" data-state={p.state ?? "empty"}>
       {p.icon && <p.icon aria-hidden="true" />}
-      <strong>{p.title}</strong>
+      {p.alone ? <h1>{p.title}</h1> : <strong>{p.title}</strong>}
       {p.children}
     </div>
   );
 }
 
 /** Lines where content will be. Nothing for a moment first, because most answers are quicker. */
-function Waiting() {
+export function Waiting() {
   const [late, setLate] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setLate(true), 120);

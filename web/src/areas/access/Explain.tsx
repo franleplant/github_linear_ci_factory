@@ -1,0 +1,77 @@
+import { type FormEvent, useState } from "react";
+import { useRead } from "../../api/client";
+import type { ActionName, Ops, Step } from "../../api/ops.gen";
+import { t } from "../../text";
+import { Loaded, SelectField, StatusMark, SubjectName, TextField, levels } from "../../ui";
+
+const actions: Record<ActionName, string> = {
+  view: t("See it"),
+  comment: t("Comment"),
+  view_transcript: t("See what agents did there"),
+  edit: t("Change it"),
+  approve: t("Approve"),
+  start_workflow: t("Start a workflow"),
+  answer_decision: t("Answer a decision"),
+  accept_untrusted: t("Accept untrusted content"),
+  change_workflow: t("Change a workflow"),
+  manage_secrets: t("Manage secrets"),
+  control_runs: t("Control runs"),
+  change_policy: t("Change its policy"),
+  accept_rule_change: t("Accept a change of its rules"),
+};
+const reasons: Record<Step["reason"], string> = {
+  role: t("Through their role"),
+  visibility: t("Because of who can read it"),
+  given: t("Given to them"),
+  team: t("Through a team"),
+  own: t("It is their own"),
+  not_member: t("Not in the organization"),
+  nothing: t("Nothing gives them access"),
+  sponsor: t("Not more than the sponsor"),
+  paused: t("Paused, without a sponsor"),
+  asked_by: t("Not more than who asked"),
+  limit: t("Limited by the token or run"),
+};
+
+/** "Can they do this, and why?" (ACC-7) */
+export function Explain(p: { member: string }) {
+  const [asked, setAsked] = useState<Ops["access.explain"]["input"]>();
+  const answer = useRead("access.explain", asked ?? { member: "", object: "" }, asked !== undefined);
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    setAsked({ member: p.member, object: String(form.get("object")).trim(), action: String(form.get("action")) as ActionName });
+  };
+  return (
+    <>
+      <form className="ask-why" onSubmit={submit}>
+        <TextField name="object" label={t("Object")} hint={t("Such as {place} or {object}.", { place: "team:core", object: "ticket:k3f9" })} required mono />
+        <SelectField name="action" label={t("What they would do")} options={Object.entries(actions).map(([value, name]) => ({ value, name }))} />
+        <button type="submit" className="button" aria-busy={answer.isFetching}>
+          {t("Ask")}
+        </button>
+      </form>
+      {asked && (
+        <Loaded read={answer}>
+          {(a) => (
+            <div className="answer" role="status">
+              <StatusMark mark={a.allowed ? "done" : "crossed"} tone={a.allowed ? "good" : "bad"}>
+                {a.allowed ? t("Yes") : t("No")}
+              </StatusMark>
+              <p>{a.because}</p>
+              <ol className="steps">
+                {a.steps.map((s, i) => (
+                  <li key={`${i} ${s.reason}`}>
+                    <span>{reasons[s.reason]}</span>
+                    {s.through && <SubjectName subject={s.through} />}
+                    <span className="muted">{levels[s.level]}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+        </Loaded>
+      )}
+    </>
+  );
+}

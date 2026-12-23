@@ -13,7 +13,7 @@ export type Crumb = { name: string; to: string };
 
 function useTitle(title: string): void {
   useEffect(() => {
-    document.title = `${title} · ${org()} · Plumbline`;
+    document.title = [title, org(), "Plumbline"].filter(Boolean).join(" · ");
   }, [title]);
 }
 
