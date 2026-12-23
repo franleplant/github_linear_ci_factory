@@ -416,7 +416,7 @@ fn event(tx: &mut Tx, w: &Workflow, given: Option<TryEvent>) -> Result<(StartedB
             let nth = usize::try_from(p.nth).unwrap_or(usize::MAX);
             let e =
                 all.into_iter().filter(|h| h.seq == p.seq).nth(nth).ok_or_else(|| Fault::not_found("such event"))?;
-            return Ok((StartedBy::Event, triggers::past(&e)));
+            return Ok((StartedBy::Event, triggers::with_subject(tx, triggers::past(&e))?));
         }
         Some(TryEvent::Sample(s)) => s,
     };
@@ -431,7 +431,7 @@ fn event(tx: &mut Tx, w: &Workflow, given: Option<TryEvent>) -> Result<(StartedB
         "kind": sample.kind, "subject": sample.subject, "place": sample.place.unwrap_or_else(|| w.place.clone()),
         "data": sample.data, "at": tx.now(), "actor": tx.actor().member, "untrusted": tx.in_untrusted_run(),
     });
-    Ok((by(&sample.kind), event))
+    Ok((by(&sample.kind), triggers::with_subject(tx, event)?))
 }
 fn by(kind: &str) -> StartedBy {
     match kind {

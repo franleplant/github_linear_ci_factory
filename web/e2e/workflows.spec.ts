@@ -55,6 +55,8 @@ test("a workflow is written with help, runs live, fails, and is run again from t
 
   await say(page, "Before it is turned on, Plumbline says in words what it will do.");
   await page.getByRole("button", { name: "Turn on" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Reach nothing on the network");
+  await look(page);
   await page.getByRole("dialog").getByRole("button", { name: "Turn on" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Start" }).click();
@@ -67,6 +69,11 @@ test("a workflow is written with help, runs live, fails, and is run again from t
   await machine.say(build, "\u001b[32m✓\u001b[0m built in 4.1 s\n");
   await expect(page.getByText("built in 4.1 s")).toBeVisible();
   await look(page);
+  await expect(page.getByText("resolved react")).toBeHidden();
+  await page.getByText("Install 214 packages").click();
+  await expect(page.getByText("resolved react")).toBeVisible();
+  await page.getByRole("button", { name: "Copy link to line 3" }).click();
+  await expect(page.getByText("Link copied")).toBeVisible();
   await machine.finish(build, true, { output: { size: 48213 } });
 
   await say(page, "The tests run in two browsers at once.");
@@ -445,9 +452,11 @@ test("a repository without checks is offered some that fit it, and one action tu
 
 test("a step that keeps failing is one problem, until it succeeds", { tag: "@film" }, async ({ page, request }) => {
   const owner = Agent.owner(request);
-  const machine = await Machine.attach(request, owner, "nightly", "org", "nightly");
-  const text = `name = "Nightly backup"\non = [{ by_hand = true }]\n[[steps]]\nid = "copy"\nrun = "./backup"\nmachines = "nightly"\n`;
-  const w = await owner.use("workflows_save", { place: "org", text, on: true });
+  // A team of its own, so that the machine gets no work of other scripts.
+  await owner.use("access_create_team", { name: "Nightly", handle: "nightly" });
+  const machine = await Machine.attach(request, owner, "nightly", "team:nightly");
+  const text = `name = "Nightly backup"\non = [{ by_hand = true }]\n[[steps]]\nid = "copy"\nrun = "./backup"\n`;
+  const w = await owner.use("workflows_save", { place: "team:nightly", text, on: true });
   const once = async (ok: boolean) => {
     await owner.use("workflows_start", { workflow: w.id });
     await machine.finish(await machine.take(), ok, ok ? {} : { note: "The command ended with 1.", by_command: true });
@@ -535,9 +544,11 @@ run = "${say} $SHIP"
 
 test("a failed run is handed to an agent, and a paused one says what it holds up", { tag: "@film" }, async ({ page, request }) => {
   const owner = Agent.owner(request);
-  const machine = await Machine.attach(request, owner, "press", "org", "press");
-  const text = `name = "Print the paper"\non = [{ by_hand = true }]\n[[steps]]\nid = "press"\nrun = "./press"\nmachines = "press"\n`;
-  const w = await owner.use("workflows_save", { place: "org", text, on: true });
+  // A team of its own, so that the machine gets no work of other scripts.
+  await owner.use("access_create_team", { name: "Press", handle: "press" });
+  const machine = await Machine.attach(request, owner, "press", "team:press");
+  const text = `name = "Print the paper"\non = [{ by_hand = true }]\n[[steps]]\nid = "press"\nrun = "./press"\n`;
+  const w = await owner.use("workflows_save", { place: "team:press", text, on: true });
   const failed = await owner.use("workflows_start", { workflow: w.id });
   await machine.finish(await machine.take(), false, { note: "The command ended with 1.", by_command: true });
   const mender = await owner.use("agents_save", { text: `name = "Mender"\nabout = "Repairs what breaks"\ninstructions = "Find the cause first."\n` });
@@ -581,6 +592,7 @@ test("a change to a workflow waits for a second person", { tag: "@film" }, async
   await page.getByRole("button", { name: "Ask for a second person" }).click();
   await expect(page.getByText("Need a second person")).toBeVisible();
   await page.getByRole("link", { name: "Text", exact: true }).click();
+  await expect(page.getByText("No mistakes found")).toBeVisible();
   await page.getByRole("textbox", { name: "The workflow as text" }).fill(text("--limit 9000"));
   await page.getByRole("button", { name: "Save workflow" }).click();
   await expect(page.getByText("Version 2 waits for a second person")).toBeVisible();
@@ -594,4 +606,103 @@ test("a change to a workflow waits for a second person", { tag: "@film" }, async
   await page.getByRole("button", { name: "Decline change" }).click();
   await expect(page.getByText("Version 2 waits for a second person")).toHaveCount(0);
   await say(page, "Sam sees the mistake and declines it. The version before stays in force.");
+});
+
+test("what is written is completed with what exists, and an earlier version is compared and restored", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  const secret = { place: "org", name: "BAKERY_KEY", value: "flour-and-water" };
+  await owner.use("secrets_set", secret);
+  const text = (when: string) => `name = "Bake at night"\non = [{ schedule = "${when}", zone = "Etc/UTC" }]\n[[steps]]\nid = "bake"\nrun = "./bake"\n`;
+  const w = await owner.use("workflows_save", { place: "org", text: text("0 3 * * *"), on: true });
+  await owner.use("workflows_save", { workflow: w.id, text: text("0 5 * * *") });
+  await signIn(page);
+  await open(page, `workflows/w/${w.id}/text`);
+  const box = page.getByRole("textbox", { name: "The workflow as text" });
+  await say(page, "The baker needs a key. The text offers the secrets that exist here.");
+  await box.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type('secrets = ["BAK');
+  await page.getByRole("option", { name: /BAKERY_KEY/ }).click();
+  await expect(box).toContainText('"BAKERY_KEY"');
+  await expect(page.getByText("Add BAKERY_KEY to may.secrets")).toBeVisible();
+  await say(page, "It also says at once what is still missing.");
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/suggestions.png", fullPage: true });
+  await page.getByRole("button", { name: "Undo all changes" }).click();
+  await page.getByRole("link", { name: "Versions", exact: true }).click();
+  await expect(page.getByText("What version 2 changed")).toBeVisible();
+  await say(page, "Every version is kept. The second one moved baking to five.");
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/versions.png", fullPage: true });
+  await page.getByRole("button", { name: /^Version 1/ }).click();
+  await page.getByRole("button", { name: "Restore this version" }).click();
+  await expect(page.getByText("Version 1 is in force again, as version 3")).toBeVisible();
+  await say(page, "One click brings the first back, as a new version, so nothing is lost.");
+});
+
+test("each event shows the run it started or why it did not, and missed ones can be started", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  const team = await owner.use("access_create_team", { name: "Harbor", handle: "harbor" });
+  const text = `name = "Greet each urgent ticket"\non = [{ event = "ticket.created", when = "event.about.type == 'bug'" }]\n[[steps]]\nid = "greet"\nrun = "./greet"\n`;
+  const w = await owner.use("workflows_save", { place: team.scope, text, on: true });
+  const ticket = (title: string, kind: string) => owner.use("tickets_create", { team: team.scope.slice("team:".length), title, type: kind });
+  await ticket("The crane is stuck", "bug");
+  await ticket("Paint the crane", "task");
+  await signIn(page);
+  await open(page, `workflows/w/${w.id}/events`);
+  await expect(page.getByText("A condition did not hold")).toBeVisible();
+  await say(page, "Two tickets, one run. For the other, it says which condition did not hold, and what was there instead.");
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/considered.png", fullPage: true });
+  await page.getByRole("button", { name: "Pause workflow" }).click();
+  await ticket("The gate is open", "bug");
+  await expect(page.getByRole("button", { name: "Missed while paused, 1" })).toBeVisible();
+  await page.getByRole("button", { name: "Turn on" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Turn on" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Missed while paused, 1" }).click();
+  await say(page, "What happened while it was paused is kept, and starts only if someone wants it to.");
+  await page.getByRole("button", { name: "Start it now" }).click();
+  await expect(page.getByRole("heading", { name: "Steps" })).toBeVisible();
+});
+
+test("a test that cannot be relied on is found, looked into, and set aside for a while", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  const repo = await Repository.create(owner, "clock");
+  const place = `repo:${repo.id}`;
+  const machine = await Machine.attach(request, owner, "tester", place);
+  const text = `name = "Test the clock"\non = [{ by_hand = true }]\n[[steps]]\nid = "test"\nrun = "make test"\nkeep = [{ path = "results/*.xml", format = "junit" }]\n`;
+  const w = await owner.use("workflows_save", { place, text, on: true });
+  repo.push("Start", { a: "a\n" });
+  const once = async (failing: string[]) => {
+    const run = await owner.use("workflows_start", { workflow: w.id });
+    const step = await machine.take();
+    await machine.keep(step, "results/clock.xml", cases(failing));
+    await machine.finish(step, failing.length === 0, failing.length ? { note: "The command ended with 1.", by_command: true } : {});
+    return run.id;
+  };
+  await once([]);
+  const failed = await once(["sends a receipt"]);
+  await signIn(page);
+  await open(page, `workflows/run/${failed}`);
+  await expect(page.locator(".test").first()).toContainText("sends a receipt");
+  await expect(page.locator(".test").first()).toContainText("Unreliable");
+  await say(page, "The same code passed a moment ago, so this test is marked as unreliable. Failures come first.");
+  await page.getByRole("button", { name: "Slowest first" }).click();
+  await expect(page.locator(".test").first()).toContainText("empties the basket");
+  await page.getByRole("button", { name: "Failures first" }).click();
+  await page.locator(".test").first().getByRole("button", { name: "History" }).click();
+  await expect(page.getByRole("dialog").getByText("It passed and failed on the same contents")).toBeVisible();
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/test-history.png" });
+  await page.keyboard.press("Escape");
+  await open(page, `workflows/tests?in=${encodeURIComponent(place)}`);
+  await say(page, "It is on the list of unreliable tests, with someone who looks after it.");
+  await page.getByRole("button", { name: "Set test aside" }).click();
+  await page.getByRole("textbox", { name: "Reason" }).fill("Waits for a real clock.");
+  await page.getByRole("dialog").getByRole("button", { name: "Set test aside" }).click();
+  await expect(page.getByText("the check that has it counts as weakened")).toBeVisible();
+  await say(page, "Setting it aside takes a reason and an end date, and shows as a weakened check.");
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/unreliable.png", fullPage: true });
 });

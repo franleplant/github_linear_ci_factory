@@ -238,6 +238,39 @@ async fn a_trusted_run_never_starts_from_what_an_untrusted_one_saved() {
     assert!(good.is_string() && good != planted);
 }
 
+/// CI-10: a file stays as long as its step says, and then it is gone.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_kept_file_is_there_until_its_day() {
+    const DAY: u64 = 86_400_000;
+    let s = Site::new();
+    let id = s.workflow(
+        "name = 'W'\non = [{ by_hand = true }]\n[[steps]]\nid = 'a'\nrun = 'true'\n\
+         keep = [{ path = 'report.html', days = 2 }, { path = 'log.txt' }]\n",
+    );
+    let run = s.must("workflows.start", json!({ "workflow": id }))["id"].as_str().unwrap().to_owned();
+    s.tick();
+    let work = s.machine("machines.take", json!({})).unwrap()["work"]["attempt"].clone();
+    let machine = s.must("machines.list", json!({ "place": "org" }))["items"][0]["machine"]["id"].clone();
+    for (n, name) in ["report.html", "log.txt"].iter().enumerate() {
+        let r = Request::post(format!("/machines/r/files?run={run}&at=0&item=0&attempt=1&name={name}&keep={n}"))
+            .header("authorization", format!("Machine {}:key", machine.as_str().unwrap()))
+            .body(Body::from("Fine"));
+        let r = server::http::router(s.engine.clone(), None).oneshot(r.unwrap()).await.unwrap();
+        assert_eq!(r.status(), StatusCode::OK);
+    }
+    s.machine("machines.finish", json!({ "attempt": work, "ok": true })).unwrap();
+    let files = || s.must("runs.files", json!({ "run": run }))["items"].as_array().unwrap().clone();
+    // The door has a clock of its own, so the days count from what it wrote.
+    let until = |name: &str| files().iter().find(|f| f["name"] == name).unwrap()["until"].as_u64().unwrap();
+    let (short, usual) = (until("report.html"), until("log.txt"));
+    assert_eq!((usual - short).div_ceil(DAY), 28, "30 days if nothing else is said");
+    let left = |at: u64| {
+        while s.engine.ring("r", workflows::kept::EXPIRE, at).unwrap() {}
+        files().len()
+    };
+    assert_eq!((left(short - 1), left(short), left(usual - 1), left(usual)), (2, 1, 1, 0));
+}
+
 /// WF-15: of a step that is done for each item of a list, a repeat does only what had failed.
 #[test]
 fn repeating_from_a_failure_does_only_the_items_that_failed() {

@@ -15,12 +15,17 @@ function Offer(p: { place: string; of: Proposal; text: string }) {
   const save = useAct("workflows.save");
   const start = useAct("workflows.start");
   const reach = [...new Set(p.of.parts.flatMap((x) => x.reach))].sort();
-  const accept = () =>
-    save.mutate(
-      { place: p.place, text: p.text, on: true },
-      // The first run shows at once whether they work here. If it cannot start, its page says why.
-      { onSuccess: (w) => start.mutate({ workflow: w.id }, { onSuccess: (r) => void go(`/workflows/run/${r.id}`), onError: () => void go(`/workflows/w/${w.id}`) }) },
+  // Awaited, because this offer goes away as soon as the workflow is there, and its callbacks with it.
+  const accept = async () => {
+    const w = await save.mutateAsync({ place: p.place, text: p.text, on: true }).catch(() => undefined);
+    if (!w) return; // The page says why.
+    // The first run shows at once whether they work here. If it cannot start, its page says why.
+    const at = await start.mutateAsync({ workflow: w.id }).then(
+      (r) => `/workflows/run/${r.id}`,
+      () => `/workflows/w/${w.id}`,
     );
+    void go(at);
+  };
   return (
     <Section title={t("Test each new version of this repository")}>
       <p className="muted">{t("This is what its files say about how to test it. It runs on every push, and for the newest version as soon as you accept.")}</p>

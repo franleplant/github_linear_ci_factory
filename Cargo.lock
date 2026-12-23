@@ -104,6 +104,7 @@ dependencies = [
  "files",
  "kernel",
  "objects",
+ "serde_json",
  "tickets",
  "workflows",
 ]

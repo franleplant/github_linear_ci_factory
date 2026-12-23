@@ -101,7 +101,8 @@ pub struct Trigger {
     /// Another workflow can run it as a step.
     #[serde(default, skip_serializing_if = "is_default")]
     pub called: bool,
-    /// A condition, such as `event.data.branch == 'main'`.
+    /// A condition, such as `event.data.branch == 'main'`. `event.about` has what is set on the
+    /// ticket an event is about, such as `event.about.type == 'bug'`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<String>,
 }
@@ -274,7 +275,7 @@ pub enum After {
     /// Everything it needs succeeded.
     #[default]
     Success,
-    /// Something it needs failed.
+    /// Something it needs failed, or was skipped because something before it failed.
     Failure,
     /// Everything it needs ended, however it went.
     Any,
@@ -826,6 +827,12 @@ impl Checker<'_> {
             }
             if !NAMES.contains(&first) {
                 self.say(field, format!("There is nothing called {first}. Start with one of {}.", NAMES.join(", ")));
+            } else if p.len() > 1
+                && p[1] == "about"
+                && matches!((first, field), ("event", f) if !["on", "when", "wait.when"].contains(&f) || (f == "when" && self.step.is_some()))
+            {
+                // Not kept with the run, because more people can read a run than what it is about.
+                self.say(field, "event.about is only there for the conditions of on, of the workflow and of wait. A step reads what it needs with a call.");
             } else if let ("inputs", Some(n)) = (first, p.get(1)) {
                 if !self.d.inputs.iter().any(|i| i.name == *n) {
                     self.say(field, format!("There is no input called {n}."));

@@ -15,7 +15,7 @@ use kernel::{Actor, Event, Fault, Level, Member, Scope, Tx, View};
 use rules::budget;
 use rules::runs::{self, Admit, RunFacts, RunMove, StepFacts, StepMove};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Rings to look for queued runs of a workflow that can start.
 pub const QUEUE: &str = "workflows.queue";
@@ -832,6 +832,24 @@ impl Doing {
     fn is_group(&self, i: usize) -> Result<bool, Fault> {
         Ok(self.steps[i].item == 0 && self.step(i)?.is_many())
     }
+    /// Whether it was skipped and something before it failed, however many others were skipped between.
+    fn follows_a_failure(&self, i: usize) -> Result<bool, Fault> {
+        let mut look = vec![i];
+        let mut seen = BTreeSet::new();
+        while let Some(j) = look.pop() {
+            let s = &self.steps[j];
+            if matches!(s.state, StepState::Failed | StepState::Unknown) && !self.step(j)?.may_fail {
+                return Ok(true);
+            }
+            if s.state == StepState::Skipped && seen.insert(j) {
+                let needs = self.d.needs(usize::try_from(s.at).unwrap_or(usize::MAX));
+                look.extend(
+                    self.steps.iter().enumerate().filter(|(_, s)| s.item == 0 && needs.contains(&s.id)).map(|(k, _)| k),
+                );
+            }
+        }
+        Ok(false)
+    }
     /// Nothing will move it any more by itself, and a person will not be asked.
     fn is_settled(&self, i: usize) -> bool {
         let s = &self.steps[i];
@@ -1257,7 +1275,7 @@ impl Doing {
             } else {
                 let needs = self.d.needs(usize::try_from(at).unwrap_or(usize::MAX));
                 let mut all_good = true;
-                let mut any_bad = None;
+                let mut any_bad = false;
                 for n in &needs {
                     let Some(j) = self.steps.iter().position(|s| s.id == *n && s.item == 0) else { continue };
                     if !self.is_settled(j) {
@@ -1266,13 +1284,13 @@ impl Doing {
                     let failed = matches!(self.steps[j].state, StepState::Failed | StepState::Unknown);
                     let good = self.steps[j].state == StepState::Succeeded || (failed && self.step(j)?.may_fail);
                     all_good &= good;
-                    if failed {
-                        any_bad = Some(n.clone());
+                    if failed || self.follows_a_failure(j)? {
+                        any_bad = true;
                     }
                 }
                 let goes = match step.after {
                     After::Success => all_good,
-                    After::Failure => any_bad.is_some(),
+                    After::Failure => any_bad,
                     After::Any => true,
                 };
                 if !goes {

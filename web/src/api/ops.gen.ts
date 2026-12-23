@@ -2414,7 +2414,7 @@ export type WorkflowTrigger = {
   schedule?: string | null;
   /** With `request`: the name of the secret that the sender signs its requests with. */
   signed_with?: string | null;
-  /** A condition, such as `event.data.branch == 'main'`. */
+  /** A condition, such as `event.data.branch == 'main'`. `event.about` has what is set on the ticket an event is about, such as `event.about.type == 'bug'`. */
   when?: string | null;
   /** The time zone of the schedule, such as `America/Argentina/Buenos_Aires`. UTC if left out. */
   zone?: string | null;

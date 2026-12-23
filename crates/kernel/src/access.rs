@@ -236,7 +236,7 @@ impl Caps {
             .as_ref()
             .is_none_or(|all| all.contains(operation) || all.iter().any(|o| o.strip_suffix(".*") == Some(area)))
     }
-    fn at(&self, scope: &Scope) -> Level {
+    pub(crate) fn at(&self, scope: &Scope) -> Level {
         self.places.get(scope).copied().unwrap_or(self.elsewhere)
     }
 }

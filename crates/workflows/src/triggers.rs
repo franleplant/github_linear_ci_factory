@@ -10,13 +10,30 @@ use crate::trial::is_of_test;
 use crate::{in_code, schedule, secrets, vault};
 use kernel::op::RefusalCode;
 use kernel::tx::Happened;
-use kernel::{Command, Event, Fault, Level, Operation, Tx};
+use kernel::{Command, Event, Fault, Level, Operation, Tx, View};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::sync::Arc;
 
 /// Rings when a schedule is due.
 pub const SCHEDULE: &str = "workflows.schedule";
+
+/// What areas tell about the subject of an event, for conditions to read as `event.about`.
+pub trait About: Send + Sync {
+    /// Only parts with set values, and no text that people wrote. None if there is nothing to say.
+    fn about(&self, v: &View, subject: &str) -> Result<Option<Value>, Fault>;
+}
+#[derive(Clone)]
+pub struct Subjects(pub Arc<dyn About>);
+pub(crate) fn with_subject(v: &View, mut event: Value) -> Result<Value, Fault> {
+    if let (Ok(s), Some(subject)) = (v.service::<Subjects>(), event["subject"].as_str())
+        && let Some(about) = s.0.about(v, subject)?
+    {
+        event["about"] = about;
+    }
+    Ok(event)
+}
 
 /// An event as conditions read it.
 pub fn seen(tx: &Tx, e: &Event) -> Value {
@@ -52,7 +69,9 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     if is_of_test(tx, e)? {
         return Ok(());
     }
-    let event = seen(tx, e);
+    let why = "conditions are the workflow owner's, whose access is checked before each";
+    let v: &View = tx;
+    let event = v.as_system(why, |v| with_subject(v, seen(tx, e)))?;
     // The run that made it happen: its own identity, or the run the event is about.
     let cause = tx.actor().run.clone().or_else(|| {
         let about_run = e.kind.starts_with("run.") || e.kind.starts_with("step.") || e.kind.starts_with("check.");
@@ -104,16 +123,18 @@ fn consider(
     event: &Value,
     parent: Option<&Run>,
 ) -> Result<(), Fault> {
-    let mut outcome = match why_not(d, on, event) {
-        Some(why) => Err((Reason::Condition, why)),
-        None => Ok(()),
-    };
+    // First of all, because the reason a condition gives says what was there.
+    let (mut outcome, mut event) = (Ok(()), event.clone());
+    if !can_see(tx, w, d, e)? {
+        outcome = Err((Reason::Access, format!("Its owner, or the workflow itself, cannot read {}.", e.scope.0)));
+        event["about"].take();
+    }
+    if let (Ok(()), Some(why)) = (&outcome, why_not(d, on, &event)) {
+        outcome = Err((Reason::Condition, why));
+    }
     if outcome.is_ok() && w.status == Status::Paused {
         outcome = Err((Reason::Paused, "The workflow was paused.".into()));
         tx.put(&Workflow { missed: w.missed + 1, ..w.clone() })?;
-    }
-    if outcome.is_ok() && !can_see(tx, w, d, e)? {
-        outcome = Err((Reason::Access, format!("Its owner, or the workflow itself, cannot read {}.", e.scope.0)));
     }
     let outcome = match outcome {
         Ok(()) => {

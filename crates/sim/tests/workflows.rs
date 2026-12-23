@@ -3,6 +3,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use files::store::Files;
 use kernel::log::sha256_hex;
 use kernel::store::MemStore;
 use kernel::*;
@@ -32,7 +33,7 @@ struct Org {
 impl Org {
     fn new() -> Self {
         let site = Arc::new(Site::default());
-        let engine = Engine::new(app::registry(), Arc::new(MemStore::default()));
+        let engine = app::engine(Arc::new(MemStore::default()), Files::memory());
         let engine = engine.with(Vault::new(vec![[7; 32]]).unwrap()).with(Outside(site.clone()));
         let owner = world::found(&engine, "r").owner;
         let o = Org { engine, site, owner, now: Cell::new(10) };
@@ -277,7 +278,7 @@ fn limits_hold_and_there_are_some_when_none_are_set() {
 #[test]
 fn events_missed_while_paused_are_kept_and_started_only_if_someone_chooses() {
     let o = Org::new();
-    let w = o.on("name = 'W'\non = [{ event = 'ticket.created', when = \"event.data.kind != 'x' && 'a' == 'a'\" }]\nwhen = \"event.actor != ''\"\n[[steps]]\nid = 'a'\nrun = 'a'\n");
+    let w = o.on("name = 'W'\non = [{ event = 'ticket.created', when = \"event.about.type != 'x'\" }]\nwhen = \"event.actor != ''\"\n[[steps]]\nid = 'a'\nrun = 'a'\n");
     let which = json!({ "workflow": w });
     o.ticket("Before");
     assert_eq!(o.runs(&w).len(), 1);
@@ -322,4 +323,111 @@ fn a_machine_works_only_for_its_place_and_its_group_and_shows_whether_it_answers
     assert_eq!(seen(), [true; 3]);
     o.now.set(o.now.get() + 10 * MINUTE);
     assert_eq!(seen(), [false; 3]);
+}
+
+/// WF-1: conditions read what the event is about, and only if the workflow's owner can.
+#[test]
+fn a_condition_reads_what_the_event_is_about() {
+    let o = Org::new();
+    let w = o.on("name = 'W'\non = [{ event = 'ticket.created', when = \"event.about.type == 'bug' && 'crane' in event.about.labels\" }]\n[[steps]]\nid = 'a'\nrun = 'a'\n");
+    let add = |kind: &str, labels: Value| {
+        o.ok("tickets.create", json!({ "team": "core", "title": "Secret words", "type": kind, "labels": labels }));
+        o.settle();
+        o.runs(&w).len()
+    };
+    assert_eq!((add("task", json!(["crane"])), add("bug", json!([])), add("bug", json!(["crane"]))), (0, 0, 1));
+    let history = o.ok("workflows.history", json!({ "workflow": w }));
+    assert!(history["items"][2]["outcome"]["not"]["why"].as_str().unwrap().contains("task"), "{history}");
+    assert!(!history.to_string().contains("Secret words"));
+}
+
+/// WF-9: it says in words what it may do, starts with reading its own place, and can do no more.
+#[test]
+fn a_workflow_can_read_its_own_place_and_what_it_asks_for_is_said_in_words() {
+    let o = Org::new();
+    o.ok("access.create_team", json!({ "name": "Other", "handle": "other" }));
+    let text = |may: &str, act: &str| {
+        format!("name = 'W'\non = [{{ by_hand = true }}]\n{may}\n[[steps]]\nid = 'a'\nact = {act}\n")
+    };
+    let make = |team: &str| format!("{{ op = 'tickets.create', input = {{ team = '{team}', title = 'New' }} }}");
+    let look = |team: &str| format!("{{ op = 'tickets.list', input = {{ team = '{team}' }} }}");
+    let can = |may: &str| {
+        let all = json!({ "place": "team:core", "text": text(may, &look("core")) });
+        o.ok("workflows.check", all)["abilities"].clone()
+    };
+    assert_eq!(
+        can(""),
+        json!([
+            "Read team:core",
+            "Reach nothing on the network",
+            "Spend up to $5.00 in a run, and start up to 120 times an hour"
+        ])
+    );
+    let more = can("may = { write = ['team:other'], reach = ['a.example'], secrets = ['KEY'], deploy = ['shop'] }")
+        .to_string();
+    for said in ["Change things in team:other", "Reach a.example", "Use the secret KEY", "Deploy to shop"] {
+        assert!(more.contains(said), "{said}: {more}");
+    }
+    // The owner may do all of this. The workflow may not, unless it says so.
+    let ends = |may: &str, act: &str| {
+        let w = o.on(&text(may, act));
+        o.ok("workflows.start", json!({ "workflow": w }));
+        o.settle();
+        let run = o.ok("runs.get", json!({ "run": o.runs(&w)[0]["id"] }));
+        match run["steps"][0]["output"]["items"].as_array() {
+            Some(found) => json!(found.len()),
+            None => run["run"]["state"].clone(),
+        }
+    };
+    for team in ["core", "other"] {
+        o.ok("tickets.create", json!({ "team": team, "title": "Here" }));
+    }
+    assert_eq!(ends("", &look("core")), 1);
+    assert_eq!(ends("", &make("core")), "failed");
+    assert_eq!(ends("", &look("other")), "failed");
+    assert_eq!(ends("may = { read = ['team:other'] }", &look("other")), 1);
+    assert_eq!(ends("may = { write = ['team:other'] }", &make("other")), "succeeded");
+    assert_eq!(ends("may = { read = ['team:other'] }", &make("other")), "failed");
+}
+
+/// WF-12
+#[test]
+fn a_failed_step_is_tried_later_and_later_let_go_or_cleaned_up_after() {
+    let o = Org::new();
+    let fail = |work: &Value| {
+        let end = json!({ "attempt": work["attempt"], "ok": false, "by_command": true, "note": "It ended with 1." });
+        o.machine("M", "machines.finish", end);
+        o.settle();
+    };
+    let w = o.on("name = 'W'\non = [{ by_hand = true }]\n\
+         [[steps]]\nid = 'a'\nrun = 'a'\nretries = 3\nretry_seconds = 60\nmay_fail = true\n\
+         [[steps]]\nid = 'b'\nrun = 'b'\n[[steps]]\nid = 'c'\nrun = 'c'\n\
+         [[steps]]\nid = 'told'\nafter = 'failure'\nrun = 'told'\n\
+         [[steps]]\nid = 'tidy'\ncleanup = true\nrun = 'tidy'\n");
+    o.ok("workflows.start", json!({ "workflow": w }));
+    o.settle();
+    for wait in [1, 2, 4] {
+        let first = o.take("M");
+        assert_eq!(names(&first), ["a"]);
+        fail(&first[0]);
+        o.now.set(o.now.get() + wait * MINUTE - 1);
+        o.settle();
+        assert!(o.take("M").is_empty(), "tried before {wait} minutes");
+        o.now.set(o.now.get() + 1);
+        o.settle();
+    }
+    fail(&o.take("M")[0]);
+    let next = o.take("M");
+    assert_eq!(names(&next), ["b"], "the run goes on although a failed");
+    fail(&next[0]);
+    // c needs b, so it is skipped. What waits for a failure is not, and cleanup comes last.
+    let mut rest = Vec::new();
+    loop {
+        let now = o.take("M");
+        let Some(work) = now.first() else { break };
+        rest.push(work["command"].as_str().unwrap().to_owned());
+        o.finish(work, &Value::Null);
+    }
+    let run = o.ok("runs.get", json!({ "run": o.runs(&w)[0]["id"] }));
+    assert_eq!((rest, &run["run"]["state"]), (vec!["told".to_owned(), "tidy".to_owned()], &json!("failed")), "{run:#}");
 }
