@@ -48,6 +48,30 @@ impl Record for File {
     }
 }
 
+/// When a server last began to look for contents that nothing needs any more.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Clearing {
+    pub began: u64,
+}
+impl Record for Clearing {
+    const TABLE: &'static str = "clearing";
+    type Key = ();
+    fn key(&self) {}
+    fn scope(&self) -> Scope {
+        Scope::org()
+    }
+}
+/// Whether it is this server's turn to look, which comes once in `every` milliseconds for one of
+/// them. Then it has begun.
+pub fn begin_clearing(tx: &mut Tx, every: u64) -> Result<bool, Fault> {
+    let now = tx.now();
+    if tx.get::<Clearing>(&())?.is_some_and(|c| c.began + every > now) {
+        return Ok(false);
+    }
+    tx.put(&Clearing { began: now })?;
+    Ok(true)
+}
+
 /// How much can go through [`Put`] and [`Get`], as text inside a message. More goes through the
 /// address of the file.
 pub const INLINE: u64 = 2 << 20;

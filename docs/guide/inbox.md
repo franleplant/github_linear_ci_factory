@@ -1,57 +1,70 @@
 # Inbox
 
-The inbox gathers what needs you and what happened to the things you follow, with one item for each and the reason you were told.
-
-Here an agent, Ada, finds something that Sam has to decide, and gives it to Sam:
-
-```sh
-ADA=$(plumbline access add-member "Ada" agent --only id)
-plumbline access give team:core "{\"member\": \"$ADA\"}" write
-SECRET=$(plumbline new-secret)
-HASH=$(plumbline hash $SECRET)
-plumbline access add-token "Ada's laptop" $HASH --member $ADA
-SAM=$(plumbline access me --only id)
-TICKET=$(PLUMBLINE_TOKEN=$SECRET plumbline tickets create core "Which price is right?" --assignee $SAM --only id)
-```
+What needs someone, or happened to what they follow, arrives in their inbox, and leaves by itself once it is dealt with. People and agents each have one.
 
 ## Read it
 
+Here an agent gives a ticket to you.
+
 ```sh
+ME=$(plumbline access me --only id)
+SECRET=$(plumbline new-secret)
+HASH=$(plumbline hash $SECRET)
+SCOUT=$(plumbline access add-member "Scout" agent --only id)
+plumbline access give team:core "{\"member\": \"$SCOUT\"}" write
+plumbline access add-token "Scout's token" $HASH --member $SCOUT
+TICKET=$(PLUMBLINE_TOKEN=$SECRET plumbline tickets create core "The side door does not lock" --assignee $ME --only id)
 plumbline inbox count
 plumbline inbox list
-plumbline inbox list --kind request
 ```
 
-An item clears itself when the matter is dealt with, wherever that happens. You can also clear items by hand. Give `seen` as you read it, so that what arrives in between stays.
+There is one item for each object, however much happens to it. Each line says what happened, who did it, and why you were told.
+
+## Put off, clear, bring back
+
+Put something off until a time, in milliseconds since 1970. It comes back sooner if you are asked for something new about it.
+
+```sh
+plumbline inbox put-off ticket:$TICKET 4102444800000
+plumbline inbox list --part later
+plumbline inbox bring-back ticket:$TICKET
+```
+
+To clear, say how far you have read, which is `seen` in the list. What arrived after that stays.
 
 ```sh
 SEEN=$(plumbline inbox list --only seen)
 plumbline inbox clear $SEEN --about ticket:$TICKET
-plumbline inbox bring-back ticket:$TICKET
+plumbline inbox clear $SEEN
 ```
 
-Clearing is about what you see. What you were asked to do is still yours to do.
+Clearing something does not do it. A ticket that is assigned to you is still yours, and [Home](home.md) goes on showing it.
 
-Not now? Put it off until a time. It comes back sooner if someone asks you for something new.
+## Choose what you follow
 
-```sh
-UNTIL=$(date -d "30 days" +%s000)
-plumbline inbox put-off --about ticket:$TICKET --until $UNTIL
-plumbline inbox list --part later
-```
-
-## Choose what you hear about
-
-You follow what you take part in. You can also follow a ticket, a project, a pull request, a workflow, a repository, or a folder in one, such as `repo:k3f9#src/api`.
+You follow what you take part in. You can also follow a ticket, project, document, pull request, workflow, repository, or a path in a repository, or mute it. If it is muted, you still hear what is meant for you, such as a request.
 
 ```sh
-plumbline inbox follow ticket:$TICKET follow
+plumbline inbox follow ticket:$TICKET mute
 plumbline inbox follows ticket:$TICKET
 plumbline inbox following
+plumbline inbox follow ticket:$TICKET automatic
 ```
 
-With `unfollow` you still hear what you are asked and how your own work came out. `mute` leaves only what you are asked, and `automatic` goes back to what Plumbline chooses. What you chose nearest to an object counts, so you can mute a repository and still follow one ticket.
+## Choose how it reaches you
+
+For each kind of thing, and for whether a person, an agent or Plumbline caused it, choose between the app, the browser, email, and one summary a day.
 
 ```sh
-plumbline inbox follow ticket:$TICKET automatic
+plumbline inbox settings
+plumbline inbox choose --routes '[{"kind": "request", "source": "agent", "routes": {"app": true, "browser": false, "email": true, "summary": false}}]'
+plumbline inbox choose --summary '{"hour": 7, "zone": "Europe/Lisbon"}'
+plumbline inbox choose --reset
+```
+
+A program that shows notifications at once asks for what arrived since it last asked.
+
+```sh
+LAST=$(plumbline inbox arrived --only seen)
+plumbline inbox arrived --after $LAST
 ```

@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-460 views and actions. 358 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+469 views and actions. 375 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -38,7 +38,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Become sponsor | access | `access_set_sponsor` | `plumbline access set-sponsor` |
 | Single sign-on | access | `access_single_sign_on` | `plumbline access single-sign-on` |
 | Team | access | `access_team` | `plumbline access team` |
-| Teams | access, agents, chat, everywhere, evidence, outgoing, plans, programs, tickets | `access_teams` | `plumbline access teams` |
+| Teams | access, agents, chat, everywhere, evidence, home, outgoing, plans, programs, tickets | `access_teams` | `plumbline access teams` |
 | Access tokens | access | `access_tokens` | `plumbline access tokens` |
 | Who did this | access, everywhere | `access_who` | `plumbline access who` |
 | Withdraw invitation | access | `access_withdraw_invitation` | `plumbline access withdraw-invitation` |
@@ -325,18 +325,27 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | File | Not on screen | `files_get` | `plumbline files get` |
 | Upload file | Not on screen | `files_put` | `plumbline files put` |
 
+## home
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Home | home | `home_show` | `plumbline home show` |
+
 ## inbox
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Bring back | Not on screen | `inbox_bring_back` | `plumbline inbox bring-back` |
-| Clear | Not on screen | `inbox_clear` | `plumbline inbox clear` |
-| Count your inbox | Not on screen | `inbox_count` | `plumbline inbox count` |
-| Follow or mute | Not on screen | `inbox_follow` | `plumbline inbox follow` |
-| What you follow | Not on screen | `inbox_following` | `plumbline inbox following` |
-| Whether you follow it | Not on screen | `inbox_follows` | `plumbline inbox follows` |
-| Inbox | Not on screen | `inbox_list` | `plumbline inbox list` |
-| Put off | Not on screen | `inbox_put_off` | `plumbline inbox put-off` |
+| What just arrived | inbox | `inbox_arrived` | `plumbline inbox arrived` |
+| Bring back | inbox | `inbox_bring_back` | `plumbline inbox bring-back` |
+| Change notification settings | inbox | `inbox_choose` | `plumbline inbox choose` |
+| Clear | inbox | `inbox_clear` | `plumbline inbox clear` |
+| Count your inbox | inbox | `inbox_count` | `plumbline inbox count` |
+| Follow or mute | everywhere | `inbox_follow` | `plumbline inbox follow` |
+| What you follow | inbox | `inbox_following` | `plumbline inbox following` |
+| Whether you follow it | everywhere | `inbox_follows` | `plumbline inbox follows` |
+| Inbox | inbox | `inbox_list` | `plumbline inbox list` |
+| Put off | inbox | `inbox_put_off` | `plumbline inbox put-off` |
+| Notification settings | inbox | `inbox_settings` | `plumbline inbox settings` |
 
 ## initiatives
 
@@ -536,6 +545,15 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Run again | agents | `runs_rerun` | `plumbline runs rerun` |
 | Resume run | agents | `runs_resume` | `plumbline runs resume` |
 
+## search
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Answer | search | `search_answer` | `plumbline search answer` |
+| Ask a question | search | `search_ask` | `plumbline search ask` |
+| Search everything | search | `search_find` | `plumbline search find` |
+| Your questions | search | `search_questions` | `plumbline search questions` |
+
 ## secrets
 
 | View or action | On screen | MCP | Command line |
@@ -612,6 +630,12 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Remove link | tickets | `tickets_unlink` | `plumbline tickets unlink` |
 | Edit ticket | tickets | `tickets_update` | `plumbline tickets update` |
 | Why not ready | tickets | `tickets_why` | `plumbline tickets why` |
+
+## trace
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Trace | everywhere | `trace_show` | `plumbline trace show` |
 
 ## views
 

@@ -468,11 +468,11 @@ level = "tested"
 covers = "code"
 file = "crates/server/tests/git.rs"
 check = "many_small_pushes_are_put_together_and_nothing_is_lost"
-limits = "110 pushes of small files, and five clones at the same time. Time is not measured. The bytes of packs that were replaced stay in the file store."
+limits = "110 pushes of small files, and five clones at the same time. Time is not measured."
 
 [[claim]]
 supports = ["CODE-1", "QUAL-5"]
-claim = "Files can be kept in a bucket of a service like S3. What one server saves another reads at once, large files are sent and read in parts, and what is kept on a server's own disk stays within its limit."
+claim = "Files can be kept in a bucket of a service like S3. What one server saves another reads at once, large files are sent and read in parts, all servers share one secret, what was kept again lately is not cleared up, and what is kept on a server's own disk stays within its limit."
 level = "tested"
 covers = "code"
 file = "crates/server/tests/s3.rs"
@@ -590,3 +590,21 @@ file = "web/e2e/code.spec.ts"
 check = "a repository is copied, kept up to date, renamed, closed, archived, deleted and restored"
 limits = "One person who manages everything, in Chromium. Who can read a repository afterwards is covered by other claims."
 completes = true
+
+[[claim]]
+supports = ["CODE-16", "CODE-1"]
+claim = "What a deleted repository had stays while it can be restored, and leaves the file store afterwards. Small packs that were put together leave it too. Clones, large files and releases go on working."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "contents_go_once_nothing_needs_them"
+limits = "One repository with 61 pushes, one large file and one release, in a directory. Backups made before still have the contents until they are thinned out. In use it takes up to two days, which is not waited for here."
+
+[[claim]]
+supports = ["CODE-16"]
+claim = "Contents are cleared up only if no record of any organization names them at two looks, and nobody kept them again lately."
+level = "tested"
+covers = "code"
+file = "crates/store-pg/tests/operation.rs"
+check = "only_what_no_record_of_any_organization_names_is_cleared_up"
+limits = "1,202 small files in two organizations on Postgres, with one server. Two servers that keep and clear up the same contents in the same moment are not tried."

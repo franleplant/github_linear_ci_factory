@@ -39,7 +39,7 @@ It answers:
 ```sh
 GRACE=$(plumbline access add-member "Grace" person --only id)
 ADA=$(plumbline access add-member "Ada" agent --about "Fixes what users report" --only id)
-ADA=$(plumbline access add-member "Ada" agent --only id)
+SCOUT=$(plumbline access add-member "Scout" agent --only id)
 ```
 
 ## Add to team
@@ -106,7 +106,7 @@ It answers:
 
 ```sh
 TOKEN=$(plumbline access add-token "Ada's laptop" $HASH --member $ADA --only client)
-plumbline access add-token "Ada's laptop" $HASH --member $ADA
+plumbline access add-token "Scout's token" $HASH --member $SCOUT
 ```
 
 ## Audit log
@@ -306,7 +306,7 @@ It answers:
 ```sh
 plumbline access give team:payments "{\"member\": \"$ADA\"}" write
 plumbline access give team:payments "{\"member\": \"$ADA\"}" write --preview
-plumbline access give team:core "{\"member\": \"$ADA\"}" write
+plumbline access give team:core "{\"member\": \"$SCOUT\"}" write
 ```
 
 ## What is held up
@@ -428,7 +428,7 @@ It answers:
 ```sh
 PLUMBLINE_TOKEN=$SECRET plumbline access me   # refused
 plumbline access me
-SAM=$(plumbline access me --only id)
+ME=$(plumbline access me --only id)
 ```
 
 ## Member
