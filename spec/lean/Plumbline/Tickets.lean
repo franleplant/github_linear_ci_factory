@@ -47,10 +47,16 @@ inductive Cmd where
   | renew (t n : Nat)
   | release (t n : Nat)
   | review (t n : Nat)
+  /-- Its pull request waits on the holder, or only on others again (TKT-24).
+  The ticket stays in review. -/
   | needsWork (t : Nat)
+  | waitsOnOthers (t : Nat)
+  /-- No pull request is open for review any more, and the holder goes on (LIFE-3). -/
+  | closedUnmerged (t : Nat)
   | finish (t n : Nat)
   /-- Its pull requests merged and TKT-3 is met (PLAN-10). -/
   | complete (t : Nat)
+  /-- `n` is the claim it is cancelled under, or 0 for someone who has none. -/
   | cancel (t n : Nat)
   | reopen (t : Nat)
   deriving DecidableEq, Repr
@@ -125,6 +131,11 @@ def dropLink (l : Links) : Kind → Nat → Nat → Links
 because one agent can hold a ticket twice, the second time after a crash. -/
 def holds (s : State) (t n : Nat) : Bool := (s.ticket t).holder.isSome && (s.ticket t).claim = n
 
+/-- The holder's clock runs, from full length if it stood still (TKT-24). A
+clock that runs already goes on, so repeated events do not extend a lease. -/
+def startClock (s : State) (x : Ticket) : Ticket :=
+  { x with expires := some (x.expires.getD (s.now + x.lease)) }
+
 def Status.isFinal : Status → Bool
   | .done | .cancelled | .duplicate => true
   | _ => false
@@ -179,8 +190,15 @@ def exec (s : State) (actor : String) : Cmd → Except Refusal State
   | .needsWork t =>
     if !s.ids.contains t then .error .unknownTicket
     else if (s.ticket t).status ≠ .inReview then .error .badInput
-    else .ok (set s t { s.ticket t with
-      status := .inProgress, expires := some (s.now + (s.ticket t).lease) })
+    else .ok (set s t (startClock s (s.ticket t)))
+  | .waitsOnOthers t =>
+    if !s.ids.contains t then .error .unknownTicket
+    else if (s.ticket t).status ≠ .inReview then .error .badInput
+    else .ok (set s t { s.ticket t with expires := none })
+  | .closedUnmerged t =>
+    if !s.ids.contains t then .error .unknownTicket
+    else if (s.ticket t).status ≠ .inReview then .error .badInput
+    else .ok (set s t { startClock s (s.ticket t) with status := .inProgress })
   | .finish t n =>
     if !s.ids.contains t then .error .unknownTicket
     else if !holds s t n then .error .staleClaim
@@ -195,7 +213,7 @@ def exec (s : State) (actor : String) : Cmd → Except Refusal State
   | .cancel t n =>
     if !s.ids.contains t then .error .unknownTicket
     else if (s.ticket t).status.isFinal then .error .final
-    else if (s.ticket t).holder.isSome && (s.ticket t).claim ≠ n then .error .staleClaim
+    else if ((s.ticket t).holder.isSome || n ≠ 0) && !holds s t n then .error .staleClaim
     else .ok (set s t (freed (s.ticket t) .cancelled))
   | .reopen t =>
     if !s.ids.contains t then .error .unknownTicket
@@ -385,14 +403,14 @@ theorem inv_exec {s s' : State} (h : Inv s) {actor : String} {c : Cmd}
     refine inv_set h t _ ?_
     have := (h.held t).2 (Or.inl (by simpa using hst))
     simp [this]
-  | needsWork t =>
+  | needsWork t | waitsOnOthers t | closedUnmerged t =>
     simp only [exec] at hs
     repeat (split at hs; · cases hs)
     rename_i hst
     cases hs
     refine inv_set h t _ ?_
     have := (h.held t).2 (Or.inr (by simpa using hst))
-    simp [this]
+    simp_all [startClock]
 
 theorem inv_step {s : State} (h : Inv s) (now : Nat) (actor : String) (c : Cmd) :
     Inv (step s now actor c).1 := by
@@ -432,14 +450,24 @@ theorem second_claim_refused {s s' : State} {a b : String} {t l l' : Nat}
   simp only [exec, hh]
   repeat (first | exact ⟨_, rfl⟩ | split)
 
-/-- The commands that need the lease, with the claim number they carry (TKT-23). -/
+/-- The commands that need the lease, with the claim number they carry (TKT-23).
+Cancelling needs it from anyone who quotes a claim, and while the ticket is held. -/
 def Cmd.needsLease : Cmd → Option (Nat × Nat)
   | .renew t n | .release t n | .review t n | .finish t n => some (t, n)
+  | .cancel t n => if n = 0 then none else some (t, n)
   | _ => none
 
 theorem lease_needed {s s' : State} {actor : String} {c : Cmd} {t n : Nat}
     (hc : c.needsLease = some (t, n)) (hs : exec s actor c = .ok s') : holds s t n = true := by
   cases c <;> simp only [Cmd.needsLease, Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at hc
+  case cancel =>
+    split at hc
+    · cases hc
+    simp only [Option.some.injEq, Prod.mk.injEq] at hc
+    obtain ⟨rfl, rfl⟩ := hc
+    simp only [exec] at hs
+    repeat (split at hs; · cases hs)
+    simp_all
   all_goals
     obtain ⟨rfl, rfl⟩ := hc
     simp only [exec] at hs
@@ -449,6 +477,22 @@ theorem lease_needed {s s' : State} {actor : String} {c : Cmd} {t n : Nat}
     · cases hs
     rename_i hh
     simpa using hh
+
+/-- TKT-23: a held ticket is cancelled only under its live claim. -/
+theorem cancel_held {s s' : State} {actor : String} {t n : Nat} (hh : (s.ticket t).holder.isSome = true)
+    (hs : exec s actor (.cancel t n) = .ok s') : holds s t n = true := by
+  simp only [exec] at hs
+  repeat (split at hs; · cases hs)
+  simp_all
+
+/-- TKT-24: what happens to the pull request never changes whose ticket it is, and
+the clock stands still exactly when the pull request waits only on others. -/
+theorem review_keeps_holder {s s' : State} {actor : String} {c : Cmd} {t : Nat}
+    (hc : c = .needsWork t ∨ c = .waitsOnOthers t ∨ c = .closedUnmerged t) (hs : exec s actor c = .ok s') :
+    (s'.ticket t).holder = (s.ticket t).holder ∧ (s'.ticket t).claim = (s.ticket t).claim ∧
+      ((s'.ticket t).expires = none ↔ c = .waitsOnOthers t) := by
+  rcases hc with rfl | rfl | rfl <;> simp only [exec] at hs <;>
+    (repeat (split at hs; · cases hs)) <;> cases hs <;> simp [set, startClock]
 
 /-- Each command either leaves the claim number of a ticket alone and gives it
 no new holder, or raises the number by one. -/
@@ -460,7 +504,7 @@ theorem claim_moves {s s' : State} {actor : String} {c : Cmd} (hs : exec s actor
   all_goals first
     | (cases hs; done)
     | (cases hs; simp; done)
-    | (cases hs; simp only [set]; split <;> simp_all [freed]; done)
+    | (cases hs; simp only [set]; split <;> simp_all [freed, startClock]; done)
 
 /-- A claim that is over: its number was given out and is not live. -/
 def Over (s : State) (t n : Nat) : Prop := n ≤ (s.ticket t).claim ∧ holds s t n = false
@@ -510,7 +554,7 @@ theorem done_was_free {s s' : State} {actor : String} {c : Cmd} (hs : exec s act
   all_goals first
     | (cases hs; done)
     | (cases hs; exact absurd hd hn)
-    | (cases hs; simp only [set] at hd; split at hd <;> simp_all [freed]; done)
+    | (cases hs; simp only [set] at hd; split at hd <;> simp_all [freed, startClock]; done)
 
 /-! ## G4, G5: readiness -/
 
