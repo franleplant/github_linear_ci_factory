@@ -10,11 +10,11 @@ publish = false
 
 [workspace.dependencies]
 rules = { path = "crates/rules" }
+chat = { path = "crates/chat" }
 kernel = { path = "crates/kernel" }
 tickets = { path = "crates/tickets" }
 access = { path = "crates/access" }
 files = { path = "crates/files" }
-chat = { path = "crates/chat" }
 workflows = { path = "crates/workflows" }
 network = { path = "crates/network" }
 objects = { path = "crates/objects" }
