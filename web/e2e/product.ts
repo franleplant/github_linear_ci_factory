@@ -5,12 +5,15 @@ import { type APIRequestContext, type Page, expect } from "@playwright/test";
 export const org = process.env.E2E_ORG ?? "acme";
 const owner = process.env.E2E_TOKEN ?? "";
 
+/** Opens an address inside the organization, such as `tickets/open`. */
+export const open = (page: Page, path: string) => page.goto(`/${org}/${path}`);
+
 export async function signIn(page: Page): Promise<void> {
   await page.goto("/");
   await page.getByLabel("Organization").fill(org);
   await page.getByLabel("Access token").fill(owner);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("navigation", { name: "Areas" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Areas" }).filter({ visible: true })).toBeVisible();
 }
 
 export class Agent {

@@ -28,6 +28,8 @@ web() {
     echo "Only web/src/api/client.ts may talk to the server." >&2
     return 1
   fi
+  node web/check/text.ts
+  node --test --test-reporter=dot 'web/check/*.test.ts'
   (cd web && npm run -s build)
 }
 e2e() { packages; scripts/e2e.sh; }
