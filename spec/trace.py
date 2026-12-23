@@ -26,7 +26,7 @@ def main():
     ids = set(re.findall(r"\*\*([A-Z]+-\d+)\b", product))
 
     wrong = [f"{g} has no entry in trace.json" for g, _ in guarantees if g not in trace]
-    known = {g for g, _ in guarantees} | {"LIFE"}
+    known = {g for g, _ in guarantees} | {"LIFE"} | ids
     for g, t in trace.items():
         if g not in known:
             wrong.append(f"{g} is not in PRODUCT.md")
