@@ -97,6 +97,7 @@ def ticketCmd (op : String) (i : Json) : M (Option Tickets.Cmd) := do
 def mergeRefusal : Merge.Refusal → String
   | .merged => "merged" | .queued => "queued" | .notQueued => "not_queued"
   | .notApproved => "not_approved" | .outOfDate => "out_of_date" | .untested => "untested"
+  | .caseUntested => "case_untested" | .tooOften => "queued_too_often"
   | .badInput => "bad_input"
 
 def changesJson (w : World) (cs : List Merge.Change) : Json :=
@@ -105,7 +106,9 @@ def changesJson (w : World) (cs : List Merge.Change) : Json :=
 def mergeJson (w : World) : Json :=
   .mkObj [("branch", changesJson w w.merge.content), ("queue", changesJson w w.merge.queue),
     ("prs", toJson <| w.prs.toList.map fun p => Json.mkObj [("pr", nameOf w p),
-      ("head", w.merge.head p), ("approved", toJson (w.merge.approved p))])]
+      ("head", w.merge.head p), ("approved", toJson (w.merge.approved p)),
+      ("times_queued", w.merge.queued.count ⟨p, w.merge.head p⟩),
+      ("cases", toJson ((w.merge.cases.filter (·.1 = p)).map (nameOf w ·.2)))])]
 
 def pr (i : Json) : M Nat := do
   let p ← ident i "pr"
@@ -129,6 +132,9 @@ def mergeCmd (op : String) (i : Json) : M (Option Merge.Cmd) := do
   | "merge.remove" => return some (.remove (← pr i))
   | "merge.result" => 
     return some (.result (← contents i) (← ident i "check") (← truth i "pass") (← orElse i "entry" 0 nat))
+  | "merge.record_case" => return some (.record (← pr i) (← ident i "case"))
+  | "merge.retire_case" => return some (.retire (← pr i) (← ident i "case"))
+  | "merge.limit" => return some (.setLimit (← orElse i "times" none fun j k => some <$> nat j k))
   | "merge.land" => return some (.land (← nat i "count"))
   | _ => return none
 

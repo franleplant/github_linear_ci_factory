@@ -1,9 +1,9 @@
 {
   "G1": {
-    "lean": ["Merge.only_tested", "Merge.passed_on_these", "Merge.pass_stays"],
+    "lean": ["Merge.only_tested", "Merge.passed_on_these", "Merge.pass_stays", "Merge.recorded_cases_pass", "Merge.case_stays", "Merge.queue_limit", "Merge.queued_counted"],
     "tla": ["MergeQueue.OnlyTestedLands", "MergeQueue.BranchOnlyGrows"],
     "requirements": ["CODE-8", "MQ-1", "MQ-2", "MQ-3", "MQ-5", "MQ-7", "MQ-14", "LIFE-2"],
-    "stated": "That equal contents in the model means equal Git trees, for each merge method (MQ-11). Branch creation, mirrors and restores. That a retry runs recorded failing cases again, and the limit on queuing the same contents again (MQ-5)."
+    "stated": "That equal contents in the model means equal Git trees, for each merge method (MQ-11). Branch creation, mirrors and restores. That a new version has new contents, so an empty commit or a second pull request with the same contents must be counted in code (MQ-5). That a run reports the failing cases it finds. That recorded cases and the queuing limit hold while tests overlap: the TLA+ model has no variable for them."
   },
   "G2": {
     "lean": ["Merge.only_allowed", "Merge.merged_once"],
@@ -51,7 +51,7 @@
     "lean": ["Access.run_within", "Access.no_borrowed_authority", "Access.helpers_within"],
     "tla": [],
     "requirements": ["ACC-12", "FAC-10", "FAC-26"],
-    "stated": "That the product asks at the moment of each action, and does not keep an earlier answer."
+    "stated": "That the product asks at the moment of each action, and does not keep an earlier answer. What an agent remembers and who may see it (FAC-18, TKT-16), and agents in private conversations (CHAT-17)."
   },
   "G10": {
     "lean": ["Runs.exactly_one", "Runs.handle_one", "Runs.handle_keeps", "Runs.loops_end"],

@@ -179,6 +179,8 @@ def replay_tickets(oracle, behaviour):
 def replay_merge(oracle, behaviour):
     oracle.ask("reset", retries=0)
     oracle.ask("merge.require", checks=["check1"])
+    # The model queues the same version as often as it likes, so that it covers every limit.
+    oracle.ask("merge.limit")
     entry, compared = 0, 0
     contents = lambda c: [{"pr": x["pr"], "version": x["ver"]} for x in c]
     reply = {"ok": True, "state": {"branch": [], "queue": [], "prs": []}}

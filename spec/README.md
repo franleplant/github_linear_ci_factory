@@ -57,6 +57,9 @@ compare.
 | `merge.approve` | `pr`, `version` |
 | `merge.require` | `checks`: all required checks |
 | `merge.result` | `contents`: list of `pr` and `version` in order; `check`, `pass`, `entry` (which time in the queue, optional) |
+| `merge.record_case` | `pr`, `case`: a run found a failing case. From then on `case` must pass, reported with `merge.result` as a `check` of that name. Name cases differently from checks |
+| `merge.retire_case` | `pr`, `case`: it can no longer be run, and that was accepted as a weakened check |
+| `merge.limit` | `times` the same version can be queued, or nothing for no limit. It starts at 3 |
 | `merge.land` | `count`: how many entries from the front |
 | `evidence.headline` | `version`; `evidence`: list of `level`, `outcome`, `origin`, `version`, `inputs`, and optional flags |
 | `access.allowed` | `action`, `level` (`null` for no access to a private object), `person` |

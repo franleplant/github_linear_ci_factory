@@ -20,6 +20,24 @@ check = "OnlyTestedLands"
 limits = "Up to 3 pull requests, 2 places tested at once, 2 versions and 2 policies. A stack counts as one entry. Exact bounds are in spec/check.py."
 
 [[claim]]
+supports = ["G1", "MQ-5"]
+claim = "Nothing merges until every failing case recorded for it has passed on the contents that land, since it was last queued."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Merge.lean"
+check = "recorded_cases_pass"
+limits = "One commit at a time. Assumes that runs report the cases they find. A case leaves only by being accepted as a weakened check."
+
+[[claim]]
+supports = ["MQ-5"]
+claim = "Contents that were queued as often as the limit allows are refused."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Merge.lean"
+check = "queue_limit"
+limits = "One commit at a time. Contents are told apart by pull request and version, so the same files in a new version or another pull request are not noticed. Who may remove the limit (FAC-25) is left out."
+
+[[claim]]
 supports = ["G2"]
 claim = "Every pull request that merged was approved at its current head, or had a recorded bypass, when it merged."
 level = "proved"
