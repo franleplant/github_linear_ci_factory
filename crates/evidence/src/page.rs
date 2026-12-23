@@ -105,7 +105,7 @@ pub struct Code {
 }
 /// A piece to read here, with its text.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[schemars(rename = "CriticalCode")]
+#[schemars(rename = "CriticalPiece")]
 pub struct Excerpt {
     #[serde(flatten)]
     pub code: Code,

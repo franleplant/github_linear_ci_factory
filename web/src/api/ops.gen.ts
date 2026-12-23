@@ -911,8 +911,17 @@ export type Criterion = {
   /** An independent reviewer accepted that the evidence matches it (EV-26). */
   accepted?: boolean;
 };
+export type CriticalPart = {
+  shown: (CriticalPiece)[];
+  lines_not_shown: number;
+  files_not_shown: number;
+  /** All other pieces, for adding one. */
+  others: (ChangedCode)[];
+  /** What readers took away. */
+  hidden: (PickedCode)[];
+};
 /** A piece to read here, with its text. */
-export type CriticalCode = {
+export type CriticalPiece = {
   path: string;
   name?: string | null;
   /** Its lines now. If it is gone, its lines before. */
@@ -936,15 +945,6 @@ export type CriticalCode = {
   cut: boolean;
   /** Who added it here, if a reader did. */
   added_by?: SaidAbout | null;
-};
-export type CriticalPart = {
-  shown: (CriticalCode)[];
-  lines_not_shown: number;
-  files_not_shown: number;
-  /** All other pieces, for adding one. */
-  others: (ChangedCode)[];
-  /** What readers took away. */
-  hidden: (PickedCode)[];
 };
 /** A page that a repository brings along to show some of its evidence. */
 export type CustomView = {

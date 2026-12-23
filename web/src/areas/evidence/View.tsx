@@ -1,7 +1,7 @@
 import { Eye, EyeOff, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { useRead, useStart } from "../../api/client";
-import type { CheckWarning, CriticalCode, EvidenceAsked, Ops } from "../../api/ops.gen";
+import type { CheckWarning, CriticalPiece, EvidenceAsked, Ops } from "../../api/ops.gen";
 import { number, plural, t } from "../../text";
 import { Act, Anchored, FormButton, Loaded, Picker, Row, Rows, Section, StatusMark, Tag, TextField, Time, Who } from "../../ui";
 import { Claim } from "./Claim";
@@ -53,7 +53,7 @@ function Warning(p: { of: CheckWarning; on: string; here: string; open: boolean 
   );
 }
 
-function Critical(p: { of: CriticalCode; on: string; claims: Page["claims"]; here: string }) {
+function Critical(p: { of: CriticalPiece; on: string; claims: Page["claims"]; here: string }) {
   const c = p.of;
   const name = c.name ?? t("Outside of any function");
   const shows = p.claims.filter((x) => c.claims.includes(x.claim.id));
