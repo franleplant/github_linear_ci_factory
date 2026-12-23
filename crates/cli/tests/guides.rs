@@ -173,6 +173,9 @@ fn examples(text: &str) -> impl Iterator<Item = &str> {
 
 /// Shown only as refused, until what they need is there. Take them out then, and show them working.
 const NOT_YET: &[(&str, &str)] = &[
+    ("chat.connect_channel", "needs a second organization, and guides have one"),
+    ("chat.disconnect_channel", "needs a channel of a second organization"),
+    ("chat.set_shared_members", "needs a channel of a second organization"),
     ("account.cancel_recovery", "needs someone recovering the account, and nobody is"),
     ("tickets.hand_back", "needs a pull request, and there are none yet"),
     ("search.ask", "needs a model, and guides connect none"),
@@ -189,9 +192,7 @@ const OWED: &[&str] = &[
     "agents.tell",
     "agents.transcript",
     "agents.work",
-    "chat.",
     "connections.",
-    "decisions.",
     "deployments.",
     "documents.",
     "evidence.",
