@@ -115,22 +115,6 @@ export function useRead<O extends OpName>(op: O, input: Ops[O]["input"], enabled
   });
 }
 
-/**
- * The same for a read that is kept up to date in parts, such as a conversation, of which only what
- * changed is asked for. `gather` makes the calls and returns everything known.
- */
-export function useGathered<O extends OpName, T>(op: O, input: Ops[O]["input"], gather: () => Promise<T>, enabled = true) {
-  return useQuery<T, Refused>({
-    queryKey: [op, input] as QueryKey,
-    queryFn: gather,
-    retry: (_, e) => again(e),
-    retryDelay: (n) => Math.min(500 * 2 ** n, 5000),
-    networkMode: "always",
-    structuralSharing: false,
-    enabled,
-  });
-}
-
 /** Carries out any action. A lost reply is retried with the same key, so it never happens twice. */
 export function useStart(): <O extends OpName>(op: O, input: Ops[O]["input"], asking?: Asking) => Promise<Ops[O]["output"]> {
   const client = useQueryClient();
@@ -268,3 +252,19 @@ export function asMcp(op: OpName, input: unknown): string {
   return JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params }, null, 2);
 }
 export const titleOf = (op: OpName): string => t(ops[op].title);
+
+/**
+ * `useRead` for what is kept up to date in parts, such as a conversation, of which only what
+ * changed is asked for. `gather` makes the calls and returns everything known.
+ */
+export function useGathered<O extends OpName, T>(op: O, input: Ops[O]["input"], gather: () => Promise<T>, enabled = true) {
+  return useQuery<T, Refused>({
+    queryKey: [op, input] as QueryKey,
+    queryFn: gather,
+    retry: (_, e) => again(e),
+    retryDelay: (n) => Math.min(500 * 2 ** n, 5000),
+    networkMode: "always",
+    structuralSharing: false,
+    enabled,
+  });
+}

@@ -40,7 +40,7 @@ The rules for the merge queue, leases through review (TKT-24), and run states ar
 
 ## Working together
 
-- **Shared files.** Adding an area is one line each in `Cargo.toml`, `crates/app/src/lib.rs`, and `web/src/areas.ts`. Conflicts there are resolved by keeping both lines.
+- **Shared files.** Adding an area is one line each in `Cargo.toml`, `crates/app/src/lib.rs`, and `web/src/areas.ts`. Lines added at the same place merge by themselves, because `.gitattributes` keeps both.
 - **Changing the kernel** affects everyone. Make it a pull request of its own, small, and landed quickly.
 - **Needing something from another area:** define a trait in your crate for what you need, use a simple stand-in in tests, and connect it in `crates/app` when the other side lands.
 - **Land small and often.** An operation with its simulation is a good size. Unfinished screens stay out of `web/src/areas.ts`.
@@ -86,17 +86,17 @@ scripts/record.sh e2e/tickets.spec.ts   # the ones tagged @film, at a human pace
 ```sh
 scripts/check.sh            # everything
 scripts/check.sh rust web   # some of it
-scripts/land.sh 12          # line up, check, and merge pull request 12
+scripts/land.sh 12          # ask GitHub to check and merge pull request 12
 ```
 
 `land.sh` keeps the promise Plumbline's own queue makes: main only moves to contents that were tested exactly as they land. Use it for every merge, with no other route to main.
 
-- **Yours first has to pass on main by itself.** Only then does it join the line, so that nobody builds on something broken.
-- **Those in line are tested together.** Yours is tested on top of main and everything ahead of it, on your machine, while the others test theirs. When those ahead land as expected, yours goes straight in.
-- **When it passes alone but fails with those ahead,** everyone's results show who was first to fail. That one steps aside until those ahead have landed, and starts over by itself. The others keep their places. If the clash is real, it then fails on main, and is yours to fix.
-- **`land.sh` always runs main's version of `land.py`**, so that everyone in line follows the same rules.
-- **Leave the checkout alone while it runs.** It checks out what is being tested, and puts your branch back at the end. To work on something else meanwhile, use another worktree.
-- **Its place in line is hidden at the end of the pull request's description.** Do not edit the description while it runs. If the script dies, the place is free again after five minutes.
+- **It labels the pull request `land`, and GitHub Actions does the rest** (`.github/workflows/land.yml`, `scripts/line.py`). You do not have to wait. You hear from GitHub when it is merged, or from a comment that says why not.
+- **Its own checks on GitHub have to pass first.** If they fail, push a fix. The label stays, so what you push lands once it passes. Take the label off to stop that.
+- **Everyone ready is tested together.** Each becomes one merge commit on top of the one before, every check runs on the last one, and main moves to it in one step.
+- **When they fail together,** the first half goes next by itself, and so on until the one at fault is alone. That one gets a comment and loses its label.
+- **A conflict with main** gets a comment too. Merge main, resolve it, and run `land.sh` again.
+- **A change to `.github/workflows` lands from your machine,** because GitHub lets no workflow change workflows. `land.sh` sees that by itself. Then stay in the same turn until it has ended, because a cloud session that goes quiet is put to sleep. Leave the checkout and the pull request's description alone meanwhile. `LAND_HERE=1` does the same for any pull request, if Actions does not work. How that goes is in `scripts/land.py`.
 - **A check is not repeated on files it already passed on.** `kani` and the models and proofs in `spec` are slow and read few files, listed in `reads` in `scripts/check.sh`. If you make one of them read something else, add it there, or a change to it could land unchecked.
 - **`postgres` and `e2e` run alone**, because they wait for real time to pass. The rest run side by side. `speed` measures 1,000 claims on main after landing and never stops a merge.
 
