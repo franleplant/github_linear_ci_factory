@@ -9,8 +9,6 @@ A saved view: what it shows and how.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `views_get` |
@@ -43,8 +41,6 @@ plumbline views get $VIEW
 What waits on what among the open tickets that fit, the longest chain of work that is left, and what finishing each ticket makes ready.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -79,8 +75,6 @@ The saved views you can use: your own and those shared with your teams. Pinned o
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `views_list` |
@@ -100,8 +94,6 @@ plumbline views list
 ## Pin view
 
 Keeps a view within reach for you, or stops doing so.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -126,8 +118,6 @@ Removes a saved view for everyone who uses it. The tickets stay as they are.
 
 Has consequences that are hard to undo. Preview it first.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `views_remove` |
@@ -147,8 +137,6 @@ plumbline views remove $VIEW
 ## Save view
 
 Keeps a way of looking at tickets, for yourself or for a team.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -186,8 +174,6 @@ VIEW=$(plumbline views save "Core by status" '{"teams": ["core"], "layout": "boa
 Tickets of one or more teams, filtered, grouped and sorted as you say. Give the identifier of a saved view, or say what you want to see.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

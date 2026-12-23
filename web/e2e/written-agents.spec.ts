@@ -45,10 +45,11 @@ test("a person says what they want, and gets an agent and a workflow to look at 
     filming ? 4000 : 200,
   );
   const address = await mind.start();
+  const owner = Agent.owner(request);
+  let connected: { id: string } | undefined;
   try {
-    const owner = Agent.owner(request);
     await owner.use("access_create_team", { handle: "words", name: "Words" });
-    await owner.use("providers_connect", { kind: "compatible", name: "Writers", address, key: "a-key-that-is-sealed", models: [{ name: "writer-large", context: 200_000, output: 16_000, costs: { input: 1, output: 5 } }] });
+    connected = await owner.use("providers_connect", { kind: "compatible", name: "Writers", address, key: "a-key-that-is-sealed", models: [{ name: "writer-large", context: 200_000, output: 16_000, costs: { input: 1, output: 5 } }] });
     const pick = async () => {
       // It is asked only where there is a choice, and appears when the models have arrived.
       const { items } = await owner.use("providers_list", {});
@@ -110,6 +111,7 @@ test("a person says what they want, and gets an agent and a workflow to look at 
     await page.getByRole("button", { name: "Save workflow" }).click();
     await expect(page.getByText("Saved as version 2")).toBeVisible();
   } finally {
+    if (connected) await owner.use("providers_disconnect", { provider: connected.id });
     mind.stop();
   }
 });

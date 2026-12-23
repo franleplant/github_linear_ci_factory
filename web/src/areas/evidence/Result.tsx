@@ -2,7 +2,7 @@
 import { TicketPlus } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll } from "../../api/client";
 import type { CheckShown } from "../../api/ops.gen";
 import { list, number, plural, t } from "../../text";
 import { FormButton, SelectField, StatusMark, Tag } from "../../ui";
@@ -115,7 +115,7 @@ export function Bounds(p: { of: CheckShown }) {
 
 /** Opens a ticket with the steps of a failing case. */
 export function ToTicket(p: { evidence: string }) {
-  const teams = useRead("access.teams", {});
+  const teams = useAll("access.teams", {});
   const go = useNavigate();
   const all = teams.data?.items ?? [];
   if (all.length === 0) return null;

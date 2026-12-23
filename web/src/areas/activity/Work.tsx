@@ -25,6 +25,7 @@ const nameOf = (w: Lengthy): string => titleOf(w.operation as OpName);
 
 export function WorkList() {
   const [after, setAfter] = useState<string[]>([]);
+  // The first page says whether there is anything.
   const first = useRead("work.list", {});
   return (
     <Loaded

@@ -88,9 +88,9 @@ pub struct CoinedTerm {
     pub meaning: String,
     /// The message that used it first, and who wrote that.
     pub first: String,
-    pub by: String,
+    pub by: Author,
     /// The person who corrected the explanation. Otherwise a model wrote it.
-    pub corrected_by: Option<String>,
+    pub corrected_by: Option<Author>,
 }
 /// What a model made of the messages. Everything in it was written by a model, unless it says
 /// that a person corrected it.
@@ -109,7 +109,7 @@ pub struct RetoldOut {
 }
 pub(crate) fn shown(r: Retelling, state: &State, lines: &[ExchangeLine]) -> RetoldOut {
     let is_behind = |l: &&ExchangeLine| l.text.as_ref().is_some_and(|t| r.read.get(&l.id) != Some(&hash(t)));
-    let by = |source: &str| r.lines.iter().find(|l| l.source == source).map(|l| l.by.clone()).unwrap_or_default();
+    let by = |source: &str| r.lines.iter().find(|l| l.source == source).map(|l| l.by.clone());
     RetoldOut {
         behind: lines.iter().filter(is_behind).count() as u64,
         writing: *state == State::Writing,
@@ -124,7 +124,7 @@ pub(crate) fn shown(r: Retelling, state: &State, lines: &[ExchangeLine]) -> Reto
                 term: t.term.clone(),
                 meaning: t.meaning.clone(),
                 first: t.first.clone(),
-                by: by(&t.first),
+                by: by(&t.first).unwrap_or_else(|| Actor::nobody("system").author()),
                 corrected_by: t.corrected_by.clone(),
             })
             .collect(),
@@ -266,7 +266,7 @@ fn compose(r: &Retelling, given: &[(Line, String)], names: &BTreeMap<String, Str
             Kind::Reported => "report of a helper",
         };
         let body: String = t.chars().take(ONE).collect();
-        let by = names.get(&l.by).map_or("an agent", String::as_str);
+        let by = names.get(&l.by.member).map_or("an agent", String::as_str);
         let by: String = by.chars().filter(|c| !matches!(c, '"' | '<' | '>' | '\n')).collect();
         text += &format!(
             "<message-{id} number=\"{}\" from=\"{by}\" kind=\"{what}\" about=\"{}\">\n{body}\n</message-{id}>\n\n",
@@ -296,7 +296,7 @@ pub fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
         let ((given, names), _) = engine.look(realm, reader, now, |v| {
             let mut names = BTreeMap::new();
             for l in &r.lines {
-                if let Some(m) = v.get::<Member>(&l.by)? {
+                if let Some(m) = v.get::<Member>(&l.by.member)? {
                     names.insert(m.id, m.name);
                 }
             }
@@ -420,7 +420,7 @@ impl Command for Explain {
         }
         let found = latest(tx, &g)?.ok_or_else(|| Fault::not_found("retelling with such a word"))?;
         let mut r = found.0;
-        let me = tx.actor().member.clone();
+        let me = tx.actor().author();
         let t = r.terms.iter_mut().find(|t| t.term == i.term);
         let t = t.ok_or_else(|| Fault::not_found("such word in the retelling"))?;
         (t.meaning, t.corrected_by) = (meaning.into(), Some(me));

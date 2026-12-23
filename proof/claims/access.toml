@@ -566,3 +566,21 @@ covers = "code"
 file = "crates/sim/tests/authority.rs"
 check = "an_agent_never_raises_a_budget_that_holds_it"
 limits = "Written cases, with an agent that made one that made another. Budgets of a team, a repository or the organization count as holding every agent, also one that never works there. What a workflow may cost in one run is a limit of its text, and is accepted with it (CODE-18)."
+
+[[claim]]
+supports = ["ACC-13", "G8"]
+claim = "Every row of the table in ACC-13 holds in operations that do what it says, for everyone it tells apart, in person and through a program."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/table.rs"
+check = "every_row_of_the_table_holds_in_the_operations_that_do_it"
+limits = "31 operations, one to five for each row, on one public repository and one public team. Of the last row only accepting changed rules of a pull request is tried, and opening a terminal is not. Git pushes have claims of their own."
+
+[[claim]]
+supports = ["ACC-13", "ACC-3"]
+claim = "A guest reads or writes where they are invited, and never manages: not when given it, not when invited, not through a team, and not after being made a guest."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/table.rs"
+check = "a_guest_never_manages"
+limits = "Written cases for a team. That it holds for every place and level is proved for the rule by `a_guest_sees_only_public_things_and_invitations`."

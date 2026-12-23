@@ -4,6 +4,7 @@
 //! `triggers` what starts them. Other areas use [`checks`], [`start`], [`stop`], [`decided`] and
 //! the events in `model`.
 
+pub mod authors;
 pub mod components;
 pub mod definition;
 pub mod deploy;
@@ -65,6 +66,7 @@ pub fn register(r: Registry) -> Registry {
         .command::<triggers::Receive>()
         .reaction(triggers::on_event)
         .reaction(engine::on_leaving)
+        .reaction(authors::on_people)
         .timer(engine::QUEUE, engine::on_queue)
         .timer(engine::ALARM, engine::on_alarm)
         .timer(triggers::SCHEDULE, triggers::on_due)

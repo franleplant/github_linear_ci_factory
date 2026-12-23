@@ -125,6 +125,19 @@ plumbline workflows decline $FLOW 3
 plumbline workflows review $FLOW false
 ```
 
+## What agents and others change
+
+A workflow never becomes a way to do more than you may. Each change to one that is on is kept with what whoever made it could do at that moment, and the workflow stays within that:
+
+- If the workflow can do something that you may not, your change waits until a person who may do it accepts it. Several people can accept it together, each for their part. `waits.beyond` says what is still missing.
+- Any agent that turned on or changed a workflow limits it from then on, to what that agent could do then and may do now. The workflow pauses with the agent. The person who answers for the agent is accountable for what it adds.
+- A component brings its agents and limits to every workflow that uses it.
+- What a run changes after it read something from outside always waits for a person.
+
+The same holds for a workflow kept in a repository, by who pushed what is in it. Whoever wrote it on a branch counts, also when someone else merges it. Approving the pull request does not accept it: a person does that on the page of the workflow, which shows what they allow.
+
+`workflows get` shows who that is, and what the text allows and does not happen, under `authors`. A person ends it by accepting the workflow as it stands, on its page. From then on, what that person may do at that moment is the limit. Someone who gets more access later has to accept again for the workflow to use it.
+
 ## Start from the files of a repository
 
 Plumbline looks at the files and proposes a workflow that tests them. Nothing is saved until you save it.

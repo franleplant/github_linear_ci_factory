@@ -173,6 +173,8 @@ pub(crate) fn me(view: &View) -> Result<Option<Member>, Fault> {
     let id = view.actor().member.clone();
     view.as_system("their own", |v| v.get(&id))
 }
+pub(crate) const GUEST: &str =
+    "A guest can read or write where they are invited, and not manage. Give write access, or make them a member first.";
 /// Whether an agent created this one, or is this one. It cannot raise either (ACC-12).
 pub(crate) fn is_own(agent: &Member, other: &Member) -> bool {
     other.id == agent.id || (other.is_agent() && other.created_by.as_ref() == Some(&agent.id))

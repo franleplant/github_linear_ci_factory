@@ -39,6 +39,15 @@ test("each script has people, repositories, models and teams of its own", () => 
   assert.deepEqual(refused(new Map(scripts.map((f) => [f, readFileSync(join(at, f), "utf8")]))), []);
 });
 
+test("a script takes away the model it stood in for, so that no other script is offered it", () => {
+  const at = join(import.meta.dirname, "../e2e");
+  const left = readdirSync(at).filter((f) => {
+    const code = f.endsWith(".spec.ts") ? readFileSync(join(at, f), "utf8") : "";
+    return code.includes("new Mind(") && !code.includes('"providers_disconnect"');
+  });
+  assert.deepEqual(left, []);
+});
+
 test("a name that two scripts use is found", () => {
   const one = 'mail("noor@example.com"); await Code.create(boss, "till", {}); use("code_create", { name: "shop" })';
   assert.equal(taken(new Map([["one", one], ["two", one.replace("till", "desk")]])).length, 2);

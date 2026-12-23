@@ -11,8 +11,6 @@ Has consequences that are hard to undo. Preview it first.
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_accept_content` |
@@ -57,8 +55,6 @@ Has consequences that are hard to undo. Preview it first.
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_accept_rules` |
@@ -99,8 +95,6 @@ plumbline pulls accept-rules $TARTS $ASIDE   # refused
 
 Changes the lines as suggested, in one commit on the pull request's branch, and settles those comments.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_apply_suggestions` |
@@ -128,8 +122,6 @@ plumbline pulls apply-suggestions $PULL $HEAD $THREAD
 ## Approve
 
 Says that a version of a pull request should merge. It counts if you have write access and did not work on it yourself, unless the branch's rules say otherwise.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -173,8 +165,6 @@ plumbline pulls approve $PULL $HEAD   # refused
 
 Asks members or teams to review a pull request, or to look again after changes. Can also take a request back.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_ask_review` |
@@ -216,8 +206,6 @@ plumbline pulls ask-review $PULL "[{\"member\": \"$LIN\"}]"
 
 Merges a pull request, or adds it to the merge queue, as soon as nothing is missing any more. New commits do not stop it.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_auto_merge` |
@@ -258,8 +246,6 @@ plumbline pulls auto-merge $TARTS --on=false
 
 Takes what is new on the target branch into the branch of a pull request, with a commit that joins the two.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_catch_up` |
@@ -287,8 +273,6 @@ plumbline pulls catch-up $PULL
 The files a pull request changes, most worth reading first, or only what changed since one of its versions.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -325,8 +309,6 @@ How each check settled on exactly what this pull request would leave on its targ
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_checks` |
@@ -354,8 +336,6 @@ plumbline pulls checks $PULL
 ## Close
 
 Closes a pull request without merging it. It can be reopened while its branch exists.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -395,8 +375,6 @@ plumbline pulls close $TARTS
 ## Comment
 
 Comments on a pull request, or on some of its lines, perhaps with what they should be instead. To reply, use chat.post with thread: and the comment's identifier.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -444,8 +422,6 @@ The commits of a pull request that its target branch does not have, oldest first
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_commits` |
@@ -473,8 +449,6 @@ plumbline pulls commits $PULL
 What a pull request and its target branch both changed in ways that do not go together, and which merged pull requests that comes from.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -504,8 +478,6 @@ plumbline pulls conflicts $PULL
 ## New pull request
 
 Proposes the commits of a branch for another branch. Say what was asked and what changes, or link the ticket.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -558,8 +530,6 @@ The lines of one file that a pull request changes, or only what changed since on
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_diff` |
@@ -592,8 +562,6 @@ plumbline pulls diff $PULL prices.toml
 ## Edit pull request
 
 Changes what a pull request says, the branch it goes into, the tickets it closes, or what it waits for. Leave out what stays. Sending the description again confirms that it fits the latest commits.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -641,8 +609,6 @@ One pull request: what it is for, its reviews, and everything it still needs bef
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_get` |
@@ -683,8 +649,6 @@ plumbline pulls get $PULL
 ## Ask an agent
 
 Asks an agent to settle a comment, what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -728,8 +692,6 @@ Everything that happened to a pull request, latest first, with who did it, for w
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_history` |
@@ -752,8 +714,6 @@ plumbline pulls history $PULL
 Pull requests you can see, newest first: open ones, or finished ones. Narrow them by repository, author or reviewer.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -786,8 +746,6 @@ plumbline pulls list --repo shop
 
 Notes for yourself that you have looked at a file as it is now. The mark goes when the file changes.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_mark_viewed` |
@@ -818,8 +776,6 @@ plumbline pulls mark-viewed $PULL --path prices.toml --viewed --id $FILE
 Merges a pull request into its branch, if nothing is missing any more. Where the branch has a merge queue, add it to that instead.
 
 Has consequences that are hard to undo. Preview it first.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -864,8 +820,6 @@ Puts a comment by a program or agent among those of people, with your name on it
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_promote_comment` |
@@ -908,8 +862,6 @@ plumbline pulls promote-comment $PULL $THREAD --on   # refused
 
 Says that a draft is ready for review.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_ready` |
@@ -948,8 +900,6 @@ plumbline pulls ready $PULL
 ## Review without a verdict
 
 Says what you think of a version without approving it or asking for changes.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -996,8 +946,6 @@ Has consequences that are hard to undo. Preview it first.
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_remove_unattended` |
@@ -1019,8 +967,6 @@ plumbline pulls remove-unattended shop $POLICY "Not needed"   # refused
 ## Reopen
 
 Opens a closed pull request again, with whatever its branch has now.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1060,8 +1006,6 @@ plumbline pulls reopen $TARTS
 ## Reopen
 
 Says that a comment is not settled after all.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1103,8 +1047,6 @@ plumbline pulls reopen-thread $PULL $THREAD
 ## Request changes
 
 Says what has to change first. If you have write access, this holds up the merge until you approve or someone who manages the repository sets it aside.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1150,8 +1092,6 @@ What agents were asked to settle on a pull request, and what came of it.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_requests` |
@@ -1177,8 +1117,6 @@ plumbline pulls requests $PULL
 ## Resolve
 
 Says that a comment and its replies are settled.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1221,8 +1159,6 @@ plumbline pulls resolve-thread $PULL $THREAD
 
 Opens a pull request that takes back what a merged one did, and nothing that came after it. Say why.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_revert` |
@@ -1262,8 +1198,6 @@ plumbline pulls revert $PULL "Nobody bought any cake."
 ## Set review aside
 
 Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any. If an agent asked for changes, anyone whose approval would count can too.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1306,8 +1240,6 @@ plumbline pulls set-aside-review $TARTS $REVIEW "The menu says which."
 
 Hands each review a team is asked for to its members who have the fewest waiting.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_set_team_reviews` |
@@ -1342,8 +1274,6 @@ Has consequences that are hard to undo. Preview it first.
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_set_unattended` |
@@ -1373,8 +1303,6 @@ plumbline pulls set-unattended shop --id $POLICY --policy '{"pattern": "main", "
 ## Settle conflicts
 
 Decides what each file in conflict should have in it, and commits that to the pull request's branch, joined with the target branch.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1407,8 +1335,6 @@ The pull requests that build on each other around one of them, in the order in w
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_stack` |
@@ -1437,8 +1363,6 @@ People who own or know the files a pull request changes and are not too busy wit
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_suggest_reviewers` |
@@ -1464,8 +1388,6 @@ plumbline pulls suggest-reviewers $PULL
 ## Take request back
 
 Tells an agent that it does not have to settle this any more.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1507,8 +1429,6 @@ Whether a team hands reviews to its members by itself, and to how many.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_team_reviews` |
@@ -1539,8 +1459,6 @@ What is known about each comment on a pull request: its lines, its suggestion, a
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_threads` |
@@ -1566,8 +1484,6 @@ plumbline pulls threads $PULL
 ## Test with the latest version
 
 Puts the pull request together with its target branch as that is now, so that checks run on exactly what would land.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1610,8 +1526,6 @@ What a policy for merging without a person would have done with the latest pull 
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_try_unattended` |
@@ -1644,8 +1558,6 @@ The policies of a repository that let changes merge with no person involved. The
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_unattended` |
@@ -1672,8 +1584,6 @@ POLICY=$(plumbline pulls unattended shop --only items.0.id)
 ## Mark as draft
 
 Says that a pull request is not ready after all. It leaves the merge queue if it is in it.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1716,8 +1626,6 @@ Every version of a pull request's commits, with who pushed it and when.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_versions` |
@@ -1746,8 +1654,6 @@ Which files of a pull request you have marked as viewed, and what was in them th
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_viewed` |
@@ -1775,8 +1681,6 @@ plumbline pulls viewed $PULL
 What each policy for merging without a person says about a pull request, and why it does not cover it.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
