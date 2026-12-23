@@ -151,6 +151,17 @@ async fn one_history(seed: u64) -> BTreeMap<String, (u32, u32)> {
                     }
                 }
                 m.0 += 1;
+                // The guest's token was revoked, and with it every token made with it. One made in a
+                // browser rightly stays, so from here on there are different tokens to work with.
+                if asked == "access.revoke_token" {
+                    let mut gone = false;
+                    for (way, side) in &sides {
+                        gone = side.ask(*way, "guest", "access.me", &json!({}), &How::default()).await.is_err();
+                    }
+                    if gone {
+                        break;
+                    }
+                }
                 area = asked.split_inclusive('.').next().unwrap_or_default().to_owned();
                 seen.learn_from(
                     &asked,

@@ -139,6 +139,79 @@ fn words(s: &str) -> BTreeSet<String> {
     out
 }
 
+/// Roles that parts of a web page have for screen readers. They say nothing about who may do what.
+const PAGE_ROLES: [&str; 48] = [
+    "alert",
+    "alertdialog",
+    "application",
+    "article",
+    "banner",
+    "button",
+    "cell",
+    "checkbox",
+    "columnheader",
+    "combobox",
+    "complementary",
+    "contentinfo",
+    "dialog",
+    "document",
+    "feed",
+    "figure",
+    "form",
+    "grid",
+    "gridcell",
+    "group",
+    "heading",
+    "img",
+    "link",
+    "list",
+    "listbox",
+    "listitem",
+    "log",
+    "main",
+    "menu",
+    "menubar",
+    "menuitem",
+    "meter",
+    "navigation",
+    "none",
+    "option",
+    "presentation",
+    "progressbar",
+    "radio",
+    "radiogroup",
+    "region",
+    "row",
+    "search",
+    "separator",
+    "slider",
+    "status",
+    "switch",
+    "tab",
+    "tabpanel",
+];
+/// How browser tests find a part of a page by such a role.
+const BY_PAGE_ROLE: [&str; 7] =
+    ["getByRole", "getAllByRole", "queryByRole", "queryAllByRole", "findByRole", "findAllByRole", "get_by_role"];
+/// Blanks out where `bare` speaks of roles in a page. `text` is the same with its strings.
+fn without_page_roles(l: Language, text: &str, bare: String) -> String {
+    let mut out = bare;
+    for name in BY_PAGE_ROLE {
+        out = out.replace(name, &" ".repeat(name.len()));
+    }
+    if l != Language::TypeScript {
+        return out;
+    }
+    const ROLE: &str = "role=\"";
+    for (at, _) in text.match_indices(ROLE) {
+        let value = text[at + ROLE.len()..].split('"').next().unwrap_or_default();
+        if out.get(at..at + 4) == Some("role") && PAGE_ROLES.contains(&value) {
+            out.replace_range(at..at + 4, "    ");
+        }
+    }
+    out
+}
+
 /// How many ways there are through a piece, about.
 fn branches(l: Language, bare: &str) -> u32 {
     let keywords: &[&str] = match l {
@@ -233,7 +306,8 @@ pub fn judge(files: &[FileChange], marked: &[Marked], run: &dyn Fn(&Piece) -> Op
                 && let Some(l) = f.language()
             {
                 let text = if piece.gone { &f.before } else { &f.after };
-                let bare = source::bare(l, text.as_deref().unwrap_or_default());
+                let text = text.as_deref().unwrap_or_default();
+                let bare = without_page_roles(l, text, source::bare(l, text));
                 let body = source::lines(&bare, piece.from, piece.to);
                 let mut changed: String =
                     piece.changed.iter().map(|(a, b)| source::lines(&bare, *a, *b).into_owned() + "\n").collect();
@@ -319,6 +393,29 @@ mod tests {
         assert!(!is_check(&p, "till::proofs::holds") && !is_check(&p, "holds") && !is_check(&p, "refund::holds_too"));
         assert!(is_check(&piece("tests/test_shop.py", "test_total", (1, 1)), "test_shop::test_total"));
         assert!(!is_check(&Piece { gone: true, ..p }, "refund::proofs::holds"));
+    }
+
+    #[test]
+    fn roles_in_a_page_are_not_permissions() {
+        let speaks = |l, text: &str| {
+            let bare = without_page_roles(l, text, source::bare(l, text));
+            assert_eq!(bare.len(), text.len());
+            let words = words(&bare);
+            PERMISSIONS.iter().any(|w| words.contains(*w))
+        };
+        let web = Language::TypeScript;
+        assert!(!speaks(web, r#"await page.getByRole("button", { name: "Save" }).click();"#));
+        assert!(!speaks(web, r#"return <p role="alert">{said}</p>;"#));
+        assert!(!speaks(Language::Python, r#"page.get_by_role("button").click()"#));
+        for real in [
+            r#"return <Member role="admin" />;"#,
+            r#"const all = usersByRole(role);"#,
+            r#"if (user.role === "main") open();"#,
+            r#"<p role="alert">{user.role}</p>"#,
+        ] {
+            assert!(speaks(web, real), "{real}");
+        }
+        assert!(speaks(Language::Python, r#"invite(who, role="main")"#));
     }
 
     #[test]

@@ -67,7 +67,7 @@ plumbline budgets list
 
 ## Set budget
 
-Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost.
+Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost. An agent can lower a budget, and cannot raise one that its own work may count against.
 
 Not settled yet: it can still change without notice.
 

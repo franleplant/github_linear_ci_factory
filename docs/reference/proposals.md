@@ -7,8 +7,6 @@ Everything that can be done with proposals. [The guide](../guide/proposals.md) e
 
 Asks for a goal to be broken into linked tickets. An agent proposes them, and nothing is created until someone accepts the proposal.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `proposals_ask` |
@@ -52,8 +50,6 @@ PLAN=$(plumbline proposals ask "Customers can pay in their own currency" --team 
 
 Creates everything in a proposal in one step. If it was made for a ticket, what is created becomes part of that ticket.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `proposals_create` |
@@ -81,8 +77,6 @@ plumbline proposals create $PLAN
 
 Puts a proposal aside without creating anything. It can still be read.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `proposals_drop` |
@@ -104,8 +98,6 @@ plumbline proposals drop $OTHER
 What was proposed for a goal, and what became of it.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -148,8 +140,6 @@ Goals that were asked to be broken into tickets, latest first. Those still open,
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `proposals_list` |
@@ -178,8 +168,6 @@ plumbline proposals list core
 ## Write proposal
 
 Proposes the tickets and links for a goal, or replaces what was proposed. Nothing is created yet. Give each ticket a name to link others to it, as $name.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

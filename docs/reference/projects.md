@@ -7,8 +7,6 @@ Everything that can be done with projects. [The guide](../guide/projects.md) exp
 
 Creates a project for one or more teams, with a goal and, if you like, dates, milestones, and projects that come first.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `projects_create` |
@@ -61,8 +59,6 @@ PIX=$(plumbline projects create "Pay with Pix" --teams core --initiative $GOAL -
 ## Edit project
 
 Changes what you give and leaves the rest. Tickets in a milestone that you leave out stay in the project.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -121,8 +117,6 @@ A project with its goal, how far it has come by merged changes and supported cri
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `projects_get` |
@@ -159,8 +153,6 @@ Projects you can see, by name, with how far each has come and when it is likely 
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `projects_list` |
@@ -190,8 +182,6 @@ plumbline projects list --team core
 ## Post update
 
 Says how a project is going, for everyone who follows it.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -228,8 +218,6 @@ plumbline projects post-update $PROJECT at_risk "The form is ready. Remembering 
 Every ticket in a project that you can see, also closed ones.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
