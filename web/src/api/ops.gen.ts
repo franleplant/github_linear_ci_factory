@@ -2166,6 +2166,8 @@ export type QueueCheck = {
   over?: boolean;
   /** This run passed without trying again what failed before for one of the pull requests, so it does not count, and the check runs once more. */
   redo?: string | null;
+  /** This run passed, and tests that failed before are still being tried in it. It counts, or not, once the run has ended. */
+  awaits?: string | null;
 };
 export type QueueCheckCount = {
   check: string;
@@ -2237,7 +2239,7 @@ export type QueueHalt = {
   reason: string;
   /** Milliseconds since 1970. */
   at: number;
-  /** When it ends by itself. A pause does not. */
+  /** When it ends by itself. A pause that a person set can go on until someone ends it. */
   until?: number | null;
 };
 /** Something that happened to an entry. */
@@ -2426,6 +2428,8 @@ export type QueueTry = {
   silent?: boolean;
   /** Tests that failed before for a pull request, and that this run neither passed nor failed although it was asked to. It does not count as a pass then. The first of them, by name. */
   untried?: (string)[];
+  /** Tests that failed before for a pull request and failed again in this run, although it gave the check as passed. The first of them, by name. */
+  failing?: (string)[];
   /** Milliseconds since 1970. */
   at: number;
 };
@@ -7641,10 +7645,12 @@ export interface Ops {
   /** Checks that failed and then passed on the same contents, most often first. */
   unreliable: (QueueCheckCount)[];
 } };
-  /** Stops testing and merging until someone resumes the queue. Everyone keeps their place, and tests that run already go on. */
+  /** Stops testing and merging until a time you set, or until someone resumes the queue. A pause by an agent needs an end. Everyone keeps their place, and tests that run already go on. */
   "queue.pause": { input: {
   repo: string;
   branch?: string | null;
+  /** When the queue goes on by itself, in milliseconds since 1970, at most 90 days from now. An agent has to give this. Left out by a person, the pause lasts until someone ends it. */
+  until?: number | null;
   /** Everyone who has something in line sees this. */
   reason: string;
 }; output: {
@@ -10635,7 +10641,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "queue.let_cases_go": { title: "Accept lost tests", about: "Accepts that tests which failed before for a pull request can no longer be tried, for example because they were removed on purpose. The pull request can then be queued without them. If one of them fails again later, it has to pass again.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text"} },
   "queue.list": { title: "Merge queues", about: "The branches that change only through a merge queue, with how many entries wait in each.", query: true, destructive: false, needs: [], fields: {"repo":"text"} },
   "queue.measures": { title: "Queue measures", about: "How a merge queue did over a time: how long merging took, how much failed and why, how often entries were tested again, and what it cost.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text","days":"json"} },
-  "queue.pause": { title: "Pause merge queue", about: "Stops testing and merging until someone resumes the queue. Everyone keeps their place, and tests that run already go on.", query: false, destructive: false, needs: ["repo","reason"], fields: {"repo":"text","branch":"text","reason":"text"} },
+  "queue.pause": { title: "Pause merge queue", about: "Stops testing and merging until a time you set, or until someone resumes the queue. A pause by an agent needs an end. Everyone keeps their place, and tests that run already go on.", query: false, destructive: false, needs: ["repo","reason"], fields: {"repo":"text","branch":"text","until":"json","reason":"text"} },
   "queue.preview": { title: "Try another priority", about: "Shows where an entry would go with another priority, or as an urgent fix, and how many entries would have to be tested again. Changes nothing.", query: true, destructive: false, needs: ["entry"], fields: {"entry":"text","priority":"text","urgent":"flag"} },
   "queue.prioritize": { title: "Change queue priority", about: "Gives an entry another priority, or puts an urgent fix ahead of everything, for a reason. An entry passes only those with a lower priority, and each of them only so many times.", query: false, destructive: true, needs: ["entry","reason"], fields: {"entry":"text","priority":"text","urgent":"flag","reason":"text"} },
   "queue.remove": { title: "Remove from merge queue", about: "Takes an entry out of the queue. What is behind it is tested again without it. The pull request stays open.", query: false, destructive: false, needs: ["entry"], fields: {"entry":"text","reason":"text"} },
@@ -10826,7 +10832,7 @@ export const events: Record<string, string> = {
   "queue.frozen": "Merging through a queue was frozen for a time. Testing goes on.",
   "queue.merged": "An entry of a merge queue reached its branch.",
   "queue.moved": "An entry's priority changed, or it was put ahead of all others.",
-  "queue.paused": "A merge queue was paused. It tests and merges nothing.",
+  "queue.paused": "A merge queue was paused. It tests and merges nothing until someone resumes it, or until the time given.",
   "queue.removed": "An entry left a merge queue without merging.",
   "queue.resumed": "A paused merge queue goes on.",
   "queue.tested": "All checks passed on a combined version, or one failed for good.",

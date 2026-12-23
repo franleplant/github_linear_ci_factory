@@ -42,7 +42,21 @@ test("two people write a specification at once, and a passage becomes a ticket",
   await say(page, "Both of them see each word as it comes, and where the other one is writing.");
   await page.screenshot({ path: "../evidence-out/document.png", fullPage: true });
 
-  await theirs.getByText("a week").dblclick();
+  // On the word itself, wherever the typeface puts it in its line.
+  const word = await theirs.getByText("a week").evaluate((line) => {
+    const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const from = node.textContent?.indexOf("week") ?? -1;
+      if (from < 0) continue;
+      const range = document.createRange();
+      range.setStart(node, from);
+      range.setEnd(node, from + 4);
+      const [box, whole] = [range.getBoundingClientRect(), line.getBoundingClientRect()];
+      return { x: box.x + box.width / 2 - whole.x, y: box.y + box.height / 2 - whole.y };
+    }
+    throw new Error("The word is not there.");
+  });
+  await theirs.getByText("a week").dblclick({ position: word });
   await other.getByRole("button", { name: "Comment", exact: true }).click();
   await other.getByRole("textbox", { name: "Comment" }).fill("Nine days, on average. I looked it up.");
   await other.getByRole("dialog").getByRole("button", { name: "Comment", exact: true }).click();
