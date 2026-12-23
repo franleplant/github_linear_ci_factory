@@ -22,6 +22,7 @@ use workflows::definition::{CacheOf, Kind, Service};
 use workflows::engine::OUTPUT;
 use workflows::hide::Hider;
 use workflows::kept::Found;
+use workflows::model::FailedCase;
 use workflows::runners::{Finished, HOLD, Part, Renewed, ValuesOut, Work};
 
 /// What is the same for all steps on this machine.
@@ -497,6 +498,9 @@ impl Step<'_> {
         let ours = room.join("ours");
         fs::write(ours.join("script"), command).while_(doing)?;
         fs::write(ours.join("output"), "").while_(doing)?;
+        // One on each line: the test, a tab, and its seed if it recorded one.
+        let line = |c: &FailedCase| format!("{}\t{}\n", c.test, c.seed.as_deref().unwrap_or_default());
+        fs::write(ours.join("cases"), w.cases.iter().map(line).collect::<String>()).while_(doing)?;
         folder::own(&ours.join("output"), here.users.root()).while_(doing)?;
         if let Some(ca) = &here.ca {
             fs::copy(ca, ours.join("ca.pem")).while_(doing)?;
@@ -517,6 +521,7 @@ impl Step<'_> {
             ("STEP_NAME", &w.name),
             ("STEP_ATTEMPT", &w.attempt.attempt.to_string()),
             ("OUTPUT", &format!("{OURS}/output")),
+            ("CASES", &format!("{OURS}/cases")),
             ("TESTS", &format!("{OURS}/tests")),
         ]
         .map(|(k, v)| (k.to_owned(), v.to_owned()));

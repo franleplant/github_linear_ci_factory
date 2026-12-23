@@ -6,6 +6,7 @@ use crate::engine::{Attempt, Doing, finish_step};
 use crate::expr;
 use crate::model::*;
 use crate::ops::{Done, operation};
+use crate::results::Repeated;
 use kernel::log::sha256_hex;
 use kernel::record::index;
 use kernel::tx::Page;
@@ -262,6 +263,9 @@ pub struct Work {
     pub cache: Vec<CacheOf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub split: Option<Part>,
+    /// Failures of earlier attempts and runs that have to be tried again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cases: Vec<FailedCase>,
     /// The names of secrets to ask for with `machines.secrets`, and to set in the environment.
     pub secrets: Vec<String>,
     /// The only network addresses it may reach.
@@ -361,7 +365,7 @@ impl Command for Take {
         })
     }
 }
-fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, String>, Fault> {
+pub(crate) fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, String>, Fault> {
     let (s, d) = (&doing.steps[i], doing.step(i)?);
     let about = doing.about(Some(i));
     let filled =
@@ -386,7 +390,7 @@ fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, String>, Fault
         Err(e) => return Ok(Err(format!("The agent's task is not a text: {e}."))),
     };
     let mut take = BTreeMap::new();
-    for a in v.list::<crate::kept::Artifact>(&(&s.run,), None, usize::MAX)?.items {
+    for a in crate::reuse::of_run(v, &s.run)? {
         if d.take.contains(&a.step) {
             let name = if a.item == 0 { a.name } else { format!("{}-{}/{}", a.step, a.item, a.name) };
             take.insert(name, a.file);
@@ -416,6 +420,7 @@ fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, String>, Fault
         take,
         cache: d.cache.clone(),
         split,
+        cases: crate::results::to_repeat(v, &doing.run, s)?,
         secrets: d.secrets.clone(),
         reach: doing.d.may.reach.clone(),
         contents: doing.run.contents.clone(),
@@ -546,6 +551,18 @@ impl Command for Finish {
                 Some(n) => (true, format!("Passed without counting {n} failed tests that are set aside.")),
                 None => (i.ok, note),
             };
+            let (ok, note) = match crate::results::repeated(tx, &doing.run, &doing.steps[at])? {
+                Repeated::Failed(n) if ok && aside.is_none() => {
+                    (false, format!("{n} recorded cases failed again, although the command said that it passed."))
+                }
+                Repeated::Missing(n) if ok && note.is_empty() => {
+                    (true, format!("{n} cases that failed before were not tried again, so this check is weaker."))
+                }
+                _ => (ok, note),
+            };
+            if ok && aside.is_none() {
+                crate::reuse::remember(tx, &doing, at)?;
+            }
             Ok(Finished { counted: finish_step(tx, a, ok, output, &note)? })
         })
     }

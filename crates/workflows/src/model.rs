@@ -210,6 +210,9 @@ pub struct Pause {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Run {
     pub id: String,
+    /// Failures of earlier runs that this one has to try again (MQ-5).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cases: Vec<FailedCase>,
     pub workflow: String,
     pub version: u64,
     pub place: Scope,
@@ -583,6 +586,17 @@ impl Record for Check {
     fn scope(&self) -> Scope {
         Scope::repo(&self.contents.repo)
     }
+}
+
+/// A test that failed, and what it needs to fail in the same way again.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+pub struct FailedCase {
+    /// The step's id in the workflow.
+    pub step: String,
+    pub test: String,
+    /// The seed or the case that the test recorded, as it wrote it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<String>,
 }
 
 macro_rules! events {

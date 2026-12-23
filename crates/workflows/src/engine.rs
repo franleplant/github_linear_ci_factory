@@ -102,6 +102,8 @@ pub struct Start {
     pub parent: Option<Run>,
     /// Budgets of the run that started it, which it draws on too (FAC-10).
     pub draws: Vec<String>,
+    /// Failures of earlier runs that this one has to try again (MQ-5).
+    pub cases: Vec<FailedCase>,
 }
 impl Start {
     pub fn new(cause: Cause) -> Self {
@@ -114,6 +116,7 @@ impl Start {
             edited: false,
             parent: None,
             draws: Vec::new(),
+            cases: Vec::new(),
         }
     }
 }
@@ -201,6 +204,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         asked_by: s.asked_by,
         untrusted,
         edited: s.edited,
+        cases: s.cases,
         started: false,
         pause: None,
         created_at: tx.now(),
@@ -1074,6 +1078,19 @@ impl Doing {
             }
         }
         if step.needs_runner() && !(item == 0 && step.is_many()) {
+            if let Some((from, output)) = crate::reuse::find(tx, self, i)? {
+                self.launch(tx, i)?;
+                self.end(
+                    tx,
+                    i,
+                    true,
+                    output,
+                    "Nothing it depends on changed, so this is the result of an earlier run.",
+                )?;
+                let first = tx.get::<StepRun>(&(from.clone(), at, item))?.and_then(|s| s.reused_from);
+                self.steps[i].reused_from = Some(first.unwrap_or(from));
+                return Ok(true);
+            }
             return self.offer(tx, i, &step, short);
         }
         self.launch(tx, i)?;

@@ -663,7 +663,13 @@ impl Command for Repeat {
             ..old.cause.clone()
         };
         let parent = me.run.as_ref().map(|r| tx.get::<Run>(r)).transpose()?.flatten();
+        // What failed before has to pass now, and not only by chance (MQ-5).
+        let mut cases = crate::results::failed(tx, &old.id)?;
+        cases.extend(old.cases.iter().cloned());
+        cases.sort();
+        cases.dedup();
         let s = Start {
+            cases,
             inputs: old.inputs.clone(),
             contents: old.contents.clone(),
             // Repeating does not get around a limit the first run had.

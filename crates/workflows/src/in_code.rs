@@ -40,6 +40,11 @@ pub struct CodeFile {
 pub trait Code: Send + Sync {
     /// Whether this exact version can be relied on (ACC-14).
     fn is_trusted(&self, v: &View, repo: &str, commit: &str) -> Result<bool, Fault>;
+    /// Stands for the names and contents of all files that fit one of these patterns. None if they
+    /// cannot be compared.
+    fn fingerprint(&self, v: &View, repo: &str, commit: &str, patterns: &[String]) -> Result<Option<String>, Fault>;
+    /// The files that differ from `base`, or from the version before if there is none.
+    fn changed(&self, v: &View, repo: &str, base: Option<&str>, commit: &str) -> Result<Vec<String>, Fault>;
 }
 #[derive(Clone)]
 pub struct Repositories(pub Arc<dyn Code>);

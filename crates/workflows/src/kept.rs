@@ -281,7 +281,7 @@ pub fn fetch(v: &View, machine: &SignedIn, a: &Attempt, id: &str) -> Result<File
         let (doing, _) = held(v, machine, a)?;
         let missing = || Fault::not_found("such file");
         let f = v.get::<File>(&id.to_owned())?.filter(|f| f.place == doing.run.place).ok_or_else(missing)?;
-        let of_run = v.list::<Artifact>(&(&a.run,), None, usize::MAX)?.items.iter().any(|x| x.file == id);
+        let of_run = crate::reuse::of_run(v, &a.run)?.iter().any(|x| x.file == id);
         let untrusted = doing.run.untrusted || v.is_untrusted_run(&doing.run.id)?;
         let is_cache = |c: &Cache| c.file == id && (untrusted || !c.untrusted);
         if of_run || v.list::<Cache>(&(&f.place.0,), None, usize::MAX)?.items.iter().any(is_cache) {
@@ -303,6 +303,11 @@ pub struct ListIn {
 impl Query for List {
     fn run(v: &View, i: ListIn) -> Result<Page<Artifact>, Fault> {
         let r = v.get::<Run>(&i.run)?.ok_or_else(|| Fault::not_found("such run"))?;
-        v.list::<Artifact>(&(&r.id,), i.after.as_deref(), 200)
+        let mut page = v.list::<Artifact>(&(&r.id,), i.after.as_deref(), 200)?;
+        if page.next.is_none() {
+            // Those of steps whose results it took from another run.
+            page.items.extend(crate::reuse::of_run(v, &r.id)?.into_iter().filter(|a| a.run != r.id));
+        }
+        Ok(page)
     }
 }

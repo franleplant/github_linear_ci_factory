@@ -48,6 +48,9 @@ pub struct Case {
     pub file: Option<String>,
     pub outcome: TestOutcome,
     pub millis: u64,
+    /// What makes it fail in the same way again, from a property called `seed` or `case`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<String>,
     /// What it said when it failed.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub message: String,
@@ -73,6 +76,10 @@ pub fn junit(bytes: &[u8]) -> Result<Vec<Case>, String> {
         let file = of("file").or_else(|| suite.and_then(|s| s.attribute("file")));
         let file = file.or_else(|| suite.and_then(|s| s.attribute("name")).filter(is_path));
         let bad = c.children().find(|n| n.has_tag_name("failure") || n.has_tag_name("error"));
+        let seed = c.descendants().filter(|n| n.has_tag_name("property")).find_map(|p| {
+            let named = p.attribute("name").is_some_and(|n| n == "seed" || n == "case");
+            p.attribute("value").or_else(|| p.text()).filter(|v| named && !v.trim().is_empty())
+        });
         let skipped = c.children().any(|n| n.has_tag_name("skipped"));
         let message = bad.map_or(String::new(), |b| {
             let (short, long) = (b.attribute("message").unwrap_or_default(), b.text().unwrap_or_default().trim());
@@ -87,6 +94,7 @@ pub fn junit(bytes: &[u8]) -> Result<Vec<Case>, String> {
                 _ => TestOutcome::Passed,
             },
             millis: of("time").and_then(|t| t.replace(',', "").parse::<f64>().ok()).map_or(0, millis),
+            seed: seed.map(|s| s.trim().replace(['\n', '\t'], " ").chars().take(1000).collect()),
             message: message.trim().chars().take(4000).collect(),
         });
     }
@@ -138,7 +146,7 @@ impl Record for Suite {
     }
 }
 impl Suite {
-    fn cases(&self, v: &View) -> Result<Vec<Case>, Fault> {
+    pub(crate) fn cases(&self, v: &View) -> Result<Vec<Case>, Fault> {
         Ok(serde_json::from_slice(&v.service::<Files>()?.read(&self.hash)?)?)
     }
 }
@@ -331,6 +339,73 @@ fn compare(tx: &mut Tx, doing: &Doing, new: &Suite, cases: &[Case], c: &Contents
     Ok(())
 }
 
+/// What failed in a run, for a later run to try again (MQ-5). In no attempt does it matter that the
+/// test passed later.
+pub fn failed(v: &View, run: &str) -> Result<Vec<FailedCase>, Fault> {
+    let mut all = BTreeSet::new();
+    for s in v.list::<Suite>(&(run,), None, usize::MAX)?.items.iter().filter(|s| s.failed > 0) {
+        all.extend(cases_of(v, s)?);
+    }
+    Ok(all.into_iter().collect())
+}
+fn cases_of(v: &View, s: &Suite) -> Result<Vec<FailedCase>, Fault> {
+    let all = s.cases(v)?.into_iter().filter(|c| c.outcome == TestOutcome::Failed);
+    Ok(all.map(|c| FailedCase { step: s.step.clone(), test: c.test, seed: c.seed }).collect())
+}
+/// What this attempt has to try again: what the run was told, and what its own earlier attempts found.
+pub(crate) fn to_repeat(v: &View, run: &Run, s: &StepRun) -> Result<Vec<FailedCase>, Fault> {
+    let mut all: BTreeSet<FailedCase> = run.cases.iter().filter(|c| c.step == s.id).cloned().collect();
+    if s.attempt > 1 {
+        let suites = v.list::<Suite>(&(&s.run, s.at, s.item), None, usize::MAX)?.items;
+        for old in suites.iter().filter(|o| o.attempt < s.attempt && o.failed > 0) {
+            all.extend(cases_of(v, old)?);
+        }
+    }
+    Ok(all.into_iter().collect())
+}
+pub(crate) enum Repeated {
+    /// There was nothing to try again, or all of it passed.
+    Fine,
+    Failed(usize),
+    /// Neither passed nor failed: the results do not mention them.
+    Missing(usize),
+}
+/// How the cases went that this attempt had to try again.
+pub(crate) fn repeated(v: &View, run: &Run, s: &StepRun) -> Result<Repeated, Fault> {
+    let asked = to_repeat(v, run, s)?;
+    if asked.is_empty() {
+        return Ok(Repeated::Fine);
+    }
+    // Parts of a split step share the work, so what one does not mention may be in another.
+    let whole = s.each.as_ref().is_none_or(|e| e["part"].is_null());
+    let mut done: BTreeMap<String, Vec<(Option<String>, TestOutcome)>> = BTreeMap::new();
+    for suite in v.list::<Suite>(&(&s.run, s.at, s.item, s.attempt), None, usize::MAX)?.items {
+        for c in suite.cases(v)? {
+            done.entry(c.test).or_default().push((c.seed, c.outcome));
+        }
+    }
+    let (mut failed, mut missing) = (0, 0);
+    for c in &asked {
+        // Without a seed any result of the test counts.
+        let mut of = done.get(&c.test).into_iter().flatten().filter(|(s, _)| c.seed.is_none() || *s == c.seed);
+        match of
+            .clone()
+            .find(|(_, o)| *o == TestOutcome::Failed)
+            .or_else(|| of.find(|(_, o)| *o == TestOutcome::Passed))
+        {
+            Some((_, TestOutcome::Failed)) => failed += 1,
+            Some(_) => {}
+            None => missing += 1,
+        }
+    }
+    Ok(match (failed, missing) {
+        (0, 0) => Repeated::Fine,
+        (0, _) if !whole => Repeated::Fine,
+        (0, n) => Repeated::Missing(n),
+        (n, _) => Repeated::Failed(n),
+    })
+}
+
 /// If every test that failed in this attempt is set aside, how many there are.
 pub(crate) fn only_set_aside(tx: &Tx, doing: &Doing, a: &Attempt, step: &str) -> Result<Option<usize>, Fault> {
     let suites = tx.list::<Suite>(&(&a.run, a.at, a.item, a.attempt), None, usize::MAX)?.items;
@@ -494,7 +569,7 @@ impl Query for Results {
     }
 }
 /// The results to compare with: of the latest run on `commit`, or of the one before `run`.
-fn base(v: &View, run: &Run, step: &str, commit: Option<&str>) -> Result<Vec<Suite>, Fault> {
+pub(crate) fn base(v: &View, run: &Run, step: &str, commit: Option<&str>) -> Result<Vec<Suite>, Fault> {
     let mut all = Vec::new();
     if let Some(c) = commit {
         all = v.by::<Suite>("contents", &(&run.workflow, step, c), None, 200)?.items;

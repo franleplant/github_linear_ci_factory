@@ -299,6 +299,11 @@ pub struct Step {
     /// Divides test files over several machines by how long they took before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub split: Option<Split>,
+    /// Files in the repository that the command depends on, such as `src/**`. If they and everything
+    /// else it is given are as in an earlier run, that result is used again. Name all of them: the
+    /// command can read others, but a change to those is not noticed.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub reuse: Vec<String>,
 
     /// A command, run by `bash -e`. Give it values through `env`, not with `{{ }}`, so that text
     /// other people wrote is never read as a command.
@@ -929,6 +934,12 @@ fn step_problems(c: &mut Checker, s: &Step, before: &BTreeSet<String>, known: &K
     c.condition("when", s.when.as_ref(), before);
     if usize::from(s.each.is_some()) + usize::from(!s.matrix.is_empty() || s.split.is_some()) > 1 {
         c.say("each", "Use either each, or matrix and split.");
+    }
+    if !s.reuse.is_empty() && s.run.is_none() {
+        c.say("reuse", "Only the results of commands can be used again.");
+    }
+    if s.reuse.iter().any(|p| !is_inside(p)) {
+        c.say("reuse", "Give paths inside the repository, without .. and not starting with /.");
     }
     if s.without.iter().any(|w| w.is_empty() || w.keys().any(|k| !s.matrix.contains_key(k))) {
         c.say("without", "Name settings that are in the matrix.");

@@ -5,12 +5,15 @@ use code::model::{BranchDeleted, BranchMoved, HEADS, Ref, Repo};
 use kernel::{Event, EventType, Fault, Scope, Tx, View};
 use objects::object::Mode;
 use objects::{Oid, Source, walk};
+use workflows::expr::fits;
 use workflows::in_code::{self, Code, CodeFile, FOLDER};
 use workflows::model::{Check, CheckEnded, CheckState};
 
 /// The most files, and bytes in one, that are looked at.
 const FILES: usize = 200;
 const LARGEST: usize = 256 << 10;
+/// Beyond this many files, results are not used again.
+const ENTRIES: usize = 200_000;
 
 /// Before workflows look at the same event, so that what a push brings is in force for that push.
 pub fn on_branch(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
@@ -88,6 +91,53 @@ pub fn on_check(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
 /// How workflows know whether code can be relied on.
 pub struct Trust;
 impl Code for Trust {
+    fn fingerprint(&self, v: &View, repo: &str, commit: &str, patterns: &[String]) -> Result<Option<String>, Fault> {
+        v.as_system("only whether files changed is learned from it", |v| {
+            let (Some(r), Ok(id)) = (v.get::<Repo>(&repo.to_owned())?, commit.parse::<Oid>()) else { return Ok(None) };
+            let code = r.reader(v)?;
+            if code.kind(id)? != Some(objects::object::Kind::Commit) {
+                return Ok(None);
+            }
+            let mut open = vec![(String::new(), code.commit(id).map_err(code::packs::fault)?.tree)];
+            let (mut seen, mut found) = (0, Vec::new());
+            while let Some((folder, tree)) = open.pop() {
+                for e in code.tree(tree).map_err(code::packs::fault)? {
+                    seen += 1;
+                    if seen > ENTRIES {
+                        return Ok(None);
+                    }
+                    let path = format!("{folder}{}", String::from_utf8_lossy(&e.name));
+                    if e.mode == Mode::Folder {
+                        open.push((format!("{path}/"), e.id));
+                    } else if patterns.iter().any(|p| fits(p, &path)) {
+                        found.push(format!("{path}\0{:?}\0{}", e.mode, e.id));
+                    }
+                }
+            }
+            found.sort();
+            Ok(Some(kernel::log::sha256_hex(found.join("\n").as_bytes())))
+        })
+    }
+    fn changed(&self, v: &View, repo: &str, base: Option<&str>, commit: &str) -> Result<Vec<String>, Fault> {
+        let (Some(r), Ok(id)) = (v.get::<Repo>(&repo.to_owned())?, commit.parse::<Oid>()) else {
+            return Ok(Vec::new());
+        };
+        let code = r.reader(v)?;
+        let damaged = |e| code::packs::fault(e);
+        let base = base.and_then(|b| b.parse::<Oid>().ok());
+        for c in [Some(id), base].into_iter().flatten() {
+            if code.kind(c)? != Some(objects::object::Kind::Commit) {
+                return Ok(Vec::new());
+            }
+        }
+        let new = code.commit(id).map_err(damaged)?;
+        let old = match base.or_else(|| new.parents.first().copied()) {
+            Some(old) => Some(code.commit(old).map_err(damaged)?.tree),
+            None => None,
+        };
+        let all = objects::diff::trees(&code, old, Some(new.tree)).map_err(damaged)?;
+        Ok(all.into_iter().map(|c| c.path).collect())
+    }
     fn is_trusted(&self, v: &View, repo: &str, commit: &str) -> Result<bool, Fault> {
         v.as_system("whether a run may be given secrets depends on it", |v| {
             let (Some(r), Ok(id)) = (v.get::<Repo>(&repo.to_owned())?, commit.parse::<Oid>()) else { return Ok(false) };
