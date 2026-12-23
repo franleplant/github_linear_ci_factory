@@ -707,6 +707,10 @@ impl Machine<'_> {
         let a: workflows::engine::Attempt = serde_json::from_value(work["attempt"].clone()).unwrap();
         let sent = move |tx: &mut Tx| workflows::kept::keep(tx, &me, &a, name, 0, &kept);
         o.engine.act("r", "machines.send", Actor::nobody("api"), o.now.get(), sent).unwrap();
+        self.done(work, ok);
+    }
+    /// A step ended and left nothing.
+    fn done(&self, work: &Value, ok: bool) {
         self.ask("machines.finish", json!({ "attempt": work["attempt"], "ok": ok, "note": "", "by_command": !ok }));
         self.settle();
     }
@@ -1100,6 +1104,73 @@ fn evidence_that_a_run_can_repeat_is_made_again_on_what_lands() {
     s.machines[m].settle();
     let left = o.entry(&e)["entry"].clone();
     assert_eq!((&left["state"], &left["removal"]["cause"]), (&json!("removed"), &json!("policy")), "{left}");
+}
+
+const KEPT: &str = ".forge/workflows/test.toml";
+/// A workflow in the repository that gives the check with this command.
+fn runs(command: &str, more: &str) -> String {
+    format!(
+        "name = 'Test'\non = [{{ event = 'queue.testing' }}]\n[[steps]]\nid = 'test'\nrun = '{command}'\ncheck = 'test'\n{more}"
+    )
+}
+/// CODE-17 and CODE-18: a change that renames the command of a check can land, once someone who
+/// manages the repository accepted exactly that change, and only what they accepted counts.
+#[test]
+fn an_accepted_definition_of_a_check_is_the_one_that_tests_what_lands() {
+    let mut o = Org::new(json!({ "most": 1, "at_once": 2, "retries": 0, "wait_minutes": 0 }));
+    o.rule(json!({}));
+    let first = runs("make old", "");
+    o.main = o.push(&o.boss, "main", Some(o.main), &[o.main], &[("a", "1"), (KEPT, &first)]);
+    o.rule(json!({ "queue": true, "checks": ["test"], "bypass": [{ "member": o.boss.member }] }));
+    // Whether a check gets weaker is a question of its own (EV-10), so it is not asked here.
+    o.ok(&o.boss, "evidence.set_policy", json!({ "repo": o.repo, "settings": { "warnings_accepted": false } }));
+    let m = Machine::add(&o, "M");
+    let accept = |p: (u64, Oid)| o.ok(&o.boss, "pulls.accept_rules", json!({ "pull": p.0, "head": p.1 }));
+    let entry = |e: &str| o.entry(e)["entry"].clone();
+    let redefined = |e: &str| o.entry(e)["tests"][0]["test"]["redefined"].clone();
+    let command = |work: &Value| work["command"].as_str().unwrap().to_owned();
+
+    // Two at once: the one behind stands on the definition that the first one brings.
+    let new = runs("make new", "");
+    let p = o.propose("rename", &[(KEPT, &new)]);
+    let q = o.propose("other", &[(KEPT, &first), ("b", "1")]);
+    accept(p);
+    let (e, f) = (o.queue(p), o.queue(q));
+    for _ in 0..2 {
+        let work = m.take();
+        assert_eq!(command(&work), "make new");
+        m.done(&work, true);
+    }
+    assert_eq!((&entry(&e)["state"], &entry(&f)["state"]), (&json!("merged"), &json!("merged")));
+    assert_eq!((redefined(&e), redefined(&f)), (json!([KEPT]), json!([KEPT])));
+
+    // From then on it is in force, and is nobody's own any more.
+    let p = o.propose("later", &[(KEPT, &first), ("c", "1")]);
+    let e = o.queue(p);
+    let work = m.take();
+    assert_eq!((command(&work), redefined(&e)), ("make new".into(), json!([])));
+    m.done(&work, true);
+
+    // These start from what is there now.
+    let tip = o.ok(&o.boss, "pulls.get", json!({ "pull": p.0 }))["pull"]["landed"]["commit"].clone();
+    let tip: Oid = tip.as_str().unwrap().parse().unwrap();
+    let edit = |branch: &str, text: &str| {
+        let head = o.push(&o.boss, branch, None, &[tip], &[("a", "1"), ("b", "1"), ("c", "1"), (KEPT, text)]);
+        let input = json!({ "repo": o.repo, "branch": branch, "title": branch, "description": "Why." });
+        (o.ok(&o.boss, "pulls.create", input)["pull"]["id"].as_u64().unwrap(), head)
+    };
+
+    // One that nobody accepted does not get in line, so it never judges itself.
+    let p = edit("sly", &runs("true", ""));
+    let no = o.no(&o.boss, "queue.add", json!({ "pull": p.0, "head": p.1 }));
+    assert!(no.contains("has to accept that"), "{no}");
+
+    // Accepting how a check is defined does not let a workflow do more than before.
+    let p = edit("wide", &runs("make new", "[may]\nreach = ['evil.example']\n"));
+    accept(p);
+    o.queue(p);
+    let work = m.take();
+    assert!(!work.to_string().contains("evil.example"), "{work}");
 }
 
 /// MQ-2: of several that land together, only the one whose evidence does not hold leaves.

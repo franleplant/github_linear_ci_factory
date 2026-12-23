@@ -191,6 +191,20 @@ impl Code for Trust {
         let bytes = code.blob(e.id).map_err(damaged)?;
         Ok((bytes.len() <= LARGEST).then(|| String::from_utf8_lossy(&bytes).into_owned()))
     }
+    fn agreed(&self, v: &View, repo: &str, commit: &str) -> Result<Vec<CodeFile>, Fault> {
+        v.as_system("what the queue tests follows the changes that were accepted", |v| {
+            let all = v.by::<queue::model::Test>("commit", &(repo, commit), None, usize::MAX)?.items;
+            let Some(t) = all.into_iter().rfind(|t| !t.redefined.is_empty()) else { return Ok(Vec::new()) };
+            let Some(r) = v.get::<Repo>(&t.repo)? else { return Ok(Vec::new()) };
+            if is_outside(v, &r)? {
+                return Ok(Vec::new());
+            }
+            let tip = ::pulls::change::tip(v, &r, &t.branch)?;
+            let mut files = read(v, &r, tip, t.commit)?;
+            files.retain(|f| t.redefined.contains(&f.path));
+            Ok(files)
+        })
+    }
     fn cases(&self, v: &View, workflow: &str, contents: &Contents) -> Result<Vec<FailedCase>, Fault> {
         crate::queue::cases(v, workflow, contents)
     }

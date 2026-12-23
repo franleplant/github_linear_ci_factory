@@ -408,3 +408,12 @@ covers = "code"
 file = "crates/sim/tests/queue.rs"
 check = "only_a_person_who_manages_the_repository_changes_the_settings"
 limits = "One history written by hand, with one setting. Who counts as there in person is decided by the server, and is shown with accounts."
+
+[[claim]]
+supports = ["CODE-17", "CODE-18", "MQ-2"]
+claim = "Once a person who manages the repository accepted a change to the definition of a check, what the queue tests is judged by the new definition, and so is whatever stands behind it. A change that nobody accepted is not queued, and one that would let a workflow do more is not run."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "an_accepted_definition_of_a_check_is_the_one_that_tests_what_lands"
+limits = "One history written by hand, with one workflow. It does not show a stack, or two changes to the same workflow in line together."

@@ -4220,6 +4220,8 @@ export type QueueTest = {
   untrusted?: Untrusted | null;
   /** Its checks may have passed, and runs still have to make evidence again that the rules ask for (MQ-2). */
   proving?: boolean;
+  /** The workflow files that count here as this version has them, because people who manage the repository accepted every change to them (CODE-17). */
+  redefined?: (string)[];
   /** In millionths of a dollar. */
   cost: number;
 };
