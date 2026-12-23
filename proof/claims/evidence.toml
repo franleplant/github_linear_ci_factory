@@ -544,3 +544,21 @@ file = "web/e2e/what-holds.spec.ts"
 check = "a claim is disputed, asked about and reviewed, and settings decide whose reports count"
 limits = "One change. Most coverage tools say that a line ran and not which test ran it, and then the page names the tool."
 completes = true
+
+[[claim]]
+supports = ["EV-24", "CHAT-5"]
+claim = "Evidence and claims that are linked in a conversation have a card there, and only for those who may see them."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "shared_evidence_is_shown_only_to_those_who_may_see_it"
+limits = "One failing result, one claim, and one agent without access."
+
+[[claim]]
+supports = ["EV-24"]
+claim = "A recording plays, and a failing case is read step by step, in the conversation where someone shares it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "evidence is shared in a conversation, and read and played there"
+limits = "One recording and one failing case in Chromium. A link to a moment opens the recording from its start in a conversation. Claims from tickets have no card."

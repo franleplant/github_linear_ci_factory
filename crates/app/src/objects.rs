@@ -1,6 +1,7 @@
 //! What chat is told about the rest of the product. An area whose objects people talk about adds
 //! its kind here.
 
+use ::evidence::glance::{self, Glance};
 use ::pulls::{Pull, State};
 use access::model::MemberAdded;
 use chat::{Card, CardAction, Objects, Tone};
@@ -102,8 +103,25 @@ fn pull_card(p: Pull) -> Card {
     }
 }
 
+/// What evidence or a claim says. The web app plays it below its card.
+fn evidence_card(object: &str, kind: &str, page: &str, g: Glance) -> Card {
+    Card {
+        object: object.into(),
+        kind: kind.into(),
+        title: chat::text::excerpt(&g.title, 140),
+        state: g.state.into(),
+        tone: match g.good {
+            Some(true) => Tone::Done,
+            Some(false) => Tone::Failed,
+            None => Tone::Waiting,
+        },
+        path: format!("/evidence/{page}"),
+        actions: vec![],
+    }
+}
+
 impl Objects for Product {
-    const KINDS: &'static [&'static str] = &["ticket", "run", "proposal", "template", "pull"];
+    const KINDS: &'static [&'static str] = &["ticket", "run", "proposal", "template", "pull", "evidence", "claim"];
 
     fn place(v: &View, object: &str) -> Result<Option<Scope>, Fault> {
         match object.split_once(':') {
@@ -112,6 +130,8 @@ impl Objects for Product {
             Some(("template", id)) => Ok(v.get::<Template>(&id.to_owned())?.map(|t| t.scope())),
             Some(("run", id)) => Ok(v.get::<Run>(&id.to_owned())?.map(|r| r.place)),
             Some(("pull", id)) => Ok(pull(v, id)?.map(|p| p.scope())),
+            Some(("evidence", id)) => Ok(glance::result(v, id)?.map(|g| g.scope)),
+            Some(("claim", id)) => Ok(glance::claim(v, id)?.map(|g| g.scope)),
             _ => Ok(None),
         }
     }
@@ -123,6 +143,14 @@ impl Objects for Product {
             Some(("proposal", id)) => return proposal_card(v, id),
             Some(("template", id)) => return template_card(v, id),
             Some(("pull", id)) => return Ok(pull(v, id)?.map(pull_card)),
+            Some(("evidence", id)) => {
+                let g = glance::result(v, id)?;
+                return Ok(g.map(|g| evidence_card(object, "Evidence", &format!("e/{id}"), g)));
+            }
+            Some(("claim", id)) => {
+                let g = glance::claim(v, id)?;
+                return Ok(g.map(|g| evidence_card(object, "Claim", &format!("c/{id}"), g)));
+            }
             _ => return Ok(None),
         };
         let Some(t) = v.get::<Ticket>(&id.to_owned())?.map(|t| t.at(v.now())) else { return Ok(None) };
@@ -227,6 +255,8 @@ mod tests {
         for word in ["#12", "/acme/at/pull:12", "https://plumb.example/acme/pulls/12/code?since=2"] {
             assert_eq!(Product::written(word), Some("pull:12".into()), "{word}");
         }
+        let film = "https://plumb.example/acme/at/evidence:fq364nv1ag1b.0#play:refund@12.5";
+        assert_eq!(Product::written(film), Some("evidence:fq364nv1ag1b.0".into()));
         for word in ["#general", "#012", "#12345678", "/acme/pulls/new", "/acme/at/other:k3f9x", "/tickets/t/", "k3f9x"]
         {
             assert_eq!(Product::written(word), None, "{word}");
