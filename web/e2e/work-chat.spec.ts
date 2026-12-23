@@ -112,7 +112,7 @@ test("a team talks, turns talk into work, and decides, with an agent beside them
 
 test("nothing is lost, repeated or out of order when the connection drops", { tag: "@film" }, async ({ page, request, context }) => {
   const sam = await core(request);
-  const ada = await Agent.join(request, "Noor", "core");
+  const ada = await Agent.join(request, "Kit", "core");
   await signIn(page);
   await open(page, "chat");
   await say(page, "Sam opens a channel, and is about to lose the connection.");
@@ -131,7 +131,7 @@ test("nothing is lost, repeated or out of order when the connection drops", { ta
   for (const text of ["Meanwhile, the tests are through.", "I also merged the small fix."]) await ada.use("chat_post", { conversation: `channel:${channel}`, text });
   const [first] = (await sam.use("chat_read", { conversation: `channel:${channel}` })).messages;
   await ada.use("chat_react", { message: first.id, emoji: "👋" });
-  await say(page, "Noor writes two messages and reacts to one. Sam cannot see that now.");
+  await say(page, "Kit writes two messages and reacts to one. Sam cannot see that now.");
   await page.screenshot({ path: "../evidence-out/chat-offline.png" });
   await context.setOffline(false);
   await expect(says(page, "the small fix")).toBeVisible({ timeout: 15_000 });
@@ -141,7 +141,7 @@ test("nothing is lost, repeated or out of order when the connection drops", { ta
   const kept = (await ada.use("chat_read", { conversation: `channel:${channel}` })).messages.map((m: { text: string }) => m.text);
   expect(texts).toEqual(kept);
   expect(kept).toEqual(["I am on the train, so I may drop out.", "Meanwhile, the tests are through.", "I also merged the small fix.", "First thought from the tunnel.", "And a second one."]);
-  await expect(page.getByRole("button", { name: "👋 1, Noor" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "👋 1, Kit" })).toBeVisible();
 
   // The page closes while offline. The message is still there afterwards, and is sent once.
   await context.setOffline(true);
