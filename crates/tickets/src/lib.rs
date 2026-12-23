@@ -9,7 +9,10 @@ pub mod compact;
 pub mod context;
 pub mod cycles;
 pub mod dates;
+pub mod documents;
 pub mod flow;
+pub mod insights;
+pub mod intake;
 pub mod life;
 pub mod links;
 pub mod memory;
@@ -19,8 +22,13 @@ pub mod ops;
 pub mod outside;
 pub mod projects;
 pub mod proposals;
+pub mod recurring;
+pub mod remarks;
+pub mod targets;
 pub mod templates;
 pub mod temporary;
+pub mod triage;
+pub mod versions;
 pub mod views;
 pub mod work;
 
@@ -104,6 +112,36 @@ pub fn register(r: Registry) -> Registry {
         .query::<views::List>()
         .command::<views::PinView>()
         .command::<views::Remove>()
+        .query::<targets::ListFlagged>()
+        .query::<triage::Suggest>()
+        .command::<recurring::Save>()
+        .query::<recurring::List>()
+        .command::<recurring::Remove>()
+        .query::<insights::Report>()
+        .query::<insights::Behind>()
+        .query::<intake::ShowForm>()
+        .command::<intake::Submit>()
+        .command::<intake::Receive>()
+        .query::<intake::Status>()
+        .command::<intake::Add>()
+        .command::<intake::Tell>()
+        .command::<documents::Create>()
+        .query::<documents::Get>()
+        .query::<documents::List>()
+        .command::<documents::Type>()
+        .query::<documents::Since>()
+        .command::<documents::Edit>()
+        .command::<documents::Archive>()
+        .command::<documents::MakeTicket>()
+        .query::<versions::History>()
+        .query::<versions::Compare>()
+        .command::<versions::Restore>()
+        .command::<remarks::Comment>()
+        .command::<remarks::Reply>()
+        .command::<remarks::Resolve>()
+        .timer("tickets.target", targets::ring)
+        .timer("tickets.recurring", recurring::ring)
+        .effect(intake::MAIL, |_, _, _| Ok(()))
         .query::<cycles::List>()
         .query::<cycles::Get>()
         .command::<projects::Create>()
@@ -121,6 +159,8 @@ pub fn register(r: Registry) -> Registry {
         .timer("tickets.hold", life::hold_may_end)
         .timer("tickets.date", links::date_came)
         .timer("tickets.temporary", temporary::over);
+    let r = documents::register_events(r);
+    let r = targets::register_events(recurring::register_events(intake::register_events(r)));
     let r = projects::register_events(cycles::register_events(views::register_events(r)));
     let r = memory::register_events(proposals::register_events(templates::register_events(r)));
     flow::said::register_events(model::said::register_events(r))

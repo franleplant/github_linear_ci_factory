@@ -223,5 +223,13 @@ fn what_is_written_through_a_program_or_a_run_says_so_wherever_it_is_kept() {
         is(&project, "created_by");
         let update = json!({ "project": project["id"], "health": "on_track", "text": "Going well" });
         is(&ask("projects.post_update", update), "by");
+
+        let doc = ask("documents.create", json!({ "title": format!("Spec {n}"), "team": "core", "text": "Why\n" }));
+        is(&doc, "created_by");
+        is(&doc, "changed_by");
+        is(&ask("documents.comment", json!({ "document": doc["id"], "text": "Really?" })), "by");
+        let replace = json!([{ "find": "Why", "with": "What" }]);
+        ask("documents.edit", json!({ "document": doc["id"], "replace": replace }));
+        is(&ask("documents.history", json!({ "document": doc["id"] }))["sittings"][0], "by");
     }
 }

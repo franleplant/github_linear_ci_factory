@@ -14,7 +14,10 @@ pub mod lease;
 pub mod plan;
 pub mod pulls;
 pub mod queue;
+pub mod repeat;
 pub mod runs;
+pub mod splice;
+pub mod target;
 pub mod tickets;
 pub mod trust;
 

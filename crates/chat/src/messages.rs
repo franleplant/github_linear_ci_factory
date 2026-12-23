@@ -34,7 +34,7 @@ pub struct New {
     /// The part of an object it is about, such as `pull:12#line-3`, for the area that owns it.
     pub part: Option<String>,
     pub decision: Option<String>,
-    pub progress: Option<Progress>,
+    pub progress: Option<MessageProgress>,
     /// Members to tell although the text does not name them, such as those asked to decide.
     pub tell: Vec<String>,
     /// Where the text came from, when it was not written just now.
@@ -437,7 +437,7 @@ pub struct PostIn {
     pub reaches: Option<usize>,
     /// For a lengthy task: post one message, and change it with `chat.edit` as the task goes on.
     #[serde(default)]
-    pub progress: Option<Progress>,
+    pub progress: Option<MessageProgress>,
 }
 impl<O: Objects> Command for Post<O> {
     fn run(tx: &mut Tx, i: PostIn) -> Result<Posted, Fault> {
@@ -484,7 +484,7 @@ pub struct EditIn {
     #[serde(default)]
     pub text: Option<String>,
     #[serde(default)]
-    pub progress: Option<Progress>,
+    pub progress: Option<MessageProgress>,
     #[serde(default)]
     pub reaches: Option<usize>,
 }
