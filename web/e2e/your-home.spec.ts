@@ -1,6 +1,6 @@
 import { expect, look, say, test } from "./film";
 import { Code } from "./machine";
-import { Agent, signIn, signInToEmpty } from "./product";
+import { Agent, asSam, signIn, signInToEmpty } from "./product";
 
 test.beforeAll(async ({ request }) => {
   // After a failure this starts again, and the team is there already.
@@ -115,9 +115,10 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   // The number in the menu counts what needs Sam. On Now it is beside the page, and elsewhere beside Now.
   const side = page.locator(".side");
   let needs = 0;
-  // What other scripts began can still add something, so both are asked again until they agree.
+  // Counted for Sam in person, because a program that acts for Sam cannot do all of it. What other
+  // scripts began can still add something, so both are asked again until they agree.
   await expect(async () => {
-    needs = (await boss.use("home_count", {})).needs;
+    needs = (await asSam(request, "home_count", {})).output.needs;
     await expect(side.getByRole("link", { name: /^What needs you/ }).locator(".badge")).toHaveText(String(needs), { timeout: 500 });
   }).toPass({ timeout: 10_000 });
   await boss.use("tickets_cancel", { ticket: flag, reason: "The storm is over." });
