@@ -1,0 +1,149 @@
+import type { APIRequestContext } from "@playwright/test";
+import { expect, look, say, test } from "./film";
+import { Agent, open, org, signIn } from "./product";
+
+/** The Core team, and Ada who works in it, whatever ran before. */
+async function team(request: APIRequestContext): Promise<{ boss: Agent; ada: Agent }> {
+  const boss = Agent.owner(request);
+  await boss.use("access_create_team", { name: "Core", handle: "core" }).catch(() => undefined);
+  return { boss, ada: await Agent.join(request, "Ada", "core") };
+}
+
+test("a person works from the keyboard, text links itself to the work it names, and a mistake is undone", { tag: "@film" }, async ({ page, request }) => {
+  const { boss, ada } = await team(request);
+  const retry = await boss.use("tickets_create", { team: "core", title: "Retry a payment that timed out", description: "" });
+  await signIn(page);
+  await expect(page.getByRole("button", { name: "New ticket" })).toBeVisible();
+
+  await say(page, "Everything here answers to the keyboard. C writes a new ticket.");
+  await page.keyboard.press("c");
+  await page.getByRole("textbox", { name: "Title" }).fill("Tell customers when we tried again");
+  await say(page, "The description names another ticket and a colleague, in plain text.");
+  await page.getByRole("textbox", { name: "Description" }).fill(`Wait for #${retry.id} first. @Ada knows the payment code.`);
+  await page.keyboard.press("Control+Enter");
+
+  await say(page, "Saved, the ticket's name became a link with its title and state.");
+  const reference = page.locator(".said .reference");
+  await expect(reference).toContainText("Retry a payment that timed out");
+  await expect(reference).toContainText("Not started");
+  await say(page, "Ada, an agent, starts on that other ticket. Watch the link.");
+  await ada.use("tickets_claim", { ticket: retry.id });
+  await expect(reference).toContainText("In progress, Ada");
+  await look(page);
+
+  await say(page, "Now a mistake: this ticket is cancelled.");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.locator(".facts")).toContainText("Cancelled");
+  await expect(page.getByRole("status", { name: "Messages" })).toContainText("Ticket cancelled");
+  await say(page, "There are 30 seconds to take it back. Z does that.");
+  await page.keyboard.press("z");
+  await expect(page.locator(".facts")).toContainText("Not started");
+
+  await say(page, "Control and K finds any page, action, or piece of work.");
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: "Find a page, action or object" }).fill("timed out");
+  await expect(page.getByRole("option", { name: /Retry a payment/ }).first()).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Retry a payment that timed out" })).toBeVisible();
+
+  await say(page, "And the question mark lists every key that works on this page.");
+  await page.keyboard.press("?");
+  await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/shortcuts.png" });
+  await page.keyboard.press("Escape");
+});
+
+test("a permanent address leads to its object, also through signing in", async ({ page, request }) => {
+  const { boss } = await team(request);
+  const ticket = await boss.use("tickets_create", { team: "core", title: "Has an address", description: "" });
+  await open(page, `at/ticket:${ticket.id}`);
+  await page.getByLabel("Access token").fill(process.env.E2E_TOKEN ?? "");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Has an address" })).toBeVisible();
+  // What the page copies is that same address.
+  await page.keyboard.press("y");
+  await expect(page.getByRole("status", { name: "Messages" })).toContainText("Link copied");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${new URL(page.url()).origin}/${org}/at/ticket:${ticket.id}`);
+  // Pasted into text, it becomes a link that shows the title.
+  const other = await boss.use("tickets_create", { team: "core", title: "Mentions it", description: `See ${new URL(page.url()).origin}/${org}/at/ticket:${ticket.id}` });
+  await open(page, `at/ticket:${other.id}`);
+  await expect(page.locator(".said .reference")).toContainText("Has an address");
+
+  for (const path of ["at/ticket:zzzzz", "at/nothing:1", "no-such-page"]) {
+    await open(page, path);
+    await expect(page.getByText("Not here")).toBeVisible();
+  }
+});
+
+test("what a page offers to an agent works as copied", async ({ page, request }) => {
+  const { boss } = await team(request);
+  const ticket = await boss.use("tickets_create", { team: "core", title: "Read by an agent", description: "" });
+  await signIn(page);
+  await open(page, `at/ticket:${ticket.id}`);
+  await expect(page.getByRole("heading", { name: "Read by an agent" })).toBeVisible();
+  const copy = async (name: string) => {
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox", { name: "Find a page, action or object" }).fill("for an agent");
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name, exact: true }).click();
+    const text = await page.evaluate(() => navigator.clipboard.readText());
+    await page.keyboard.press("Escape");
+    return JSON.parse(text).params;
+  };
+  const read = await copy("Copy request Ticket");
+  expect((await boss.use(read.name, read.arguments)).ticket.title).toBe("Read by an agent");
+  const act = await copy("Copy request Claim");
+  await boss.use(act.name, act.arguments);
+  await expect(page.locator(".facts")).toContainText("In progress");
+});
+
+test("a lost reply does not do the work twice, and the page says when it is not current", async ({ page, request }) => {
+  await team(request);
+  await signIn(page);
+  await open(page, "tickets/open");
+  let lost = 0;
+  await page.route("**/tickets.create", async (route) => {
+    // The server does the work, and its first two answers never arrive.
+    await route.fetch();
+    if (++lost <= 2) await route.abort();
+    else await route.continue();
+  });
+  await expect(page.getByRole("button", { name: "New ticket" })).toBeVisible();
+  const title = `Only once ${Date.now()}`;
+  await page.keyboard.press("c");
+  await page.getByRole("textbox", { name: "Title" }).fill(title);
+  await page.getByRole("button", { name: "Create ticket" }).click();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  expect(lost).toBe(3);
+  await open(page, "tickets/open");
+  await expect(page.locator(".row", { hasText: title })).toHaveCount(1);
+
+  await page.context().setOffline(true);
+  await expect(page.getByText("Not connected.")).toBeVisible();
+  await page.context().setOffline(false);
+  await expect(page.getByText("Not connected.")).toBeHidden({ timeout: 15_000 });
+});
+
+test("the theme, and shortcuts of one letter, can be chosen", async ({ page, request }) => {
+  await team(request);
+  await signIn(page);
+  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const before = await background();
+  await page.getByRole("button", { name: /Sam/ }).click();
+  await page.getByRole("menuitem", { name: "Appearance and language" }).click();
+  await page.getByRole("radio", { name: "Dark" }).check();
+  expect(await background()).not.toBe(before);
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("#main h1")).toBeVisible();
+
+  await page.keyboard.press("?");
+  await page.getByRole("checkbox", { name: "Use shortcuts of a single letter" }).uncheck();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("c");
+  await page.waitForTimeout(300);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("dialog", { name: "Command menu" })).toBeVisible();
+});

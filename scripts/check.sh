@@ -31,6 +31,11 @@ web() {
   fi
   node web/check/text.ts
   node --test --test-reporter=dot 'web/check/*.test.ts'
+  # Scripts take test and expect from film.ts, so that any of them can be filmed at a human pace.
+  if grep -rlE '\b(test|expect)\b.*from "@playwright/test"' web/e2e | grep -v '^web/e2e/film.ts$'; then
+    echo 'Import test and expect from "./film" in these files, and not from "@playwright/test". See docs/BUILD.md, Recordings.' >&2
+    return 1
+  fi
   (cd web && npm run -s build)
 }
 e2e() { packages; scripts/e2e.sh; }

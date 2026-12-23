@@ -99,3 +99,17 @@ Every text goes through `t("…")`, `plural(n, …)`, or `rich("…", …)` for 
 - Sentence case. No exclamation marks and no dots at the end of what is still going on.
 
 `node web/check/text.ts` finds text that skips `t`, words we do not use, raw colors, and styles that break from right to left (`left`, `margin-right`: use `inline-start` and `inline-end`). Set the language to `en-XA` or `ar-XB` in `localStorage.prefs` to see what is not translated, or the whole product from right to left.
+
+## What is checked for you
+
+`web/e2e/every-view.spec.ts` follows every link in the product and checks each view it finds, so your screens are included the day you add them:
+
+- WCAG 2.2 AA as far as a program can tell, in light, dark, and on a phone
+- everything reached with Tab, with focus showing
+- no scrolling sideways at 390 and 320 pixels
+- loading, offline, error, and no access, and no crash when any one read fails
+- what a new organization sees
+- text that is not translated, and the layout from right to left
+- the engines of Firefox and Safari, and an iPhone
+
+So leave content in your area at the end of your script in `web/e2e`: a view nobody can reach is a view nobody checked. A crash names the page and the read that caused it.
