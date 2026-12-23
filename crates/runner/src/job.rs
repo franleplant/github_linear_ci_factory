@@ -13,7 +13,7 @@ use base64::Engine as _;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, VecDeque};
 use std::fs;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -173,6 +173,26 @@ fn attempt(
         Err(e) => Err(e),
     }
 }
+/// Copies a text file without the secrets of the step (G14). Gives false for one that is not text:
+/// changing a program or a picture would break it.
+fn hide_in(from: &Path, to: &Path, hide: &[String]) -> std::io::Result<bool> {
+    let mut from = BufReader::new(fs::File::open(from)?);
+    if from.fill_buf()?.contains(&0) {
+        return Ok(false);
+    }
+    let mut hider = Hider::new(hide.iter().map(String::as_str)).map_err(std::io::Error::other)?;
+    let mut to = BufWriter::new(fs::File::create(to)?);
+    let mut buffer = vec![0; 256 << 10];
+    loop {
+        match from.read(&mut buffer)? {
+            0 => break,
+            n => to.write_all(&hider.feed(&buffer[..n]))?,
+        }
+    }
+    to.write_all(&hider.finish())?;
+    to.flush()?;
+    Ok(true)
+}
 /// A log is only waited for as long as a result would be.
 fn go_on_for(since: Instant) -> bool {
     since.elapsed() < Duration::from_secs(7 * 24 * 3600)
@@ -277,7 +297,7 @@ impl Step<'_> {
         drop(pod);
 
         let Some(status) = ended else {
-            self.keep(&room.0)?;
+            self.keep(&room.0, hide)?;
             self.save_all(&room.0, &caches)?;
             return Ok(Value::Null);
         };
@@ -295,7 +315,7 @@ impl Step<'_> {
             })
         };
         // Also after a failure, when results and recordings are needed most.
-        self.keep(&room.0)?;
+        self.keep(&room.0, hide)?;
         if result.is_ok() {
             self.save_all(&room.0, &caches)?;
         }
@@ -440,7 +460,7 @@ impl Step<'_> {
         folder::own(&to, root).while_(&doing)
     }
     /// Keeps what the step leaves behind.
-    fn keep(&self, room: &Path) -> Result<()> {
+    fn keep(&self, room: &Path, hide: &[String]) -> Result<()> {
         let work = room.join("work");
         for (n, k) in self.w.keep.iter().enumerate() {
             let doing = format!("Keeping {}", k.path);
@@ -450,6 +470,8 @@ impl Step<'_> {
             }
             for name in &found {
                 let at = folder::inside(&work, name).while_(&doing)?;
+                let clean = room.join("clean");
+                let at = if hide_in(&at, &clean, hide).while_(&doing)? { clean } else { at };
                 let what = [("keep", n.to_string()), ("name", name.clone())];
                 let what = what.each_ref().map(|(k, v)| (*k, v.as_str()));
                 again(self.go_on, || self.s.send(&self.w.attempt, &what, &at)).map_err(|e| match e {
