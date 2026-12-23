@@ -100,19 +100,23 @@ plumbline code push web '[{"name": "refs/heads/next", "to": "1111111111111111111
 A rule says what has to be true before a branch changes. It covers one branch, or every branch that matches a pattern. When several rules cover a branch, all of them apply.
 
 ```sh
-RULE=$(plumbline code set-rule web '{"pattern": "main", "checks": ["test"], "approvals": 1}' --only id)
+plumbline rules propose code.set_rule '{"repo": "web", "rule": {"pattern": "main", "checks": ["test"], "approvals": 1}}' "So that main always works"
+# A person agrees to it in Plumbline, under Agents, Rules.
 plumbline code rules web --branch main
+RULE=$(plumbline code rules web --only rules.0.id)
 ```
+
+Only a person can set a rule, and always with a reason that whoever it stops can read. So a program [proposes](rules.md) it, and `code set-rule` is refused there. On screen, people set rules under Rules in the repository.
 
 Not sure what a rule would stop? With `report_only`, it says what it would have refused and refuses nothing.
 
 ```sh
-plumbline code set-rule web '{"pattern": "main", "checks": ["test"], "approvals": 2, "report_only": true}' --id $RULE
+plumbline code set-rule web '{"pattern": "main", "checks": ["test"], "approvals": 2, "report_only": true}' "To see what two approvals would stop" --id $RULE   # refused
 ```
 
 Every version of a rule is kept, with who set it.
 
 ```sh
 plumbline code rule-history web $RULE
-plumbline code remove-rule web $RULE
+plumbline code remove-rule web $RULE "Nobody needs it any more"   # refused
 ```

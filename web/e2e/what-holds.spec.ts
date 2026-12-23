@@ -2,6 +2,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, look, say, test } from "./film";
+import { type Line, Mind } from "./mind";
 import { Machine } from "./stand-in";
 import { Agent, open, org, signIn } from "./product";
 import { type Shop, claims, shop } from "./shop";
@@ -187,6 +188,8 @@ test("a claim is disputed, asked about and reviewed, and settings decide whose r
   await page.getByRole("textbox", { name: "Why" }).fill("Old receipts are printed for years.");
   await page.getByRole("button", { name: "Ask for stronger evidence" }).click();
   await expect(claim.getByText("asks for this to be at least")).toBeVisible();
+  await claim.getByRole("button", { name: "Stop asking" }).click();
+  await expect(claim.getByText("asks for this to be at least")).toBeHidden();
   await choose("Dispute");
   await page.getByRole("textbox", { name: "What is not right about it" }).fill("The migration rewrites them.");
   await page.getByRole("dialog").getByRole("button", { name: "Dispute claim" }).click();
@@ -233,6 +236,55 @@ test("a claim is disputed, asked about and reviewed, and settings decide whose r
   expect(view.claims.find((c: { claim: { id: string } }) => c.claim.id === ids.clerks).standing.failing).toBe(false);
   await open(page, path);
   await expect(page.getByText("this repository does not accept reports from there").first()).toBeVisible();
+});
+
+test("an agent is asked for evidence and supplies it, and what was asked for is settled by what ran", { tag: "@film" }, async ({ page, request }) => {
+  const { shop, path, boss, on } = await change(page, request, "stall");
+  const { id: claim } = await shop.ada.use("evidence_add_claim", { on, text: "An order that was given back cannot be given back a second time." });
+  const link = { repo: shop.repo, claim, check: "cargo test/refund::an_order_goes_back_once", reading: "One order is given back whole. Trying it again is refused." };
+  const script: Line[] = [
+    { thought: "A test of this branch tries exactly this.", uses: [["plan", { milestones: [{ text: "Look for what tries this already", done: true }, { text: "Link it to the claim", done: false }] }]] },
+    { uses: [["use", { operation: "evidence.link", input: link }]] },
+    { uses: [["finish", { outcome: "done", summary: "A test on this branch gives an order back twice, and the second time is refused. I linked it to the claim. It tries one order only." }]] },
+  ];
+  const mind = new Mind((turn) => script[Math.min(turn, script.length - 1)] as Line, 1500);
+  let provider: { id: string } | undefined;
+  try {
+    provider = await boss.use("providers_connect", { kind: "compatible", name: "Models for the stall", address: await mind.start(), models: [{ name: "stall-large", context: 100_000, output: 4000, costs: { input: 3, output: 15 } }] });
+    await boss.use("agents_save", {
+      text: `name = "Prover"\nabout = "Shows whether a claim holds"\nmodel = "stall-large"\ninstructions = "Never weaken a check."\ntools = ["evidence.*"]\nmay = { write = ["repo:${shop.repo}"] }\nlimits = { dollars = 1 }`,
+    });
+    await signIn(page);
+    await open(page, path);
+    const row = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: /cannot be given back a second time/ }) });
+    await row.scrollIntoViewIfNeeded();
+    await expect(row.getByText("Nothing shows this yet. It is only said.")).toBeVisible();
+    await say(page, "Nothing shows that this claim holds. Sam asks an agent to find out.");
+    await row.getByRole("button", { name: "More for this claim" }).click();
+    await page.getByRole("menuitem", { name: "Ask for stronger evidence" }).click();
+    const form = page.getByRole("dialog");
+    await form.getByRole("combobox", { name: "Who should supply it" }).selectOption({ label: "Prover" });
+    await form.getByRole("textbox", { name: "Why" }).fill("This is about money. Try it twice.");
+    await look(page);
+    await form.getByRole("button", { name: "Ask for stronger evidence" }).click();
+    await expect(row.getByText("asks for this to be at least")).toBeVisible();
+    const run = row.getByRole("link", { name: /Prover/ });
+    await expect(run).toBeVisible({ timeout: 30_000 });
+    await page.screenshot({ path: "../evidence-out/evidence-asked.png" });
+    await say(page, "It starts at once. The claim shows who asked, what for, and the agent's work.");
+
+    // Nobody has to say that it is done. The claim is supported as strongly as was asked, so it is.
+    await expect(row.getByText("asks for this to be at least")).toBeHidden({ timeout: 30_000 });
+    await expect(row.getByText("Tested").first()).toBeVisible();
+    await expect(row.getByText("One order is given back whole. Trying it again is refused.")).toBeVisible();
+    await say(page, "It linked a test that ran on this version. That is as strong as Sam asked for, so the request is settled.");
+    await expect(row.getByRole("button", { name: "Accept match" })).toBeVisible();
+    await say(page, "Whether the test means what the claim says is still for a person to accept.");
+    expect(JSON.stringify(mind.heard[0]?.messages)).toContain("This is about money. Try it twice.");
+  } finally {
+    if (provider) await boss.use("providers_disconnect", { provider: provider.id });
+    mind.stop();
+  }
 });
 
 test("the evidence fits a phone and the dark", async ({ page, request }) => {
