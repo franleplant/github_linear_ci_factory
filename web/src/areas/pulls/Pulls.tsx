@@ -207,10 +207,12 @@ function New() {
   );
 }
 function Branches(p: { repo: string; label: string; at: string | null; not?: string | undefined; onPick: (name: string) => void }) {
-  const found = useRead("code.find_version", { repo: p.repo, text: "" }).data?.branches ?? [];
+  const read = useRead("code.find_version", { repo: p.repo, text: "" });
+  const found = read.data?.branches ?? [];
   return (
     <div data-chosen={p.at != null}>
-      <Picker label={p.label} placeholder={p.at == null ? t("Type to find") : t("{branch} (type to change)", { branch: p.at })} options={found.filter((b) => b !== p.not).map((b) => ({ value: b, name: b }))} onPick={p.onPick} />
+      {/* What is typed before the branches are there would find nothing. */}
+      <Picker label={p.label} busy={read.isPending} placeholder={p.at == null ? t("Type to find") : t("{branch} (type to change)", { branch: p.at })} options={found.filter((b) => b !== p.not).map((b) => ({ value: b, name: b }))} onPick={p.onPick} />
     </div>
   );
 }
