@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         # Few jobs, because GitHub runs about twenty at once, and everyone waits for the same ones.
-        stage: [rust web evidence, e2e, kani spec runner postgres]
+        stage: [rust web evidence, e2e-1, e2e-2, kani spec runner postgres]
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
@@ -35,12 +35,12 @@ jobs:
           restore-keys: ${{ matrix.stage }}-
       - run: scripts/check.sh ${{ matrix.stage }}
       # Films take minutes, so they are made once for each change that reached main.
-      - if: github.ref == 'refs/heads/main' && matrix.stage == 'e2e'
+      - if: github.ref == 'refs/heads/main' && matrix.stage == 'e2e-2'
         run: scripts/record.sh
-      - if: always() && matrix.stage == 'e2e'
+      - if: always() && startsWith(matrix.stage, 'e2e')
         uses: actions/upload-artifact@v4
         with:
-          name: recordings
+          name: recordings-${{ matrix.stage }}
           path: evidence-out
   # Shown on main and not part of "checked": how busy the machine is can fail it.
   speed:
