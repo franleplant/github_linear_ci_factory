@@ -67,7 +67,8 @@ export function PlacePublishing(p: { place: Scope; restricted: boolean; canManag
                       title={workflow}
                       meta={
                         <>
-                          {t("may publish to {place}", { place: to })} · <Who id={x.by} /> <Time at={x.at} />
+                          {t("may publish to {place}", { place: to })} · <Who id={x.by} />{" "}
+                          <Time at={x.at} />
                         </>
                       }
                       actions={

@@ -3,6 +3,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use files::store::Files;
 use kernel::store::MemStore;
 use kernel::{Actor, Engine, Fault, Refusal};
 use serde_json::{Value, json};
@@ -17,7 +18,7 @@ struct Org {
 }
 impl Org {
     fn new() -> Self {
-        let engine = Engine::new(app::registry(), Arc::new(MemStore::default()));
+        let engine = app::engine(Arc::new(MemStore::default()), Files::memory());
         let boss = world::found(&engine, "r").owner;
         Org { engine, boss }
     }
@@ -168,5 +169,59 @@ fn no_one_gives_a_workflow_what_they_do_not_have() {
         let w = o.ok(3, &o.boss, "workflows.save", input);
         o.ok(3, &o.boss, "workflows.turn_on", json!({ "workflow": w["id"] }));
         assert!(o.at(4, &paul, "workflows.take_over", json!({ "workflow": w["id"] })).is_err());
+    }
+}
+
+/// ACC-5 and ACC-11. Everything written about work keeps the program and the run it came through,
+/// so that it can never be shown as written by the person.
+#[test]
+fn what_is_written_through_a_program_or_a_run_says_so_wherever_it_is_kept() {
+    let o = Org::new();
+    let boss = Actor::member(&o.boss, "api");
+    let ways = [
+        boss.clone(),
+        Actor { client: Some("script".into()), ..boss.clone() },
+        Actor { client: Some("runner".into()), run: Some("r7".into()), ..boss },
+    ];
+    for (n, who) in ways.iter().enumerate() {
+        let ask = |op: &str, input: Value| {
+            let r = world::ask(&o.engine, "r", who, op, input, None, 5);
+            r.unwrap_or_else(|e| panic!("{op}: {e:?}")).output
+        };
+        let is = |v: &Value, field: &str| {
+            let mut author = json!({ "member": o.boss });
+            for (k, v) in [("client", &who.client), ("run", &who.run)] {
+                if let Some(v) = v {
+                    author[k] = json!(v);
+                }
+            }
+            assert_eq!(v[field], author, "{field} of {v}");
+        };
+        let t = ask("tickets.create", json!({ "team": "core", "title": format!("Work {n}"), "unrelated": true }));
+        is(&t, "created_by");
+        let held = ask("tickets.claim", json!({ "ticket": t["id"] }));
+        let note = json!({ "ticket": t["id"], "epoch": held["hold"]["epoch"], "progress": "Half" });
+        is(&ask("tickets.note", note), "author");
+        is(&ask("tickets.notes", json!({ "ticket": t["id"] }))["items"][0], "author");
+
+        let place = json!({ "place": "team:core", "text": format!("Fact {n}") });
+        let fact = ask("memory.save", place);
+        is(&fact, "by");
+        let fact = ask("memory.correct", json!({ "fact": fact["id"], "text": format!("Truth {n}") }));
+        is(&fact, "by");
+        is(&fact["earlier"][0], "by");
+        is(&ask("memory.retire", json!({ "fact": fact["id"], "reason": "Over" }))["retired"], "by");
+
+        let p = ask("proposals.ask", json!({ "goal": "Sell more", "team": "core" }));
+        is(&p, "asked_by");
+        let changes = json!([{ "create": { "title": "Call people" } }]);
+        is(&ask("proposals.write", json!({ "proposal": p["id"], "changes": changes })), "written_by");
+        let template = json!({ "team": "core", "name": format!("Plan {n}"), "parameters": [], "changes": changes });
+        is(&ask("templates.save", template), "changed_by");
+
+        let project = ask("projects.create", json!({ "name": format!("Shop {n}"), "teams": ["core"] }));
+        is(&project, "created_by");
+        let update = json!({ "project": project["id"], "health": "on_track", "text": "Going well" });
+        is(&ask("projects.post_update", update), "by");
     }
 }

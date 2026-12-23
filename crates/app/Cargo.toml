@@ -16,4 +16,6 @@ files.workspace = true
 agents.workspace = true
 workflows.workspace = true
 code.workspace = true
+pulls.workspace = true
 objects.workspace = true
+queue.workspace = true

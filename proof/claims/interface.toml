@@ -17,7 +17,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/every-view.spec.ts"
 check = "every view can be used with the keyboard alone, and shows where it is"
-limits = "Does not judge whether the order makes sense, or operate each control."
+limits = "Up to four pages of one kind. Does not judge whether the order makes sense, or operate each control."
 
 [[claim]]
 supports = ["QUAL-7", "QUAL-6"]
@@ -26,7 +26,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/every-view.spec.ts"
 check = "every view fits a phone and the narrowest screen, with room for fingers"
-limits = "Shows that views fit, not that reviewing, triage and decisions are complete there. Those areas are not built yet."
+limits = "Up to four pages of one kind. Shows that views fit, not that reviewing, triage and decisions are complete there. Those areas are not built yet."
 
 [[claim]]
 supports = ["QUAL-7"]
@@ -35,7 +35,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/browsers.spec.ts"
 check = "a person writes a ticket, sees an agent take it, and finds it again"
-limits = "Playwright's builds of Firefox and WebKit on Linux, not the released browsers. No Android device."
+limits = "Up to four pages of one kind. Playwright's builds of Firefox and WebKit on Linux, not the released browsers. No Android device."
 
 [[claim]]
 supports = ["QUAL-8"]
@@ -44,7 +44,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/every-view.spec.ts"
 check = "every view says so when it is loading, offline, broken or closed to the reader"
-limits = "Failures are given by the check in place of the server. Does not judge the design of the states."
+limits = "One page of each kind. Failures are given by the check in place of the server. Does not judge the design of the states."
 
 [[claim]]
 supports = ["QUAL-8", "QUAL-12"]
@@ -144,3 +144,12 @@ covers = "code"
 file = "web/e2e/ui.spec.ts"
 check = "what cannot be undone says so, and what it does, before it is confirmed"
 limits = "One action, removing a template. Forms for such operations carry a sentence instead of a second question, which no script opens yet. MCP and the command line are not covered."
+
+[[claim]]
+supports = ["QUAL-10"]
+claim = "A form that says what it edits never overwrites a change its person has not seen, in any area. Where the form cannot show the change it says that there was one, and saves only when asked again."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/ui.spec.ts"
+check = "forms in every area keep what others change, also where only the server can notice"
+limits = "A team and a template. That every form says what it edits is checked by the names of operations (`web/check/text.ts`), so one with an unusual name could be missed. Agents have to send `expect` themselves."

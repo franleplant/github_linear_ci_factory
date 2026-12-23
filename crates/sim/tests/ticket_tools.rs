@@ -204,7 +204,7 @@ fn memory_is_found_by_its_words_corrected_retired_and_kept_apart_when_from_outsi
     let fact = json!({ "fact": db["id"] });
     let c = o.ok("memory.correct", json!({ "fact": db["id"], "text": "The test database resets itself" }));
     assert_eq!(c["earlier"][0]["text"], "The test database must be reset by hand");
-    assert_eq!(c["earlier"][0]["by"], json!(ada.member));
+    assert_eq!(c["earlier"][0]["by"]["member"], json!(ada.member));
     assert!(texts(&find(&o.me(), "hand")).is_empty(), "the old words no longer find it");
     o.ok("memory.retire", json!({ "fact": db["id"], "reason": "There is no database now" }));
     assert!(texts(&find(&o.me(), "database")).is_empty());

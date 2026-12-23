@@ -515,10 +515,12 @@ impl Engine {
                 ))
             };
         }
+        let end = head.seq;
         self.commit(op.name, actor, now, state, head, log, preview, |tx| {
             if let Some((subject, version)) = expect {
                 let at = tx.version(&subject)?;
-                if at != version {
+                // Any position of the log at which it was read will do, such as the `seq` of the answer.
+                if at > version || version > end {
                     return Err(Fault::refuse(
                         RefusalCode::Stale,
                         "This changed since you last read it. Read it again, then decide.",

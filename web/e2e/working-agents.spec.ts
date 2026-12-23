@@ -162,14 +162,14 @@ test("a manager lets one workflow publish from a private team, takes it back, an
   await expect(allowed).toContainText("may publish to News");
   await page.screenshot({ path: "../evidence-out/publishing.png" });
   await allowed.getByRole("button", { name: "Stop allowing it" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Stop allowing it" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Stop allowing it" }).click();
   await expect(allowed).toBeHidden();
 
   await open(page, "agents");
   await page.getByRole("button", { name: "Stop all agents" }).click();
   await page.getByRole("dialog").getByLabel("Where", { exact: true }).selectOption("Payroll");
   await page.getByRole("button", { name: "Stop them now" }).click();
-  await expect(page.locator("#main")).toContainText("Agents in payroll are stopped");
+  await expect(page.locator("#main")).toContainText("Agents in Payroll are stopped");
   await page.screenshot({ path: "../evidence-out/stopped.png" });
   await page.getByRole("button", { name: "Lift, and keep runs paused" }).click();
   await expect(page.locator("#main")).not.toContainText("are stopped");

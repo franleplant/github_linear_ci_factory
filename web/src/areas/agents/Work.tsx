@@ -239,7 +239,7 @@ function Steer(p: { which: Which; work: AgentWork }) {
         <TextField name="text" label={t("Tell it something")} hint={t("It reads this before it goes on thinking.")} rows={2} required />
       </Form>
       <div className="actions">
-        <FormButton op="agents.set_limit" label={t("Change its limit")} submit={t("Save")} input={(form) => ({ ...p.which, dollars: Number(form.get("dollars")) })}>
+        <FormButton op="agents.set_limit" editing={`run:${p.which.run}`} label={t("Change its limit")} submit={t("Save")} input={(form) => ({ ...p.which, dollars: Number(form.get("dollars")) })}>
           <TextField name="dollars" type="number" label={t("The most it may cost, in dollars")} hint={t("What it cost so far counts.")} required autoFocus defaultValue={String(p.work.limit / 1e6)} />
         </FormButton>
         <Act op="runs.pause" input={{ run: p.which.run }} />

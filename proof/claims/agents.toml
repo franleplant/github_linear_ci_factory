@@ -267,3 +267,21 @@ covers = "code"
 file = "web/e2e/working-with-services.spec.ts"
 check = "an error in Sentry starts an agent, which uses only what it was allowed there"
 limits = "Stand-ins for Sentry and the model."
+
+[[claim]]
+supports = ["FAC-27"]
+claim = "Only someone who manages a restricted place, and no run, lets a workflow publish what it read there. It then reaches the one place that was named and no other, until that is taken back."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_workflow_publishes_only_where_a_manager_of_the_source_allowed_it"
+limits = "One history with teams and tickets. There is no way yet for a person to approve one exact text."
+
+[[claim]]
+supports = ["FAC-17", "FAC-27"]
+claim = "On screen, a manager lets a workflow publish from a private team and takes it back, and an administrator stops agents in one team and lifts that."
+level = "tested"
+covers = "code"
+file = "web/e2e/working-agents.spec.ts"
+check = "a manager lets one workflow publish from a private team, takes it back, and stops agents in that team alone"
+limits = "In Chrome, with no agent at work while they are stopped. What a stop does to runs is checked by the simulation of runs."

@@ -12,6 +12,8 @@ pub mod evidence;
 pub mod graph;
 pub mod lease;
 pub mod plan;
+pub mod pulls;
+pub mod queue;
 pub mod reads;
 pub mod runs;
 pub mod tickets;

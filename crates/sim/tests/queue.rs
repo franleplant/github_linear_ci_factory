@@ -1,0 +1,759 @@
+//! What a merge queue does with pull requests, checks and people, one story at a time. The
+//! simulation in `simulation.rs` covers what these do not: failures, and any order of events.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use ::files::store::Files;
+use kernel::store::MemStore;
+use kernel::*;
+use objects::Oid;
+use objects::Source;
+use serde_json::{Value, json};
+use sim::world::{self, Pushing};
+use std::cell::Cell;
+use std::sync::Arc;
+
+struct Org {
+    engine: Engine,
+    files: Files,
+    boss: Actor,
+    repo: String,
+    main: Oid,
+    now: Cell<u64>,
+    runs: Cell<u64>,
+}
+const MINUTE: u64 = 60_000;
+impl Org {
+    /// A repository whose `main` changes only through the queue, with one check.
+    fn new(settings: Value) -> Self {
+        let files = Files::memory();
+        let engine = app::engine(Arc::new(MemStore::default()), files.clone());
+        let boss = Actor { in_person: true, ..Actor::member(&world::found(&engine, "r").owner, "web") };
+        let main = Oid([0; 20]);
+        let mut o = Org { engine, files, boss, repo: String::new(), main, now: Cell::new(MINUTE), runs: Cell::new(0) };
+        o.repo = o.ok(&o.boss, "code.create", json!({ "name": "app" }))["id"].as_str().unwrap().into();
+        o.main = o.push(&o.boss, "main", None, &[], &[("a", "1")]);
+        o.rule(json!({ "queue": true, "checks": ["test"], "bypass": [{ "member": o.boss.member }] }));
+        o.set(settings);
+        o
+    }
+    fn rule(&self, more: Value) {
+        let old = self.ok(&self.boss, "code.rules", json!({ "repo": self.repo }))["rules"][0]["id"].clone();
+        let mut rule = json!({ "pattern": "main" });
+        rule.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        self.ok(&self.boss, "code.set_rule", json!({ "repo": self.repo, "id": old, "rule": rule }));
+    }
+    fn set(&self, mut settings: Value) {
+        settings["repo"] = json!(self.repo);
+        self.ok(&self.boss, "queue.set", settings);
+    }
+    fn at(&self, who: &Actor, op: &str, input: Value) -> Result<Value, Refusal> {
+        match world::ask(&self.engine, "r", who, op, input, None, self.now.get()) {
+            Ok(r) => Ok(r.output),
+            Err(Fault::Refused(r)) => Err(r),
+            Err(other) => panic!("{op}: {other:?}"),
+        }
+    }
+    fn ok(&self, who: &Actor, op: &str, input: Value) -> Value {
+        self.at(who, op, input).unwrap_or_else(|r| panic!("{op}: {}", r.message))
+    }
+    fn no(&self, who: &Actor, op: &str, input: Value) -> String {
+        self.at(who, op, input).expect_err(op).message
+    }
+    fn add(&self, name: &str, level: Option<&str>) -> Actor {
+        let id = self.ok(&self.boss, "access.add_member", json!({ "name": name, "kind": "person" }))["id"].clone();
+        let who = Actor { in_person: true, ..Actor::member(id.as_str().unwrap(), "web") };
+        level.inspect(|l| self.give(&who, l));
+        who
+    }
+    fn give(&self, who: &Actor, level: &str) {
+        let place = format!("repo:{}", self.repo);
+        self.ok(&self.boss, "access.give", json!({ "place": place, "to": { "member": who.member }, "level": level }));
+    }
+    fn push(&self, who: &Actor, branch: &str, from: Option<Oid>, parents: &[Oid], files: &[(&str, &str)]) -> Oid {
+        let p = Pushing { repo: &self.repo, branch, from, parents, files };
+        world::push(&self.engine, &self.files, "r", who, &p, self.now.get()).unwrap()
+    }
+    /// A pull request with these files, beyond what `main` had at first.
+    fn propose(&self, branch: &str, files: &[(&str, &str)]) -> (u64, Oid) {
+        self.propose_as(&self.boss, branch, files)
+    }
+    fn propose_as(&self, who: &Actor, branch: &str, files: &[(&str, &str)]) -> (u64, Oid) {
+        let head = self.push(who, branch, None, &[self.main], &[&[("a", "1")], files].concat());
+        let input = json!({ "repo": self.repo, "branch": branch, "title": branch, "description": "Why." });
+        (self.ok(who, "pulls.create", input)["pull"]["id"].as_u64().unwrap(), head)
+    }
+    fn queue(&self, p: (u64, Oid)) -> String {
+        let e = self.ok(&self.boss, "queue.add", json!({ "pull": p.0, "head": p.1 }));
+        e["entry"]["id"].as_str().unwrap().into()
+    }
+    fn settle(&self) {
+        while ["pulls.look", "queue.look"].iter().any(|t| self.engine.ring("r", t, self.now.get()).unwrap()) {}
+    }
+    fn wait(&self, minutes: u64) {
+        self.now.set(self.now.get() + minutes * MINUTE);
+        self.settle();
+    }
+    fn view(&self) -> Value {
+        self.ok(&self.boss, "queue.get", json!({ "repo": self.repo }))
+    }
+    fn entry(&self, id: &str) -> Value {
+        self.ok(&self.boss, "queue.entry", json!({ "entry": id }))
+    }
+    fn state(&self, pull: u64) -> String {
+        self.ok(&self.boss, "pulls.get", json!({ "pull": pull }))["pull"]["state"].as_str().unwrap().into()
+    }
+    /// The files a version has, by name.
+    fn files_of(&self, commit: Oid) -> Vec<String> {
+        let repo = self.repo.clone();
+        let names = self.engine.system("r", "test", self.now.get(), move |tx| {
+            let s = code::ops::find(tx, &repo)?.reader(tx)?;
+            let tree = s.commit(commit).unwrap().tree;
+            let all = s.tree(tree).unwrap();
+            Ok(all.iter().map(|e| String::from_utf8(e.name.clone()).unwrap()).collect::<Vec<_>>().into())
+        });
+        serde_json::from_value(names.unwrap().output).unwrap()
+    }
+    fn tip(&self) -> Oid {
+        let all = self.ok(&self.boss, "code.branches", json!({ "repo": self.repo }));
+        let main = all["items"].as_array().unwrap().iter().find(|b| b["name"] == "main").unwrap().clone();
+        main["commit"].as_str().unwrap().parse().unwrap()
+    }
+    fn report(&self, commit: Oid, check: &str, passed: bool) {
+        self.runs.set(self.runs.get() + 1);
+        let (repo, check, run) = (self.repo.clone(), check.to_owned(), format!("run-{}", self.runs.get()));
+        let done = self.engine.system("r", "test", self.now.get(), move |tx| {
+            queue::result(tx, &repo, &commit.to_string(), &check, passed, &run).map(|()| Value::Null)
+        });
+        done.unwrap();
+        self.settle();
+    }
+    /// Versions whose checks are running, oldest first: those in line, and those that look for a
+    /// cause.
+    fn running(&self) -> Vec<Oid> {
+        let all = self.engine.system("r", "test", self.now.get(), |tx| {
+            let mut all: Vec<queue::model::Test> = tx.list(&(), None, usize::MAX)?.items;
+            all.retain(|t| t.begun && t.ended.is_none());
+            all.sort_by_key(|t| t.at);
+            Ok(all.iter().map(|t| t.commit.to_string()).collect::<Vec<_>>().into())
+        });
+        serde_json::from_value(all.unwrap().output).unwrap()
+    }
+    /// Runs the check until nothing is left to test: a version fails if it has all of some group
+    /// of files.
+    fn run(&self, bad: &[&[&str]]) {
+        self.settle();
+        while let Some(c) = self.running().first() {
+            let files = self.files_of(*c);
+            let fails = bad.iter().any(|group| group.iter().all(|f| files.iter().any(|x| x == f)));
+            self.report(*c, "test", !fails);
+        }
+    }
+}
+
+/// J6.
+#[test]
+fn a_bad_combination_never_lands() {
+    let o = Org::new(json!({ "retries": 0 }));
+    let all = [o.propose("x", &[("x", "1")]), o.propose("y", &[("y", "1")]), o.propose("z", &[("z", "1")])];
+    let entries = all.map(|p| o.queue(p));
+    // The first is tested at once by itself or with others, whichever: all of them are in line.
+    assert_eq!(o.view()["entries"].as_array().unwrap().len(), 3);
+    assert!(o.no(&o.boss, "pulls.merge", json!({ "pull": all[0].0, "head": all[0].1 })).contains("queue"));
+    o.wait(5);
+    o.run(&[&["x", "y"]]);
+
+    assert_eq!(all.map(|p| o.state(p.0)), ["merged", "open", "merged"]);
+    assert_eq!(o.files_of(o.tip()), ["a", "x", "z"]);
+    let e = o.entry(&entries[1]);
+    let removal = &e["entry"]["removal"];
+    assert_eq!((&removal["cause"], &removal["with"]), (&json!("check_failed"), &json!([all[0].0])), "{e}");
+    assert_eq!(removal["about"], json!(["test"]));
+    let text = format!("test failed together with pull request {}, and passed without it.", all[0].0);
+    assert_eq!(removal["text"], json!(text));
+    // The evidence: a test it failed, with the run.
+    let shows = e["tests"].as_array().unwrap().iter().find(|t| t["test"]["id"] == removal["test"]).unwrap();
+    assert_eq!(shows["test"]["checks"][0]["tries"][0]["passed"], false);
+    // The pull request says so too, and what to do.
+    let p = o.ok(&o.boss, "pulls.get", json!({ "pull": all[1].0 }));
+    assert!(p["needed"][0]["text"].as_str().unwrap().contains(&text), "{}", p["needed"]);
+    assert_eq!(p["needed"][0]["resolve"]["op"], "queue.add");
+}
+
+/// MQ-4: whoever broke it is told that nobody else did.
+#[test]
+fn one_that_fails_by_itself_is_not_blamed_on_others() {
+    let o = Org::new(json!({ "retries": 0 }));
+    let (x, bad) = (o.propose("x", &[("x", "1")]), o.propose("bad", &[("bad", "1")]));
+    o.queue(x);
+    let e = o.queue(bad);
+    o.wait(5);
+    o.run(&[&["bad"]]);
+    assert_eq!((o.state(x.0), o.state(bad.0)), ("merged".into(), "open".into()));
+    let r = o.entry(&e)["entry"]["removal"].clone();
+    assert_eq!((&r["with"], &r["text"]), (&json!([]), &json!("test failed on main, whatever was ahead of it.")));
+}
+
+/// MQ-2: several are tested at once, each on top of those ahead, and none has to be tested twice.
+#[test]
+fn tests_run_at_the_same_time_on_top_of_each_other() {
+    let o = Org::new(json!({ "most": 1, "at_once": 3, "wait_minutes": 0 }));
+    let all = ["x", "y", "z"].map(|n| o.propose(n, &[(n, "1")]));
+    let e = all.map(|p| o.queue(p));
+    o.settle();
+    let mut running = o.running();
+    running.sort_by_key(|c| o.files_of(*c).len());
+    let files: Vec<_> = running.iter().map(|c| o.files_of(*c).len()).collect();
+    assert_eq!(files, [2, 3, 4]);
+    // The last to be queued is the first to pass, and waits for the others.
+    o.report(running[2], "test", true);
+    assert!(o.entry(&e[2])["why"].as_str().unwrap().contains("once everything ahead"));
+    o.report(running[0], "test", true);
+    assert_eq!(all.map(|p| o.state(p.0)), ["merged", "queued", "queued"]);
+    o.report(running[1], "test", true);
+    assert_eq!((o.tip(), o.state(all[2].0)), (running[2], "merged".into()));
+    assert!(e.iter().all(|e| o.entry(e)["entry"]["tests"] == 1));
+}
+
+/// MQ-4: with many ahead, few tests find the one.
+#[test]
+fn the_one_responsible_is_found_among_many() {
+    let o = Org::new(json!({ "retries": 0, "most": 3, "at_once": 2 }));
+    let names: Vec<String> = (0..9).map(|i| format!("n{i}")).collect();
+    let all: Vec<_> = names.iter().map(|n| o.propose(n, &[(n, "1")])).collect();
+    let entries: Vec<_> = all.iter().map(|p| o.queue(*p)).collect();
+    o.wait(5);
+    o.run(&[&["n2", "n7"]]);
+    let r = o.entry(&entries[7])["entry"]["removal"].clone();
+    assert_eq!(r["with"], json!([all[2].0]), "{r}");
+    let states: Vec<_> = all.iter().map(|p| o.state(p.0)).collect();
+    assert_eq!(states.iter().filter(|s| *s == "merged").count(), 8);
+    let asked = o.entry(&entries[7])["tests"].as_array().unwrap().iter().filter(|t| t["test"]["asks"] == true).count();
+    assert!(asked <= 4, "{asked}");
+}
+
+/// Two that change the same line.
+#[test]
+fn a_conflict_names_the_other_and_the_files() {
+    let o = Org::new(json!({}));
+    let (x, y) = (o.propose("x", &[("f", "1")]), o.propose("y", &[("f", "2")]));
+    o.queue(x);
+    let e = o.queue(y);
+    o.wait(5);
+    o.run(&[]);
+    assert_eq!((o.state(x.0), o.state(y.0)), ("merged".into(), "open".into()));
+    let r = o.entry(&e)["entry"]["removal"].clone();
+    assert_eq!((&r["cause"], &r["with"], &r["about"]), (&json!("conflict"), &json!([x.0]), &json!(["f"])));
+}
+
+/// MQ-5.
+#[test]
+fn a_failed_check_is_tried_again_up_to_the_limit() {
+    let o = Org::new(json!({ "retries": 1, "failures": 2 }));
+    let p = o.propose("x", &[("x", "1")]);
+    let e = o.queue(p);
+    o.wait(5);
+    let c = o.running()[0];
+    o.report(c, "test", false);
+    assert_eq!(o.state(p.0), "queued");
+    assert!(o.entry(&e)["why"].as_str().unwrap().contains("tried again"));
+    o.report(c, "test", false);
+    // A pass after that is too late.
+    o.report(c, "test", true);
+    assert_eq!(o.state(p.0), "open");
+
+    // Queued again, the tries start over, and the entry shows what happened before.
+    let e = o.queue(p);
+    o.wait(5);
+    let c = o.running()[0];
+    let before = |e: &Value| e["tests"][0]["checks"][0]["failed_before"].clone();
+    assert_eq!(before(&o.entry(&e)), json!(2));
+    o.report(c, "test", false);
+    o.report(c, "test", true);
+    assert_eq!(o.state(p.0), "merged");
+    let e = o.entry(&e);
+    assert_eq!((&e["tests"][0]["checks"][0]["unreliable"], &e["failed_before"]), (&json!(true), &json!(1)));
+    let m = o.ok(&o.boss, "queue.measures", json!({ "repo": o.repo }));
+    assert_eq!(m["unreliable"], json!([{ "check": "test", "times": 1 }]));
+    assert_eq!((&m["all"]["merged"], &m["all"]["removed"], &m["all"]["failed"]), (&json!(1), &json!(1), &json!(1)));
+}
+#[test]
+fn one_that_keeps_failing_has_to_change() {
+    let o = Org::new(json!({ "retries": 0, "failures": 2 }));
+    let p = o.propose("x", &[("x", "1")]);
+    let add = |head: Oid| json!({ "pull": p.0, "head": head });
+    // Taking it out by hand does not count.
+    for _ in 0..3 {
+        let e = o.queue(p);
+        o.ok(&o.boss, "queue.remove", json!({ "entry": e }));
+    }
+    for _ in 0..2 {
+        o.queue(p);
+        o.wait(5);
+        o.run(&[&["x"]]);
+        assert_eq!(o.state(p.0), "open");
+    }
+    assert!(o.no(&o.boss, "queue.add", add(p.1)).contains("2 times"));
+    // Nor does a commit that changes nothing help, or that the branch has moved.
+    let same = o.push(&o.boss, "x", Some(p.1), &[p.1], &[("a", "1"), ("x", "1")]);
+    let other = o.propose("other", &[("other", "1")]);
+    o.queue(other);
+    o.wait(5);
+    o.run(&[&["x"]]);
+    assert_eq!(o.state(other.0), "merged");
+    assert!(o.no(&o.boss, "queue.add", add(same)).contains("2 times"));
+    // Someone who manages the repository can allow one more try, which is used up when it fails.
+    let ada = o.add("Ada", Some("write"));
+    let ask = json!({ "pull": p.0, "reason": "The machines had no network." });
+    o.no(&ada, "queue.allow_try", ask.clone());
+    assert!(o.no(&o.boss, "queue.allow_try", json!({ "pull": p.0, "reason": " " })).contains("reason"));
+    o.ok(&o.boss, "queue.allow_try", ask.clone());
+    assert!(o.no(&o.boss, "queue.allow_try", ask.clone()).contains("as it is"));
+    let e = o.queue((p.0, same));
+    o.ok(&o.boss, "queue.remove", json!({ "entry": e }));
+    let e = o.queue((p.0, same));
+    o.wait(5);
+    o.run(&[&["x"]]);
+    assert_eq!(o.state(p.0), "open");
+    assert!(o.entry(&e)["too_often"].as_str().unwrap().contains("3 times"));
+    assert!(o.no(&o.boss, "queue.add", add(same)).contains("3 times"));
+    // Another pull request with the same contents starts its own count, unless no person queues it.
+    let twin = o.propose("twin", &[("x", "1")]);
+    let e = o.queue(twin);
+    o.ok(&o.boss, "queue.remove", json!({ "entry": e }));
+    let twin = o.propose("third", &[("x", "1")]);
+    o.ok(&o.boss, "pulls.auto_merge", json!({ "pull": twin.0, "on": true }));
+    o.settle();
+    let left = o.ok(&o.boss, "pulls.get", json!({ "pull": twin.0 }))["pull"].clone();
+    assert_eq!(left["state"], "open");
+    assert!(left["left_queue"]["reason"].as_str().unwrap().contains("3 times"), "{left}");
+    let next = o.push(&o.boss, "x", Some(same), &[same], &[("a", "1"), ("y", "1")]);
+    o.queue((p.0, next));
+    o.wait(5);
+    o.run(&[&["x"]]);
+    assert_eq!(o.state(p.0), "merged");
+}
+
+/// MQ-8.
+#[test]
+fn a_stack_lands_in_one_move_or_not_at_all() {
+    for method in ["merge", "squash", "rebase"] {
+        for breaks in [false, true] {
+            let o = Org::new(json!({ "retries": 0 }));
+            o.rule(json!({ "queue": true, "checks": ["test"], "method": method }));
+            let low = o.propose("low", &[("low", "1")]);
+            let head = o.push(&o.boss, "top", None, &[low.1], &[("a", "1"), ("low", "1"), ("top", "1")]);
+            let input = json!({ "repo": o.repo, "branch": "top", "into": "low", "title": "T", "description": "D" });
+            let top = o.ok(&o.boss, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
+            let add = |stack: bool| json!({ "pull": top, "head": head, "stack": stack });
+            o.no(&o.boss, "queue.add", add(false));
+            let e = o.ok(&o.boss, "queue.add", add(true))["entry"]["id"].as_str().unwrap().to_owned();
+            assert_eq!(o.entry(&e)["pulls"].as_array().unwrap().len(), 2);
+            o.wait(5);
+            let before = o.tip();
+            if breaks {
+                // Closing one takes out both.
+                o.ok(&o.boss, "pulls.close", json!({ "pull": low.0 }));
+                o.settle();
+                assert_eq!((o.state(low.0), o.state(top)), ("closed".into(), "open".into()));
+                assert_eq!(o.tip(), before);
+                continue;
+            }
+            o.run(&[]);
+            assert_eq!((o.state(low.0), o.state(top)), ("merged".into(), "merged".into()), "{method}");
+            assert_eq!(o.files_of(o.tip()), ["a", "low", "top"]);
+            let landed = |p| o.ok(&o.boss, "pulls.get", json!({ "pull": p }))["pull"]["landed"].clone();
+            assert_eq!(landed(low.0)["before"], json!(before));
+            assert_eq!((&landed(top)["before"], &landed(top)["commit"]), (&landed(low.0)["commit"], &json!(o.tip())));
+        }
+    }
+}
+
+/// MQ-8: one repository waits for another.
+#[test]
+fn one_that_waits_for_another_repository_enters_after_that_merged() {
+    let o = Org::new(json!({ "retries": 0 }));
+    let api = o.ok(&o.boss, "code.create", json!({ "name": "api" }))["id"].as_str().unwrap().to_owned();
+    let to = |branch, from, parents: &[Oid], files: &[(&str, &str)]| {
+        let p = Pushing { repo: &api, branch, from, parents, files };
+        world::push(&o.engine, &o.files, "r", &o.boss, &p, o.now.get()).unwrap()
+    };
+    let main = to("main", None, &[], &[("b", "1")]);
+    let there = to("call", None, &[main], &[("b", "2")]);
+    let input = json!({ "repo": api, "branch": "call", "title": "T", "description": "D" });
+    let first = o.ok(&o.boss, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
+    let p = o.propose("x", &[("x", "1")]);
+    o.ok(&o.boss, "pulls.edit", json!({ "pull": p.0, "after": [first] }));
+    assert!(o.no(&o.boss, "pulls.edit", json!({ "pull": first, "after": [p.0] })).contains("circle"));
+    let add = json!({ "pull": p.0, "head": p.1 });
+    assert!(o.no(&o.boss, "queue.add", add.clone()).contains(&format!("Pull request {first} has to merge first")));
+    o.ok(&o.boss, "pulls.merge", json!({ "pull": first, "head": there }));
+    let e = o.queue(p);
+    o.wait(5);
+    o.run(&[]);
+    assert_eq!(o.entry(&e)["entry"]["state"], "merged");
+}
+
+/// MQ-6, MQ-10.
+#[test]
+fn the_order_changes_only_for_a_reason_and_only_so_much() {
+    let o = Org::new(json!({ "most": 1, "at_once": 1, "overtakes": 1 }));
+    let ada = o.add("Ada", Some("write"));
+    let all: Vec<_> = ["p", "q", "r", "s"].iter().map(|n| o.propose(n, &[(n, "1")])).collect();
+    let e: Vec<_> = all.iter().map(|p| o.queue(*p)).collect();
+    o.settle();
+    let order = || -> Vec<u64> {
+        o.view()["entries"].as_array().unwrap().iter().map(|r| r["pulls"][0]["id"].as_u64().unwrap()).collect()
+    };
+    let ids = |i: &[usize]| i.iter().map(|i| all[*i].0).collect::<Vec<_>>();
+    let high = |i: usize| json!({ "entry": e[i], "priority": "high", "reason": "A customer waits." });
+    o.no(&ada, "queue.prioritize", high(2));
+    o.no(&o.boss, "queue.prioritize", json!({ "entry": e[2], "priority": "high", "reason": " " }));
+    let shown = o.ok(&ada, "queue.preview", json!({ "entry": e[2], "priority": "high" }));
+    assert_eq!(shown, json!({ "place": 3, "to": 1, "retested": 1 }));
+    assert_eq!(o.ok(&o.boss, "queue.prioritize", high(2)), shown);
+    assert_eq!(order(), ids(&[2, 0, 1, 3]));
+    // Whoever has been overtaken once stays ahead now, but not of an urgent fix.
+    o.ok(&o.boss, "queue.prioritize", high(3));
+    assert_eq!(order(), ids(&[2, 0, 1, 3]));
+    o.ok(&o.boss, "queue.prioritize", json!({ "entry": e[3], "urgent": true, "reason": "It is down." }));
+    assert_eq!(order(), ids(&[3, 2, 0, 1]));
+    assert_eq!(o.entry(&e[0])["entry"]["delays"]["urgent"], 1);
+    o.run(&[]);
+    assert_eq!(all.iter().filter(|p| o.state(p.0) == "merged").count(), 4);
+
+    // The branch's rules can name someone who does not manage the repository.
+    o.rule(json!({ "queue": true, "checks": ["test"], "bypass": [{ "member": ada.member }] }));
+    let (x, y) = (o.propose("x", &[("x", "1")]), o.propose("y", &[("y", "1")]));
+    let e = [o.queue(x), o.queue(y)];
+    o.ok(&ada, "queue.prioritize", json!({ "entry": e[1], "priority": "high", "reason": "Because." }));
+    assert_eq!(order(), [y.0, x.0]);
+}
+
+/// MQ-10.
+#[test]
+fn a_paused_queue_does_nothing_and_a_frozen_one_only_tests() {
+    let o = Org::new(json!({ "least": 1, "wait_minutes": 0 }));
+    let ada = o.add("Ada", Some("write"));
+    let here = json!({ "repo": o.repo });
+    let pause = json!({ "repo": o.repo, "reason": "The runner is broken." });
+    o.no(&ada, "queue.pause", pause.clone());
+    o.ok(&o.boss, "queue.pause", pause);
+    let p = o.propose("x", &[("x", "1")]);
+    o.queue(p);
+    o.wait(10);
+    assert!(o.running().is_empty());
+    assert!(o.view()["entries"][0]["why"].as_str().unwrap().contains("paused"));
+    let until = o.now.get() + 60 * MINUTE;
+    o.ok(&o.boss, "queue.freeze", json!({ "repo": o.repo, "until": until, "reason": "Release day." }));
+    o.ok(&o.boss, "queue.resume", here.clone());
+    o.run(&[]);
+    assert_eq!(o.state(p.0), "queued");
+    assert!(o.view()["entries"][0]["why"].as_str().unwrap().contains("freeze"));
+    o.wait(59);
+    assert_eq!(o.state(p.0), "queued");
+    o.wait(1);
+    assert_eq!(o.state(p.0), "merged");
+    let e = o.view()["recent"][0]["entry"].clone();
+    assert_eq!((&e["delays"]["pauses"], &e["delays"]["freezes"]), (&json!(0), &json!(1)));
+}
+
+/// MQ-7, MQ-14.
+#[test]
+fn whatever_no_longer_holds_takes_it_out() {
+    let o = Org::new(json!({ "retries": 0 }));
+    let (ada, bo) = (o.add("Ada", Some("write")), o.add("Bo", Some("write")));
+    let start = |name: &str| {
+        o.rule(json!({ "queue": true, "checks": ["test"], "approvals": 1 }));
+        o.give(&bo, "write");
+        let p = o.propose_as(&ada, name, &[(name, "1")]);
+        o.ok(&bo, "pulls.approve", json!({ "pull": p.0, "head": p.1 }));
+        let e = o.ok(&ada, "queue.add", json!({ "pull": p.0, "head": p.1 }));
+        o.wait(5);
+        (p, e["entry"]["id"].as_str().unwrap().to_owned())
+    };
+    let gone = |p: (u64, Oid), e: &str, cause: &str| {
+        let before = o.tip();
+        o.run(&[]);
+        assert_eq!((o.entry(e)["entry"]["removal"]["cause"].clone(), o.tip()), (json!(cause), before), "{cause}");
+        assert_ne!(o.state(p.0), "merged");
+    };
+    // An approval is taken back, and the one who gave another loses access.
+    let (p, e) = start("one");
+    o.ok(&bo, "pulls.request_changes", json!({ "pull": p.0, "head": p.1, "text": "Wait." }));
+    gone(p, &e, "policy");
+    let (p, e) = start("two");
+    o.give(&bo, "read");
+    gone(p, &e, "policy");
+    // The rules ask for more now.
+    let (p, e) = start("three");
+    o.rule(json!({ "queue": true, "checks": ["test"], "approvals": 2 }));
+    gone(p, &e, "policy");
+    // New commits, a draft again, another branch, closed.
+    let (p, e) = start("four");
+    o.push(&ada, "four", Some(p.1), &[p.1], &[("a", "1"), ("four", "2")]);
+    gone(p, &e, "changed");
+    for (name, op, more) in [("five", "pulls.unready", json!({})), ("six", "pulls.close", json!({}))] {
+        let (p, e) = start(name);
+        let mut input = json!({ "pull": p.0 });
+        input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        o.ok(&ada, op, input);
+        gone(p, &e, "changed");
+    }
+    // By hand: its author or anyone who can write, and nobody else.
+    let eve = o.add("Eve", Some("read"));
+    let (p, e) = start("seven");
+    o.no(&eve, "queue.remove", json!({ "entry": e }));
+    o.ok(&bo, "queue.remove", json!({ "entry": e, "reason": "Not today." }));
+    gone(p, &e, "by_hand");
+}
+
+/// MQ-14: a check that is needed now is run on those already in line, and they keep their place.
+#[test]
+fn a_new_check_applies_to_those_in_line() {
+    let o = Org::new(json!({ "wait_minutes": 0 }));
+    let freeze = json!({ "repo": o.repo, "until": o.now.get() + 9 * MINUTE, "reason": "Release day." });
+    o.ok(&o.boss, "queue.freeze", freeze);
+    let p = o.propose("x", &[("x", "1")]);
+    let e = o.queue(p);
+    o.run(&[]);
+    assert_eq!(o.entry(&e)["entry"]["state"], "passed");
+    o.rule(json!({ "queue": true, "checks": ["test", "lint"] }));
+    o.settle();
+    assert_eq!(o.entry(&e)["entry"]["state"], "testing");
+    o.wait(9);
+    assert_eq!(o.state(p.0), "queued");
+    // What passed on these contents stays that way, so only the new one runs.
+    o.report(o.running()[0], "lint", true);
+    assert_eq!(o.state(p.0), "merged");
+}
+
+/// Nobody tests: the entry leaves in the end and says what to do.
+#[test]
+fn a_check_that_never_comes_times_out() {
+    let o = Org::new(json!({ "test_minutes": 30 }));
+    let p = o.propose("x", &[("x", "1")]);
+    let e = o.queue(p);
+    o.wait(5);
+    o.wait(29);
+    assert_eq!(o.state(p.0), "queued");
+    o.wait(1);
+    let r = o.entry(&e)["entry"]["removal"].clone();
+    assert_eq!(r["cause"], "timed_out");
+    assert!(r["text"].as_str().unwrap().contains("queue.testing"), "{r}");
+}
+
+/// PR-15 with a queue: it goes in line once nothing is missing, and does not go round in circles.
+#[test]
+fn one_that_merges_when_ready_is_queued_and_not_again_after_it_failed() {
+    let o = Org::new(json!({ "retries": 0 }));
+    let ada = o.add("Ada", Some("write"));
+    o.rule(json!({ "queue": true, "checks": ["test"], "approvals": 1 }));
+    let p = o.propose_as(&ada, "x", &[("x", "1")]);
+    o.ok(&ada, "pulls.auto_merge", json!({ "pull": p.0, "on": true }));
+    o.settle();
+    assert_eq!(o.state(p.0), "open");
+    o.ok(&o.boss, "pulls.approve", json!({ "pull": p.0, "head": p.1 }));
+    o.settle();
+    assert_eq!(o.state(p.0), "queued");
+    o.wait(5);
+    o.run(&[&["x"]]);
+    assert_eq!(o.state(p.0), "open");
+    o.wait(60);
+    assert_eq!(o.state(p.0), "open");
+    // Something new is another chance.
+    let next = o.push(&ada, "x", Some(p.1), &[p.1], &[("a", "1"), ("y", "1")]);
+    o.ok(&o.boss, "pulls.approve", json!({ "pull": p.0, "head": next }));
+    o.wait(5);
+    o.run(&[&["x"]]);
+    assert_eq!(o.state(p.0), "merged");
+}
+
+/// Only what may be read is shown.
+#[test]
+fn a_queue_is_as_private_as_its_repository() {
+    let o = Org::new(json!({}));
+    let private = o.ok(&o.boss, "code.create", json!({ "name": "secret", "visibility": "private" }));
+    let eve = o.add("Eve", None);
+    let hidden = o.no(&eve, "queue.get", json!({ "repo": private["id"] }));
+    assert_eq!(hidden, o.no(&eve, "queue.get", json!({ "repo": "nothing" })));
+}
+
+/// Everything together with real workflow runs, where a machine says how each step went.
+struct Machine<'a>(&'a Org, Value);
+impl Machine<'_> {
+    fn attach(o: &Org) -> Machine<'_> {
+        let text = "name = 'Test'\non = [{ event = 'queue.testing' }]\n[[steps]]\nid = 'test'\nrun = 'make test'\n\
+                    check = 'test'\nkeep = [{ path = 'r.xml', format = 'junit' }]\n";
+        let place = format!("repo:{}", o.repo);
+        let w = o.ok(&o.boss, "workflows.save", json!({ "place": place, "text": text }))["id"].clone();
+        o.ok(&o.boss, "workflows.turn_on", json!({ "workflow": w }));
+        let hash = kernel::log::sha256_hex(b"key");
+        let id = o.ok(&o.boss, "machines.add", json!({ "place": place, "name": "M", "hash": hash }))["id"].clone();
+        Machine(o, id)
+    }
+    fn ask(&self, op: &str, mut input: Value) -> Value {
+        input["machine"] = self.1.clone();
+        input["key"] = "key".into();
+        self.0.ok(&Actor::nobody("api"), op, input)
+    }
+    fn settle(&self) {
+        let o = self.0;
+        while ["workflows.queue", "pulls.look", "queue.look"]
+            .iter()
+            .any(|t| o.engine.ring("r", t, o.now.get()).unwrap())
+        {}
+    }
+    fn take(&self) -> Value {
+        self.settle();
+        let work = self.ask("machines.take", json!({}))["work"].clone();
+        assert!(work.is_object(), "there is nothing to do");
+        work
+    }
+    /// A step took half a minute, left these results, and ended.
+    fn end(&self, work: &Value, ok: bool, cases: &str) {
+        let o = self.0;
+        o.now.set(o.now.get() + MINUTE / 2);
+        let xml = format!("<testsuite name='cart'>{cases}</testsuite>");
+        let kept = o.files.put(&mut xml.as_bytes()).unwrap();
+        let me: workflows::runners::SignedIn =
+            serde_json::from_value(json!({ "machine": self.1, "key": "key" })).unwrap();
+        let a: workflows::engine::Attempt = serde_json::from_value(work["attempt"].clone()).unwrap();
+        let sent = move |tx: &mut Tx| workflows::kept::keep(tx, &me, &a, "r.xml", 0, &kept);
+        o.engine.act("r", "machines.send", Actor::nobody("api"), o.now.get(), sent).unwrap();
+        self.ask("machines.finish", json!({ "attempt": work["attempt"], "ok": ok, "note": "", "by_command": !ok }));
+        self.settle();
+    }
+}
+fn sums(seed: u64, ok: bool) -> String {
+    let bad = if ok { "" } else { "<failure message='expected 2'/>" };
+    format!("<testcase name='sums'><properties><property name='seed' value='{seed}'/></properties>{bad}</testcase>")
+}
+
+/// MQ-5, MQ-12.
+#[test]
+fn what_failed_once_is_tried_again_each_time_it_is_queued() {
+    let o = Org::new(json!({ "retries": 1, "wait_minutes": 0 }));
+    let m = Machine::attach(&o);
+    let p = o.propose("x", &[("x", "1")]);
+    let first = o.queue(p);
+    let work = m.take();
+    assert_eq!(work["cases"], Value::Null);
+    m.end(&work, false, &sums(42, false));
+    // The queue tries once more, with the seed that failed, and it fails again.
+    let again = m.take();
+    assert_eq!(again["cases"][0]["seed"], "42", "{again}");
+    assert_eq!(again["contents"], work["contents"]);
+    m.end(&again, false, &sums(42, false));
+    let e = o.entry(&first);
+    assert_eq!((&e["entry"]["state"], &e["entry"]["removal"]["cause"]), (&json!("removed"), &json!("check_failed")));
+
+    // Queued again with other contents, the seed is tried from the start.
+    let next = o.push(&o.boss, "x", Some(p.1), &[p.1], &[("a", "1"), ("x", "2")]);
+    let second = o.queue((p.0, next));
+    let work = m.take();
+    assert_ne!(again["contents"], work["contents"]);
+    assert_eq!(work["cases"][0]["seed"], "42", "{work}");
+    m.end(&work, true, &(sums(42, true) + &sums(8, true)));
+    assert_eq!(o.entry(&second)["entry"]["state"], "merged");
+    let all = o.ok(&o.boss, "queue.measures", json!({ "repo": o.repo }))["all"].clone();
+    assert!(all["cost"].as_u64() > Some(0), "{all}");
+    assert_eq!((&all["merged"], &all["removed"], &all["failed"]), (&json!(1), &json!(1), &json!(1)));
+}
+
+/// MQ-5, EV-10: a command that says it passed does not make up for a case that it left out.
+#[test]
+fn a_pass_that_leaves_out_what_failed_does_not_count() {
+    let o = Org::new(json!({ "retries": 3, "wait_minutes": 0 }));
+    let m = Machine::attach(&o);
+    let ada = o.add("Ada", Some("write"));
+    let p = o.propose("x", &[("x", "1")]);
+    let ask = json!({ "pull": p.0, "reason": "We removed that test on purpose." });
+    let first = o.queue(p);
+    m.end(&m.take(), false, &sums(42, false));
+    // Passing with another seed is no pass, and trying the same contents again would not help.
+    m.end(&m.take(), true, &sums(7, true));
+    let left = |e: &str| {
+        let all = o.entry(e);
+        let e = &all["entry"];
+        assert_eq!((&e["state"], &e["removal"]["cause"]), (&json!("removed"), &json!("untried")), "{e}");
+        assert_eq!(e["removal"]["about"], json!(["cart > sums"]));
+        assert_eq!(all["lost"], json!(["cart > sums"]));
+    };
+    left(&first);
+    let none = m.ask("machines.take", json!({}));
+    assert_eq!(none["work"], Value::Null, "nothing is tried a third time");
+
+    // Nor does a change that takes the test away, until someone accepts that.
+    let next = o.push(&o.boss, "x", Some(p.1), &[p.1], &[("a", "1"), ("x", "2")]);
+    let second = o.queue((p.0, next));
+    m.end(&m.take(), true, "<testcase name='adds'/>");
+    left(&second);
+    o.no(&ada, "queue.let_cases_go", ask.clone());
+    assert_eq!(o.ok(&o.boss, "queue.let_cases_go", ask.clone())["tests"], json!(["cart > sums"]));
+    assert_eq!(o.entry(&second)["lost"], json!([]));
+    o.no(&o.boss, "queue.let_cases_go", ask.clone());
+    let third = o.queue((p.0, next));
+    let work = m.take();
+    assert_eq!(work["cases"], Value::Null, "{work}");
+    // If it fails after all, it has to pass from then on.
+    m.end(&work, false, &sums(42, false));
+    let work = m.take();
+    assert_eq!(work["cases"][0]["seed"], "42", "{work}");
+    m.end(&work, true, "<testcase name='adds'/>");
+    left(&third);
+    o.ok(&o.boss, "queue.let_cases_go", ask.clone());
+    let fourth = o.queue((p.0, next));
+    m.end(&m.take(), true, "<testcase name='adds'/>");
+    assert_eq!(o.entry(&fourth)["entry"]["state"], "merged");
+    assert!(o.no(&o.boss, "queue.let_cases_go", ask).contains("No test has to be let go"));
+}
+
+/// MQ-5: opening another pull request does not lose what failed.
+#[test]
+fn another_with_the_same_contents_takes_over_what_failed() {
+    let o = Org::new(json!({ "retries": 0, "wait_minutes": 0 }));
+    let m = Machine::attach(&o);
+    let first = o.queue(o.propose("x", &[("x", "1")]));
+    m.end(&m.take(), false, &sums(42, false));
+    assert_eq!(o.entry(&first)["entry"]["state"], "removed");
+    let other = o.propose("other", &[("y", "1")]);
+    let same = o.propose("again", &[("x", "1")]);
+    let e = o.queue(other);
+    let work = m.take();
+    assert_eq!(work["cases"], Value::Null, "that one has other contents: {work}");
+    m.end(&work, true, &sums(1, true));
+    assert_eq!(o.entry(&e)["entry"]["state"], "merged");
+    // It stays so with new contents, and for one more that copies those.
+    let next = o.push(&o.boss, "again", Some(same.1), &[same.1], &[("a", "1"), ("x", "2")]);
+    let copy = o.propose("copy", &[("x", "2")]);
+    for p in [(same.0, next), copy] {
+        let e = o.queue(p);
+        let work = m.take();
+        assert_eq!(work["cases"][0]["seed"], "42", "{work}");
+        m.end(&work, true, &sums(7, true));
+        assert_eq!(o.entry(&e)["entry"]["removal"]["cause"], "untried");
+    }
+    // Someone accepts for one of them that the test is gone, and that counts for that one only.
+    o.ok(&o.boss, "queue.let_cases_go", json!({ "pull": copy.0, "reason": "It was replaced." }));
+    let e = o.queue(copy);
+    m.end(&m.take(), true, &sums(7, true));
+    assert_eq!(o.entry(&e)["entry"]["state"], "merged");
+}
+
+/// MQ-5.
+#[test]
+fn a_run_that_ends_without_a_result_is_one_try() {
+    let o = Org::new(json!({ "retries": 1, "wait_minutes": 0 }));
+    let m = Machine::attach(&o);
+    let p = o.propose("x", &[("x", "1")]);
+    let e = o.queue(p);
+    let work = m.take();
+    o.ok(&o.boss, "runs.cancel", json!({ "run": work["attempt"]["run"] }));
+    let work = m.take();
+    m.end(&work, true, &sums(1, true));
+    let e = o.entry(&e);
+    assert_eq!(e["entry"]["state"], "merged", "{e}");
+    let tries = e["tests"][0]["test"]["checks"][0]["tries"].clone();
+    assert_eq!((&tries[0]["silent"], &tries[1]["passed"]), (&json!(true), &json!(true)), "{tries}");
+}

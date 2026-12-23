@@ -238,6 +238,12 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     // The branch's version and the one in force run side by side, and do not wait for each other.
     let about = if s.edited { format!("{about}{EDITED}") } else { about };
     let untrusted = s.untrusted || !s.contents.as_ref().map_or(Ok(true), |c| is_trusted(tx, c))?;
+    let mut cases = s.cases;
+    if let (Some(c), Ok(r)) = (&s.contents, tx.service::<Repositories>()) {
+        cases.extend(r.0.cases(tx, &w.id, c)?);
+        cases.sort();
+        cases.dedup();
+    }
     let overlap = d.limits.overlap.into();
     let older = tx.by::<Run>("unfinished", &(&w.id, &about), None, usize::MAX)?.items;
     match runs::admit(overlap, !older.is_empty()) {
@@ -286,7 +292,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         within: s.within,
         untrusted,
         edited: s.edited,
-        cases: s.cases,
+        cases,
         started: false,
         pause: None,
         created_at: tx.now(),

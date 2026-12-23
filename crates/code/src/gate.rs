@@ -3,7 +3,7 @@
 
 use crate::checks;
 use crate::model::*;
-use crate::packs::{Reader, fault};
+use crate::packs::fault;
 use kernel::access::TeamMember;
 use kernel::trust::Untrusted;
 use kernel::*;
@@ -12,6 +12,7 @@ use rules::branch::{self, Demands, Kind, Missing, Route};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::collections::BTreeSet;
 
 /// Something a change to a branch still needs.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -49,10 +50,11 @@ pub enum Through {
 pub struct Merge {
     /// The queue does it.
     pub queue: bool,
-    /// Approvals that count.
-    pub approvals: u32,
-    /// Everything [`BranchRule::evidence`] asks for is there.
-    pub evidenced: bool,
+    /// The rules, by identifier, that have as many approvals as they ask for. Each decides for
+    /// itself which ones count ([`BranchRule::review`]).
+    pub approved: BTreeSet<String>,
+    /// The rules that have all the evidence [`BranchRule::evidence`] asks for.
+    pub evidenced: BTreeSet<String>,
     /// The person who waives approvals and evidence. They have to be named by every rule that
     /// asks for something they waive. The caller records the reason.
     pub waived_by: Option<String>,
@@ -96,7 +98,8 @@ fn demands(r: &BranchRule) -> Demands {
     }
 }
 
-fn includes(v: &View, subjects: &[Subject], member: &str) -> Result<bool, Fault> {
+/// Whether someone is among these, by themselves or through a team.
+pub fn includes(v: &View, subjects: &[Subject], member: &str) -> Result<bool, Fault> {
     for s in subjects {
         let yes = match s {
             Subject::Member(m) => m == member,
@@ -120,7 +123,7 @@ struct Facts {
     changed_rules: Vec<String>,
 }
 
-fn rule_files(s: &Reader, before: Option<Oid>, after: Oid, workflows: bool) -> objects::Result<Vec<String>> {
+fn rule_files(s: &impl Source, before: Option<Oid>, after: Oid, workflows: bool) -> objects::Result<Vec<String>> {
     let mut out = Vec::new();
     let paths = OWNERS.into_iter().chain([CRITICAL]).chain(workflows.then_some(WORKFLOWS));
     for p in paths {
@@ -136,7 +139,7 @@ fn rule_files(s: &Reader, before: Option<Oid>, after: Oid, workflows: bool) -> o
 }
 
 fn facts(
-    s: &Reader,
+    s: &impl Source,
     (repo, main): (&Repo, Option<Oid>),
     (branch, rules): (&str, &[Rule]),
     from: Option<Oid>,
@@ -170,7 +173,8 @@ fn facts(
 }
 
 /// What one rule, or none, finds missing.
-fn against(v: &View, repo: &Repo, rule: Option<&BranchRule>, f: &Facts, through: &Through) -> Result<Vec<Need>, Fault> {
+fn against(v: &View, repo: &Repo, kept: Option<&Rule>, f: &Facts, through: &Through) -> Result<Vec<Need>, Fault> {
+    let rule = kept.map(|k| &k.rule);
     let member = &v.actor().member;
     let manages = || Ok::<_, Fault>(v.level(&repo.scope())? >= Level::Manage);
     let open = match (rule, f.tree) {
@@ -196,8 +200,8 @@ fn against(v: &View, repo: &Repo, rule: Option<&BranchRule>, f: &Facts, through:
         },
         kind: f.kind,
         checks_passed: open.is_empty(),
-        approved: rule.is_none_or(|r| merge.is_some_and(|m| m.approvals >= r.approvals)),
-        evidenced: merge.is_some_and(|m| m.evidenced),
+        approved: kept.is_none_or(|r| merge.is_some_and(|m| m.approved.contains(&r.id))),
+        evidenced: kept.is_none_or(|r| merge.is_some_and(|m| m.evidenced.contains(&r.id))),
         waived,
         may_push: match rule.map(|r| &r.push) {
             None | Some(MayPush::Writers) => true,
@@ -251,14 +255,26 @@ pub struct Verdict {
 /// Judges a move of a branch from where it is now. `to` is a commit in the repository, or nothing
 /// to delete the branch.
 pub fn judge(v: &View, repo: &Repo, branch: &str, to: Option<Oid>, through: &Through) -> Result<Verdict, Fault> {
+    judge_in(v, &repo.reader(v)?, repo, branch, to, through)
+}
+/// As [`judge`], for a commit that is in `s` and need not be in the repository, such as the one a
+/// merge would make.
+pub fn judge_in(
+    v: &View,
+    s: &impl Source,
+    repo: &Repo,
+    branch: &str,
+    to: Option<Oid>,
+    through: &Through,
+) -> Result<Verdict, Fault> {
     let from = current(v, repo, &format!("{HEADS}{branch}"))?.map(|r| r.target);
     let rules = rules_for(v, repo, branch)?;
     let main = current(v, repo, &format!("{HEADS}{}", repo.default_branch))?.map(|r| r.target);
-    let f = facts(&repo.reader(v)?, (repo, main), (branch, &rules), from, to).map_err(fault)?;
+    let f = facts(s, (repo, main), (branch, &rules), from, to).map_err(fault)?;
     let mut missing = against(v, repo, None, &f, through)?;
     let mut reported = Vec::new();
     for r in &rules {
-        let found = against(v, repo, Some(&r.rule), &f, through)?;
+        let found = against(v, repo, Some(r), &f, through)?;
         if r.rule.report_only {
             // What it shares with no rule at all is refused anyway.
             let own: Vec<Need> = found.into_iter().filter(|n| !missing.contains(n)).collect();
@@ -407,6 +423,20 @@ pub fn keep(tx: &mut Tx, repo: &Repo, name: &str, to: Option<Oid>) -> Result<(),
         return Err(Fault::Broken(format!("{name} is not a name to keep commits under")));
     }
     save(tx, repo, name, to, &Through::Push)
+}
+/// The same for something Plumbline made out of what others wrote. `untrusted` says why that cannot
+/// be relied on, if it cannot (ACC-14).
+pub fn keep_made(
+    tx: &mut Tx,
+    repo: &Repo,
+    name: &str,
+    to: Option<Oid>,
+    untrusted: Option<Untrusted>,
+) -> Result<(), Fault> {
+    if !name.starts_with("refs/queue/") {
+        return Err(Fault::Broken(format!("{name} is not a name to keep the queue's commits under")));
+    }
+    save(tx, repo, name, to, &Through::Merge(Merge { untrusted, ..Merge::default() }))
 }
 
 fn save(tx: &mut Tx, repo: &Repo, name: &str, to: Option<Oid>, through: &Through) -> Result<(), Fault> {
