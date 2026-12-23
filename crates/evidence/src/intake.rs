@@ -40,7 +40,7 @@ pub struct Produced {
     /// The output first, then what goes with it.
     pub files: Vec<(String, Kept)>,
     /// Whoever the run worked for.
-    pub by: String,
+    pub by: Author,
 }
 /// Takes in what a step of a run made, in the commit that ends the step. Returns the evidence.
 pub fn produced(tx: &mut Tx, p: Produced) -> Result<Batch, Fault> {
@@ -60,7 +60,7 @@ pub fn produced(tx: &mut Tx, p: Produced) -> Result<Batch, Fault> {
                 media: k.media,
                 size: k.size,
                 hash: k.hash,
-                by: p.by.clone(),
+                by: p.by.member.clone(),
                 at: tx.now(),
             };
             tx.put(&f)?;
@@ -75,7 +75,7 @@ pub(crate) struct New {
     pub repo: String,
     pub commit: Oid,
     pub source: Provenance,
-    pub by: String,
+    pub by: Author,
     pub origin: Origin,
 }
 /// Reads the output and records it. Files are in the repository's place already.

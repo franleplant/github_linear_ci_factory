@@ -23,6 +23,8 @@ You never say how strong evidence is. You hand in what the tool wrote, and the l
 | Video, screenshot, output of a command or an API | Any, through our format | `evidence` | Demonstrated |
 | Document | Any, through our format | `evidence` | Asserted |
 
+For Kani, Hypothesis and fast-check, a failing case also comes as text to paste in the source, so that it is tried every time.
+
 Jqwik and Plausible are read by the words they document. The others are tested on output of the real tool, which is in `crates/evidence/tests/real`.
 
 ### What to run
@@ -122,6 +124,8 @@ A tool we do not know is taken to have tried cases, never to have proved somethi
 ```
 
 A before and an after with the same `scene` play side by side. If their captions have the same texts, they are kept in step by them, even when one is slower. `account` is for people who cannot see the video, and for agents. For `output`, give `text` in place of `file`.
+
+`scripts/record.sh` writes such a file beside each film in `evidence-out/films`. With `SIDE=before` it says that the film shows the version before a change.
 
 ## Your own view
 

@@ -58,7 +58,7 @@ impl Mark {
         let folder = self.pattern.trim_end_matches('/');
         names::matches(&self.pattern, path) || path.strip_prefix(folder).is_some_and(|r| r.starts_with('/'))
     }
-    fn covers(&self, p: &Piece) -> bool {
+    pub fn covers(&self, p: &Piece) -> bool {
         self.covers_path(&p.path)
             && self.symbol.as_ref().is_none_or(|s| p.name.as_ref() == Some(s))
             && self.lines.is_none_or(|(a, b)| p.from <= b && a <= p.to)
@@ -191,6 +191,31 @@ pub fn coverage_of<'a>(by: &BTreeMap<&str, Vec<&'a Covered>>, path: &str) -> Opt
     // Two that fit say nothing certain.
     found.next().is_none().then(|| one.1.clone())
 }
+/// What ran a piece's changed lines. `None` when nothing can say: no tool speaks of its file, none of
+/// its lines is one that runs, or it is gone.
+pub fn ran_by(by: &BTreeMap<&str, Vec<&Covered>>, p: &Piece) -> Option<BTreeSet<String>> {
+    if p.gone {
+        return None;
+    }
+    let c = coverage_of(by, &p.path)?;
+    if !c.iter().any(|c| overlaps(&c.ran, &p.changed) || overlaps(&c.not_run, &p.changed)) {
+        return None;
+    }
+    Some(c.into_iter().filter(|c| overlaps(&c.ran, &p.changed)).filter_map(|c| c.test.clone()).collect())
+}
+/// Whether a piece is itself the check that a tool names so, such as `refund::proofs::holds`. The
+/// name has to say the file too, since many files can have a function of the same name.
+pub fn is_check(p: &Piece, check: &str) -> bool {
+    let Some(name) = p.name.as_deref() else { return false };
+    let file = p.path.rsplit('/').next().unwrap_or(&p.path);
+    let stem = file.split('.').next().unwrap_or(file);
+    let mut parts = parts(check);
+    !p.gone && parts.next() == Some(name) && parts.any(|x| x == stem)
+}
+/// The parts of a check's name, the last one first.
+pub fn parts(check: &str) -> impl Iterator<Item = &str> {
+    check.rsplit(|c: char| !c.is_alphanumeric() && c != '_')
+}
 pub fn overlaps(a: &[(u32, u32)], b: &[(u32, u32)]) -> bool {
     a.iter().any(|(f, t)| b.iter().any(|(g, u)| f <= u && g <= t))
 }
@@ -274,6 +299,40 @@ mod tests {
         assert!(m[0].covers_path("billing/deep/x.rs") && !m[0].covers_path("billings/x.rs"));
         assert_eq!((m[1].symbol.as_deref(), m[1].why.as_str()), (Some("pay"), "Charged once"));
         assert_eq!((m[2].lines, m[2].why.as_str()), (Some((10, 20)), "Order matters"));
+    }
+
+    fn piece(path: &str, name: &str, changed: (u32, u32)) -> Piece {
+        Piece {
+            path: path.into(),
+            name: Some(name.into()),
+            what: None,
+            from: changed.0,
+            to: changed.1,
+            changed: vec![changed],
+            added: 1,
+            removed: 0,
+            gone: false,
+        }
+    }
+
+    #[test]
+    fn code_that_no_tool_can_measure_is_not_called_unused() {
+        let c = Covered { path: "src/a.rs".into(), test: Some("t".into()), ran: vec![(5, 9)], not_run: vec![(20, 22)] };
+        let covered = [c];
+        let by = lines_run(&covered);
+        let ran = |from, to| ran_by(&by, &piece("src/a.rs", "x", (from, to))).map(|r| r.len());
+        assert_eq!((ran(1, 5), ran(21, 30), ran(10, 15)), (Some(1), Some(0), None));
+        assert_eq!(ran_by(&by, &piece("src/b.rs", "x", (5, 5))), None);
+        assert_eq!(ran_by(&by, &Piece { gone: true, ..piece("src/a.rs", "x", (5, 5)) }), None);
+    }
+
+    #[test]
+    fn a_check_is_known_by_its_name_and_its_file() {
+        let p = piece("src/refund.rs", "holds", (1, 1));
+        assert!(is_check(&p, "refund::proofs::holds"));
+        assert!(!is_check(&p, "till::proofs::holds") && !is_check(&p, "holds") && !is_check(&p, "refund::holds_too"));
+        assert!(is_check(&piece("tests/test_shop.py", "test_total", (1, 1)), "test_shop::test_total"));
+        assert!(!is_check(&Piece { gone: true, ..p }, "refund::proofs::holds"));
     }
 
     #[test]
