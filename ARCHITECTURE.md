@@ -115,6 +115,7 @@ These are the decisions other parts rely on. Details belong to whoever builds th
 | Comparing Rust with an executable Lean model | The method [Cedar](https://arxiv.org/abs/2407.01688) uses. It keeps ordinary Rust in the product and still ties it to the proof. | Generating Rust from Lean, or proving all of it in Verus, which would limit what the code can use |
 | Key and value pairs in Postgres | The simulated store is 60 lines and passes the same contract, so simulation tells us about production. | SQL per area, which simulation could not run |
 | React and TypeScript for the screen | Best accessibility and browser tooling. It holds no rules, so little is lost for proof. | Rust in the browser |
+| A Nix flake for tools | Seven toolchains have to agree between many threads and CI. Works in cloud sessions, where devenv's own package cache is blocked. | devenv, or a setup script for each |
 | Hand-written MCP over the registry | The [2026-07-28 version](https://modelcontextprotocol.io/specification/2026-07-28/changelog) is stateless, which leaves about 150 lines, called directly in tests. | An SDK |
 
 ## What is not proved, and what we trust

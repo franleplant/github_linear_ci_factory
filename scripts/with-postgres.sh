@@ -2,9 +2,11 @@
 # Runs a command with TEST_DATABASE and DATABASE_URL pointing at a new, empty Postgres that is
 # removed afterwards.
 set -euo pipefail
-bin=$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1 || true)
-bin=${bin:-$(dirname "$(command -v postgres)")}
-dir=$(mktemp -d)
+. "$(dirname "$0")/env.sh"
+# Some systems keep these programs off the path.
+found=$(command -v initdb || ls /usr/lib/postgresql/*/bin/initdb | sort -V | tail -1)
+bin=$(dirname "$found")
+dir=$(mktemp -d /tmp/postgres.XXXXXX) # not TMPDIR, which the postgres user may not be able to enter
 port=$((20000 + RANDOM % 20000))
 as() { if [ "$(id -u)" = 0 ]; then (cd / && setpriv --reuid=postgres --regid=postgres --clear-groups "$@"); else "$@"; fi; }
 [ "$(id -u)" = 0 ] && chown postgres "$dir"

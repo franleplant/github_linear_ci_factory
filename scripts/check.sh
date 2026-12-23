@@ -2,6 +2,7 @@
 # Every check, or only the ones named: rust postgres kani web e2e spec evidence.
 # CI and scripts/land.sh run this same file, so passing here is passing there.
 set -euo pipefail
+. "$(dirname "$0")/env.sh"
 cd "$(dirname "$0")/.."
 
 rust() {

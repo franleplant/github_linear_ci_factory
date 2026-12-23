@@ -5,6 +5,7 @@
 # exactly as they land. So this brings main in, runs every check on the result, and merges only if
 # neither main nor the branch moved in the meantime.
 set -euo pipefail
+. "$(dirname "$0")/env.sh"
 cd "$(dirname "$0")/.."
 pr=${1:?Usage: scripts/land.sh PULL_REQUEST_NUMBER}
 repo=$(git remote get-url origin | sed -E 's#(\.git)?$##; s#.*[:/]([^/]+/[^/]+)$#\1#')
@@ -24,6 +25,11 @@ for attempt in 1 2 3 4 5; do
     continue
   fi
   head=$(git rev-parse HEAD)
+  # GitHub needs a moment after a push to work out whether it can merge.
+  for _ in $(seq 30); do
+    [ "$(gh api "repos/$repo/pulls/$pr" --jq '"\(.head.sha) \(.mergeable)"')" = "$head true" ] && break
+    sleep 2
+  done
   gh api -X PUT "repos/$repo/pulls/$pr/merge" -f merge_method=squash -f sha="$head" --jq .message
   git fetch -q origin main
   [ "$(git rev-parse 'origin/main^{tree}')" = "$(git rev-parse 'HEAD^{tree}')" ] || { echo "main does not have the contents that were tested. Look at it now." >&2; exit 1; }

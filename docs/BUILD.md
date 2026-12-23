@@ -65,4 +65,13 @@ scripts/land.sh 12          # bring in main, check the result, merge pull reques
 
 `land.sh` keeps the promise Plumbline's own queue makes: main only moves to contents that were tested exactly as they land. If main moves during the checks, it tests again. Use it for every merge, with no other route to main.
 
-Needs Rust 1.97, Node 22, Java 17, and Postgres 15 or later. Kani and the spec tools are downloaded at pinned versions.
+The scripts enter one pinned environment by themselves when Nix is installed, and CI runs the same one. For a shell in it, run `nix develop`. The first time takes about a minute.
+
+| Pinned in | What |
+|---|---|
+| `flake.nix`, `flake.lock` | Node, Postgres, Java, TLA+ tools, Python, ffmpeg, and the browser that records |
+| `rust-toolchain.toml` | Rust |
+| `scripts/check.sh` | Kani, which installs its own compiler |
+| `spec/check.sh` | Lean |
+
+Add a tool there and not to a setup script of your own. Without Nix, the scripts use what is installed: Rust through rustup, Node 22, Java 21, Postgres 15 or later, and `npx playwright install chromium`.

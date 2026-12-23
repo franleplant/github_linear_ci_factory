@@ -4,7 +4,7 @@ One product for building software with people and agents: code hosting, tickets,
 
 ## Run it
 
-You need Rust 1.97, Node 22, and Postgres 15 or later.
+With [Nix](https://nixos.org), `nix develop` gives you everything below. Without it, install Rust through rustup, Node 22, and Postgres 15 or later.
 
 ```sh
 export DATABASE_URL=postgres://plumbline@localhost/plumbline

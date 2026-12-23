@@ -2,6 +2,7 @@
 # Records the web app against the real server and a real, empty Postgres. Recordings and
 # screenshots go to evidence-out/. Arguments go to Playwright.
 set -euo pipefail
+. "$(dirname "$0")/env.sh"
 cd "$(dirname "$0")/.."
 if [ -z "${DATABASE_URL:-}" ]; then exec scripts/with-postgres.sh "$0" "$@"; fi
 cargo build -q --release -p server
