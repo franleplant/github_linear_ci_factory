@@ -64,7 +64,7 @@ pub fn version(v: &View, workflow: &str, number: u64) -> Result<Version, Fault> 
 }
 
 /// Whether agent activity in this place is stopped (FAC-17).
-fn stopped(v: &View, place: &Scope) -> Result<bool, Fault> {
+pub fn stopped(v: &View, place: &Scope) -> Result<bool, Fault> {
     Ok(v.get::<Stop>(&place.0)?.is_some() || v.get::<Stop>(&Scope::org().0)?.is_some())
 }
 /// Whether someone is accountable for what `owner` owns: they are a member, and an agent has a sponsor.
@@ -88,7 +88,7 @@ pub fn on_leaving(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
 }
 
 /// Sets aside `most` in every budget, or in none and names the one that cannot cover it.
-fn set_aside(tx: &mut Tx, draws: &[String], most: u64) -> Result<Result<(), String>, Fault> {
+pub fn set_aside(tx: &mut Tx, draws: &[String], most: u64) -> Result<Result<(), String>, Fault> {
     let mut changed = Vec::new();
     for id in draws {
         let Some(m) = tx.get::<Money>(id)? else { continue };
@@ -104,7 +104,8 @@ fn set_aside(tx: &mut Tx, draws: &[String], most: u64) -> Result<Result<(), Stri
     }
     Ok(Ok(()))
 }
-fn settle(tx: &mut Tx, draws: &[String], most: u64, cost: u64) -> Result<(), Fault> {
+/// Takes back what [`set_aside`] took, less what it came to.
+pub fn settle(tx: &mut Tx, draws: &[String], most: u64, cost: u64) -> Result<(), Fault> {
     if most == 0 {
         return Ok(());
     }
@@ -121,8 +122,12 @@ fn settle(tx: &mut Tx, draws: &[String], most: u64, cost: u64) -> Result<(), Fau
 /// What each budget that a run draws on still has, at the least. `more` are budgets that only this
 /// piece of work draws on, such as an agent's.
 pub fn left(v: &View, run: &Run, more: &[String]) -> Result<u64, Fault> {
+    least_left(v, run.draws.iter().chain(more))
+}
+/// What the one of these budgets with the least in it still has.
+pub fn least_left<'a>(v: &View, budgets: impl Iterator<Item = &'a String>) -> Result<u64, Fault> {
     let mut least = u64::MAX;
-    for id in run.draws.iter().chain(more) {
+    for id in budgets {
         if let Some(m) = v.get::<Money>(id)? {
             least = least.min(m.at(v.now()).budget().left());
         }

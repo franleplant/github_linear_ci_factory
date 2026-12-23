@@ -537,6 +537,85 @@ fn a_workflow_publishes_only_where_a_manager_of_the_source_allowed_it() {
     assert_eq!(go(&workflow), [false, false, false]);
 }
 
+/// FAC-1, WF-4: a person says what they want, and gets a text that works, or what is wrong with it.
+/// Nothing is saved, it is paid for, and only they can read it.
+#[test]
+fn a_workflow_or_an_agent_is_written_from_what_someone_wants() {
+    let o = Org::new();
+    let (ana, bo) = (o.person("Ana", Some("write")), o.person("Bo", Some("read")));
+    let wish = json!({ "what": "workflow", "place": "team:core", "wish": "Look at every new ticket" });
+    assert!(o.no(&ana, "agents.draft", wish.clone()).contains("No model"));
+    let o = o.with_a_model();
+    o.agent(&o.owner, TOOLS).unwrap();
+    let limit = json!({ "budget": "team:core", "dollars": 1.0 });
+    o.ok(&o.owner, "budgets.set", limit);
+    o.no(&bo, "agents.draft", wish.clone());
+
+    let good = "name = 'Look'\non = [{ event = 'ticket.created' }]\n[limits]\ndollars = 1\n[[steps]]\nid = 'look'\nagent = { agent = 'Helper', task = 'Look at it.' }\n";
+    let bad = good.replace("ticket.created", "ticket.appeared");
+    let propose = |text: &str| vec![("propose", json!({ "text": text, "about": "It looks at tickets." }))];
+    let get = |who: &str, d: &Value| o.at(10, who, "agents.get_draft", json!({ "draft": d["id"] }));
+    let heard = |n: usize| {
+        let all = o.script.heard.lock().unwrap();
+        let Some(Turn::Results(r)) = all[n].turns.last() else { panic!("no results") };
+        r[0].text.clone()
+    };
+
+    o.says(vec![vec![("look_up", json!({ "names": ["ticket.created", "no.such"] }))], propose(&bad), propose(good)]);
+    let d = o.ok(&ana, "agents.draft", wish.clone());
+    assert_eq!(d["state"], "writing");
+    // One at a time for each person.
+    assert!(o.no(&ana, "agents.draft", wish.clone()).contains("already"));
+    o.settle();
+    let done = get(&ana, &d).unwrap();
+    assert_eq!((&done["state"], &done["text"]), (&json!("ready"), &json!(good)), "{done}");
+    assert!(heard(1).contains("event.data") && heard(1).contains("nothing called this"));
+    assert!(heard(2).contains("ticket.appeared"), "{}", heard(2));
+    let first = o.script.heard.lock().unwrap()[0].clone();
+    assert!(first.system.contains("tickets.create") && first.system.contains("Helper"));
+    assert!(matches!(&first.turns[0], Turn::Told(t) if t.contains("Look at every new ticket")));
+    // Three requests, each of 1000 tokens in and 100 out, are paid by the team too.
+    assert_eq!(done["cost"], 3 * 1500);
+    let budgets = o.ok(&o.owner, "budgets.get", json!({ "budget": "team:core" })).to_string();
+    assert!(budgets.contains("4500"), "{budgets}");
+    assert!(get(&bo, &d).is_err() && get(&o.owner, &d).is_err());
+    assert_eq!(o.ok(&ana, "workflows.list", json!({ "place": "team:core" }))["items"], json!([]));
+    o.ok(&ana, "workflows.save", json!({ "place": "team:core", "text": done["text"] }));
+
+    // A change keeps what people wrote beside it.
+    let ask = |text: Option<&str>, wish: &str| {
+        let d = o.ok(&ana, "agents.draft", json!({ "what": "agent", "wish": wish, "text": text }));
+        o.settle();
+        get(&ana, &d).unwrap()
+    };
+    let before = "# Ours, ask Ana first.\nname = 'Sorter'\ninstructions = 'Sort.'\n";
+    o.says(vec![propose("name = 'Sorter'\ninstructions = 'Sort well.'\n")]);
+    let changed = ask(Some(before), "Sort better");
+    assert_eq!(changed["text"], before.replace("'Sort.'", "\"Sort well.\""));
+
+    assert!(o.no(&ana, "agents.draft", json!({ "what": "agent", "wish": "Sort", "model": "none" })).contains("none"));
+
+    // It may ask instead, and it does not go on for ever.
+    o.says(vec![vec![("say", json!("Which tickets?"))]]);
+    let open = ask(None, "The usual");
+    assert_eq!(
+        (&open["state"], &open["said"], &open["text"]),
+        (&json!("unclear"), &json!("Which tickets?"), &json!(""))
+    );
+    o.says(vec![propose("name = 'Sorter'\nmodel = 'none'\ninstructions = 'Sort.'\n"); 8]);
+    let wrong = ask(None, "Use a model that is not there");
+    assert_eq!(wrong["state"], "ready");
+    let checked = o.ok(&ana, "agents.check", json!({ "text": wrong["text"] }));
+    assert_eq!(checked["problems"].as_array().unwrap().len(), 1, "{checked}");
+
+    // Nothing is asked that the budget cannot pay for.
+    o.ok(&o.owner, "budgets.set", json!({ "budget": "team:core", "dollars": 0.02 }));
+    let before = o.script.heard.lock().unwrap().len();
+    let d = o.ok(&ana, "agents.draft", wish);
+    o.settle();
+    assert_eq!((&d["state"], before), (&json!("failed"), o.script.heard.lock().unwrap().len()), "{d}");
+}
+
 /// FAC-20: each one is added and turned on as it is, and what it adds can be changed like any other.
 #[test]
 fn ready_made_workflows_work_as_they_are() {

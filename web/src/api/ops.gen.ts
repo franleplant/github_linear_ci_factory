@@ -643,6 +643,8 @@ export type Device = {
 };
 /** Why an approval does not count. */
 export type Discounted = "no_write" | "contributed" | "took_part" | "agent" | "same_sponsor" | "asked" | "outdated";
+export type DraftOf = "workflow" | "agent";
+export type DraftState = "writing" | "ready" | "unclear" | "failed";
 /** What a fact said before it was corrected. */
 export type Earlier = {
   at: number;
@@ -3563,6 +3565,29 @@ export interface Ops {
   /** Written after reading something from outside that nobody had accepted. */
   untrusted: boolean;
 } };
+  /** Has a model write a workflow or an agent from what you want in your own words, or change one you have. It takes a moment: read it with agents.get_draft. Nothing is saved until you save the text. */
+  "agents.draft": { input: {
+  /** The model that writes it, such as `claude-opus-5-6`. The organization's first one if left out. */
+  model?: string | null;
+  /** Where a workflow belongs, such as `team:core`. Not for an agent. */
+  place?: Scope | null;
+  /** The text to change. Leave out for something new. */
+  text?: string | null;
+  what: DraftOf;
+  /** What it should do, or what should change, in your words. */
+  wish: string;
+}; output: {
+  /** What it cost so far, in millionths of a dollar. */
+  cost: number;
+  id: string;
+  /** The model that writes it. */
+  model: string;
+  /** What the model says about it, or why there is no text. */
+  said: string;
+  state: DraftState;
+  /** What it wrote, once it is ready. It is not saved. */
+  text: string;
+} };
   /** All work of all workflows at once: what is waiting, running, blocked on a person and done, with how much ended, what failed and what it cost. */
   "agents.flow": { input: {
   /** How many days back to count what was done, up to 90. 7 if left out. */
@@ -3601,6 +3626,21 @@ export interface Ops {
   paused: boolean;
   /** Its text. Absent if it names places you cannot see. */
   text?: string | null;
+} };
+  /** What became of a workflow or an agent that you had written from a description. */
+  "agents.get_draft": { input: {
+  draft: string;
+}; output: {
+  /** What it cost so far, in millionths of a dollar. */
+  cost: number;
+  id: string;
+  /** The model that writes it. */
+  model: string;
+  /** What the model says about it, or why there is no text. */
+  said: string;
+  state: DraftState;
+  /** What it wrote, once it is ready. It is not saved. */
+  text: string;
 } };
   /** Lets agents work again. Runs that were paused stay paused unless you choose to continue them all. */
   "agents.lift_stop": { input: {
@@ -8317,9 +8357,11 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agents.assign": { title: "Assign a task to an agent", about: "Starts an agent on a task of its own. It can do no more for you than you could, and tells how it went when it is done.", query: false, destructive: false },
   "agents.check": { title: "Check an agent", about: "Finds the mistakes in the description of an agent without saving it, and turns its text into a form or a form into text.", query: true, destructive: false },
   "agents.correct_memory": { title: "Correct what an agent remembers", about: "Changes one thing that an agent remembers. It works by your words from its next task on.", query: false, destructive: false },
+  "agents.draft": { title: "Write from a description", about: "Has a model write a workflow or an agent from what you want in your own words, or change one you have. It takes a moment: read it with agents.get_draft. Nothing is saved until you save the text.", query: false, destructive: false },
   "agents.flow": { title: "Flow of work", about: "All work of all workflows at once: what is waiting, running, blocked on a person and done, with how much ended, what failed and what it cost.", query: true, destructive: false },
   "agents.forget": { title: "Make an agent forget", about: "Removes one thing that an agent remembers, or everything that you can see of it. It cannot be brought back.", query: false, destructive: true },
   "agents.get": { title: "Agent", about: "One agent: how it should work, its model, what it may use and where, its limits, and who answers for it.", query: true, destructive: false },
+  "agents.get_draft": { title: "Read a draft", about: "What became of a workflow or an agent that you had written from a description.", query: true, destructive: false },
   "agents.lift_stop": { title: "Lift emergency stop", about: "Lets agents work again. Runs that were paused stay paused unless you choose to continue them all.", query: false, destructive: false },
   "agents.list": { title: "Agents", about: "The agents of the organization: what each is for, the model it thinks with, and who answers for it.", query: true, destructive: false },
   "agents.memory": { title: "What an agent remembers", about: "What an agent keeps from one task to the next, and where each thing came from. You see what came only from places that you can read.", query: true, destructive: false },
@@ -8540,6 +8582,7 @@ export const events: Record<string, string> = {
   "account.signed_out": "A device was signed out.",
   "account.way_in_added": "A passkey, password or email address was added to an account.",
   "account.way_in_removed": "A passkey, password or email address was removed from an account.",
+  "agent.draft_moved": "A workflow or an agent that is being written from a description got further.",
   "agent.memory_changed": "Something that an agent remembers was added, changed or removed.",
   "agent.saved": "An agent was described, or its description was changed.",
   "agent.sponsor_changed": "Someone else became accountable for an agent.",

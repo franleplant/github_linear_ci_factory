@@ -160,3 +160,6 @@
 .making-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
 .narrow { max-inline-size: 340px; margin-block-end: var(--s4); }
 .work .reference, .work a { white-space: normal; overflow-wrap: anywhere; }
+.describe { display: grid; gap: var(--s3); padding: var(--s4); border: 1px solid var(--edge); border-radius: var(--radius); background: var(--raised); }
+.describe-writing { display: flex; align-items: center; gap: var(--s2); }
+.describe-said { display: grid; gap: var(--s2); justify-items: start; }
