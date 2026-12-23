@@ -4,6 +4,7 @@
 // Another language is one JSON file in `src/languages`, from English text to translated text.
 // `web/check/text.ts` finds text on screen that did not go through `t`.
 import type { ReactNode } from "react";
+import { byShape } from "./sentences";
 
 type Catalog = Record<string, string>;
 const files = import.meta.glob<Catalog>("./languages/*.json", { import: "default" });
@@ -46,6 +47,9 @@ const show = (v: string | number): string => (typeof v === "number" ? number(v) 
 export function t(source: string, values: Values = {}): string {
   return translated(source).replace(/\{(\w+)\}/g, (all, k: string) => (k in values ? show(values[k] ?? "") : all));
 }
+
+/** A sentence the server wrote, such as a refusal. */
+export const fromServer = (sentence: string): string => (code in PSEUDO ? translated(sentence) : byShape(catalog, sentence));
 
 /** The form that goes with a number: `plural(n, { one: "{n} ticket", other: "{n} tickets" })`. */
 export function plural(n: number, forms: Partial<Record<Intl.LDMLPluralRule, string>> & { other: string }, values: Values = {}): string {

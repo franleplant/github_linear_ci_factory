@@ -18,6 +18,7 @@ workflows = { path = "crates/workflows" }
 network = { path = "crates/network" }
 objects = { path = "crates/objects" }
 code = { path = "crates/code" }
+evidence = { path = "crates/evidence" }
 githost = { path = "crates/githost" }
 store-pg = { path = "crates/store-pg" }
 app = { path = "crates/app" }
@@ -32,6 +33,7 @@ flate2 = "1"
 crc32fast = "1"
 imara-diff = "0.2"
 base64 = "0.22"
+roxmltree = "0.21.3"
 proptest = "1"
 toml = "0.9"
 hmac = "0.12"
