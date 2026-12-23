@@ -866,3 +866,114 @@ fn an_inbox_from_before_it_was_a_follower_hears_nothing_twice() {
     let titles: Vec<_> = o.part(&ada, "open").iter().map(|i| i["title"].clone()).collect();
     assert_eq!(titles, [json!("New")]);
 }
+
+/// Whoever can approve a deployment is asked in the inbox and on Now, until someone answers, and
+/// what brought a pull request to where it runs is the end of its trace.
+#[test]
+fn a_deployment_asks_whoever_can_approve_it_and_is_where_a_trace_ends() {
+    let o = Org::new();
+    let (repo, main) = o.repo();
+    o.ok(&o.boss, "code.set_visibility", json!({ "repo": repo, "visibility": "private", "confirm": "app" }));
+    let place = format!("repo:{repo}");
+    let [eve, bo, cy] = ["Eve", "Bo", "Cy"].map(|n| o.add(n, "person"));
+    for (a, level) in [(&eve, "manage"), (&bo, "write")] {
+        o.give(&place, a, level);
+    }
+    o.ok(&o.boss, "targets.set", json!({ "place": place, "name": "production", "policy": { "approvals": 1 } }));
+    let hash = kernel::log::sha256_hex(b"key");
+    let machine = o.ok(&o.boss, "machines.add", json!({ "place": "org", "name": "M", "hash": hash }))["id"].clone();
+    let text = format!(
+        "name = 'Release'\non = [{{ by_hand = true }}]\nmay = {{ deploy = ['production'], write = ['{place}'] }}\n\
+         [[steps]]\nid = 'ship'\nrun = './ship'\ndeploy = {{ to = 'production' }}\n"
+    );
+    let w = o.ok(&o.boss, "workflows.save", json!({ "place": place, "text": text }))["id"].clone();
+    o.ok(&o.boss, "workflows.turn_on", json!({ "workflow": w }));
+    let settle = || {
+        for _ in 0..20 {
+            for kind in o.engine.registry().timers.keys().filter(|k| k.starts_with("workflows.")) {
+                while o.engine.ring("r", kind, o.now.get()).unwrap() {}
+            }
+        }
+    };
+    let deploy = |commit: Oid| {
+        o.now.set(o.now.get() + 1000);
+        let contents = json!({ "repo": repo, "commit": commit.to_string() });
+        o.ok(&o.boss, "workflows.start", json!({ "workflow": w, "contents": contents }));
+        settle();
+        let all = o.ok(&o.boss, "deployments.list", json!({ "place": place, "target": "production" }));
+        format!("deployment:{}", all["items"][0]["id"].as_str().unwrap())
+    };
+    let answer = |who: &Actor, d: &str, commit: Oid, yes: bool| {
+        let id = d.strip_prefix("deployment:").unwrap();
+        let input = json!({ "deployment": id, "commit": commit.to_string(), "approve": yes });
+        o.ok(who, "deployments.approve", input);
+        settle();
+    };
+    let needs = |who: &Actor| -> Vec<Value> {
+        o.ok(who, "home.show", json!({}))["needs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|n| n["kind"] == "decision")
+            .cloned()
+            .collect()
+    };
+
+    let head = o.push(&repo, &o.boss, "fast", Some(main), &[("a", "2")]);
+    let new = json!({ "repo": repo, "branch": "fast", "title": "Faster", "description": "Why." });
+    let p = o.ok(&o.boss, "pulls.create", new)["pull"]["id"].as_u64().unwrap();
+    o.ok(&o.boss, "pulls.merge", json!({ "pull": p, "head": head }));
+    let pull = format!("pull:{p}");
+    let repo_now = o.ok(&o.boss, "code.branches", json!({ "repo": repo }));
+    let landed = repo_now["items"].as_array().unwrap().iter().find(|b| b["name"] == "main").unwrap()["commit"].clone();
+    let landed: Oid = serde_json::from_value(landed).unwrap();
+
+    let ends = |who: &Actor, of: &str| -> Vec<(String, String)> {
+        let all = trace(&o, who, of).into_iter().filter(|(s, ..)| s == "deployment" || s == "pull_request");
+        all.map(|(_, about, what)| (about, what)).collect()
+    };
+    let is = |about: &str, what: &str| (about.to_owned(), what.to_owned());
+    // The version from before does not have it.
+    let old = deploy(main);
+    assert_eq!(ends(&o.boss, &pull), [is(&pull, "Merged")]);
+
+    // Eve can approve it. Bo cannot, the boss asked for it, and Cy does not know of it.
+    let asked = "This deployment waits for someone to approve it.";
+    assert_eq!(o.inbox(&eve), [(old.clone(), vec![asked.to_owned()])]);
+    let first = needs(&eve).remove(0);
+    assert_eq!((&first["about"], &first["holds_up"]), (&json!(old), &json!([o.boss.member])));
+    assert!([&o.boss, &bo, &cy].iter().all(|who| o.inbox(who).is_empty() && needs(who).is_empty()));
+    // Refusing it is one press, and then whoever started it hears of it.
+    let refuse = &first["actions"][1];
+    assert_eq!(refuse["label"], "Refuse");
+    o.ok(&eve, refuse["op"].as_str().unwrap(), refuse["input"].clone());
+    settle();
+    assert!(o.inbox(&eve).is_empty() && needs(&eve).is_empty());
+    let said = o.inbox(&o.boss).into_iter().find(|(a, _)| *a == old).unwrap().1;
+    assert_eq!(said, ["The deployment you started was refused."]);
+
+    let d = deploy(landed);
+    assert_eq!(needs(&eve)[0]["said"], "Faster");
+    assert_eq!(ends(&bo, &pull), [is(&pull, "Merged"), is(&d, "Waiting for approval")]);
+    answer(&eve, &d, landed, true);
+    let work = o.ok(&Actor::nobody("api"), "machines.take", json!({ "machine": machine, "key": "key", "doing": [] }));
+    let done =
+        json!({ "machine": machine, "key": "key", "attempt": work["work"]["attempt"], "ok": true, "by_command": true });
+    o.ok(&Actor::nobody("api"), "machines.finish", done);
+    settle();
+    let whole = [is(&pull, "Merged"), is(&d, "Live")];
+    assert_eq!(ends(&bo, &pull), whole);
+    // The same from where it runs. A later one that has it as well changes nothing.
+    assert_eq!(ends(&bo, &d), whole);
+    deploy(landed);
+    assert_eq!(ends(&bo, &pull), whole);
+    assert!(o.at(&cy, "trace.show", json!({ "of": d })).is_err());
+    let found = |who: &Actor| {
+        while find::follow::work(&o.engine, "r", o.now.get()).unwrap() {}
+        o.ok(who, "search.find", json!({ "text": "production", "kinds": ["deployment"] }))["items"]
+            .as_array()
+            .unwrap()
+            .len()
+    };
+    assert_eq!((found(&bo), found(&cy)), (3, 0));
+}

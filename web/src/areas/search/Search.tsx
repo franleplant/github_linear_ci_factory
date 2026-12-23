@@ -20,6 +20,7 @@ const kinds = (): [string, string][] => [
   ["decision", t("Decisions")],
   ["claim", t("Claims and evidence")],
   ["release", t("Releases")],
+  ["deployment", t("Deployments")],
   ["project", t("Projects")],
   ["initiative", t("Initiatives")],
   ["document", t("Documents")],
