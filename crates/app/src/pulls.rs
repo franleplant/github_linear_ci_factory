@@ -4,12 +4,15 @@
 use ::pulls::others::{Others, Wait};
 use ::pulls::{Pull, State};
 use agents::quality::Became;
+use code::brought::{Included, Merged};
+use code::model::Repo;
 use kernel::*;
+use std::collections::BTreeSet;
 use tickets::links::On;
 use tickets::model::{Pull as Known, PullState, Ticket};
 
 pub fn others() -> Others {
-    Others { waits, enqueue: Some(::queue::enqueue), ..Others::default() }
+    Others { waits, evidence: crate::evidence::lacks, enqueue: Some(::queue::enqueue), ..Others::default() }
 }
 
 fn waits(v: &View, p: &Pull) -> Result<Vec<Wait>, Fault> {
@@ -24,6 +27,39 @@ fn waits(v: &View, p: &Pull) -> Result<Vec<Wait>, Fault> {
         });
     }
     Ok(out)
+}
+
+/// The tickets a branch is for: those that its open pull requests close, and the one it is named
+/// after, as in `k3f9a-round-prices`.
+pub fn may_push(v: &View, repo: &Repo, branch: &str) -> Result<(), Fault> {
+    if branch == repo.default_branch {
+        return Ok(());
+    }
+    let mut tickets = v.as_system("which tickets the branch is for decides who may push", |v| {
+        let from = v.by::<Pull>("from", &(&repo.id, branch), None, usize::MAX)?.items;
+        Ok(from.into_iter().filter(|p| p.links_count).flat_map(|p| p.closes).collect::<BTreeSet<_>>())
+    })?;
+    let name = branch.rsplit('/').next().unwrap_or(branch);
+    if let Some((id, _)) = name.split_once('-') {
+        // Whoever cannot see it does not find out here that it exists.
+        tickets.extend(v.get::<Ticket>(&id.to_owned())?.map(|t| t.id));
+    }
+    tickets.iter().try_for_each(|t| tickets::life::may_push(v, t, branch))
+}
+
+/// What a commit's page, a line of code and a release say about the pull request behind them.
+pub fn merged() -> Merged {
+    Merged { about }
+}
+fn about(v: &View, subject: &str) -> Result<Option<Included>, Fault> {
+    let id = subject.strip_prefix("pull:").and_then(|id| id.parse::<u64>().ok());
+    let pull = id.map(|id| v.get::<Pull>(&id)).transpose()?.flatten();
+    Ok(pull.map(|p| Included {
+        subject: p.subject(),
+        title: p.title,
+        by: p.author.member,
+        tickets: p.closes.iter().map(|t| format!("ticket:{t}")).collect(),
+    }))
 }
 
 pub fn connect(r: Registry) -> Registry {
@@ -57,6 +93,13 @@ fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             let opened = e.kind == "pull.created" || (e.kind == "pull.moved" && e.data["from"] == "draft");
             let by = tx.actor().clone();
             tell(tx, &p, (opened && p.state == State::Open).then_some(&by))
+        }
+        "pull.merged" => {
+            let Some(p) = tx.get::<Pull>(&pull())? else { return Ok(()) };
+            if let (Some(l), Some(repo)) = (&p.landed, tx.get::<Repo>(&p.repo)?) {
+                code::brought::note(tx, &repo, l.before, l.commit, &p.subject())?;
+            }
+            Ok(())
         }
         "pull.reverted" => tickets::outside::pull_reverted(tx, &pull().to_string()),
         // Those that merge by themselves may have waited for this.

@@ -1,0 +1,17 @@
+[package]
+name = "search"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+objects.workspace = true
+regex.workspace = true
+regex-syntax.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

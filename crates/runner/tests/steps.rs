@@ -58,7 +58,7 @@ impl Site {
         let engine = Arc::new(engine.with(Vault::new(vec![[1; 32]]).unwrap()).with(Minds(model.clone())));
         let boss = Actor::member(&world::found(&engine, "acme").owner, "api");
         let host = Host::new(engine.clone(), &folder.join("copies")).unwrap();
-        let app = server::http::router(engine.clone(), None).merge(server::git::routes(engine.clone(), host));
+        let app = server::http::router(engine.clone(), None).merge(server::git::routes(engine.clone(), Arc::new(host)));
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
         let at = listener.local_addr().unwrap().to_string();
@@ -156,6 +156,71 @@ fn start(at: &str, machine: &str, kept: &Path) -> Child {
 }
 fn step(r: &Value, n: usize) -> &Value {
     &r["steps"][n]
+}
+
+/// EV-6, EV-8, EV-11: what tools write in a step becomes evidence about the version it ran on.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn what_a_step_keeps_becomes_evidence() {
+    let s = Site::new("evidence");
+    const TLC: &str = include_str!("../../../web/e2e/shop/evidence/second/tlc.txt");
+    const CFG: &str = include_str!("../../../web/e2e/shop/evidence/second/Till.cfg");
+    let code = s.push("shop", &[("tlc.txt", TLC), ("Till.cfg", CFG)]);
+    let repo = code["repo"].as_str().unwrap();
+    let claim = |text: &str, check: &str| {
+        let c = s.must("evidence.add_claim", json!({ "repo": repo, "text": text }))["id"].clone();
+        s.must("evidence.link", json!({ "repo": repo, "claim": c, "check": check, "reading": "What it says." }));
+    };
+    claim("A till adds up", "JUnit/s::adds_up");
+    claim("Never more than was paid", "TLC/Till.NeverMoreThanPaid");
+    let w = s.workflow(&format!(
+        r#"
+name = "Check"
+on = [{{ by_hand = true }}]
+[[steps]]
+id = "test"
+image = "{ALPINE}"
+retries = 1
+env = {{ ATTEMPT = "{{{{ run.attempt }}}}" }}
+keep = [{{ path = "junit.xml", format = "junit" }}, {{ path = "out/*", format = "tlc", about = "model" }}]
+run = '''
+mkdir -p out && cp tlc.txt Till.cfg out/
+result=""
+test "$ATTEMPT" != 1 || result="<failure message='not yet'/>"
+echo "<testsuite name='s' tests='1'><testcase classname='s' name='adds_up'>$result</testcase></testsuite>" > junit.xml
+test "$ATTEMPT" != 1
+'''
+"#
+    ));
+    let run = s.start(&w, &code);
+    let r = s.ended(&run);
+    assert_eq!(r["run"]["state"], "succeeded", "{r}\n{}", s.log(&run, 0));
+    let batches = s.must("evidence.list", json!({ "repo": repo }))["batches"].clone();
+    let batches = batches.as_array().unwrap();
+    assert_eq!(batches.len(), 4, "two of each attempt: {batches:?}");
+    for b in batches {
+        assert_eq!((&b["source"]["run"]["run"], &b["commit"]), (&run, &code["commit"]), "{b}");
+        assert_eq!(b["source"]["run"]["environment"], ALPINE);
+    }
+    let on = json!({ "repo": repo });
+    let all = s.must("evidence.properties", on)["properties"].clone();
+    let of = |text: &str| all.as_array().unwrap().iter().find(|p| p["claim"]["text"] == text).unwrap().clone();
+    let tested = of("A till adds up");
+    assert_eq!((&tested["standing"]["supported"], &tested["standing"]["strength"]), (&json!(true), &json!("tested")));
+    // Checked, and still only asserted: it is about a model, and nothing ties that to the code.
+    let model = of("Never more than was paid");
+    assert_eq!(model["support"][0]["result"]["ended"], "passed", "{model}");
+    assert_eq!(
+        (&model["standing"]["supported"], &model["support"][0]["why_not"]),
+        (&json!(false), &json!("model_only"))
+    );
+
+    // One action makes it again.
+    let id = tested["support"][0]["result"]["id"].clone();
+    let again = s.must("evidence.repeat", json!({ "evidence": id }))["run"].clone();
+    assert_ne!(again, run);
+    s.ended(&again);
+    assert_eq!(s.must("evidence.list", json!({ "repo": repo }))["batches"].as_array().unwrap().len(), 8);
 }
 
 /// CI-1, CI-6, CI-10, WF-11: code in, output and files out, and a secret that is never shown.

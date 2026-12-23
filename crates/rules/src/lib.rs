@@ -13,6 +13,7 @@ pub mod evidence;
 pub mod graph;
 pub mod inbox;
 pub mod lease;
+pub mod pace;
 pub mod plan;
 pub mod pulls;
 pub mod queue;

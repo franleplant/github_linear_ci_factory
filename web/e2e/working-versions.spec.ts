@@ -40,7 +40,7 @@ test("a person has two versions of an agent do the same past tasks, and learns w
     await say(page, "Lena looks after customer care. She joins with an account of her own.");
     await signUp(page, "Lena", "lena@example.com");
     await page.getByRole("button", { name: `Join ${org}` }).click();
-    await expect(page.getByRole("navigation", { name: "Areas" }).first()).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
     await open(page, `agents/a/${agent.id}`);
     await say(page, "The agent Carer has new instructions. Is it better now? Lena does not have to guess.");
     await page.getByRole("button", { name: "Compare versions" }).click();

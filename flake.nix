@@ -22,6 +22,10 @@
             pkgs.jdk21_headless
             # What serves repositories. The server runs it, so installations need it as well.
             pkgs.git
+            # What people sign with, to compare with. The tests of Git over SSH use ssh as well.
+            pkgs.gnupg
+            pkgs.git-lfs
+            pkgs.openssh
             pkgs.ffmpeg-headless
             pkgs.python3
             # spec/check.sh unpacks its own pinned Lean, which is newer than the one in nixpkgs.
@@ -32,6 +36,8 @@
             pkgs.util-linux
             pkgs.skopeo
             pkgs.umoci
+            # A service like S3, to test keeping files in one.
+            pkgs.garage_2
           ];
           # scripts/*.sh look for this, so that they enter the environment once.
           IN_DEV_ENV = "1";
@@ -46,6 +52,8 @@
           __EGL_VENDOR_LIBRARY_DIRS = "${pkgs.mesa}/share/glvnd/egl_vendor.d";
           LIBGL_DRIVERS_PATH = "${pkgs.mesa}/lib/dri";
           LIBGL_ALWAYS_SOFTWARE = "1";
+          # Without these, the engine of Safari stops at any page with a video.
+          GST_PLUGIN_SYSTEM_PATH_1_0 = pkgs.lib.makeSearchPathOutput "lib" "lib/gstreamer-1.0" (with pkgs.gst_all_1; [ gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav ]);
         });
       });
     };

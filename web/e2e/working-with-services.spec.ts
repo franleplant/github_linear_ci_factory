@@ -31,7 +31,7 @@ async function join(page: Page, owner: Agent, name: string, email: string): Prom
   await say(page, `${name} looks after the shop. She joins with an account of her own.`);
   await signUp(page, name, email);
   await page.getByRole("button", { name: `Join ${org}` }).click();
-  await expect(page.getByRole("navigation", { name: "Areas" }).first()).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
 }
 const SECRET = "the-client-secret-that-sentry-shows";
 
@@ -93,7 +93,7 @@ agent = { agent = "Error watcher", task = "Look at Sentry issue {{ event.data.bo
     await expect(page.getByLabel("What happens there")).toHaveValue("issue.created");
     await look(page);
 
-    await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Agents" }).click();
+    await page.getByRole("navigation", { name: "Main screens" }).getByRole("link", { name: "Agents" }).click();
     await say(page, "Now a customer's checkout fails, and Sentry says so.");
     const body = JSON.stringify({ action: "created", data: { issue: { id: "4711" } } });
     const tell = (secret: string) =>

@@ -56,8 +56,12 @@ impl Seen {
             ("key", "key"),
         ];
         known.iter().for_each(|(field, text)| seen.add(field, text));
-        seen.first = seen.seen.clone();
+        seen.stay();
         seen
+    }
+    /// Keeps what has been seen up to now likely.
+    pub fn stay(&mut self) {
+        self.first = self.seen.clone();
     }
     /// The same as [`Seen::learn`], and that what an operation answers with, such as a `Run`, is
     /// what a field called `run` asks for.

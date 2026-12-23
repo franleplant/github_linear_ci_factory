@@ -957,3 +957,66 @@ fn an_mcp_server_gets_only_what_it_may_and_its_tools_stay_as_they_were_allowed()
     let told = task(vec![vec![look()], finish()]);
     assert!(told[0].1, "{told:?}");
 }
+
+#[test]
+fn a_workflow_breaks_a_goal_into_linked_tickets_and_creates_them_directly() {
+    let o = Org::new().with_a_model();
+    let agent = "name = 'Planner'\ninstructions = 'Break goals into tickets.'\ntools = ['proposals.*']\nmay = { write = ['team:core'] }";
+    o.ok(&o.owner, "agents.save", json!({ "text": agent }));
+    let text = "name = 'Break down'\n[[on]]\nevent = 'proposal.asked'\n[may]\nwrite = ['team:core']\n\
+         [[steps]]\nid = 'plan'\n[steps.agent]\nagent = 'Planner'\n\
+         task = 'Write {{ event.subject }}, then create its tickets.'\n";
+    let w = o.ok(&o.owner, "workflows.save", json!({ "place": "team:core", "text": text }));
+    o.ok(&o.owner, "workflows.turn_on", json!({ "workflow": w["id"] }));
+
+    let epic = o.ok(&o.owner, "tickets.create", json!({ "team": "core", "title": "Open a shop" }))["id"].clone();
+    let asked = o.ok(&o.owner, "proposals.ask", json!({ "ticket": epic, "goal": "People can buy things" }));
+    let (id, goal) = (asked["id"].clone(), json!({ "proposal": asked["id"] }));
+    let changes = json!([
+        { "create": { "name": "cart", "title": "Build the cart" } },
+        { "create": { "name": "pay", "title": "Take payments", "blocked_by": ["$cart"] } },
+    ]);
+    let does = |op: &str, input: Value| ("use", json!({ "operation": op, "input": input }));
+    o.says(vec![
+        vec![does("proposals.write", json!({ "proposal": id, "changes": changes }))],
+        vec![does("proposals.create", goal.clone())],
+        finish(),
+    ]);
+    o.settle();
+    // Nobody pressed anything after asking.
+    assert_eq!(o.ok(&o.owner, "proposals.get", goal)["state"], "created");
+    let parts = o.ok(&o.owner, "tickets.get", json!({ "ticket": epic }))["children"].clone();
+    let mut parts: Vec<&str> = parts.as_array().unwrap().iter().map(|t| t["title"].as_str().unwrap()).collect();
+    parts.sort_unstable();
+    assert_eq!(parts, ["Build the cart", "Take payments"]);
+    let all = o.ok(&o.owner, "tickets.list", json!({ "team": "core" }));
+    let pay = all["items"].as_array().unwrap().iter().find(|t| t["title"] == "Take payments").unwrap();
+    let pay = o.ok(&o.owner, "tickets.get", json!({ "ticket": pay["id"] }));
+    assert_eq!((&pay["blocked_by"][0]["title"], &pay["ready"]), (&json!("Build the cart"), &json!(false)));
+    let planner = o.ok(&o.owner, "agents.list", json!({}));
+    assert!(
+        planner.to_string().contains(pay["ticket"]["created_by"]["member"].as_str().unwrap()),
+        "by the agent: {pay}"
+    );
+}
+
+#[test]
+fn a_ticket_waits_until_a_run_has_ended() {
+    let o = Org::new();
+    // Nothing here runs commands, so it stays as it is until someone stops it.
+    let text = "name = 'Nightly'\non = [{ by_hand = true }]\n[[steps]]\nid = 'a'\nrun = 'true'\n";
+    let w = o.ok(&o.owner, "workflows.save", json!({ "place": "team:core", "text": text }));
+    o.ok(&o.owner, "workflows.turn_on", json!({ "workflow": w["id"] }));
+    let run = o.ok(&o.owner, "workflows.start", json!({ "workflow": w["id"] }))["id"].clone();
+    let t = o.ok(&o.owner, "tickets.create", json!({ "team": "core", "title": "Read the results" }))["id"].clone();
+    let which = json!({ "ticket": t });
+    assert_eq!(o.ok(&o.owner, "tickets.get", which.clone())["ready"], true);
+    o.ok(&o.owner, "tickets.link", json!({ "ticket": t, "kind": "run", "other": run }));
+    o.settle();
+    assert_eq!(o.ok(&o.owner, "tickets.get", which.clone())["ready"], false);
+    o.ok(&o.owner, "runs.cancel", json!({ "run": run }));
+    o.settle();
+    assert_eq!(o.ok(&o.owner, "tickets.get", which.clone())["ready"], true);
+    let past = o.ok(&o.owner, "tickets.history", which).to_string();
+    assert!(past.contains("ticket.ready"), "{past}");
+}

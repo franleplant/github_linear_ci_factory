@@ -1,6 +1,6 @@
 // The only file that talks to the server, so everything the screen can do is an operation, and
 // every operation is also an MCP tool (G15). `scripts/check.sh` fails if another file calls fetch.
-import { type QueryKey, hashKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, type QueryKey, hashKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { fromServer, t } from "../text";
 import { asMcp as mcp } from "./command";
@@ -55,6 +55,11 @@ export async function upload(file: File): Promise<Ops["files.put"]["output"]> {
 }
 /** Where an image, a video or a download comes from. */
 export const fileUrl = (id: string): string => `/files/${org()}/${id}`;
+/** The contents of a kept file, or nothing if it is gone or may not be read. */
+export async function fileBytes(id: string): Promise<ArrayBuffer | null> {
+  const r = await fetch(fileUrl(id));
+  return r.ok ? r.arrayBuffer() : null;
+}
 
 /** Where the bytes of a file in a repository come from. */
 export const rawUrl = (repo: string, at: string, path: string): string =>
@@ -148,8 +153,18 @@ export function useCurrent(): { at: () => number | undefined; refresh: () => Pro
       const known = reads.flatMap((q) => readAt.get(q.queryHash) ?? []);
       return known.length ? Math.min(...known) : undefined;
     },
-    refresh: () => client.invalidateQueries(),
+    refresh: () => readAgain(client),
   };
+}
+
+/**
+ * Reads again what is on screen. A first read that is still under way is not started anew by that,
+ * and its answer may be from before the change, so it is asked once more when it is there.
+ */
+async function readAgain(client: QueryClient): Promise<void> {
+  const first = client.getQueryCache().findAll({ type: "active", fetchStatus: "fetching", predicate: (q) => q.state.data === undefined });
+  await client.invalidateQueries();
+  await Promise.all(first.map((q) => client.invalidateQueries({ queryKey: q.queryKey, exact: true })));
 }
 
 /** Carries out any action. A lost reply is retried with the same key, so it never happens twice. */
@@ -167,13 +182,13 @@ export function useStart(): <O extends OpName>(op: O, input: Ops[O]["input"], as
         }
       }
     } finally {
-      void client.invalidateQueries();
+      void readAgain(client);
     }
   };
 }
 
 /** One action, and how it is going. */
-export function useAct<O extends OpName>(op: O, asking: () => Pick<Asking, "expect"> = () => ({})) {
+export function useAct<O extends OpName>(op: O, asking: () => Asking = () => ({})) {
   const start = useStart();
   return useMutation<Ops[O]["output"], Refused, Ops[O]["input"]>({ mutationFn: (input) => start(op, input, asking()), networkMode: "always" });
 }
@@ -236,7 +251,7 @@ export function useLive(): boolean {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => void client.invalidateQueries(), 30);
+      timer = setTimeout(() => void readAgain(client), 30);
     };
     // The server starts from the end of the log, and resumes from the last event after a break.
     let source: EventSource | undefined;

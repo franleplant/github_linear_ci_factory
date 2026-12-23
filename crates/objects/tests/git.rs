@@ -194,6 +194,24 @@ fn compare_with_git(steps: &[Step], picks: &Picks) -> Result<(), TestCaseError> 
         }
         whole.push(o);
     }
+    // The same one after another, from two places on, as when several look through a pack.
+    let places = s.0.places().unwrap();
+    let (mut one, mut two) = places.split_at(places.len() / 3);
+    if steps.len().is_multiple_of(2) {
+        std::mem::swap(&mut one, &mut two);
+    }
+    let mut turn = s.0.in_turn();
+    let mut read = Vec::new();
+    for part in [one, two] {
+        turn.each(part, 40, |o| read.push((o.id(), o.clone()))).unwrap();
+    }
+    read.sort_by_key(|r| r.0);
+    let wanted = whole.iter().filter(|o| o.kind != Kind::Tree && o.data.len() <= 40).cloned();
+    prop_assert_eq!(read, wanted.map(|o| (o.id(), o)).collect::<Vec<_>>());
+    for (at, o) in places.iter().map(|at| (*at, turn.read(*at).unwrap())) {
+        prop_assert_eq!(s.0.find(o.id()).unwrap(), Some(at));
+    }
+
     let again = pack::write(&whole).unwrap();
     std::fs::write(repo.0.join("new.pack"), &again.pack).unwrap();
     repo.git(&["index-pack", "--strict", "new.pack"], b"");

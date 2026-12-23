@@ -204,7 +204,7 @@ A rule that only reports would have refused a change to a branch.
 | `repo` | text |  |
 | `branch` | text |  |
 | `rule` | text |  |
-| `missing` | list of queue\|evidence\|{checks}\|{approvals}\|permission_to_push\|{no_merge_commit}\|history\|permission_to_delete\|{accepted_rules} |  |
+| `missing` | list of queue\|evidence\|{checks}\|{approvals}\|permission_to_push\|{no_merge_commit}\|{signature}\|history\|permission_to_delete\|{accepted_rules} |  |
 
 
 ## budget.set
@@ -239,6 +239,137 @@ A check passed or failed on an exact version of the code.
 | `check` | text |  |
 | `tree` | text |  |
 | `passed` | yes or no |  |
+
+
+## claim.added
+
+A claim was added to a repository or a pull request.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+| `on` | text | Optional. |
+
+
+## claim.disputed
+
+The author of a change disputes a claim, or no longer does.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+| `disputed` | yes or no |  |
+
+
+## claim.edited
+
+The words of a claim, or where it applies, changed.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+
+
+## claim.evidence_wanted
+
+Someone asked for stronger evidence for a claim.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+| `at_least` | asserted\|reviewed\|demonstrated\|tested\|checked_within_limits\|proved |  |
+| `assignee` | text | Optional. |
+| `on` | text | Optional. |
+
+
+## claim.match_accepted
+
+A reviewer accepted that a check matches a claim.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+
+
+## claim.match_proposed
+
+Someone says that a check is evidence for a claim.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+
+
+## claim.match_removed
+
+A check is no longer linked to a claim.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+
+
+## claim.match_taken_back
+
+Someone took back that a check matches a claim.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+
+
+## claim.report_accepted
+
+Someone took a report against a claim as true.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+| `batch` | text |  |
+
+
+## claim.reviewed
+
+Someone examined whether a claim holds.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+| `holds` | yes or no |  |
+
+
+## claim.standing_changed
+
+How well a claim is supported on the main branch changed.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+| `before` | {failing, strength, supported, matched} | Optional. |
+| `after` | {failing, strength, supported, matched} |  |
+| `weaker` | yes or no | It was supported and no longer is, or by something less strong. |
+
+
+## claim.withdrawn
+
+A claim no longer counts, or counts again.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+| `withdrawn` | yes or no |  |
 
 
 ## connection.changed
@@ -385,6 +516,62 @@ All agent activity in a place was stopped at once.
 | Field | Value | |
 |---|---|---|
 | `place` | text |  |
+
+
+## evidence.arrived
+
+A tool's results came in for a version of the code.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `batch` | text |  |
+| `commit` | text |  |
+| `tool` | text |  |
+| `reported` | yes or no |  |
+| `failed` | number |  |
+
+
+## evidence.critical_code_picked
+
+A reader changed which code is shown as critical in a change.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `on` | text |  |
+| `shown` | yes or no |  |
+
+
+## evidence.policy_changed
+
+What a repository asks of evidence changed.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `version` | number |  |
+
+
+## evidence.removed
+
+Evidence that justified no merge was removed after the time set for it.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `batch` | text |  |
+
+
+## evidence.warning_accepted
+
+Someone accepted that a change weakens a check.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `on` | text |  |
+| `warning` | text |  |
 
 
 ## inbox.changed
@@ -993,12 +1180,13 @@ An entry's priority changed, or it was put ahead of all others.
 
 ## queue.paused
 
-A merge queue was paused. It tests and merges nothing.
+A merge queue was paused. It tests and merges nothing until someone resumes it, or until the time given.
 
 | Field | Value | |
 |---|---|---|
 | `repo` | text |  |
 | `branch` | text |  |
+| `until` | number | Optional. |
 
 
 ## queue.removed
@@ -1086,6 +1274,59 @@ A check failed and then passed on exactly the same contents.
 | `run` | text |  |
 
 
+## release.changed
+
+The notes or files of a release changed, or a draft was saved.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `release` | text |  |
+
+
+## release.deleted
+
+A release was deleted. Its tag stays.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `release` | text |  |
+
+
+## release.published
+
+A version of a repository was released.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `release` | text |  |
+| `tag` | text |  |
+| `commit` | text |  |
+
+
+## repository.arrived
+
+A repository from another organization is here, or could not be taken over.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `arrived` | yes or no |  |
+
+
+## repository.change_accepted
+
+A person accepted a change to a file that decides what automation may do.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `from` | text | Optional. |
+| `to` | text | Optional. |
+
+
 ## repository.changed
 
 A repository was renamed, or its settings changed.
@@ -1102,6 +1343,177 @@ A repository was created.
 | Field | Value | |
 |---|---|---|
 | `repo` | text |  |
+
+
+## repository.deleted
+
+A repository was deleted. It can be restored for 30 days.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+
+
+## repository.file_locked
+
+Someone locked a file that cannot be merged.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `lock` | text |  |
+
+
+## repository.file_unlocked
+
+A locked file can be changed by others again.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `lock` | text |  |
+| `of` | text | Who had locked it. |
+
+
+## repository.forked
+
+Someone made a copy of a repository.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `fork` | text |  |
+
+
+## repository.mirror_set
+
+A repository is kept in step with another Git host.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `direction` | from\|to |  |
+
+
+## repository.mirror_state
+
+A mirror stopped working, or works again.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `direction` | from\|to |  |
+| `works` | yes or no |  |
+
+
+## repository.mirror_stopped
+
+A repository is no longer kept in step with another Git host.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `direction` | from\|to |  |
+
+
+## repository.moved
+
+Another organization took a repository over.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `org` | text |  |
+
+
+## repository.packages_changed
+
+The packages that a repository uses changed, and were compared with what is known about them.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+
+
+## repository.restored
+
+A deleted repository was brought back.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+
+
+## repository.secret_allowed
+
+Someone allowed a credential to be in a repository.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `secret` | text |  |
+
+
+## repository.secret_found
+
+A credential was found in a repository's history.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `secret` | text |  |
+| `kind` | text | What kind of credential it is. |
+
+
+## repository.transfer_offered
+
+A repository can be taken over by another organization, or no longer.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `open` | yes or no |  |
+
+
+## repository.visibility_changed
+
+More or fewer people can see a repository.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `from` | public\|organization\|private\|sealed |  |
+| `to` | public\|organization\|private\|sealed |  |
+
+
+## repository.vulnerabilities_found
+
+Packages that a repository uses turned out to have known vulnerabilities.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `count` | number | How many that were not known before. |
+
+
+## repository.vulnerabilities_gone
+
+Known vulnerabilities are not in a repository any more, because its packages changed or an advisory did.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `count` | number |  |
+
+
+## repository.vulnerability_dismissed
+
+Someone said that a known vulnerability does no harm in a repository.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `vulnerability` | text |  |
 
 
 ## run.changed
@@ -1153,6 +1565,26 @@ A step of a run was given a secret.
 | `secret` | text |  |
 | `run` | text |  |
 | `step` | text |  |
+
+
+## signing_key.added
+
+A member added a key that their signatures are recognized by.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+| `key` | text | Its fingerprint. |
+
+
+## signing_key.removed
+
+A key stopped being recognized.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+| `key` | text |  |
 
 
 ## step.agent
@@ -1557,7 +1989,7 @@ A ticket was not created on its schedule, and why.
 | Field | Value | |
 |---|---|---|
 | `schedule` | text |  |
-| `reason` | still_open\|no_access |  |
+| `reason` | still_open\|no_access\|refused |  |
 
 
 ## ticket.repeated

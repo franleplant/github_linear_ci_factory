@@ -11,6 +11,7 @@
 pub mod access;
 pub mod engine;
 pub mod event;
+pub mod follow;
 pub mod key;
 pub mod log;
 pub mod op;

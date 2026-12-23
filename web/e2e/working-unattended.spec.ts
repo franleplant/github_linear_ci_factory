@@ -29,7 +29,7 @@ test("a person tries a policy on what merged before, turns it on, and only what 
   await say(page, "Noor looks after the handbook. She joins with an account of her own.");
   await signUp(page, "Noor", "noor@example.com");
   await page.getByRole("button", { name: `Join ${org}` }).click();
-  await expect(page.getByRole("navigation", { name: "Areas" }).first()).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
   await open(page, "code/handbook/rules");
   await say(page, "Nothing merges by itself to begin with. Noor wants small changes to the handbook to.");
   const part = page.getByRole("region", { name: "Merging without a person" });

@@ -39,10 +39,11 @@ const LAST_DAY = "9999-12-31";
 
 /** One line of text, or several with `rows`. */
 export function TextField(
-  p: FieldProps & { defaultValue?: string; rows?: number; maxLength?: number; type?: "text" | "password" | "email" | "url" | "number" | "date" | "datetime-local"; autoComplete?: string; mono?: boolean; pattern?: string; placeholder?: string },
+  p: FieldProps & { defaultValue?: string; rows?: number; maxLength?: number; type?: "text" | "search" | "password" | "email" | "url" | "number" | "date" | "datetime-local"; autoComplete?: string; mono?: boolean; pattern?: string; placeholder?: string; onChange?: (value: string) => void },
 ) {
   const id = useId();
   const shared = {
+    onChange: (e: { target: { value: string } }) => p.onChange?.(e.target.value),
     id,
     name: p.name,
     required: p.required,
@@ -70,7 +71,7 @@ export function SelectField(p: FieldProps & { options: Option[]; defaultValue?: 
   const id = useId();
   return (
     <Labelled label={p.label} hint={p.hint} id={id} required>
-      <select id={id} name={p.name} defaultValue={p.defaultValue} data-now={p.defaultValue ?? p.options[0]?.value} onChange={(e) => p.onChange?.(e.target.value)} aria-describedby={p.hint ? `${id}-hint` : undefined}>
+      <select id={id} name={p.name} onChange={(e) => p.onChange?.(e.target.value)} defaultValue={p.defaultValue} data-now={p.defaultValue ?? p.options[0]?.value} aria-describedby={p.hint ? `${id}-hint` : undefined}>
         {p.options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.name}
@@ -81,11 +82,11 @@ export function SelectField(p: FieldProps & { options: Option[]; defaultValue?: 
   );
 }
 
-export function CheckField(p: { name: string; label: string; hint?: string; defaultChecked?: boolean }) {
+export function CheckField(p: { name: string; label: string; hint?: string; defaultChecked?: boolean; onChange?: (checked: boolean) => void }) {
   const id = useId();
   return (
     <div className="check">
-      <input type="checkbox" data-now={String(p.defaultChecked ?? false)} id={id} name={p.name} defaultChecked={p.defaultChecked} aria-describedby={p.hint ? `${id}-hint` : undefined} />
+      <input type="checkbox" data-now={String(p.defaultChecked ?? false)} id={id} name={p.name} onChange={(e) => p.onChange?.(e.target.checked)} defaultChecked={p.defaultChecked} aria-describedby={p.hint ? `${id}-hint` : undefined} />
       <label htmlFor={id}>{p.label}</label>
       {p.hint && (
         <p className="hint" id={`${id}-hint`}>
@@ -96,7 +97,7 @@ export function CheckField(p: { name: string; label: string; hint?: string; defa
   );
 }
 
-/** Finds one of many by typing. Use `name` in a form, or `onPick` to act at once. */
+/** Finds one of many by typing. Use `name` in a form, or only `onPick` to act at once. */
 export function Picker(p: { label: string; options: Option[]; name?: string; onPick?: (value: string) => void; placeholder?: string; busy?: boolean; required?: boolean }) {
   // A new, empty one after each pick, with the focus still in it.
   const [round, setRound] = useState(0);
@@ -126,7 +127,8 @@ export function Picker(p: { label: string; options: Option[]; name?: string; onP
       onSelectionChange={(key) => {
         if (key === null || !p.onPick) return;
         p.onPick(String(key));
-        setRound(round + 1);
+        // In a form the choice stays, because it is still to be sent.
+        if (!p.name) setRound(round + 1);
       }}
     >
       <span className="label" aria-hidden="true">
@@ -161,6 +163,8 @@ type FormProps<O extends OpName> = {
   submit?: string;
   onDone?: (output: Ops[O]["output"]) => void;
   onCancel?: () => void;
+  /** For what cannot simply be undone: what remains possible, if anything does. */
+  lasting?: string;
   children: ReactNode;
 };
 
@@ -321,7 +325,7 @@ export function Form<O extends OpName>(p: FormProps<O>) {
         </div>
       )}
       <RefusalText error={act.error} />
-      {ops[p.op].destructive && <p className="muted">{t("This takes effect at once, and there is no undo.")}</p>}
+      {ops[p.op].destructive && <p className="muted">{p.lasting ?? t("This takes effect at once, and there is no undo.")}</p>}
       <div className="end">
         {p.onCancel && (
           <button type="button" className="button" onClick={p.onCancel}>

@@ -40,7 +40,7 @@ test("a person sees what came of an agent's changes, and what a merged one cost"
     await say(page, "Ida decides what goes into the handbook. She joins with an account of her own.");
     await signUp(page, "Ida", "ida@example.com");
     await page.getByRole("button", { name: `Join ${org}` }).click();
-    await expect(page.getByRole("navigation", { name: "Areas" }).first()).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
     await open(page, `agents/a/${agent.id}`);
     const part = page.locator("section").filter({ has: page.getByRole("heading", { name: "What came of its work" }) });
     await expect(part.getByText("It has made no changes to code in the last 12 weeks.")).toBeVisible();
