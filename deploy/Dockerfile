@@ -16,7 +16,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,targe
     cargo build --release --locked -p server -p runner \
     && mkdir /programs && cp target/release/server target/release/runner /programs/
 
-FROM ubuntu:24.04 AS server
+FROM ubuntu:26.04 AS server
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git && rm -rf /var/lib/apt/lists/*
 RUN useradd --uid 10001 --create-home --home-dir /var/lib/plumbline plumbline
 COPY --from=programs /programs/server /usr/local/bin/plumbline
@@ -31,9 +31,11 @@ HEALTHCHECK --interval=5s --timeout=5s --start-period=60s CMD curl -fsS http://1
 ENTRYPOINT ["plumbline"]
 CMD ["serve", "--listen", "0.0.0.0:8080", "--web", "/usr/share/plumbline/web", "--ssh", "0.0.0.0:2222"]
 
-FROM ubuntu:24.04 AS runner
+FROM ubuntu:26.04 AS runner
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    bubblewrap ca-certificates git gzip skopeo tar umoci util-linux && rm -rf /var/lib/apt/lists/*
+    bubblewrap ca-certificates git gzip skopeo tar uidmap umoci util-linux && rm -rf /var/lib/apt/lists/*
+# The users that steps have outside their own container. The program always takes these.
+RUN echo root:100000:65536 | tee /etc/subuid > /etc/subgid
 COPY --from=programs /programs/runner /usr/local/bin/plumbline-runner
 WORKDIR /var/lib/plumbline-runner
 VOLUME /var/lib/plumbline-runner

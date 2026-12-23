@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Installs Plumbline the way docs/OPERATE.md says, uses it, and does to it what operators do.
 
-It replaces the server under load, stops one of two servers, makes a backup, loses everything, and
-restores it. Needs Docker, and takes about two minutes once the images are built. It uses a project,
+It attaches a machine for work, replaces the server under load and in the middle of a run, stops one
+of two servers, makes a backup, loses everything, and restores it. Needs Docker, and takes about two minutes once the images are built. It uses a project,
 folder and ports of its own, and removes them afterwards. Other arguments go to `docker compose
 build`.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -102,20 +103,63 @@ class Working:
         print(f"  {len(self.made)} tickets made meanwhile, {len(self.failed)} failed, the slowest took {self.slowest:.1f} s")
 
 
-def titles(token: str) -> set[str]:
-    found, after = set(), None
+def titles(token: str) -> list[str]:
+    found, after = [], None
     while True:
         page = ask(token, "tickets.list", {"team": "core", "limit": 500, "after": after})
-        found |= {t["title"] for t in page["items"]}
+        found += [t["title"] for t in page["items"]]
         after = page.get("next")
         if not after:
-            return found
+            return sorted(found)
+
+
+def once(made: list[str], token: str) -> bool:
+    there = titles(token)
+    return set(made) <= set(there) and len(set(there)) == len(there)
 
 
 def check(what: str, holds: bool) -> None:
     print(f"  {'yes' if holds else 'NO'}: {what}")
     if not holds:
         sys.exit(1)
+
+
+RUNNER = "plumbline-try-runner"
+WORKFLOW = """
+name = "Slow"
+on = [{ by_hand = true }]
+[[steps]]
+id = "count"
+image = "docker.io/library/alpine:3.22"
+run = "for i in $(seq 20); do echo line $i; sleep 1; done; test $(id -u) = 0 && ! test -e /var/lib/plumbline-runner"
+"""
+
+
+def attach(token: str) -> None:
+    """Attaches this machine for work, in a container of its own."""
+    key = "a key only for this trial"
+    asked = {"place": "org", "name": "Trial", "hash": hashlib.sha256(key.encode()).hexdigest()}
+    machine = ask(token, "machines.add", asked)["id"]
+    command = ["docker", "run", "--detach", "--name", RUNNER, "--privileged", "--network", "host", "--env", "RUNNER_KEY"]
+    more = []
+    # Where images can only be fetched through a proxy with a certificate of its own.
+    if os.environ.get("HTTPS_PROXY"):
+        command += ["--env", "HTTPS_PROXY", "--env", "NO_PROXY=localhost,127.0.0.1"]
+        if ca := os.environ.get("SSL_CERT_FILE"):
+            command += ["--env", "SSL_CERT_FILE=/ca.pem", "--volume", f"{ca}:/ca.pem:ro"]
+            more = ["--ca", "/ca.pem"]
+    command += ["plumbline-runner", "start", "--server", URL, "--org", "try", "--machine", machine, *more]
+    subprocess.run(command, check=True, stdout=subprocess.DEVNULL, env=os.environ | {"RUNNER_KEY": key})
+
+
+def run_state(token: str, run: str, wanted: tuple[str, ...], seconds: int) -> dict:
+    """The run's only step, once it is in one of these states."""
+    for _ in range(seconds):
+        step = ask(token, "runs.get", {"run": run})["steps"][0]
+        if step["state"] in wanted:
+            break
+        time.sleep(1)
+    return step
 
 
 def main() -> None:
@@ -127,6 +171,8 @@ def main() -> None:
         i.compose("down", "--volumes")
         if "--built" not in sys.argv:
             i.compose("build", *sys.argv[1:], "server", quiet=False)
+            build = ["docker", "build", "-f", str(TOP / "deploy/Dockerfile"), "--target", "runner"]
+            subprocess.run([*build, *sys.argv[1:], "-t", "plumbline-runner", str(TOP)], check=True)
         start = time.monotonic()
         i.compose("up", "--detach", "--wait", "--no-build")
         print(f"  running after {time.monotonic() - start:.0f} s")
@@ -135,12 +181,28 @@ def main() -> None:
         with urllib.request.urlopen(URL, timeout=10) as page:
             check("the web app is served", b"<script" in page.read())
 
-        print("== Replacing the server while people work, as an upgrade does")
+        print("== Attaching a machine and starting a workflow")
+        attach(token)
+        workflow = ask(token, "workflows.save", {"place": "team:core", "text": WORKFLOW})["id"]
+        ask(token, "workflows.turn_on", {"workflow": workflow})
+        run = ask(token, "workflows.start", {"workflow": workflow})["id"]
+        step = run_state(token, run, ("running", "failed"), 60)
+        check(f"the machine took it ({step['state']}, {step.get('note')})", step["state"] == "running")
+
+        print("== Replacing the server while people and the machine work, as an upgrade does")
         with Working(token, "upgrade") as w:
             i.compose("up", "--detach", "--wait", "--no-build", "--force-recreate", "--no-deps", "server")
         check("nobody saw a failure", not w.failed)
         check("nobody waited for more than 30 seconds", w.slowest < 30)
-        check("everything answered is there, once", set(w.made) <= titles(token))
+        check("everything answered is there, once", once(w.made, token))
+
+        step = run_state(token, run, ("passed", "done", "succeeded", "failed"), 60)
+        wrote = [line["text"] for line in ask(token, "runs.log", {"run": run, "at": 0})["lines"]]
+        if step["state"] == "failed":
+            print("\n".join(wrote))
+        check(f"the step went on and ended well ({step['state']}, {step.get('note')})", step["state"] != "failed")
+        check("nothing that it wrote is missing", [f"line {n}" for n in range(1, 21)] == [w for w in wrote if w.startswith("line")])
+        check("it was begun once", step["attempt"] == 1)
 
         print("== Losing one of two servers while people work")
         i.compose("up", "--detach", "--wait", "--no-build", "--scale", "server=2", "server")
@@ -148,7 +210,7 @@ def main() -> None:
             subprocess.run(["docker", "kill", i.servers()[0]], check=True, stdout=subprocess.DEVNULL)
         # What was on its way to that server is cut off, and clients ask again with the same key.
         check("at most one request of each client was cut off", len(w.failed) <= len(w.clients))
-        check("everything answered is there, once", set(w.made) <= titles(token))
+        check("everything answered is there, once", once(w.made, token))
 
         print("== Backing up, losing everything, and restoring")
         i.compose("up", "--detach", "--wait", "--no-build", "--scale", "server=1", "server")
@@ -163,6 +225,7 @@ def main() -> None:
         check("every ticket is back, and the same access token works", titles(token) == before)
         check("nothing is damaged", "is whole" in i.compose("exec", "server", "plumbline", "check"))
     finally:
+        subprocess.run(["docker", "rm", "--force", "--volumes", RUNNER], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         i.compose("down", "--volumes")
         shutil.rmtree(folder, ignore_errors=True)
 
