@@ -376,6 +376,99 @@ fn a_server_that_lost_its_copies_goes_on_from_the_log() {
     assert_eq!(seen.0, kernel::Level::Manage);
 }
 
+/// What the screen reads is what git says about the same repository (CODE-3, CODE-4).
+#[test]
+fn looking_at_code_shows_what_git_shows() {
+    let s = Site::new();
+    s.create("app", "private");
+    let a = s.local("a");
+    a.commit("README.md", "# App\n");
+    a.commit("src/main.rs", "fn main() {\n    old();\n}\n");
+    let first = a.commit("src/lib.rs", "pub fn one() {}\n");
+    a.git(&["tag", "-a", "v1", "-m", "First"]);
+    a.git(&["mv", "src/lib.rs", "src/moved.rs"]);
+    a.commit("src/main.rs", "fn main() {\n    new();\n}\n");
+    std::fs::write(a.at.join("logo.png"), b"\x89PNG\r\n\x1a\n\0\0").unwrap();
+    let last = a.commit("docs/guide/a.md", "x\n");
+    a.git(&["checkout", "-q", "-b", "topic/one", "v1"]);
+    let topic = a.commit("topic.txt", "t\n");
+    a.git(&["push", "-q", &s.url("boss", "app"), "main", "topic/one", "v1"]);
+    let ask = |op: &str, mut i: Value| {
+        i["repo"] = json!("app");
+        s.ask(op, i)
+    };
+    let get = |op: &str, i: Value| ask(op, i).unwrap();
+
+    let top = get("code.folder", json!({}));
+    let names: Vec<&str> = top["items"].as_array().unwrap().iter().map(|i| i["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["docs", "src", "README.md", "logo.png"]);
+    assert_eq!((&top["commit"], &top["readme"]), (&json!(last), &json!("README.md")));
+    for i in top["items"].as_array().unwrap() {
+        let path = i["name"].as_str().unwrap();
+        assert_eq!(i["changed"], json!(a.git(&["log", "-1", "--format=%H", "main", "--", path])), "{path}");
+    }
+    // A branch with a slash, a tag, and the first digits of a commit.
+    for (at, commit) in [("topic/one", &topic), ("v1", &first), (&last[..8], &last), ("refs/heads/main", &last)] {
+        assert_eq!(get("code.folder", json!({ "at": at }))["commit"], json!(commit), "{at}");
+    }
+    assert!(ask("code.folder", json!({ "at": "nothing" })).is_err());
+    assert!(ask("code.folder", json!({ "path": "nothing" })).is_err());
+
+    let file = get("code.file", json!({ "path": "src/main.rs", "at": "v1" }));
+    assert_eq!(file["text"], json!("fn main() {\n    old();\n}\n"));
+    let image = get("code.file", json!({ "path": "logo.png" }));
+    assert_eq!((&image["text"], &image["media"], &image["size"]), (&Value::Null, &json!("image/png"), &json!(10)));
+    assert_eq!(get("code.files", json!({ "path": "docs" }))["paths"], json!(["docs/guide/a.md"]));
+
+    let commits = |i: Value| -> Vec<String> {
+        let all = get("code.commits", i);
+        all["items"].as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap().to_owned()).collect()
+    };
+    let log = |args: &[&str]| -> Vec<String> {
+        a.git(&[&["log", "--format=%H"], args].concat()).lines().map(str::to_owned).collect()
+    };
+    let sorted = |mut v: Vec<String>| {
+        v.sort();
+        v
+    };
+    assert_eq!(sorted(commits(json!({}))), sorted(log(&["main"])));
+    assert_eq!(sorted(commits(json!({ "path": "src" }))), sorted(log(&["main", "--", "src"])));
+
+    let c = get("code.commit", json!({ "commit": last }));
+    assert_eq!(c["title"], "docs/guide/a.md");
+    assert_eq!(c["changes"]["total"], 2);
+    let both = get("code.compare", json!({ "from": "main", "to": "topic/one" }));
+    assert_eq!((&both["ahead"], &both["behind"], &both["parted"]), (&json!(1), &json!(2), &json!(first)));
+    assert_eq!(both["changes"]["files"][0]["path"], "topic.txt");
+    let direct = get("code.compare", json!({ "from": "v1", "to": "main", "directly": true }));
+    let moved = direct["changes"]["files"].as_array().unwrap().iter().find(|f| f["path"] == "src/moved.rs").unwrap();
+    assert_eq!(moved["moved_from"], "src/lib.rs");
+    let lines = get("code.diff", json!({ "from": "v1", "to": "main", "path": "src/main.rs" }));
+    let part = lines["parts"][0].as_array().unwrap();
+    let kinds: Vec<_> = part.iter().map(|l| (l["before"].as_u64(), l["after"].as_u64())).collect();
+    assert_eq!(kinds, [(Some(1), Some(1)), (Some(2), None), (None, Some(2)), (Some(3), Some(3))]);
+
+    let blame = get("code.blame", json!({ "path": "src/moved.rs" }));
+    let piece = &blame["pieces"][0];
+    assert_eq!((&piece["commit"], &piece["path"]), (&json!(first), &json!("src/lib.rs")));
+    let found = get("code.find_version", json!({ "text": "one" }));
+    assert_eq!((&found["branches"], &found["tags"]), (&json!(["topic/one"]), &json!([])));
+
+    // The bytes themselves, and never to someone who cannot read the repository.
+    let raw = |token: &str, path: &str| {
+        let url = format!("http://{}/raw/acme/app/{path}", s.at);
+        let who = format!("Authorization: Bearer {token}");
+        let o = Command::new("curl").args(["-s", "-i", "-H", &who, &url]).output().unwrap();
+        String::from_utf8_lossy(&o.stdout).to_lowercase()
+    };
+    let image = raw("boss", "logo.png?at=main");
+    assert!(image.contains("content-type: image/png") && image.contains("content-disposition: inline"), "{image}");
+    assert!(raw("boss", "README.md?at=v1").contains("content-disposition: attachment"));
+    let other = s.create("other", "private");
+    s.member("stranger", &format!("repo:{}", other["id"].as_str().unwrap()), "read");
+    assert!(raw("stranger", "README.md?at=main").starts_with("http/1.1 404"));
+}
+
 /// WF-5, CODE-17, CODE-18: the repository's own workflows, over real pushes.
 #[test]
 fn workflows_in_a_repository_follow_its_branches_and_cannot_widen_themselves() {
