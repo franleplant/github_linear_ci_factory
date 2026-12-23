@@ -8,6 +8,7 @@
 pub mod blame;
 pub mod diff;
 pub mod edit;
+pub mod merge;
 pub mod names;
 pub mod object;
 pub mod oid;

@@ -47,7 +47,7 @@ function General() {
           />
           <p className="muted">{t("Agents do not act on content from anyone else until a person with write access accepts it.")}</p>
           <div>
-            <FormButton op="access.change_organization" submit={t("Save")} input={(form) => ({ name: String(form.get("name")), trusts_members: form.get("trust") === "on" })}>
+            <FormButton op="access.change_organization" editing="organization" submit={t("Save")} input={(form) => ({ name: String(form.get("name")), trusts_members: form.get("trust") === "on" })}>
               <TextField name="name" label={t("Name")} required autoFocus defaultValue={o.name} maxLength={100} />
               <CheckField
                 name="trust"
@@ -75,6 +75,7 @@ function SetUp(p: { now: SignOn }) {
   return (
     <FormButton
       op="access.set_single_sign_on"
+      editing="organization"
       primary={!provider}
       submit={t("Save")}
       label={provider ? t("Change single sign-on") : t("Set up single sign-on")}
