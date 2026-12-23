@@ -109,7 +109,12 @@ impl Lab {
     pub fn ring(&mut self) {
         self.now += 1;
         let (e, now) = (&self.engine, self.now);
-        while e.registry().timers.keys().any(|kind| e.ring(REALM, kind, now).unwrap()) {}
+        // If the store does not answer, it is tried again.
+        let ring = |kind: &&str| match e.ring(REALM, kind, now) {
+            Err(Fault::Store(_)) => true,
+            rang => rang.unwrap(),
+        };
+        while e.registry().timers.keys().any(|kind| ring(&kind)) {}
     }
     /// Pushes a commit with exactly these files. A new branch `pr-1` becomes pull request 1.
     pub fn push(&mut self, who: &Actor, branch: &str, parents: &[Oid], files: &[(&str, &str)]) -> Oid {

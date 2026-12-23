@@ -195,7 +195,13 @@ pub fn answered(tx: &mut Tx, id: &str, approve: bool, by: &str, comment: &str) -
 /// Asks a person to let a run tell exactly this where others can read it, after it was refused
 /// because of what the run read (FAC-27). None if that is no way out: the request would show what
 /// the run read to people who cannot read all of it, or someone refused the same already.
-pub fn ask_to_tell(tx: &mut Tx, who: &Actor, operation: &str, input: &Value, r: &Refusal) -> Result<Option<String>, Fault> {
+pub fn ask_to_tell(
+    tx: &mut Tx,
+    who: &Actor,
+    operation: &str,
+    input: &Value,
+    r: &Refusal,
+) -> Result<Option<String>, Fault> {
     let (Some(run), Some(from)) = (&who.run, r.detail["from"].as_str()) else { return Ok(None) };
     let from = Scope(from.into());
     let kept = shown(input);

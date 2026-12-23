@@ -624,7 +624,8 @@ fn a_reader_of_the_source_approves_the_exact_text_that_others_may_read() {
         ("use", json!({ "operation": "tickets.create", "input": { "team": "open", "title": title }, "ask": ask }))
     };
     let read = ("use", json!({ "operation": "tickets.list", "input": { "team": "core" } }));
-    let waiting = |who: &str| o.ok(who, "approvals.list", json!({ "waiting": true }))["items"].as_array().unwrap().clone();
+    let waiting =
+        |who: &str| o.ok(who, "approvals.list", json!({ "waiting": true }))["items"].as_array().unwrap().clone();
     o.says(vec![vec![read], vec![tell("One", false)], vec![tell("One", true)]]);
     let run = o.ok(&o.owner, "agents.assign", json!({ "agent": agent, "task": "Go.", "place": "team:core" }));
     o.settle();
@@ -644,7 +645,12 @@ fn a_reader_of_the_source_approves_the_exact_text_that_others_may_read() {
     o.says(vec![vec![tell("One", false), tell("Two", false)], finish()]);
     answer(&o.owner).unwrap();
     o.settle();
-    let titles: Vec<Value> = o.ok(&bo, "tickets.list", json!({ "team": "open" }))["items"].as_array().unwrap().iter().map(|t| t["title"].clone()).collect();
+    let titles: Vec<Value> = o.ok(&bo, "tickets.list", json!({ "team": "open" }))["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["title"].clone())
+        .collect();
     assert_eq!(titles, ["One"], "exactly this, and once");
     let after = o.ok(&ana, "approvals.list", json!({}))["items"].as_array().unwrap().clone();
     assert_eq!((after.len(), &after[0]["state"]), (1, &json!("used")));

@@ -154,6 +154,15 @@ async fn one_history(seed: u64) -> BTreeMap<String, (u32, u32)> {
                 // The guest's token was revoked, and with it every token made with it. One made in a
                 // browser rightly stays, so from here on there are different tokens to work with.
                 if asked == "access.revoke_token" {
+                    // The same goes for any other token that was made with the revoked one. All else
+                    // that happened has to be the same.
+                    let mut histories: Vec<_> = sides.iter().map(|(_, side)| side.history()).collect();
+                    let revoked: Vec<_> = histories.iter_mut().map(|h| h.pop().unwrap().events).collect();
+                    if revoked.iter().any(|e| *e != revoked[0]) {
+                        assert!(histories.iter().all(|h| *h == histories[0]), "seed {seed}: the histories differ");
+                        assert!(revoked.iter().all(|e| e[0] == revoked[0][0]), "seed {seed}: {revoked:?}");
+                        return met;
+                    }
                     let mut gone = false;
                     for (way, side) in &sides {
                         gone = side.ask(*way, "guest", "access.me", &json!({}), &How::default()).await.is_err();

@@ -136,9 +136,9 @@ fn prepare(v: &View, w: &Wish) -> Result<Result<Option<Prepared>, String>, Fault
         // Any agent may ask in the discussion of its own run, whatever else it was given.
         (actor.caps, actor.when_untrusted) = (Vec::new(), None);
         let input = people::question(v, &s, &what)?;
-        return Ok(
-            input.map(|input| Some(Prepared { actor, op: people::ASK.into(), input, rehearsed: false, asks: true, told: None }))
-        );
+        return Ok(input.map(|input| {
+            Some(Prepared { actor, op: people::ASK.into(), input, rehearsed: false, asks: true, told: None })
+        }));
     }
     let (op, input) = wanted(&what);
     // A person approved that exactly this is told where others can read it (FAC-27).

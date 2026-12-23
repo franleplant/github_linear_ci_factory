@@ -220,7 +220,7 @@ impl Engine {
                 let learned = lock(&learned).clone();
                 self.remember(realm, &actor, learned, now)?;
                 if !preview {
-                    self.refused(realm, &actor, &answer, now);
+                    self.refused(realm, &actor, &answer, now)?;
                 }
                 answer
             }
@@ -228,13 +228,17 @@ impl Engine {
     }
 
     /// Tells whoever keeps track of such refusals. If that fails, the refusal stands all the same, and
-    /// only the record of it is missing.
-    fn refused(&self, realm: &str, who: &Actor, answer: &Answer, now: u64) {
-        let Err(Fault::Refused(r)) = answer else { return };
+    /// only the record of it is missing, unless the refusal promises it.
+    fn refused(&self, realm: &str, who: &Actor, answer: &Answer, now: u64) -> Result<(), Fault> {
+        let Err(Fault::Refused(r)) = answer else { return Ok(()) };
         for on in self.registry.refusals.iter().filter(|on| (on.wants)(r)) {
             let (keep, who, r) = (on.keep, who.author(), r.clone());
-            let _ = self.system(realm, "refusal.kept", now, move |tx| keep(tx, &who, &r).map(|()| Value::Null));
+            let kept = self.system(realm, "refusal.kept", now, move |tx| keep(tx, &who, &r).map(|()| Value::Null));
+            if on.promised {
+                kept?;
+            }
         }
+        Ok(())
     }
 
     /// What a command does before it waits for its turn. If it is refused here, it gets its answer
@@ -320,7 +324,7 @@ impl Engine {
         );
         let learned = lock(&learned).clone();
         self.remember(realm, &who, learned, now)?;
-        self.refused(realm, &who, &answer, now);
+        self.refused(realm, &who, &answer, now)?;
         answer
     }
 

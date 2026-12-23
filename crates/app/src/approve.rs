@@ -65,7 +65,9 @@ fn ask(tx: &mut Tx, id: &str) -> Result<(), Fault> {
     let input = AskIn {
         conversation: a.subject(),
         question: if a.tells {
-            format!("Let others read exactly this, which may tell them what came from a place they cannot read: {title}?")
+            format!(
+                "Let others read exactly this, which may tell them what came from a place they cannot read: {title}?"
+            )
         } else {
             format!("Approve this action: {title}?")
         },

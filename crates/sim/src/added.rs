@@ -109,7 +109,9 @@ pub fn run(seed: u64, steps: usize) -> Tally {
             let i = json!({ "team": "core", "title": "Tried", "unrelated": true });
             let got = l.ask(&bots[n].actor.clone(), "tickets.create", i);
             let can = may(&bots, n).1 >= Level::Write;
-            assert_eq!(got.is_ok(), can, "{why}, {}: {got:?}", bots[n].actor.member);
+            // Whoever can only read files it for the team to sort, which is no work in it.
+            let did = got.as_ref().is_ok_and(|t| t["category"] != "triage");
+            assert_eq!(did, can, "{why}, {}: {got:?}", bots[n].actor.member);
             tally.held_back += usize::from(!can && bots[n].own().1 >= Level::Write);
         }
     }

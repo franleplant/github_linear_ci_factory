@@ -29,5 +29,5 @@ pub fn register(r: Registry) -> Registry {
         .event::<ApprovalAnswered>()
         .event::<ApprovalUsed>()
         .check(check::check)
-        .refusal(check::is_asking, check::keep)
+        .refusal_that_does(check::is_asking, check::keep)
 }
