@@ -99,7 +99,11 @@ An operation may use the file store directly, through `view.service::<Files>()`,
 
 Postgres holds two tables: key and value pairs, and the log. The meaning of keys belongs to the kernel, which also keeps every index in step with its record.
 
-`transact` locks the organization's row before reading. Any server can serve any organization, no server is a leader, and a server that dies loses its lock with its connection. After a commit every server is told which organization to look at again (`Store::listen`), so waiting for a change needs no asking. On each server one reader for each organization passes on what happened to everyone who follows, and decides for each what they can see. The notice is only a hint and can be lost, so whoever waits also looks now and then. Durability, replicas, and backup are Postgres's own (QUAL-5, ADM-10).
+`transact` locks the organization's row before reading. Any server can serve any organization, no server is a leader, and a server that dies loses its lock with its connection. After a commit every server is told which organization to look at again (`Store::listen`), so waiting for a change needs no asking. On each server one reader for each organization passes on what happened to everyone who follows, and decides for each what they can see. The notice is only a hint and can be lost, so whoever waits also looks now and then. Durability and replicas are Postgres's own (QUAL-5).
+
+Each server remembers what it read, so that a command seldom has to ask. Every commit moves the organization's state on by one version and notes which keys it changed. A server that is behind drops exactly those before it answers, or everything if it is too far behind (`store_pg::known`). A command reads its version from the row it has just locked, so nobody can commit between what it remembers and what it decides, and its own changes are remembered only once Postgres has confirmed them. After a connection broke it drops everything, because another machine may have taken over.
+
+A backup is made while servers work: the database at one moment, and the files it refers to. Restoring checks every history from its first entry (ADM-10). Servers of different releases never work at the same time, because an older one would drop what a newer one added to a record. A new one waits until the old ones have stopped.
 
 The file store is a directory or any S3-compatible service. Search indexes, usage reports, and similar are built from the log by followers and can be rebuilt from it at any time.
 

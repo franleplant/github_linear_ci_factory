@@ -15,4 +15,5 @@ trap stop EXIT
 as "$bin/initdb" -D "$dir/data" -U plumbline -A trust >/dev/null
 as "$bin/pg_ctl" -D "$dir/data" -w -l "$dir/log" -o "-p $port -k $dir -c listen_addresses=127.0.0.1" start >/dev/null
 export TEST_DATABASE="postgres://plumbline@127.0.0.1:$port/postgres" DATABASE_URL="postgres://plumbline@127.0.0.1:$port/postgres"
+export POSTGRES_BIN="$bin"
 "$@"
