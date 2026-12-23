@@ -4,7 +4,7 @@ import { ArrowRight, Wrench } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { titleOf, useRead } from "../../api/client";
 import { type AgentOutcome, type AgentWork, type OpName, type StepRun, type ToolResult, type TranscriptEntry, ops } from "../../api/ops.gen";
-import { fromServer, duration, number, plural, t } from "../../text";
+import { duration, fromServer, number, plural, t } from "../../text";
 import { Act, Facts, Form, FormButton, Loaded, Reference, Said, StatusMark, Tag, TextField, Time, Who, useNow } from "../../ui";
 import { RunMark, StepMark, dollars } from "./parts";
 
@@ -175,7 +175,7 @@ function Line(p: { entry: TranscriptEntry }) {
         <Said text={part.told.text} />
       </>
     );
-  if ("note" in part) return <span className="muted">{part.note}</span>;
+  if ("note" in part) return <span className="muted" dir="auto">{fromServer(part.note)}</span>;
   return <OutcomeOf outcome={part.ended} />;
 }
 
@@ -376,8 +376,8 @@ export function RunInPlace(p: { run: string }) {
                     <strong dir="auto">{s.name || s.id}</strong>
                     <span className="small muted">{kinds[s.kind]}</span>
                   </div>
-                  {s.note && s.kind !== "agent" && <p className="small muted">{s.note}</p>}
-                  {s.kind === "agent" && s.items == null && s.attempt > 0 ? <AgentStep run={s.run} at={s.at} item={s.item} /> : s.kind === "agent" && s.note && <p className="small muted">{s.note}</p>}
+                  {s.note && s.kind !== "agent" && <p className="small muted" dir="auto">{fromServer(s.note)}</p>}
+                  {s.kind === "agent" && s.items == null && s.attempt > 0 ? <AgentStep run={s.run} at={s.at} item={s.item} /> : s.kind === "agent" && s.note && <p className="small muted" dir="auto">{fromServer(s.note)}</p>}
                 </li>
               ))}
             </ol>

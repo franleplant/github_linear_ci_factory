@@ -818,6 +818,8 @@ export type FlowLane = {
   items: (FlowItem)[];
   name: string;
   place: Scope;
+  /** What the place is called. Left out for the whole organization. */
+  place_name?: string | null;
   /** Half of what ended in the period took no longer than this, in milliseconds. */
   usual_time?: number | null;
   workflow: string;

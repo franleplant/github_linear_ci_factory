@@ -4,8 +4,8 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FlowDay, FlowItem, FlowLane, FlowStage, Ops } from "../../api/ops.gen";
-import { duration, fullTime, number, plural, shortDate, t } from "../../text";
 import { Act, Dialog, FormButton, Loaded, Menu, Notice, Reference, SelectField, Time, Who, usePlaces } from "../../ui";
+import { duration, fromServer, fullTime, number, plural, shortDate, t } from "../../text";
 import { AreaPage } from "./Agents";
 import { RunMark, dollars } from "./parts";
 import { RunInPlace } from "./Work";
@@ -88,7 +88,7 @@ function Item(p: { item: FlowItem }) {
           {x.agents.length > 1 && <span className="muted">{t("and {n} more", { n: x.agents.length - 1 })}</span>}
         </span>
       )}
-      {!agent && x.note && x.stage !== "done" && <span className="small muted">{x.note}</span>}
+      {!agent && x.note && x.stage !== "done" && <span className="small muted" dir="auto">{fromServer(x.note)}</span>}
     </li>
   );
 }
@@ -103,13 +103,14 @@ function Lane(p: { lane: FlowLane }) {
     lane.ended.cost > 0 && dollars(lane.ended.cost),
   ].filter(Boolean);
   return (
-    <section className="lane" aria-label={t("Work of {name}", { name: lane.name })}>
+    <section className="lane" aria-label={lane.place_name ? t("Work of {name} in {place}", { name: lane.name, place: lane.place_name }) : t("Work of {name}", { name: lane.name })}>
       <header>
         <h2>
           <Link to={lane.agent ? `/agents/a/${lane.agent}` : `/agents/w/${lane.workflow}`}>
             <bdi>{lane.name}</bdi>
           </Link>
         </h2>
+        {lane.place_name && <bdi className="small muted">{lane.place_name}</bdi>}
         <span className="small muted">{facts.join(" · ")}</span>
       </header>
       <div className="stages">
