@@ -23,7 +23,10 @@ def sh(*args, at=None):
 
 (work / "bin").mkdir()
 (work / "bin/cargo").write_text("""#!/usr/bin/env bash
-if [ "$1 $2" = "xtask generate" ]; then mkdir -p docs/reference; ls areas | sort >docs/reference/index; fi
+if [ "$1 $2" = "xtask generate" ]; then
+  if [ -e areas/name1 ] && [ -e areas/name2 ]; then echo "Two have the same name."; exit 1; fi
+  mkdir -p docs/reference; ls areas | sort >docs/reference/index
+fi
 """)
 (work / "bin/cargo").chmod(0o755)
 sh("git", "init", "-q", "--bare", "-b", "main", "origin.git", at=work)
@@ -105,7 +108,10 @@ def turn(hub, meanwhile=None):
         content = "".join(sh("git", "show", f"{out['top']}:{f}") for f in tested)
         good = "broken" not in content and not {"areas/x", "areas/y"} <= set(tested)
         index = sh("git", "show", f"{out['top']}:docs/reference/index").split()
-        assert index == sorted(Path(f).name for f in tested), index
+        if {"areas/name1", "areas/name2"} <= set(tested):
+            good = False
+        else:
+            assert index == sorted(Path(f).name for f in tested), index
     else:
         good = None
     if meanwhile:
@@ -186,6 +192,13 @@ def who_lost_to_a_conflict_goes_before_those_it_conflicts_with(hub):
     assert turn(hub) == [54]
 
 
+def what_can_not_be_generated_is_told_at_once(hub):
+    hub.open(61, {"areas/name1": ""})
+    hub.open(62, {"areas/name2": ""})
+    assert [turn(hub) for _ in range(3)] == [[61, 62], [61], []]
+    assert "`cargo xtask generate` fails" in hub.comments[62] and hub.labels(62) == {"land-first"}
+
+
 def nothing_lands_when_main_moved_meanwhile(hub):
     hub.open(41, {"areas/c1": ""})
 
@@ -204,7 +217,8 @@ sh("git", "push", "-q", "origin", "HEAD:main", at=work / "author")
 sh("git", "fetch", "-q", "origin", at=work / "author")
 for test in (those_ready_land_in_one_step, the_one_at_fault_is_found_and_the_others_land, two_that_clash_land_one,
              a_conflict_waits_for_the_one_before_and_is_told_later,
-             who_lost_to_a_conflict_goes_before_those_it_conflicts_with, nothing_lands_when_main_moved_meanwhile):
+             who_lost_to_a_conflict_goes_before_those_it_conflicts_with,
+             what_can_not_be_generated_is_told_at_once, nothing_lands_when_main_moved_meanwhile):
     sh("git", "fetch", "-q", "origin", at=work / "author")
     test(Hub())
     print("PASS ", test.__name__)
