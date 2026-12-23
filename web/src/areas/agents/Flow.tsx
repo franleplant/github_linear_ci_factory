@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FlowDay, FlowItem, FlowLane, FlowStage, Ops } from "../../api/ops.gen";
-import { duration, fullTime, number, plural, shortDate, t } from "../../text";
+import { duration, fromServer, fullTime, number, plural, shortDate, t } from "../../text";
 import { Act, Dialog, Loaded, Menu, Notice, Reference, Time, Who } from "../../ui";
 import { AreaPage } from "./Agents";
 import { RunMark, dollars } from "./parts";
@@ -88,7 +88,7 @@ function Item(p: { item: FlowItem }) {
           {x.agents.length > 1 && <span className="muted">{t("and {n} more", { n: x.agents.length - 1 })}</span>}
         </span>
       )}
-      {!agent && x.note && x.stage !== "done" && <span className="small muted">{x.note}</span>}
+      {!agent && x.note && x.stage !== "done" && <span className="small muted" dir="auto">{fromServer(x.note)}</span>}
     </li>
   );
 }
