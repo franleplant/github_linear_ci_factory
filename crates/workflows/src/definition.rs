@@ -3,7 +3,7 @@
 //!
 //! ```toml
 //! name = "Test every push"
-//! on = [{ event = "code.pushed", when = "event.data.branch == 'main'" }]
+//! on = [{ event = "branch.moved", when = "event.data.branch == 'main'" }]
 //!
 //! [[steps]]
 //! id = "test"

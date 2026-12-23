@@ -4,6 +4,7 @@
 
 use crate::definition::{After, Definition, IfUnknown, Kind, Step};
 use crate::expr;
+use crate::in_code::Repositories;
 use crate::model::*;
 use kernel::access::{ForRun, Token};
 use kernel::{Actor, Fault, Level, Member, Scope, Tx, View};
@@ -95,6 +96,8 @@ pub struct Start {
     pub contents: Option<Contents>,
     pub asked_by: Option<String>,
     pub untrusted: bool,
+    /// Of a version that only a branch has. See [`crate::in_code`].
+    pub edited: bool,
     /// The run that led to this one.
     pub parent: Option<Run>,
     /// Budgets of the run that started it, which it draws on too (FAC-10).
@@ -108,6 +111,7 @@ impl Start {
             inputs: BTreeMap::new(),
             asked_by: None,
             untrusted: false,
+            edited: false,
             parent: None,
             draws: Vec::new(),
         }
@@ -116,8 +120,20 @@ impl Start {
 /// The exact version an event is about, if it names one.
 fn contents(event: &Value) -> Option<Contents> {
     let text = |name: &str| event["data"][name].as_str().map(str::to_owned);
-    Some(Contents { repo: text("repo")?, commit: text("commit")? })
+    // Where a branch or a tag moved to.
+    let commit = text("commit").or_else(|| text("to").filter(|_| text("branch").or_else(|| text("tag")).is_some()))?;
+    Some(Contents { repo: text("repo")?, commit })
 }
+
+/// Whether these contents can be relied on. Without anything that knows about code, nothing can.
+fn is_trusted(v: &View, c: &Contents) -> Result<bool, Fault> {
+    match v.service::<Repositories>() {
+        Ok(r) => r.0.is_trusted(v, &c.repo, &c.commit),
+        Err(_) => Ok(false),
+    }
+}
+/// At the end of what a run is about, when its version is one that only a branch has.
+pub const EDITED: &str = "#edited";
 
 /// Makes a run and puts it in line, or gives the reason it was not (G10).
 pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<Run, (Reason, String)>, Fault> {
@@ -145,6 +161,9 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
             Err(why) => return Ok(Err((Reason::Broken, why))),
         },
     };
+    // The branch's version and the one in force run side by side, and do not wait for each other.
+    let about = if s.edited { format!("{about}{EDITED}") } else { about };
+    let untrusted = s.untrusted || !s.contents.as_ref().map_or(Ok(true), |c| is_trusted(tx, c))?;
     let overlap = d.limits.overlap.into();
     let older = tx.by::<Run>("unfinished", &(&w.id, &about), None, usize::MAX)?.items;
     match runs::admit(overlap, !older.is_empty()) {
@@ -180,7 +199,8 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         output: Value::Null,
         depth,
         asked_by: s.asked_by,
-        untrusted: s.untrusted,
+        untrusted,
+        edited: s.edited,
         started: false,
         pause: None,
         created_at: tx.now(),
@@ -685,6 +705,8 @@ impl Doing {
         let (Some(name), Some(contents), 0) = (&self.step(i)?.check, &self.run.contents, s.item) else {
             return Ok(());
         };
+        // Shown next to the result of the version in force, and never in its place (CODE-17).
+        let name = &if self.run.edited { format!("{name} (as changed)") } else { name.clone() };
         let key = (contents.repo.clone(), contents.commit.clone(), name.clone());
         let mut c = tx.get::<Check>(&key)?.unwrap_or_else(|| Check {
             contents: contents.clone(),

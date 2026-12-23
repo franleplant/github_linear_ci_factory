@@ -8,6 +8,7 @@ pub mod definition;
 pub mod engine;
 pub mod expr;
 pub mod hide;
+pub mod in_code;
 pub mod kept;
 pub mod logs;
 pub mod model;
@@ -30,6 +31,7 @@ pub fn register(r: Registry) -> Registry {
     let r = secrets::register(r);
     let r = logs::register(r);
     let r = kept::register(r);
+    let r = in_code::register(r);
     runners::register(r)
         .command::<triggers::Receive>()
         .reaction(triggers::on_event)

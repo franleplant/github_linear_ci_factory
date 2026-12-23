@@ -11,6 +11,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_false(b: &bool) -> bool {
+    !b
+}
+
 macro_rules! states {
     ($(#[$about:meta])* $name:ident = $rule:path { $($(#[$m:meta])* $v:ident),+ }) => {
         $(#[$about])*
@@ -72,6 +77,12 @@ pub struct Workflow {
     pub status: Status,
     /// The version that runs. Versions count from 1.
     pub version: u64,
+    /// The number of the newest version. One that waits to be accepted does not run yet.
+    #[serde(default)]
+    pub latest: u64,
+    /// The file in its repository that says what it is, if it is kept there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
     /// The event kinds it listens to, and where.
     pub listens: Vec<(String, Scope)>,
     /// Events that matched while it was paused.
@@ -224,6 +235,9 @@ pub struct Run {
     pub asked_by: Option<String>,
     /// It has executed or read untrusted content (ACC-14).
     pub untrusted: bool,
+    /// Its version is one that only a branch has, and not the one in force.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub edited: bool,
     /// Any step was started, so stopping it cleans up.
     pub started: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -590,6 +604,8 @@ events! {
     Saved "workflow.saved" "A workflow was created, or a new version of it was saved." { workflow: String, version: u64 }
     TurnedOn "workflow.turned_on" "A workflow was turned on, or resumed after a pause." { workflow: String, version: u64 }
     TurnedOff "workflow.paused" "A workflow was paused. It starts nothing until it is resumed." { workflow: String }
+    Waiting "workflow.waiting" "A workflow in a repository was changed to do more than before. Someone who manages the repository has to accept it." { workflow: String, version: u64 }
+    Accepted "workflow.accepted" "Someone accepted that a workflow can do more than before." { workflow: String, version: u64 }
     Removed "workflow.removed" "A workflow was removed. Its runs are kept." { workflow: String }
     TakenOver "workflow.taken_over" "Someone else became accountable for a workflow." { workflow: String, owner: String }
     RunMoved "run.changed" "A run was queued, started, or is waiting, paused or stopping." { run: String, workflow: String, state: RunState }
