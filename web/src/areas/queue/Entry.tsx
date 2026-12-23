@@ -4,7 +4,7 @@ import { useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Ops, QueueNote, QueuePriority, QueueRow, QueueTestShown } from "../../api/ops.gen";
 import { fromServer, plural, rich, t } from "../../text";
-import { Act, Anchored, By, Facts, FormButton, Loaded, ObjectPage, Reference, Section, SelectField, Side, StatusMark, TextField, Time, Who } from "../../ui";
+import { Act, Anchored, By, Facts, FormButton, Loaded, ObjectPage, Reference, Section, SelectField, Side, StatusMark, TextField, Time } from "../../ui";
 import { Checks, EntryState, Expected, Place, VerdictMark, causes, lineAt, money, priorities, pullsNamed, short, titleOfEntry } from "./state";
 import "./queue.css";
 
