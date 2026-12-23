@@ -715,6 +715,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 | `/git/{org}/{repo}/info/refs` | Git over HTTPS, for git clone, fetch and push. | This same address, with the agent's access token as the password. |
 | `/git/{org}/{repo}/git-upload-pack` | Git over HTTPS, for git clone, fetch and push. | This same address, with the agent's access token as the password. |
 | `/git/{org}/{repo}/git-receive-pack` | Git over HTTPS, for git clone, fetch and push. | This same address, with the agent's access token as the password. |
+| `/auth/start` | Says whether anyone uses this Plumbline yet, and how it sends mail. | Only decides which first screen a person sees. An agent has an organization and an access token before it connects. |
 | `/auth/email` | Sends a code to an email address. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
 | `/auth/email/check` | Takes the code from an email. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
 | `/auth/email/add` | Adds a proven address to an account. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |

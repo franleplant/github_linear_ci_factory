@@ -33,6 +33,9 @@ export async function codeFor(to: string): Promise<string> {
   return code;
 }
 
+export type Passkey = { credentialId: string; isResidentCredential: boolean; privateKey: string; signCount: number };
+const devices = new WeakMap<Page, Keys>();
+
 /** A device that can make and use passkeys, made of software that Chromium has for tests. */
 export class Keys {
   private readonly session: CDPSession;
@@ -41,17 +44,28 @@ export class Keys {
     this.session = session;
     this.id = id;
   }
+  /** Those of this page. It has only one device. */
   static async on(page: Page): Promise<Keys> {
+    const before = devices.get(page);
+    if (before) return before;
     const session = await page.context().newCDPSession(page);
     await session.send("WebAuthn.enable");
     const options = { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } as const;
     const { authenticatorId } = await session.send("WebAuthn.addVirtualAuthenticator", { options });
-    return new Keys(session, authenticatorId);
+    const keys = new Keys(session, authenticatorId);
+    devices.set(page, keys);
+    return keys;
   }
   /** The same passkeys on another device, as a password manager keeps them. */
   async copyTo(other: Keys): Promise<void> {
-    const { credentials } = await this.session.send("WebAuthn.getCredentials", { authenticatorId: this.id });
-    for (const credential of credentials) await other.session.send("WebAuthn.addCredential", { authenticatorId: other.id, credential });
+    for (const credential of await this.all()) await other.add(credential);
+  }
+  /** Every passkey on this device, for `add` on another. */
+  async all(): Promise<Passkey[]> {
+    return (await this.session.send("WebAuthn.getCredentials", { authenticatorId: this.id })).credentials;
+  }
+  async add(credential: Passkey): Promise<void> {
+    await this.session.send("WebAuthn.addCredential", { authenticatorId: this.id, credential });
   }
   /** The device is lost, with every passkey on it. */
   async lose(): Promise<void> {
@@ -61,7 +75,7 @@ export class Keys {
 
 /** Signs up with a passkey, from the first page. Gives the recovery code. */
 export async function signUp(page: Page, name: string, email: string): Promise<string> {
-  await page.getByRole("button", { name: "Create an account" }).click();
+  await page.getByRole("button", { name: /^Create (an|your) account$/ }).click();
   await page.getByLabel("Email address").fill(email);
   await page.getByRole("button", { name: "Send me a code" }).click();
   await page.getByLabel("Code from the email").fill(await codeFor(email));
