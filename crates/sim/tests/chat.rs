@@ -817,3 +817,20 @@ fn nothing_tells_what_is_in_a_private_place() {
         assert!(names.contains(op) || takes_none.contains(op), "{op} is not checked");
     }
 }
+
+/// Every kind of page has a discussion, for those who can see the page.
+#[test]
+fn proposals_and_templates_can_be_discussed_too() {
+    let o = Org::new();
+    let (ada, out) = (o.person("Ada"), o.guest("Out"));
+    o.ask(&o.owner, "access.add_to_team", json!({ "team": "core", "member": ada }));
+    let proposal = id(&o.ask(&ada, "proposals.ask", json!({ "team": "core", "goal": "Faster invoices" })));
+    let subject = format!("proposal:{proposal}");
+    assert!(o.texts(&ada, &subject).is_empty());
+    o.post(&ada, &subject, "Start with the slow ones");
+    assert_eq!(o.texts(&o.owner, &subject), ["Start with the slow ones"]);
+    o.refused(&out, "chat.read", json!({ "conversation": subject }));
+    let cards = o.ask(&ada, "chat.previews", json!({ "objects": [subject] }));
+    assert_eq!(cards["cards"][0]["title"], "Faster invoices");
+    assert!(o.ask(&out, "chat.previews", json!({ "objects": [subject] }))["cards"][0].is_null());
+}

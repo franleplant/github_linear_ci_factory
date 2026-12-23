@@ -7,6 +7,8 @@ use serde_json::json;
 use tickets::flow::Flow;
 use tickets::model::{Category, Ticket};
 use tickets::ops::{Create, CreateIn, Fields};
+use tickets::proposals::{Proposal, ProposalState};
+use tickets::templates::Template;
 
 pub struct Product;
 
@@ -19,18 +21,56 @@ fn is_short_id(s: &str) -> bool {
         && s.bytes().any(|b| b.is_ascii_lowercase())
 }
 
+fn proposal_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
+    let Some(p) = v.get::<Proposal>(&id.to_owned())? else { return Ok(None) };
+    let (state, tone) = match p.state {
+        ProposalState::Asked => ("Asked for", Tone::Waiting),
+        ProposalState::Written => ("Ready to read", Tone::Active),
+        ProposalState::Created => ("Created", Tone::Done),
+        ProposalState::Dropped => ("Dropped", Tone::Off),
+    };
+    Ok(Some(Card {
+        object: format!("proposal:{id}"),
+        kind: "Proposal".into(),
+        title: chat::text::excerpt(&p.goal, 140),
+        state: state.into(),
+        tone,
+        path: format!("/tickets/proposal/{id}"),
+        actions: Vec::new(),
+    }))
+}
+fn template_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
+    let Some(t) = v.get::<Template>(&id.to_owned())? else { return Ok(None) };
+    Ok(Some(Card {
+        object: format!("template:{id}"),
+        kind: "Template".into(),
+        title: t.name,
+        state: "Ready to use".into(),
+        tone: Tone::Off,
+        path: format!("/tickets/template/{id}"),
+        actions: Vec::new(),
+    }))
+}
+
 impl Objects for Product {
-    const KINDS: &'static [&'static str] = &["ticket"];
+    const KINDS: &'static [&'static str] = &["ticket", "proposal", "template"];
 
     fn place(v: &View, object: &str) -> Result<Option<Scope>, Fault> {
         match object.split_once(':') {
             Some(("ticket", id)) => Ok(v.get::<Ticket>(&id.to_owned())?.map(|t| t.scope())),
+            Some(("proposal", id)) => Ok(v.get::<Proposal>(&id.to_owned())?.map(|p| p.scope())),
+            Some(("template", id)) => Ok(v.get::<Template>(&id.to_owned())?.map(|t| t.scope())),
             _ => Ok(None),
         }
     }
 
     fn card(v: &View, object: &str) -> Result<Option<Card>, Fault> {
-        let Some(("ticket", id)) = object.split_once(':') else { return Ok(None) };
+        let id = match object.split_once(':') {
+            Some(("ticket", id)) => id,
+            Some(("proposal", id)) => return proposal_card(v, id),
+            Some(("template", id)) => return template_card(v, id),
+            _ => return Ok(None),
+        };
         let Some(t) = v.get::<Ticket>(&id.to_owned())?.map(|t| t.at(v.now())) else { return Ok(None) };
         let tone = match t.category {
             Category::InProgress | Category::InReview => Tone::Active,
