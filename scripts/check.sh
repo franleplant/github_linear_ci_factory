@@ -13,8 +13,8 @@ rust() {
 postgres() { scripts/with-postgres.sh cargo test -q --release -p store-pg -- --nocapture; }
 kani() {
   local version=0.69.0
-  if [ "$(cargo kani --version 2>/dev/null)" != "cargo-kani $version" ]; then
-    cargo install -q --locked "kani-verifier@$version"
+  if [[ "$(cargo kani --version 2>/dev/null)" != *"Verifier $version "* ]]; then
+    cargo install -q --locked --force "kani-verifier@$version"
     cargo kani setup
   fi
   (cd crates/rules && CARGO_TARGET_DIR=../../target/kani cargo kani --output-format terse)
