@@ -268,20 +268,20 @@ test("a ticket's discussion is one conversation, on its page and in a channel", 
 test("everyone sees who can read a conversation with an agent, and a new sponsor starts a new one", { tag: "@film" }, async ({ page, request }) => {
   const sam = await core(request);
   const { id: dana } = await sam.use("access_add_member", { name: "Dana", kind: "person" });
-  const { id: scout } = await sam.use("access_add_member", { name: "Scout", kind: "agent", sponsor: { member: dana } });
+  const { id: atlas } = await sam.use("access_add_member", { name: "Atlas", kind: "agent", sponsor: { member: dana } });
   await sam.use("access_add_member", { name: "Mika", kind: "person" });
   await signIn(page);
   await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Chat" }).click();
-  await say(page, "Sam wants to ask Scout something. Scout is an agent, and Dana answers for it.");
+  await say(page, "Sam wants to ask Atlas something. Atlas is an agent, and Dana answers for it.");
   await page.getByRole("button", { name: "New direct message" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("combobox", { name: "People and agents" }).fill("Scout");
-  await page.getByRole("option", { name: "Scout" }).click();
-  await expect(dialog.getByText("Dana answers for Scout, and can read this.")).toBeVisible();
+  await dialog.getByRole("combobox", { name: "People and agents" }).fill("Atlas");
+  await page.getByRole("option", { name: "Atlas" }).click();
+  await expect(dialog.getByText("Dana answers for Atlas, and can read this.")).toBeVisible();
   await say(page, "Before writing anything, Sam sees that Dana can read it too.");
   await dialog.getByRole("button", { name: "Open" }).click();
-  await expect(page.getByText("Dana answers for Scout, and can read this.")).toBeVisible();
-  await write(page, "Write to Scout", "Which customers did we lose last month?");
+  await expect(page.getByText("Dana answers for Atlas, and can read this.")).toBeVisible();
+  await write(page, "Write to Atlas", "Which customers did we lose last month?");
   await expect(says(page, "Which customers")).toBeVisible();
   const first = channelOf(page);
 
@@ -293,26 +293,26 @@ test("everyone sees who can read a conversation with an agent, and a new sponsor
   await dialog.getByRole("button", { name: "Open" }).click();
   await expect(page.getByRole("heading", { name: "Mika" })).toBeVisible();
   await expect(says(page, "Which customers")).toHaveCount(0);
-  await page.getByRole("navigation", { name: "Direct messages" }).getByRole("link", { name: "Scout", exact: true }).click();
+  await page.getByRole("navigation", { name: "Direct messages" }).getByRole("link", { name: "Atlas", exact: true }).click();
   await expect(says(page, "Which customers")).toBeVisible();
 
   await say(page, "Mentioning someone who is not here tells them nothing. Sam can start a new conversation.");
-  await write(page, "Write to Scout", "@mika should know this too.");
+  await write(page, "Write to Atlas", "@mika should know this too.");
   await expect(page.getByText("Mika cannot read this place, so they were not told.")).toBeVisible();
   await page.getByRole("button", { name: "Start a conversation with them" }).click();
   await expect(dialog.getByRole("button", { name: "Remove Mika" })).toBeVisible();
   await dialog.getByRole("button", { name: "Close" }).click();
 
-  await say(page, "Now Sam takes over Scout from Dana.");
-  await sam.use("access_set_sponsor", { agent: scout });
+  await say(page, "Now Sam takes over Atlas from Dana.");
+  await sam.use("access_set_sponsor", { agent: atlas });
   await expect(page.getByText("An agent here has a new sponsor")).toBeVisible();
-  await say(page, "What was said stays with those who said it. Scout cannot read it any more.");
+  await say(page, "What was said stays with those who said it. Atlas cannot read it any more.");
   await page.getByRole("button", { name: "Go on in a new conversation" }).click();
-  await expect(page.getByRole("link", { name: "Scout Ended", exact: true })).toBeVisible();
-  await expect(page.getByText("Sam answers for Scout, and can read this.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Atlas Ended", exact: true })).toBeVisible();
+  await expect(page.getByText("Sam answers for Atlas, and can read this.")).toBeVisible();
   await expect(says(page, "Which customers")).toHaveCount(0);
   expect(channelOf(page)).not.toBe(first);
-  await write(page, "Write to Scout", "Hello again, Scout.");
+  await write(page, "Write to Atlas", "Hello again, Atlas.");
   await expect(says(page, "Hello again")).toBeVisible();
 });
 
