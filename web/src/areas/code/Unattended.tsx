@@ -118,7 +118,7 @@ function SoFar(p: { repo: RepoView; policy: UnattendedPolicy; manages: boolean }
             ))}
           </ul>
           {p.manages && !on && (
-            <FormButton op="pulls.set_unattended" primary label={t("Turn on")} submit={t("Turn on")} input={(form) => ({ repo: p.repo.id, id: p.policy.id, policy: { ...rule, mode: "on" }, reason: String(form.get("reason")) })}>
+            <FormButton op="pulls.set_unattended" editing={`unattended_policy:${p.policy.id}`} primary label={t("Turn on")} submit={t("Turn on")} input={(form) => ({ repo: p.repo.id, id: p.policy.id, policy: { ...rule, mode: "on" }, reason: String(form.get("reason")) })}>
               <p>{t("Open pull requests that it covers merge at once, and what merged stays. You can go back to only reporting at any time.")}</p>
               <TextField name="reason" label={t("Why")} hint={t("Whoever this stops reads it, so that they can tell what it is for.")} rows={2} required autoFocus />
             </FormButton>
@@ -150,7 +150,7 @@ export function Unattended(p: { repo: RepoView }) {
                   {x.can_manage && (
                     <span className="actions">
                       {one.mode === "on" && (
-                        <FormButton op="pulls.set_unattended" label={t("Only report")} submit={t("Only report")} input={(form) => ({ repo: p.repo.id, id: one.id, policy: { ...limitsOf(one), mode: "report" }, reason: String(form.get("reason")) })}>
+                        <FormButton op="pulls.set_unattended" editing={`unattended_policy:${one.id}`} label={t("Only report")} submit={t("Only report")} input={(form) => ({ repo: p.repo.id, id: one.id, policy: { ...limitsOf(one), mode: "report" }, reason: String(form.get("reason")) })}>
                           <TextField name="reason" label={t("Why")} rows={2} required autoFocus />
                         </FormButton>
                       )}
