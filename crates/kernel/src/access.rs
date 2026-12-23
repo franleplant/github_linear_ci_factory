@@ -767,7 +767,9 @@ pub mod names {
         ChangeWorkflow,
         ManageSecrets,
         ControlRuns,
-        ChangePolicy,
+        ChangeAccess,
+        ChangeRules,
+        CloseFlag,
         AcceptRuleChange
     );
     mirror!(VisibilityName, visibility, rule::Visibility, Public, Organization, Private, Sealed);

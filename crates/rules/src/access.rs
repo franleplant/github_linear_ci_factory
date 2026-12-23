@@ -106,8 +106,13 @@ pub enum Action {
     ManageSecrets,
     /// Open a terminal in a run, stop anyone's run.
     ControlRuns,
-    /// Policy, critical markings, code owners and access.
-    ChangePolicy,
+    /// Who may do what at a place, and what else its managers decide that is not a rule.
+    ChangeAccess,
+    /// Policy, critical markings and code owners: whatever lasts and can refuse or hold up what
+    /// someone does. An agent can only propose it (FAC-28).
+    ChangeRules,
+    /// A flag on a run whose actions a person should look at (FAC-30).
+    CloseFlag,
     /// A change to a pull request's own rules, a wider workflow, or a bypass the policy names.
     AcceptRuleChange,
 }
@@ -134,13 +139,15 @@ pub fn needs(action: Action) -> Level {
         Action::ChangeWorkflow
         | Action::ManageSecrets
         | Action::ControlRuns
-        | Action::ChangePolicy
+        | Action::ChangeAccess
+        | Action::ChangeRules
+        | Action::CloseFlag
         | Action::AcceptRuleChange => Level::Manage,
     }
 }
 
 pub fn needs_person(action: Action) -> bool {
-    matches!(action, Action::AcceptUntrusted | Action::AcceptRuleChange)
+    matches!(action, Action::AcceptUntrusted | Action::ChangeRules | Action::CloseFlag | Action::AcceptRuleChange)
 }
 
 /// The table in ACC-13. `in_person` is a person confirming with their own sign-in, never a token,
@@ -325,7 +332,7 @@ mod proofs {
     }
 
     fn action() -> Action {
-        match kani::any::<u8>() % 13 {
+        match kani::any::<u8>() % 15 {
             0 => Action::View,
             1 => Action::Comment,
             2 => Action::ViewTranscript,
@@ -337,7 +344,9 @@ mod proofs {
             8 => Action::ChangeWorkflow,
             9 => Action::ManageSecrets,
             10 => Action::ControlRuns,
-            11 => Action::ChangePolicy,
+            11 => Action::ChangeAccess,
+            12 => Action::ChangeRules,
+            13 => Action::CloseFlag,
             _ => Action::AcceptRuleChange,
         }
     }

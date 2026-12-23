@@ -16,7 +16,9 @@ const actions: Record<ActionName, string> = {
   change_workflow: t("Change a workflow"),
   manage_secrets: t("Manage secrets"),
   control_runs: t("Control runs"),
-  change_policy: t("Change its policy"),
+  change_access: t("Change who can use it"),
+  change_rules: t("Change its rules"),
+  close_flag: t("Close a flag on a run"),
   accept_rule_change: t("Accept a change of its rules"),
 };
 const reasons: Record<Step["reason"], string> = {

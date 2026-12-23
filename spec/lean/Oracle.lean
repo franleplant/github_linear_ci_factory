@@ -194,7 +194,8 @@ def actionNames : List (String × Access.Action) :=
     ("edit_tickets", .editTickets), ("approve", .approve), ("start_workflow", .startWorkflow),
     ("answer_decision", .answerDecision), ("accept_untrusted", .acceptUntrusted),
     ("change_workflow", .changeWorkflow), ("manage_secrets", .manageSecrets),
-    ("control_runs", .controlRuns), ("change_policy", .changePolicy),
+    ("control_runs", .controlRuns), ("change_access", .changeAccess),
+    ("change_rules", .changeRules), ("close_flag", .closeFlag),
     ("accept_rule_change", .acceptRuleChange)]
 
 def access (i : Json) : M Json := do

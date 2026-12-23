@@ -340,3 +340,27 @@ fn a_picture_is_a_picture() {
     assert_eq!(o.ok(&o.owner, "access.picture", json!({ "member": o.owner }))["picture"], Value::Null);
     assert_eq!(listed(), Value::Null);
 }
+
+#[test]
+fn only_a_person_changes_a_rule_and_an_agent_still_gives_access() {
+    let o = Org::new();
+    let agent = o.add("Ada", "agent", "admin");
+    o.ok(&o.owner, "access.set_sponsor", json!({ "agent": agent, "sponsor": { "member": o.owner } }));
+    let trust = json!({ "trusts_members": true });
+    // Not an agent that manages the organization, nor its owner through a program.
+    for who in [Actor::member(&agent, "mcp"), Actor::member(&o.owner, "api")] {
+        let r = o.at(10, &who, "access.change_organization", trust.clone()).unwrap_err();
+        assert_eq!(r.code, RefusalCode::NeedsPerson, "{}", r.message);
+    }
+    assert_eq!(o.ok(&o.owner, "access.organization", json!({}))["trusts_members"], false);
+    let person = Actor { in_person: true, ..Actor::member(&o.owner, "web") };
+    o.at(10, &person, "access.change_organization", trust.clone()).unwrap();
+    assert_eq!(o.ok(&o.owner, "access.organization", json!({}))["trusts_members"], true);
+
+    // What is no rule stays open to the agent, also in the same operation.
+    o.ok(&agent, "access.change_organization", json!({ "name": "Red", "trusts_members": true }));
+    let team = o.ok(&agent, "access.create_team", json!({ "name": "Core", "handle": "core" }));
+    let bo = o.add("Bo", "person", "member");
+    let give = json!({ "place": team["scope"], "to": { "member": bo }, "level": "write" });
+    o.ok(&agent, "access.give", give);
+}

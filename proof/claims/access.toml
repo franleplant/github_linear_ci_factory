@@ -472,3 +472,12 @@ covers = "code"
 file = "crates/server/tests/accounts.rs"
 check = "whoever_comes_first_to_a_new_plumbline_owns_what_they_create_and_nobody_is_told_so_again"
 limits = "One history over the real routes, with a store in memory. Two people who begin at the same moment are both welcomed, and each owns only what they create."
+
+[[claim]]
+supports = ["ACC-13", "FAC-28"]
+claim = "The organization's rule on whom to trust is changed only by a person in person. An agent with the same access is refused, and can still give access."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/membership.rs"
+check = "only_a_person_changes_a_rule_and_an_agent_still_gives_access"
+limits = "One rule of the organization. That branch rules, queues, critical markings and code owners ask for a person is up to their areas. Proposing a rule is not part of it."

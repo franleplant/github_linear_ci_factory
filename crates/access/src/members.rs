@@ -617,7 +617,7 @@ pub struct ChangeOrganizationIn {
     #[serde(default)]
     pub trusts_members: Option<bool>,
 }
-operation!(ChangeOrganization: ChangeOrganizationIn => Organization, "access.change_organization", "Change organization", "Changes the organization's name, or whether content by any member is trusted.", DESTRUCTIVE);
+operation!(ChangeOrganization: ChangeOrganizationIn => Organization, "access.change_organization", "Change organization", "Changes the organization's name, or whether content by any member is trusted, which only a person can.", DESTRUCTIVE);
 impl Command for ChangeOrganization {
     fn run(tx: &mut Tx, i: ChangeOrganizationIn) -> Result<Organization, Fault> {
         tx.require(&Scope::org(), Level::Manage)?;
@@ -625,7 +625,10 @@ impl Command for ChangeOrganization {
         if let Some(name) = &i.name {
             o.name = named(name)?;
         }
-        o.trusts_members = i.trusts_members.unwrap_or(o.trusts_members);
+        if let Some(trusts) = i.trusts_members.filter(|t| *t != o.trusts_members) {
+            tx.allow(Action::ChangeRules, &Scope::org())?;
+            o.trusts_members = trusts;
+        }
         tx.put(&o)?;
         tx.emit(&Scope::org(), "organization", &OrganizationChanged { trusts_members: o.trusts_members })?;
         Ok(o)

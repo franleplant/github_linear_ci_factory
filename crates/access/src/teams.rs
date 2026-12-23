@@ -105,7 +105,7 @@ operation!(ChangeTeam: ChangeTeamIn => Place, "access.change_team", "Change team
 impl Command for ChangeTeam {
     fn run(tx: &mut Tx, i: ChangeTeamIn) -> Result<Place, Fault> {
         let mut place = team(tx, &i.team)?;
-        tx.allow(Action::ChangePolicy, &place.scope)?;
+        tx.allow(Action::ChangeAccess, &place.scope)?;
         if let Some(name) = &i.name {
             place.name = named(name)?;
         }
@@ -128,7 +128,7 @@ operation!(AddToTeam: InTeam => TeamMember, "access.add_to_team", "Add to team",
 impl Command for AddToTeam {
     fn run(tx: &mut Tx, i: InTeam) -> Result<TeamMember, Fault> {
         let place = team(tx, &i.team)?;
-        tx.allow(Action::ChangePolicy, &place.scope)?;
+        tx.allow(Action::ChangeAccess, &place.scope)?;
         let who = member(tx, &i.member)?;
         if me(tx)?.is_some_and(|a| a.is_agent() && is_own(&a, &who)) {
             return Err(forbidden(RAISING));
@@ -149,7 +149,7 @@ impl Command for RemoveFromTeam {
         if i.member == tx.actor().member {
             tx.require(&Scope::member(&i.member), Level::Manage)?;
         } else {
-            tx.allow(Action::ChangePolicy, &place.scope)?;
+            tx.allow(Action::ChangeAccess, &place.scope)?;
         }
         let t = TeamMember { team: i.team, member: i.member };
         if tx.get::<TeamMember>(&t.key())?.is_none() {
@@ -202,7 +202,7 @@ pub struct GiveAccessIn {
 operation!(GiveAccess: GiveAccessIn => Grant, "access.give", "Give access", "Sets what a member or team can do in a team, repository or channel.", DESTRUCTIVE);
 impl Command for GiveAccess {
     fn run(tx: &mut Tx, i: GiveAccessIn) -> Result<Grant, Fault> {
-        tx.allow(Action::ChangePolicy, &i.place)?;
+        tx.allow(Action::ChangeAccess, &i.place)?;
         if tx.get::<Place>(&i.place.0)?.is_none() {
             return Err(Fault::not_found("such place"));
         }
