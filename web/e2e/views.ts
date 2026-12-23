@@ -8,7 +8,8 @@ const ALIKE = 4;
 let found: { path: string; reads: string[] }[] | undefined;
 
 export async function settle(page: Page): Promise<void> {
-  await expect(page.locator("#main")).toBeVisible();
+  // Every view has one, and an address that leads on to another shows nothing for a moment.
+  await expect(page.locator("#main h1").first()).toBeVisible();
   await expect(page.locator('#main [data-state="loading"]')).toHaveCount(0);
   await page.waitForLoadState("domcontentloaded");
 }
