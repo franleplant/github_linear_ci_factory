@@ -105,6 +105,12 @@ pub fn doors() -> Vec<Door> {
             crate::files::downloads,
         ),
         Door::new(
+            "/raw/{org}/{repo}/{*path}",
+            "Gives a file as it is in a repository.",
+            "code_file, or this same address with the agent's access token.",
+            crate::files::in_repositories,
+        ),
+        Door::new(
             "/hooks/{org}/{workflow}/{name}",
             "Another service starts a workflow with a web request it signs.",
             "Start the workflow yourself with runs_start. This is for services that can only send web requests.",

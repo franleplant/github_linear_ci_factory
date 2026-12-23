@@ -1,0 +1,30 @@
+// Addresses of the pages of this area. `at` is a branch, a tag or a commit.
+const parts = (path: string): string => path.split("/").filter(Boolean).map(encodeURIComponent).join("/");
+const query = (q: Record<string, string | undefined>): string => {
+  const given = Object.entries(q).flatMap(([k, v]) => (v ? [[k, v]] : []));
+  return given.length ? `?${new URLSearchParams(given)}` : "";
+};
+export const home = (repo: string): string => `/code/${encodeURIComponent(repo)}`;
+export type View = "files" | "authors" | "commits";
+/** A file or folder, who wrote its lines, or the commits that changed it. */
+export const view = (v: View, repo: string, path = "", at?: string): string => `${home(repo)}/${v}${path ? `/${parts(path)}` : ""}${query({ at })}`;
+export const files = (repo: string, path = "", at?: string): string => view("files", repo, path, at);
+export const commit = (repo: string, id: string): string => `${home(repo)}/commit/${id}`;
+export const compare = (repo: string, from?: string, to?: string): string => `${home(repo)}/compare${query({ from, to })}`;
+
+/** `a/b/../c.md` as seen from the folder of `file`. Undefined for what is not inside the repository. */
+export function beside(file: string, href: string): { path: string; rest: string } | undefined {
+  if (/^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(href)) return undefined;
+  const m = /^([^?#]*)(.*)$/.exec(href);
+  const out = href.startsWith("/") ? [] : file.split("/").slice(0, -1);
+  for (const part of (m?.[1] ?? "").split("/")) {
+    if (part === "..") {
+      if (out.pop() === undefined) return undefined;
+    } else if (part && part !== ".") out.push(part);
+  }
+  try {
+    return { path: out.map(decodeURIComponent).join("/"), rest: m?.[2] ?? "" };
+  } catch {
+    return undefined;
+  }
+}

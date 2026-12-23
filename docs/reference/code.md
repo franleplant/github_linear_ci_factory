@@ -3,6 +3,35 @@
 
 Everything that can be done with code. [The guide](../guide/code.md) explains how it fits together.
 
+## Who wrote each line
+
+For each line of a file, the commit that wrote it, also where the file has moved since.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `code_blame` |
+| Command line | `plumbline code blame` |
+| API | `POST /api/v1/ORGANIZATION/code.blame` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `at` | text | Optional. A branch, a tag or a commit. The default branch if left out. |
+| `path` | text | Optional. From the top of the repository, such as `src/main.rs`. The top itself if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `commit` | text |  |
+| `pieces` | list of {line, count, commit, path, line_then} |  |
+| `commits` | JSON |  |
+
+
 ## Branches
 
 A repository's branches, by name, with the commit each is at.
@@ -34,6 +63,136 @@ It answers:
 plumbline code branches web --starting release/
 plumbline code branches web
 ```
+
+## Commit
+
+One commit: its message, who wrote it, and which files it changed.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `code_commit` |
+| Command line | `plumbline code commit` |
+| API | `POST /api/v1/ORGANIZATION/code.commit` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `commit` | text | The commit, or enough of its first digits. A branch or tag also works. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `title` | text | The first line of its message. |
+| `body` | text | The rest of its message. |
+| `author` | {name, email, at} |  |
+| `committer` | {name, email, at} | Optional. Who put it where it is, if it was not the author. |
+| `parents` | list of text |  |
+| `changes` | {files, total} | Against its first parent. |
+| `branches` | list of text | Branches that are exactly here now. |
+
+
+## Lines changed by a commit
+
+The lines of one file that a commit changed, against its first parent.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `code_commit_diff` |
+| Command line | `plumbline code commit-diff` |
+| API | `POST /api/v1/ORGANIZATION/code.commit_diff` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `commit` | text | The commit, or enough of its first digits. A branch or tag also works. |
+| `path` | text | Where the file is after the commit, or was if it is gone. |
+| `around` | number | Optional. How many lines to show around each change. 3 if left out. |
+| `ignore_space` | yes or no | Optional. Do not show lines where only spaces changed. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `path` | text |  |
+| `moved_from` | text | Optional. |
+| `parts` | list of list of {before, after, text} | Optional. Groups of lines that changed, each with some around it. Absent if the file is not text or too large. |
+| `cut` | yes or no | Not all changed lines are here. |
+
+
+## Commits
+
+The commits that led to a branch, tag or commit, newest first. With a path, only those that changed it, and where the file was before if it has moved.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `code_commits` |
+| Command line | `plumbline code commits` |
+| API | `POST /api/v1/ORGANIZATION/code.commits` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `at` | text | Optional. A branch, a tag or a commit. The default branch if left out. |
+| `path` | text | Optional. Only commits that changed this file or folder. |
+| `after` | text | Optional. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {id, title, body, author, committer, parents} |  |
+| `next` | text | Optional. |
+| `gave_up` | yes or no | The search stopped before the beginning of history, so older commits may be missing. |
+| `moved_from` | {path, at} | Optional. The file came from another path in the last of these commits. Its history goes on there. |
+
+
+## Compare
+
+What one branch, tag or commit has that another does not: commits, and the files that differ.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `code_compare` |
+| Command line | `plumbline code compare` |
+| API | `POST /api/v1/ORGANIZATION/code.compare` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `from` | text | Optional. The older side: a branch, a tag or a commit. The default branch if left out. |
+| `to` | text | The newer side. |
+| `directly` | yes or no | Optional. Compare the two as they are. Otherwise only what `to` added since they parted is shown, as in a pull request. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `from` | text |  |
+| `to` | text |  |
+| `parted` | text | Optional. Where the two parted. Absent if they have nothing in common. |
+| `commits` | list of {id, title, body, author, committer, parents} | Commits that only `to` has, newest first, up to 250. |
+| `ahead` | number | How many commits only `to` has. Counted up to 10,000. |
+| `behind` | number | How many commits only `from` has. Counted up to 10,000. |
+| `changes` | {files, total} |  |
+
 
 ## New repository
 
@@ -74,6 +233,159 @@ plumbline code create web --description "The shop's website" --visibility privat
 REPO=$(plumbline code create web --visibility private --only id)
 plumbline code create web
 ```
+
+## Changed lines
+
+The lines of one file that differ between two branches, tags or commits.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `code_diff` |
+| Command line | `plumbline code diff` |
+| API | `POST /api/v1/ORGANIZATION/code.diff` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `from` | text | Optional. The older side: a branch, a tag or a commit. The default branch if left out. |
+| `to` | text | The newer side. |
+| `directly` | yes or no | Optional. Compare the two as they are. Otherwise only what `to` added since they parted is shown, as in a pull request. |
+| `path` | text | Where the file is in `to`, or was if it is gone. |
+| `around` | number | Optional. How many lines to show around each change. 3 if left out. |
+| `ignore_space` | yes or no | Optional. Do not show lines where only spaces changed. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `path` | text |  |
+| `moved_from` | text | Optional. |
+| `parts` | list of list of {before, after, text} | Optional. Groups of lines that changed, each with some around it. Absent if the file is not text or too large. |
+| `cut` | yes or no | Not all changed lines are here. |
+
+
+## File
+
+One file at a branch, tag or commit, with its text.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `code_file` |
+| Command line | `plumbline code file` |
+| API | `POST /api/v1/ORGANIZATION/code.file` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `at` | text | Optional. A branch, a tag or a commit. The default branch if left out. |
+| `path` | text | Optional. From the top of the repository, such as `src/main.rs`. The top itself if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `commit` | text | The commit this is from. Use it to come back to exactly this. |
+| `path` | text |  |
+| `what` | folder\|file\|program\|link\|submodule |  |
+| `id` | text | The same for the same contents, wherever they are. |
+| `size` | number | In bytes. |
+| `media` | text | What a browser would call it, such as `image/png`. |
+| `text` | text | Optional. Absent if it is not text or too large to show. It can be downloaded either way. |
+
+
+## All files
+
+The paths of all files under a folder at a branch, tag or commit.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `code_files` |
+| Command line | `plumbline code files` |
+| API | `POST /api/v1/ORGANIZATION/code.files` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `at` | text | Optional. A branch, a tag or a commit. The default branch if left out. |
+| `path` | text | Optional. From the top of the repository, such as `src/main.rs`. The top itself if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `commit` | text |  |
+| `paths` | list of text |  |
+| `more` | yes or no | There are more files than this. |
+
+
+## Find a branch or tag
+
+Branches and tags whose names contain some text, up to 50 of each.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `code_find_version` |
+| Command line | `plumbline code find-version` |
+| API | `POST /api/v1/ORGANIZATION/code.find_version` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `text` | text | Optional. Part of the name. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `branches` | list of text |  |
+| `tags` | list of text |  |
+
+
+## Folder
+
+What is in a folder at a branch, tag or commit, and which commit last changed each thing.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `code_folder` |
+| Command line | `plumbline code folder` |
+| API | `POST /api/v1/ORGANIZATION/code.folder` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `at` | text | Optional. A branch, a tag or a commit. The default branch if left out. |
+| `path` | text | Optional. From the top of the repository, such as `src/main.rs`. The top itself if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `commit` | text | The commit this is from. Use it to come back to exactly this. |
+| `items` | list of {name, what, id, changed} | Folders first, then by name. |
+| `commits` | JSON | The commits that `changed` names. |
+| `readme` | text | Optional. The path of the file that introduces this folder, if it has one. |
+
 
 ## Move branches
 

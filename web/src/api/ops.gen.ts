@@ -376,6 +376,11 @@ export type Change = {
 } | {
   reopen: Which;
 };
+export type Changes = {
+  files: (FileChange)[];
+  /** How many files changed in all, if not all are listed. */
+  total: number;
+};
 /** A pass or fail result about exact contents. Every result is kept, so a check that failed and then passed on the same contents can be recognised as unreliable (MQ-5, CI-8). */
 export type Check = {
   contents: RepoContents;
@@ -397,6 +402,17 @@ export type CheckResult = {
   at: number;
 };
 export type CheckState = "running" | "passed" | "failed" | "none";
+export type CommitView = {
+  id: Oid;
+  /** The first line of its message. */
+  title: string;
+  /** The rest of its message. */
+  body: string;
+  author: Person;
+  /** Who put it where it is, if it was not the author. */
+  committer?: Person | null;
+  parents: (Oid)[];
+};
 /** An edit that could not be combined with what others did meanwhile. Neither is lost. */
 export type Conflict = {
   id: string;
@@ -670,6 +686,19 @@ export type File = {
   by: string;
   at: number;
 };
+/** A file that differs between two versions. */
+export type FileChange = {
+  path: string;
+  /** Where it was, if it moved. */
+  moved_from?: string | null;
+  /** Absent if the file is new. */
+  before?: What | null;
+  /** Absent if the file is gone. */
+  after?: What | null;
+  /** Absent if it is not text, or there were too many files to count. */
+  lines_added?: number | null;
+  lines_removed?: number | null;
+};
 /** What to leave out of a list. Everything given has to match. */
 export type Filter = {
   /** Only these categories. */
@@ -806,6 +835,13 @@ export type Invitation = {
   /** Milliseconds since 1970. */
   expires: number;
 };
+export type Item = {
+  name: string;
+  what: What;
+  id: Oid;
+  /** The commit that last changed it. Absent if that was too long ago to look for. */
+  changed?: Oid | null;
+};
 /** One goal on the roadmap with the projects that serve it. */
 export type Lane = {
   /** Absent for projects that serve no larger goal. */
@@ -847,6 +883,13 @@ export type LikelyDelay = {
   why: string;
   /** The same in parts. */
   cause: DelayCause;
+};
+/** A line in a comparison. It has a number on each side it is on. */
+export type Line = {
+  /** Counted from 1. */
+  before?: number | null;
+  after?: number | null;
+  text: string;
 };
 export type LinkIn = {
   ticket: string;
@@ -1075,6 +1118,12 @@ export type Moved = {
   /** Why it was not moved, and what to do. Absent if it was. */
   refused?: Refusal | null;
 };
+/** Where the earlier history of a file is. */
+export type MovedFrom = {
+  path: string;
+  /** The commit to look from. */
+  at: Oid;
+};
 export type NamedFile = {
   path: string;
   line?: number | null;
@@ -1162,6 +1211,24 @@ export type Pending = {
   org: string;
   /** Why it did not work. Being worked on, if left out. */
   refused?: string | null;
+};
+/** Who and when, as the commit says. Anyone can write anything here. */
+export type Person = {
+  name: string;
+  email: string;
+  /** Milliseconds since 1970. */
+  at: number;
+};
+/** Lines next to each other that came from the same commit. */
+export type Piece = {
+  /** The first of them, counted from 1. */
+  line: number;
+  count: number;
+  /** Absent if they are older than the search went. */
+  commit?: Oid | null;
+  /** What the file was called then, and where the first of the lines was in it. */
+  path: string;
+  line_then: number;
 };
 /** A place and its visibility. */
 export type Place = {
@@ -1892,6 +1959,7 @@ export type WaitStep = {
   /** The step fails if the event has not come by then. */
   at_most_minutes?: number | null;
 };
+export type What = "folder" | "file" | "program" | "link" | "submodule";
 export type Which = {
   ticket: string;
 };
@@ -2786,6 +2854,18 @@ export interface Ops {
 }; output: {
   checks: (Check)[];
 } };
+  /** For each line of a file, the commit that wrote it, also where the file has moved since. */
+  "code.blame": { input: {
+  repo: string;
+  /** A branch, a tag or a commit. The default branch if left out. */
+  at?: string | null;
+  /** From the top of the repository, such as `src/main.rs`. The top itself if left out. */
+  path?: string;
+}; output: {
+  commit: Oid;
+  pieces: (Piece)[];
+  commits: Record<string, CommitView>;
+} };
   /** A repository's branches, by name, with the commit each is at. */
   "code.branches": { input: {
   repo: string;
@@ -2796,6 +2876,83 @@ export interface Ops {
   items: (Branch)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** One commit: its message, who wrote it, and which files it changed. */
+  "code.commit": { input: {
+  repo: string;
+  /** The commit, or enough of its first digits. A branch or tag also works. */
+  commit: string;
+}; output: {
+  id: Oid;
+  /** The first line of its message. */
+  title: string;
+  /** The rest of its message. */
+  body: string;
+  author: Person;
+  /** Who put it where it is, if it was not the author. */
+  committer?: Person | null;
+  parents: (Oid)[];
+  /** Against its first parent. */
+  changes: Changes;
+  /** Branches that are exactly here now. */
+  branches: (string)[];
+} };
+  /** The lines of one file that a commit changed, against its first parent. */
+  "code.commit_diff": { input: {
+  repo: string;
+  /** The commit, or enough of its first digits. A branch or tag also works. */
+  commit: string;
+  /** Where the file is after the commit, or was if it is gone. */
+  path: string;
+  /** How many lines to show around each change. 3 if left out. */
+  around?: number | null;
+  /** Do not show lines where only spaces changed. */
+  ignore_space?: boolean;
+}; output: {
+  path: string;
+  moved_from?: string | null;
+  /** Groups of lines that changed, each with some around it. Absent if the file is not text or too large. */
+  parts?: ((Line)[])[] | null;
+  /** Not all changed lines are here. */
+  cut: boolean;
+} };
+  /** The commits that led to a branch, tag or commit, newest first. With a path, only those that changed it, and where the file was before if it has moved. */
+  "code.commits": { input: {
+  repo: string;
+  /** A branch, a tag or a commit. The default branch if left out. */
+  at?: string | null;
+  /** Only commits that changed this file or folder. */
+  path?: string;
+  after?: string | null;
+}; output: {
+  items: (CommitView)[];
+  next?: string | null;
+  /** The search stopped before the beginning of history, so older commits may be missing. */
+  gave_up: boolean;
+  /** The file came from another path in the last of these commits. Its history goes on there. */
+  moved_from?: MovedFrom | null;
+} };
+  /** What one branch, tag or commit has that another does not: commits, and the files that differ. */
+  "code.compare": { input: {
+  repo: string;
+  /** The older side: a branch, a tag or a commit. The default branch if left out. */
+  from?: string | null;
+  /** The newer side. */
+  to: string;
+  /** Compare the two as they are. Otherwise only what `to` added since they parted is shown, as in a pull request. */
+  directly?: boolean;
+}; output: {
+  from: Oid;
+  to: Oid;
+  /** Where the two parted. Absent if they have nothing in common. */
+  parted?: Oid | null;
+  /** Commits that only `to` has, newest first, up to 250. */
+  commits: (CommitView)[];
+  /** How many commits only `to` has. Counted up to 10,000. */
+  ahead: number;
+  /** How many commits only `from` has. Counted up to 10,000. */
+  behind: number;
+  changes: Changes;
 } };
   /** Creates an empty repository, with you managing it. Push to it with Git, or add files here. */
   "code.create": { input: {
@@ -2821,6 +2978,89 @@ export interface Ops {
   access: LevelName;
   /** Whether anything has been pushed yet. */
   empty: boolean;
+} };
+  /** The lines of one file that differ between two branches, tags or commits. */
+  "code.diff": { input: {
+  repo: string;
+  /** The older side: a branch, a tag or a commit. The default branch if left out. */
+  from?: string | null;
+  /** The newer side. */
+  to: string;
+  /** Compare the two as they are. Otherwise only what `to` added since they parted is shown, as in a pull request. */
+  directly?: boolean;
+  /** Where the file is in `to`, or was if it is gone. */
+  path: string;
+  /** How many lines to show around each change. 3 if left out. */
+  around?: number | null;
+  /** Do not show lines where only spaces changed. */
+  ignore_space?: boolean;
+}; output: {
+  path: string;
+  moved_from?: string | null;
+  /** Groups of lines that changed, each with some around it. Absent if the file is not text or too large. */
+  parts?: ((Line)[])[] | null;
+  /** Not all changed lines are here. */
+  cut: boolean;
+} };
+  /** One file at a branch, tag or commit, with its text. */
+  "code.file": { input: {
+  repo: string;
+  /** A branch, a tag or a commit. The default branch if left out. */
+  at?: string | null;
+  /** From the top of the repository, such as `src/main.rs`. The top itself if left out. */
+  path?: string;
+}; output: {
+  /** The commit this is from. Use it to come back to exactly this. */
+  commit: Oid;
+  path: string;
+  what: What;
+  /** The same for the same contents, wherever they are. */
+  id: Oid;
+  /** In bytes. */
+  size: number;
+  /** What a browser would call it, such as `image/png`. */
+  media: string;
+  /** Absent if it is not text or too large to show. It can be downloaded either way. */
+  text?: string | null;
+} };
+  /** The paths of all files under a folder at a branch, tag or commit. */
+  "code.files": { input: {
+  repo: string;
+  /** A branch, a tag or a commit. The default branch if left out. */
+  at?: string | null;
+  /** From the top of the repository, such as `src/main.rs`. The top itself if left out. */
+  path?: string;
+}; output: {
+  commit: Oid;
+  paths: (string)[];
+  /** There are more files than this. */
+  more: boolean;
+} };
+  /** Branches and tags whose names contain some text, up to 50 of each. */
+  "code.find_version": { input: {
+  repo: string;
+  /** Part of the name. */
+  text?: string;
+}; output: {
+  branches: (string)[];
+  tags: (string)[];
+} };
+  /** What is in a folder at a branch, tag or commit, and which commit last changed each thing. */
+  "code.folder": { input: {
+  repo: string;
+  /** A branch, a tag or a commit. The default branch if left out. */
+  at?: string | null;
+  /** From the top of the repository, such as `src/main.rs`. The top itself if left out. */
+  path?: string;
+}; output: {
+  /** The commit this is from. Use it to come back to exactly this. */
+  commit: Oid;
+  /** Folders first, then by name. */
+  items: (Item)[];
+  /** The commits that `changed` names. */
+  commits: Record<string, CommitView>;
+  /** The path of the file that introduces this folder, if it has one. */
+  readme?: string | null;
 } };
   /** Creates, moves or deletes branches and tags, to commits that are already in the repository. The rules for each branch apply, as with git push. */
   "code.push": { input: {
@@ -6321,8 +6561,18 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "budgets.get": { title: "Budget", about: "What a team, repository, workflow, agent, run or the organization may spend, and has spent. Amounts are in millionths of a dollar.", query: true, destructive: false, needs: ["budget"], fields: {"budget":"text"} },
   "budgets.set": { title: "Set budget", about: "Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost.", query: false, destructive: false, needs: ["budget","dollars"], fields: {"budget":"text","dollars":"json","days":"json"} },
   "checks.list": { title: "Checks", about: "Every check on one exact version of a repository, with all of its results.", query: true, destructive: false, needs: ["repo","commit"], fields: {"repo":"text","commit":"text"} },
+  "code.blame": { title: "Who wrote each line", about: "For each line of a file, the commit that wrote it, also where the file has moved since.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text","path":"text"} },
   "code.branches": { title: "Branches", about: "A repository's branches, by name, with the commit each is at.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","starting":"text","after":"text"} },
+  "code.commit": { title: "Commit", about: "One commit: its message, who wrote it, and which files it changed.", query: true, destructive: false, needs: ["repo","commit"], fields: {"repo":"text","commit":"text"} },
+  "code.commit_diff": { title: "Lines changed by a commit", about: "The lines of one file that a commit changed, against its first parent.", query: true, destructive: false, needs: ["repo","commit","path"], fields: {"repo":"text","commit":"text","path":"text","around":"json","ignore_space":"flag"} },
+  "code.commits": { title: "Commits", about: "The commits that led to a branch, tag or commit, newest first. With a path, only those that changed it, and where the file was before if it has moved.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text","path":"text","after":"text"} },
+  "code.compare": { title: "Compare", about: "What one branch, tag or commit has that another does not: commits, and the files that differ.", query: true, destructive: false, needs: ["repo","to"], fields: {"repo":"text","from":"text","to":"text","directly":"flag"} },
   "code.create": { title: "New repository", about: "Creates an empty repository, with you managing it. Push to it with Git, or add files here.", query: false, destructive: false, needs: ["name"], fields: {"name":"text","description":"text","visibility":"text","default_branch":"text"} },
+  "code.diff": { title: "Changed lines", about: "The lines of one file that differ between two branches, tags or commits.", query: true, destructive: false, needs: ["repo","to","path"], fields: {"repo":"text","from":"text","to":"text","directly":"flag","path":"text","around":"json","ignore_space":"flag"} },
+  "code.file": { title: "File", about: "One file at a branch, tag or commit, with its text.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text","path":"text"} },
+  "code.files": { title: "All files", about: "The paths of all files under a folder at a branch, tag or commit.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text","path":"text"} },
+  "code.find_version": { title: "Find a branch or tag", about: "Branches and tags whose names contain some text, up to 50 of each.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","text":"text"} },
+  "code.folder": { title: "Folder", about: "What is in a folder at a branch, tag or commit, and which commit last changed each thing.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text","path":"text"} },
   "code.push": { title: "Move branches", about: "Creates, moves or deletes branches and tags, to commits that are already in the repository. The rules for each branch apply, as with git push.", query: false, destructive: true, needs: ["repo","moves"], fields: {"repo":"text","moves":"json","all_or_nothing":"flag","received":"text"} },
   "code.remove_rule": { title: "Remove branch rule", about: "Ends a rule. The branches it covered can then change without it. What it said stays on record.", query: false, destructive: true, needs: ["repo","id"], fields: {"repo":"text","id":"text"} },
   "code.repositories": { title: "Repositories", about: "The repositories you can read, by name.", query: true, destructive: false, needs: [], fields: {"after":"text"} },

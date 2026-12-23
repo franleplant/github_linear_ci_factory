@@ -4,6 +4,8 @@
 //!   what `files.put` answers.
 //! - `GET /files/{org}/{file}`: the contents, to anyone who can read the file's place at that
 //!   moment. Understands `Range`, for moving around in a video, and `If-None-Match`.
+//! - `GET /raw/{org}/{repository}/{path}?at=…`: a file as it is in a repository, at a branch, tag
+//!   or commit.
 
 use crate::http::{Shared, fault, text, work};
 use crate::who::who;
@@ -32,6 +34,9 @@ pub fn uploads() -> MethodRouter<Shared> {
 }
 pub fn downloads() -> MethodRouter<Shared> {
     get(download)
+}
+pub fn in_repositories() -> MethodRouter<Shared> {
+    get(raw)
 }
 
 #[derive(Deserialize)]
@@ -91,6 +96,41 @@ async fn download(State(e): State<Shared>, Path((org, id)): Path<(String, String
     });
     match found.await {
         Ok((f, contents)) => serve(&h, &f.name, &f.media, &f.hash, contents),
+        Err(f) => fault(f),
+    }
+}
+
+#[derive(Deserialize)]
+struct Version {
+    #[serde(default)]
+    at: String,
+}
+/// Contents that were put together from a repository.
+struct Whole(Vec<u8>);
+impl Contents for Whole {
+    fn size(&self) -> u64 {
+        self.0.len() as u64
+    }
+    fn read_at(&self, at: u64, into: &mut [u8]) -> io::Result<usize> {
+        let rest = usize::try_from(at).ok().and_then(|at| self.0.get(at..)).unwrap_or_default();
+        let n = into.len().min(rest.len());
+        into[..n].copy_from_slice(&rest[..n]);
+        Ok(n)
+    }
+}
+async fn raw(
+    State(e): State<Shared>,
+    Path((org, repo, path)): Path<(String, String, String)>,
+    Query(q): Query<Version>,
+    h: HeaderMap,
+) -> Response {
+    let actor = match who(&e, &org, &h, "api").await {
+        Ok(a) => a,
+        Err(f) => return fault(f),
+    };
+    let now = e.now();
+    match work(move || Ok(e.look(&org, actor, now, |v| code::ops::browse::raw(v, &repo, &q.at, &path))?.0)).await {
+        Ok(f) => serve(&h, &f.name, f.media, &f.id.to_string(), Arc::new(Whole(f.data))),
         Err(f) => fault(f),
     }
 }

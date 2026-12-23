@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-209 views and actions. 126 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+219 views and actions. 145 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -99,16 +99,26 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Branches | Not on screen | `code_branches` | `plumbline code branches` |
-| New repository | Not on screen | `code_create` | `plumbline code create` |
-| Move branches | Not on screen | `code_push` | `plumbline code push` |
-| Remove branch rule | Not on screen | `code_remove_rule` | `plumbline code remove-rule` |
-| Repositories | Not on screen | `code_repositories` | `plumbline code repositories` |
-| Repository | Not on screen | `code_repository` | `plumbline code repository` |
+| Who wrote each line | code | `code_blame` | `plumbline code blame` |
+| Branches | code | `code_branches` | `plumbline code branches` |
+| Commit | code | `code_commit` | `plumbline code commit` |
+| Lines changed by a commit | code | `code_commit_diff` | `plumbline code commit-diff` |
+| Commits | code | `code_commits` | `plumbline code commits` |
+| Compare | code | `code_compare` | `plumbline code compare` |
+| New repository | code | `code_create` | `plumbline code create` |
+| Changed lines | code | `code_diff` | `plumbline code diff` |
+| File | code | `code_file` | `plumbline code file` |
+| All files | code | `code_files` | `plumbline code files` |
+| Find a branch or tag | code | `code_find_version` | `plumbline code find-version` |
+| Folder | code | `code_folder` | `plumbline code folder` |
+| Move branches | code | `code_push` | `plumbline code push` |
+| Remove branch rule | code | `code_remove_rule` | `plumbline code remove-rule` |
+| Repositories | code | `code_repositories` | `plumbline code repositories` |
+| Repository | code | `code_repository` | `plumbline code repository` |
 | Rule history | Not on screen | `code_rule_history` | `plumbline code rule-history` |
-| Branch rules | Not on screen | `code_rules` | `plumbline code rules` |
-| Set branch rule | Not on screen | `code_set_rule` | `plumbline code set-rule` |
-| Tags | Not on screen | `code_tags` | `plumbline code tags` |
+| Branch rules | code | `code_rules` | `plumbline code rules` |
+| Set branch rule | code | `code_set_rule` | `plumbline code set-rule` |
+| Tags | code | `code_tags` | `plumbline code tags` |
 
 ## cycles
 
@@ -368,6 +378,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 | `/api/catalog` | Every operation and event. | tools/list and resources/templates/list. |
 | `/files/{org}` | Takes a file of any size. | files_put for up to 2 MB. For more, this same address with the agent's access token. |
 | `/files/{org}/{file}` | Gives a file, or a part of it. | files_get for up to 2 MB. For more, this same address with the agent's access token. |
+| `/raw/{org}/{repo}/{*path}` | Gives a file as it is in a repository. | code_file, or this same address with the agent's access token. |
 | `/hooks/{org}/{workflow}/{name}` | Another service starts a workflow with a web request it signs. | Start the workflow yourself with runs_start. This is for services that can only send web requests. |
 | `/machines/{org}/files` | A machine keeps a file or cache of the step it is running. | Only a machine that holds the step can use it, with its own key. An agent reads what was kept from the run. |
 | `/machines/{org}/files/{file}` | A machine gets a file or cache that its step uses. | Only a machine that holds the step can use it, with its own key. An agent reads what was kept from the run. |
