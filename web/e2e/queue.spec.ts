@@ -356,7 +356,7 @@ test("what a machine can show is shown again for what lands, and what a person r
 });
 
 test("the page of a pull request says that the queue took it out, and why", async ({ page, request }) => {
-  const s = await start(request, "kiosk", { most: 1, least: 1, wait_minutes: 0, retries: 0 });
+  const s = await start(request, "newsstand", { most: 1, least: 1, wait_minutes: 0, retries: 0 });
   const p = await s.propose("broken", "Show the stock", { "pages/stock.sh": "exit 1\n" });
   await signIn(page);
   await open(page, `pulls/${p.id}`);
