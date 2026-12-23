@@ -50,7 +50,7 @@ level = "tested"
 covers = "code"
 file = "crates/server/tests/git.rs"
 check = "git_clones_fetches_and_pushes_as_with_any_other_host"
-limits = "One version of git, over HTTP, on small repositories. SSH and large file storage are not built yet."
+limits = "One version of git, over HTTP, on small repositories. SSH, submodules and large files have claims of their own."
 
 [[claim]]
 supports = ["G8", "CODE-2"]
@@ -249,6 +249,7 @@ covers = "code"
 file = "web/e2e/code.spec.ts"
 check = "a credential is kept out, and allowed only with a reason"
 limits = "One key."
+completes = true
 
 [[claim]]
 supports = ["CODE-12"]
@@ -293,7 +294,7 @@ level = "tested"
 covers = "code"
 file = "crates/server/tests/git.rs"
 check = "the_index_follows_any_number_of_changes"
-limits = "Sixty random commits to one small repository. How fast it is at the size of a large organization is not measured yet."
+limits = "Sixty random commits to one small repository. How fast it is was measured by hand once, with 200,000 files, and is not checked again."
 
 [[claim]]
 supports = ["CODE-5"]
@@ -303,6 +304,7 @@ covers = "code"
 file = "web/e2e/code.spec.ts"
 check = "code is found in every repository, and a name leads to where it is defined and used"
 limits = "Python, in two small repositories."
+completes = true
 
 [[claim]]
 supports = ["CODE-1"]
@@ -402,6 +404,7 @@ covers = "code"
 file = "web/e2e/code.spec.ts"
 check = "a repository is kept in step with another Git host, which then decides its branches"
 limits = "A mirror from another repository of the same server, in Chromium. A mirror in the other direction is not shown."
+completes = true
 
 [[claim]]
 supports = ["CODE-14"]
@@ -456,6 +459,7 @@ covers = "code"
 file = "web/e2e/code.spec.ts"
 check = "a repository shows what it is made of, and which of it is known to be vulnerable"
 limits = "One repository with npm packages and three advisories kept with the test, in Chromium."
+completes = true
 
 [[claim]]
 supports = ["CODE-1", "QUAL-1"]
@@ -537,6 +541,7 @@ covers = "code"
 file = "web/e2e/code.spec.ts"
 check = "a repository goes to another organization, and its old address leads there"
 limits = "One person who belongs to both organizations. Others see where it went and a link."
+completes = true
 
 [[claim]]
 supports = ["CODE-5"]
@@ -555,3 +560,33 @@ covers = "code"
 file = "crates/sim/tests/repositories.rs"
 check = "what_a_program_or_a_run_does_in_a_repository_says_so"
 limits = "Written cases. Releases, dismissed vulnerabilities and transfers are kept in the same way and are not tried here."
+
+[[claim]]
+supports = ["CODE-1"]
+claim = "The ordinary git program adds a repository inside another as a submodule and clones both, and the folder shows which commit of it is used."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_repository_can_have_another_inside_as_a_submodule"
+limits = "Over HTTPS, two repositories of one organization, named by a relative address. The page of a submodule shows its commit and does not lead to the other repository."
+completes = true
+
+[[claim]]
+supports = ["CODE-3"]
+claim = "A very large file and one that is not text are not put on the page, and can be downloaded whole."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "what_is_too_large_or_not_text_is_offered_as_a_file"
+limits = "A text of 5 MB and a file of 3 bytes. Larger ones are covered with large file storage."
+completes = true
+
+[[claim]]
+supports = ["CODE-2"]
+claim = "Before someone opens or closes a repository on screen, they are told who will be able to read what, and they type its name to confirm."
+level = "tested"
+covers = "code"
+file = "web/e2e/code.spec.ts"
+check = "a repository is copied, kept up to date, renamed, closed, archived, deleted and restored"
+limits = "One person who manages everything, in Chromium. Who can read a repository afterwards is covered by other claims."
+completes = true

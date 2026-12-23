@@ -1189,6 +1189,45 @@ fn a_server_that_lost_its_copies_goes_on_from_the_log() {
 
 /// What the screen reads is what git says about the same repository (CODE-3, CODE-4).
 #[test]
+fn a_repository_can_have_another_inside_as_a_submodule() {
+    let s = Site::new();
+    s.create("app", "private");
+    s.create("lib", "private");
+    let lib = s.local("lib");
+    let one = lib.commit("pay.py", "x = 1\n");
+    lib.git(&["push", "-q", &s.url("boss", "lib"), "main"]);
+    let a = s.clone("boss", "app", "a", &[]).unwrap();
+    // Git finds it beside, with the same name and password.
+    a.git(&["submodule", "--quiet", "add", "../lib.git", "parts/lib"]);
+    a.git(&["commit", "-qm", "Use the library"]);
+    a.git(&["push", "-q", "origin", "HEAD:main"]);
+    let b = s.clone("boss", "app", "b", &["--recurse-submodules"]).unwrap();
+    assert_eq!(std::fs::read_to_string(b.at.join("parts/lib/pay.py")).unwrap(), "x = 1\n");
+    let inside = s.ask("code.folder", json!({ "repo": "app", "path": "parts" })).unwrap();
+    assert_eq!((&inside["items"][0]["name"], &inside["items"][0]["what"]), (&json!("lib"), &json!("submodule")));
+    let shown = s.ask("code.file", json!({ "repo": "app", "path": "parts/lib" })).unwrap();
+    assert_eq!((&shown["what"], &shown["id"]), (&json!("submodule"), &json!(one)));
+}
+
+#[test]
+fn what_is_too_large_or_not_text_is_offered_as_a_file() {
+    let s = Site::new();
+    s.create("app", "public");
+    let a = s.local("a");
+    let large = "a line of a very long file\n".repeat(200_000);
+    a.commit("large.txt", &large);
+    a.commit("data.bin", "a\0b");
+    a.git(&["push", "-q", &s.url("boss", "app"), "main"]);
+    for (path, size) in [("large.txt", large.len()), ("data.bin", 3)] {
+        let f = s.ask("code.file", json!({ "repo": "app", "path": path })).unwrap();
+        assert_eq!((&f["text"], &f["size"]), (&Value::Null, &json!(size)), "{path}");
+        let url = format!("http://{}/raw/acme/app/{path}?at=main", s.at);
+        let got = Command::new("curl").args(["-s", &url]).output().unwrap().stdout;
+        assert_eq!(got.len(), size, "{path}");
+    }
+}
+
+#[test]
 fn looking_at_code_shows_what_git_shows() {
     let s = Site::new();
     s.create("app", "private");
