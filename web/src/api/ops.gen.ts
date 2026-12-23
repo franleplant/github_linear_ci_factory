@@ -1661,7 +1661,7 @@ export type QueueEntry = {
 };
 export type QueueEntryState = "testing" | "merged" | "removed" | "waiting" | "passed";
 export type QueueHalt = {
-  by: string;
+  by: Author;
   reason: string;
   /** Milliseconds since 1970. */
   at: number;
@@ -1696,7 +1696,7 @@ export type QueueRemoval = {
   /** In plain words. */
   text: string;
   /** Who took it out, if someone did. */
-  by?: string | null;
+  by?: Author | null;
   /** The test that showed it. */
   test?: string | null;
   /** Checks that failed, or files that do not go together. */
@@ -1768,7 +1768,7 @@ export type QueueStep = "added" | "removed" | {
   moved: {
   priority: QueuePriority;
   urgent: boolean;
-  by: string;
+  by: Author;
   reason: string;
 };
 } | {

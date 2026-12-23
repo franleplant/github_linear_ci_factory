@@ -69,11 +69,11 @@ impl Site {
         let mut all: Vec<_> = all
             .map(|f| {
                 let v: Value = serde_json::from_slice(&std::fs::read(f.path()).unwrap()).unwrap();
-                (f.metadata().unwrap().modified().unwrap(), v)
+                (f.file_name(), v)
             })
             .filter(|(_, v)| v["to"] == to)
             .collect();
-        all.sort_by_key(|(at, _)| *at);
+        all.sort_by(|a, b| a.0.cmp(&b.0));
         let v = &all.last().unwrap_or_else(|| panic!("no mail to {to}")).1;
         (v["subject"].as_str().unwrap().into(), v["body"].as_str().unwrap().into())
     }

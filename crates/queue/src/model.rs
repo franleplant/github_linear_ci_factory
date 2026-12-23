@@ -1,6 +1,6 @@
 use kernel::record::index;
 use kernel::trust::Untrusted;
-use kernel::{Actor, EventType, Record, Scope};
+use kernel::{Actor, Author, EventType, Record, Scope};
 use objects::Oid;
 use pulls::model::Bypass;
 use rules::queue as rule;
@@ -91,7 +91,7 @@ impl Default for Settings {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "QueueHalt")]
 pub struct Halt {
-    pub by: String,
+    pub by: Author,
     pub reason: String,
     /// Milliseconds since 1970.
     pub at: u64,
@@ -210,7 +210,7 @@ pub struct Removal {
     /// In plain words.
     pub text: String,
     /// Who took it out, if someone did.
-    pub by: Option<String>,
+    pub by: Option<Author>,
     /// The test that showed it.
     pub test: Option<String>,
     /// Checks that failed, or files that do not go together.
@@ -246,7 +246,7 @@ pub enum Step {
     Moved {
         priority: Priority,
         urgent: bool,
-        by: String,
+        by: Author,
         reason: String,
     },
     Overtaken {
@@ -591,7 +591,7 @@ pub struct LetGo {
     pub repo: String,
     pub pull: u64,
     pub case: Case,
-    pub by: String,
+    pub by: Author,
     pub reason: String,
     pub at: u64,
 }
@@ -615,7 +615,7 @@ pub struct Allowance {
     pub pull: u64,
     /// As in [`Queued`].
     pub own: String,
-    pub by: String,
+    pub by: Author,
     pub reason: String,
     pub at: u64,
 }

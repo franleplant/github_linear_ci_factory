@@ -232,15 +232,14 @@ fn any_change_to_history_shows() {
 
 /// How much happened in all is no secret, because every answer says its position in the log. This
 /// makes it the same in both.
-fn as_long(one: &kernel::Engine, other: &kernel::Engine) {
+fn as_long(one: &kernel::Engine, other: &kernel::Engine, owner: &str) {
     let length = |e: &kernel::Engine| e.look("r", Actor::nobody("system"), 1, |v| v.position()).unwrap().0;
     let most = length(one).max(length(other));
     for e in [one, other] {
-        let boss = e.look("r", Actor::nobody("system"), 1, |v| v.log(0, 1)).unwrap().0[0].actor.member.clone();
         while length(e) < most {
             let name = format!("Core {}", length(e));
             let rename = json!({ "team": "core", "name": name });
-            world::ask(e, "r", &Actor::member(&boss, "api"), "access.change_team", rename, None, 1).unwrap();
+            world::ask(e, "r", &Actor::member(owner, "api"), "access.change_team", rename, None, 1).unwrap();
         }
     }
 }
@@ -283,12 +282,11 @@ fn an_outsider_cannot_tell_what_is_there() {
         let workflow = saved["id"].as_str().unwrap().to_owned();
         ask("workflows.turn_on", json!({ "workflow": workflow }), 1);
         let run = ask("workflows.start", json!({ "workflow": workflow }), 1)["id"].as_str().unwrap().to_owned();
-        (engine, guest, [t, workflow, run, entry])
+        (engine, (w.owner, guest), [t, workflow, run, entry])
     };
-    let (with, guest, hidden) = build(true);
-    let (without, same_guest, _) = build(false);
-    assert_eq!(guest, same_guest);
-    as_long(&with, &without);
+    let (with, (owner, guest), hidden) = build(true);
+    let (without, same_people, _) = build(false);
+    assert_eq!((&owner, &guest), (&same_people.0, &same_people.1));
     let actor = Actor::member(&guest, "mcp");
     for op in app::registry().ops.values() {
         {
@@ -302,6 +300,7 @@ fn an_outsider_cannot_tell_what_is_there() {
                     "entry": e, "until": 1000, "urgent": true, "days": 7,
                 })
             };
+            as_long(&with, &without, &owner);
             let a = world::ask(&with, "r", &actor, op.name, input(hidden.each_ref().map(String::as_str)), None, 5);
             let b = world::ask(&without, "r", &actor, op.name, input(["zzzzz"; 4]), None, 5);
             // Asked for its own things, such as a token, a guest succeeds in both.

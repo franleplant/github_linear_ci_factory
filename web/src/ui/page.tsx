@@ -89,6 +89,8 @@ function Connected(p: { subject: string }) {
 export function ObjectPage(p: {
   /** As in events: `ticket:k3f9`. */
   subject: string;
+  /** What to show as its id, where the one in `subject` is long. */
+  id?: string;
   title: string;
   crumbs: Crumb[];
   status?: ReactNode;
@@ -114,7 +116,7 @@ export function ObjectPage(p: {
           <div className="facts">
             {p.status}
             <button type="button" className="subject mono" onClick={copy} title={t("Copy link")}>
-              {p.subject.slice(p.subject.indexOf(":") + 1)}
+              {p.id ?? p.subject.slice(p.subject.indexOf(":") + 1)}
               <Link2 aria-hidden="true" />
               <span className="unseen">{t("Copy link")}</span>
             </button>

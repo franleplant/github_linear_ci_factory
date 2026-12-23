@@ -30,7 +30,7 @@ It answers:
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
-plumbline secrets list team:core
+plumbline secrets list --place team:core
 ```
 
 ## Remove secret

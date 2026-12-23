@@ -37,7 +37,7 @@ from pathlib import Path
 
 ROOT = Path.cwd()  # land.sh runs a copy of this file, from the top of the repository
 # What tools write. A conflict here is settled by writing them again.
-MADE = ["Cargo.lock", "docs/reference", "web/src/api/ops.gen.ts"]
+MADE = ["Cargo.lock", "docs/reference", "web/src/api/ops.gen.ts", "web/package-lock.json"]
 MARK = re.compile(r"\n?<!-- landing (turn|waiting) since=(\d+) seen=(\d+) -->")
 RESULT = re.compile(r"\n?<!-- landing-test (passed|failed) (\w+) -->")
 FORGOTTEN = int(os.environ.get("LAND_FORGOTTEN", "300"))
@@ -187,6 +187,8 @@ def merge(sha):
 def make():
     """Writes again what tools write. Committed, because a check is only remembered for committed files."""
     run("cargo", "metadata", "-q", "--format-version", "1", ok=True)
+    if (ROOT / "web/package.json").exists():
+        run("npm", "--prefix", "web", "install", "--package-lock-only", "--ignore-scripts", ok=True)
     run("cargo", "xtask", "generate", ok=True)  # if it does not build, the checks say why
     if git("status", "--porcelain"):
         git("add", "-A", "--", *[m for m in MADE if (ROOT / m).exists()])
@@ -426,10 +428,9 @@ class Landing:
         if os.environ.get("LAND_HERE") or git("diff", "--name-only", f"{main}...HEAD", "--", ".github/workflows"):
             return False
         git("push", "-q", "origin", f"HEAD:refs/heads/{self.branch}")
-        # Again, because only a label that is new starts anything.
-        issue = f"repos/{self.github.repo}/issues/{self.github.number}/labels"
-        run("gh", "api", "-X", "DELETE", f"{issue}/land", ok=True)
-        self.github.api("-X", "POST", issue, "-f", "labels[]=land")
+        self.github.api("-X", "POST", f"repos/{self.github.repo}/issues/{self.github.number}/labels", "-f", "labels[]=land")
+        # For when its checks have passed already. If not, their end starts it.
+        run("gh", "api", "-X", "POST", f"repos/{self.github.repo}/actions/workflows/land.yml/dispatches", "-f", "ref=main", ok=True)
         say("Labelled. GitHub lands it when its checks there have passed, with this machine on or off. "
             "If it can not, it says why in a comment. What you push until then lands too.")
         return True

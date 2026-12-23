@@ -188,7 +188,7 @@ It answers:
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
-plumbline workflows list team:core
+plumbline workflows list --place team:core
 ```
 
 ## Pause workflow

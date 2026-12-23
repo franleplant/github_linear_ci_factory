@@ -40,9 +40,10 @@ class Hub:
     def __init__(self):
         self.pulls, self.comments, self.asked, self.red = {}, {}, [], set()
 
-    def open(self, number, files, labels=("land",), fork=False, red=False):
+    def open(self, number, files, labels=("land",), fork=False, red=False, base="origin/main"):
         author = work / "author"
-        sh("git", "checkout", "-q", "-B", f"b{number}", "origin/main", at=author)
+        sh("git", "fetch", "-q", "origin", at=author)
+        sh("git", "checkout", "-q", "-B", f"b{number}", base, at=author)
         write(author, files)
         sh("git", "push", "-q", "-f", "origin", f"b{number}", at=author)
         sha = sh("git", "rev-parse", "HEAD", at=author)
@@ -59,6 +60,8 @@ class Hub:
         if path.startswith("pulls?"):
             merged = sh("git", "rev-list", "main", at=work / "origin.git").split()
             return [p for p in self.pulls.values() if p["head"]["sha"] not in merged]
+        if m := re.fullmatch(r"pulls/(\d+)", path):
+            return self.pulls[int(m[1])]
         if m := re.match(r"commits/(\w+)/check-runs", path):
             return {"check_runs": [{"id": 1, "app": {"slug": "github-actions"}, "conclusion": "failure" if m[1] in self.red else "success"}]}
         if path.startswith("actions/"):
@@ -151,7 +154,14 @@ def a_conflict_waits_for_the_one_before_and_is_told_later(hub):
     hub.open(31, {"shared": "A\n"})
     hub.open(32, {"shared": "B\n"})
     assert turn(hub) == [31] and not hub.comments
-    assert turn(hub) == [] and "conflicts with main" in hub.comments[32] and not hub.labels(32)
+
+
+    def solve():
+        hub.open(33, {"shared": "A\nC\n"})
+
+    hub.open(33, {"shared": "C\n"}, base="origin/main~1")
+    assert turn(hub, solve) == [] and "conflicts with main" in hub.comments[32] and not hub.labels(32)
+    assert 33 not in hub.comments and turn(hub) == [33]
 
 
 def nothing_lands_when_main_moved_meanwhile(hub):
