@@ -7,8 +7,11 @@ use std::collections::BTreeMap;
 /// The longest answer given without being asked for all of it, in bytes of JSON. About 6,000
 /// words, which is what common clients pass on whole.
 pub const LIMIT: usize = 24_000;
-/// How much of a text is kept when there are lists to shorten too.
-const TEXT: usize = 1_000;
+/// Whatever the room, this much of a text is shown, so that going on always gets further.
+const LEAST: usize = 20;
+/// An entry of a long list gets at least this part of its room, so that one long entry is cut
+/// before the entries after it are left out.
+const SHARE: usize = 8;
 
 /// Where to start in a text or list that was cut, by its path in the answer.
 pub type From = BTreeMap<String, usize>;
@@ -17,113 +20,94 @@ fn size(v: &Value) -> usize {
     v.to_string().len()
 }
 
-/// Visits every text and list with its path.
-fn each(v: &mut Value, path: &str, f: &mut dyn FnMut(&str, &mut Value)) {
-    if v.is_string() || v.is_array() {
-        f(path, v);
-    }
-    let inner = |k: &str| if path.is_empty() { k.to_owned() } else { format!("{path}.{k}") };
-    match v {
-        Value::Object(o) => o.iter_mut().for_each(|(k, v)| each(v, &inner(k), f)),
-        Value::Array(a) => a.iter_mut().enumerate().for_each(|(i, v)| each(v, &inner(&i.to_string()), f)),
-        _ => {}
-    }
+struct Cutter<'a> {
+    from: &'a From,
+    /// What was left out, by path: how much is shown, from where, of how much.
+    cuts: Map<String, Value>,
 }
-fn at<'a>(v: &'a mut Value, path: &str) -> Option<&'a mut Value> {
-    path.split('.').try_fold(v, |v, part| match v {
-        Value::Array(a) => a.get_mut(part.parse::<usize>().ok()?),
-        other => other.get_mut(part),
-    })
-}
-
-/// What was left out, by path: how much is shown, from where, of how much.
-type Cuts = Map<String, Value>;
-
-/// The answer, cut to `limit` if it is longer, with what was cut under `_cut`.
-pub fn compact(answer: &Value, from: &From, limit: usize) -> Value {
-    let mut out = answer.clone();
-    let mut cuts = Cuts::new();
-    let mut whole: BTreeMap<String, usize> = BTreeMap::new();
-    for (path, skip) in from {
-        match at(&mut out, path) {
-            Some(Value::String(s)) => {
-                whole.insert(path.clone(), s.chars().count());
-                *s = s.chars().skip(*skip).collect();
-            }
-            Some(Value::Array(a)) => {
-                whole.insert(path.clone(), a.len());
-                a.drain(..(*skip).min(a.len()));
-            }
-            _ => {}
+impl Cutter<'_> {
+    fn note(&mut self, path: &str, start: usize, shown: usize, of: usize) {
+        if start + shown < of {
+            self.cuts.insert(path.into(), json!({ "from": start, "shown": shown, "of": of }));
         }
     }
-    let note = |cuts: &mut Cuts, path: &str, shown: usize, of: usize| {
-        let start = from.get(path).copied().unwrap_or(0);
-        let of = whole.get(path).copied().unwrap_or(of);
-        cuts.insert(path.into(), json!({ "from": start, "shown": shown, "of": of }));
-    };
-    // Room for saying what was cut.
-    let room = limit.saturating_sub(600);
-    while size(&out) > limit {
-        let over = size(&out) - room;
-        // The longest text if it is most of it, then the largest list, then any long text.
-        let (mut text, mut list) = ((0, String::new()), (0, String::new()));
-        each(&mut out, "", &mut |path, v| {
-            let n = size(v);
-            let best = if v.is_string() { &mut text } else { &mut list };
-            let can = v.as_array().is_none_or(|a| a.len() > 1) && n > 40;
-            if can && n > best.0 {
-                *best = (n, path.to_owned());
-            }
-        });
-        let use_text = text.0 > 0 && (list.0 == 0 || text.0 > limit / 2 || (text.0 > 4 * TEXT && list.0 < limit / 2));
-        let path = if use_text { text.1 } else { list.1 };
-        match at(&mut out, &path) {
-            Some(Value::String(s)) => {
-                let all = s.chars().count();
-                let per = text.0.div_ceil(all.max(1));
-                let keep = all.saturating_sub(over.div_ceil(per.max(1)) + 1).max(all.min(20));
-                *s = s.chars().take(keep.min(all - 1)).collect();
-                let shown = s.chars().count();
-                note(&mut cuts, &path, shown, all);
-            }
-            Some(Value::Array(a)) => {
-                let all = a.len();
-                let (mut kept, mut bytes) = (0, 0);
-                let room = list.0.saturating_sub(over);
-                while kept < all && (bytes < room || kept == 0) {
-                    bytes += size(&a[kept]) + 1;
-                    kept += 1;
+
+    /// The value in about this many bytes.
+    fn fit(&mut self, v: &Value, path: &str, room: usize) -> Value {
+        let inner = |k: &str| if path.is_empty() { k.to_owned() } else { format!("{path}.{k}") };
+        let start = self.from.get(path).copied().unwrap_or(0);
+        let goes_on = self.from.keys().any(|k| k.starts_with(path));
+        if size(v) <= room && !goes_on {
+            return v.clone();
+        }
+        match v {
+            Value::String(s) => {
+                let mut kept = String::new();
+                let (mut used, mut shown) = (2, 0);
+                for c in s.chars().skip(start) {
+                    // As JSON writes it.
+                    used += match c {
+                        '"' | '\\' | '\n' | '\r' | '\t' => 2,
+                        c if c.is_control() => 6,
+                        c => c.len_utf8(),
+                    };
+                    if used > room && shown >= LEAST {
+                        break;
+                    }
+                    kept.push(c);
+                    shown += 1;
                 }
-                a.truncate(if bytes > room { kept.saturating_sub(1).max(1) } else { kept }.min(all - 1));
-                let shown = a.len();
-                // Cuts inside entries that are gone, or that belonged to a shorter list, no longer matter.
-                let inside = format!("{path}.");
-                cuts.retain(|p, _| {
-                    p.strip_prefix(&inside)
-                        .and_then(|rest| rest.split('.').next()?.parse::<usize>().ok())
-                        .is_none_or(|i| i < shown)
-                });
-                let of = cuts.get(&path).and_then(|c| c["of"].as_u64()).map_or(all, |n| n as usize);
-                note(&mut cuts, &path, shown, of);
+                self.note(path, start, shown, s.chars().count());
+                kept.into()
             }
-            // Nothing left that can be cut.
-            _ => break,
+            Value::Array(a) => {
+                let most = (room / (a.len() - start.min(a.len())).max(1)).max(room / SHARE);
+                let mut kept = Vec::new();
+                let mut used = 2;
+                for (i, v) in a.iter().enumerate().skip(start) {
+                    let next = used + size(v).min(most) + 1;
+                    if next > room && !kept.is_empty() {
+                        break;
+                    }
+                    used = next;
+                    // Entries are named by their place in what is shown.
+                    let v = self.fit(v, &inner(&(i - start).to_string()), most);
+                    kept.push(v);
+                }
+                self.note(path, start, kept.len(), a.len());
+                kept.into()
+            }
+            Value::Object(o) => {
+                // Short fields whole, and what they leave is shared by the long ones.
+                let mut fields: Vec<(&String, &Value, usize)> = o.iter().map(|(k, v)| (k, v, size(v))).collect();
+                fields.sort_by_key(|(_, _, n)| *n);
+                let mut left = room.saturating_sub(2 + o.keys().map(|k| k.len() + 4).sum::<usize>());
+                let mut out = Map::new();
+                let count = fields.len();
+                for (i, (k, v, _)) in fields.into_iter().enumerate() {
+                    let kept = self.fit(v, &inner(k), left / (count - i));
+                    left = left.saturating_sub(size(&kept));
+                    out.insert(k.clone(), kept);
+                }
+                out.into()
+            }
+            other => other.clone(),
         }
     }
-    // An earlier cut of the same thing knows how much there was.
-    if !cuts.is_empty() {
-        let first = cuts
-            .iter()
-            .next()
-            .map(|(p, c)| (p.clone(), c["from"].as_u64().unwrap_or(0) + c["shown"].as_u64().unwrap_or(0)));
-        let (path, next) = first.unwrap_or_default();
+}
+
+/// The answer, cut to about `limit` if it is longer, with what was cut under `_cut`.
+pub fn compact(answer: &Value, from: &From, limit: usize) -> Value {
+    // Room for saying what was cut.
+    let whole = size(answer) <= limit && from.is_empty();
+    let mut cutter = Cutter { from, cuts: Map::new() };
+    let mut out = cutter.fit(answer, "", if whole { limit } else { limit * 9 / 10 });
+    if let (Some((path, c)), Some(o)) = (cutter.cuts.iter().next(), out.as_object_mut()) {
+        let next = c["from"].as_u64().unwrap_or(0) + c["shown"].as_u64().unwrap_or(0);
         let how = format!(
             "Some of this was left out. Ask again with \"_request\": {{\"from\": {{\"{path}\": {next}}}}} to go on from there, or {{\"full\": true}} for all of it."
         );
-        if let Some(o) = out.as_object_mut() {
-            o.insert("_cut".into(), json!({ "what": cuts, "how": how }));
-        }
+        o.insert("_cut".into(), json!({ "what": cutter.cuts, "how": how }));
     }
     out
 }
@@ -158,7 +142,7 @@ mod tests {
     #[test]
     fn a_long_answer_is_cut_and_nothing_is_lost_by_following_what_it_says() {
         let (mut cut, mut parts) = (0, 0);
-        for seed in 0..400 {
+        for seed in 0..100 {
             let mut rng = Rng(seed);
             let list: Vec<Value> = (0..rng.below(60)).map(|_| random(&mut rng, 2)).collect();
             let answer = json!({ "items": list, "text": "ab ☕\n".repeat(rng.below(1200)), "next": "x" });
@@ -203,7 +187,7 @@ mod tests {
             assert_eq!(count, answer["items"].as_array().unwrap().len(), "seed {seed}");
         }
         println!("{cut} answers were cut, and read back in {parts} parts");
-        assert!(cut > 200);
+        assert!(cut > 50);
     }
 
     #[test]

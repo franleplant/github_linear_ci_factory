@@ -90,7 +90,10 @@ async fn act(s: &Side, op: &str, input: Value) -> Value {
     s.ask(Way::Api, "owner", op, &input, &How::default()).await.unwrap()
 }
 async fn read(s: &Side, who: &str, uri: &str) -> Value {
-    s.mcp(who, NEW, "resources/read", json!({ "uri": uri })).await
+    let answer = s.mcp(who, NEW, "resources/read", json!({ "uri": uri })).await;
+    // Refused because of what is read, and not because of how it was asked for.
+    assert!(answer["result"].is_object() || answer["error"]["data"]["code"].is_string(), "{uri}: {answer}");
+    answer
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -272,7 +275,8 @@ async fn a_view_reads_the_same_as_a_resource_and_as_a_tool() {
             let answer = read(&s, "owner", &server::mcp::resources::uri(op, &input)).await;
             match s.ask(Way::Mcp, "owner", op.name, &input, &How::default()).await {
                 Ok(v) => {
-                    let text = answer["result"]["contents"][0]["text"].as_str().unwrap();
+                    let text = answer["result"]["contents"][0]["text"].as_str();
+                    let text = text.unwrap_or_else(|| panic!("{} {input}: {answer}", op.name));
                     assert_eq!(serde_json::from_str::<Value>(text).unwrap(), v, "{} {input}", op.name);
                     yes += 1;
                 }

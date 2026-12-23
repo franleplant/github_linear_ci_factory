@@ -110,7 +110,7 @@ impl Side {
             .header("mcp-protocol-version", version)
             .header("mcp-method", method)
             .header("authorization", format!("Bearer {}", secret(who)));
-        if let Some(name) = params["name"].as_str() {
+        if let Some(name) = params["name"].as_str().or(params["uri"].as_str()) {
             r = r.header("mcp-name", name);
         }
         let body = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params });
