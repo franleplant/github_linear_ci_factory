@@ -59,6 +59,8 @@ pub struct Condition {
 pub enum How {
     /// What it always does, with its effects.
     Act,
+    /// Nothing. It only says what it would do, without finding out whether it would be allowed.
+    Say,
     /// Nothing. It takes the result that the step of the same name had in this run.
     ResultOf(String),
     /// Nothing. It succeeds with this output.
@@ -197,7 +199,13 @@ fn cost(v: &View, run: &Run, s: &Step) -> Result<(u64, bool), Fault> {
 pub(crate) enum Instead {
     /// It is done as always.
     Nothing,
-    End { ok: bool, output: Value, note: &'static str, would: Option<Would>, from: Option<String> },
+    End {
+        ok: bool,
+        output: Value,
+        note: &'static str,
+        would: Option<Would>,
+        from: Option<String>,
+    },
     Refuse(String),
     /// Plumbline finds out whether it would be allowed, and what it would answer.
     Rehearse(Would),
@@ -217,16 +225,15 @@ pub(crate) fn instead(v: &View, doing: &Doing, i: usize, step: &Step, about: &Va
             let from = Some(old.reused_from.unwrap_or(old.run));
             return Ok(Instead::End { ok, output: old.output, note: "", would: None, from });
         }
-        None => {}
+        Some(How::Say) | None => {}
     }
+    let say = trial.steps.contains_key(&step.id);
     let unknown = unknown(doing);
     let mut open = false;
     if step.is_many() && doing.steps[i].item == 0 {
         // Each of them says what it would do, unless not even the list is known.
-        if let Some(each) = &step.each {
-            if let Err(why) = sketch(each, about, &unknown, &mut open) {
-                return Ok(Instead::Refuse(why));
-            }
+        if let Some(Err(why)) = step.each.as_ref().map(|each| sketch(each, about, &unknown, &mut open)) {
+            return Ok(Instead::Refuse(why));
         }
         if !open {
             return Ok(Instead::Nothing);
@@ -241,10 +248,10 @@ pub(crate) fn instead(v: &View, doing: &Doing, i: usize, step: &Step, about: &Va
     }
     let (cost, usual) = cost(v, &doing.run, step)?;
     let would = Would { what, cost, usual };
-    if step.act.is_some() && !open {
+    if step.act.is_some() && !open && !say {
         return Ok(Instead::Rehearse(would));
     }
-    let note = if step.act.is_some() {
+    let note = if step.act.is_some() && !say {
         "Not done. It needs something from a step that was not done, so whether it would be allowed is not known."
     } else {
         "Not done, because this is a test."
@@ -329,7 +336,7 @@ impl Command for Try {
                 How::Output(o) if o.to_string().len() > engine::OUTPUT => {
                     return Err(Fault::invalid("A result has at most 64 KB."));
                 }
-                How::Output(_) => {}
+                How::Output(_) | How::Say => {}
                 How::ResultOf(run) => {
                     let of_this = tx.get::<Run>(run)?.is_some_and(|r| r.workflow == w.id);
                     if !of_this || result_of(tx, run, id)?.is_none() {
@@ -352,7 +359,8 @@ impl Command for Try {
             repeats: None,
             replays: None,
         };
-        let mut s = Start { inputs, untrusted: event["untrusted"] == true || tx.in_untrusted_run(), ..Start::new(cause) };
+        let mut s =
+            Start { inputs, untrusted: event["untrusted"] == true || tx.in_untrusted_run(), ..Start::new(cause) };
         if let Some(given) = i.contents {
             s.contents = Some(given);
         } else if let (None, Some(repo)) = (&s.contents, w.place.0.strip_prefix("repo:")) {
@@ -402,7 +410,8 @@ fn event(tx: &mut Tx, w: &Workflow, given: Option<TryEvent>) -> Result<(StartedB
         Some(TryEvent::Past(p)) => {
             let (all, _) = tx.events(p.seq.saturating_sub(1), 1)?;
             let nth = usize::try_from(p.nth).unwrap_or(usize::MAX);
-            let e = all.into_iter().filter(|h| h.seq == p.seq).nth(nth).ok_or_else(|| Fault::not_found("such event"))?;
+            let e =
+                all.into_iter().filter(|h| h.seq == p.seq).nth(nth).ok_or_else(|| Fault::not_found("such event"))?;
             return Ok((StartedBy::Event, triggers::past(&e)));
         }
         Some(TryEvent::Sample(s)) => s,
@@ -434,7 +443,10 @@ fn conditions(w: &Workflow, d: &Definition, by: StartedBy, event: &Value) -> (Ve
         StartedBy::Hand => t.by_hand,
         StartedBy::Schedule => t.schedule.is_some(),
         StartedBy::Request => t.request.is_some() && t.request.as_deref() == event["data"]["name"].as_str(),
-        _ => t.event.as_deref() == event["kind"].as_str() && json!(t.place.as_ref().unwrap_or(&w.place)) == event["place"],
+        _ => {
+            t.event.as_deref() == event["kind"].as_str()
+                && json!(t.place.as_ref().unwrap_or(&w.place)) == event["place"]
+        }
     };
     let on: Vec<Trigger> = d.on.iter().filter(|t| listens(t)).cloned().collect();
     let about = json!({ "event": event });

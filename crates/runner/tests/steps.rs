@@ -678,3 +678,65 @@ run = "echo left behind > found; exit 3"
     // What was done there stays on record.
     assert!(s.log(&behind, 0).contains("north-42"));
 }
+
+/// CI-16: the same steps on one's own machine, for the files as they are now.
+#[test]
+#[ignore = "fetches images"]
+fn a_workflow_runs_here_for_the_files_as_they_are_now() {
+    let folder = Path::new("/var/tmp").join(format!("runner-local-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let code = folder.join("code");
+    std::fs::create_dir_all(code.join(".forge/workflows")).unwrap();
+    let put = |name: &str, text: &str| std::fs::write(code.join(name), text).unwrap();
+    let git = |args: &[&str]| {
+        let mut c = Command::new("git");
+        c.args(["-c", "user.name=Ada", "-c", "user.email=ada@example.com"]).args(args).current_dir(&code);
+        assert!(c.status().unwrap().success(), "git {args:?}");
+    };
+    git(&["init", "-q", "-b", "main"]);
+    put(".gitignore", "ignored\n");
+    put("old", "committed\n");
+    put("gone", "x\n");
+    git(&["add", "."]);
+    git(&["commit", "-qm", "First"]);
+    put("old", "changed\n");
+    put("new", "new\n");
+    put("ignored", "x\n");
+    std::fs::remove_file(code.join("gone")).unwrap();
+    let text = "name = 'Shop'\non = [{ event = 'branch.moved' }, { by_hand = true }]\nmay = { write = ['org'], secrets = ['TOKEN'] }\n\
+         [[inputs]]\nname = 'size'\nkind = 'number'\ndefault = 1\n\
+         [[steps]]\nid = 'build'\nrun = '''\nls\ncat old new\necho \"size $SIZE token $TOKEN\"\nmkdir out\necho built > out/shop\necho '{\"n\": 7}' > $OUTPUT\n'''\n\
+         env = { SIZE = '{{ inputs.size }}' }\nsecrets = ['TOKEN']\nkeep = [{ path = 'out/*' }]\n\
+         [[steps]]\nid = 'test'\nrun = 'test -f out/shop; echo \"part $PART of $N\"'\ntake = ['build']\nmatrix = { p = [1, 2] }\nmachines = 'big'\n\
+         env = { PART = '{{ each.p }}', N = '{{ steps.build.output.n }}' }\n\
+         [[steps]]\nid = 'tell'\nact = { op = 'access.create_team', input = { name = 'T{{ steps.build.output.n }}', handle = 't' } }\n";
+    put(".forge/workflows/shop.toml", text);
+    let run = |more: &[&str], token: Option<&str>| {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_runner"));
+        c.args(["try", ".forge/workflows/shop.toml", "--dir", "/var/tmp/runner-tests-local", "--image", ALPINE]);
+        c.args(more).current_dir(&code).env_remove("TOKEN");
+        c.envs(token.map(|t| ("TOKEN", t)));
+        let o = c.output().unwrap();
+        (o.status.success(), String::from_utf8_lossy(&[o.stdout, o.stderr].concat()).into_owned())
+    };
+    let kept = folder.join("kept");
+    let (ok, said) = run(&["--input", "size=3", "--keep", kept.to_str().unwrap()], Some(TOKEN));
+    assert!(ok, "{said}");
+    for expected in
+        ["changed\nnew\nsize 3 token ***\n", "part 1 of 7", "part 2 of 7", "tell: not done", "\"T7\"", "Succeeded."]
+    {
+        assert!(said.contains(expected), "{expected} is not in {said}");
+    }
+    assert!(!said.contains(TOKEN) && !said.contains("ignored") && !said.contains("gone"), "{said}");
+    assert_eq!(std::fs::read_to_string(kept.join("build/out/shop")).unwrap(), "built\n");
+    // The folder itself is as it was.
+    assert!(!code.join("out").exists());
+
+    let (ok, said) = run(&[], None);
+    assert!(!ok && said.contains("needs the secret TOKEN"), "{said}");
+    // One command alone, and one that fails.
+    put("results.json", "{ \"build\": { \"n\": 9 } }");
+    let (ok, said) = run(&["--only", "test", "--results", "results.json"], None);
+    assert!(!ok && said.contains("ended with code 1") && said.contains("Failed."), "{said}");
+    std::fs::remove_dir_all(&folder).unwrap();
+}

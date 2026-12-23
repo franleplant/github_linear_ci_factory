@@ -27,8 +27,17 @@ use workflows::kept::Found;
 use workflows::model::FailedCase;
 use workflows::runners::{Finished, HOLD, Part, Renewed, ValuesOut, Work};
 
+/// Code that is in a folder of this machine, and not on a server.
+#[derive(Clone, Debug)]
+pub struct OnDisk {
+    pub folder: PathBuf,
+    pub commit: Option<String>,
+}
+
 /// What is the same for all steps on this machine.
 pub struct Here {
+    /// What steps work on, if not what their run is about.
+    pub code: Option<OnDisk>,
     /// This program, to be started again inside a step's network.
     pub program: PathBuf,
     pub users: Users,
@@ -268,6 +277,9 @@ impl Step<'_> {
     }
     /// Puts the commit that the run is about in the step's folder.
     fn check_out(&self, room: &Path) -> Result<()> {
+        if let Some(c) = &self.here.code {
+            return self.copy(room, c);
+        }
         let Some(c) = &self.w.contents else { return Ok(()) };
         let doing = format!("Fetching {}", c.repo);
         let work = room.join("work");
@@ -292,6 +304,60 @@ impl Step<'_> {
         git(&["checkout", "--quiet", "--detach", "FETCH_HEAD"])?;
         git(&["remote", "add", "origin", &address(&self.here.url_inside())])?;
         self.note(&format!("Checked out {}", c.commit));
+        Ok(())
+    }
+    /// Copies what Git knows or would add, as it is now, with the last commit to compare to.
+    fn copy(&self, room: &Path, c: &OnDisk) -> Result<()> {
+        let doing = format!("Copying {}", c.folder.display());
+        let ours = |program: &str, at: &Path| {
+            let mut p = std::process::Command::new(program);
+            p.current_dir(at).stdin(std::process::Stdio::null());
+            p
+        };
+        let list = ours("git", &c.folder)
+            .args(["ls-files", "--cached", "--others", "--exclude-standard", "-z"])
+            .output()
+            .while_(&doing)?;
+        if !list.status.success() {
+            return Err(Trouble::Failed(format!("{doing}: {}", String::from_utf8_lossy(&list.stderr).trim())));
+        }
+        // Git still lists what was deleted since the last commit.
+        let there = |name: &&[u8]| {
+            let name = Path::new::<std::ffi::OsStr>(std::os::unix::ffi::OsStrExt::from_bytes(name));
+            !name.as_os_str().is_empty() && c.folder.join(name).symlink_metadata().is_ok()
+        };
+        let mut names: Vec<&[u8]> = list.stdout.split(|b| *b == 0).filter(there).collect();
+        names.sort_unstable();
+        names.dedup();
+        let count = names.len();
+        let near = room.join("near");
+        fs::create_dir(&near).while_(&doing)?;
+        let (names_at, packed) = (near.join("names"), room.join("code.tar"));
+        fs::write(&names_at, names.join(&0)).while_(&doing)?;
+        let mut tar = ours("tar", &c.folder);
+        tar.args(["--create", "--no-recursion", "--null", "--verbatim-files-from", "--files-from"]).arg(&names_at);
+        run(tar.arg("--file").arg(&packed), &doing, self.go_on)?;
+        if c.commit.is_some() {
+            let copy = near.join("git");
+            let from = format!("file://{}", c.folder.display());
+            let mut git = ours("git", &near);
+            git.args(["clone", "--quiet", "--depth", "1", "--no-checkout", "--", &from]).arg(&copy);
+            run(&mut git, &doing, self.go_on)?;
+            let mut git = ours("git", &copy);
+            run(git.args(["reset", "--quiet"]), &doing, self.go_on)?;
+            let mut git = ours("git", &copy);
+            run(git.args(["remote", "remove", "origin"]), &doing, self.go_on)?;
+            let mut tar = ours("tar", &copy);
+            run(tar.arg("--append").arg("--file").arg(&packed).arg(".git"), &doing, self.go_on)?;
+        }
+        folder::own(&packed, self.here.users.root()).while_(&doing)?;
+        let work = room.join("work");
+        let mut tar = confined(self.here.users, &work);
+        tar.args(["tar", "--extract", "--no-same-owner", "--file"]).arg(&packed).arg("--directory").arg(&work);
+        run(&mut tar, &doing, self.go_on)?;
+        fs::remove_file(&packed).while_(&doing)?;
+        fs::remove_dir_all(&near).while_(&doing)?;
+        self.note(&format!("Copied {count} files from {}", c.folder.display()));
         Ok(())
     }
     /// The settings with which Git signs in to the server as this run.
@@ -536,6 +602,7 @@ impl Step<'_> {
         .map(|(k, v)| (k.to_owned(), v.to_owned()));
         env.extend(set);
         env.extend(w.contents.iter().map(|c| ("COMMIT".into(), c.commit.clone())));
+        env.extend(here.code.iter().filter_map(|c| Some(("COMMIT".into(), c.commit.clone()?))));
         env.extend(w.env.clone());
         env.extend(secrets.clone());
 

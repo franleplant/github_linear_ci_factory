@@ -1534,7 +1534,7 @@ export type TrialCondition = {
   why_not?: string | null;
 };
 /** What a step does in a test. */
-export type TrialStep = "act" | {
+export type TrialStep = "act" | "say" | {
   result_of: string;
 } | {
   output: unknown;

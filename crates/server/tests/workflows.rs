@@ -327,7 +327,9 @@ fn a_test_says_what_every_step_would_do_and_does_none_of_it() {
     let s = Site::new();
     let id = s.must("workflows.save", json!({ "place": "team:core", "text": GREET }))["id"].clone();
     // It listens for the end of runs, also of its own, which a test must not set off.
-    let other = s.workflow("name = 'O'\non = [{ event = 'run.finished' }, { event = 'step.changed' }]\n[[steps]]\nid = 'a'\nrun = 'a'\n");
+    let other = s.workflow(
+        "name = 'O'\non = [{ event = 'run.finished' }, { event = 'step.changed' }]\n[[steps]]\nid = 'a'\nrun = 'a'\n",
+    );
     s.must("tickets.create", json!({ "team": "core", "title": "It breaks", "kind": "bug" }));
     let past = s.must("workflows.past", json!({ "workflow": id }))["items"].clone();
     assert_eq!(past.as_array().unwrap().len(), 1, "{past:#}");
@@ -368,7 +370,10 @@ fn a_test_says_what_every_step_would_do_and_does_none_of_it() {
 fn in_a_test_a_step_acts_only_when_allowed_and_as_the_tester() {
     let s = Site::new();
     let id = s.must("workflows.save", json!({ "place": "team:core", "text": GREET }))["id"].clone();
-    let run = s.test(&s.boss, json!({ "workflow": id, "steps": { "reply": "act", "sure": { "output": { "answer": "yes" } } } }));
+    let run = s.test(
+        &s.boss,
+        json!({ "workflow": id, "steps": { "reply": "act", "sure": { "output": { "answer": "yes" } } } }),
+    );
     let run = run.unwrap();
     assert_eq!(s.tickets(), 1, "{run:#}");
     assert_eq!(step(&run, "reply", 0)["would"], Value::Null);

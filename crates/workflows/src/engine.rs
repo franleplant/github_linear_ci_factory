@@ -361,7 +361,10 @@ pub fn start_queued(tx: &mut Tx, workflow: &str) -> Result<(), Fault> {
             let at_once = run.limits.at_once();
             let most = usize::try_from(at_once).unwrap_or(usize::MAX);
             // Those for deployments come first in line, and need no place of their own.
-            if run.only().is_none() && run.trial.is_none() && tx.by::<Run>("active", &(workflow,), None, most)?.items.len() >= most {
+            if run.only().is_none()
+                && run.trial.is_none()
+                && tx.by::<Run>("active", &(workflow,), None, most)?.items.len() >= most
+            {
                 return Ok(());
             }
             let first = tx.by::<Run>("unfinished", &(workflow, &run.about), None, 1)?.items.into_iter().next();

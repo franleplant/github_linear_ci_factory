@@ -9,6 +9,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+access.workspace = true
+app.workspace = true
+files.workspace = true
 kernel.workspace = true
 workflows.workspace = true
 network.workspace = true
@@ -22,9 +25,7 @@ tokio.workspace = true
 
 [dev-dependencies]
 server.workspace = true
-app.workspace = true
 sim.workspace = true
-files.workspace = true
 githost.workspace = true
 axum.workspace = true
 futures-util.workspace = true

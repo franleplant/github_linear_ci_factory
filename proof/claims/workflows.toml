@@ -582,3 +582,12 @@ covers = "code"
 file = "web/e2e/workflows.spec.ts"
 check = "a workflow is tested with something that happened, before it does anything"
 limits = "One history in one browser."
+
+[[claim]]
+supports = ["CI-16"]
+claim = "One command runs a workflow from a folder in the containers that a server would use, for the files as they are now, with secrets from the environment and never shown, files passed between steps, and single steps with given results. The folder stays as it was, and steps that act say what they would do."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_workflow_runs_here_for_the_files_as_they_are_now"
+limits = "One workflow on Linux, which the runner needs. Caches start empty each time, and parts of Git repositories in other repositories are not copied."

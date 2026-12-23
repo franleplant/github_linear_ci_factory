@@ -16,11 +16,19 @@ pub mod folder;
 pub mod image;
 pub mod job;
 pub mod limits;
+pub mod local;
 pub mod log;
 pub mod proxy;
 pub mod sandbox;
 
+use client::{Server, call};
+use job::Here;
+use serde_json::json;
 use std::fmt::Display;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
+use workflows::engine::Attempt;
+use workflows::runners::{TakeOut, WaitingOut};
 
 /// What went wrong, in words for the person who reads the step.
 #[derive(Clone, Debug, PartialEq)]
@@ -54,4 +62,43 @@ pub fn random() -> Result<String> {
     let mut bytes = [0; 32];
     getrandom::fill(&mut bytes).while_("Making a random token")?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Does one step after another, for as long as `go_on` says. Threads that share `doing` are one machine.
+pub fn turns(
+    here: &Here,
+    s: &dyn Server,
+    doing: &Mutex<Vec<Attempt>>,
+    go_on: &dyn Fn() -> bool,
+    say: &dyn Fn(&str),
+) -> Result<()> {
+    let mut tidied = Instant::now();
+    while go_on() {
+        let waiting: WaitingOut = call(s, "machines.waiting", &json!({}), || true)?;
+        if !waiting.work {
+            let now = doing.lock().unwrap_or_else(PoisonError::into_inner);
+            if now.is_empty() && tidied.elapsed() > Duration::from_secs(3600) {
+                here.images.tidy();
+                tidied = Instant::now();
+            }
+            drop(now);
+            std::thread::sleep(Duration::from_secs(1));
+            continue;
+        }
+        let token = random()?;
+        let work = {
+            // Locked until the answer is here. A step that is held and not listed is given again,
+            // in case the answer was lost, and must not go to a neighbour.
+            let mut all = doing.lock().unwrap_or_else(PoisonError::into_inner);
+            let ask = json!({ "doing": &*all, "token_hash": kernel::log::sha256_hex(token.as_bytes()) });
+            let Some(work) = call::<TakeOut>(s, "machines.take", &ask, || true)?.work else { continue };
+            all.push(work.attempt.clone());
+            work
+        };
+        say(&format!("Starting {} of {}", work.name, work.workflow));
+        job::work(here, s, &work, &token);
+        say(&format!("Done with {} of {}", work.name, work.workflow));
+        doing.lock().unwrap_or_else(PoisonError::into_inner).retain(|a| *a != work.attempt);
+    }
+    Ok(())
 }
