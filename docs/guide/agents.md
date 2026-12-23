@@ -47,7 +47,7 @@ Some workflows come with the product, with the agents that work in them. They ar
 
 ```sh
 plumbline agents ready-made
-plumbline agents add-ready-made READY --team team:core
+plumbline agents add-ready-made triage --team team:core
 ```
 
 If the answer lists places under `waits for`, someone who manages those has to give the agents access first.
