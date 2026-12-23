@@ -9,7 +9,6 @@ use crate::client::call;
 use crate::image::Image;
 use crate::job::Step;
 use crate::log::Written;
-use crate::proxy::Proxy;
 use crate::sandbox::{At, OURS, Pod, Program, Running, WORK};
 use crate::{Result, Trouble, While, folder};
 use base64::Engine as _;
@@ -54,7 +53,6 @@ pub struct Hands<'a> {
     pub step: &'a Step<'a>,
     pub pod: &'a Pod,
     pub room: &'a Path,
-    pub proxy: &'a Proxy,
     /// Never leaves this machine in what an agent is told.
     pub hide: &'a [String],
 }
@@ -125,7 +123,7 @@ impl Hands<'_> {
             let text = Hider::text(self.hide, &came.text)?;
             let input = json!({
                 "attempt": self.step.w.attempt, "number": number, "text": text, "failed": came.failed,
-                "picture": came.picture, "reached": self.proxy.reached(),
+                "picture": came.picture,
             });
             call::<DidOut>(self.step.s, "machines.errand_done", &input, self.step.go_on)
                 .map_err(|_| Trouble::Stopped)?;

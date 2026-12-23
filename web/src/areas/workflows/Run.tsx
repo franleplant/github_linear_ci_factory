@@ -173,6 +173,11 @@ function Inside(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[] 
             : rich("The result of {run} was used again, because nothing that it depends on had changed.", { run: <Reference subject={`run:${s.reused_from}`} plain /> })}
         </p>
       )}
+      {(s.reached?.length ?? 0) > 0 && (
+        <p className="muted">
+          {t("It was connected to {hosts}. What comes from there can be anything, so later steps of this run are given no secrets, and what the run makes counts as from outside.", { hosts: s.reached?.join(", ") ?? "" })}
+        </p>
+      )}
       <WouldDo step={s} />
       {s.state === "waiting" && says?.ask && (
         <p>

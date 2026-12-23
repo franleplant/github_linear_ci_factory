@@ -266,9 +266,16 @@ pub fn allowed(v: &View, doing: &Doing, i: usize) -> Result<Result<Vec<Secret>, 
     let mut all = Vec::new();
     for name in &doing.step(i)?.secrets {
         if !rules::trust::may_have_secret(true, untrusted) {
+            if let Some((s, host)) = doing.steps.iter().find_map(|s| Some((s, s.reached.first()?))) {
+                return Ok(Err(format!(
+                    "It was not given {name}, because the step {} was connected to {host} before, and what comes from \
+                     there can be anything. Do what needs {name} earlier, or in the same step and only once.",
+                    s.id
+                )));
+            }
             return Ok(Err(format!(
                 "It was not given {name}, because this run has worked with content from outside that nobody \
-                 accepted. Someone with write access can accept that content and run it again."
+                 accepted. Someone with write access can accept that content. Then run all of it again."
             )));
         }
         if let Some(t) = crate::deploy::may_use(v, run)?

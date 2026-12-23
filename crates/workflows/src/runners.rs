@@ -501,6 +501,33 @@ impl Query for Values {
     }
 }
 
+/// Where outside packages come from. A repository records which exact ones it uses, so fetching
+/// them is not reading something from outside (ACC-14).
+const PACKAGES: [&str; 20] = [
+    "registry.npmjs.org",
+    "registry.yarnpkg.com",
+    "npm.jsr.io",
+    "jsr.io",
+    "index.crates.io",
+    "static.crates.io",
+    "crates.io",
+    "static.rust-lang.org",
+    "pypi.org",
+    "files.pythonhosted.org",
+    "proxy.golang.org",
+    "sum.golang.org",
+    "rubygems.org",
+    "index.rubygems.org",
+    "repo.maven.apache.org",
+    "repo1.maven.org",
+    "api.nuget.org",
+    "dl-cdn.alpinelinux.org",
+    "deb.debian.org",
+    "archive.ubuntu.com",
+];
+/// The most addresses that a step names. More make no difference to what it may do.
+const NAMED: usize = 20;
+
 operation!(Renew: RenewIn => Renewed, "machines.renew", "Still working", "For the runner program: keeps its hold on a step, and learns whether to go on.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "MachineRenewIn")]
@@ -508,6 +535,10 @@ pub struct RenewIn {
     #[serde(flatten)]
     pub machine: SignedIn,
     pub attempt: Attempt,
+    /// An address outside that something in the step is about to be connected to. The machine says so before
+    /// anything can come back from there, and does not connect it without an answer.
+    #[serde(default)]
+    pub reaches: Option<String>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "MachineRenewed")]
@@ -533,6 +564,15 @@ impl Command for Renew {
                 Ok(l) => {
                     let (since, client) = s.hold.take().map_or((0, None), |h| (h.since, h.client));
                     s.hold = Some(Hold { runner: l.holder, until: l.until, since, client });
+                    if let Some(host) = i.reaches.filter(|h| !PACKAGES.contains(&h.as_str())) {
+                        // From here on it may work with what someone outside wrote (ACC-14, G14).
+                        if !tx.is_untrusted_run(&a.run)? {
+                            tx.mark_untrusted(&a.run);
+                        }
+                        if s.reached.len() < NAMED && !s.reached.contains(&host) && host.len() <= 253 {
+                            s.reached.push(host);
+                        }
+                    }
                     tx.put(&s)?;
                     Ok(Renewed { go_on: true, hold_until: l.until })
                 }
