@@ -743,7 +743,7 @@ fn budget_place(v: &View, id: &str) -> Result<Scope, Fault> {
         Some(("team" | "repo", _)) => Ok(Scope(id.to_owned())),
         Some(("workflow", w)) => Ok(workflow(v, w)?.place),
         Some(("run", r)) => Ok(run(v, r)?.place),
-        _ => Err(Fault::invalid("A budget belongs to org, team:…, repo:…, workflow:… or run:….")),
+        _ => Err(Fault::invalid("A budget belongs to `org`, team:…, repo:…, workflow:… or run:….")),
     }
 }
 
