@@ -33,11 +33,18 @@ fn history_cannot_be_rewritten() {
     assert!(c.execute("delete from log where realm = $1", &[&name]).is_err());
 }
 
-/// G3 and QUAL-3 with real threads: four servers, 1,000 agents asking at once, one ticket each.
-/// Every round has to be free of collisions. The time counts from the best round, because other
-/// programs on the machine can only make it slower. A busy machine gets up to eight.
+/// G3 with real threads: four servers, 1,000 agents asking at once, one ticket each. The time is
+/// printed but not judged here, because whatever else the machine does could then stop a merge.
 #[test]
 fn a_thousand_agents_claim_at_once_and_none_collide() {
+    a_thousand_claims();
+}
+
+/// QUAL-3, run by `scripts/check.sh speed`. The time counts from the best round, because other
+/// programs on the machine can only make it slower.
+#[test]
+#[ignore = "measures time, so it runs by itself"]
+fn a_thousand_claims_are_answered_within_a_second() {
     let mut slowest = Vec::new();
     while slowest.len() < 3 || (slowest.len() < 8 && slowest.iter().all(|ms| *ms >= 1000)) {
         slowest.push(a_thousand_claims());
