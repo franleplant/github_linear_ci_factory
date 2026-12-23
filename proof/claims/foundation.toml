@@ -115,7 +115,7 @@ level = "tested"
 covers = "code"
 file = "crates/store-pg/tests/postgres.rs"
 check = "keeps_the_store_contract"
-limits = "150 random commits. Durability itself is Postgres's, and the loss of a machine is not tried."
+limits = "Two times 300 random commits, by one server and by three at once. Durability itself is Postgres's."
 
 [[claim]]
 supports = ["G11", "WF-16"]
@@ -152,3 +152,57 @@ covers = "code"
 file = "crates/kernel/tests/kernel.rs"
 check = "a_command_within_something_larger_shares_its_commit"
 limits = "Four fixed cases."
+
+[[claim]]
+supports = ["QUAL-5"]
+claim = "Nothing that was answered as saved is lost with the database's machine, and nothing is done twice, in the recommended installation."
+level = "tested"
+covers = "code"
+file = "crates/store-pg/tests/loss.rs"
+check = "nothing_shown_as_saved_is_lost_with_a_machine"
+limits = "One loss for each run, with eight clients writing, while the second Postgres is a moment behind. Both run on one computer, and the test itself tells the second to take over: noticing the loss is the job of whatever operates Postgres. Files are not covered."
+
+[[claim]]
+supports = ["QUAL-1", "QUAL-3"]
+claim = "What a server remembers of the database is never out of date, whichever server changed it."
+level = "tested"
+covers = "code"
+file = "crates/store-pg/src/known.rs"
+check = "what_is_known_is_never_out_of_date"
+limits = "300 random histories of 400 steps, with two servers, readers of older versions, lost replies and little room, compared with every version there was. That Postgres gives each version its own number is tried by the store contract with three servers."
+
+[[claim]]
+supports = ["QUAL-1", "QUAL-3"]
+claim = "When the connection breaks during a commit, what a server remembers still agrees with the database, and asking again does the change once."
+level = "tested"
+covers = "code"
+file = "crates/store-pg/tests/postgres.rs"
+check = "a_commit_with_an_unknown_end_is_never_remembered_wrongly"
+limits = "40 broken commits, half of which Postgres carried out. Always the same kind of change, with one other server."
+
+[[claim]]
+supports = ["ADM-10"]
+claim = "A backup made while people work restores to exactly one moment, with every file its records name."
+level = "tested"
+covers = "code"
+file = "crates/store-pg/tests/operation.rs"
+check = "a_backup_made_while_people_work_restores_to_one_whole_moment"
+limits = "One small organization, four writers and files in a directory. What was waiting to be done outside when the backup was made is done again after restoring, so a mail can come twice."
+
+[[claim]]
+supports = ["ADM-10"]
+claim = "Damaged and unfinished backups are refused, and so is restoring over existing work."
+level = "tested"
+covers = "code"
+file = "crates/store-pg/tests/operation.rs"
+check = "a_damaged_backup_and_a_used_database_are_refused"
+limits = "One example of each kind of damage, and one missing file. Every part has a hash, so others are noticed the same way."
+
+[[claim]]
+supports = ["ADM-10"]
+claim = "Servers of different releases never work on one database at the same time."
+level = "tested"
+covers = "code"
+file = "crates/store-pg/tests/operation.rs"
+check = "servers_of_different_releases_never_work_at_once"
+limits = "Servers are seen by their connection to Postgres. If Postgres restarts at the moment of an upgrade, an old server can go on for up to 5 seconds."
