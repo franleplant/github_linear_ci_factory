@@ -62,7 +62,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/every-view.spec.ts"
 check = "no text on any view is left out of translation"
-limits = "Refusals come from the server in English and cannot be translated yet. No second real language has been tried."
+limits = "No second real language has been tried."
 
 [[claim]]
 supports = ["QUAL-9"]
@@ -80,7 +80,7 @@ level = "tested"
 covers = "code"
 file = "web/check/text.test.ts"
 check = "words we do not use are found"
-limits = "A list of known wrong words. Does not read what the server says in refusals."
+limits = "A list of known wrong words. Whether a sentence is clear needs a reader."
 
 [[claim]]
 supports = ["NAV-7", "NAV-9", "QUAL-11"]

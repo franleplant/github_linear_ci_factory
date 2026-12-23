@@ -1,7 +1,8 @@
 // The check finds what it says it finds.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { check, checkStyle, wordsIn } from "./text.ts";
+import { byShape } from "../src/sentences.ts";
+import { check, checkStyle, sentences, wordsIn } from "./text.ts";
 
 const wrong = (code: string) => check(code, "a.tsx").problems.length;
 
@@ -45,4 +46,28 @@ test("styles that break from right to left, or leave the visual language, are fo
     assert.equal(checkStyle(css, "a.css").length, 1, css);
   for (const css of [".a { margin-inline-start: 4px; }", ".a { padding: 1px 2px 3px 2px; }", ".a { color: var(--muted); }", ".left { inset-inline: 0; }"])
     assert.deepEqual(checkStyle(css, "a.css"), [], css);
+});
+
+test("refusals are found in the server's code, with what they fill in", () => {
+  const rust = `
+    // Fault::conflict("A comment is not said to anyone.")
+    Err(Fault::conflict(format!("{} holds this ticket now. Pick {other}.", h.holder)))
+    Err(Fault::not_found("such ticket"))
+    Err(Fault::invalid("A long sentence \\
+        over two lines."))
+    tx.get("ticket", id);`;
+  assert.deepEqual(sentences(rust), ["{0} holds this ticket now. Pick {1}.", "such ticket", "A long sentence over two lines."]);
+});
+
+test("a refusal is translated by its shape, with names left alone and known parts translated", () => {
+  const catalog = {
+    "{0} holds this ticket now. Pick {1}.": "Ahora {1} es mejor: este lo tiene {0}.",
+    "There is no {0} here.": "Aquí no hay {0}.",
+    "such ticket": "ese ticket",
+    "Sign in to do this.": "Entra para hacer esto.",
+  };
+  assert.equal(byShape(catalog, "Ada (night) holds this ticket now. Pick another."), "Ahora another es mejor: este lo tiene Ada (night).");
+  assert.equal(byShape(catalog, "There is no such ticket here."), "Aquí no hay ese ticket.");
+  assert.equal(byShape(catalog, "Sign in to do this."), "Entra para hacer esto.");
+  assert.equal(byShape(catalog, "Nobody translated this."), "Nobody translated this.");
 });

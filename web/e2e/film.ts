@@ -56,7 +56,7 @@ async function drawNow(page: Page, drawing: Drawing): Promise<void> {
         #pointer { position:absolute; left:0; top:0; transition:transform 650ms cubic-bezier(.4,0,.2,1); filter:drop-shadow(0 1px 2px rgb(0 0 0/.45)); }
         #ring { position:absolute; left:-15px; top:-15px; width:34px; height:34px; border-radius:50%; background:#e2542a; opacity:0; transform:scale(.4); }
         #ring.on { opacity:.45; transform:scale(1); transition:all 160ms; }
-        #caption { position:absolute; left:50%; bottom:28px; transform:translateX(-50%); width:max-content; max-width:min(760px,86%); padding:12px 20px; border-radius:10px; background:#15171a; color:#fff; font:500 19px/1.4 system-ui,sans-serif; text-align:center; text-wrap:balance; box-shadow:0 6px 24px rgb(0 0 0/.3); }
+        #caption { position:absolute; left:50%; bottom:84px; transform:translateX(-50%); width:max-content; max-width:min(760px,86%); padding:12px 20px; border-radius:10px; background:#15171a; color:#fff; font:500 19px/1.4 system-ui,sans-serif; text-align:center; text-wrap:balance; box-shadow:0 6px 24px rgb(0 0 0/.3); }
         #caption:empty { display:none; }
         #menu { position:absolute; padding:4px; border-radius:8px; background:#fff; color:#1d1c1a; font:14px/1.4 system-ui,sans-serif; box-shadow:0 8px 28px rgb(0 0 0/.3); }
         #menu:empty { display:none; }
