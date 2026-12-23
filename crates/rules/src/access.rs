@@ -59,6 +59,155 @@ pub fn narrowed(own: Level, limits: &[Level]) -> Level {
     level
 }
 
+/// What someone has at one place: a level, and whether they belong there or only see it because
+/// it is public. The difference decides who may read agent transcripts (ACC-13).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Standing {
+    pub level: Level,
+    pub inside: bool,
+}
+
+/// Whether a member belongs at a place, rather than reading it as anyone could.
+pub fn is_inside(role: Role, visibility: Visibility, granted: Level) -> bool {
+    match (role, visibility) {
+        (Role::Outsider, _) => false,
+        (Role::Owner | Role::Admin | Role::Member, Visibility::Public) => true,
+        (Role::Guest, Visibility::Public) => granted > Level::None,
+        _ => own_level(role, visibility, granted) > Level::None,
+    }
+}
+
+/// The rows of the table in ACC-13.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Action {
+    /// Code, pull requests, evidence, check results, and tickets not marked private.
+    View,
+    /// Also opening a ticket, and a pull request from a fork.
+    Comment,
+    ViewTranscript,
+    /// Push to unprotected branches, claim and edit tickets.
+    Edit,
+    /// An approval that counts, and adding to the merge queue.
+    Approve,
+    StartWorkflow,
+    /// One that names no one.
+    AnswerDecision,
+    AcceptUntrusted,
+    ChangeWorkflow,
+    ManageSecrets,
+    /// Open a terminal in a run, stop anyone's run.
+    ControlRuns,
+    /// Policy, critical markings, code owners and access.
+    ChangePolicy,
+    /// A change to a pull request's own rules, a wider workflow, or a bypass the policy names.
+    AcceptRuleChange,
+}
+
+/// The first thing that is missing for an action.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Missing {
+    /// They cannot see the place, and may not be told that it exists.
+    Hidden,
+    SignIn,
+    /// They see it only because it is public.
+    Invitation,
+    Level(Level),
+    /// A person has to confirm it with their own sign-in (ACC-11).
+    Person,
+}
+
+pub fn needs(action: Action) -> Level {
+    match action {
+        Action::View | Action::Comment | Action::ViewTranscript => Level::Read,
+        Action::Edit | Action::Approve | Action::StartWorkflow | Action::AnswerDecision | Action::AcceptUntrusted => {
+            Level::Write
+        }
+        Action::ChangeWorkflow
+        | Action::ManageSecrets
+        | Action::ControlRuns
+        | Action::ChangePolicy
+        | Action::AcceptRuleChange => Level::Manage,
+    }
+}
+
+pub fn needs_person(action: Action) -> bool {
+    matches!(action, Action::AcceptUntrusted | Action::AcceptRuleChange)
+}
+
+/// The table in ACC-13. `in_person` is a person confirming with their own sign-in, never a token,
+/// a connected client or an agent.
+pub fn allowed(action: Action, has: Standing, signed_in: bool, in_person: bool) -> Result<(), Missing> {
+    if has.level == Level::None {
+        return Err(Missing::Hidden);
+    }
+    if action == Action::View {
+        return Ok(());
+    }
+    if !signed_in {
+        return Err(Missing::SignIn);
+    }
+    if has.level < needs(action) {
+        return Err(Missing::Level(needs(action)));
+    }
+    if action != Action::Comment && !has.inside {
+        return Err(Missing::Invitation);
+    }
+    if needs_person(action) && !in_person {
+        return Err(Missing::Person);
+    }
+    Ok(())
+}
+
+/// Someone changing what someone else, or they themselves, may do at a place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Giving {
+    /// What the giver has there now, after every limit on their authority.
+    pub giver: Level,
+    pub giver_is_agent: bool,
+    /// The change is to the giver, a team they are in, or an agent they created.
+    pub to_itself: bool,
+    pub before: Level,
+    pub after: Level,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotGiven {
+    NeedsManage,
+    AgentRaisingItself,
+}
+
+/// Only someone with the highest level gives any, so no one grants what they do not have. An agent can never raise itself (ACC-12).
+pub fn may_give(g: Giving) -> Result<(), NotGiven> {
+    if g.giver < Level::Manage {
+        Err(NotGiven::NeedsManage)
+    } else if g.giver_is_agent && g.to_itself && g.after > g.before {
+        Err(NotGiven::AgentRaisingItself)
+    } else {
+        Ok(())
+    }
+}
+
+pub fn rank(role: Role) -> u8 {
+    match role {
+        Role::Outsider => 0,
+        Role::Guest => 1,
+        Role::Member => 2,
+        Role::Admin => 3,
+        Role::Owner => 4,
+    }
+}
+
+/// Whether someone with one role may change another's from `before` to `after`. `Outsider` stands
+/// for not being in the organization, so this also covers adding and removing. Owners appoint
+/// owners and administrators, and administrators control everyone below them (ACC-13).
+pub fn may_set_role(giver: Role, giver_is_agent: bool, to_itself: bool, before: Role, after: Role) -> bool {
+    let within = match giver {
+        Role::Owner => true,
+        Role::Admin => rank(before) < rank(Role::Admin) && rank(after) < rank(Role::Admin),
+        _ => false,
+    };
+    within && !(giver_is_agent && to_itself && rank(after) > rank(before))
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;
@@ -127,5 +276,103 @@ mod proofs {
         let (visibility, granted) = (visibility(), level());
         let result = own_level(Role::Guest, visibility, granted);
         assert!(visibility == Visibility::Public || result == granted);
+    }
+
+    fn action() -> Action {
+        match kani::any::<u8>() % 13 {
+            0 => Action::View,
+            1 => Action::Comment,
+            2 => Action::ViewTranscript,
+            3 => Action::Edit,
+            4 => Action::Approve,
+            5 => Action::StartWorkflow,
+            6 => Action::AnswerDecision,
+            7 => Action::AcceptUntrusted,
+            8 => Action::ChangeWorkflow,
+            9 => Action::ManageSecrets,
+            10 => Action::ControlRuns,
+            11 => Action::ChangePolicy,
+            _ => Action::AcceptRuleChange,
+        }
+    }
+
+    /// G8, ACC-13. All cases: nothing at all is allowed where someone has no access.
+    #[kani::proof]
+    fn a_hidden_place_allows_nothing() {
+        let has = Standing { level: Level::None, inside: kani::any() };
+        assert!(allowed(action(), has, kani::any(), kani::any()) == Err(Missing::Hidden));
+    }
+
+    /// ACC-11. All cases: without a person confirming, nothing reserved for a person happens.
+    #[kani::proof]
+    fn only_a_person_does_what_needs_a_person() {
+        let (action, has) = (action(), Standing { level: level(), inside: kani::any() });
+        if allowed(action, has, kani::any(), false).is_ok() {
+            assert!(!needs_person(action));
+        }
+    }
+
+    /// ACC-13. All cases: more access never takes an ability away.
+    #[kani::proof]
+    fn each_level_includes_the_ones_below() {
+        let (action, signed_in, person) = (action(), kani::any(), kani::any());
+        let (low, high) = (level(), level());
+        kani::assume(low <= high);
+        let inside: bool = kani::any();
+        if allowed(action, Standing { level: low, inside }, signed_in, person).is_ok() {
+            assert!(allowed(action, Standing { level: high, inside }, signed_in, person).is_ok());
+            assert!(allowed(action, Standing { level: high, inside: true }, signed_in, person).is_ok());
+        }
+    }
+
+    /// ACC-13. All cases: an outsider can view and comment on public things and nothing else, and
+    /// someone not signed in can only view.
+    #[kani::proof]
+    fn an_outsider_views_and_comments_and_no_more() {
+        let (visibility, granted, action) = (visibility(), level(), action());
+        let has = Standing {
+            level: own_level(Role::Outsider, visibility, granted),
+            inside: is_inside(Role::Outsider, visibility, granted),
+        };
+        let signed_in = kani::any();
+        let ok = allowed(action, has, signed_in, kani::any()).is_ok();
+        let public = visibility == Visibility::Public;
+        assert!(ok == (public && (action == Action::View || (action == Action::Comment && signed_in))));
+    }
+
+    /// Being inside always means having access. All cases.
+    #[kani::proof]
+    fn whoever_is_inside_can_read() {
+        let (role, visibility, granted) = (role(), visibility(), level());
+        assert!(!is_inside(role, visibility, granted) || own_level(role, visibility, granted) >= Level::Read);
+    }
+
+    /// ACC-12. All cases.
+    #[kani::proof]
+    fn no_one_gives_what_they_do_not_have_and_no_agent_raises_itself() {
+        let g = Giving {
+            giver: level(),
+            giver_is_agent: kani::any(),
+            to_itself: kani::any(),
+            before: level(),
+            after: level(),
+        };
+        if may_give(g).is_ok() {
+            assert!(g.giver == Level::Manage && g.after <= g.giver);
+            assert!(!(g.giver_is_agent && g.to_itself) || g.after <= g.before);
+        }
+    }
+
+    /// ACC-12, ACC-13. All cases.
+    #[kani::proof]
+    fn only_owners_touch_owners_and_administrators() {
+        let (giver, before, after) = (role(), role(), role());
+        let (agent, itself): (bool, bool) = (kani::any(), kani::any());
+        if may_set_role(giver, agent, itself, before, after) {
+            assert!(rank(giver) >= rank(Role::Admin));
+            assert!(rank(after) <= rank(giver));
+            assert!(giver == Role::Owner || (rank(before) < rank(giver) && rank(after) < rank(giver)));
+            assert!(!(agent && itself) || rank(after) <= rank(before));
+        }
     }
 }

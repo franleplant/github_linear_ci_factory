@@ -10,5 +10,6 @@ workspace = true
 
 [dependencies]
 kernel.workspace = true
+rules.workspace = true
 serde.workspace = true
 schemars.workspace = true

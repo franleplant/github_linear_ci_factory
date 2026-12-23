@@ -55,9 +55,11 @@ What this costs: one organization's changes are not parallel. Reads are. Command
 ## Rules the structure enforces
 
 1. **Access cannot be forgotten.** Areas have no way to reach storage except `View` and `Tx`, and both check the actor's level on every record. Something the actor cannot see looks the same as something that does not exist. `as_system` is the only way round, takes a written reason, and is for consequences the actor did not choose.
+   Ask `tx.allow(Action::…, &place)` for anything in the table of ACC-13: it also knows what needs a person, what being public opens, and who to ask in a refusal. An outsider who may comment on a public thing still cannot save a record, so save it in `as_system` after `allow`.
 2. **Everything has one place.** Each record belongs to an organization, team, repository, channel, or member, and access is set only there. A place that nobody described is sealed.
 3. **Authority only narrows.** An actor carries every limit it passed through: token, workflow, run, sponsor, and who asked. The result is the least of them, looked up at each command (G9, ACC-12).
 4. **Every action and view is a registered operation.** The API, MCP tools, web client, and command line come from the registry. The web app has no other way to talk to the server, and a check enforces that, so parity (G15) holds by construction.
+   Content keeps where it came from: store the `Origin` that `tx.origin` gives beside it, and list it in `Record::origins`. The kernel marks a run that reads it while it is untrusted, before the run is given it, and everything that run writes is then untrusted (ACC-14). Only `mark_untrusted`, for code a run executes and pages it reads, is left to the area.
 5. **Time and randomness are inputs.** `tx.now()` and `tx.new_id()` are the only sources, and lints refuse the others in product crates. Any run can be repeated exactly from its seed.
 6. **Work outside the log goes through the outbox** (below).
 7. **The log holds no text people wrote and no secrets**, only references. Deleting a message then does not rewrite history.

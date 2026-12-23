@@ -15,7 +15,8 @@ pub struct Event {
     pub scope: Scope,
     /// References and small fields only, never text people wrote.
     pub data: Value,
-    /// It came from a run that had executed or read untrusted content (ACC-14).
+    /// Its cause is not to be relied on: someone who cannot write there, an outside service, or a
+    /// run that had executed or read untrusted content (ACC-14).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub untrusted: bool,
 }
