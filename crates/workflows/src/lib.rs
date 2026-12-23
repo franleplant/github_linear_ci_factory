@@ -17,6 +17,7 @@ pub mod hide;
 pub mod in_code;
 pub mod kept;
 pub mod logs;
+pub mod made;
 pub mod model;
 pub mod ops;
 pub mod origin;
@@ -49,6 +50,7 @@ pub fn register(r: Registry) -> Registry {
     let r = secrets::register(r);
     let r = logs::register(r);
     let r = kept::register(r);
+    let r = made::register(r);
     let r = in_code::register(r);
     let r = results::register(r);
     let r = deploy::register(r);
