@@ -558,6 +558,15 @@ limits = "One branch rule and one history. Entering the merge queue and flags us
 
 [[claim]]
 supports = ["FAC-28"]
+claim = "What a rule for the whole organization stopped is listed only for those who can read the place where it stopped someone."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/rulebook.rs"
+check = "what_a_rule_for_everyone_stopped_is_shown_only_to_those_who_can_read_where_that_was"
+limits = "One rule, one private repository and two members. The stop is written down by the test and not by a refused merge."
+
+[[claim]]
+supports = ["FAC-28"]
 claim = "A person reads what a proposed rule would change, sees its text change under them, agrees to what is on screen, and answers a question about it. Whoever the rule stops reads its reason on the pull request, and the rule lists what it stopped."
 level = "demonstrated"
 covers = "code"

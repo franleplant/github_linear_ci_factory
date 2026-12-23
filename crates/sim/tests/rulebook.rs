@@ -206,3 +206,27 @@ fn a_refusal_names_the_rule_its_reason_and_who_can_change_it_and_the_rule_says_w
     let e = refused(l.ask(&ada, "code.push", json!({ "repo": repo, "moves": [{ "name": "refs/heads/early", "from": main, "to": main }], "all_or_nothing": true })));
     assert!(e.detail["rules"].is_null(), "{e:?}");
 }
+
+#[test]
+fn what_a_rule_for_everyone_stopped_is_shown_only_to_those_who_can_read_where_that_was() {
+    let mut l = Lab::new(Arc::new(MemStore::default()));
+    let (boss, ada, ben) = (l.boss.clone(), l.ada.clone(), l.ben.clone());
+    let policy = json!({ "policy": { "hold": true, "other_than_sponsor": false, "off": [] }, "reason": "To be sure" });
+    l.ask(&boss, "flags.watch", policy).unwrap();
+    let vault = l.ask(&boss, "code.create", json!({ "name": "vault", "visibility": "private" })).unwrap()["id"].clone();
+    let (vault, by) = (kernel::Scope(format!("repo:{}", vault.as_str().unwrap())), ada.author());
+    l.system(move |tx| {
+        let rules = [rulebook::FLAGS.to_owned()];
+        let e = rulebook::because(tx, Fault::conflict("This waits."), &rules, "pull:7", &vault)?;
+        let Fault::Refused(r) = e else { panic!("{e:?}") };
+        assert!(r.message.contains("To be sure"), "{}", r.message);
+        rulebook::keep(tx, &by, &r)?;
+        Ok(Value::Null)
+    })
+    .unwrap();
+    let mut stopped = |who: &Actor| {
+        let r = l.ask(who, "rules.get", json!({ "rule": rulebook::FLAGS })).unwrap();
+        r["rule"]["stopped"].as_array().unwrap().len()
+    };
+    assert_eq!((stopped(&boss), stopped(&ben)), (1, 0));
+}
