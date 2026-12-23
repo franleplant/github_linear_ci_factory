@@ -101,7 +101,7 @@ pub fn add(tx: &mut Tx, name: &str, kept: &Kept) -> Result<File, Fault> {
 pub fn arrive(tx: &mut Tx, name: &str, kept: &Kept, place: &Scope, by: &str, at: u64) -> Result<File, Fault> {
     let name = named(name).unwrap_or_else(|_| "file".into());
     let Kept { media, size, hash, .. } = kept.clone();
-    let f = File { id: tx.new_id(), place: place.clone(), name, media, size, hash, by: by.into(), at };
+    let f = File { id: tx.new_id(), place: place.clone(), name, media, size, hash, by: Actor::member(by, "import").author(), at };
     tx.put(&f)?;
     Ok(f)
 }
