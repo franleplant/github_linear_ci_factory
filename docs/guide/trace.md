@@ -9,3 +9,5 @@ plumbline trace show ticket:$LAMP
 ```
 
 You can start from any of them, and get what came before and after. Each step says how it stands, who did it, and when. What you cannot read is left out.
+
+A trace ends where it runs: for each target, the first deployment that brought the change there.
