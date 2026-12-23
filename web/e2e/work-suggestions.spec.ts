@@ -22,10 +22,17 @@ test("someone says what they want done, sees the exact action, and only then is 
   try {
     const made = await boss.use("tickets_create", { team: "coast", title: "The lighthouse blinks twice", description: "It should blink once." });
     await signIn(page);
-    await open(page, "search");
-    await say(page, "Sam knows what should happen, and says it in plain words.");
-    await page.getByRole("textbox", { name: "Search everything" }).fill("Drop the lighthouse ticket, the lens was cleaned");
-    await page.getByRole("button", { name: "Suggest an action" }).click();
+    await say(page, "Sam knows what should happen, and says it in plain words, in the box that is on every screen.");
+    await page.getByRole("button", { name: /^Find/ }).filter({ visible: true }).click();
+    const box = page.getByRole("combobox", { name: "Find, do or ask" });
+    // Enter asks what ends as a question, and otherwise looks for the action.
+    await box.fill("Can the lighthouse ticket go?");
+    await expect(page.getByRole("option", { name: /^Ask/ })).toHaveAttribute("aria-selected", "true");
+    await box.fill("Drop the lighthouse ticket, the lens was cleaned");
+    await expect(page.getByRole("option", { name: /^Do/ })).toHaveAttribute("aria-selected", "true");
+    await look(page);
+    await page.screenshot({ path: "../evidence-out/tell-box.png" });
+    await box.press("Enter");
     const action = page.locator(".search-suggested");
     await expect(action.getByRole("heading", { name: "Cancel ticket" })).toBeVisible();
     await say(page, "A model found the action. Sam sees exactly what would be done, and to what.");
