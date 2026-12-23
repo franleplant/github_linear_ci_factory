@@ -8,4 +8,5 @@ pub mod access;
 pub mod branch;
 pub mod graph;
 pub mod lease;
+pub mod pulls;
 pub mod trust;

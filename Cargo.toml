@@ -16,6 +16,7 @@ access = { path = "crates/access" }
 files = { path = "crates/files" }
 objects = { path = "crates/objects" }
 code = { path = "crates/code" }
+pulls = { path = "crates/pulls" }
 githost = { path = "crates/githost" }
 store-pg = { path = "crates/store-pg" }
 app = { path = "crates/app" }
