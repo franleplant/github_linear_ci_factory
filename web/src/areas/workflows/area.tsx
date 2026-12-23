@@ -1,4 +1,4 @@
-import { Eye, ListChecks, Play, Rocket, SquareTerminal, Workflow } from "lucide-react";
+import { Blocks, Eye, ListChecks, Play, Rocket, SquareTerminal, Workflow } from "lucide-react";
 import { lazy } from "react";
 import { call } from "../../api/client";
 import { t } from "../../text";
@@ -76,6 +76,16 @@ export const workflows: Area = {
         const worst = (["failed", "running", "passed"] as const).find((s) => checks.some((c) => c.state === s));
         return { title: t("Checks on {commit}", { commit: commit.slice(0, 8) }), status: <CheckMark state={worst ?? "none"} /> };
       },
+    },
+    {
+      // By its name if it is built in, and by its workflow otherwise.
+      kind: "component",
+      name: t("Component"),
+      icon: Blocks,
+      to: (id) => `/workflows/component/${id}`,
+      look: async (id) => ({ title: (await call("components.get", { component: id })).component.name }),
+      find: async (text) =>
+        (await call("components.list", { search: text })).items.slice(0, 5).map((c) => ({ subject: `component:${c.id}`, title: c.name })),
     },
     { kind: "preview", name: t("Preview"), icon: Eye, to: (id) => `/workflows/preview/${id}`, look: door },
     { kind: "terminal", name: t("Terminal"), icon: SquareTerminal, to: (id) => `/workflows/preview/${id}`, look: door },

@@ -275,6 +275,8 @@ pub struct ComponentPage {
     pub needs: crate::definition::May,
     /// A step that uses it, to put in a workflow.
     pub example: String,
+    /// A whole workflow with that step, to begin with.
+    pub start: String,
     pub text: String,
     pub newest: u64,
     /// The workflows that you can see and that use it, in any version.
@@ -302,8 +304,10 @@ impl Query for One {
             let versions: BTreeSet<u64> = named.map(|p| p.1).chain(pinned).collect();
             used_by.push(ComponentUser { workflow: w.id, name: w.name, versions: versions.into_iter().collect() });
         }
+        let example = example(&component, &d);
         Ok(ComponentPage {
-            example: example(&component, &d),
+            start: start(&d, &example)?,
+            example,
             component,
             help: d.help,
             inputs: d.inputs,
@@ -314,6 +318,13 @@ impl Query for One {
             used_by,
         })
     }
+}
+fn start(d: &Definition, step: &str) -> Result<String, Fault> {
+    let may = serde_json::to_value(&d.may)?;
+    let may: String = may.as_object().into_iter().flatten().map(|(k, v)| format!("{k} = {v}\n")).collect();
+    let may = if may.is_empty() { may } else { format!("[may]\n{may}\n") };
+    let name = serde_json::to_string(&d.name)?;
+    Ok(format!("name = {name}\non = [{{ by_hand = true }}]\n\n{may}{step}"))
 }
 fn example(c: &Component, d: &Definition) -> String {
     // Those that have to be given. The others have defaults.
@@ -331,10 +342,11 @@ fn example(c: &Component, d: &Definition) -> String {
     let given = |field: &str| if asked.is_empty() { String::new() } else { format!("{field} = {{ {} }}", asked.join(", ")) };
     if c.as_step {
         let with = given("with");
-        let step = &c.id[..c.id.len().min(12)];
-        format!("[[steps]]\nid = \"{}\"\nuses = \"{}@{}\"\n{with}{}", if c.built_in { &c.id } else { step }, c.id, c.version, if with.is_empty() { "" } else { "\n" })
+        let step = if c.built_in { &c.id } else { "shared" };
+        let end = if with.is_empty() { "" } else { "\n" };
+        format!("[[steps]]\nid = \"{step}\"\nuses = \"{}@{}\"\n{with}{end}", c.id, c.version)
     } else {
-        let inputs = given(", inputs").replacen(", inputs = ", ", inputs = ", 1);
+        let inputs = given(", inputs");
         format!("[[steps]]\nid = \"go\"\nworkflow = {{ id = \"{}\", version = {}{inputs} }}\n", c.id, c.version)
     }
 }
@@ -361,8 +373,7 @@ mod tests {
                 assert!(!d.about.is_empty() && !d.help.trim().is_empty() && d.inputs.iter().all(|i| !i.about.is_empty()), "{id}");
                 let c = shown(id, &d, n, None);
                 assert!(c.as_step, "{id}");
-                let reach = format!("name = 'W'\nmay = {{ reach = {:?} }}\n", d.may.reach);
-                let (used, wrong) = whole(&(reach + &example(&c, &d)));
+                let (used, wrong) = whole(&start(&d, &example(&c, &d)).unwrap());
                 assert_eq!(wrong, [""; 0], "{id}");
                 assert_eq!((used.steps[0].kind(), used.steps[0].uses.clone()), (d.steps[0].kind(), Some(format!("{id}@{n}"))));
             }

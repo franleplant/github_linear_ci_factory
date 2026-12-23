@@ -8,7 +8,8 @@ import { fromServer, number, plural, rich, t } from "../../text";
 import { Act, Facts, FormButton, Loaded, More, Notice, ObjectPage, Page, Reference, RefusalText, Side, StatusMark, Tabs, Tag, TextField, Time, Who, toast } from "../../ui";
 import { Editor } from "./Editor";
 import { RunPages } from "./rows";
-import { ChoosePlace, PlaceName, usePlaces, useWhere } from "./common";
+import { NewerParts } from "./Components";
+import { ChoosePlace, PlaceName, PlainLink, usePlaces, useWhere } from "./common";
 import { InputField, inputsOf } from "./inputs";
 import { WorkflowMark } from "./marks";
 import { Money } from "./Run";
@@ -486,6 +487,7 @@ export function OneWorkflow() {
                   </Side>
                   <Side title={t("What it does")}>
                     <Abilities all={abilities} />
+                    {w.shared && w.status !== "removed" && <PlainLink to={`/workflows/component/${w.id}`}>{t("How others use it")}</PlainLink>}
                   </Side>
                   <Budget workflow={w.id} run={version.definition.limits?.dollars} />
                 </>
@@ -494,6 +496,7 @@ export function OneWorkflow() {
           >
             <Waits workflow={w} />
             <Failing workflow={w.id} />
+            <NewerParts of={version.definition} />
             {tab === "text" ? (
               <Text detail={d} />
             ) : tab === "test" ? (

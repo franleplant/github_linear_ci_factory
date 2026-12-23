@@ -241,6 +241,25 @@ export type CheckResult = {
   run?: string | null;
 };
 export type CheckState = "running" | "passed" | "failed" | "none";
+/** What the catalog shows of each. */
+export type Component = {
+  about: string;
+  /** It can be put in another workflow as a step, with `uses`. */
+  as_step: boolean;
+  built_in: boolean;
+  /** Its name if it is built in, and the workflow's identifier otherwise. */
+  id: string;
+  name: string;
+  /** Where it is kept, unless it is built in. */
+  place?: Scope | null;
+  version: number;
+};
+export type ComponentUser = {
+  name: string;
+  /** The versions of the component that its steps name. Empty if it always runs the newest. */
+  versions: (number)[];
+  workflow: string;
+};
 /** An edit that could not be combined with what others did meanwhile. Neither is lost. */
 export type Conflict = {
   at: number;
@@ -1934,7 +1953,11 @@ export type Workflow = {
   path?: string | null;
   /** The team, repository or organization it belongs to. */
   place: Scope;
+  /** Other workflows can run it, or use its step. */
+  shared?: boolean;
   status: WorkflowStatus;
+  /** The components that it uses, so that whoever changes one knows for whom. */
+  uses?: (string)[];
   /** The version that runs. Versions count from 1. */
   version: number;
 };
@@ -1942,10 +1965,14 @@ export type WorkflowAsStep = {
   /** The workflow's identifier. */
   id: string;
   inputs?: Record<string, never>;
+  /** The one in force when it runs, if left out. */
+  version?: number | null;
 };
 export type WorkflowDefinition = {
   /** What it is for, in a sentence. */
   about?: string;
+  /** How to use it, for others who run it from their workflows. A few lines. */
+  help?: string;
   /** Asked for when it is started by hand or by another workflow. Read as `inputs.name`. */
   inputs?: (WorkflowInput)[];
   limits?: WorkflowLimits;
@@ -2103,9 +2130,13 @@ export type WorkflowStep = {
   split?: StepSplit | null;
   /** Earlier steps whose kept files are put in this step's folder. Those of a step that ran several times are put in folders such as `test-1` and `test-2`. */
   take?: (string)[];
+  /** A step that is shared: `NAME@VERSION` from the catalog, such as `node-test@1`. It takes the place of what this step does. What it needs has to be in `may`. */
+  uses?: string | null;
   wait?: WaitStep | null;
   /** A condition. The step is skipped if it does not hold. */
   when?: string | null;
+  /** What it asks for. */
+  with?: Record<string, never>;
   /** Combinations to leave out. One setting is enough to leave out all that have it. */
   without?: (Record<string, never>)[];
   workflow?: WorkflowAsStep | null;
@@ -2861,6 +2892,36 @@ export interface Ops {
   items: (TagView)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** One component: how to use it, what it asks for and gives back, its text, and which workflows use it. */
+  "components.get": { input: {
+  component: string;
+  /** The newest if left out. */
+  version?: number | null;
+}; output: {
+  component: Component;
+  /** A step that uses it, to put in a workflow. */
+  example: string;
+  help: string;
+  inputs: (WorkflowInput)[];
+  /** What a workflow that uses it as a step has to allow itself. */
+  needs: WorkflowPermissions;
+  newest: number;
+  /** The names of what a workflow that runs it gets back. */
+  outputs: (string)[];
+  /** A whole workflow with that step, to begin with. */
+  start: string;
+  text: string;
+  /** The workflows that you can see and that use it, in any version. */
+  used_by: (ComponentUser)[];
+} };
+  /** Steps and workflows that you can use in yours: those that are built in, and those that your organization shares. */
+  "components.list": { input: {
+  /** Only those with this in their name or description. */
+  search?: string | null;
+}; output: {
+  /** Your organization's first. */
+  items: (Component)[];
 } };
   /** One cycle of a team, and how much is planned and finished in it. Use tickets.list with the cycle in the filter for its tickets. */
   "cycles.get": { input: {
@@ -6373,7 +6434,11 @@ export interface Ops {
   path?: string | null;
   /** The team, repository or organization it belongs to. */
   place: Scope;
+  /** Other workflows can run it, or use its step. */
+  shared?: boolean;
   status: WorkflowStatus;
+  /** The components that it uses, so that whoever changes one knows for whom. */
+  uses?: (string)[];
   /** The version that runs. Versions count from 1. */
   version: number;
 } };
@@ -6465,7 +6530,11 @@ export interface Ops {
   path?: string | null;
   /** The team, repository or organization it belongs to. */
   place: Scope;
+  /** Other workflows can run it, or use its step. */
+  shared?: boolean;
   status: WorkflowStatus;
+  /** The components that it uses, so that whoever changes one knows for whom. */
+  uses?: (string)[];
   /** The version that runs. Versions count from 1. */
   version: number;
 } };
@@ -6599,7 +6668,11 @@ export interface Ops {
   path?: string | null;
   /** The team, repository or organization it belongs to. */
   place: Scope;
+  /** Other workflows can run it, or use its step. */
+  shared?: boolean;
   status: WorkflowStatus;
+  /** The components that it uses, so that whoever changes one knows for whom. */
+  uses?: (string)[];
   /** The version that runs. Versions count from 1. */
   version: number;
 } };
@@ -6685,7 +6758,11 @@ export interface Ops {
   path?: string | null;
   /** The team, repository or organization it belongs to. */
   place: Scope;
+  /** Other workflows can run it, or use its step. */
+  shared?: boolean;
   status: WorkflowStatus;
+  /** The components that it uses, so that whoever changes one knows for whom. */
+  uses?: (string)[];
   /** The version that runs. Versions count from 1. */
   version: number;
 } };
@@ -6786,7 +6863,11 @@ export interface Ops {
   path?: string | null;
   /** The team, repository or organization it belongs to. */
   place: Scope;
+  /** Other workflows can run it, or use its step. */
+  shared?: boolean;
   status: WorkflowStatus;
+  /** The components that it uses, so that whoever changes one knows for whom. */
+  uses?: (string)[];
   /** The version that runs. Versions count from 1. */
   version: number;
 } };
@@ -6871,6 +6952,8 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.rules": { title: "Branch rules", about: "What has to be true before branches change: who can push, checks, approvals, evidence, and the merge queue.", query: true, destructive: false },
   "code.set_rule": { title: "Set branch rule", about: "Adds a rule for branches, or changes one. All rules that cover a branch apply together. Every change is recorded.", query: false, destructive: true },
   "code.tags": { title: "Tags", about: "A repository's tags, by name.", query: true, destructive: false },
+  "components.get": { title: "Component", about: "One component: how to use it, what it asks for and gives back, its text, and which workflows use it.", query: true, destructive: false },
+  "components.list": { title: "Components", about: "Steps and workflows that you can use in yours: those that are built in, and those that your organization shares.", query: true, destructive: false },
   "cycles.get": { title: "Cycle", about: "One cycle of a team, and how much is planned and finished in it. Use tickets.list with the cycle in the filter for its tickets.", query: true, destructive: false },
   "cycles.list": { title: "Cycles", about: "The cycles of a team, latest first: the ones to come, the current one, and those before it, with how much is planned and finished in each.", query: true, destructive: false },
   "deployments.approve": { title: "Approve deployment", about: "Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.", query: false, destructive: false },

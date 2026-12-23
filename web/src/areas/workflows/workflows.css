@@ -228,3 +228,11 @@
 .terminal-frame[data-state="away"] .terminal-screen { opacity: 0.6; }
 .terminal-frame > p { padding: var(--s2) var(--s3); border-block-start: 1px solid var(--line); }
 .terminal-screen .xterm-viewport { background: none; }
+
+/* Components */
+.asks { display: grid; gap: var(--s3); margin: 0; }
+.asks dt { display: flex; align-items: center; gap: var(--s2); }
+.asks dd { margin: 0; }
+.asks p { margin: 0; }
+.component-help { white-space: pre-line; }
+.component-help + .field { margin-block-start: var(--s3); }

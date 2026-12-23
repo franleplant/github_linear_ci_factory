@@ -6,6 +6,7 @@ import { t } from "../../text";
 import { Loaded, Notice, Page, Row, Rows, Tabs, Tag } from "../../ui";
 import { Budgets } from "./Budgets";
 import { VersionChecks } from "./Checks";
+import { Catalog, OneComponent } from "./Components";
 import { OneDeployment, Targets } from "./Deployments";
 import { Machines } from "./Machines";
 import { WhereFrom } from "./Origin";
@@ -25,6 +26,7 @@ import "./workflows.css";
 const views: Record<string, { name: string; show: () => ReactNode }> = {
   runs: { name: t("Runs"), show: () => <Runs /> },
   all: { name: t("Workflows"), show: () => <All /> },
+  components: { name: t("Components"), show: () => <Catalog /> },
   targets: { name: t("Deployments"), show: () => <Targets /> },
   previews: { name: t("Previews"), show: () => <Previews /> },
   tests: { name: t("Unreliable tests"), show: () => <UnreliableTests /> },
@@ -126,6 +128,7 @@ export function Workflows() {
       <Route path="w/:id/:tab" element={<OneWorkflow />} />
       <Route path="run/:id" element={<OneRun />} />
       <Route path="run/:id/:tab" element={<OneRun />} />
+      <Route path="component/:id" element={<OneComponent />} />
       <Route path="deployment/:id" element={<OneDeployment />} />
       <Route path="preview/:id" element={<OnePreview />} />
       <Route path=":view" element={<List />} />
