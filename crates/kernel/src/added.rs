@@ -94,7 +94,9 @@ impl View<'_> {
     pub fn added(&self, agent: &str) -> Result<BTreeSet<String>, Fault> {
         let (mut found, mut next) = (BTreeSet::new(), vec![agent.to_owned()]);
         while let Some(id) = next.pop() {
-            for c in self.as_system("which agents pause with it", |v| v.by::<Counts>("by", &(&id,), None, usize::MAX))?.items {
+            for c in
+                self.as_system("which agents pause with it", |v| v.by::<Counts>("by", &(&id,), None, usize::MAX))?.items
+            {
                 if c.agent != agent && found.insert(c.agent.clone()) {
                     next.push(c.agent);
                 }

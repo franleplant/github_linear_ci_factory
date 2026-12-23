@@ -362,3 +362,56 @@ async fn requests_that_break_the_standard_are_refused_as_it_says() {
     *r.uri_mut() = "/mcp/r?areas=tikets".parse().unwrap();
     assert_eq!(send(r).await.1, -32602);
 }
+
+/// FAC-4: an agent that runs elsewhere joins through MCP. It takes a ticket, proposes a change and
+/// hands in evidence as the member it is, with whoever answers for it, and nothing it did passes
+/// for work that Plumbline ran.
+#[tokio::test]
+async fn an_agent_that_runs_elsewhere_works_as_a_member_with_a_sponsor() {
+    let s = Side::new().await;
+    let outside = async |op: &str, input: Value| {
+        let done = s.ask(Way::Mcp, "agent", op, &input, &How::default()).await;
+        done.unwrap_or_else(|e| panic!("{op}: {e}"))
+    };
+    let me = outside("access.me", json!({})).await["member"]["id"].clone();
+    let t = ticket(&s, "Tea pays for the cups").await;
+    let shop = act(&s, "code.create", json!({ "name": "shop" })).await["id"].as_str().unwrap().to_owned();
+    let change = |how: &str, text: &str| json!([{ "do": how, "path": "prices.toml", "text": text }]);
+    let first = json!({ "repo": shop, "message": "Begin", "changes": change("add", "tea = 9\n") });
+    let base = act(&s, "code.edit", first).await["commit"].clone();
+    // It can do nothing here before someone lets it.
+    let claim = json!({ "ticket": t });
+    s.ask(Way::Mcp, "agent", "tickets.claim", &claim, &How::default()).await.unwrap_err();
+    for place in ["team:core".to_owned(), format!("repo:{shop}")] {
+        act(&s, "access.give", json!({ "place": place, "to": { "member": me }, "level": "write" })).await;
+    }
+
+    outside("tickets.claim", claim.clone()).await;
+    s.ask(Way::Mcp, "owner", "tickets.claim", &claim, &How::default()).await.expect_err("it is taken");
+    let edit = json!({
+        "repo": shop, "from": base, "new_branch": "tea", "message": "Tea", "changes": change("write", "tea = 11\n"),
+    });
+    let commit = outside("code.edit", edit).await["commit"].clone();
+    let pull = json!({ "repo": shop, "branch": "tea", "title": "Tea", "description": "As asked.", "closes": [t] });
+    let pull = outside("pulls.create", pull).await["pull"].clone();
+    let report = r#"<testsuite name="prices"><testcase name="tea costs 11"/></testsuite>"#;
+    let file = json!({ "name": "tests.xml", "base64": base64(report) });
+    let file = outside("files.put", file).await["id"].clone();
+    let hand_in = json!({ "repo": shop, "commit": commit, "format": "junit", "files": [file] });
+    let batch = outside("evidence.submit", hand_in).await;
+
+    // Everything is by the agent, and comes from no run of Plumbline.
+    let held = act(&s, "tickets.get", claim).await["ticket"]["hold"]["holder"].clone();
+    assert_eq!(held, me);
+    for by in [&pull["author"], &batch["by"]] {
+        assert_eq!((&by["member"], &by["run"]), (&me, &Value::Null), "{by}");
+    }
+    // The page says of evidence like this that it was reported, and not that it was run here.
+    assert!(batch["source"]["reported"].is_object(), "{batch}");
+    let who = act(&s, "access.who", json!({ "member": me })).await;
+    assert_eq!((&who["kind"], &who["sponsor"]), (&json!("agent"), &json!("Owner")), "{who}");
+}
+fn base64(text: &str) -> String {
+    use base64::Engine as _;
+    base64::engine::general_purpose::STANDARD.encode(text)
+}

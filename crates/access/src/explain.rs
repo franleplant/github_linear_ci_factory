@@ -77,7 +77,9 @@ impl Query for Explain {
                     }
                     Reason::Paused => "the agent is paused".into(),
                     Reason::AddedBy => {
-                        format!("an agent has no more than whoever added or changed it, and {through} has {level} access")
+                        format!(
+                            "an agent has no more than whoever added or changed it, and {through} has {level} access"
+                        )
                     }
                     Reason::AskedBy => format!("{through}, who asked, has {level} access"),
                     Reason::Audience => match &s.through {

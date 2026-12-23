@@ -132,7 +132,9 @@ pub fn approval_ended(tx: &mut Tx, approval: &str) -> Result<(), Fault> {
         approvals::State::Refused => format!(
             "A person refused this, so nothing was changed.{said} Do not try the same again. Find another way, or say what is left undone."
         ),
-        _ => "Nobody approved this in time, so nothing was changed. Go on without it, or say what is left undone.".into(),
+        _ => {
+            "Nobody approved this in time, so nothing was changed. Go on without it, or say what is left undone.".into()
+        }
     };
     work::heard(tx, &w.session, Heard { id, text, failed: true, aside: 0, spent: 0, stop: false })
 }

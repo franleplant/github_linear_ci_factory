@@ -2,8 +2,8 @@
 //! change the rule, and time passes. A model written apart from the product says what may happen
 //! (FAC-9).
 
-use crate::lab::Lab;
 use crate::faults::FaultyStore;
+use crate::lab::Lab;
 use crate::rng::Rng;
 use kernel::{Actor, Fault};
 use serde_json::{Value, json};

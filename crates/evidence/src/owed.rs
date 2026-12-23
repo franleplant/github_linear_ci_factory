@@ -82,7 +82,9 @@ impl Command for Say {
         };
         if i.undo {
             let key = (c.subject.clone(), claim.clone());
-            tx.as_system("who may say this was checked", |tx| tx.get::<NotShown>(&key)?.map_or(Ok(()), |n| tx.remove(&n)))?;
+            tx.as_system("who may say this was checked", |tx| {
+                tx.get::<NotShown>(&key)?.map_or(Ok(()), |n| tx.remove(&n))
+            })?;
         } else {
             let said = said(tx, &c.repo, &i.why, "Say why nothing shows it, and what it would take.")?;
             let n = NotShown { on: c.subject.clone(), claim: claim.clone(), repo: c.repo.clone(), said };

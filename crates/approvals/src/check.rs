@@ -214,7 +214,8 @@ mod tests {
 
     #[test]
     fn what_may_be_a_secret_is_not_kept() {
-        let input = json!({ "name": "npm", "value": "s3cret", "to": [{ "api_token": "t0ken", "title": "Fine" }], "keys": 3 });
+        let input =
+            json!({ "name": "npm", "value": "s3cret", "to": [{ "api_token": "t0ken", "title": "Fine" }], "keys": 3 });
         let kept = shown(&input).to_string();
         assert!(!kept.contains("s3cret") && !kept.contains("t0ken") && kept.contains("Fine") && kept.contains("npm"));
         // Yet another value is another action.

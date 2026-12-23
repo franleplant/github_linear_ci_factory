@@ -96,7 +96,9 @@ fn sensible(v: &View, i: &SetPolicyIn) -> Result<(), Fault> {
             )));
         }
         if is_beyond(name) {
-            return Err(Fault::invalid(format!("{name} cannot wait for an approval, because it is how people are asked.")));
+            return Err(Fault::invalid(format!(
+                "{name} cannot wait for an approval, because it is how people are asked."
+            )));
         }
     }
     Ok(())
@@ -168,8 +170,7 @@ impl Query for List {
 }
 
 /// For proposing such a rule, and for the page that lists all rules.
-pub const RULES: rulebook::Kind =
-    rulebook::Kind { name: "approval_policy", ops: &[SetPolicy::NAME], about, set, now };
+pub const RULES: rulebook::Kind = rulebook::Kind { name: "approval_policy", ops: &[SetPolicy::NAME], about, set, now };
 
 fn read(input: &Value) -> Result<SetPolicyIn, Fault> {
     serde_json::from_value(input.clone())
@@ -199,7 +200,8 @@ fn reads(v: &View, place: &Scope, operations: &BTreeSet<String>) -> Result<ruleb
         Some(op) => format!("{} ({o})", op.title),
         None => format!("Everything in {}", o.trim_end_matches(".*")),
     };
-    let mut says = vec!["Agents and programs have to wait until a person approved exactly what they want to do:".to_owned()];
+    let mut says =
+        vec!["Agents and programs have to wait until a person approved exactly what they want to do:".to_owned()];
     if operations.is_empty() {
         says = vec!["This rule ends.".into()];
     }

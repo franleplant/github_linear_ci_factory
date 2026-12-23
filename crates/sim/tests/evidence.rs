@@ -1052,8 +1052,7 @@ fn what_a_change_still_has_to_show_is_known() {
     let set = json!({ "team": "core", "title": "Cap it", "criteria": ["Never more than 100", "It is fast"] });
     let t = l.ask(&boss, "tickets.create", set).unwrap();
     let id = t["id"].as_str().unwrap().to_owned();
-    let ids: Vec<String> =
-        (0..2).map(|n| format!("{id}-{}", t["criteria"][n]["id"].as_str().unwrap())).collect();
+    let ids: Vec<String> = (0..2).map(|n| format!("{id}-{}", t["criteria"][n]["id"].as_str().unwrap())).collect();
     let main = l.push(&boss, "main", &[], &[("README.md", "Shop\n")]);
     let files = [("README.md", "Shop\n"), ("src/cap.rs", CODE), ("src/proofs.rs", PROOF)];
     let head = l.push(&ada, "pr-1", &[main], &files);
@@ -1092,7 +1091,10 @@ fn what_a_change_still_has_to_show_is_known() {
 
     // Everyone sees it, and it supports nothing.
     let s = standing(&mut l, &ids[1]);
-    assert_eq!((&s["not_shown"]["why"], &s["standing"]["supported"]), (&json!("There is no benchmark yet."), &json!(false)));
+    assert_eq!(
+        (&s["not_shown"]["why"], &s["standing"]["supported"]),
+        (&json!("There is no benchmark yet."), &json!(false))
+    );
     assert_eq!(l.view(&ben, "pull:1")["no_scenes"]["why"], "No browser here.");
     // Taken back, it is owed again.
     l.ask(&ada, "evidence.not_shown", json!({ "on": "pull:1", "claim": ids[1], "undo": true })).unwrap();

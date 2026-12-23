@@ -65,11 +65,18 @@ fn an_action_that_needs_approval_is_done_once_exactly_as_a_person_approved_it() 
 
     // Nothing happens but a question, which says what would happen and why it has to wait.
     let r = no(s.rename(&bot, "New"));
-    assert!(r.message.contains("needs a person's approval") && r.message.contains("A title was lost once"), "{}", r.message);
+    assert!(
+        r.message.contains("needs a person's approval") && r.message.contains("A title was lost once"),
+        "{}",
+        r.message
+    );
     assert_eq!(s.title(), "Free");
     let all = s.open();
     let [a] = all.as_slice() else { panic!("{all:?}") };
-    assert_eq!((&a["input"]["title"], &a["by"]["member"], &a["title"]), (&json!("New"), &json!(bot.member), &json!("Edit ticket")));
+    assert_eq!(
+        (&a["input"]["title"], &a["by"]["member"], &a["title"]),
+        (&json!("New"), &json!(bot.member), &json!("Edit ticket"))
+    );
     let would = a["would"].as_array().unwrap();
     assert!(would.iter().any(|w| w["to"] == json!(format!("ticket:{}", s.ticket))), "{a}");
     assert_eq!(would.len(), a["happens"].as_array().unwrap().len());
@@ -156,14 +163,24 @@ fn a_person_on_screen_needs_no_approval_and_their_program_does() {
     let mut s = Set::new();
     let ada = s.l.ada.clone();
     s.needs("team:core", &["tickets.update"]);
-    let on = |route: &str, client: Option<&str>| Actor { client: client.map(Into::into), ..Actor::member(&ada.member, route) };
+    let on = |route: &str, client: Option<&str>| Actor {
+        client: client.map(Into::into),
+        ..Actor::member(&ada.member, route)
+    };
     s.rename(&on("web", None), "By hand").unwrap();
     no(s.rename(&on("mcp", Some("Editor")), "By a program"));
     no(s.rename(&on("api", None), "By a script"));
     // A preview says so, and asks nobody.
     let before = s.open().len();
     let i = json!({ "ticket": s.ticket, "title": "Tried" });
-    let preview = kernel::Request { actor: s.bot.clone(), op: "tickets.update".into(), input: i, key: None, expect: None, preview: true };
+    let preview = kernel::Request {
+        actor: s.bot.clone(),
+        op: "tickets.update".into(),
+        input: i,
+        key: None,
+        expect: None,
+        preview: true,
+    };
     assert!(s.l.engine.run(sim::lab::REALM, preview, s.l.now).is_err());
     assert_eq!(s.open().len(), before);
 }

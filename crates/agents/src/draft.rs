@@ -174,66 +174,68 @@ impl Command for Begin {
     }
 }
 pub(crate) fn begin(tx: &mut Tx, i: BeginIn, improves: Option<Improves>) -> Result<Drafted, Fault> {
-        let place = match (i.what, i.place) {
-            (What::Workflow, Some(p)) => {
-                tx.require(&p, Level::Write)?;
-                p
+    let place = match (i.what, i.place) {
+        (What::Workflow, Some(p)) => {
+            tx.require(&p, Level::Write)?;
+            p
+        }
+        (What::Workflow, None) => return Err(Fault::invalid("Say where the workflow belongs, such as team:core.")),
+        (What::Agent, None) => Scope::org(),
+        (What::Agent, Some(_)) => return Err(Fault::invalid("An agent belongs to no place. Leave the place out.")),
+    };
+    tx.require(&Scope::org(), Level::Read)?;
+    let by = tx.actor().member.clone();
+    tx.require(&Scope::member(&by), Level::Write)?;
+    let (wish, before) = (i.wish.trim().to_owned(), i.text.unwrap_or_default());
+    if wish.is_empty() {
+        return Err(Fault::invalid("Say what it should do."));
+    }
+    if wish.len() > WISH || before.len() > LONGEST {
+        return Err(Fault::invalid("This is too long. Describe it in fewer words."));
+    }
+    let id = tx.new_id();
+    tx.as_system(WHY, |tx| {
+        if engine::stopped(tx, &place)? {
+            return Err(Fault::conflict("All agent activity here is stopped."));
+        }
+        for old in tx.list::<Draft>(&(by.clone(),), None, usize::MAX)?.items {
+            if old.state == State::Writing {
+                return Err(Fault::conflict("Something is being written for you already. Wait until it is done."));
             }
-            (What::Workflow, None) => return Err(Fault::invalid("Say where the workflow belongs, such as team:core.")),
-            (What::Agent, None) => Scope::org(),
-            (What::Agent, Some(_)) => return Err(Fault::invalid("An agent belongs to no place. Leave the place out.")),
+            if tx.now().saturating_sub(old.at) > KEPT {
+                tx.remove(&old)?;
+            }
+        }
+        let (provider, model) = providers::find(tx, i.model.as_deref())?.ok_or_else(|| match &i.model {
+            Some(m) => Fault::invalid(format!("There is no model called {m} here.")),
+            None => Fault::conflict(
+                "No model is connected yet. Someone who manages the organization can connect one under Agents, Models.",
+            ),
+        })?;
+        let mut d = Draft {
+            id,
+            by,
+            what: i.what,
+            place,
+            before,
+            wish,
+            improves,
+            system: String::new(),
+            state: State::Writing,
+            text: String::new(),
+            said: String::new(),
+            provider: provider.id,
+            model,
+            rounds: Vec::new(),
+            failures: 0,
+            request: 0,
+            aside: 0,
+            cost: 0,
+            at: tx.now(),
         };
-        tx.require(&Scope::org(), Level::Read)?;
-        let by = tx.actor().member.clone();
-        tx.require(&Scope::member(&by), Level::Write)?;
-        let (wish, before) = (i.wish.trim().to_owned(), i.text.unwrap_or_default());
-        if wish.is_empty() {
-            return Err(Fault::invalid("Say what it should do."));
-        }
-        if wish.len() > WISH || before.len() > LONGEST {
-            return Err(Fault::invalid("This is too long. Describe it in fewer words."));
-        }
-        let id = tx.new_id();
-        tx.as_system(WHY, |tx| {
-            if engine::stopped(tx, &place)? {
-                return Err(Fault::conflict("All agent activity here is stopped."));
-            }
-            for old in tx.list::<Draft>(&(by.clone(),), None, usize::MAX)?.items {
-                if old.state == State::Writing {
-                    return Err(Fault::conflict("Something is being written for you already. Wait until it is done."));
-                }
-                if tx.now().saturating_sub(old.at) > KEPT {
-                    tx.remove(&old)?;
-                }
-            }
-            let (provider, model) = providers::find(tx, i.model.as_deref())?.ok_or_else(|| match &i.model {
-                Some(m) => Fault::invalid(format!("There is no model called {m} here.")),
-                None => Fault::conflict("No model is connected yet. Someone who manages the organization can connect one under Agents, Models."),
-            })?;
-            let mut d = Draft {
-                id,
-                by,
-                what: i.what,
-                place,
-                before,
-                wish,
-                improves,
-                system: String::new(),
-                state: State::Writing,
-                text: String::new(),
-                said: String::new(),
-                provider: provider.id,
-                model,
-                rounds: Vec::new(),
-                failures: 0,
-                request: 0,
-                aside: 0,
-                cost: 0,
-                at: tx.now(),
-            };
-            d.system = system(tx, &d)?;
-            Ok(ask(tx, d, 0)?.seen())
-        })
+        d.system = system(tx, &d)?;
+        Ok(ask(tx, d, 0)?.seen())
+    })
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct WhichDraft {

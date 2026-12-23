@@ -79,7 +79,8 @@ pub fn act(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
 /// did (FAC-9).
 fn waits_for_approval(engine: &Engine, realm: &str, w: &Wish, r: &Refusal, now: u64) -> Result<bool, Fault> {
     let (w, r) = (w.clone(), r.clone());
-    let waits = engine.system(realm, "agents.waits", now, move |tx| people::waits_for_approval(tx, &w, &r).map(Value::from))?;
+    let waits =
+        engine.system(realm, "agents.waits", now, move |tx| people::waits_for_approval(tx, &w, &r).map(Value::from))?;
     Ok(waits.output == true)
 }
 fn refusal(r: Refusal) -> String {

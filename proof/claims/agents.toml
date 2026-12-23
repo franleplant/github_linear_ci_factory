@@ -754,3 +754,22 @@ covers = "code"
 file = "crates/sim/tests/evidence.rs"
 check = "what_a_change_still_has_to_show_is_known"
 limits = "Whether something visible changed goes by the endings of file names, such as .css and .tsx, so a change to what a page says that is made elsewhere is missed. Whether the check really shows the criterion is for a reviewer to accept."
+
+[[claim]]
+supports = ["FAC-4", "MCP-1"]
+claim = "An agent that runs elsewhere joins through MCP, takes a ticket, proposes a change and hands in evidence as a member with a sponsor. Nothing it does passes for work that Plumbline ran, and its evidence is marked as reported."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/mcp.rs"
+check = "an_agent_that_runs_elsewhere_works_as_a_member_with_a_sponsor"
+limits = "The messages are the ones an MCP client sends, but no real editor or terminal agent is connected here."
+
+[[claim]]
+supports = ["FAC-5"]
+completes = true
+claim = "An agent that works on code is given the guidance files of the repository, and its run shows which file it followed, at which version."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "an_agent_works_on_code_and_pushes_it"
+limits = "One file, AGENTS.md, in one repository, with a stand-in model. That a real model does what the file says is not shown."

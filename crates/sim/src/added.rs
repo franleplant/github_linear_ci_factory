@@ -1,8 +1,8 @@
 //! Random agents add agents, which add others, while a person changes what they may do, removes some
 //! and takes some over. A model written apart from the product says what each may do (CODE-18).
 
-use crate::lab::Lab;
 use crate::faults::FaultyStore;
+use crate::lab::Lab;
 use crate::rng::Rng;
 use kernel::{Actor, Level};
 use serde_json::json;

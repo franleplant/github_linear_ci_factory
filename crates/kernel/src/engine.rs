@@ -757,7 +757,9 @@ impl Engine {
 /// What looks at every command, such as whether a person has to approve it.
 fn checked(tx: &mut Tx, name: &'static str, input: &Value) -> Result<(), Fault> {
     let checks = tx.registry().checks.clone();
-    checks.into_iter().try_for_each(|c| tx.as_system("what a command did is checked for others", |tx| c(tx, name, input)))
+    checks
+        .into_iter()
+        .try_for_each(|c| tx.as_system("what a command did is checked for others", |tx| c(tx, name, input)))
 }
 
 /// The same request, however whoever sent it ordered its fields.

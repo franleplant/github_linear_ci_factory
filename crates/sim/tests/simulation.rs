@@ -9,9 +9,8 @@ use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
 use sim::{
-    added, approvals,
-    access, code, deployments, doors, evidence, exchanges, find, inbox, leaks, memories, pulls, queue, rulebook, runs,
-    tickets, trust, world,
+    access, added, approvals, code, deployments, doors, evidence, exchanges, find, inbox, leaks, memories, pulls,
+    queue, rulebook, runs, tickets, trust, world,
 };
 use std::sync::Arc;
 

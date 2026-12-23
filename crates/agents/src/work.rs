@@ -478,9 +478,7 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
     let found = match agent(tx, &wants.agent)? {
         None => Err(format!("There is no agent called {} that Plumbline runs.", wants.agent)),
         Some((m, _)) if !m.active => Err(format!("{} was removed.", m.name)),
-        Some((m, _)) if tx.is_paused(&m)? => {
-            Err(crate::added::why_paused(tx, &m)?)
-        }
+        Some((m, _)) if tx.is_paused(&m)? => Err(crate::added::why_paused(tx, &m)?),
         Some((m, g)) => {
             let g = rehearsed.clone().unwrap_or(g);
             choose(tx, &g.definition)?.map(|c| (m, g, c))

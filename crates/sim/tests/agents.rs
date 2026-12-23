@@ -1475,7 +1475,10 @@ fn an_agent_that_an_agent_added_is_held_to_it_until_a_person_takes_it_over() {
     let tree = |who: &str, id: &str| o.ok(who, "agents.get", json!({ "agent": id }))["tree"].clone();
     assert_eq!((&tree(&ana, &made)["by"], &tree(&ana, &top)["agents"]), (&json!([top]), &json!([made])));
     assert_eq!(tree(&ana, &last)["by"], json!([made]));
-    assert_eq!((&tree(&ana, &made)["can_take_over"], &tree(&o.owner, &made)["can_take_over"]), (&json!(false), &json!(true)));
+    assert_eq!(
+        (&tree(&ana, &made)["can_take_over"], &tree(&o.owner, &made)["can_take_over"]),
+        (&json!(false), &json!(true))
+    );
     // What it answers for hears of it.
     let inbox = o.ok(&o.owner, "inbox.list", json!({})).to_string();
     assert!(inbox.contains("An agent added this agent, and you answer for it."), "{inbox}");
@@ -1584,7 +1587,10 @@ fn an_improvement_is_proposed_from_failures_compared_and_applied_only_by_a_perso
     assert!(apply(&Actor { in_person: true, ..Actor::member(&ana, "web") }).is_err());
     assert_eq!(now()["version"], 1);
     apply(&owner).unwrap();
-    assert_eq!((&now()["version"], &now()["definition"]["instructions"]), (&json!(2), &json!("Ask which team it is for.")));
+    assert_eq!(
+        (&now()["version"], &now()["definition"]["instructions"]),
+        (&json!(2), &json!("Ask which team it is for."))
+    );
     assert!(apply(&owner).is_err(), "applied twice");
 }
 
@@ -1607,8 +1613,10 @@ fn an_agent_shows_each_criterion_or_says_that_it_could_not() {
     o.agent(&o.owner, &more).unwrap();
     let does = |operation: &str, input: Value| ("use", json!({ "operation": operation, "input": input }));
     let edit = json!({ "repo": shop, "from": base, "new_branch": "red", "message": "Red", "changes": add("a.css", "a { color: red }") });
-    let pull = json!({ "repo": shop, "branch": "red", "title": "Red links", "description": "As asked.", "closes": [id] });
-    let not = |claim: Value| does("evidence.not_shown", json!({ "on": "pull:1", "claim": claim, "why": "No browser." }));
+    let pull =
+        json!({ "repo": shop, "branch": "red", "title": "Red links", "description": "As asked.", "closes": [id] });
+    let not =
+        |claim: Value| does("evidence.not_shown", json!({ "on": "pull:1", "claim": claim, "why": "No browser." }));
     o.says(vec![
         vec![does("code.edit", edit)],
         vec![does("pulls.create", pull)],

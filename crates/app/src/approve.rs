@@ -59,10 +59,16 @@ fn ask(tx: &mut Tx, id: &str) -> Result<(), Fault> {
         options: vec![
             PollChoice {
                 label: "Approve".into(),
-                consequence: "It is done once, exactly as shown. If something it touches changes first, you are asked again.".into(),
+                consequence:
+                    "It is done once, exactly as shown. If something it touches changes first, you are asked again."
+                        .into(),
                 approves: true,
             },
-            PollChoice { label: "Refuse".into(), consequence: "Nothing changes, and whoever asked is told.".into(), approves: false },
+            PollChoice {
+                label: "Refuse".into(),
+                consequence: "Nothing changes, and whoever asked is told.".into(),
+                approves: false,
+            },
         ],
         ask,
         needs_person: true,
