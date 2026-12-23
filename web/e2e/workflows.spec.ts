@@ -643,13 +643,13 @@ test("a person sees what an agent had a part in, and accepts it", { tag: "@film"
   await open(page, `workflows/w/${w.id}`);
   const made = page.getByRole("status").filter({ hasText: "Agents had a part in this" });
   await expect(made.getByText("Pilot")).toBeVisible();
-  await expect(made.getByText("Change things in team:customs")).toBeVisible();
+  await expect(made.getByText("Change things in Customs")).toBeVisible();
   await say(page, "An agent added this workflow. So it can do no more than that agent, whatever its text says.");
   await look(page);
   await page.screenshot({ path: "../evidence-out/made-by-an-agent.png", fullPage: true });
   await made.getByRole("button", { name: "Accept as it stands" }).click();
   const all = page.getByRole("dialog");
-  await expect(all.getByText("Change things in team:customs")).toBeVisible();
+  await expect(all.getByText("Change things in Customs")).toBeVisible();
   await say(page, "Sam reads what it does, and what it may do from now on, and accepts it.");
   await look(page);
   await all.getByRole("button", { name: "Accept as it stands" }).click();
