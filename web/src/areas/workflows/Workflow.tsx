@@ -30,7 +30,12 @@ function useChecked(place: string, text: string) {
     return () => clearTimeout(timer);
   }, [text]);
   const now = useRead("workflows.check", { place, text: settled });
-  return { read: now, checked: useDeferredValue(now.data) };
+  // What was found last stays until the next answer. Without it the drawing would close whatever is open in it.
+  const [found, setFound] = useState(now.data);
+  useEffect(() => {
+    if (now.data) setFound(now.data);
+  }, [now.data]);
+  return { read: now, checked: useDeferredValue(now.data ?? found) };
 }
 
 /** What a workflow could do, in words, for whoever turns it on (WF-9). */
