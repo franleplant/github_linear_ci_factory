@@ -45,10 +45,11 @@ from your environment, by their names. Files that Git ignores are left out.
 --results FILE     Outputs of steps that are not to be done, as JSON, by the step's id.
 --keep DIR         Where to put the files that steps keep.
 
-It needs Linux, bwrap, unshare, nsenter, skopeo, umoci, git, tar and gzip. Start it as root, so that images
-find all the users they expect: a step is never root outside its own container. As another user,
-images that switch users do not work, and limits on memory and processors are only kept if that
-user may set them. HTTPS_PROXY and NO_PROXY are used if they are set.";
+It needs Linux, bwrap 0.11 or newer, unshare, nsenter, skopeo, umoci, git, tar and gzip. Start it
+as root, so that images find all the users they expect: a step is never root outside its own
+container. As another user, images that switch users do not work, and limits on memory and
+processors are only kept if that user may set them. Where unshare is older than 2.40 it also needs newuidmap, and the line
+root:100000:65536 in /etc/subuid and /etc/subgid. HTTPS_PROXY and NO_PROXY are used if they are set.";
 
 /// Has what most builds need, so that a first workflow works without choosing one.
 const IMAGE: &str = "docker.io/library/buildpack-deps:bookworm";
@@ -178,9 +179,14 @@ fn prepare(o: &Options, usual: &str, url: String, org: String, reach: Reach) -> 
     look.args(["test", "-x"]).arg(&steps);
     if run(&mut look, "Opening the folder", &|| true).is_err() {
         let why = "Steps cannot use {}. Every folder above it has to let other users through, and this machine has to \
-                   allow user namespaces, with unshare installed.";
+                   allow user namespaces, with what `runner --help` says it needs.";
         return Err(Trouble::Failed(why.replace("{}", &dir.display().to_string())));
     }
+    let mut layers = unprivileged(users);
+    layers.args(["bwrap", "--ro-bind", "/", "/", "--tmpfs", "/tmp", "--overlay-src"]).arg(&steps);
+    layers.args(["--tmp-overlay", "/tmp/layers", "--", "true"]);
+    let why = "Trying how a step gets its container. It needs bwrap 0.11 or newer, and a machine that lets it in";
+    run(&mut layers, why, &|| true)?;
     let limits = Limits::find();
     if limits == Limits::None {
         eprintln!("Steps can use all memory and processors here, because this user may not limit them.");

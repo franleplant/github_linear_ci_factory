@@ -61,7 +61,7 @@ impl Site {
         runtime.spawn(async { axum::serve(listener, app).await.unwrap() });
         let door = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
         let ssh = door.local_addr().unwrap().port();
-        runtime.spawn(server::ssh::serve(door, engine.clone(), host.clone(), address, key));
+        runtime.spawn(server::ssh::serve(std::future::pending(), door, engine.clone(), host.clone(), address, key));
         let s = Site { engine, folder, at, boss, ssh, mirrors, host, _runtime: runtime };
         s.ask("access.add_token", json!({ "name": "boss", "hash": sha256_hex(b"boss") })).unwrap();
         s

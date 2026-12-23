@@ -16,6 +16,8 @@ Open http://localhost:8080 and create your account, with a passkey or a password
 
 Scripts and agents use access tokens, which you create on your page under Members. For an organization called `acme`, connect an MCP client to `http://localhost:8080/mcp/acme` with one as a bearer token.
 
+To install it for a team, with backups and upgrades, see [docs/OPERATE.md](docs/OPERATE.md).
+
 ## Work on it
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains the structure, [docs/PROOF.md](docs/PROOF.md) how it is proved, and [docs/BUILD.md](docs/BUILD.md) how the work is split. `scripts/check.sh` runs every check.
