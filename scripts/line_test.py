@@ -186,6 +186,13 @@ def who_lost_to_a_conflict_goes_before_those_it_conflicts_with(hub):
     assert turn(hub) == [52] and not hub.comments
     hub.running.clear()
     assert turn(hub) == [53] and turn(hub) == [] and 51 in hub.comments
+    # It does not hold up another that lost.
+    hub.open(56, {"third": "A\n"}, labels=("land", "land-first"))
+    hub.open(57, {"third": "B\n"}, labels=("land", "land-first"))
+    hub.running.add(hub.pulls[57]["head"]["sha"])
+    assert turn(hub) == [56]
+    hub.running.clear()
+    assert turn(hub) == [] and hub.pulls.pop(57)
     # One whose checks fail holds up nobody.
     hub.open(54, {"other": "C\n"})
     hub.open(55, {"other": "D\n"}, labels=("land", "land-first"), red=True)
