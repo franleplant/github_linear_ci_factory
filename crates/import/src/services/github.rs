@@ -455,7 +455,7 @@ impl Read<'_> {
                     let id = text(&c["id"]);
                     let settled = root.is_none() && t["isResolved"] == true;
                     let under = root.clone();
-                    let data = Data::Comment(Comment { on: on.into(), under, text: body.clone(), lines, settled });
+                    let data = Data::Comment(Comment { on: on.into(), under, text: body.clone(), lines, settled, ..Comment::default() });
                     root.get_or_insert(id.clone());
                     let item = self.item(id, c, &body, data);
                     self.out.items.push(item);

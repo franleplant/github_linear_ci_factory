@@ -111,8 +111,10 @@ impl<F: Read + Seek> Export<'_, F> {
                 let members: Vec<String> = list(&c["members"]).filter_map(|m| self.who(m)).collect();
                 let by = self.who(&c["creator"]);
                 let at = c["created"].as_u64().unwrap_or(0) * 1000;
-                let purpose = self.words(&text(&c["purpose"]["value"])).0;
-                let topic = self.words(&text(&c["topic"]["value"])).0;
+                let purpose = self.words(&text(&c["purpose"]["value"]));
+                let topic = self.words(&text(&c["topic"]["value"]));
+                let mentions = [purpose.1, topic.1].concat();
+                let (purpose, topic) = (purpose.0, topic.0);
                 let archived = c["is_archived"] == true;
                 let label = match direct {
                     true => {
@@ -122,7 +124,7 @@ impl<F: Read + Seek> Export<'_, F> {
                     false => called.clone(),
                 };
                 let data = Data::Channel(Channel { name: called, purpose, topic, private, direct, archived, members });
-                self.out.items.push(Item { key, names: vec![label], url: None, by, at, mentions: vec![], data });
+                self.out.items.push(Item { key, names: vec![label], url: None, by, at, mentions, data });
             }
         }
         if first {
@@ -412,7 +414,7 @@ mod tests {
             (":tada: at 10:30, :shipit-x:", "🎉 at 10:30, :shipit-x:"),
             (":+1::skin-tone-2: ok", "👍 ok"),
             ("run `a *b* &lt;c&gt;` ```x &amp; y``` done", "run `a *b* <c>`\n```\nx & y\n```\n done"),
-            ("&gt; quoted\na < b", "> quoted\na  b"),
+            ("&gt; quoted\na &lt; b", "> quoted\na < b"),
         ] {
             assert_eq!(e.words(slack).0, want, "{slack}");
         }

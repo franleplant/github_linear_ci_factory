@@ -90,13 +90,20 @@ impl Into {
     }
     /// The contents of a file from there, if it could be brought.
     pub fn file(&self, v: &View, url: &str) -> Result<Option<files::store::Kept>, Fault> {
-        let c = v.get::<Carried>(&(self.import.id.clone(), url.to_owned()))?;
+        let c = v.get::<Carried>(&(self.import.id.clone(), crate::read::place_of(url).to_owned()))?;
         Ok(c.and_then(|c| c.kept).map(|(hash, size, media)| files::store::Kept { hash, size, media }))
     }
     /// Text of an item, with links to what it mentions.
     pub fn text(&self, v: &View, item: &Item, text: &str) -> Result<String, Fault> {
         let mut text = text.to_owned();
         for (word, key) in &item.mentions {
+            if let Some(person) = key.strip_prefix("person ") {
+                // Only whoever is a member can be mentioned. Of the others, their name is left.
+                if let Some(k) = v.get::<Known>(&person.to_owned())? {
+                    text = whole(&text, word, &k.member.map_or(k.name, |m| format!("@member:{m}")));
+                }
+                continue;
+            }
             if let Some(subject) = self.subject(v, key)? {
                 text = whole(&text, word, &subject);
             }
@@ -253,6 +260,17 @@ fn step(tx: &mut Tx, n: &Next, few: usize, left: Option<&(usize, String)>) -> Re
             Err(_) if !first => {}
             Err(why) => {
                 count.left_out += 1;
+                // One line for what was left out is enough, without all that was said there.
+                let on = match &item.data {
+                    Data::Comment(c) => Some(&c.on),
+                    Data::Review(r) => Some(&r.on),
+                    _ => None,
+                };
+                if let Some(on) = on
+                    && to.subject(tx, on)?.is_none()
+                {
+                    continue;
+                }
                 let key = item.label();
                 miss(tx, &mut i, Missed { key, part: None, why, instead: None })?;
             }

@@ -4,13 +4,14 @@
 use crate::Targets;
 use crate::item::{Attached, Batch, Item, Missed, What};
 use crate::model::*;
-use crate::services::{Out, Trouble, beads, github, gitlab, jira, linear};
+use crate::services::{Out, Trouble, beads, github, gitlab, jira, linear, slack};
 use crate::write::matched;
-use files::store::Files;
+use files::store::{Files, Reading};
 use kernel::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::{self, Read, Seek, SeekFrom};
 use workflows::outside::Outside;
 use workflows::vault::Vault;
 
@@ -115,11 +116,35 @@ fn batch(
         }
         Service::Linear => Ok(linear::read(&out()?, &i.within, after)),
         Service::Jira => Ok(jira::read(&out()?, &i.within, after)),
-        Service::Beads => {
+        Service::Slack | Service::Beads => {
             let hash = i.file.as_ref().ok_or_else(|| Fault::Broken("an import from a file without one".into()))?;
-            let bytes = engine.service::<Files>()?.read(hash)?;
+            let files = engine.service::<Files>()?;
+            if i.from == Service::Slack {
+                let file = Whole(Reading { from: files.open(hash)?, at: 0 });
+                return Ok(slack::read(std::io::BufReader::new(file), after).map_err(Trouble::Never));
+            }
+            let bytes = files.read(hash)?;
             Ok(beads::read(&String::from_utf8_lossy(&bytes), after).map_err(Trouble::Never))
         }
+    }
+}
+
+/// A file of any size, of which only the parts that are needed are read.
+struct Whole(Reading);
+impl Read for Whole {
+    fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
+        self.0.read(into)
+    }
+}
+impl Seek for Whole {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        let at = match to {
+            SeekFrom::Start(n) => Some(n),
+            SeekFrom::End(n) => self.0.from.size().checked_add_signed(n),
+            SeekFrom::Current(n) => self.0.at.checked_add_signed(n),
+        };
+        self.0.at = at.ok_or(io::ErrorKind::InvalidInput)?;
+        Ok(self.0.at)
     }
 }
 
@@ -191,6 +216,11 @@ fn order(engine: &Engine, realm: &str, i: &Import, now: u64) -> Result<Found, Fa
     })
 }
 
+/// The address of a file without what a service adds to it, such as a key.
+pub fn place_of(url: &str) -> &str {
+    url.split(['?', '#']).next().unwrap_or(url)
+}
+
 pub fn on_read(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), Fault> {
     let a: Asked = serde_json::from_value(payload.clone())?;
     let Some(mut i) = tx.get::<Import>(&a.import)? else { return Ok(()) };
@@ -227,7 +257,10 @@ pub fn on_read(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), Fault
         miss(tx, &mut i, m)?;
     }
     for (file, of) in f.files {
-        let c = Carried { import: i.id.clone(), url: file.url, name: file.name, of, wanted: true, kept: None };
+        // What comes after the address itself can change, and can be a key.
+        let url = place_of(&file.url).to_owned();
+        let from = Some(file.url);
+        let c = Carried { import: i.id.clone(), url, from, name: file.name, size: file.size, of, wanted: true, kept: None };
         if tx.get::<Carried>(&c.key())?.is_none_or(|c| c.kept.is_none()) {
             tx.put(&c)?;
         }

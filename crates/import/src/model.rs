@@ -24,13 +24,14 @@ pub enum Service {
     Beads,
 }
 impl Service {
-    pub const ALL: [Service; 6] = [Service::GitHub, Service::GitLab, Service::Linear, Service::Jira, Service::Beads];
+    pub const ALL: [Service; 6] = [Service::GitHub, Service::GitLab, Service::Linear, Service::Jira, Service::Slack, Service::Beads];
     pub fn name(self) -> &'static str {
         match self {
             Service::GitHub => "GitHub",
             Service::GitLab => "GitLab",
             Service::Linear => "Linear",
             Service::Jira => "Jira",
+            Service::Slack => "Slack",
             Service::Beads => "Beads",
         }
     }
@@ -175,7 +176,12 @@ impl Record for Chunk {
 pub struct Carried {
     pub import: String,
     pub url: String,
+    /// The whole address, while it is still wanted. It can hold a key.
+    #[serde(default)]
+    pub from: Option<String>,
     pub name: String,
+    #[serde(default)]
+    pub size: Option<u64>,
     /// What it belongs to, as people know it there.
     pub of: String,
     pub wanted: bool,

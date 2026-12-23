@@ -32,13 +32,14 @@ import { ImportState } from "./state";
 import "./imports.css";
 
 const whats: Record<ImportedWhat, string> = {
+  channel: t("Channels"),
   repository: t("Repositories"),
   project: t("Projects"),
   cycle: t("Cycles"),
   ticket: t("Tickets"),
   pull: t("Pull requests"),
   release: t("Releases"),
-  comment: t("Comments"),
+  comment: t("Comments and messages"),
   review: t("Reviews"),
   link: t("Links between tickets"),
 };
@@ -114,7 +115,7 @@ function NewImport() {
       label={t("New import")}
       input={(form) => ({
         from: String(form.get("from")) as Ops["imports.start"]["input"]["from"],
-        team: String(form.get("team")),
+        team: given(form, "team"),
         file: given(form, "file"),
         address: given(form, "address"),
         user: given(form, "user"),
@@ -127,7 +128,7 @@ function NewImport() {
       <p className="muted">{t("This only reads. You see what it found before anything is written.")}</p>
       <SelectField name="from" label={t("From")} options={all.map((s) => ({ value: s.from, name: s.name }))} onChange={setChosen} />
       {source?.asks.map((a) => <Asked key={`${source.from} ${a}`} what={a} of={source} />)}
-      <SelectField name="team" label={t("Into the team")} options={teams.data?.items.map((x) => ({ value: x.scope.replace("team:", ""), name: x.name })) ?? []} />
+      {source?.brings.includes("ticket") && <SelectField name="team" label={t("Into the team")} options={teams.data?.items.map((x) => ({ value: x.scope.replace("team:", ""), name: x.name })) ?? []} />}
       <TextField name="name" label={t("Name")} hint={t("The name of the file or the service, if you leave this empty.")} maxLength={200} />
     </FormButton>
   );
@@ -142,7 +143,7 @@ function All() {
         empty={(r) =>
           r.items.length === 0 && (
             <Notice title={t("Nothing was imported yet")}>
-              <p>{t("Bring in tickets from another service, with who wrote them and when. You look at everything first, and can repeat it later to pick up what changed.")}</p>
+              <p>{t("Bring in repositories, tickets and channels from another service, with who wrote what and when. You look at everything first, and can repeat it later to pick up what changed.")}</p>
             </Notice>
           )
         }
@@ -317,7 +318,7 @@ function Detail(p: { of: Import; tab: string }) {
         <Row
           key={f.key}
           title={f.title}
-          {...(f.subject?.startsWith("ticket:") ? { to: `/tickets/${f.subject.slice(7)}` } : {})}
+          {...(f.subject ? { to: `/at/${f.subject}` } : {})}
           meta={
             <>
               <span className="mono muted">{f.key}</span>
@@ -351,7 +352,7 @@ function Actions(p: { of: Import }) {
           {i.address ? (
             <TextField name="key" label={t("New key")} hint={t("Without one, the last key is used again.")} type="password" autoComplete="off" />
           ) : (
-            <FileField label={t("New export")} hint={t("Without one, the last file is read again.")} accept={[".jsonl"]} />
+            <FileField label={t("New export")} hint={t("Without one, the last file is read again.")} accept={i.from === "slack" ? [".zip"] : [".jsonl"]} />
           )}
         </FormButton>
       )}
@@ -402,7 +403,7 @@ function One() {
             <Side title={t("Details")}>
               <Facts
                 facts={[
-                  [t("Into"), <Reference key="team" subject={`team:${i.team}`} />],
+                  ...(i.team ? [[t("Into"), <Reference key="team" subject={`team:${i.team}`} />] as [string, ReactNode]] : []),
                   [t("Started by"), <Who key="by" id={i.by} />],
                   [t("Times read"), String(i.round)],
                 ]}

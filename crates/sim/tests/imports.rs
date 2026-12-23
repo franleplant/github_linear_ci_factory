@@ -16,6 +16,8 @@ use std::sync::Arc;
 
 #[path = "imports/services.rs"]
 mod services;
+#[path = "imports/slack.rs"]
+mod slack;
 
 struct Org {
     engine: Engine,
@@ -63,7 +65,7 @@ impl Org {
     }
     /// One worker does one thing. A server that lost its answer leaves the work for later.
     fn work(&self) -> bool {
-        let reading = ["imports: reading", "imports: writing", "imports: accepting"];
+        let reading = ["imports: reading", "imports: files", "imports: writing", "imports: accepting"];
         reading.iter().any(|w| match self.engine.registry().workers[w](&self.engine, "r", self.now.get()) {
             Ok(did) => did,
             Err(Fault::Store(_)) => true,
@@ -72,12 +74,18 @@ impl Org {
     }
     fn settle(&self) {
         // What a server that stopped had taken is free again after a while, for the next one.
-        for _ in 0..20 {
+        for _ in 0..1000 {
+            let mut did = false;
             while self.work() {
+                did = true;
                 self.now.set(self.now.get() + 1000);
             }
             self.now.set(self.now.get() + 600_000);
+            if !did {
+                return;
+            }
         }
+        panic!("it never comes to an end");
     }
     fn read(&self, issues: &[Value]) -> Value {
         let file = self.upload(issues);

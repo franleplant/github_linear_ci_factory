@@ -239,6 +239,7 @@ pub(crate) fn begin(s: &Spot) -> Conversation {
         last: 0,
         last_by_person: 0,
         first: 1,
+        imported: 0,
         count: 0,
         last_at: 0,
         changed: 0,

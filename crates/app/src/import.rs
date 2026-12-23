@@ -4,6 +4,7 @@ use crate::objects::Product;
 use ::import::item::{Course, Data, Item, Link, PullCourse, Stage, Verdict, What};
 use ::import::write::Into;
 use ::import::{Ready, Target, Targets};
+use chat::arrive::Seen;
 use code::arrive::{self as repositories, ArrivingRelease, Fetched, Source};
 use kernel::*;
 use pulls::arrive::{self as proposals, ArrivingReview, LinesThere, MergedThere};
@@ -202,6 +203,13 @@ impl Target for Areas {
                     milestones: p.milestones.iter().map(one).collect(),
                 })?)
             }
+            Data::Channel(c) => Ok(serde_json::to_value(chat::arrive::ArrivingChannel {
+                by: writer(tx, to, item)?,
+                name: c.name.clone(),
+                purpose: to.text(tx, item, &c.purpose)?,
+                topic: to.text(tx, item, &c.topic)?,
+                archived: c.archived,
+            })?),
             Data::Cycle(c) => Ok(serde_json::to_value(ArrivingCycle {
                 number: c.number,
                 first_day: c.start.clone(),
@@ -277,6 +285,7 @@ impl Target for Areas {
                 repositories::release(v, repo, r)?.map(serde_json::to_value).transpose()?
             }
             What::Project => plans::project(v, id(subject))?.map(serde_json::to_value).transpose()?,
+            What::Channel => chat::arrive::channel(v, id(subject))?.map(serde_json::to_value).transpose()?,
             What::Cycle => plans::cycle(v, id(subject))?.map(serde_json::to_value).transpose()?,
             What::Ticket => arrive::now(v, id(subject))?.map(serde_json::to_value).transpose()?,
             What::Comment => chat::arrive::now(v, id(subject))?.map(serde_json::to_value).transpose()?,
@@ -337,11 +346,41 @@ impl Target for Areas {
                 let a: ArrivingCycle = serde_json::from_value(new)?;
                 Ok(format!("cycle:{}", plans::save_cycle(tx, old.map(id), &to.import.team, &a)?))
             }
+            What::Channel => {
+                let a: chat::arrive::ArrivingChannel = serde_json::from_value(new)?;
+                let (mut seen, mut members) = (Seen::ByEveryone, Vec::new());
+                if let Some(Data::Channel(c)) = data {
+                    for m in &c.members {
+                        members.extend(to.matched(tx, m)?);
+                    }
+                    seen = match (c.direct, c.private) {
+                        (true, _) => Seen::Direct,
+                        (_, true) => Seen::ByThoseIn,
+                        _ => Seen::ByEveryone,
+                    };
+                    if c.direct && members.len() < c.members.len() {
+                        return Err(Fault::conflict("Not everyone in it is a member here."));
+                    }
+                }
+                Ok(format!("channel:{}", chat::arrive::save_channel(tx, old.map(id), at, seen, &members, a)?))
+            }
             What::Comment => {
                 let a: chat::arrive::Arriving = serde_json::from_value(new)?;
                 let by = to.author(tx, &a.by)?;
                 let (on, text) = (a.conversation.clone(), a.text.clone());
+                let new = old.is_none();
                 let id = chat::arrive::save::<Product>(tx, old.map(id), &import, by.clone(), at, a)?;
+                if let (true, Some(Data::Comment(c))) = (new, data) {
+                    let mut files = Vec::new();
+                    for f in &c.files {
+                        files.extend(to.file(tx, &f.url)?.map(|k| (f.name.clone(), k)));
+                    }
+                    let mut reactions = Vec::new();
+                    for (emoji, who) in &c.reactions {
+                        reactions.push((emoji.clone(), to.member(tx, who)?));
+                    }
+                    chat::arrive::with(tx, &id, &files, &reactions)?;
+                }
                 if let (true, Some(Data::Comment(c))) = (on.starts_with("pull:"), data) {
                     let b = proposals::Beginning { import, by, at };
                     let there = |l: &::import::item::Lines| LinesThere {
@@ -410,7 +449,7 @@ impl Target for Areas {
             What::Project => v.get::<Project>(&id)?.map(|p| (p.scope(), p.origin)),
             What::Ticket => v.get::<Ticket>(&id)?.map(|t| (t.scope(), t.origin)),
             What::Comment => chat::spot::message_by_id(v, &id)?.map(|m| (m.place, m.origin)),
-            What::Cycle | What::Link => None,
+            What::Channel | What::Cycle | What::Link => None,
         })
     }
 

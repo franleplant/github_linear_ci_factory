@@ -105,3 +105,30 @@ covers = "code"
 file = "crates/server/tests/moving_in.rs"
 check = "a_repository_moves_here_from_gitlab_without_what_was_only_for_some"
 limits = "One small project. The commits come over HTTP from Git's own server, and the rest from a made-up GitLab that answers as its documentation says. Not tried with the real service."
+
+[[claim]]
+supports = ["ADM-4", "ADM-6"]
+claim = "Channels, messages, threads, files and reactions from the export of a Slack workspace keep their author and date, are unread to nobody, and a later export brings only what is new."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/imports/slack.rs"
+check = "channels_messages_and_files_arrive_from_slack_for_those_who_were_there"
+limits = "One export made up from what Slack documents, and a made-up server for its files. No export of a real workspace was tried."
+
+[[claim]]
+supports = ["ADM-4"]
+claim = "Private channels from Slack are seen only by members who were in them, also not by whoever imports them, and direct messages come only if everyone in them is a member."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/imports/slack.rs"
+check = "channels_messages_and_files_arrive_from_slack_for_those_who_were_there"
+limits = "Two private channels and two conversations. Whoever holds the export can read all of it outside Plumbline."
+
+[[claim]]
+supports = ["ADM-4"]
+claim = "Text written for Slack reads the same here: names, links, lists, quotes, code and emoji."
+level = "tested"
+covers = "code"
+file = "crates/import/src/services/slack.rs"
+check = "text_becomes_markdown"
+limits = "The examples in the test. An organization's own emoji stay as their name."

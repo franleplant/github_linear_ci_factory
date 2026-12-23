@@ -341,7 +341,7 @@ impl Read<'_> {
                 let key = format!("note {}", n["id"]);
                 let settled = root.is_none() && n["resolved"] == true;
                 let under = root.clone();
-                let data = Data::Comment(Comment { on: on.into(), under, text: body.clone(), lines, settled });
+                let data = Data::Comment(Comment { on: on.into(), under, text: body.clone(), lines, settled, ..Comment::default() });
                 root.get_or_insert(key.clone());
                 let item = self.item(key, n, &n["author"], &body, data);
                 self.out.items.push(item);

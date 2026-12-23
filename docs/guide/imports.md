@@ -22,7 +22,7 @@ Upload the file, and say which team gets the tickets:
 ```sh
 ISSUES=$(base64 -w0 issues.jsonl)
 FILE=$(plumbline files put issues.jsonl $ISSUES --only id)
-IMPORT=$(plumbline imports start beads core --file $FILE --only id)
+IMPORT=$(plumbline imports start beads --team core --file $FILE --only id)
 plumbline imports get $IMPORT
 ```
 
@@ -37,7 +37,7 @@ plumbline imports missed $IMPORT
 
 These are read over the network with a key that you make there. It only has to read. Plumbline seals it, sends it to nobody else, and never shows it again.
 
-For Linear, make a personal key under Settings, Security and access, and run `plumbline imports start linear core --key KEY --within ENG`. For Jira in the cloud, make an API token at id.atlassian.com, and run `plumbline imports start jira core --address https://shop.atlassian.net --user you@shop.example --key TOKEN --within SHOP`. Without `--within`, everything the key can read comes along.
+For Linear, make a personal key under Settings, Security and access, and run `plumbline imports start linear --team core --key KEY --within ENG`. For Jira in the cloud, make an API token at id.atlassian.com, and run `plumbline imports start jira core --address https://shop.atlassian.net --user you@shop.example --key TOKEN --within SHOP`. Without `--within`, everything the key can read comes along.
 
 Projects come with their milestones, which are the versions of a project in Jira. Cycles come from cycles in Linear and from sprints in Jira. Cycles of a team here follow each other, so import into a team that plans none of its own, and one team at a time. A sprint that overlaps with another is listed as not imported, and its tickets are in no cycle.
 
@@ -45,7 +45,7 @@ Files stay in the other service for now, and are listed as not imported.
 
 ## GitHub and GitLab
 
-A repository comes with everything around it: its commits, branches and tags, issues, pull requests with their reviews and comments on lines, and releases with their files. Milestones become projects. Give a key that may read it, and name each repository with its owner: `plumbline imports start github core --key TOKEN --within acme/shop`, or `gitlab` instead. For one on your own servers, add `--address https://github.shop.example`.
+A repository comes with everything around it: its commits, branches and tags, issues, pull requests with their reviews and comments on lines, and releases with their files. Milestones become projects. Give a key that may read it, and name each repository with its owner: `plumbline imports start github --team core --key TOKEN --within acme/shop`, or `gitlab` instead. For one on your own servers, add `--address https://github.shop.example`.
 
 Tickets go to the team you name, and each repository is made new. One that is private there is private here, and only whoever imports it can open it at first. The others are visible to the whole organization, and to nobody outside it.
 
@@ -54,6 +54,16 @@ Tickets go to the team you name, and each repository is made new. One that is pr
 - A pull request from someone's own copy of the repository arrives as it is now. New commits there do not.
 - While the import runs, the branches follow the other service. Once it has ended they are yours, and nothing here changes anything there.
 - Confidential issues and internal notes in GitLab stay there. So do pictures in texts, wikis, discussions and settings. The report lists them.
+
+## Slack
+
+An owner of the Slack workspace makes an export and downloads it as a ZIP file. Upload that file, and start with `plumbline imports start slack --file $FILE`. It needs no team, because it brings channels and messages, and no tickets.
+
+- Threads, reactions, files and the times of messages are kept. An export holds links to its files, so import it soon: the links stop working when someone revokes the export.
+- A private channel is seen by the members who were in it, and by nobody else, also not by whoever imports it. Match people to members before you begin.
+- Direct messages come along if everyone in them is a member here. The report lists the others.
+- Imported messages are unread to nobody, and notify nobody.
+- That someone joined or left a channel, canvases, and an organization's own emoji stay behind.
 
 ## Who is who
 

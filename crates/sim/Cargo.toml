@@ -36,5 +36,6 @@ proptest.workspace = true
 
 [dev-dependencies]
 import.workspace = true
+zip = { version = "8", default-features = false, features = ["deflate"] }
 hmac.workspace = true
 sha2.workspace = true

@@ -146,6 +146,16 @@ impl Query for Sources {
                 asks: vec![Asks::Address, Asks::User, Asks::Key, Asks::Within],
                 within: "Keys of projects in Jira, such as SHOP.".into(),
             },
+            Service::Slack => ImportSource {
+                asks: vec![Asks::File],
+                within: String::new(),
+                from,
+                name: from.name().into(),
+                brings: vec![What::Channel, What::Comment],
+                how: "Export the workspace in Slack, under Settings, Import/Export Data, and choose the ZIP file it gives you."
+                    .into(),
+                files: vec![".zip".into()],
+            },
             Service::Beads => ImportSource {
                 asks: vec![Asks::File],
                 within: String::new(),
@@ -165,8 +175,9 @@ operation!(Start: StartImport => Import, "imports.start", "Read import", "Reads 
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct StartImport {
     pub from: Service,
-    /// The team that gets the tickets.
-    pub team: String,
+    /// The team that gets the tickets. Not needed for what brings none, such as Slack.
+    #[serde(default)]
+    pub team: Option<String>,
     /// A file you uploaded, such as the export of Beads.
     #[serde(default)]
     pub file: Option<String>,
@@ -189,16 +200,18 @@ pub struct StartImport {
 impl Command for Start {
     fn run(tx: &mut Tx, i: StartImport) -> Result<Import, Fault> {
         admin(tx)?;
-        let team = Scope::team(&i.team);
-        if tx.get::<Place>(&team.0)?.is_none() {
-            return Err(Fault::not_found("such team"));
-        }
         let given = |s: Option<String>| s.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
+        let team = given(i.team).filter(|_| i.from != Service::Slack);
+        match &team {
+            Some(t) if tx.get::<Place>(&Scope::team(t).0)?.is_none() => return Err(Fault::not_found("such team")),
+            None if i.from != Service::Slack => return Err(Fault::invalid("Say which team gets the tickets.")),
+            _ => {}
+        }
         let (mut file, mut called) = (None, i.from.name().to_owned());
         let within: Vec<String> = i.within.into_iter().filter_map(|w| given(Some(w))).collect();
         let (key, mut address, user) = (given(i.key), None, given(i.user));
         let name = i.from.name();
-        if i.from == Service::Beads {
+        if matches!(i.from, Service::Slack | Service::Beads) {
             let id = given(i.file).ok_or_else(|| Fault::invalid(format!("Choose a file. {name} writes one.")))?;
             let f = take(tx, &id)?;
             (file, called) = (Some(f.hash), f.name);
@@ -251,7 +264,7 @@ impl Command for Start {
             id: tx.new_id(),
             from: i.from,
             name: name.chars().take(200).collect(),
-            team: i.team,
+            team: team.unwrap_or_default(),
             file,
             address,
             user,
