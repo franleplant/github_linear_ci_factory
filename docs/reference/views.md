@@ -1,0 +1,178 @@
+<!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
+# Reference: views
+
+Everything that can be done with views.
+
+## View
+
+A saved view: what it shows and how.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `views_get` |
+| Command line | `plumbline views get` |
+| API | `POST /api/v1/ORGANIZATION/views.get` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `view` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `changed_at` | number |  |
+| `id` | text |  |
+| `look` | {closed_days, fields, filter, group, layout, reverse, sort, teams} |  |
+| `name` | text |  |
+| `owner` | text |  |
+| `place` | text | The team it is shared with, or the member it belongs to alone. |
+
+
+## Graph of tickets
+
+What waits on what among the open tickets that fit, the longest chain of work that is left, and what finishing each ticket makes ready.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `views_graph` |
+| Command line | `plumbline views graph` |
+| API | `POST /api/v1/ORGANIZATION/views.graph` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `limit` | number | Optional. At most this many tickets in each group. 100 if left out, 500 at most. |
+| `look` | {closed_days, fields, filter, group, layout, reverse, sort, teams} | Optional. |
+| `view` | text | Optional. A saved view. What `look` says is then not used. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `chain` | list of text | The longest chain of work that is left, the one to start with first. Estimates count, and a ticket without one counts as 1. |
+| `cut` | yes or no |  |
+| `length` | number | How much work the chain is. |
+| `nodes` | list of {elsewhere, ticket, unblocks, waits_on} |  |
+
+
+## Views
+
+The saved views you can use: your own and those shared with your teams. Pinned ones come first.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `views_list` |
+| Command line | `plumbline views list` |
+| API | `POST /api/v1/ORGANIZATION/views.list` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `team` | text | Optional. Only those shared with this team, and your own. |
+
+
+## Pin view
+
+Keeps a view within reach for you, or stops doing so.
+
+| Through | Call |
+|---|---|
+| MCP | `views_pin` |
+| Command line | `plumbline views pin` |
+| API | `POST /api/v1/ORGANIZATION/views.pin` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pinned` | yes or no |  |
+| `view` | text |  |
+
+
+## Remove view
+
+Removes a saved view for everyone who uses it. The tickets stay as they are.
+
+Has consequences that are hard to undo. Preview it first.
+
+| Through | Call |
+|---|---|
+| MCP | `views_remove` |
+| Command line | `plumbline views remove` |
+| API | `POST /api/v1/ORGANIZATION/views.remove` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `view` | text |  |
+
+
+## Save view
+
+Keeps a way of looking at tickets, for yourself or for a team.
+
+| Through | Call |
+|---|---|
+| MCP | `views_save` |
+| Command line | `plumbline views save` |
+| API | `POST /api/v1/ORGANIZATION/views.save` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `look` | {closed_days, fields, filter, group, layout, reverse, sort, teams} |  |
+| `name` | text |  |
+| `share_with` | text | Optional. Share it with this team. Otherwise only you see it. |
+| `view` | text | Optional. Changes this one. Leave it out for a new view. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `changed_at` | number |  |
+| `id` | text |  |
+| `look` | {closed_days, fields, filter, group, layout, reverse, sort, teams} |  |
+| `name` | text |  |
+| `owner` | text |  |
+| `place` | text | The team it is shared with, or the member it belongs to alone. |
+
+
+## Look at tickets
+
+Tickets of one or more teams, filtered, grouped and sorted as you say. Give the identifier of a saved view, or say what you want to see.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `views_show` |
+| Command line | `plumbline views show` |
+| API | `POST /api/v1/ORGANIZATION/views.show` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `limit` | number | Optional. At most this many tickets in each group. 100 if left out, 500 at most. |
+| `look` | {closed_days, fields, filter, group, layout, reverse, sort, teams} | Optional. |
+| `view` | text | Optional. A saved view. What `look` says is then not used. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `cut` | yes or no | There was too much to look at everything. Narrow it down. |
+| `groups` | list of {count, estimate, key, tickets} | In the order to show them. One group without a key if nothing was asked to group by. |

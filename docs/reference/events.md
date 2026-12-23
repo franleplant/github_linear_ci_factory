@@ -170,6 +170,34 @@ A check passed or failed on an exact version of the code.
 | `tree` | text |  |
 
 
+## cycle.ended
+
+A cycle of a team ended, and its unfinished tickets went on to the next.
+
+| Field | Value | |
+|---|---|---|
+| `cycle` | text |  |
+| `rolled_over` | number |  |
+
+
+## cycle.planned
+
+The coming cycles of a team were laid out, or changed.
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+
+
+## cycle.started
+
+A cycle of a team began.
+
+| Field | Value | |
+|---|---|---|
+| `cycle` | text |  |
+
+
 ## emergency.lifted
 
 An emergency stop was lifted. Runs it paused can be continued.
@@ -186,6 +214,24 @@ All agent activity in a place was stopped at once.
 | Field | Value | |
 |---|---|---|
 | `place` | text |  |
+
+
+## initiative.changed
+
+A larger goal for projects was edited.
+
+| Field | Value | |
+|---|---|---|
+| `initiative` | text |  |
+
+
+## initiative.created
+
+A larger goal for projects was created.
+
+| Field | Value | |
+|---|---|---|
+| `initiative` | text |  |
 
 
 ## invitation.accepted
@@ -373,6 +419,45 @@ Plumbline stopped sending to an address, because nothing had reached it for days
 | Field | Value | |
 |---|---|---|
 | `address` | text |  |
+
+
+## project.changed
+
+A project was edited.
+
+| Field | Value | |
+|---|---|---|
+| `fields` | list of text |  |
+| `project` | text |  |
+
+
+## project.created
+
+A project was created.
+
+| Field | Value | |
+|---|---|---|
+| `project` | text |  |
+
+
+## project.ended
+
+A project was done or cancelled.
+
+| Field | Value | |
+|---|---|---|
+| `project` | text |  |
+| `state` | active\|paused\|done\|cancelled\|planned |  |
+
+
+## project.update_posted
+
+Someone said how a project is going.
+
+| Field | Value | |
+|---|---|---|
+| `health` | on_track\|at_risk\|off_track |  |
+| `project` | text |  |
 
 
 ## proposal.asked
@@ -891,6 +976,34 @@ An access token was revoked.
 | Field | Value | |
 |---|---|---|
 | `client` | text |  |
+
+
+## view.pinned
+
+Someone pinned or unpinned a view.
+
+| Field | Value | |
+|---|---|---|
+| `pinned` | yes or no |  |
+| `view` | text |  |
+
+
+## view.removed
+
+A view of tickets was removed.
+
+| Field | Value | |
+|---|---|---|
+| `view` | text |  |
+
+
+## view.saved
+
+A view of tickets was saved or changed.
+
+| Field | Value | |
+|---|---|---|
+| `view` | text |  |
 
 
 ## work.ended

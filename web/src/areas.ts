@@ -3,12 +3,14 @@
 import { outgoing } from "./areas/outgoing/area";
 import { activity } from "./areas/activity/area";
 import { members } from "./areas/access/area";
+import { plans } from "./areas/plans/area";
 import { tickets } from "./areas/tickets/area";
 import { organization } from "./areas/access/settings";
 import type { Area } from "./ui";
 
 export const areas: Area[] = [
   tickets, //
+  plans,
   members,
   activity,
   outgoing,

@@ -1,4 +1,4 @@
-import { CircleDot, CopyPlus, Split } from "lucide-react";
+import { CircleDot, CopyPlus, Eye, Split } from "lucide-react";
 import { lazy } from "react";
 import { call } from "../../api/client";
 import { t } from "../../text";
@@ -44,6 +44,13 @@ export const tickets: Area = {
         const p = await call("proposals.get", { proposal: id });
         return { title: titleOfGoal(p.goal), status: <ProposalMark state={p.state} /> };
       },
+    },
+    {
+      kind: "view",
+      name: t("View"),
+      icon: Eye,
+      to: (id) => `/tickets/view/${id}`,
+      look: async (id) => ({ title: (await call("views.get", { view: id })).name }),
     },
     {
       kind: "template",

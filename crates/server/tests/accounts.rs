@@ -232,7 +232,9 @@ async fn a_password_needs_its_code_and_guessing_stops() {
         ana.no("/auth/password/set", set(bad, &code(0))).await;
     }
     ana.no("/auth/password/set", set("correct horse battery", "000000")).await;
-    ana.ok("/auth/password/set", set("correct horse battery", &code(0))).await;
+    // Kept, because asking for the code again later can give the next one.
+    let used = code(0);
+    ana.ok("/auth/password/set", set("correct horse battery", &used)).await;
     assert_eq!(ana.op("-", "account.me", json!({})).await["password"], true);
 
     let mut other = Browser::new(&site);
@@ -244,10 +246,8 @@ async fn a_password_needs_its_code_and_guessing_stops() {
     other.no("/auth/password/code", json!({ "code": code(1) })).await;
     other.ok("/auth/password", with("Ana@Example.com", "correct horse battery")).await;
     other.no("/api/v1/-/account.me", json!({})).await;
-    assert!(
-        other.no("/auth/password/code", json!({ "code": code(0) })).await.1.contains("not the code"),
-        "used before"
-    );
+    let again = other.no("/auth/password/code", json!({ "code": used })).await.1;
+    assert!(again.contains("not the code"), "used before");
     other.ok("/auth/password/code", json!({ "code": code(1) })).await;
     assert_eq!(other.op("-", "account.devices", json!({})).await.as_array().unwrap().len(), 2);
 

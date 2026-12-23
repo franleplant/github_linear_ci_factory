@@ -34,6 +34,7 @@ It answers:
 | `origin` | {hash, untrusted} |  |
 | `parameters` | list of {about, default, name} |  |
 | `team` | text |  |
+| `version` | number |  |
 
 ```sh
 plumbline templates get $RELEASE

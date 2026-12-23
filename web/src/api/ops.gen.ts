@@ -388,6 +388,40 @@ export type CyclePlan = {
   /** 1 to 8. */
   weeks: number;
 };
+/** A cycle and how it stands. */
+export type CycleStanding = {
+  /** How much fits, in estimates, or in tickets where they have none. */
+  capacity?: number | null;
+  /** The last day. */
+  end: string;
+  ended?: Ended | null;
+  finished: number;
+  finished_work: number;
+  /** Such as `core-12`. */
+  id: string;
+  is_current: boolean;
+  number: number;
+  /** The work in it, in estimates, where a ticket without one counts as 1. */
+  planned: number;
+  /** The first day, `YYYY-MM-DD`. */
+  start: string;
+  team: string;
+  /** Tickets in it, without cancelled ones and duplicates. */
+  tickets: number;
+};
+export type DelayCause = {
+  chain: {
+  behind: number;
+  category: Category;
+};
+} | {
+  elsewhere: number;
+} | {
+  project: {
+  early?: string | null;
+  late?: string | null;
+};
+};
 export type Deletion = "started" | {
   needs_owner: (string)[];
 };
@@ -461,6 +495,12 @@ export type Edit = {
   unlink: {
   link: LinkIn;
 };
+};
+/** How a cycle ended. */
+export type Ended = {
+  finished: number;
+  /** Tickets that went on to the next cycle. */
+  rolled_over: number;
 };
 /** Something that happened. Workflows can start from any of these (WF-2), the screen and MCP clients follow them (MCP-11), and history is made of them (G13). */
 export type Event = {
@@ -549,6 +589,20 @@ export type Filter = {
   /** Only what waits on something. */
   waiting?: boolean;
 };
+/** When it is likely to be done (PLAN-9). */
+export type Forecast = {
+  /** What this rests on, in a sentence. */
+  because: string;
+  /** `YYYY-MM-DD`, if the coming weeks go like the good ones of the past. */
+  early: string;
+  /** The same for the bad ones. */
+  late: string;
+  /** The same in parts: the work that is left, the weeks looked at, whether they are of its teams because the project has too few of its own, and the project that has to be done first. */
+  left: number;
+  of_teams: boolean;
+  once?: string | null;
+  weeks: number;
+};
 export type Found = {
   at: number;
   by: string;
@@ -573,6 +627,9 @@ export type Grant = {
   scope: Scope;
   subject: Subject;
 };
+export type GroupBy = "status" | "assignee" | "priority" | "type" | "label" | "project" | "milestone" | "cycle" | "parent" | "team" | {
+  field: string;
+};
 /** An event with when, by whom and where in the log it happened. */
 export type Happened = {
   actor: Actor;
@@ -580,6 +637,8 @@ export type Happened = {
   event: Event;
   seq: number;
 };
+/** How the lead says it is going. What the numbers say is shown beside it. */
+export type Health = "on_track" | "at_risk" | "off_track";
 /** A time-limited hold on a ticket. */
 export type Hold = {
   /** Quote this to act as the holder. It goes up each time the ticket is claimed. */
@@ -589,6 +648,33 @@ export type Hold = {
   length?: number | null;
   /** Milliseconds since 1970. Absent while the clock is stopped, or if the hold does not run out. */
   until?: number | null;
+};
+/** How far something has come, from what can be shown (PLAN-8). */
+export type HowFar = {
+  /** Pull requests that close these tickets, and how many of them merged. */
+  changes: number;
+  criteria: number;
+  done: number;
+  /** Marked done, although not all of their criteria are supported by evidence. */
+  done_without_support: (Brief)[];
+  /** Tickets that are in places you cannot see. They are not counted above. */
+  hidden: number;
+  merged: number;
+  /** In percent. Merged changes and supported criteria count. A status someone set counts only for tickets that have neither. Estimates weigh, and a ticket without one counts as 1. */
+  percent: number;
+  supported: number;
+  tickets: number;
+};
+/** A larger goal that several projects serve. */
+export type Initiative = {
+  created_at: number;
+  goal: string;
+  id: string;
+  name: string;
+  origin: Origin;
+  over: boolean;
+  owner: string;
+  target?: string | null;
 };
 /** Whether people outside the organization can file tickets (PLAN-15). */
 export type Intake = {
@@ -613,6 +699,15 @@ export type Invitation = {
   place?: Scope | null;
   role: RoleName;
 };
+/** One goal on the roadmap with the projects that serve it. */
+export type Lane = {
+  /** Absent for projects that serve no larger goal. */
+  initiative?: Initiative | null;
+  /** The average of its projects, by how many tickets they have. */
+  percent: number;
+  projects: (ProjectBrief)[];
+};
+export type Layout = "list" | "board" | "timeline" | "graph";
 /** Something that did not fit, or that a trusted run should not see by accident. */
 export type LeftOut = {
   input: unknown;
@@ -637,6 +732,15 @@ export type LikelyCause = {
   tests: (string)[];
   text: string;
 };
+export type LikelyDelay = {
+  /** The same in parts. */
+  cause: DelayCause;
+  /** `ticket:…` or `project:…`. */
+  subject: string;
+  title: string;
+  /** In a sentence. */
+  why: string;
+};
 export type LinkIn = {
   /** Needed to close a ticket you hold as a duplicate. */
   epoch?: number | null;
@@ -645,11 +749,38 @@ export type LinkIn = {
   ticket: string;
 };
 export type LinkKind = "blocked_by" | "child_of" | "duplicate_of" | "found_while" | "related_to" | "replaces" | "pull_request" | "run" | "decision";
+/** A way of looking at tickets that someone keeps. */
+export type ListedView = {
+  changed_at: number;
+  id: string;
+  look: Look;
+  name: string;
+  owner: string;
+  pinned: boolean;
+  /** The team it is shared with, or the member it belongs to alone. */
+  place: Scope;
+};
 export type LogLine = {
   error?: boolean;
   n: number;
   /** As written, with the codes for colours. */
   text: string;
+};
+/** What to look at and how. A saved view is one of these with a name. */
+export type Look = {
+  /** Also tickets closed in this many past days. */
+  closed_days?: number;
+  /** What to show of each ticket: `labels`, `assignee`, `estimate`, `due`, `criteria`, `project`, `cycle`, or one of the team's own fields. The usual ones, if left out. */
+  fields?: (string)[];
+  /** `assignee` can be `me`, and `cycle` can be `current` when looking in one team. */
+  filter?: Filter;
+  group?: GroupBy | null;
+  layout?: Layout;
+  /** The other way round. */
+  reverse?: boolean;
+  sort?: SortBy;
+  /** Teams to look in. Every team you can read, if left out. */
+  teams?: (string)[];
 };
 export type Machine = {
   added_at: number;
@@ -736,6 +867,21 @@ export type MemberCan = {
   sponsor: boolean;
 };
 export type MemberKind = "person" | "agent";
+export type Milestone = {
+  /** `YYYY-MM-DD`. */
+  date?: string | null;
+  /** Leave it out for a new one. */
+  id?: string;
+  name: string;
+};
+export type MilestoneStanding = {
+  /** `YYYY-MM-DD`. */
+  date?: string | null;
+  /** Leave it out for a new one. */
+  id?: string;
+  name: string;
+  progress: HowFar;
+};
 export type Mine = {
   /** Who you are there. */
   member: string;
@@ -851,6 +997,49 @@ export type Place = {
   scope: Scope;
   visibility: VisibilityName;
 };
+export type Project = {
+  /** Projects that have to be done before this one can be. */
+  after: (string)[];
+  changed_at: number;
+  created_at: number;
+  created_by: string;
+  ended_at?: number | null;
+  /** What should be true when it is done. */
+  goal: string;
+  /** From the latest update. */
+  health?: Health | null;
+  id: string;
+  /** The larger goal it serves. */
+  initiative?: string | null;
+  lead?: string | null;
+  milestones: (Milestone)[];
+  name: string;
+  origin: Origin;
+  start?: string | null;
+  state: ProjectState;
+  target?: string | null;
+  /** The teams that work on it, the one that leads it first. */
+  teams: (string)[];
+};
+/** One line about a project. */
+export type ProjectBrief = {
+  forecast?: Forecast | null;
+  likely_late: boolean;
+  percent: number;
+  project: Project;
+  tickets: number;
+};
+/** What the lead tells everyone now and then. */
+export type ProjectReport = {
+  at: number;
+  by: string;
+  health: Health;
+  origin: Origin;
+  project: string;
+  seq: number;
+  text: string;
+};
+export type ProjectState = "active" | "paused" | "done" | "cancelled" | "planned";
 /** What a ticket asks of its acceptance criteria before it is done. */
 export type Proof = "none" | "supported" | "accepted";
 export type Proposal = {
@@ -1109,6 +1298,7 @@ export type Shown = {
   through?: string | null;
   title: string;
 };
+export type SortBy = "priority" | "created" | "updated" | "due" | "title" | "estimate";
 export type StatusDef = {
   category: Category;
   /** Lower case, such as `ready_for_design`. Permanent, unlike the name. */
@@ -1379,6 +1569,25 @@ export type Ticket = {
   updated_at: number;
   /** It waits on something unfinished. Kept up to date in the commit that changes what it waits on. */
   waiting: boolean;
+};
+export type TicketGroup = {
+  /** How many there are, also those left out below. */
+  count: number;
+  /** The sum of their estimates. */
+  estimate: number;
+  /** What its tickets have in common, such as a status or a member's identifier. Absent for those that have none. */
+  key?: string | null;
+  tickets: (Brief)[];
+};
+/** An unfinished ticket and what it waits on among the others shown. */
+export type TicketNode = {
+  /** How many of what it waits on are not in this graph. */
+  elsewhere: number;
+  ticket: Brief;
+  /** Finishing only this one makes these ready, unless someone put them off. */
+  unblocks: (string)[];
+  /** Tickets in this graph that have to finish first. */
+  waits_on: (string)[];
 };
 /** What is shown of a token. Its secret is never kept. */
 export type TokenInfo = {
@@ -2403,6 +2612,33 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
+  /** One cycle of a team, and how much is planned and finished in it. Use tickets.list with the cycle in the filter for its tickets. */
+  "cycles.get": { input: {
+  cycle: string;
+}; output: {
+  /** How much fits, in estimates, or in tickets where they have none. */
+  capacity?: number | null;
+  /** The last day. */
+  end: string;
+  ended?: Ended | null;
+  finished: number;
+  finished_work: number;
+  /** Such as `core-12`. */
+  id: string;
+  is_current: boolean;
+  number: number;
+  /** The work in it, in estimates, where a ticket without one counts as 1. */
+  planned: number;
+  /** The first day, `YYYY-MM-DD`. */
+  start: string;
+  team: string;
+  /** Tickets in it, without cancelled ones and duplicates. */
+  tickets: number;
+} };
+  /** The cycles of a team, latest first: the ones to come, the current one, and those before it, with how much is planned and finished in each. */
+  "cycles.list": { input: {
+  team: string;
+}; output: (CycleStanding)[] };
   /** Every page of the documentation: a guide and a reference for each area, and guides to getting connected. */
   "docs.list": { input: Record<string, never>; output: {
   pages: (DocPage)[];
@@ -2458,6 +2694,59 @@ export interface Ops {
   place: Scope;
   size: number;
 } };
+  /** Creates a larger goal that several projects serve. */
+  "initiatives.create": { input: {
+  goal?: string;
+  name: string;
+  /** `YYYY-MM-DD`. */
+  target?: string | null;
+  /** Teams that can change it. The first one leads. */
+  teams: (string)[];
+}; output: {
+  created_at: number;
+  goal: string;
+  id: string;
+  name: string;
+  origin: Origin;
+  over: boolean;
+  owner: string;
+  target?: string | null;
+} };
+  /** Changes what you give and leaves the rest. */
+  "initiatives.edit": { input: {
+  goal?: string | null;
+  initiative: string;
+  name?: string | null;
+  /** It is reached or given up. */
+  over?: boolean | null;
+  /** `YYYY-MM-DD`, or empty for none. */
+  target?: string | null;
+}; output: {
+  created_at: number;
+  goal: string;
+  id: string;
+  name: string;
+  origin: Origin;
+  over: boolean;
+  owner: string;
+  target?: string | null;
+} };
+  /** A larger goal, every project that serves it, and how far they have come. */
+  "initiatives.get": { input: {
+  initiative: string;
+}; output: {
+  /** Absent for projects that serve no larger goal. */
+  initiative?: Initiative | null;
+  /** The average of its projects, by how many tickets they have. */
+  percent: number;
+  projects: (ProjectBrief)[];
+  version: number;
+} };
+  /** Every larger goal and its projects, with their dates, what each has to wait for, and when each is likely to be done. */
+  "initiatives.roadmap": { input: {
+  /** Also goals that were reached or given up, and projects that are over. */
+  over?: boolean;
+}; output: (Lane)[] };
   /** Attaches one of your own machines to run commands and agents. Then start the runner program on it with the same key. */
   "machines.add": { input: {
   /** The group that steps ask for with `machines`. Empty if left out, for steps that do not ask. */
@@ -2882,6 +3171,142 @@ export interface Ops {
   place: Scope;
   state: DeliveryState;
 } };
+  /** Creates a project for one or more teams, with a goal and, if you like, dates, milestones, and projects that come first. */
+  "projects.create": { input: {
+  /** All the projects that have to be done before this one can be. */
+  after?: (string)[] | null;
+  goal?: string | null;
+  initiative?: string | null;
+  /** The person who leads it. */
+  lead?: string | null;
+  /** All of its milestones. Those with a known identifier keep their tickets. */
+  milestones?: (Milestone)[] | null;
+  name: string;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  state?: ProjectState | null;
+  /** `YYYY-MM-DD`. */
+  target?: string | null;
+  /** The team that leads it first, then others that work on it. */
+  teams: (string)[];
+}; output: {
+  /** Projects that have to be done before this one can be. */
+  after: (string)[];
+  changed_at: number;
+  created_at: number;
+  created_by: string;
+  ended_at?: number | null;
+  /** What should be true when it is done. */
+  goal: string;
+  /** From the latest update. */
+  health?: Health | null;
+  id: string;
+  /** The larger goal it serves. */
+  initiative?: string | null;
+  lead?: string | null;
+  milestones: (Milestone)[];
+  name: string;
+  origin: Origin;
+  start?: string | null;
+  state: ProjectState;
+  target?: string | null;
+  /** The teams that work on it, the one that leads it first. */
+  teams: (string)[];
+} };
+  /** Changes what you give and leaves the rest. Tickets in a milestone that you leave out stay in the project. */
+  "projects.edit": { input: {
+  /** All the projects that have to be done before this one can be. */
+  after?: (string)[] | null;
+  /** Fields to empty: `lead`, `start`, `target`, `initiative`. */
+  clear?: (string)[];
+  goal?: string | null;
+  initiative?: string | null;
+  /** The person who leads it. */
+  lead?: string | null;
+  /** All of its milestones. Those with a known identifier keep their tickets. */
+  milestones?: (Milestone)[] | null;
+  name?: string | null;
+  project: string;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  state?: ProjectState | null;
+  /** `YYYY-MM-DD`. */
+  target?: string | null;
+  /** All of its teams, the one that leads it first. */
+  teams?: (string)[] | null;
+}; output: {
+  /** Projects that have to be done before this one can be. */
+  after: (string)[];
+  changed_at: number;
+  created_at: number;
+  created_by: string;
+  ended_at?: number | null;
+  /** What should be true when it is done. */
+  goal: string;
+  /** From the latest update. */
+  health?: Health | null;
+  id: string;
+  /** The larger goal it serves. */
+  initiative?: string | null;
+  lead?: string | null;
+  milestones: (Milestone)[];
+  name: string;
+  origin: Origin;
+  start?: string | null;
+  state: ProjectState;
+  target?: string | null;
+  /** The teams that work on it, the one that leads it first. */
+  teams: (string)[];
+} };
+  /** A project with its goal, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates. */
+  "projects.get": { input: {
+  project: string;
+}; output: {
+  /** What is most likely to delay it, first. */
+  delays: (LikelyDelay)[];
+  /** Absent where too little has been finished to say. */
+  forecast?: Forecast | null;
+  /** It is likely to be later than its target date. */
+  likely_late: boolean;
+  milestones: (MilestoneStanding)[];
+  progress: HowFar;
+  project: Project;
+  /** Its text came from outside, and nobody here has accepted it. */
+  untrusted: boolean;
+  /** The latest first. */
+  updates: (ProjectReport)[];
+  version: number;
+} };
+  /** Projects you can see, by name, with how far each has come and when it is likely to be done. Those still going, unless you ask for the others. */
+  "projects.list": { input: {
+  after?: string | null;
+  /** Done and cancelled ones, instead. */
+  over?: boolean;
+  /** Only those this team works on. */
+  team?: string | null;
+}; output: {
+  items: (ProjectBrief)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Says how a project is going, for everyone who follows it. */
+  "projects.post_update": { input: {
+  health: Health;
+  project: string;
+  text: string;
+}; output: {
+  at: number;
+  by: string;
+  health: Health;
+  origin: Origin;
+  project: string;
+  seq: number;
+  text: string;
+} };
+  /** Every ticket in a project that you can see, also closed ones. */
+  "projects.tickets": { input: {
+  project: string;
+}; output: (Brief)[] };
   /** Asks for a goal to be broken into linked tickets. An agent proposes them, and nothing is created until someone accepts the proposal. */
   "proposals.ask": { input: {
   /** What should be true when all of it is done. */
@@ -3428,6 +3853,7 @@ export interface Ops {
   targets?: (Target)[];
   team?: string;
   types?: (TypeDef)[];
+  version: number;
 } };
   /** A ticket template: what it asks for and what it creates. */
   "templates.get": { input: {
@@ -3442,6 +3868,7 @@ export interface Ops {
   origin: Origin;
   parameters: (Parameter)[];
   team: string;
+  version: number;
 } };
   /** The ticket templates of a team, by name. */
   "templates.list": { input: {
@@ -5014,6 +5441,77 @@ export interface Ops {
   /** What it waits on directly. */
   waits_on: (Shown)[];
 } };
+  /** A saved view: what it shows and how. */
+  "views.get": { input: {
+  view: string;
+}; output: {
+  changed_at: number;
+  id: string;
+  look: Look;
+  name: string;
+  owner: string;
+  /** The team it is shared with, or the member it belongs to alone. */
+  place: Scope;
+} };
+  /** What waits on what among the open tickets that fit, the longest chain of work that is left, and what finishing each ticket makes ready. */
+  "views.graph": { input: {
+  /** At most this many tickets in each group. 100 if left out, 500 at most. */
+  limit?: number | null;
+  look?: Look;
+  /** A saved view. What `look` says is then not used. */
+  view?: string | null;
+}; output: {
+  /** The longest chain of work that is left, the one to start with first. Estimates count, and a ticket without one counts as 1. */
+  chain: (string)[];
+  cut: boolean;
+  /** How much work the chain is. */
+  length: number;
+  nodes: (TicketNode)[];
+} };
+  /** The saved views you can use: your own and those shared with your teams. Pinned ones come first. */
+  "views.list": { input: {
+  /** Only those shared with this team, and your own. */
+  team?: string | null;
+}; output: (ListedView)[] };
+  /** Keeps a view within reach for you, or stops doing so. */
+  "views.pin": { input: {
+  pinned: boolean;
+  view: string;
+}; output: Record<string, never> };
+  /** Removes a saved view for everyone who uses it. The tickets stay as they are. */
+  "views.remove": { input: {
+  view: string;
+}; output: Record<string, never> };
+  /** Keeps a way of looking at tickets, for yourself or for a team. */
+  "views.save": { input: {
+  look: Look;
+  name: string;
+  /** Share it with this team. Otherwise only you see it. */
+  share_with?: string | null;
+  /** Changes this one. Leave it out for a new view. */
+  view?: string | null;
+}; output: {
+  changed_at: number;
+  id: string;
+  look: Look;
+  name: string;
+  owner: string;
+  /** The team it is shared with, or the member it belongs to alone. */
+  place: Scope;
+} };
+  /** Tickets of one or more teams, filtered, grouped and sorted as you say. Give the identifier of a saved view, or say what you want to see. */
+  "views.show": { input: {
+  /** At most this many tickets in each group. 100 if left out, 500 at most. */
+  limit?: number | null;
+  look?: Look;
+  /** A saved view. What `look` says is then not used. */
+  view?: string | null;
+}; output: {
+  /** There was too much to look at everything. Narrow it down. */
+  cut: boolean;
+  /** In the order to show them. One group without a key if nothing was asked to group by. */
+  groups: (TicketGroup)[];
+} };
   /** Stops something that takes a while. What it has done already stays done. */
   "work.cancel": { input: {
   work: string;
@@ -5457,12 +5955,18 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.rules": { title: "Branch rules", about: "What has to be true before branches change: who can push, checks, approvals, evidence, and the merge queue.", query: true, destructive: false, needs: ["repo"], fields: {"branch":"text","repo":"text"} },
   "code.set_rule": { title: "Set branch rule", about: "Adds a rule for branches, or changes one. All rules that cover a branch apply together. Every change is recorded.", query: false, destructive: true, needs: ["repo","rule"], fields: {"id":"text","repo":"text","rule":"json"} },
   "code.tags": { title: "Tags", about: "A repository's tags, by name.", query: true, destructive: false, needs: ["repo"], fields: {"after":"text","repo":"text","starting":"text"} },
+  "cycles.get": { title: "Cycle", about: "One cycle of a team, and how much is planned and finished in it. Use tickets.list with the cycle in the filter for its tickets.", query: true, destructive: false, needs: ["cycle"], fields: {"cycle":"text"} },
+  "cycles.list": { title: "Cycles", about: "The cycles of a team, latest first: the ones to come, the current one, and those before it, with how much is planned and finished in each.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "docs.list": { title: "Documentation", about: "Every page of the documentation: a guide and a reference for each area, and guides to getting connected.", query: true, destructive: false, needs: [], fields: {} },
   "docs.read": { title: "Read documentation", about: "One page of the documentation, as Markdown. The names are in the list of pages.", query: true, destructive: false, needs: ["page"], fields: {"page":"text"} },
   "docs.search": { title: "Search documentation", about: "Finds the sections of the documentation that contain all the given words.", query: true, destructive: false, needs: ["words"], fields: {"words":"text"} },
   "files.discard": { title: "Discard upload", about: "Removes a file you uploaded and have not used anywhere.", query: false, destructive: false, needs: ["file"], fields: {"file":"text"} },
   "files.get": { title: "File", about: "What a file is, and its contents if it is small. Larger files have an address to download from.", query: true, destructive: false, needs: ["file"], fields: {"file":"text"} },
   "files.put": { title: "Upload file", about: "Uploads a small file that only you can see, to then use in a message, comment or release. Larger files go to the upload address.", query: false, destructive: false, needs: ["name","base64"], fields: {"base64":"text","name":"text"} },
+  "initiatives.create": { title: "New initiative", about: "Creates a larger goal that several projects serve.", query: false, destructive: false, needs: ["name","teams"], fields: {"goal":"text","name":"text","target":"text","teams":"texts"} },
+  "initiatives.edit": { title: "Edit initiative", about: "Changes what you give and leaves the rest.", query: false, destructive: false, needs: ["initiative"], fields: {"goal":"text","initiative":"text","name":"text","over":"flag","target":"text"} },
+  "initiatives.get": { title: "Initiative", about: "A larger goal, every project that serves it, and how far they have come.", query: true, destructive: false, needs: ["initiative"], fields: {"initiative":"text"} },
+  "initiatives.roadmap": { title: "Roadmap", about: "Every larger goal and its projects, with their dates, what each has to wait for, and when each is likely to be done.", query: true, destructive: false, needs: [], fields: {"over":"flag"} },
   "machines.add": { title: "Attach machine", about: "Attaches one of your own machines to run commands and agents. Then start the runner program on it with the same key.", query: false, destructive: false, needs: ["place","name","hash"], fields: {"group":"text","hash":"text","name":"text","place":"text"} },
   "machines.cache": { title: "Find cache", about: "For the runner program: the cache to start a step from, and whether it is exactly the one asked for.", query: true, destructive: false, needs: ["machine","key","attempt","name","wanted"], fields: {"attempt":"json","key":"text","machine":"text","name":"text","wanted":"text"} },
   "machines.finish": { title: "Finish step", about: "For the runner program: says how a step went. Only the current holder's answer counts.", query: false, destructive: false, needs: ["machine","key","attempt","ok"], fields: {"attempt":"json","by_command":"flag","key":"text","machine":"text","note":"text","ok":"flag","output":"json"} },
@@ -5490,6 +5994,12 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "outgoing.repeat": { title: "Send again", about: "Sends a request again now, with the same id and content, whether or not it arrived before.", query: false, destructive: false, needs: ["delivery"], fields: {"delivery":"text"} },
   "outgoing.repeat_failed": { title: "Send all that failed again", about: "Sends every request to an address again whose attempts all failed, a few at a time. Answers at once with the work, to follow or cancel.", query: false, destructive: false, needs: ["address"], fields: {"address":"text"} },
   "outgoing.try": { title: "Send a test", about: "Sends a request of the kind outgoing.test to an address now, to see whether it arrives.", query: false, destructive: false, needs: ["address"], fields: {"address":"text"} },
+  "projects.create": { title: "New project", about: "Creates a project for one or more teams, with a goal and, if you like, dates, milestones, and projects that come first.", query: false, destructive: false, needs: ["name","teams"], fields: {"after":"texts","goal":"text","initiative":"text","lead":"text","milestones":"json","name":"text","start":"text","state":"text","target":"text","teams":"texts"} },
+  "projects.edit": { title: "Edit project", about: "Changes what you give and leaves the rest. Tickets in a milestone that you leave out stay in the project.", query: false, destructive: false, needs: ["project"], fields: {"after":"texts","clear":"texts","goal":"text","initiative":"text","lead":"text","milestones":"json","name":"text","project":"text","start":"text","state":"text","target":"text","teams":"texts"} },
+  "projects.get": { title: "Project", about: "A project with its goal, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
+  "projects.list": { title: "Projects", about: "Projects you can see, by name, with how far each has come and when it is likely to be done. Those still going, unless you ask for the others.", query: true, destructive: false, needs: [], fields: {"after":"text","over":"flag","team":"text"} },
+  "projects.post_update": { title: "Post update", about: "Says how a project is going, for everyone who follows it.", query: false, destructive: false, needs: ["project","health","text"], fields: {"health":"text","project":"text","text":"text"} },
+  "projects.tickets": { title: "Tickets of project", about: "Every ticket in a project that you can see, also closed ones.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
   "proposals.ask": { title: "Break down a goal", about: "Asks for a goal to be broken into linked tickets. An agent proposes them, and nothing is created until someone accepts the proposal.", query: false, destructive: false, needs: ["goal"], fields: {"goal":"text","team":"text","ticket":"text","writer":"text"} },
   "proposals.create": { title: "New tickets from proposal", about: "Creates everything in a proposal in one step. If it was made for a ticket, what is created becomes part of that ticket.", query: false, destructive: false, needs: ["proposal"], fields: {"proposal":"text"} },
   "proposals.drop": { title: "Drop proposal", about: "Puts a proposal aside without creating anything. It can still be read.", query: false, destructive: false, needs: ["proposal"], fields: {"proposal":"text"} },
@@ -5555,6 +6065,13 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.unlink": { title: "Remove link", about: "Removes a link of a ticket. A ticket closed as a duplicate is reopened instead.", query: false, destructive: false, needs: ["ticket","kind","other"], fields: {"epoch":"json","kind":"text","other":"text","ticket":"text"} },
   "tickets.update": { title: "Edit ticket", about: "Changes what a ticket says. Only what you send changes, and anyone with write access can do it while someone else holds the ticket.", query: false, destructive: false, needs: ["ticket"], fields: {"assignee":"text","clear":"texts","criteria":"texts","cycle":"text","description":"text","due":"text","estimate":"json","fields":"json","labels":"texts","milestone":"text","needs":"texts","priority":"json","project":"text","proof":"text","repositories":"texts","start":"text","ticket":"text","title":"text","type":"text"} },
   "tickets.why": { title: "Why not ready", about: "What keeps a ticket from being started: what it waits on directly, and what is at the bottom of that.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
+  "views.get": { title: "View", about: "A saved view: what it shows and how.", query: true, destructive: false, needs: ["view"], fields: {"view":"text"} },
+  "views.graph": { title: "Graph of tickets", about: "What waits on what among the open tickets that fit, the longest chain of work that is left, and what finishing each ticket makes ready.", query: true, destructive: false, needs: [], fields: {"limit":"json","look":"json","view":"text"} },
+  "views.list": { title: "Views", about: "The saved views you can use: your own and those shared with your teams. Pinned ones come first.", query: true, destructive: false, needs: [], fields: {"team":"text"} },
+  "views.pin": { title: "Pin view", about: "Keeps a view within reach for you, or stops doing so.", query: false, destructive: false, needs: ["view","pinned"], fields: {"pinned":"flag","view":"text"} },
+  "views.remove": { title: "Remove view", about: "Removes a saved view for everyone who uses it. The tickets stay as they are.", query: false, destructive: true, needs: ["view"], fields: {"view":"text"} },
+  "views.save": { title: "Save view", about: "Keeps a way of looking at tickets, for yourself or for a team.", query: false, destructive: false, needs: ["name","look"], fields: {"look":"json","name":"text","share_with":"text","view":"text"} },
+  "views.show": { title: "Look at tickets", about: "Tickets of one or more teams, filtered, grouped and sorted as you say. Give the identifier of a saved view, or say what you want to see.", query: true, destructive: false, needs: [], fields: {"limit":"json","look":"json","view":"text"} },
   "work.cancel": { title: "Cancel lengthy work", about: "Stops something that takes a while. What it has done already stays done.", query: false, destructive: false, needs: ["work"], fields: {"work":"text"} },
   "work.get": { title: "Lengthy work", about: "How far something is that takes a while: what is done, whether it goes on, and why it stopped if it failed.", query: true, destructive: false, needs: ["work"], fields: {"work":"text"} },
   "work.list": { title: "All lengthy work", about: "What takes a while and was started in places you can see. What still goes on comes first, then the newest.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
@@ -5596,8 +6113,13 @@ export const events: Record<string, string> = {
   "budget.set": "Someone changed how much may be spent.",
   "check.finished": "A check gave a result about an exact version.",
   "check.reported": "A check passed or failed on an exact version of the code.",
+  "cycle.ended": "A cycle of a team ended, and its unfinished tickets went on to the next.",
+  "cycle.planned": "The coming cycles of a team were laid out, or changed.",
+  "cycle.started": "A cycle of a team began.",
   "emergency.lifted": "An emergency stop was lifted. Runs it paused can be continued.",
   "emergency.stopped": "All agent activity in a place was stopped at once.",
+  "initiative.changed": "A larger goal for projects was edited.",
+  "initiative.created": "A larger goal for projects was created.",
   "invitation.accepted": "Someone accepted an invitation.",
   "invitation.sent": "Someone was invited to the organization.",
   "invitation.withdrawn": "An invitation was withdrawn.",
@@ -5618,6 +6140,10 @@ export const events: Record<string, string> = {
   "organization.single_sign_on_changed": "How members sign in through the identity provider changed.",
   "outgoing.changed": "An address that is told what happens was added, changed or removed.",
   "outgoing.stopped": "Plumbline stopped sending to an address, because nothing had reached it for days or it asked to be left alone.",
+  "project.changed": "A project was edited.",
+  "project.created": "A project was created.",
+  "project.ended": "A project was done or cancelled.",
+  "project.update_posted": "Someone said how a project is going.",
   "proposal.asked": "Someone asked for a goal to be broken into tickets. A workflow can start an agent on this.",
   "proposal.created": "The tickets of a proposal were created.",
   "proposal.dropped": "A proposal for tickets was dropped.",
@@ -5669,6 +6195,9 @@ export const events: Record<string, string> = {
   "ticket.unlinked": "A link of a ticket was removed.",
   "token.added": "A member created an access token.",
   "token.revoked": "An access token was revoked.",
+  "view.pinned": "Someone pinned or unpinned a view.",
+  "view.removed": "A view of tickets was removed.",
+  "view.saved": "A view of tickets was saved or changed.",
   "work.ended": "Something that takes a while finished, failed or was cancelled.",
   "work.started": "Something that takes a while was started.",
   "workflow.accepted": "Someone accepted that a workflow can do more than before.",

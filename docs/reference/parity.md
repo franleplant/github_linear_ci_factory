@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-178 views and actions. 105 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+197 views and actions. 126 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -37,7 +37,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Become sponsor | access | `access_set_sponsor` | `plumbline access set-sponsor` |
 | Single sign-on | access | `access_single_sign_on` | `plumbline access single-sign-on` |
 | Team | access | `access_team` | `plumbline access team` |
-| Teams | access, everywhere, outgoing, tickets | `access_teams` | `plumbline access teams` |
+| Teams | access, everywhere, outgoing, plans, tickets | `access_teams` | `plumbline access teams` |
 | Access tokens | access | `access_tokens` | `plumbline access tokens` |
 | Who did this | access, everywhere | `access_who` | `plumbline access who` |
 | Withdraw invitation | access | `access_withdraw_invitation` | `plumbline access withdraw-invitation` |
@@ -101,6 +101,13 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Set branch rule | Not on screen | `code_set_rule` | `plumbline code set-rule` |
 | Tags | Not on screen | `code_tags` | `plumbline code tags` |
 
+## cycles
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Cycle | plans | `cycles_get` | `plumbline cycles get` |
+| Cycles | plans, tickets | `cycles_list` | `plumbline cycles list` |
+
 ## docs
 
 | View or action | On screen | MCP | Command line |
@@ -116,6 +123,15 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Discard upload | Not on screen | `files_discard` | `plumbline files discard` |
 | File | Not on screen | `files_get` | `plumbline files get` |
 | Upload file | Not on screen | `files_put` | `plumbline files put` |
+
+## initiatives
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| New initiative | plans | `initiatives_create` | `plumbline initiatives create` |
+| Edit initiative | plans | `initiatives_edit` | `plumbline initiatives edit` |
+| Initiative | plans | `initiatives_get` | `plumbline initiatives get` |
+| Roadmap | plans | `initiatives_roadmap` | `plumbline initiatives roadmap` |
 
 ## machines
 
@@ -159,6 +175,17 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Send all that failed again | outgoing | `outgoing_repeat_failed` | `plumbline outgoing repeat-failed` |
 | Send a test | outgoing | `outgoing_try` | `plumbline outgoing try` |
 
+## projects
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| New project | plans | `projects_create` | `plumbline projects create` |
+| Edit project | plans | `projects_edit` | `plumbline projects edit` |
+| Project | plans | `projects_get` | `plumbline projects get` |
+| Projects | plans, tickets | `projects_list` | `plumbline projects list` |
+| Post update | plans | `projects_post_update` | `plumbline projects post-update` |
+| Tickets of project | plans | `projects_tickets` | `plumbline projects tickets` |
+
 ## proposals
 
 | View or action | On screen | MCP | Command line |
@@ -197,7 +224,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Change team workflow | Not on screen | `teams_set_workflow` | `plumbline teams set-workflow` |
+| Change team workflow | plans | `teams_set_workflow` | `plumbline teams set-workflow` |
 | Team workflow | tickets | `teams_workflow` | `plumbline teams workflow` |
 
 ## templates
@@ -255,9 +282,21 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Summarize ticket | tickets | `tickets_summarize` | `plumbline tickets summarize` |
 | Send offline edits | Not on screen | `tickets_sync` | `plumbline tickets sync` |
 | Take over | tickets | `tickets_take_over` | `plumbline tickets take-over` |
-| Remove link | Not on screen | `tickets_unlink` | `plumbline tickets unlink` |
+| Remove link | tickets | `tickets_unlink` | `plumbline tickets unlink` |
 | Edit ticket | tickets | `tickets_update` | `plumbline tickets update` |
 | Why not ready | tickets | `tickets_why` | `plumbline tickets why` |
+
+## views
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| View | tickets | `views_get` | `plumbline views get` |
+| Graph of tickets | tickets | `views_graph` | `plumbline views graph` |
+| Views | tickets | `views_list` | `plumbline views list` |
+| Pin view | tickets | `views_pin` | `plumbline views pin` |
+| Remove view | tickets | `views_remove` | `plumbline views remove` |
+| Save view | tickets | `views_save` | `plumbline views save` |
+| Look at tickets | plans, tickets | `views_show` | `plumbline views show` |
 
 ## work
 

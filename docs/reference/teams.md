@@ -94,6 +94,7 @@ It answers:
 | `targets` | list of {answer_hours, kind, label, name, priority, resolve_hours} | Optional. |
 | `team` | text | Optional. |
 | `types` | list of {id, name} | Optional. |
+| `version` | number |  |
 
 ```sh
 plumbline teams workflow core
