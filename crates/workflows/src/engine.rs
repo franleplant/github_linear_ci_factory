@@ -1245,6 +1245,7 @@ impl Doing {
             last_used: None,
             made_by: None,
             for_run: Some(ForRun { run: self.run.id.clone(), asked_by: me.asked_by, owner: me.owner }),
+            connection: None,
         };
         hold.client = Some(t.client());
         tx.put(&t)

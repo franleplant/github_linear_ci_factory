@@ -24,6 +24,7 @@ flate2.workspace = true
 access.workspace = true
 store-pg.workspace = true
 cli.workspace = true
+connect.workspace = true
 outgoing.workspace = true
 serde.workspace = true
 serde_json.workspace = true

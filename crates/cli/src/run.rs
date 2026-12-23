@@ -2,7 +2,7 @@
 
 use crate::command::{self, HOW, How};
 use crate::config::{self, Connection};
-use crate::{PROGRAM, offline, show};
+use crate::{PROGRAM, offline, show, sign_in};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::io::{BufRead, BufReader, Write};
@@ -67,7 +67,8 @@ pub fn run(args: &[String], io: &mut Io) -> u8 {
 const HELP: &str = "\
 Everything in Plumbline, from the command line.
 
-  plumbline sign-in ADDRESS ORGANIZATION   Connect. Reads an access token from standard input.
+  plumbline sign-in ADDRESS ORGANIZATION   Sign in with your browser, and decide what this may do.
+  plumbline sign-in … --with-token         The same with an access token, read from standard input.
   plumbline sign-out                       Forget the connection.
   plumbline AREA                           What an area can do.
   plumbline AREA ACTION --help             What an action takes.
@@ -97,7 +98,7 @@ fn carry_out(args: &[String], io: &mut Io) -> Result<()> {
             Ok(())
         }
         ["offline", rest @ ..] => {
-            let connected = || config::load(io.env).map_err(misused).map(Client::new);
+            let connected = || sign_in::current(io.env);
             let words: Vec<&str> = rest.iter().copied().filter(|w| *w != "--json").collect();
             how.json |= words.len() < rest.len();
             let answer = offline::manage(&words, connected, &here()?)?;
@@ -119,51 +120,54 @@ fn carry_out(args: &[String], io: &mut Io) -> Result<()> {
             Ok(())
         }
         ["new-secret"] => {
-            let mut random = [0; 32];
-            getrandom::fill(&mut random).map_err(|e| misused(e.to_string()))?;
-            say(&format!("{}\n", hex(&random)));
+            say(&format!("{}\n", random()?));
             Ok(())
         }
         ["hash", secret] => {
             say(&format!("{}\n", hex(&Sha256::digest(secret.as_bytes()))));
             Ok(())
         }
-        ["sign-in", url, org] => {
-            let token = match (io.env)("PLUMBLINE_TOKEN") {
-                Some(t) => t,
-                None => {
+        ["sign-in", url, org] | ["sign-in", url, org, "--with-token"] => {
+            let mut c = Connection { url: url.trim_end_matches('/').into(), org: (*org).into(), ..Default::default() };
+            match (io.env)("PLUMBLINE_TOKEN") {
+                Some(t) => c.token = t,
+                None if words.len() == 4 => {
                     let _ = write!(io.err, "Access token: ");
                     let _ = io.err.flush();
                     let mut line = String::new();
                     io.input.read_line(&mut line).map_err(|e| misused(e.to_string()))?;
-                    line.trim().to_owned()
+                    c.token = line.trim().to_owned();
                 }
-            };
-            let c = Connection { url: url.trim_end_matches('/').into(), org: (*org).into(), token };
+                None => c = sign_in::with_browser(io.env, &c, io.err)?,
+            }
             let me = Client::new(c.clone()).ask("access.me", &json!({}), &how)?;
+            let _turn = config::turn(io.env).map_err(misused)?;
             let path = config::save(io.env, &c).map_err(misused)?;
             let name = me["output"]["name"].as_str().unwrap_or_default().to_owned();
             let _ = writeln!(io.out, "Signed in to {org} as {name}. Saved in {}.", path.display());
             Ok(())
         }
         ["sign-out"] => {
-            config::forget(io.env).map_err(misused)?;
-            say("Signed out.\n");
+            say(if sign_in::out(io.env)? {
+                "Signed out.\n"
+            } else {
+                "Signed out here. The server could not be told, so also disconnect this program there, under Connected programs.\n"
+            });
             Ok(())
         }
         ["follow", ..] => {
             let schema = json!({ "properties": { "after": { "type": "integer" } } });
             let (given, _) =
                 command::read(&args[1..], &schema, &mut how, &mut || read_all(io.input)).map_err(misused)?;
-            follow(&Client::new(config::load(io.env).map_err(misused)?), given["after"].as_u64(), how.json, io.out)
+            follow(&|| sign_in::current(io.env), given["after"].as_u64(), how.json, io.out)
         }
         [area] | [area, "help"] => {
-            let catalog = Client::new(config::load(io.env).map_err(misused)?).catalog()?;
+            let catalog = sign_in::current(io.env)?.catalog()?;
             say(&area_help(&catalog, area)?);
             Ok(())
         }
         [area, action, ..] => {
-            let client = Client::new(config::load(io.env).map_err(misused)?);
+            let client = sign_in::current(io.env)?;
             let catalog = client.catalog()?;
             let name = format!("{area}.{}", action.replace('-', "_"));
             let ops = catalog["ops"].as_array().cloned().unwrap_or_default();
@@ -211,6 +215,44 @@ fn carry_out(args: &[String], io: &mut Io) -> Result<()> {
             Ok(())
         }
     }
+}
+
+/// Something nobody can guess.
+pub(crate) fn random() -> Result<String> {
+    let mut random = [0; 32];
+    getrandom::fill(&mut random).map_err(|e| misused(e.to_string()))?;
+    Ok(hex(&random))
+}
+pub(crate) fn base64url(bytes: &[u8]) -> String {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::new();
+    for three in bytes.chunks(3) {
+        let n = three.iter().fold(0_usize, |n, b| n << 8 | usize::from(*b)) << (8 * (3 - three.len()));
+        let letter = |i: usize| char::from(LETTERS[n >> (18 - 6 * i) & 63]);
+        out.extend((0..=three.len()).map(letter));
+    }
+    out
+}
+/// For a place in a web address.
+pub(crate) fn escaped(text: &str) -> String {
+    let one = |b: u8| match b {
+        b if b.is_ascii_alphanumeric() || b"-._~".contains(&b) => char::from(b).to_string(),
+        b => format!("%{b:02X}"),
+    };
+    text.bytes().map(one).collect()
+}
+pub(crate) fn unescaped(text: &str) -> String {
+    let (mut out, mut rest) = (Vec::new(), text.as_bytes());
+    while let Some((&b, after)) = rest.split_first() {
+        let code = after.get(..2).and_then(|h| u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok());
+        out.push(match (b, code) {
+            (b'%', Some(code)) => code,
+            (b'+', _) => b' ',
+            _ => b,
+        });
+        rest = if b == b'%' && code.is_some() { &after[2..] } else { after };
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 pub(crate) fn hex(bytes: &[u8]) -> String {
@@ -297,7 +339,7 @@ pub(crate) struct Client {
     http: ureq::Agent,
 }
 impl Client {
-    fn new(to: Connection) -> Self {
+    pub(crate) fn new(to: Connection) -> Self {
         let config = ureq::Agent::config_builder()
             .http_status_as_error(false)
             // The certificates this machine trusts, which may include an organization's own.
@@ -310,8 +352,22 @@ impl Client {
         Failed::Unreachable(format!("{} cannot be reached: {e}", self.to.url))
     }
     pub(crate) fn catalog(&self) -> Result<Value> {
-        let mut r = self.http.get(format!("{}/api/catalog", self.to.url)).call().map_err(|e| self.unreachable(e))?;
-        r.body_mut().read_json().map_err(|e| self.unreachable(format!("it did not answer as Plumbline does ({e})")))
+        self.get("/api/catalog")
+    }
+    pub(crate) fn get(&self, path: &str) -> Result<Value> {
+        self.answered(self.http.get(format!("{}{path}", self.to.url)).call())
+    }
+    pub(crate) fn form(&self, to: &str, fields: &[(&str, &str)]) -> Result<Value> {
+        self.answered(self.http.post(to).send_form(fields.iter().copied()))
+    }
+    fn answered(&self, r: std::result::Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Value> {
+        let mut r = r.map_err(|e| self.unreachable(e))?;
+        let ok = r.status().is_success();
+        let body = r.body_mut().read_to_string().map_err(|e| self.unreachable(e))?;
+        // Some answers say all there is to say by arriving.
+        let v = if ok && body.is_empty() { Ok(Value::Null) } else { serde_json::from_str(&body) };
+        let v = v.map_err(|e| self.unreachable(format!("it did not answer as Plumbline does ({e})")))?;
+        if ok { Ok(v) } else { Err(Failed::Refused(v)) }
     }
     pub(crate) fn ask(&self, op: &str, input: &Value, how: &How) -> Result<Value> {
         // One key for every attempt, so that a lost answer can be asked for again (MCP-9).
@@ -364,11 +420,18 @@ impl Client {
 
 /// Prints what happens until the connection is closed for good. After a break it goes on from
 /// the last thing it printed.
-fn follow(client: &Client, after: Option<u64>, as_json: bool, out: &mut dyn Write) -> Result<()> {
+fn follow(
+    connected: &dyn Fn() -> Result<Client>,
+    after: Option<u64>,
+    as_json: bool,
+    out: &mut dyn Write,
+) -> Result<()> {
     let mut after = after;
     let mut failures = 0;
     loop {
         let from = after.map_or(String::new(), |n| format!("?after={n}"));
+        // The access token may have ended since the last time.
+        let client = connected()?;
         let r = client
             .http
             .get(format!("{}/api/v1/{}/follow{from}", client.to.url, client.to.org))
@@ -410,5 +473,21 @@ fn follow(client: &Client, after: Option<u64>, as_json: bool, out: &mut dyn Writ
         }
         failures += 1;
         std::thread::sleep(Duration::from_millis((100 << failures.min(6)).min(5000)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_goes_into_an_address_comes_out_the_same() {
+        for text in ["", "a", "a b+c", "50%", "%zz%4", "é&=?/#", "http://127.0.0.1:1/"] {
+            assert_eq!(unescaped(&escaped(text)), text);
+        }
+        assert_eq!(unescaped("a+b%2Fc%"), "a b/c%");
+        for (bytes, text) in [("", ""), ("f", "Zg"), ("fo", "Zm8"), ("foo", "Zm9v"), ("\u{7ff}\u{7ff}", "37_fvw")] {
+            assert_eq!(base64url(bytes.as_bytes()), text);
+        }
     }
 }

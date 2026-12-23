@@ -161,6 +161,8 @@ type FormProps<O extends OpName> = {
   submit?: string;
   onDone?: (output: Ops[O]["output"]) => void;
   onCancel?: () => void;
+  /** What the button for `onCancel` says, where leaving is an answer of its own. */
+  cancel?: string;
   children: ReactNode;
 };
 
@@ -316,7 +318,7 @@ export function Form<O extends OpName>(p: FormProps<O>) {
       <div className="end">
         {p.onCancel && (
           <button type="button" className="button" onClick={p.onCancel}>
-            {t("Close")}
+            {p.cancel ?? t("Close")}
           </button>
         )}
         <button type="submit" className="button primary" disabled={clashes.length > 0} aria-busy={act.isPending}>

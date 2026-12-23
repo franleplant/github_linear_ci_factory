@@ -45,6 +45,19 @@ pub fn headers_agree<'a>(message: &Value, header: impl Fn(&str) -> Option<&'a st
         return Err(error(id, -32022, "Unsupported protocol version", data));
     }
     let newer = said == Some(NEWER) || header("mcp-protocol-version") == Some(NEWER);
+    // A notification has no answer, so nothing depends on what its sender can do.
+    if newer && !id.is_null() {
+        for (field, there) in [(VERSION, said.is_some()), (ABILITIES, params["_meta"][ABILITIES].is_object())] {
+            if !there {
+                return Err(error(
+                    id,
+                    -32602,
+                    &format!("Every request of this version has {field} in _meta."),
+                    Value::Null,
+                ));
+            }
+        }
+    }
     for (name, said, needed) in [
         ("mcp-protocol-version", said, newer),
         ("mcp-method", message["method"].as_str(), newer),
@@ -75,8 +88,28 @@ fn area(op: &str) -> &str {
     op.split('.').next().unwrap_or_default()
 }
 
+/// The older version can only promise and give objects. A client that checks would drop every tool
+/// because of one that gives a list, so there such an answer is only text.
+fn is_object(o: &OpInfo) -> bool {
+    o.output.get("type").is_some_and(|t| t == "object")
+}
+
+/// Leaves out how Rust stores a number, which clients do not know and some warn about for each.
+fn plain_numbers(schema: &mut Value) {
+    match schema {
+        Value::Object(o) => {
+            if o.get("format").and_then(Value::as_str).is_some_and(|f| f.starts_with("uint") || f.starts_with("int")) {
+                o.remove("format");
+            }
+            o.values_mut().for_each(plain_numbers);
+        }
+        Value::Array(a) => a.iter_mut().for_each(plain_numbers),
+        _ => {}
+    }
+}
+
 /// One operation as a tool.
-fn tool(o: &OpInfo) -> Value {
+fn tool(o: &OpInfo, newer: bool) -> Value {
     let mut input = Value::from(o.input.clone());
     let mut output = Value::from(o.output.clone());
     if input["type"].is_null() {
@@ -123,10 +156,16 @@ fn tool(o: &OpInfo) -> Value {
     } else {
         o.about.into()
     };
-    json!({
+    plain_numbers(&mut input);
+    plain_numbers(&mut output);
+    let mut tool = json!({
         "name": tool_name(o.name), "title": o.title, "description": about,
-        "inputSchema": input, "outputSchema": output, "annotations": annotations
-    })
+        "inputSchema": input, "annotations": annotations
+    });
+    if newer || is_object(o) {
+        tool["outputSchema"] = output;
+    }
+    tool
 }
 
 pub struct Caller<'a> {
@@ -213,7 +252,7 @@ pub fn answer(c: &Caller, message: &Value) -> Option<Value> {
             cached(v, "public", HOUR)
         }
         "tools/list" => {
-            let tools: Vec<Value> = r.ops.values().filter(|o| chosen(o.name)).map(tool).collect();
+            let tools: Vec<Value> = r.ops.values().filter(|o| chosen(o.name)).map(|o| tool(o, newer)).collect();
             cached(json!({ "tools": tools }), "public", HOUR)
         }
         "resources/list" => cached(json!({ "resources": resources::list(r, &chosen) }), "public", HOUR),
@@ -322,5 +361,8 @@ fn call(c: &Caller, op: &'static str, params: &Value, newer: bool) -> Result<Val
     } else {
         output
     };
+    if !newer && !output.is_object() {
+        return Ok(json!({ "content": text(&output), "isError": false }));
+    }
     Ok(json!({ "content": text(&compact::brief(&output)), "structuredContent": output, "isError": false }))
 }

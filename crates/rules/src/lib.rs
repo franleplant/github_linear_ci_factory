@@ -15,6 +15,7 @@ pub mod pace;
 pub mod plan;
 pub mod pulls;
 pub mod queue;
+pub mod refresh;
 pub mod runs;
 pub mod tickets;
 pub mod trust;

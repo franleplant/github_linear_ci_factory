@@ -176,6 +176,7 @@ const NOT_YET: &[(&str, &str)] = &[
     ("account.cancel_recovery", "needs someone recovering the account, and nobody is"),
     ("tickets.hand_back", "needs a pull request, and there are none yet"),
     ("tickets.guidance", "nothing reads these files from a repository yet"),
+    ("programs.remove", "needs a connected program, and guides connect none"),
 ];
 
 /// What arrived before its guide was written: an operation, or a whole area when it ends with a

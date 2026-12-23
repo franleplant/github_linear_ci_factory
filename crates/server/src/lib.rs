@@ -16,6 +16,7 @@ pub mod limits;
 pub mod machines;
 pub mod mail;
 pub mod mcp;
+pub mod oauth;
 pub mod outgoing;
 pub mod outside;
 pub mod promise;

@@ -13,8 +13,14 @@ export const signIn = (page: Page) => signInTo(page, org, owner);
 /** An organization that nobody has put anything in. */
 export const signInToEmpty = (page: Page) => signInTo(page, "empty", process.env.E2E_EMPTY_TOKEN ?? "");
 
+/** The same on whatever page asked for it, which is there afterwards. */
+export const signInHere = (page: Page) => enter(page, org, owner);
+
 async function signInTo(page: Page, name: string, token: string): Promise<void> {
   await page.goto("/");
+  await enter(page, name, token);
+}
+async function enter(page: Page, name: string, token: string): Promise<void> {
   await say(page, "Signing in.");
   await page.getByRole("button", { name: "Use an access token" }).click();
   await page.getByLabel("Organization").fill(name);
@@ -59,7 +65,7 @@ export class Agent {
         jsonrpc: "2.0",
         id: 1,
         method: "tools/call",
-        params: { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" }, name: tool, arguments: input },
+        params: { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} }, name: tool, arguments: input },
       },
     });
     const { result, error } = await response.json();

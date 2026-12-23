@@ -32,6 +32,7 @@ sim = { path = "crates/sim" }
 work = { path = "crates/work" }
 outgoing = { path = "crates/outgoing" }
 activity = { path = "crates/activity" }
+connect = { path = "crates/connect" }
 docs = { path = "crates/docs" }
 cli = { path = "crates/cli" }
 serde = { version = "1", features = ["derive"] }

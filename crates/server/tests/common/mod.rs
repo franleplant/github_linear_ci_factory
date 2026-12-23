@@ -50,8 +50,13 @@ pub fn secret(name: &str) -> String {
 impl Side {
     /// `owner`, `guest` and `agent` each have a token, and there is a team called core.
     pub async fn new() -> Self {
+        Self::with(()).await
+    }
+    /// The same with a service of the caller's.
+    pub async fn with<S: Send + Sync + 'static>(service: S) -> Self {
         let store = Arc::new(MemStore::default());
-        let engine = Arc::new(app::engine(store.clone(), Files::memory()).with(Vault::new(vec![[7; 32]]).unwrap()));
+        let engine = app::engine(store.clone(), Files::memory()).with(Vault::new(vec![[7; 32]]).unwrap());
+        let engine = Arc::new(engine.with(service));
         let clock = Arc::new(AtomicU64::new(1000));
         let time = clock.clone();
         let router = http::router_at(engine.clone(), Arc::new(move || time.load(Ordering::SeqCst)), None);
@@ -78,6 +83,7 @@ impl Side {
                         last_used: None,
                         made_by: None,
                         for_run: None,
+                        connection: None,
                     })?;
                     Ok(Value::Null)
                 })
@@ -199,7 +205,10 @@ impl Side {
                 } else if how.preview {
                     Ok(text["would_answer"].clone())
                 } else {
-                    Ok(result["structuredContent"].clone())
+                    // The older version can give a list only as text.
+                    let given = result.get("structuredContent").cloned();
+                    assert_eq!(given.is_none(), way == Way::OlderMcp && !text.is_object(), "{op}");
+                    Ok(given.unwrap_or(text))
                 }
             }
         }
