@@ -3031,6 +3031,8 @@ export type Need = {
   kind: NeedKind;
   /** What it needs from you, in one sentence. */
   what: string;
+  /** The beginning of what someone wrote to you, where that is what needs you. */
+  said?: string | null;
   /** The members who cannot go on until you did it. */
   holds_up: (string)[];
   /** How many tickets and other pieces of work wait for it. */
@@ -3051,6 +3053,10 @@ export type NeedAction = {
   /** The operation that does it, and what to give it. */
   op: string;
   input: unknown;
+  /** What happens then, where whoever asks said so. */
+  then?: string | null;
+  /** Whoever asks would take this one. */
+  recommended?: boolean;
 };
 export type NeedKind = "decision" | "review" | "change" | "ticket" | "conversation" | "request";
 /** One thing that is still needed. */
@@ -9390,7 +9396,7 @@ export interface Ops {
   /** When your last visit was, in milliseconds since 1970. */
   last_visit: number;
 } };
-  /** What needs you now: decisions, reviews, your tickets and changes, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit. */
+  /** What needs you now: decisions, reviews, your tickets and changes, and what was said to you, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit. */
   "home.show": { input: Record<string, never>; output: {
   /** What needs you, whoever is held up first. */
   needs: (Need)[];
@@ -14797,7 +14803,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "files.put": { title: "Upload file", about: "Uploads a small file that only you can see, to then use in a message, comment or release. Larger files go to the upload address.", query: false, destructive: false, needs: ["name","base64"], fields: {"name":"text","base64":"text"} },
   "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },
   "home.look": { title: "Look at what needs you", about: "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown.", query: false, destructive: false, needs: [], fields: {} },
-  "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit.", query: true, destructive: false, needs: [], fields: {} },
+  "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit.", query: true, destructive: false, needs: [], fields: {} },
   "inbox.arrived": { title: "What just arrived", about: "What arrived since the last time that you chose to be shown by your browser. For a program that shows it at once.", query: true, destructive: false, needs: [], fields: {"after":"json"} },
   "inbox.bring_back": { title: "Bring back", about: "Puts items that were cleared or put off in front of you again. What was dealt with in the meantime stays done.", query: false, destructive: false, needs: ["about"], fields: {"about":"texts"} },
   "inbox.choose": { title: "Change notification settings", about: "Chooses what reaches you in the app, in the browser, by email and in the daily summary, when that summary is sent, and whether taking part in something follows it.", query: false, destructive: false, needs: [], fields: {"routes":"json","reset":"flag","follow_by_taking_part":"flag","summary":"json"} },

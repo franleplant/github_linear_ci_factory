@@ -20,6 +20,8 @@ plumbline inbox list
 
 There is one item for each object, however much happens to it. Each line says what happened, who did it, and why you were told.
 
+What is said to you in Talk is one item for each conversation, and leaves once you have read it. A decision that names you is there until someone answers it. In your quiet times both still arrive here, but no email or browser notification calls you to them until those are over.
+
 ## Put off, clear, bring back
 
 Put something off until a time, in milliseconds since 1970. It comes back sooner if you are asked for something new about it.
