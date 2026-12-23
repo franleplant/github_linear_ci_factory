@@ -37,6 +37,7 @@ struct Question {
     name: String,
     /// What the page calls it.
     number: u32,
+    turn: u64,
     op: String,
     input: Value,
     /// The hash of the answer the page has.
@@ -85,8 +86,10 @@ pub struct Pages {
 pub struct Asking {
     pub page: String,
     pub number: u32,
-    /// The numbers of everything else it shows. The rest is forgotten.
+    /// The numbers of everything else it showed when it asked. The rest is forgotten, but not what
+    /// was asked after this and came here before it, as `turn` says, which counts what it asks.
     pub shows: BTreeSet<u32>,
+    pub turn: u64,
 }
 
 impl Pages {
@@ -132,8 +135,12 @@ impl Pages {
             let mut rooms = self.rooms();
             let room = rooms.get_mut(realm)?;
             let page = Arc::clone(room.pages.get(&asking.page)?);
-            let gone =
-                |q: &Question| q.name == asking.page && q.number != asking.number && !asking.shows.contains(&q.number);
+            let gone = |q: &Question| {
+                q.name == asking.page
+                    && q.turn < asking.turn
+                    && q.number != asking.number
+                    && !asking.shows.contains(&q.number)
+            };
             let gone: Vec<u64> = room.questions.iter().filter(|(_, q)| gone(q)).map(|(id, _)| *id).collect();
             gone.into_iter().for_each(|id| room.forget(id));
             if room.questions.values().filter(|q| q.name == asking.page).count() >= MOST {
@@ -164,6 +171,7 @@ impl Pages {
                 page,
                 name: asking.page.clone(),
                 number: asking.number,
+                turn: asking.turn,
                 op: op.to_owned(),
                 input: input.clone(),
                 has: sha256_hex(a.output.to_string().as_bytes()),

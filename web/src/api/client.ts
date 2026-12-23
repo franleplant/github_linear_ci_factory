@@ -1,6 +1,6 @@
 // The only file that talks to the server, so everything the screen can do is an operation, and
 // every operation is also an MCP tool (G15). `scripts/check.sh` fails if another file calls fetch.
-import { type QueryKey, hashKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, type QueryKey, hashKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { fromServer, t } from "../text";
 import { asMcp as mcp } from "./command";
@@ -78,11 +78,13 @@ export function whenPersonNeeded(confirm: Confirming): void {
   confirmed = confirm;
 }
 
-/** `seq` is the position of the log at which it was read or done. */
-type Reply = { output: unknown; events: Happening[]; seq: number };
+/**
+ * `seq` is the position of the log at which it was read or done. `current` is there if the server
+ * will send the answer again whenever it is another one, and says which version this is.
+ */
+type Reply = { output: unknown; events: Happening[]; seq: number; current?: number | null };
 
-async function ask(op: OpName, input: unknown, asking: Asking & { preview?: boolean }): Promise<Reply> {
-  const headers: Record<string, string> = {};
+async function ask(op: OpName, input: unknown, asking: Asking & { preview?: boolean }, headers: Record<string, string> = {}): Promise<Reply> {
   if (asking.key) headers["idempotency-key"] = asking.key;
   if (asking.expect) headers["expect-version"] = `${asking.expect.subject}@${asking.expect.version}`;
   if (asking.preview) headers.preview = "true";
@@ -119,6 +121,60 @@ export const rememberOrg = (): void => localStorage.setItem("org", org());
 /** The position of the log at which each read was last made. */
 const readAt = new Map<string, number>();
 
+/** The name of the connection on which this page follows what happens. Nothing while there is none. */
+let page: string | undefined;
+/** Everything this page has read, by its number. */
+const numbered: QueryKey[] = [];
+const numbers = new Map<string, number>();
+/** The version of each answer that the server keeps current. The others are read again whenever something happens. */
+const current = new Map<string, number>();
+/** Counts what is asked, because the server can hear it in another order. */
+let turn = 0;
+
+function numberOf(key: QueryKey): number {
+  const hash = hashKey(key);
+  const known = numbers.get(hash);
+  if (known !== undefined) return known;
+  numbers.set(hash, numbered.push(key) - 1);
+  return numbered.length - 1;
+}
+
+/** Reads something, and asks the server to keep it current. */
+async function read(client: QueryClient, key: QueryKey): Promise<unknown> {
+  const [op, input] = key as [OpName, unknown];
+  const [hash, to] = [hashKey(key), page];
+  const shown = client.getQueryCache().findAll({ type: "active" });
+  const shows = shown.flatMap((q) => numbers.get(q.queryHash) ?? []);
+  const about = () => ({ page: to ?? "", question: String(numberOf(key)), shows: shows.join(","), turn: String(turn++) });
+  const reply = await ask(op, input, {}, to ? about() : {});
+  if (to !== page || typeof reply.current !== "number") {
+    current.delete(hash);
+  } else if (reply.current < (current.get(hash) ?? 0)) {
+    // Something newer was sent while this was on its way.
+    return client.getQueryData(key) ?? reply.output;
+  } else {
+    current.set(hash, reply.current);
+  }
+  readAt.set(hash, reply.seq);
+  return reply.output;
+}
+
+/** The server sends an answer that is another one now, or only says that it has to be asked for. */
+function sent(client: QueryClient, data: string): void {
+  const news = JSON.parse(data) as { number: number; seq?: number; current?: number; output?: unknown };
+  const key = numbered[news.number];
+  if (!key) return;
+  const hash = hashKey(key);
+  if (news.current === undefined) {
+    current.delete(hash);
+    void client.invalidateQueries({ queryKey: key, exact: true });
+  } else if (news.current >= (current.get(hash) ?? 0)) {
+    current.set(hash, news.current);
+    if (news.seq !== undefined) readAt.set(hash, news.seq);
+    client.setQueryData(key, news.output);
+  }
+}
+
 /**
  * What a view shows. It stays current by itself while `useLive` is mounted. Progress is not told
  * as something that happened, so for that say with `going` while it should be asked for again.
@@ -126,11 +182,7 @@ const readAt = new Map<string, number>();
 export function useRead<O extends OpName>(op: O, input: Ops[O]["input"], enabled = true, going?: (now: Ops[O]["output"]) => boolean) {
   return useQuery<Ops[O]["output"], Refused>({
     queryKey: [op, input] as QueryKey,
-    queryFn: async ({ queryKey }) => {
-      const reply = await ask(op, input, {});
-      readAt.set(hashKey(queryKey), reply.seq);
-      return reply.output as Ops[O]["output"];
-    },
+    queryFn: async ({ client, queryKey }) => (await read(client, queryKey)) as Ops[O]["output"],
     retry: (_, e) => again(e),
     retryDelay: (n) => Math.min(500 * 2 ** n, 5000),
     networkMode: "always",
@@ -198,7 +250,10 @@ export function useReadsOnScreen(): { op: OpName; input: unknown }[] {
     .filter((q) => q.op in ops);
 }
 
-/** Follows what happens and refreshes what is on screen (PR-18, MCP-5). */
+/**
+ * Follows what happens and keeps what is on screen current (PR-18, MCP-5). The server sends each
+ * answer again when it is another one. What it can not keep an eye on is read again here.
+ */
 export function useLive(): boolean {
   const client = useQueryClient();
   const [live, setLive] = useState(true);
@@ -210,21 +265,29 @@ export function useLive(): boolean {
       timer ??= setTimeout(() => {
         timer = undefined;
         last = Date.now();
-        void client.invalidateQueries();
+        void client.invalidateQueries({ predicate: (q) => !current.has(q.queryHash) });
       }, Math.max(30, last + 500 - Date.now()));
     };
     // The server starts from the end of the log, and resumes from the last event after a break.
     let source: EventSource | undefined;
     const connect = () => {
       source?.close();
-      source = new EventSource(`/api/v1/${org()}/follow`);
+      page = undefined;
+      const name = crypto.randomUUID();
+      source = new EventSource(`/api/v1/${org()}/follow?page=${name}`);
       source.onmessage = refresh;
+      source.addEventListener("read", (e: MessageEvent<string>) => sent(client, e.data));
       source.onopen = () => {
+        // Whatever was read before belongs to no connection, or to one that ended.
+        page = name;
+        current.clear();
         setLive(true);
         refresh();
       };
       source.onerror = () => {
         setLive(false);
+        page = undefined;
+        current.clear();
         // The browser tries again by itself, except after an answer it did not expect.
         if (source?.readyState === EventSource.CLOSED) again = setTimeout(connect, 3000);
       };

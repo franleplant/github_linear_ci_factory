@@ -245,6 +245,7 @@ impl Page {
             .header("content-type", "application/json")
             .header("page", &self.name)
             .header("question", n)
+            .header("turn", 1)
             .header("shows", shows.join(","))
             .body(Body::from(self.asked[n].1.to_string()))
             .unwrap();

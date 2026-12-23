@@ -240,7 +240,8 @@ pub(crate) fn text<'a>(h: &'a HeaderMap, name: &str) -> Option<&'a str> {
 /// What a page says about itself when it reads something. See [`crate::pages`].
 fn asking(h: &HeaderMap) -> Option<Asking> {
     let shows = text(h, "shows").unwrap_or_default().split(',').filter_map(|n| n.parse().ok()).collect();
-    Some(Asking { page: text(h, "page")?.to_owned(), number: text(h, "question")?.parse().ok()?, shows })
+    let turn = text(h, "turn")?.parse().ok()?;
+    Some(Asking { page: text(h, "page")?.to_owned(), number: text(h, "question")?.parse().ok()?, shows, turn })
 }
 async fn run(
     State(s): State<Shared>,
