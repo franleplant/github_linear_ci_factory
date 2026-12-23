@@ -302,7 +302,7 @@ function Report() {
               <Row key={o.id} to={resultRow(o).to} title={resultRow(o).title} lead={<Ended of={{ ended: o.ended, inconsistent: false }} />} meta={kinds[o.kind]} {...(o.ended === "passed" ? { status: <Strength strength={o.strength} /> } : {})} />
             ))}
           </Rows>
-          <div className="choices">
+          <div className="evidence-choices">
             {from > 0 && (
               <button type="button" className="button" onClick={() => setFrom(Math.max(0, from - 100))}>
                 {t("Show those before")}
@@ -504,7 +504,8 @@ function One() {
                 <ul className="plain-list">
                   {v.claims.map((c) => (
                     <li key={c.claim.id} className="shows">
-                      <Link to={`/evidence/c/${c.claim.id}`} dir="auto">
+                      {/* What a ticket asks for is on the ticket, and has no page of its own. */}
+                      <Link to={"ticket" in c.claim.from ? `/at/ticket:${c.claim.from.ticket.ticket}` : `/evidence/c/${c.claim.id}`} dir="auto">
                         {c.claim.text}
                       </Link>
                       <span className="muted" dir="auto">
@@ -543,7 +544,7 @@ function Settings() {
     <Page title={useName(repo)} crumbs={[home]} tabs={<RepoTabs repo={repo} />}>
       <Loaded read={read}>
         {({ now, before }) => (
-          <div className="settings">
+          <div className="evidence-settings">
             <Form
               op="evidence.set_policy"
               editing={`evidence_policy:${now.repo}`}

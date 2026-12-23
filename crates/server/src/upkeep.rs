@@ -9,37 +9,64 @@ use crate::mirror::Mirrors;
 use crate::now;
 use githost::Host;
 use kernel::{Engine, Fault};
-use std::sync::Arc;
-use std::time::Duration;
+use std::collections::BTreeSet;
+use std::sync::mpsc::channel;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
-/// How long to rest when there was nothing to do.
-const REST: Duration = Duration::from_millis(200);
+/// How long to rest when there was nothing to do and nothing happened. What falls due by itself, such
+/// as a timer, waits at most this long.
+const REST: Duration = Duration::from_secs(1);
+/// What happens within this time is looked at together.
+const TOGETHER: Duration = Duration::from_millis(20);
 /// How many pieces of one kind to do before looking at the next organization.
 const TURN: usize = 50;
 
-/// Runs `one` in every organization until it has nothing to do there, then rests. Never returns.
+/// Runs `one` in every organization until it has nothing to do there, then rests, except where
+/// something happens. Never returns.
 pub(crate) fn keep(engine: &Engine, name: &str, one: &dyn Fn(&str) -> Result<bool, Fault>) {
+    let (tell, told) = channel();
+    let tell = Mutex::new(tell);
+    engine.listen(Arc::new(move |realm| {
+        // Fails only when the server is ending.
+        let _ = tell.lock().unwrap_or_else(PoisonError::into_inner).send(realm.map(str::to_owned));
+    }));
+    let mut sweep = Instant::now();
+    let mut again: BTreeSet<String> = BTreeSet::new();
     loop {
-        let mut did = false;
-        match engine.realms() {
-            Ok(realms) => {
-                for realm in realms {
-                    for _ in 0..TURN {
-                        match one(&realm) {
-                            Ok(true) => did = true,
-                            Ok(false) => break,
-                            Err(e) => {
-                                eprintln!("{name} in {realm}: {e:?}");
-                                break;
-                            }
-                        }
+        if sweep <= Instant::now() {
+            match engine.realms() {
+                Ok(all) => again.extend(all),
+                Err(e) => eprintln!("{name}: {e:?}"),
+            }
+            sweep = Instant::now() + REST;
+        }
+        for realm in std::mem::take(&mut again) {
+            for n in 1.. {
+                match one(&realm) {
+                    Ok(true) if n == TURN => {
+                        again.insert(realm);
+                        break;
+                    }
+                    Ok(true) => {}
+                    Ok(false) => break,
+                    Err(e) => {
+                        eprintln!("{name} in {realm}: {e:?}");
+                        break;
                     }
                 }
             }
-            Err(e) => eprintln!("{name}: {e:?}"),
         }
-        if !did {
-            std::thread::sleep(REST);
+        if again.is_empty()
+            && let Ok(news) = told.recv_timeout(sweep.saturating_duration_since(Instant::now()))
+        {
+            std::thread::sleep(TOGETHER);
+            for realm in std::iter::once(news).chain(told.try_iter()) {
+                match realm {
+                    Some(realm) => _ = again.insert(realm),
+                    None => sweep = Instant::now(),
+                }
+            }
         }
     }
 }

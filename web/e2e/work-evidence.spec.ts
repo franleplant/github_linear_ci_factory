@@ -3,7 +3,7 @@ import { open, signIn } from "./product";
 import { shop } from "./shop";
 
 test("a merge does not finish a ticket until someone accepted what shows that it works", { tag: "@film" }, async ({ page, request }) => {
-  const { shop: made, link, boss } = await shop(request, "parts");
+  const { shop: made, link, boss } = await shop(page, request, "parts");
   await boss.use("access_create_team", { handle: "till", name: "Till" });
   const ticket = await boss.use("tickets_create", {
     team: "till",

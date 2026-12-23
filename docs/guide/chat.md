@@ -20,7 +20,7 @@ The name of a conversation is `channel:` or `thread:` and an identifier, or the 
 TICKET=$(plumbline tickets create core "Write the announcement" --only id)
 plumbline chat post ticket:$TICKET --text "Two paragraphs are enough."
 plumbline chat linked ticket:$TICKET
-plumbline chat previews "[\"ticket:$TICKET\"]"
+plumbline chat previews ticket:$TICKET
 ```
 
 A channel can follow the discussion of an object. Whoever answers there answers in the one discussion.
@@ -102,7 +102,7 @@ Whoever answers for an agent reads every direct message and private channel that
 
 ```sh
 HELPER=$(plumbline access add-member Helper agent --about "Answers questions" --only id)
-plumbline chat open-direct "[\"$HELPER\"]"
+plumbline chat open-direct $HELPER
 ```
 
 An agent or program that works for longer posts one message and changes it, instead of many:
@@ -120,7 +120,7 @@ A private channel is seen only by those invited, and not even by the owners of t
 plumbline chat channels
 ROOM=$(plumbline chat create-channel prices --private --only id)
 KIM=$(plumbline access add-member Kim person --only id)
-plumbline chat add-members $ROOM --members "[\"$KIM\"]"
+plumbline chat add-members $ROOM --members $KIM
 plumbline chat channel $ROOM
 plumbline chat remove-member $ROOM "{\"member\": \"$KIM\"}"
 plumbline chat edit-channel $CHANNEL --topic "Friday, 10:00" --keep-days 365
@@ -133,7 +133,7 @@ plumbline chat archive-channel $OLD true
 A group is several people under one name to mention. An organization can have emoji of its own.
 
 ```sh
-plumbline chat save-group designers Designers "[\"$KIM\"]"
+plumbline chat save-group designers Designers $KIM
 plumbline chat groups
 plumbline chat delete-group designers
 plumbline chat add-emoji shipit iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==
@@ -162,7 +162,7 @@ They enter it in their chat settings, or connect in their own organization. They
 
 ```sh
 plumbline chat connect-channel acme $SHARE $HASH   # refused
-plumbline chat set-shared-members $SHARE "[\"$KIM\"]"   # refused
+plumbline chat set-shared-members $SHARE $KIM   # refused
 plumbline chat disconnect-channel $SHARE   # refused
 ```
 

@@ -73,8 +73,11 @@ fn every_cell_of_the_table_in_the_requirements() {
         ("Accept untrusted", Action::AcceptUntrusted),
         ("Turn on or change a workflow", Action::ChangeWorkflow),
         ("Store a secret", Action::ManageSecrets),
+        ("Let a workflow use a secret", Action::AllowSecret),
         ("Open a terminal", Action::ControlRuns),
-        ("Change policy", Action::ChangePolicy),
+        ("Change access", Action::ChangeAccess),
+        ("Change policy, critical markings", Action::ChangeRules),
+        ("Close a flag", Action::CloseFlag),
         ("Accept a change to its own rules", Action::AcceptRuleChange),
     ];
     let text = std::fs::read_to_string("../../PRODUCT.md").unwrap();

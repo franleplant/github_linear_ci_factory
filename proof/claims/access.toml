@@ -136,7 +136,7 @@ check = "no_agent_changes_its_own_sponsor"
 limits = "All inputs of the rule. That the product asks it is shown by `access_agrees_with_the_model_through_failures`."
 
 [[claim]]
-supports = ["ACC-3", "ACC-5", "ACC-12", "G8", "G9"]
+supports = ["ACC-3", "ACC-5", "ACC-12", "ACC-13", "G8", "G9"]
 claim = "Members, teams, roles, sponsors and access levels change only as a separately written model says, and afterwards everyone can do in every place what the model says, also when the store fails."
 level = "tested"
 covers = "code"
@@ -314,7 +314,7 @@ level = "demonstrated"
 covers = "code"
 file = "web/e2e/accounts.spec.ts"
 check = "a person signs a lost laptop out, and gets the account back after losing everything"
-limits = "Waiting instead of giving the code is shown by tests of the server only, because it takes days."
+limits = "Waiting instead of giving the code is shown by tests of the server only, because it takes days. The last owner of an organization has to hand it to another person before deleting their account, because an organization cannot be deleted yet."
 completes = true
 
 [[claim]]
@@ -472,3 +472,30 @@ covers = "code"
 file = "crates/server/tests/accounts.rs"
 check = "whoever_comes_first_to_a_new_plumbline_owns_what_they_create_and_nobody_is_told_so_again"
 limits = "One history over the real routes, with a store in memory. Two people who begin at the same moment are both welcomed, and each owns only what they create."
+
+[[claim]]
+supports = ["ACC-13", "FAC-28"]
+claim = "The organization's rule on whom to trust is changed only by a person in person. An agent with the same access is refused, and can still give access."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/membership.rs"
+check = "only_a_person_changes_a_rule_and_an_agent_still_gives_access"
+limits = "One rule of the organization. That branch rules, queues, critical markings and code owners ask for a person is up to their areas. Proposing a rule is not part of it."
+
+[[claim]]
+supports = ["ACC-13"]
+claim = "An agent never lowers what a person who manages a place can do there."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/access.rs"
+check = "no_agent_takes_manage_access_from_a_person"
+limits = "All inputs of the rule. That every operation which can lower access asks it is shown by `access_agrees_with_the_model_through_failures`."
+
+[[claim]]
+supports = ["ACC-13"]
+claim = "An agent that owns the organization is refused when it would take manage access from a person: directly, through a team, by role, or by removing them."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/membership.rs"
+check = "an_agent_never_takes_manage_access_from_a_person"
+limits = "One history. An identity provider that removes a person is not an agent, and can."

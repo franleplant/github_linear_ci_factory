@@ -174,7 +174,7 @@ It answers:
 
 ```sh
 plumbline decisions list --about ticket:$TICKET
-plumbline decisions list --mine true
+plumbline decisions list --mine
 ```
 
 ## Withdraw

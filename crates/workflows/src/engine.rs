@@ -1481,6 +1481,7 @@ impl Doing {
                 when_untrusted: me.when_untrusted,
                 helps: me.helps,
             }),
+            connection: None,
         };
         hold.client = Some(t.client());
         tx.put(&t)

@@ -23,6 +23,12 @@ Say what you are looking at, and up to five things that are directly connected t
 plumbline search find --text crane --about ticket:$CRANE
 ```
 
+Messages and decisions are found too, by those who can read the conversation. A decision is found by its question, its options, and the reason for the answer.
+
+```sh
+plumbline search find --text "crane" --kinds decision --open
+```
+
 Something new is found within a minute, and nearly always at once.
 
 ## Ask a question

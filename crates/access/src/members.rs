@@ -1,4 +1,5 @@
 use crate::model::*;
+use crate::teams::Managers;
 use kernel::access::{TeamMember, names};
 use kernel::tx::Page;
 use kernel::*;
@@ -37,6 +38,7 @@ pub fn found(tx: &mut Tx, organization: &str, owner: &str, how: Founder) -> Resu
                 last_used: None,
                 made_by: None,
                 for_run: None,
+                connection: None,
             };
             tx.put(&Client { id: t.client(), name: t.name.clone(), member: m.id.clone() })?;
             tx.put(&t)?;
@@ -352,13 +354,10 @@ fn keeps_an_owner(view: &View, without: &Member) -> Result<(), Fault> {
     Err(Fault::conflict("This is the only owner. Make another person an owner first."))
 }
 
-/// Whether leaving would strand others in an organization that nobody owns. The last person can go.
-pub(crate) fn is_needed_owner(view: &View, m: &Member) -> Result<bool, Fault> {
-    if keeps_an_owner(view, m).is_ok() {
-        return Ok(false);
-    }
-    let all = view.as_system("only whether there is another", |v| v.list::<Member>(&(), None, usize::MAX))?;
-    Ok(all.items.iter().any(|o| o.id != m.id && o.is_active_person() && o.role != Role::Outsider))
+/// Whether an organization would be left without a person who owns it, also when nobody else is in
+/// it: it is handed over first (ACC-13).
+pub(crate) fn is_needed_owner(view: &View, m: &Member) -> bool {
+    m.active && keeps_an_owner(view, m).is_err()
 }
 
 fn active(tx: &Tx, id: &str) -> Result<Member, Fault> {
@@ -382,8 +381,10 @@ impl Command for SetRole {
         if to != Role::Owner {
             keeps_an_owner(tx, &m)?;
         }
+        let managers = Managers::of(tx, std::slice::from_ref(&m.id), None)?;
         m.role = to;
         tx.put(&m)?;
+        managers.still(tx)?;
         let e = RoleChanged { member: m.id.clone(), from: from.into(), to: i.role };
         tx.emit(&Scope::org(), &subject(&m.id), &e)?;
         Ok(m)
@@ -408,7 +409,10 @@ impl Command for RemoveMember {
         } else {
             check_role(tx, me(tx)?.as_ref(), Some(&m), Role::Outsider)?;
         }
-        remove(tx, m)
+        let managers = Managers::of(tx, std::slice::from_ref(&m.id), None)?;
+        let removed = remove(tx, m)?;
+        managers.still(tx)?;
+        Ok(removed)
     }
 }
 /// Ends whatever membership is left of someone who deleted their account, and calls them `name`
@@ -617,7 +621,7 @@ pub struct ChangeOrganizationIn {
     #[serde(default)]
     pub trusts_members: Option<bool>,
 }
-operation!(ChangeOrganization: ChangeOrganizationIn => Organization, "access.change_organization", "Change organization", "Changes the organization's name, or whether content by any member is trusted.", DESTRUCTIVE);
+operation!(ChangeOrganization: ChangeOrganizationIn => Organization, "access.change_organization", "Change organization", "Changes the organization's name, or whether content by any member is trusted, which only a person can.", DESTRUCTIVE);
 impl Command for ChangeOrganization {
     fn run(tx: &mut Tx, i: ChangeOrganizationIn) -> Result<Organization, Fault> {
         tx.require(&Scope::org(), Level::Manage)?;
@@ -625,7 +629,10 @@ impl Command for ChangeOrganization {
         if let Some(name) = &i.name {
             o.name = named(name)?;
         }
-        o.trusts_members = i.trusts_members.unwrap_or(o.trusts_members);
+        if let Some(trusts) = i.trusts_members.filter(|t| *t != o.trusts_members) {
+            tx.allow(Action::ChangeRules, &Scope::org())?;
+            o.trusts_members = trusts;
+        }
         tx.put(&o)?;
         tx.emit(&Scope::org(), "organization", &OrganizationChanged { trusts_members: o.trusts_members })?;
         Ok(o)

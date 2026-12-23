@@ -308,7 +308,7 @@ It answers:
 
 ```sh
 OLD=$(plumbline chat create-channel old-plans --only id)
-ROOM=$(plumbline chat create-channel prices --private true --only id)
+ROOM=$(plumbline chat create-channel prices --private --only id)
 CHANNEL=$(plumbline chat create-channel launch --purpose "Everything about the launch" --teams core --only id)
 ```
 
@@ -779,7 +779,7 @@ It answers:
 | `pinned` | yes or no | Optional. |
 
 ```sh
-plumbline chat make-ticket $MESSAGE core --title "Move the launch to Friday" --with-thread true
+plumbline chat make-ticket $MESSAGE core --title "Move the launch to Friday" --with-thread
 ```
 
 ## Mark as read
@@ -871,7 +871,7 @@ It takes:
 | `bots_muted` | yes or no | What agents, workflows and connected programs post. |
 
 ```sh
-plumbline chat mute-channel $CHANNEL --muted false --bots-muted true
+plumbline chat mute-channel $CHANNEL --muted false --bots-muted
 ```
 
 ## New direct message
@@ -955,7 +955,7 @@ It takes:
 | `pinned` | yes or no | Optional. |
 
 ```sh
-plumbline chat pin $MESSAGE --pinned true
+plumbline chat pin $MESSAGE --pinned
 ```
 
 ## Pinned
@@ -1017,9 +1017,9 @@ It answers:
 | `unclear` | list of text | Names in the text that several members have. Nobody was told. Write `@member:` and the identifier. |
 
 ```sh
-WORK=$(plumbline chat post channel:$CHANNEL "Checking every link on the page." --progress '{"state": "working", "note": "12 of 40"}' --only message.id)
-TYPO=$(plumbline chat post channel:$CHANNEL "Tset" --only message.id)
-plumbline chat post ticket:$TICKET "Two paragraphs are enough."
+WORK=$(plumbline chat post channel:$CHANNEL --text "Checking every link on the page." --progress '{"state": "working", "note": "12 of 40"}' --only message.id)
+TYPO=$(plumbline chat post channel:$CHANNEL --text "Tset" --only message.id)
+plumbline chat post ticket:$TICKET --text "Two paragraphs are enough."
 ```
 
 ## Previews

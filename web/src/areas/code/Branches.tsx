@@ -29,7 +29,7 @@ export function Branches(p: { repo: RepoView; tags?: boolean }) {
         </Link>
       }
     >
-      <div className="choose" role="group" aria-label={t("What to list")}>
+      <div className="code-choose" role="group" aria-label={t("What to list")}>
         <Link className="button" to={`${links.home(repo.name)}/branches`} aria-current={!p.tags}>
           {t("Branches")}
         </Link>

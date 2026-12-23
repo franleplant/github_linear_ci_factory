@@ -162,7 +162,7 @@ export function Canvas(p: Props) {
           </div>
           {p.onChange && (
             <div className="node-add" style={{ left: top, top: size.height }}>
-              <Menu label={t("Add a step at the start")} className="add" button={<Named icon={Plus} name={t("Add a step at the start")} />} choices={choices((s) => insertAfter(steps, undefined, s))} />
+              <Menu label={t("Add a step at the start")} className="agents-add" button={<Named icon={Plus} name={t("Add a step at the start")} />} choices={choices((s) => insertAfter(steps, undefined, s))} />
             </div>
           )}
           {steps.map((s, i) => {
@@ -206,7 +206,7 @@ export function Canvas(p: Props) {
                 {p.onChange && !s.cleanup && (
                   <>
                     <div className="node-add" style={{ left: size.width / 2, top: size.height }}>
-                      <Menu className="add" button={<Named icon={Plus} name={t("Add a step after {step}", { step: title })} />} label={t("Add a step after {step}", { step: title })} choices={choices((x) => insertAfter(steps, s.id, x))} />
+                      <Menu className="agents-add" button={<Named icon={Plus} name={t("Add a step after {step}", { step: title })} />} label={t("Add a step after {step}", { step: title })} choices={choices((x) => insertAfter(steps, s.id, x))} />
                     </div>
                     <span className="node-pull" title={t("Pull a line to another step")} aria-hidden="true" {...handles(s.id)} />
                   </>
