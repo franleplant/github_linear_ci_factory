@@ -151,6 +151,19 @@ export type ApprovalGiven = {
   by: Author;
   review: number;
 };
+/** A repository that someone takes over from another organization. */
+export type Arrival = {
+  /** Milliseconds since 1970. */
+  at: number;
+  by: string;
+  /** The organization it comes from. */
+  from: string;
+  name: string;
+  /** The repository it becomes. */
+  repo: string;
+  state: ArrivalState;
+};
+export type ArrivalState = "arrived" | "on_its_way" | "refused";
 /** A file that a step left behind. */
 export type Artifact = {
   /** Whether that says something about the `code` or only about a `model` of it. */
@@ -216,6 +229,8 @@ export type Auto = {
 };
 export type Branch = {
   commit: Oid;
+  /** The outside host that decides what is in it, such as `github.com`, if one does. It can then be neither changed nor protected here. */
+  decided_by?: string | null;
   /** It is where people start, and where pull requests go if nobody says otherwise. */
   default: boolean;
   /** Milliseconds since 1970. */
@@ -236,6 +251,8 @@ export type BranchRule = {
   bypass?: (Subject)[];
   /** Checks that have to pass on exactly the contents the branch would have. */
   checks?: (string)[];
+  /** What it asks for as well when a change touches critical code. */
+  critical?: CriticalDemand | null;
   evidence?: (EvidenceDemand)[];
   /** No merge commits. */
   linear?: boolean;
@@ -249,6 +266,8 @@ export type BranchRule = {
   /** Say what it would have refused, and refuse nothing. */
   report_only?: boolean;
   review?: ReviewRules;
+  /** Every commit it gains is signed by a member, or by Plumbline for one. */
+  signed?: boolean;
 };
 /** A ticket without its texts, for lists. */
 export type Brief = {
@@ -488,6 +507,22 @@ export type CreateIn = {
   /** It has nothing to do with the ticket you hold. */
   unrelated?: boolean;
 };
+export type CredentialAllowed = {
+  at: number;
+  by: string;
+  /** Why it does no harm, such as that it was replaced. */
+  reason: string;
+};
+/** A credential in one of the objects of a repository. */
+export type CredentialAt = {
+  /** The same wherever the same credential is. */
+  id: string;
+  /** What it is, as in "an AWS access key". */
+  kind: string;
+  line: number;
+  /** The file, commit or tag it is in. */
+  object: Oid;
+};
 /** One thing that has to be true for the ticket to be done. It becomes a claim on the pull request that addresses it (TKT-3). */
 export type Criterion = {
   /** An independent reviewer accepted that the evidence matches it (EV-26). */
@@ -496,6 +531,29 @@ export type Criterion = {
   /** Current evidence supports it (EV-4). */
   supported?: boolean;
   text: string;
+};
+/** A mark where it is in one version of a file. */
+export type CriticalCode = {
+  /** The whole file, if absent. */
+  lines?: LineRange | null;
+  path: string;
+  reason: string;
+  /** The name that is marked, if it is one. */
+  symbol?: string | null;
+};
+/** What a change to code marked critical needs on top (CODE-10). */
+export type CriticalDemand = {
+  /** This many approvals, if the rule does not ask for more anyway. */
+  approvals?: number;
+  /** Evidence of this strength or more for the critical code that changes. */
+  evidence?: Strength | null;
+};
+export type CriticalMark = {
+  line: number;
+  part: MarkedPart;
+  /** Which files, as in a file of owners. */
+  pattern: string;
+  reason: string;
 };
 /** Repeating cycles (PLAN-5). */
 export type CyclePlan = {
@@ -527,6 +585,15 @@ export type CycleStanding = {
   /** Tickets in it, without cancelled ones and duplicates. */
   tickets: number;
 };
+/** What kind of thing a name stands for. */
+export type Defines = "function" | "method" | "type" | "interface" | "alias" | "module" | "constant" | "variable" | "field" | "macro" | "theorem";
+export type Definition = {
+  /** What it is inside of, such as the class of a method. */
+  inside: string;
+  kind: Defines;
+  line: number;
+  name: string;
+};
 export type DelayCause = {
   chain: {
   behind: number;
@@ -540,8 +607,29 @@ export type DelayCause = {
   late?: string | null;
 };
 };
+/** A repository that can still be brought back. */
+export type DeletedView = {
+  /** Milliseconds since 1970, as is the other. */
+  at: number;
+  by: string;
+  name: string;
+  repo: string;
+  /** Until when it can be restored. */
+  until: number;
+};
 export type Deletion = "started" | {
   needs_owner: (string)[];
+};
+export type Dependency = {
+  /** Asked for by the repository itself, and not only by another package. Absent if its files do not say. */
+  direct?: boolean | null;
+  ecosystem: Ecosystem;
+  /** The files that name it. */
+  files: (string)[];
+  /** As the package says, such as `MIT OR Apache-2.0`. Absent if it is not known. */
+  license?: string | null;
+  name: string;
+  version: string;
 };
 export type Device = {
   created: number;
@@ -555,14 +643,24 @@ export type Device = {
   /** The one you are asking from. */
   this: boolean;
 };
+/** Which side decides. */
+export type Direction = "from" | "to";
 /** Why an approval does not count. */
 export type Discounted = "no_write" | "contributed" | "took_part" | "agent" | "same_sponsor" | "asked" | "outdated";
+export type DismissedAs = {
+  at: number;
+  by: string;
+  /** Why it does no harm here. */
+  reason: string;
+};
 /** What a fact said before it was corrected. */
 export type Earlier = {
   at: number;
   by: string;
   text: string;
 };
+/** Where packages with the same kind of name and version come from. */
+export type Ecosystem = "crates.io" | "npm" | "Go" | "PyPI" | "RubyGems" | "Packagist" | "NuGet" | "Maven";
 /** Something done to a ticket without a connection. */
 export type Edit = {
   create: {
@@ -662,6 +760,37 @@ export type FileChange = {
   /** Where it was, if it moved. */
   moved_from?: string | null;
   path: string;
+};
+/** One change to the files. Paths are from the top of the repository, such as `src/main.rs`. */
+export type FileEdit = {
+  do: "write";
+  path: string;
+  text: string;
+} | {
+  do: "add";
+  path: string;
+  text: string;
+} | {
+  do: "upload";
+  /** As given by `files.put` or an upload. */
+  file: string;
+  path: string;
+} | {
+  do: "move";
+  path: string;
+  to: string;
+} | {
+  do: "delete";
+  path: string;
+};
+/** Says that someone is changing a file that cannot be merged, such as a drawing. */
+export type FileLock = {
+  /** Milliseconds since 1970. */
+  at: number;
+  id: string;
+  member: string;
+  path: string;
+  repo: string;
 };
 /** What to leave out of a list. Everything given has to match. */
 export type Filter = {
@@ -765,6 +894,15 @@ export type HowFar = {
   supported: number;
   tickets: number;
 };
+/** A merged pull request. */
+export type Included = {
+  by: string;
+  /** Such as `pull:12`. Its page has the evidence for it. */
+  subject: string;
+  /** The tickets it finished, such as `ticket:k3f9`. */
+  tickets: (string)[];
+  title: string;
+};
 /** A larger goal that several projects serve. */
 export type Initiative = {
   created_at: number;
@@ -843,6 +981,11 @@ export type LeftOut = {
   what: string;
 };
 export type LevelName = "none" | "read" | "write" | "manage";
+export type LicenseCount = {
+  /** Empty for those whose license is not known. */
+  license: string;
+  packages: number;
+};
 export type LikelyCause = {
   at: number;
   attempt: number;
@@ -872,6 +1015,11 @@ export type Line = {
   /** Counted from 1. */
   before?: number | null;
   text: string;
+};
+/** Lines from one to another, counted from 1, both included. */
+export type LineRange = {
+  from: number;
+  to: number;
 };
 export type LinkIn = {
   /** Needed to close a ticket you hold as a duplicate. */
@@ -983,6 +1131,36 @@ export type MachineWork = {
   until: number;
   workflow: string;
 };
+/** Which part of the files a mark is about. */
+export type MarkedPart = "all" | {
+  symbol: string;
+} | {
+  lines: {
+  /** Absent if that was longer ago than was looked. Then they are the lines as they are now. */
+  at?: Oid | null;
+  range: LineRange;
+};
+};
+export type Match = {
+  /** The commit it was found in, which may be a moment behind the branch. */
+  commit: Oid;
+  /** The first few lines that match. None in a search for files. */
+  lines: (MatchedLine)[];
+  /** How many more lines of the file match. */
+  more: number;
+  path: string;
+  repo: string;
+  repo_name: string;
+  /** In a search for a symbol, what was found. */
+  symbol?: Definition | null;
+};
+export type MatchedLine = {
+  /** Where in the text it matches, from and to, counted as JavaScript does. */
+  at: (Span)[];
+  line: number;
+  /** The line, or the part of a long one that matches. */
+  text: string;
+};
 /** Who may push to a branch directly. Merging a pull request is not a push. */
 export type MayPush = "managers" | "writers" | {
   only: (Subject)[];
@@ -1077,6 +1255,27 @@ export type Mine = {
   /** Its name in addresses. */
   org: string;
 };
+export type MirrorHealth = "waiting" | "in_step" | "failing";
+/** How a repository and another Git host are kept in step. */
+export type MirrorView = {
+  /** Patterns for the branches it is for. All branches and tags if empty. */
+  branches: (string)[];
+  direction: Direction;
+  good_at?: number | null;
+  /** Such as `github.com`. */
+  host: string;
+  /** How many branches and tags are in step. */
+  known: number;
+  /** What went wrong, and what to do. For those who can write. */
+  problem?: string | null;
+  set_by: string;
+  state: MirrorHealth;
+  /** Milliseconds since 1970, as are the other times. */
+  tried_at?: number | null;
+  /** The whole address, for those who manage the repository. */
+  url?: string | null;
+  user?: string | null;
+};
 /** A model and what it costs, in dollars for a million tokens. */
 export type Model = {
   /** How many tokens it can take in. */
@@ -1162,6 +1361,16 @@ export type MovedFrom = {
   at: Oid;
   path: string;
 };
+/** Where a repository went. Whoever could read it here is sent on. */
+export type MovedTo = {
+  /** Milliseconds since 1970. */
+  at: number;
+  /** Its name there when it arrived. It goes on leading there after another change of name. */
+  name: string;
+  /** The organization, as it is in addresses. */
+  org: string;
+  repo: string;
+};
 export type NamedFile = {
   /** Whether this version changed it. */
   changed: boolean;
@@ -1244,6 +1453,14 @@ export type Note = {
   team: string;
   ticket: string;
 };
+/** That a repository can be taken over by whoever has the code. */
+export type Offered = {
+  /** Milliseconds since 1970, as is the other. */
+  at: number;
+  by: string;
+  /** When the code stops working. */
+  until: number;
+};
 /** A Git object identifier: 40 hexadecimal digits. */
 export type Oid = string;
 /** Where one piece of content came from. Made by [`crate::Tx::origin`], and kept beside the content. */
@@ -1252,6 +1469,19 @@ export type Origin = {
   hash: string;
   /** Absent when it was trusted from the start. */
   untrusted?: Untrusted | null;
+};
+/** One line that says who owns some paths. */
+export type Owned = {
+  line: number;
+  /** Nobody, if empty: these paths need no owner's review. */
+  owners: (Subject)[];
+  pattern: string;
+};
+export type PackageFile = {
+  packages: number;
+  path: string;
+  /** It is not as its tool writes it, so nothing is known about what it names. */
+  unreadable: boolean;
 };
 /** Something to fill in when the template is used. Texts have it as `{{name}}`. */
 export type Parameter = {
@@ -1299,6 +1529,11 @@ export type Place = {
   name: string;
   scope: Scope;
   visibility: VisibilityName;
+};
+/** Something in a settings file that has no effect as it is. */
+export type Problem = {
+  line: number;
+  text: string;
 };
 export type Project = {
   /** Projects that have to be done before this one can be. */
@@ -1499,12 +1734,35 @@ export type Related = {
 };
 /** A link that carries information and holds nothing up. */
 export type RelationKind = "related_to" | "found_while" | "replaces" | "duplicates";
+export type Release = {
+  /** The commit it is made of. Absent for a draft whose tag does not exist yet. */
+  commit?: Oid | null;
+  /** Try it before others rely on it. */
+  early: boolean;
+  files: (File)[];
+  id: string;
+  /** Milliseconds since 1970. */
+  made_at: number;
+  made_by: string;
+  /** Markdown. */
+  notes: string;
+  origin: Origin;
+  /** Absent for a draft, which only those who can write see. */
+  published_at?: number | null;
+  /** The merged pull requests in it, as they were when it was published. */
+  pulls: (Included)[];
+  repo: string;
+  /** The release that it says what changed since. */
+  since?: string | null;
+  tag: string;
+  title: string;
+};
 /** An exact version of a repository's contents. */
 export type RepoContents = {
   commit: string;
   repo: string;
 };
-export type RepoState = "active" | "archived" | "deleted";
+export type RepoState = "active" | "archived" | "deleted" | "moved";
 /** A repository, and what you can do in it. */
 export type RepoView = {
   /** Your own level: `read`, `write` or `manage`. */
@@ -1516,8 +1774,12 @@ export type RepoView = {
   description: string;
   /** Whether anything has been pushed yet. */
   empty: boolean;
+  /** The repository this is a copy of, if you can read that. */
+  forked_from?: string | null;
   /** Never changes, unlike the name. */
   id: string;
+  /** Where it is now, if another organization took it over. */
+  moved_to?: MovedTo | null;
   name: string;
   state: RepoState;
   visibility: VisibilityName;
@@ -1583,6 +1845,8 @@ export type Rule = {
   bypass?: (Subject)[];
   /** Checks that have to pass on exactly the contents the branch would have. */
   checks?: (string)[];
+  /** What it asks for as well when a change touches critical code. */
+  critical?: CriticalDemand | null;
   evidence?: (EvidenceDemand)[];
   id: string;
   /** No merge commits. */
@@ -1603,6 +1867,8 @@ export type Rule = {
   /** Milliseconds since 1970. */
   set_at: number;
   set_by: string;
+  /** Every commit it gains is signed by a member, or by Plumbline for one. */
+  signed?: boolean;
   /** Goes up by one with each change. */
   version: number;
 };
@@ -1703,6 +1969,18 @@ export type Secret = {
   set_by: string;
   used_at?: number | null;
 };
+/** A credential that is in a repository, or that may be brought to it. */
+export type SecretView = {
+  allowed?: CredentialAllowed | null;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** The commit and file it came in with, as far as could be found. */
+  from: Whereabouts;
+  id: string;
+  repo: string;
+  /** Where it was seen first. Absent if it was allowed before it came. */
+  seen?: CredentialAt | null;
+};
 export type Section = {
   /** Where it comes from, such as `ticket:k3f9`. */
   from: string;
@@ -1723,6 +2001,8 @@ export type SetStatusIn = {
   status: string;
   ticket: string;
 };
+/** How bad it is, as its publisher says or as its CVSS score comes out. */
+export type Severity = "unknown" | "low" | "medium" | "high" | "notice" | "critical";
 /** A wait, as shown to someone. */
 export type Shown = {
   id: string;
@@ -1732,7 +2012,68 @@ export type Shown = {
   through?: string | null;
   title: string;
 };
+/** What can be said about who signed something. */
+export type Signed = {
+  state: "no";
+} | {
+  key: string;
+  member: string;
+  state: "by";
+} | {
+  state: "by_plumbline";
+} | {
+  key: string;
+  member: string;
+  state: "removed";
+} | {
+  key?: string | null;
+  state: "unknown";
+} | {
+  key: string;
+  state: "wrong";
+};
+/** A public key that signatures are recognized by. It stays on record when it is removed, so that what it signed can still be explained. */
+export type SigningKey = {
+  /** Milliseconds since 1970, as is the other. */
+  added_at: number;
+  added_by: string;
+  /** What connecting with it is limited to: the same as the access token it was added with. */
+  caps?: (Caps)[];
+  /** Tells it apart from every other key. */
+  fingerprint: string;
+  /** The public key itself. */
+  key: string;
+  /** When someone last connected to Git with it, to within an hour. */
+  last_used?: number | null;
+  /** Whose it is. Absent for the key Plumbline signs with. */
+  member?: string | null;
+  /** What its owner calls it. */
+  name: string;
+  /** How signatures refer to it. */
+  names: (string)[];
+  /** Absent while it counts. */
+  removed_at?: number | null;
+  /** Connecting with it ends with the access token it was added with. */
+  until?: number | null;
+};
 export type SortBy = "priority" | "created" | "updated" | "due" | "title" | "estimate";
+export type Span = {
+  from: number;
+  to: number;
+};
+export type SshAddress = {
+  /** Such as `ssh://git@code.example.com`. A repository is at `/organization/name.git` after it. */
+  address: string;
+  /** Of the server's key. Compare it with what SSH shows when you first connect. */
+  fingerprint: string;
+};
+export type Stand = {
+  /** Everything published until then is known. Milliseconds since 1970. Absent before the first time. */
+  at?: number | null;
+  ecosystem: Ecosystem;
+  /** Why newer ones could not be fetched, if so. */
+  problem?: string | null;
+};
 export type StatusDef = {
   category: Category;
   /** Lower case, such as `ready_for_design`. Permanent, unlike the name. */
@@ -1866,10 +2207,14 @@ export type Subject = {
   team: string;
 };
 export type TagView = {
+  /** What the tag says about itself, if it says anything. */
+  message?: string | null;
   /** Milliseconds since 1970. */
   moved_at: number;
   moved_by: string;
   name: string;
+  /** Who signed the tag. Whether the commit is signed is a different question. */
+  signed: Signed;
   /** A commit, or a tag object that says more about one. */
   target: Oid;
 };
@@ -2145,6 +2490,32 @@ export type UpdateIn = {
 export type Verdict = "approve" | "request_changes" | "comment";
 export type VersionWhy = "opened" | "pushed" | "rewritten" | "reopened";
 export type VisibilityName = "public" | "organization" | "private" | "sealed";
+/** A known vulnerability in a package that a repository uses. */
+export type Vulnerability = {
+  dismissed?: DismissedAs | null;
+  ecosystem: Ecosystem;
+  found_at: number;
+  /** Since when no vulnerable version is used any more. */
+  gone_at?: number | null;
+  /** The first name it was published under, and a code for the package. It stays the same when the version changes. */
+  id: string;
+  /** Under which it was published, such as its CVE number. */
+  names: (string)[];
+  package: string;
+  /** When it was published, as in `2026-12-22T09:45:02Z`. */
+  published: string;
+  repo: string;
+  severity: Severity;
+  summary: string;
+  uses: (VulnerableUse)[];
+};
+export type VulnerableUse = {
+  /** The files that name it. */
+  files: (string)[];
+  /** The nearest later version without it. Absent if there is none. */
+  fixed_in?: string | null;
+  version: string;
+};
 /** `minutes`, or `event` with an optional condition. */
 export type WaitStep = {
   /** The step fails if the event has not come by then. */
@@ -2155,6 +2526,11 @@ export type WaitStep = {
   when?: string | null;
 };
 export type What = "folder" | "file" | "program" | "link" | "submodule";
+export type Whereabouts = {
+  /** The commit that brought it. */
+  commit?: Oid | null;
+  path?: string | null;
+};
 export type Which = {
   ticket: string;
 };
@@ -3000,6 +3376,108 @@ export interface Ops {
 }; output: {
   checks: (Check)[];
 } };
+  /** Who owns a file, and which parts of it are critical and why, by what the same version of the repository says. */
+  "code.about_path": { input: {
+  at?: string | null;
+  path: string;
+  repo: string;
+}; output: {
+  /** The parts of it that are critical. */
+  critical: (CriticalCode)[];
+  owners: (Subject)[];
+} };
+  /** Accepts exactly one change to a file that decides what automation may do, such as a workflow that asks for more than it had. A person who manages the repository has to do this. Until then the earlier version stays in force. */
+  "code.accept": { input: {
+  /** The identifier of the file's contents before, as Git gives it. Absent if there is no file. */
+  from?: Oid | null;
+  path: string;
+  repo: string;
+  /** And after. Absent if the change deletes the file. */
+  to?: Oid | null;
+}; output: {
+  /** Milliseconds since 1970. */
+  at: number;
+  by: string;
+  /** What the file holds before. Absent if there is none. */
+  from?: Oid | null;
+  path: string;
+  repo: string;
+  /** And after. Absent if the change deletes it. */
+  to?: Oid | null;
+} };
+  /** Adds a public key. Commits signed with it show who signed them, and an SSH key also lets you clone, fetch and push over SSH. A key belongs to one member. */
+  "code.add_key": { input: {
+  /** The public key: a line that starts with `ssh-ed25519` or similar, or an OpenPGP public key block. */
+  key: string;
+  /** You if left out, or an agent you answer for. */
+  member?: string | null;
+  /** What to call it, such as the computer it is on. */
+  name: string;
+}; output: {
+  /** Milliseconds since 1970, as is the other. */
+  added_at: number;
+  added_by: string;
+  /** What connecting with it is limited to: the same as the access token it was added with. */
+  caps?: (Caps)[];
+  /** Tells it apart from every other key. */
+  fingerprint: string;
+  /** The public key itself. */
+  key: string;
+  /** When someone last connected to Git with it, to within an hour. */
+  last_used?: number | null;
+  /** Whose it is. Absent for the key Plumbline signs with. */
+  member?: string | null;
+  /** What its owner calls it. */
+  name: string;
+  /** How signatures refer to it. */
+  names: (string)[];
+  /** Absent while it counts. */
+  removed_at?: number | null;
+  /** Connecting with it ends with the access token it was added with. */
+  until?: number | null;
+} };
+  /** Lets one credential be in the repository, with a reason that stays on record. For one that was replaced, or that opens nothing. Needs manage access. */
+  "code.allow_secret": { input: {
+  /** Why it does no harm, such as that it was replaced or is only for a test. */
+  reason: string;
+  repo: string;
+  /** The code of the credential, from the refusal or from `code.secrets`. */
+  secret: string;
+}; output: {
+  allowed?: CredentialAllowed | null;
+  /** Milliseconds since 1970. */
+  at: number;
+  id: string;
+  repo: string;
+  /** Where it was seen first. Absent if it was allowed before it came. */
+  seen?: CredentialAt | null;
+} };
+  /** Keeps a repository as it is: it can be read and not changed, until someone opens it again. */
+  "code.archive": { input: {
+  /** Its name or identifier. */
+  repo: string;
+}; output: {
+  /** Your own level: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Milliseconds since 1970. */
+  created_at: number;
+  created_by: string;
+  default_branch: string;
+  description: string;
+  /** Whether anything has been pushed yet. */
+  empty: boolean;
+  /** The repository this is a copy of, if you can read that. */
+  forked_from?: string | null;
+  /** Never changes, unlike the name. */
+  id: string;
+  /** Where it is now, if another organization took it over. */
+  moved_to?: MovedTo | null;
+  name: string;
+  state: RepoState;
+  visibility: VisibilityName;
+} };
+  /** The repositories you took over from other organizations lately, and whether they are here. */
+  "code.arrivals": { input: Record<string, never>; output: (Arrival)[] };
   /** For each line of a file, the commit that wrote it, also where the file has moved since. */
   "code.blame": { input: {
   /** A branch, a tag or a commit. The default branch if left out. */
@@ -3008,6 +3486,8 @@ export interface Ops {
   path?: string;
   repo: string;
 }; output: {
+  /** The pull requests that brought them, with their tickets, by commit. */
+  brought: Record<string, Included>;
   commit: Oid;
   commits: Record<string, CommitView>;
   pieces: (Piece)[];
@@ -3023,7 +3503,12 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
-  /** One commit: its message, who wrote it, and which files it changed. */
+  /** Makes the code for taking over a repository useless. Nothing changes if nobody used it yet. */
+  "code.cancel_transfer": { input: {
+  /** Its name or identifier. */
+  repo: string;
+}; output: Record<string, never> };
+  /** One commit: its message, who wrote it, who signed it, and which files it changed. */
   "code.commit": { input: {
   /** The commit, or enough of its first digits. A branch or tag also works. */
   commit: string;
@@ -3034,12 +3519,15 @@ export interface Ops {
   body: string;
   /** Branches that are exactly here now. */
   branches: (string)[];
+  /** The pull request that brought it, with its tickets. */
+  brought?: Included | null;
   /** Against its first parent. */
   changes: Changes;
   /** Who put it where it is, if it was not the author. */
   committer?: Person | null;
   id: Oid;
   parents: (Oid)[];
+  signed: Signed;
   /** The first line of its message. */
   title: string;
 } };
@@ -3100,6 +3588,21 @@ export interface Ops {
   parted?: Oid | null;
   to: Oid;
 } };
+  /** How far a branch of a fork is behind the original, and what only the fork has. */
+  "code.compare_fork": { input: {
+  /** The default branch if left out. */
+  branch?: string | null;
+  /** The copy. */
+  repo: string;
+}; output: {
+  /** Commits only the copy has. */
+  ahead: number;
+  /** Commits the copy does not have yet. At most 10,000 are counted. */
+  behind: number;
+  branch: string;
+  /** The original. */
+  original: string;
+} };
   /** Creates an empty repository, with you managing it. Push to it with Git, or add files here. */
   "code.create": { input: {
   /** `main` if left out. */
@@ -3119,11 +3622,107 @@ export interface Ops {
   description: string;
   /** Whether anything has been pushed yet. */
   empty: boolean;
+  /** The repository this is a copy of, if you can read that. */
+  forked_from?: string | null;
   /** Never changes, unlike the name. */
   id: string;
+  /** Where it is now, if another organization took it over. */
+  moved_to?: MovedTo | null;
   name: string;
   state: RepoState;
   visibility: VisibilityName;
+} };
+  /** Releases a version of the repository, with a tag, notes and files to download. Makes the tag if there is none. Everyone who can read the repository sees it, unless it is a draft. */
+  "code.create_release": { input: {
+  /** The branch or commit to release, if the tag does not exist yet. The tag is then made, and signed. */
+  at?: string | null;
+  /** Only save it, for those who can write. Publish it later with `code.edit_release`. */
+  draft?: boolean;
+  /** Try it before others rely on it. */
+  early?: boolean;
+  /** Files to download: identifiers of uploads of yours, or of files it has already. */
+  files?: (string)[];
+  /** Markdown. */
+  notes?: string;
+  repo: string;
+  tag: string;
+  title?: string;
+}; output: {
+  /** The commit it is made of. Absent for a draft whose tag does not exist yet. */
+  commit?: Oid | null;
+  /** Try it before others rely on it. */
+  early: boolean;
+  files: (File)[];
+  id: string;
+  /** Milliseconds since 1970. */
+  made_at: number;
+  made_by: string;
+  /** Markdown. */
+  notes: string;
+  origin: Origin;
+  /** Absent for a draft, which only those who can write see. */
+  published_at?: number | null;
+  /** The merged pull requests in it, as they were when it was published. */
+  pulls: (Included)[];
+  repo: string;
+  /** The release that it says what changed since. */
+  since?: string | null;
+  tag: string;
+  title: string;
+} };
+  /** What the repository marks as critical in .forge/critical, each with the reason: files, definitions by name, or lines. Changes to it can need more approvals and stronger evidence. */
+  "code.critical": { input: {
+  /** A branch, a tag or a commit. The default branch if left out. */
+  at?: string | null;
+  repo: string;
+}; output: {
+  marks: (CriticalMark)[];
+  problems: (Problem)[];
+} };
+  /** Takes a repository away from everyone, with its pull requests, tickets and releases. Those who managed it can restore it for 30 days. Then it is gone for good. */
+  "code.delete": { input: {
+  /** The name of the repository, to confirm that you mean this one. */
+  confirm: string;
+  repo: string;
+}; output: {
+  /** Milliseconds since 1970, as is the other. */
+  at: number;
+  by: string;
+  name: string;
+  repo: string;
+  /** Until when it can be restored. */
+  until: number;
+} };
+  /** Deletes a release with its notes and files. The tag and the commits stay. */
+  "code.delete_release": { input: {
+  /** Its tag, or its identifier. */
+  release: string;
+  repo: string;
+}; output: Record<string, never> };
+  /** Repositories deleted in the last 30 days that you can restore. */
+  "code.deleted": { input: Record<string, never>; output: (DeletedView)[] };
+  /** The packages that the default branch uses, with their versions and licenses, from the lock files in it. Reads Cargo, npm, pnpm, Yarn, Go, Python, Ruby, PHP, NuGet, Gradle and Maven files. */
+  "code.dependencies": { input: {
+  /** Only packages that a file of the repository asks for by name. */
+  direct?: boolean;
+  /** Only packages with this license, as given by `licenses`. An empty text is for those whose license is not known. */
+  license?: string | null;
+  repo: string;
+  /** Only packages with this in their name. */
+  search?: string | null;
+  /** How many to leave out from the start. */
+  skip?: number;
+}; output: {
+  /** Those that were read, on the default branch. */
+  files: (PackageFile)[];
+  /** At most 100, by name. */
+  items: (Dependency)[];
+  /** Over all packages, the most frequent first. */
+  licenses: (LicenseCount)[];
+  /** The code changed, and this is from before. */
+  reading: boolean;
+  /** How many fit what was asked for. */
+  total: number;
 } };
   /** The lines of one file that differ between two branches, tags or commits. */
   "code.diff": { input: {
@@ -3148,6 +3747,128 @@ export interface Ops {
   parts?: ((Line)[])[] | null;
   path: string;
 } };
+  /** Says that a known vulnerability does no harm in this repository, with a reason that stays on record. It stays dismissed when the version changes. Needs write access. */
+  "code.dismiss_vulnerability": { input: {
+  /** Why it does no harm here, such as that the part with the problem is never used. */
+  reason: string;
+  repo: string;
+  /** Its `id`, from `code.vulnerabilities`. */
+  vulnerability: string;
+}; output: {
+  dismissed?: DismissedAs | null;
+  ecosystem: Ecosystem;
+  found_at: number;
+  /** Since when no vulnerable version is used any more. */
+  gone_at?: number | null;
+  /** The first name it was published under, and a code for the package. It stays the same when the version changes. */
+  id: string;
+  /** Under which it was published, such as its CVE number. */
+  names: (string)[];
+  package: string;
+  /** When it was published, as in `2026-12-22T09:45:02Z`. */
+  published: string;
+  repo: string;
+  severity: Severity;
+  summary: string;
+  uses: (VulnerableUse)[];
+} };
+  /** Writes a first version of the notes for a release, from the pull requests and tickets merged since the one before. Saves nothing. */
+  "code.draft_notes": { input: {
+  /** The branch or commit to release, if the tag does not exist. */
+  at?: string | null;
+  repo: string;
+  /** The tag it will have. It need not exist yet. */
+  tag: string;
+}; output: {
+  commit: Oid;
+  /** Markdown, from the titles of what was merged since. */
+  notes: string;
+  /** The tag of the release before it. Absent for the first one. */
+  since?: string | null;
+} };
+  /** Changes, adds, moves and deletes files as one signed commit, on a branch or on a new one. The rules for the branch apply, as with git push. To propose a change, give new_branch and open a pull request from it. */
+  "code.edit": { input: {
+  /** The branch to change, or to start from. The default branch if left out. */
+  branch?: string | null;
+  /** Made in this order, as one commit. At most 1,000. */
+  changes: (FileEdit)[];
+  /** The commit you were looking at. The edit is refused if a file it touches has changed on the branch since. Leave it out only while the repository is empty. */
+  from?: Oid | null;
+  /** What the change is for. The first line is its title. */
+  message: string;
+  /** Puts the commit on a new branch with this name and leaves the other as it is. For proposing a change, and for branches you cannot push to. */
+  new_branch?: string | null;
+  repo: string;
+}; output: {
+  branch: string;
+  commit: Oid;
+} };
+  /** Changes the title, notes and files of a release, or publishes a draft. The tag of a published release stays as it is. */
+  "code.edit_release": { input: {
+  /** Try it before others rely on it. */
+  early?: boolean;
+  /** Files to download: identifiers of uploads of yours, or of files it has already. */
+  files?: (string)[];
+  /** Markdown. */
+  notes?: string;
+  /** Make a draft visible to everyone who can read the repository. */
+  publish?: boolean;
+  /** Its tag, or its identifier. */
+  release: string;
+  repo: string;
+  tag: string;
+  title?: string;
+}; output: {
+  /** The commit it is made of. Absent for a draft whose tag does not exist yet. */
+  commit?: Oid | null;
+  /** Try it before others rely on it. */
+  early: boolean;
+  files: (File)[];
+  id: string;
+  /** Milliseconds since 1970. */
+  made_at: number;
+  made_by: string;
+  /** Markdown. */
+  notes: string;
+  origin: Origin;
+  /** Absent for a draft, which only those who can write see. */
+  published_at?: number | null;
+  /** The merged pull requests in it, as they were when it was published. */
+  pulls: (Included)[];
+  repo: string;
+  /** The release that it says what changed since. */
+  since?: string | null;
+  tag: string;
+  title: string;
+} };
+  /** Renames a repository, or changes its description or default branch. Links and Git addresses with the old name keep working. */
+  "code.edit_repository": { input: {
+  /** Another branch that people see first, and that new work starts from. Owners, critical code and workflows are then read from it. */
+  default_branch?: string | null;
+  description?: string | null;
+  /** The old name goes on leading here. */
+  name?: string | null;
+  repo: string;
+}; output: {
+  /** Your own level: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Milliseconds since 1970. */
+  created_at: number;
+  created_by: string;
+  default_branch: string;
+  description: string;
+  /** Whether anything has been pushed yet. */
+  empty: boolean;
+  /** The repository this is a copy of, if you can read that. */
+  forked_from?: string | null;
+  /** Never changes, unlike the name. */
+  id: string;
+  /** Where it is now, if another organization took it over. */
+  moved_to?: MovedTo | null;
+  name: string;
+  state: RepoState;
+  visibility: VisibilityName;
+} };
   /** One file at a branch, tag or commit, with its text. */
   "code.file": { input: {
   /** A branch, a tag or a commit. The default branch if left out. */
@@ -3160,6 +3881,8 @@ export interface Ops {
   commit: Oid;
   /** The same for the same contents, wherever they are. */
   id: Oid;
+  /** It is kept with Git LFS, and all this is about its real contents. False if those were never uploaded, so there is only a pointer to them. */
+  large?: boolean | null;
   /** What a browser would call it, such as `image/png`. */
   media: string;
   path: string;
@@ -3169,6 +3892,10 @@ export interface Ops {
   text?: string | null;
   what: What;
 } };
+  /** Files that someone has locked because changes to them cannot be merged, such as drawings. */
+  "code.file_locks": { input: {
+  repo: string;
+}; output: (FileLock)[] };
   /** The paths of all files under a folder at a branch, tag or commit. */
   "code.files": { input: {
   /** A branch, a tag or a commit. The default branch if left out. */
@@ -3208,6 +3935,177 @@ export interface Ops {
   /** The path of the file that introduces this folder, if it has one. */
   readme?: string | null;
 } };
+  /** Makes a copy that you manage, with all branches and tags. Change it as you like, and propose changes back with a pull request. Its workflows run when you push to it, but not for someone outside the organization. */
+  "code.fork": { input: {
+  /** The name of the copy. The original's name with yours, if left out. */
+  name?: string | null;
+  /** What to copy. */
+  repo: string;
+  /** As open as the original if left out, and never more. */
+  visibility?: VisibilityName | null;
+}; output: {
+  /** Your own level: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Milliseconds since 1970. */
+  created_at: number;
+  created_by: string;
+  default_branch: string;
+  description: string;
+  /** Whether anything has been pushed yet. */
+  empty: boolean;
+  /** The repository this is a copy of, if you can read that. */
+  forked_from?: string | null;
+  /** Never changes, unlike the name. */
+  id: string;
+  /** Where it is now, if another organization took it over. */
+  moved_to?: MovedTo | null;
+  name: string;
+  state: RepoState;
+  visibility: VisibilityName;
+} };
+  /** The copies of a repository that you can read. */
+  "code.forks": { input: {
+  /** Its name or identifier. */
+  repo: string;
+}; output: (RepoView)[] };
+  /** A release with its notes, files, and the pull requests in it. Each pull request has the evidence for its change. */
+  "code.get_release": { input: {
+  /** Its tag, or its identifier. */
+  release: string;
+  repo: string;
+}; output: {
+  /** The commit it is made of. Absent for a draft whose tag does not exist yet. */
+  commit?: Oid | null;
+  /** Try it before others rely on it. */
+  early: boolean;
+  files: (File)[];
+  id: string;
+  /** Milliseconds since 1970. */
+  made_at: number;
+  made_by: string;
+  /** Markdown. */
+  notes: string;
+  origin: Origin;
+  /** Absent for a draft, which only those who can write see. */
+  published_at?: number | null;
+  /** The merged pull requests in it, as they were when it was published. */
+  pulls: (Included)[];
+  repo: string;
+  /** The release that it says what changed since. */
+  since?: string | null;
+  tag: string;
+  title: string;
+} };
+  /** What would happen if a repository became public, visible to the organization, or private. Read this before you change it. */
+  "code.if_visibility": { input: {
+  repo: string;
+  visibility: VisibilityName;
+}; output: {
+  /** Fewer people will see it. Only those invited, if it becomes private. */
+  closes: boolean;
+  /** Possible credentials in its history that nobody has allowed. Replace them first. */
+  credentials: number;
+  /** Copies that stay as open as they are now. */
+  forks: number;
+  from: VisibilityName;
+  /** How many members and teams are invited, who keep their access. */
+  invited: number;
+  /** More people will see everything in it: code and its whole history, pull requests, evidence, check results, and tickets not marked private. What someone has copied cannot be taken back. */
+  opens: boolean;
+  to: VisibilityName;
+} };
+  /** The public keys a member signs commits and connects to Git over SSH with, also those removed since. Everyone in the organization can see them. */
+  "code.keys": { input: {
+  /** Whose. Yours if left out. */
+  member?: string | null;
+}; output: (SigningKey)[] };
+  /** Tells others that you are changing a file that cannot be merged. Git LFS then keeps them from pushing changes to it. */
+  "code.lock_file": { input: {
+  path: string;
+  repo: string;
+}; output: {
+  /** Milliseconds since 1970. */
+  at: number;
+  id: string;
+  member: string;
+  path: string;
+  repo: string;
+} };
+  /** Where a name is defined and where it is used, for Rust, TypeScript, JavaScript, Python, Go, Java and Lean. Goes by names and not by types, so it lists every definition with that name, the likeliest first. */
+  "code.look_up": { input: {
+  /** The name, such as `pay` or `Wallet.pay`. */
+  name: string;
+  /** The file it was read in, which decides the language and what is nearest. */
+  path?: string | null;
+  repo: string;
+}; output: {
+  /** Where it is defined, the likeliest first. */
+  defined: (Match)[];
+  /** There are more uses than are listed. */
+  more: boolean;
+  /** Where else it is written in code, in this repository. */
+  used: (Match)[];
+} };
+  /** Brings a mirror in step now, without waiting for the next time. */
+  "code.mirror_now": { input: {
+  direction: Direction;
+  repo: string;
+}; output: {
+  /** Patterns for the branches it is for. All branches and tags if empty. */
+  branches: (string)[];
+  direction: Direction;
+  good_at?: number | null;
+  /** Such as `github.com`. */
+  host: string;
+  /** How many branches and tags are in step. */
+  known: number;
+  /** What went wrong, and what to do. For those who can write. */
+  problem?: string | null;
+  set_by: string;
+  state: MirrorHealth;
+  /** Milliseconds since 1970, as are the other times. */
+  tried_at?: number | null;
+  /** The whole address, for those who manage the repository. */
+  url?: string | null;
+  user?: string | null;
+} };
+  /** The other Git hosts a repository is kept in step with, in which direction, and whether that works. */
+  "code.mirrors": { input: {
+  /** Its name or identifier. */
+  repo: string;
+}; output: (MirrorView)[] };
+  /** Makes a code with which someone in another organization can take a repository over, within 7 days. Once they do, it is theirs: code, branches, releases and rules move, old addresses lead there, and nobody here can change it. Pull requests and tickets stay here, and open pull requests are closed. */
+  "code.offer_transfer": { input: {
+  /** The name of the repository, to confirm that you mean this one. */
+  confirm: string;
+  /** SHA-256, in lower-case hexadecimal, of a random secret of at least 32 bytes. You keep the secret. The code to give to the new owner is the name of this organization in addresses, a dot, and the secret. */
+  hash: string;
+  repo: string;
+}; output: {
+  /** Milliseconds since 1970, as is the other. */
+  at: number;
+  by: string;
+  /** When the code stops working. */
+  until: number;
+} };
+  /** Whether a repository can be taken over by another organization right now, and who offered that. For those who manage it. */
+  "code.offered_transfer": { input: {
+  /** Its name or identifier. */
+  repo: string;
+}; output: Offered | null };
+  /** Who owns which files, as said by .forge/owners or CODEOWNERS on a branch. The last line that covers a file decides. Owners are asked to review changes to it. */
+  "code.owners": { input: {
+  /** A branch, a tag or a commit. The default branch if left out. */
+  at?: string | null;
+  repo: string;
+}; output: {
+  /** The file this comes from. Absent if the repository has none. */
+  file?: string | null;
+  lines: (Owned)[];
+  problems: (Problem)[];
+  /** How many files have no owner. */
+  unowned: number;
+} };
   /** Creates, moves or deletes branches and tags, to commits that are already in the repository. The rules for each branch apply, as with git push. */
   "code.push": { input: {
   /** Make all of the moves or none. Otherwise each one is made or refused by itself. */
@@ -3219,6 +4117,39 @@ export interface Ops {
   repo: string;
 }; output: {
   moves: (Moved)[];
+} };
+  /** The versions of a repository that were released, with notes, files, and the pull requests in each. */
+  "code.releases": { input: {
+  repo: string;
+}; output: {
+  /** Drafts come first, for those who can write. Then the newest. */
+  items: (Release)[];
+} };
+  /** Stops recognizing a key, also for connecting to Git. Commits signed with it stay, and say that the key was removed. Administrators can remove anyone's. */
+  "code.remove_key": { input: {
+  fingerprint: string;
+}; output: {
+  /** Milliseconds since 1970, as is the other. */
+  added_at: number;
+  added_by: string;
+  /** What connecting with it is limited to: the same as the access token it was added with. */
+  caps?: (Caps)[];
+  /** Tells it apart from every other key. */
+  fingerprint: string;
+  /** The public key itself. */
+  key: string;
+  /** When someone last connected to Git with it, to within an hour. */
+  last_used?: number | null;
+  /** Whose it is. Absent for the key Plumbline signs with. */
+  member?: string | null;
+  /** What its owner calls it. */
+  name: string;
+  /** How signatures refer to it. */
+  names: (string)[];
+  /** Absent while it counts. */
+  removed_at?: number | null;
+  /** Connecting with it ends with the access token it was added with. */
+  until?: number | null;
 } };
   /** Ends a rule. The branches it covered can then change without it. What it said stays on record. */
   "code.remove_rule": { input: {
@@ -3247,8 +4178,36 @@ export interface Ops {
   description: string;
   /** Whether anything has been pushed yet. */
   empty: boolean;
+  /** The repository this is a copy of, if you can read that. */
+  forked_from?: string | null;
   /** Never changes, unlike the name. */
   id: string;
+  /** Where it is now, if another organization took it over. */
+  moved_to?: MovedTo | null;
+  name: string;
+  state: RepoState;
+  visibility: VisibilityName;
+} };
+  /** Brings a deleted repository back as it was, with everyone's access. */
+  "code.restore": { input: {
+  /** Its identifier, from `code.deleted`. */
+  repo: string;
+}; output: {
+  /** Your own level: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Milliseconds since 1970. */
+  created_at: number;
+  created_by: string;
+  default_branch: string;
+  description: string;
+  /** Whether anything has been pushed yet. */
+  empty: boolean;
+  /** The repository this is a copy of, if you can read that. */
+  forked_from?: string | null;
+  /** Never changes, unlike the name. */
+  id: string;
+  /** Where it is now, if another organization took it over. */
+  moved_to?: MovedTo | null;
   name: string;
   state: RepoState;
   visibility: VisibilityName;
@@ -3268,6 +4227,58 @@ export interface Ops {
 }; output: {
   rules: (Rule)[];
 } };
+  /** Searches the default branch of every repository you can read: text, regular expressions, file paths, and definitions by name. */
+  "code.search": { input: {
+  /** `next` of the page before. */
+  after?: string | null;
+  /** Words that all have to be in a file, `"text with spaces"` or `/a regular expression/`. `symbol:name` finds definitions and `path:name` files. Narrow it down with `repo:`, `path:`, `-path:` and `lang:`. Large and small letters are the same unless you add `case:yes`. */
+  query: string;
+}; output: {
+  items: (Match)[];
+  /** Give it as `after` for more. Absent if everything was looked through. */
+  next?: string | null;
+  /** Repositories that are not ready to be searched yet, which takes a moment after the first push. */
+  waiting: (string)[];
+} };
+  /** Keys, tokens and passwords that are in the repository's history, with where they came in. The credentials themselves are not shown. Replace each at the service it is for, because everyone who can read the code has it. */
+  "code.secrets": { input: {
+  repo: string;
+}; output: {
+  /** Those that need something done come first. */
+  items: (SecretView)[];
+} };
+  /** Keeps a repository in step with one on another Git host. With `from`, the other host decides: its branches cannot be changed or protected here. With `to`, everything the branches contain is sent there. Large files kept with Git LFS stay where they are. */
+  "code.set_mirror": { input: {
+  /** Only these branches, such as main or release/*. All branches and tags if left out. */
+  branches?: (string)[];
+  /** `from`: the other host decides, and its branches come here. `to`: what changes here is sent there. */
+  direction: Direction;
+  repo: string;
+  /** A password or access token for the other host. It is kept sealed and never shown. Left out, the one given before for the same address and name is used. */
+  secret?: string | null;
+  /** The address for Git, such as https://github.com/acme/app.git. */
+  url: string;
+  /** The name to sign in with there. Many hosts take any name with an access token. */
+  user?: string | null;
+}; output: {
+  /** Patterns for the branches it is for. All branches and tags if empty. */
+  branches: (string)[];
+  direction: Direction;
+  good_at?: number | null;
+  /** Such as `github.com`. */
+  host: string;
+  /** How many branches and tags are in step. */
+  known: number;
+  /** What went wrong, and what to do. For those who can write. */
+  problem?: string | null;
+  set_by: string;
+  state: MirrorHealth;
+  /** Milliseconds since 1970, as are the other times. */
+  tried_at?: number | null;
+  /** The whole address, for those who manage the repository. */
+  url?: string | null;
+  user?: string | null;
+} };
   /** Adds a rule for branches, or changes one. All rules that cover a branch apply together. Every change is recorded. */
   "code.set_rule": { input: {
   /** The rule to change. A new one, if left out. */
@@ -3284,6 +4295,8 @@ export interface Ops {
   bypass?: (Subject)[];
   /** Checks that have to pass on exactly the contents the branch would have. */
   checks?: (string)[];
+  /** What it asks for as well when a change touches critical code. */
+  critical?: CriticalDemand | null;
   evidence?: (EvidenceDemand)[];
   id: string;
   /** No merge commits. */
@@ -3304,10 +4317,53 @@ export interface Ops {
   /** Milliseconds since 1970. */
   set_at: number;
   set_by: string;
+  /** Every commit it gains is signed by a member, or by Plumbline for one. */
+  signed?: boolean;
   /** Goes up by one with each change. */
   version: number;
 } };
-  /** A repository's tags, by name. */
+  /** Makes a repository public, visible to the organization, or private. Look at code.if_visibility first: what others have copied while it was open stays with them. */
+  "code.set_visibility": { input: {
+  /** The name of the repository, to confirm that you know what this means. */
+  confirm: string;
+  repo: string;
+  visibility: VisibilityName;
+}; output: {
+  /** Fewer people will see it. Only those invited, if it becomes private. */
+  closes: boolean;
+  /** Possible credentials in its history that nobody has allowed. Replace them first. */
+  credentials: number;
+  /** Copies that stay as open as they are now. */
+  forks: number;
+  from: VisibilityName;
+  /** How many members and teams are invited, who keep their access. */
+  invited: number;
+  /** More people will see everything in it: code and its whole history, pull requests, evidence, check results, and tickets not marked private. What someone has copied cannot be taken back. */
+  opens: boolean;
+  to: VisibilityName;
+} };
+  /** Where to connect for Git over SSH, and the fingerprint of the server's key. Empty if there is only Git over HTTPS. */
+  "code.ssh": { input: Record<string, never>; output: SshAddress | null };
+  /** Ends a mirror. What was copied stays on both sides. Branches that the other host decided can be changed and protected here from now on. */
+  "code.stop_mirror": { input: {
+  direction: Direction;
+  repo: string;
+}; output: (MirrorView)[] };
+  /** Brings what is new in the original to a branch of your copy. If the copy has commits of its own there, the two are merged. */
+  "code.sync_fork": { input: {
+  /** The default branch if left out. */
+  branch?: string | null;
+  /** The copy. */
+  repo: string;
+}; output: {
+  /** Where it is now, as far as you know. Absent if it does not exist. The move is refused if it has moved since. */
+  from?: Oid | null;
+  /** In full, such as `refs/heads/main` or `refs/tags/v1`. */
+  name: string;
+  /** Where it should be. Absent to delete it. */
+  to?: Oid | null;
+} };
+  /** A repository's tags, by name, with what each says and who signed it. */
   "code.tags": { input: {
   after?: string | null;
   repo: string;
@@ -3317,6 +4373,98 @@ export interface Ops {
   items: (TagView)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here. */
+  "code.take_over": { input: {
+  /** As you got it from whoever gives the repository away. */
+  code: string;
+  /** What it is called here. */
+  name: string;
+}; output: {
+  /** Milliseconds since 1970. */
+  at: number;
+  by: string;
+  /** The organization it comes from. */
+  from: string;
+  name: string;
+  /** The repository it becomes. */
+  repo: string;
+  state: ArrivalState;
+} };
+  /** Lets an archived repository be changed again. */
+  "code.unarchive": { input: {
+  /** Its name or identifier. */
+  repo: string;
+}; output: {
+  /** Your own level: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Milliseconds since 1970. */
+  created_at: number;
+  created_by: string;
+  default_branch: string;
+  description: string;
+  /** Whether anything has been pushed yet. */
+  empty: boolean;
+  /** The repository this is a copy of, if you can read that. */
+  forked_from?: string | null;
+  /** Never changes, unlike the name. */
+  id: string;
+  /** Where it is now, if another organization took it over. */
+  moved_to?: MovedTo | null;
+  name: string;
+  state: RepoState;
+  visibility: VisibilityName;
+} };
+  /** Puts a dismissed vulnerability back among those that need something done. Needs write access. */
+  "code.undismiss_vulnerability": { input: {
+  repo: string;
+  /** Its `id`, from `code.vulnerabilities`. */
+  vulnerability: string;
+}; output: {
+  dismissed?: DismissedAs | null;
+  ecosystem: Ecosystem;
+  found_at: number;
+  /** Since when no vulnerable version is used any more. */
+  gone_at?: number | null;
+  /** The first name it was published under, and a code for the package. It stays the same when the version changes. */
+  id: string;
+  /** Under which it was published, such as its CVE number. */
+  names: (string)[];
+  package: string;
+  /** When it was published, as in `2026-12-22T09:45:02Z`. */
+  published: string;
+  repo: string;
+  severity: Severity;
+  summary: string;
+  uses: (VulnerableUse)[];
+} };
+  /** Lets others change the file again. */
+  "code.unlock_file": { input: {
+  /** Also if someone else locked it. Only for those who manage the repository. */
+  force?: boolean;
+  /** The identifier of the lock. */
+  lock: string;
+  repo: string;
+}; output: {
+  /** Milliseconds since 1970. */
+  at: number;
+  id: string;
+  member: string;
+  path: string;
+  repo: string;
+} };
+  /** Published vulnerabilities in the versions of packages that the default branch uses, with the version that fixes each. Compared again every hour with what was published since, and whenever the code changes. Needs write access. */
+  "code.vulnerabilities": { input: {
+  repo: string;
+}; output: {
+  /** Something changed, and is not compared yet. */
+  checking: boolean;
+  /** Whether any file names packages. */
+  has_packages: boolean;
+  /** Those that need something done come first, the worst before the others. */
+  items: (Vulnerability)[];
+  /** How far what is published is known, for each place that packages come from. */
+  stands: (Stand)[];
 } };
   /** One cycle of a team, and how much is planned and finished in it. Use tickets.list with the cycle in the filter for its tickets. */
   "cycles.get": { input: {
@@ -6995,26 +8143,73 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "budgets.get": { title: "Budget", about: "What a team, repository, workflow, agent, run or the organization may spend, and has spent. Amounts are in millionths of a dollar.", query: true, destructive: false },
   "budgets.set": { title: "Set budget", about: "Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost.", query: false, destructive: false },
   "checks.list": { title: "Checks", about: "Every check on one exact version of a repository, with all of its results.", query: true, destructive: false },
+  "code.about_path": { title: "Who owns a file", about: "Who owns a file, and which parts of it are critical and why, by what the same version of the repository says.", query: true, destructive: false },
+  "code.accept": { title: "Accept change to rules", about: "Accepts exactly one change to a file that decides what automation may do, such as a workflow that asks for more than it had. A person who manages the repository has to do this. Until then the earlier version stays in force.", query: false, destructive: false },
+  "code.add_key": { title: "Add key", about: "Adds a public key. Commits signed with it show who signed them, and an SSH key also lets you clone, fetch and push over SSH. A key belongs to one member.", query: false, destructive: false },
+  "code.allow_secret": { title: "Allow credential", about: "Lets one credential be in the repository, with a reason that stays on record. For one that was replaced, or that opens nothing. Needs manage access.", query: false, destructive: false },
+  "code.archive": { title: "Archive repository", about: "Keeps a repository as it is: it can be read and not changed, until someone opens it again.", query: false, destructive: false },
+  "code.arrivals": { title: "Repositories on their way", about: "The repositories you took over from other organizations lately, and whether they are here.", query: true, destructive: false },
   "code.blame": { title: "Who wrote each line", about: "For each line of a file, the commit that wrote it, also where the file has moved since.", query: true, destructive: false },
   "code.branches": { title: "Branches", about: "A repository's branches, by name, with the commit each is at.", query: true, destructive: false },
-  "code.commit": { title: "Commit", about: "One commit: its message, who wrote it, and which files it changed.", query: true, destructive: false },
+  "code.cancel_transfer": { title: "Cancel transfer", about: "Makes the code for taking over a repository useless. Nothing changes if nobody used it yet.", query: false, destructive: false },
+  "code.commit": { title: "Commit", about: "One commit: its message, who wrote it, who signed it, and which files it changed.", query: true, destructive: false },
   "code.commit_diff": { title: "Lines changed by a commit", about: "The lines of one file that a commit changed, against its first parent.", query: true, destructive: false },
   "code.commits": { title: "Commits", about: "The commits that led to a branch, tag or commit, newest first. With a path, only those that changed it, and where the file was before if it has moved.", query: true, destructive: false },
   "code.compare": { title: "Compare", about: "What one branch, tag or commit has that another does not: commits, and the files that differ.", query: true, destructive: false },
+  "code.compare_fork": { title: "Compare with original", about: "How far a branch of a fork is behind the original, and what only the fork has.", query: true, destructive: false },
   "code.create": { title: "New repository", about: "Creates an empty repository, with you managing it. Push to it with Git, or add files here.", query: false, destructive: false },
+  "code.create_release": { title: "New release", about: "Releases a version of the repository, with a tag, notes and files to download. Makes the tag if there is none. Everyone who can read the repository sees it, unless it is a draft.", query: false, destructive: false },
+  "code.critical": { title: "Critical code", about: "What the repository marks as critical in .forge/critical, each with the reason: files, definitions by name, or lines. Changes to it can need more approvals and stronger evidence.", query: true, destructive: false },
+  "code.delete": { title: "Delete repository", about: "Takes a repository away from everyone, with its pull requests, tickets and releases. Those who managed it can restore it for 30 days. Then it is gone for good.", query: false, destructive: true },
+  "code.delete_release": { title: "Delete release", about: "Deletes a release with its notes and files. The tag and the commits stay.", query: false, destructive: true },
+  "code.deleted": { title: "Deleted repositories", about: "Repositories deleted in the last 30 days that you can restore.", query: true, destructive: false },
+  "code.dependencies": { title: "Dependencies", about: "The packages that the default branch uses, with their versions and licenses, from the lock files in it. Reads Cargo, npm, pnpm, Yarn, Go, Python, Ruby, PHP, NuGet, Gradle and Maven files.", query: true, destructive: false },
   "code.diff": { title: "Changed lines", about: "The lines of one file that differ between two branches, tags or commits.", query: true, destructive: false },
+  "code.dismiss_vulnerability": { title: "Dismiss vulnerability", about: "Says that a known vulnerability does no harm in this repository, with a reason that stays on record. It stays dismissed when the version changes. Needs write access.", query: false, destructive: false },
+  "code.draft_notes": { title: "Draft release notes", about: "Writes a first version of the notes for a release, from the pull requests and tickets merged since the one before. Saves nothing.", query: true, destructive: false },
+  "code.edit": { title: "Edit files", about: "Changes, adds, moves and deletes files as one signed commit, on a branch or on a new one. The rules for the branch apply, as with git push. To propose a change, give new_branch and open a pull request from it.", query: false, destructive: false },
+  "code.edit_release": { title: "Edit release", about: "Changes the title, notes and files of a release, or publishes a draft. The tag of a published release stays as it is.", query: false, destructive: false },
+  "code.edit_repository": { title: "Edit repository", about: "Renames a repository, or changes its description or default branch. Links and Git addresses with the old name keep working.", query: false, destructive: false },
   "code.file": { title: "File", about: "One file at a branch, tag or commit, with its text.", query: true, destructive: false },
+  "code.file_locks": { title: "Locked files", about: "Files that someone has locked because changes to them cannot be merged, such as drawings.", query: true, destructive: false },
   "code.files": { title: "All files", about: "The paths of all files under a folder at a branch, tag or commit.", query: true, destructive: false },
   "code.find_version": { title: "Find a branch or tag", about: "Branches and tags whose names contain some text, up to 50 of each.", query: true, destructive: false },
   "code.folder": { title: "Folder", about: "What is in a folder at a branch, tag or commit, and which commit last changed each thing.", query: true, destructive: false },
+  "code.fork": { title: "Fork repository", about: "Makes a copy that you manage, with all branches and tags. Change it as you like, and propose changes back with a pull request. Its workflows run when you push to it, but not for someone outside the organization.", query: false, destructive: false },
+  "code.forks": { title: "Forks", about: "The copies of a repository that you can read.", query: true, destructive: false },
+  "code.get_release": { title: "One release", about: "A release with its notes, files, and the pull requests in it. Each pull request has the evidence for its change.", query: true, destructive: false },
+  "code.if_visibility": { title: "What a change of visibility means", about: "What would happen if a repository became public, visible to the organization, or private. Read this before you change it.", query: true, destructive: false },
+  "code.keys": { title: "Keys", about: "The public keys a member signs commits and connects to Git over SSH with, also those removed since. Everyone in the organization can see them.", query: true, destructive: false },
+  "code.lock_file": { title: "Lock file", about: "Tells others that you are changing a file that cannot be merged. Git LFS then keeps them from pushing changes to it.", query: false, destructive: false },
+  "code.look_up": { title: "Look up name", about: "Where a name is defined and where it is used, for Rust, TypeScript, JavaScript, Python, Go, Java and Lean. Goes by names and not by types, so it lists every definition with that name, the likeliest first.", query: true, destructive: false },
+  "code.mirror_now": { title: "Mirror now", about: "Brings a mirror in step now, without waiting for the next time.", query: false, destructive: false },
+  "code.mirrors": { title: "Mirrors", about: "The other Git hosts a repository is kept in step with, in which direction, and whether that works.", query: true, destructive: false },
+  "code.offer_transfer": { title: "Transfer repository", about: "Makes a code with which someone in another organization can take a repository over, within 7 days. Once they do, it is theirs: code, branches, releases and rules move, old addresses lead there, and nobody here can change it. Pull requests and tickets stay here, and open pull requests are closed.", query: false, destructive: true },
+  "code.offered_transfer": { title: "Offered transfer", about: "Whether a repository can be taken over by another organization right now, and who offered that. For those who manage it.", query: true, destructive: false },
+  "code.owners": { title: "Code owners", about: "Who owns which files, as said by .forge/owners or CODEOWNERS on a branch. The last line that covers a file decides. Owners are asked to review changes to it.", query: true, destructive: false },
   "code.push": { title: "Move branches", about: "Creates, moves or deletes branches and tags, to commits that are already in the repository. The rules for each branch apply, as with git push.", query: false, destructive: true },
+  "code.releases": { title: "Releases", about: "The versions of a repository that were released, with notes, files, and the pull requests in each.", query: true, destructive: false },
+  "code.remove_key": { title: "Remove key", about: "Stops recognizing a key, also for connecting to Git. Commits signed with it stay, and say that the key was removed. Administrators can remove anyone's.", query: false, destructive: true },
   "code.remove_rule": { title: "Remove branch rule", about: "Ends a rule. The branches it covered can then change without it. What it said stays on record.", query: false, destructive: true },
   "code.repositories": { title: "Repositories", about: "The repositories you can read, by name.", query: true, destructive: false },
   "code.repository": { title: "Repository", about: "One repository: its settings, who can see it, and what you can do in it.", query: true, destructive: false },
+  "code.restore": { title: "Restore repository", about: "Brings a deleted repository back as it was, with everyone's access.", query: false, destructive: false },
   "code.rule_history": { title: "Rule history", about: "Every version of a branch rule, oldest first, with who set it and when.", query: true, destructive: false },
   "code.rules": { title: "Branch rules", about: "What has to be true before branches change: who can push, checks, approvals, evidence, and the merge queue.", query: true, destructive: false },
+  "code.search": { title: "Search code", about: "Searches the default branch of every repository you can read: text, regular expressions, file paths, and definitions by name.", query: true, destructive: false },
+  "code.secrets": { title: "Credentials in code", about: "Keys, tokens and passwords that are in the repository's history, with where they came in. The credentials themselves are not shown. Replace each at the service it is for, because everyone who can read the code has it.", query: true, destructive: false },
+  "code.set_mirror": { title: "Set mirror", about: "Keeps a repository in step with one on another Git host. With `from`, the other host decides: its branches cannot be changed or protected here. With `to`, everything the branches contain is sent there. Large files kept with Git LFS stay where they are.", query: false, destructive: true },
   "code.set_rule": { title: "Set branch rule", about: "Adds a rule for branches, or changes one. All rules that cover a branch apply together. Every change is recorded.", query: false, destructive: true },
-  "code.tags": { title: "Tags", about: "A repository's tags, by name.", query: true, destructive: false },
+  "code.set_visibility": { title: "Change visibility", about: "Makes a repository public, visible to the organization, or private. Look at code.if_visibility first: what others have copied while it was open stays with them.", query: false, destructive: true },
+  "code.ssh": { title: "Git over SSH", about: "Where to connect for Git over SSH, and the fingerprint of the server's key. Empty if there is only Git over HTTPS.", query: true, destructive: false },
+  "code.stop_mirror": { title: "Stop mirror", about: "Ends a mirror. What was copied stays on both sides. Branches that the other host decided can be changed and protected here from now on.", query: false, destructive: true },
+  "code.sync_fork": { title: "Sync fork", about: "Brings what is new in the original to a branch of your copy. If the copy has commits of its own there, the two are merged.", query: false, destructive: false },
+  "code.tags": { title: "Tags", about: "A repository's tags, by name, with what each says and who signed it.", query: true, destructive: false },
+  "code.take_over": { title: "Take over repository", about: "Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here.", query: false, destructive: false },
+  "code.unarchive": { title: "Open archived repository", about: "Lets an archived repository be changed again.", query: false, destructive: false },
+  "code.undismiss_vulnerability": { title: "Take back dismissal", about: "Puts a dismissed vulnerability back among those that need something done. Needs write access.", query: false, destructive: false },
+  "code.unlock_file": { title: "Unlock file", about: "Lets others change the file again.", query: false, destructive: false },
+  "code.vulnerabilities": { title: "Known vulnerabilities", about: "Published vulnerabilities in the versions of packages that the default branch uses, with the version that fixes each. Compared again every hour with what was published since, and whenever the code changes. Needs write access.", query: true, destructive: false },
   "cycles.get": { title: "Cycle", about: "One cycle of a team, and how much is planned and finished in it. Use tickets.list with the cycle in the filter for its tickets.", query: true, destructive: false },
   "cycles.list": { title: "Cycles", about: "The cycles of a team, latest first: the ones to come, the current one, and those before it, with how much is planned and finished in each.", query: true, destructive: false },
   "files.discard": { title: "Discard upload", about: "Removes a file you uploaded and have not used anywhere.", query: false, destructive: false },
@@ -7231,13 +8426,37 @@ export const events: Record<string, string> = {
   "pull.reviewed": "Someone approved a pull request, asked for changes, or commented on it.",
   "pull.tried": "The files a pull request would leave on its target branch are ready for checks to run on.",
   "pull.updated": "A pull request has new commits.",
+  "release.changed": "The notes or files of a release changed, or a draft was saved.",
+  "release.deleted": "A release was deleted. Its tag stays.",
+  "release.published": "A version of a repository was released.",
+  "repository.arrived": "A repository from another organization is here, or could not be taken over.",
+  "repository.change_accepted": "A person accepted a change to a file that decides what automation may do.",
   "repository.changed": "A repository was renamed, or its settings changed.",
   "repository.created": "A repository was created.",
+  "repository.deleted": "A repository was deleted. It can be restored for 30 days.",
+  "repository.file_locked": "Someone locked a file that cannot be merged.",
+  "repository.file_unlocked": "A locked file can be changed by others again.",
+  "repository.forked": "Someone made a copy of a repository.",
+  "repository.mirror_set": "A repository is kept in step with another Git host.",
+  "repository.mirror_state": "A mirror stopped working, or works again.",
+  "repository.mirror_stopped": "A repository is no longer kept in step with another Git host.",
+  "repository.moved": "Another organization took a repository over.",
+  "repository.packages_changed": "The packages that a repository uses changed, and were compared with what is known about them.",
+  "repository.restored": "A deleted repository was brought back.",
+  "repository.secret_allowed": "Someone allowed a credential to be in a repository.",
+  "repository.secret_found": "A credential was found in a repository's history.",
+  "repository.transfer_offered": "A repository can be taken over by another organization, or no longer.",
+  "repository.visibility_changed": "More or fewer people can see a repository.",
+  "repository.vulnerabilities_found": "Packages that a repository uses turned out to have known vulnerabilities.",
+  "repository.vulnerabilities_gone": "Known vulnerabilities are not in a repository any more, because its packages changed or an advisory did.",
+  "repository.vulnerability_dismissed": "Someone said that a known vulnerability does no harm in a repository.",
   "run.changed": "A run was queued, started, or is waiting, paused or stopping.",
   "run.finished": "A run succeeded, failed, or was cancelled.",
   "secret.removed": "A secret was removed.",
   "secret.set": "A secret was added, or its value or limits were changed.",
   "secret.used": "A step of a run was given a secret.",
+  "signing_key.added": "A member added a key that their signatures are recognized by.",
+  "signing_key.removed": "A key stopped being recognized.",
   "step.agent": "A run handed a step to an agent, or handed it back after a pause.",
   "step.asks": "A run asked for a decision and waits for it.",
   "step.changed": "A step of a run started, ended, or is waiting.",

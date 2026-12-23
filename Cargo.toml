@@ -20,6 +20,11 @@ workflows = { path = "crates/workflows" }
 network = { path = "crates/network" }
 models = { path = "crates/models" }
 objects = { path = "crates/objects" }
+signatures = { path = "crates/signatures" }
+symbols = { path = "crates/symbols" }
+secrets = { path = "crates/secrets" }
+search = { path = "crates/search" }
+packages = { path = "crates/packages" }
 code = { path = "crates/code" }
 pulls = { path = "crates/pulls" }
 evidence = { path = "crates/evidence" }
@@ -37,12 +42,16 @@ flate2 = "1"
 crc32fast = "1"
 imara-diff = "0.2"
 base64 = "0.22"
+pgp = { version = "0.23", default-features = false, features = ["bzip2"] }
 roxmltree = "0.21.3"
 proptest = "1"
+ssh-key = { version = "0.7", features = ["ed25519", "p256", "p384", "p521", "rsa"] }
 toml = "0.9"
 hmac = "0.12"
 chacha20poly1305 = "0.10"
 aho-corasick = "1"
+regex = "1"
+regex-syntax = "0.8"
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
 # Only the time zones it brings along, so that every server agrees on them.
 jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bundle-always"] }
@@ -53,7 +62,15 @@ axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal"] }
 tokio-stream = "0.1"
 tokio-util = { version = "0.7", features = ["io", "io-util"] }
+russh = { version = "0.67", default-features = false, features = ["ring", "flate2", "cipher-aes-ctr", "cipher-aes-gcm", "kex-ecdh", "kex-mlkem", "key-ecdsa", "key-rsa"] }
 tower-http = { version = "0.6", features = ["fs"] }
+tree-sitter = "0.27"
+tree-sitter-go = "0.25"
+tree-sitter-java = "0.23"
+tree-sitter-javascript = "0.25"
+tree-sitter-python = "0.25"
+tree-sitter-rust = "0.24"
+tree-sitter-typescript = "0.23"
 tower = { version = "0.5", features = ["util"] }
 getrandom = "0.3"
 

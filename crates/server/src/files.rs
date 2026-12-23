@@ -125,7 +125,11 @@ async fn raw(
         Err(f) => return fault(f),
     };
     match work(move || Ok(e.look(&org, actor, now(), |v| code::ops::browse::raw(v, &repo, &q.at, &path))?.0)).await {
-        Ok(f) => serve(&h, &f.name, f.media, &f.id.to_string(), Arc::new(Whole(f.data))),
+        Ok(f) => {
+            // Uploading the real contents later changes what there is to see.
+            let tag = format!("{}{}", f.id, if f.large.is_some() { "-large" } else { "" });
+            serve(&h, &f.name, f.media, &tag, f.large.unwrap_or_else(|| Arc::new(Whole(f.data))))
+        }
         Err(f) => fault(f),
     }
 }

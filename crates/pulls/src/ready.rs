@@ -244,6 +244,17 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
         .map(|(r, f)| Counted { review: r.id, by: r.by.clone(), not: None, asked_for_it: f.approval.asked })
         .collect();
     let mut met = Vec::new();
+    // What a rule asks for on top when critical code changes is left out of it where none does.
+    let critical = match trial.as_ref().and_then(|t| Some((t, t.tree?))) {
+        Some((t, tree)) if rules.iter().any(|r| r.rule.critical.is_some()) => {
+            !gate::critical_in(&overlay(&reader, landing.as_ref()), t.onto, tree)?.is_empty()
+        }
+        _ => false,
+    };
+    let mut rules = rules.clone();
+    for r in rules.iter_mut().filter(|_| !critical) {
+        r.rule.critical = None;
+    }
     let waives = |r: &Rule| match &asking.waived_by {
         Some(who) => gate::includes(v, &r.rule.bypass, who),
         None => Ok(false),
@@ -252,11 +263,11 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
     for r in &rules {
         let found = count::approvals(&known, &r.rule, &paths)?;
         let good: Vec<&Review> = found.iter().filter(|(_, c)| c.is_ok()).map(|(r, _)| *r).collect();
-        let enough = good.len() >= r.rule.approvals as usize;
+        let enough = good.len() >= r.rule.approvals_for(critical) as usize;
         if enough {
             merge.approved.insert(r.id.clone());
         }
-        if r.rule.report_only || r.rule.approvals == 0 {
+        if r.rule.report_only || r.rule.approvals_for(critical) == 0 {
             continue;
         }
         for (review, c) in &found {
@@ -269,10 +280,10 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
             review: r.id,
             asked_for_it: counted.iter().any(|c| c.review == r.id && c.asked_for_it),
         });
-        let what = Condition::Approvals { asked: r.rule.approvals, given: given.collect() };
+        let what = Condition::Approvals { asked: r.rule.approvals_for(critical), given: given.collect() };
         met.push(Met { rule: Some(r.id.clone()), what, waived: !enough });
         if !enough && !waives(r)? {
-            let missing = r.rule.approvals as usize - good.len();
+            let missing = r.rule.approvals_for(critical) as usize - good.len();
             let i = item(
                 What::Approvals,
                 Waits::Reviewers,
@@ -289,7 +300,7 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
         if unmet.is_none() {
             merge.evidenced.insert(r.id.clone());
         }
-        if r.rule.report_only || (r.rule.evidence.is_empty() && unmet.is_none()) {
+        if r.rule.report_only || (!r.rule.asks_evidence(critical) && unmet.is_none()) {
             continue;
         }
         let what = Condition::Evidence { shown: evidence.shown.clone() };

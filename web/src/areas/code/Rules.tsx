@@ -3,6 +3,7 @@ import type { BranchRule, MayPush, RepoView, Rule, Strength, Subject } from "../
 import { useRead } from "../../api/client";
 import { list, plural, t } from "../../text";
 import { Act, CheckField, FormButton, Loaded, Notice, SelectField, StatusMark, Tag, TextField, useNames } from "../../ui";
+import { CriticalOf, OwnersOf } from "./Owned";
 import { RepoPage } from "./parts";
 
 const strengths: [Strength, string][] = [
@@ -36,7 +37,11 @@ function useSentences(): (r: BranchRule) => string[] {
       const level = strengths.find(([s]) => s === e.at_least)?.[1] ?? e.at_least;
       out.push(e.paths?.length ? t("Changes to {paths} need evidence of this strength or more: {level}.", { paths: list(e.paths), level }) : t("Every change needs evidence of this strength or more: {level}.", { level }));
     }
+    const more = r.critical;
+    if (more?.approvals && more.approvals > (r.approvals ?? 0)) out.push(plural(more.approvals, { one: "{n} approval is needed for changes to critical code.", other: "{n} approvals are needed for changes to critical code." }));
+    if (more?.evidence) out.push(t("Changes to critical code need evidence of this strength or more: {level}.", { level: strengths.find(([s]) => s === more.evidence)?.[1] ?? more.evidence }));
     if (r.linear) out.push(t("No merge commits."));
+    if (r.signed) out.push(t("Only commits signed by someone known."));
     out.push(r.allow_rewrite ? t("Commits can be taken off the branch.") : t("Nobody can take commits off the branch."));
     out.push(r.allow_delete ? t("The branch can be deleted.") : t("The branch cannot be deleted."));
     if (r.bypass?.length) out.push(t("{who} can merge without the approvals or evidence, giving a reason that is recorded.", { who: who(r.bypass) }));
@@ -62,6 +67,8 @@ function RuleForm(p: { repo: RepoView; rule?: Rule }) {
       input={(form) => {
         const push = String(form.get("push"));
         const strength = String(form.get("strength"));
+        const more = Number(form.get("critical_approvals")) || 0;
+        const stronger = String(form.get("critical_strength"));
         return {
           repo: p.repo.id,
           id: r?.id ?? null,
@@ -73,7 +80,9 @@ function RuleForm(p: { repo: RepoView; rule?: Rule }) {
             queue: form.get("queue") === "on",
             approvals: Number(form.get("approvals")) || 0,
             evidence: strength ? [{ at_least: strength as Strength, paths: words(form.get("paths")) }, ...(r?.evidence?.slice(1) ?? [])] : [],
+            critical: more || stronger ? { approvals: more, evidence: (stronger || null) as Strength | null } : null,
             linear: form.get("linear") === "on",
+            signed: form.get("signed") === "on",
             allow_rewrite: form.get("allow_rewrite") === "on",
             allow_delete: form.get("allow_delete") === "on",
             bypass: r?.bypass ?? [],
@@ -92,8 +101,11 @@ function RuleForm(p: { repo: RepoView; rule?: Rule }) {
       <TextField name="approvals" label={t("Approvals")} type="number" defaultValue={String(r?.approvals ?? 0)} />
       <SelectField name="strength" label={t("Evidence")} defaultValue={evidence?.at_least ?? ""} options={[{ value: "", name: t("Not required") }, ...strengths.map(([value, name]) => ({ value, name }))]} />
       <TextField name="paths" label={t("Evidence only for changes to")} hint={t("Patterns such as billing/**, one on each line")} rows={1} defaultValue={evidence?.paths?.join("\n") ?? ""} mono />
+      <TextField name="critical_approvals" label={t("Approvals for critical code")} hint={t("If a change touches code marked in .forge/critical")} type="number" defaultValue={String(r?.critical?.approvals ?? 0)} />
+      <SelectField name="critical_strength" label={t("Evidence for critical code")} defaultValue={r?.critical?.evidence ?? ""} options={[{ value: "", name: t("The same as for other code") }, ...strengths.map(([value, name]) => ({ value, name }))]} />
       <CheckField name="queue" label={t("Use the merge queue")} hint={t("Changes go in one after the other, each tested together with those before it.")} defaultChecked={r?.queue ?? false} />
       <CheckField name="linear" label={t("No merge commits")} defaultChecked={r?.linear ?? false} />
+      <CheckField name="signed" label={t("Only signed commits")} hint={t("By a member who has added their key, or made here on screen.")} defaultChecked={r?.signed ?? false} />
       <CheckField name="allow_rewrite" label={t("Commits can be taken off the branch")} defaultChecked={r?.allow_rewrite ?? false} />
       <CheckField name="allow_delete" label={t("The branch can be deleted")} defaultChecked={r?.allow_delete ?? false} />
       <CheckField name="report_only" label={t("Only report")} hint={t("Try the rule first: it says what it would have refused, and refuses nothing.")} defaultChecked={r?.report_only ?? false} />
@@ -145,6 +157,12 @@ export function Rules(p: { repo: RepoView }) {
           </div>
         )}
       </Loaded>
+      {!repo.empty && (
+        <div className="rules">
+          <OwnersOf repo={repo} />
+          <CriticalOf repo={repo} />
+        </div>
+      )}
     </RepoPage>
   );
 }

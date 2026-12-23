@@ -19,9 +19,10 @@ export const rangeIn = (hash: string): LineRange | undefined => {
 export const rangeHash = (r: LineRange): string => (r.from === r.to ? `#L${r.from}` : `#L${r.from}-L${r.to}`);
 
 const TOGETHER = 200;
+const none: LineRange[] = [];
 type Beside = (line: number) => ReactNode;
 
-const Block = memo(function Block(p: { first: number; lines: string[]; colors: Colored[]; from: number; to: number; beside: Beside | undefined; onPick: ((line: number, further: boolean) => void) | undefined }) {
+const Block = memo(function Block(p: { first: number; lines: string[]; colors: Colored[]; from: number; to: number; marked: LineRange[]; beside: Beside | undefined; onPick: ((line: number, further: boolean) => void) | undefined }) {
   const pick = (n: number) => (e: MouseEvent) => {
     e.preventDefault();
     p.onPick?.(n, e.shiftKey);
@@ -31,7 +32,7 @@ const Block = memo(function Block(p: { first: number; lines: string[]; colors: C
       {p.lines.map((text, i) => {
         const n = p.first + i;
         return (
-          <div key={n} id={`L${n}`} className="code-line" data-here={n >= p.from && n <= p.to}>
+          <div key={n} id={`L${n}`} className="code-line" data-here={n >= p.from && n <= p.to} data-marked={p.marked.some((r) => n >= r.from && n <= r.to) || undefined}>
             {p.beside && <span className="code-beside">{p.beside(n)}</span>}
             {/* Thousands of stops for the Tab key would be in the way. "Go to line" does it from the keyboard. */}
             <a className="code-number" href={`#L${n}`} tabIndex={-1} onClick={pick(n)}>
@@ -45,11 +46,27 @@ const Block = memo(function Block(p: { first: number; lines: string[]; colors: C
   );
 });
 
+/** The name in the code under the pointer. */
+function nameAt(e: MouseEvent): string | undefined {
+  const line = (e.target as Element).closest(".code-line > code");
+  const at = line && document.caretPositionFromPoint?.(e.clientX, e.clientY);
+  if (!line || !at || !line.contains(at.offsetNode)) return undefined;
+  const before = document.createRange();
+  before.setStart(line, 0);
+  before.setEnd(at.offsetNode, at.offset);
+  const text = line.textContent ?? "";
+  const n = before.toString().length;
+  const start = /[\p{L}\p{N}_$]*$/u.exec(text.slice(0, n))?.[0] ?? "";
+  const name = start + (/^[\p{L}\p{N}_$]*/u.exec(text.slice(n))?.[0] ?? "");
+  return /^[\p{L}_$]/u.test(name) ? name : undefined;
+}
+
 /**
  * The text of a file, with line numbers. Picking a number marks the line, and picking another with
- * Shift marks all between. `beside` puts something before each line.
+ * Shift marks all between. `beside` puts something before each line, and
+ * `marked` lines have a line beside them. `onName` hears of names in the code that are clicked.
  */
-export function Code(p: { text: string; path: string; here?: LineRange | undefined; onHere?: (r: LineRange) => void; beside?: Beside }) {
+export function Code(p: { text: string; path: string; here?: LineRange | undefined; onHere?: (r: LineRange) => void; beside?: Beside; marked?: LineRange[] | undefined; onName?: (name: string) => void }) {
   const lines = useMemo(() => (p.text.endsWith("\n") ? p.text.slice(0, -1) : p.text).split("\n"), [p.text]);
   const colors = useColors(p.text, p.path);
   const ref = useRef<HTMLDivElement>(null);
@@ -81,13 +98,19 @@ export function Code(p: { text: string; path: string; here?: LineRange | undefin
         colors={colors.slice(at, last)}
         from={touched ? from : 0}
         to={touched ? to : -1}
+        marked={p.marked ?? none}
         beside={p.beside}
         onPick={p.onHere && pick}
       />,
     );
   }
+  // Selecting text is no click, and what follows a click on a name should be possible to undo by going on reading.
+  const click = (e: MouseEvent) => {
+    const name = p.onName && getSelection()?.isCollapsed && nameAt(e);
+    if (name) p.onName?.(name);
+  };
   return (
-    <div className="code" dir="ltr" ref={ref} tabIndex={0} role="region" aria-label={t("Text of {path}", { path: p.path })} style={{ "--digits": String(lines.length).length } as React.CSSProperties}>
+    <div className="code" onClick={click} data-names={p.onName ? true : undefined} dir="ltr" ref={ref} tabIndex={0} role="region" aria-label={t("Text of {path}", { path: p.path })} style={{ "--digits": String(lines.length).length } as React.CSSProperties}>
       {blocks}
     </div>
   );

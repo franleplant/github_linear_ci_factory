@@ -5,6 +5,7 @@ import type { RepoView } from "../../api/ops.gen";
 import { t } from "../../text";
 import { Act, Loaded, Notice, Row, Rows, Tag, Time, useNames } from "../../ui";
 import { RepoPage, short } from "./parts";
+import { SignedBy } from "./Signing";
 import * as links from "./links";
 
 export function Branches(p: { repo: RepoView; tags?: boolean }) {
@@ -51,7 +52,7 @@ export function Branches(p: { repo: RepoView; tags?: boolean }) {
           {(r) => (
             <Rows label={t("Tags")}>
               {r.items.map((x) => (
-                <Row key={x.name} lead={<TagIcon aria-hidden="true" />} title={x.name} to={links.files(repo.name, "", x.name)} meta={at(x.target, x.moved_by, x.moved_at)} />
+                <Row key={x.name} lead={<TagIcon aria-hidden="true" />} title={x.name} to={links.files(repo.name, "", x.name)} meta={at(x.target, x.moved_by, x.moved_at)} status={x.signed.state !== "no" && <SignedBy signed={x.signed} />} />
               ))}
             </Rows>
           )}
@@ -79,6 +80,7 @@ export function Branches(p: { repo: RepoView; tags?: boolean }) {
                   status={
                     <span className="tags">
                       {x.default && <Tag>{t("Default")}</Tag>}
+                      {x.decided_by && <Tag>{t("Decided by {host}", { host: x.decided_by })}</Tag>}
                       {x.protected && <Tag tone="active">{t("Protected")}</Tag>}
                     </span>
                   }

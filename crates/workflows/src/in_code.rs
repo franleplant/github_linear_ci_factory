@@ -45,6 +45,8 @@ pub trait Code: Send + Sync {
     fn fingerprint(&self, v: &View, repo: &str, commit: &str, patterns: &[String]) -> Result<Option<String>, Fault>;
     /// The files that differ from `base`, or from the version before if there is none.
     fn changed(&self, v: &View, repo: &str, base: Option<&str>, commit: &str) -> Result<Vec<String>, Fault>;
+    /// Whether nothing starts in this place for now, because it is an archived repository.
+    fn is_at_rest(&self, v: &View, place: &Scope) -> Result<bool, Fault>;
 }
 #[derive(Clone)]
 pub struct Repositories(pub Arc<dyn Code>);

@@ -74,6 +74,17 @@ function pasted(href: string, kinds: Kind[]): string | undefined {
   return undefined;
 }
 
+type Written = { type: string; depth?: number; children?: Written[] };
+/** Headings go down one level at a time, also where whoever wrote them started at the second or skipped one. Many find their way by them. */
+const headings = () => (tree: Written): void => {
+  let last = 0;
+  const walk = (n: Written): void => {
+    if (n.type === "heading") n.depth = last = Math.min(n.depth ?? 1, last + 1);
+    n.children?.forEach(walk);
+  };
+  walk(tree);
+};
+
 /**
  * Shows Markdown, with colored code and Mermaid diagrams. References such as `ticket:k3f9`, `#k3f9`, `@ada` and pasted addresses become
  * links with the object's title (NAV-9). Raw HTML is shown as text. Each paragraph takes its
@@ -85,7 +96,7 @@ export function Said(p: {
   resolve?: (href: string, kind: "link" | "image") => string;
 }) {
   const kinds = useKinds();
-  const plugins = useMemo(() => [remarkGfm, linkReferences(kinds)], [kinds.map((k) => k.kind).join()]);
+  const plugins = useMemo(() => [remarkGfm, headings, linkReferences(kinds)], [kinds.map((k) => k.kind).join()]);
   const components: Components = {
     a: ({ href: written = "", children }) => {
       const href = p.resolve?.(written, "link") ?? written;

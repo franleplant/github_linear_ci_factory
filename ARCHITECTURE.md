@@ -45,6 +45,11 @@ What this costs: one organization's changes are not parallel. Reads are. Command
 | `crates/identity` | Checking passkeys, passwords, codes, and what identity providers say. Pure functions. | nothing |
 | `crates/<area>` | Records, events, and operations of one area. | kernel, rules |
 | `crates/objects` | Git's objects, packs, history, comparison, and authorship, as functions. | nothing |
+| `crates/signatures` | Reads and makes commit signatures with SSH and GPG keys. | nothing |
+| `crates/secrets` | Recognises credentials by their form. | kernel |
+| `crates/packages` | Reads lock files, compares versions, and says which advisories are about which. | nothing |
+| `crates/symbols` | Finds what a file defines, and where a name is used, in seven languages. | nothing |
+| `crates/search` | The index for code search, and its query language. | objects |
 | `crates/githost` | Serves Git clients. Runs the `git` program. | code, files |
 | `crates/app` | The list of areas, and reactions that connect them. | areas |
 | `crates/store-pg` | Postgres behind the kernel's `Store` trait. | kernel |
@@ -101,7 +106,7 @@ Postgres holds two tables: key and value pairs, and the log. The meaning of keys
 
 `transact` locks the organization's row before reading. Any server can serve any organization, no server is a leader, and a server that dies loses its lock with its connection. Durability, replicas, and backup are Postgres's own (QUAL-5, ADM-10).
 
-The file store is a directory or any S3-compatible service. Search indexes, usage reports, and similar are built from the log by followers and can be rebuilt from it at any time.
+The file store is a directory or any S3-compatible service. With the latter, each server keeps the blocks it read lately on its own disk, because reading code asks for many small pieces. Search indexes, usage reports, and similar are built from the log by followers and can be rebuilt from it at any time.
 
 ## How each area fits
 
@@ -109,7 +114,7 @@ These are the decisions other parts rely on. Details belong to whoever builds th
 
 **Accounts.** People, sign-in, and which organizations they belong to live in a realm of their own, `accounts`, with the same kernel. Passkeys through WebAuthn, single sign-on through OIDC and SAML, provisioning through SCIM. `actor.in_person` is set only by a person confirming with their own sign-in (ACC-11). `actor.untrusted` follows a run that executed or read untrusted content, and marks everything it produces (ACC-14).
 
-**Code.** Branches and tags are records in the log, not files, so moving a branch is a command like any other. `code::gate::move_ref` is the only way one moves, whether by a push, an edit on screen, a direct merge, or the queue, and `rules::branch` decides. Objects are in packs in the file store, named by their hash and listed in the log. `crates/objects` reads them without side effects, so an operation can browse, compare, and blame, and stays repeatable. `crates/githost` serves unmodified Git clients. The `git` program works on a copy of the repository that each server keeps for itself and can lose at any time: it only follows the log. What is pushed is checked and packed again before it is kept, so a repository never contains an object that refers to something missing.
+**Code.** Branches and tags are records in the log, not files, so moving a branch is a command like any other. `code::gate::move_ref` is the only way one moves, whether by a push, an edit on screen, a direct merge, or the queue, and `rules::branch` decides. Objects are in packs in the file store, named by their hash and listed in the log. `crates/objects` reads them without side effects, so an operation can browse, compare, and blame, and stays repeatable. `crates/githost` serves unmodified Git clients. The `git` program works on a copy of the repository that each server keeps for itself and can lose at any time: it only follows the log. What is pushed is checked and packed again before it is kept, so a repository never contains an object that refers to something missing. Code search has an index that a worker keeps beside the log. It only says where to look: what is shown is read from the commit, after the access check, and losing it loses nothing. A mirror runs `git` against an address on this machine, and the server passes its requests on to the one host the mirror is for, so no password reaches a file or a command line. Published advisories are fetched whole and compared here, so nobody outside learns which packages are used.
 
 Files that decide how changes are judged are read from the branch being changed: `.forge/owners` or `CODEOWNERS`, `.forge/critical`, and `.forge/workflows/`. The folder's name carries no product name on purpose.
 

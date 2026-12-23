@@ -1,8 +1,10 @@
 //! The whole product as one registry. Adding an area is one line here and one in `Cargo.toml`.
 
 mod checks;
+mod guidance;
 mod pulls;
 
+pub use code::signing::{Signing, Ssh, SshAddress, sign_in_with_key};
 use files::store::Files;
 use kernel::Engine;
 pub use kernel::Registry;
@@ -10,11 +12,15 @@ use kernel::store::Store;
 use std::sync::Arc;
 use workflows::in_code::Repositories;
 
-/// The product on top of its storage: the log and state in one, large bytes in the other.
+/// The product on top of its storage: the log and state in one, large bytes in the other. Commits
+/// it makes are not signed until it is given a [`Signing`] with a key.
 pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
     Engine::new(registry(), store)
         .with(code::packs::Packs::new(files.clone()))
         .with(files)
+        .with(Signing::none())
+        .with(Ssh(None))
+        .with(pulls::merged())
         .with(Repositories(Arc::new(checks::Trust)))
         .with(pulls::others())
 }
@@ -26,7 +32,8 @@ pub fn registry() -> Registry {
     let r = tickets::register(r);
     let r = code::register(r);
     let r = pulls::connect(::pulls::register(r));
-    let r = r.reaction(checks::on_branch).reaction(checks::on_check);
+    let r = r.reaction(checks::on_branch).reaction(checks::on_repository).reaction(checks::on_check);
+    let r = r.reaction(guidance::follow);
     let r = workflows::register(r);
     agents::register(r)
 }

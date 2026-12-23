@@ -10,6 +10,10 @@ workspace = true
 
 [dependencies]
 code.workspace = true
+objects.workspace = true
+packages.workspace = true
+roxmltree.workspace = true
+zip = { version = "8", default-features = false, features = ["deflate"] }
 kernel.workspace = true
 app.workspace = true
 workflows.workspace = true
@@ -21,6 +25,7 @@ githost.workspace = true
 base64.workspace = true
 flate2.workspace = true
 access.workspace = true
+signatures.workspace = true
 store-pg.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -28,8 +33,11 @@ axum.workspace = true
 tokio.workspace = true
 tokio-stream.workspace = true
 tokio-util.workspace = true
+russh.workspace = true
 tower-http.workspace = true
 getrandom.workspace = true
+hmac.workspace = true
+sha2.workspace = true
 identity.workspace = true
 ring = "0.17"
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "pool", "rustls-tls", "ring", "webpki-roots"] }
@@ -37,10 +45,7 @@ ureq = { version = "3", default-features = false, features = ["rustls", "json"] 
 
 [dev-dependencies]
 sim.workspace = true
-objects.workspace = true
 tower.workspace = true
-sha2.workspace = true
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 ring = "0.17"
 axum = { workspace = true, features = ["form"] }
-hmac.workspace = true
