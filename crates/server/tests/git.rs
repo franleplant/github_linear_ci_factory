@@ -28,12 +28,15 @@ impl Drop for Site {
 }
 impl Site {
     fn new() -> Self {
+        Self::with(|e| e)
+    }
+    fn with(more: impl FnOnce(Engine) -> Engine) -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let folder = std::env::temp_dir().join(format!("git-{}-{n}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let files = Files::directory(&folder.join("files")).unwrap();
-        let engine = Arc::new(app::engine(Arc::new(MemStore::default()), files));
+        let engine = Arc::new(more(app::engine(Arc::new(MemStore::default()), files)));
         let boss = Actor::member(&world::found(&engine, "acme").owner, "api");
         let host = Host::new(engine.clone(), &folder.join("copies")).unwrap();
         let app = server::http::router(engine.clone(), None).merge(server::git::routes(engine.clone(), host));
@@ -498,4 +501,163 @@ fn results_are_used_again_tried_again_and_explained() {
     assert_eq!((&why["suggestion"], &cause["kind"]), (&json!(true), &json!("change")), "{why}");
     assert_eq!(cause["files"][0], json!({ "path": "src/cart.ts", "line": 7, "changed": true }), "{why}");
     assert_eq!((&cause["tests"], &cause["lines"][0]["n"]), (&json!(["cart > sums"]), &json!(1)), "{why}");
+}
+
+/// CI-12, CI-13, LIFE-7 and WF-17: a deployment waits for approval, goes out in parts, is given the
+/// secrets of its target and no other run is, and goes back by itself when it is not healthy.
+#[test]
+fn a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy() {
+    let s = Site::with(|e| e.with(workflows::vault::Vault::new(vec![[1; 32]]).unwrap()));
+    let ask = |op: &str, input: Value| s.ask(op, input).unwrap_or_else(|e| panic!("{op}: {e:?}"));
+    let repo = s.create("shop", "private")["id"].clone();
+    let place = format!("repo:{}", repo.as_str().unwrap());
+    let eve = ask("access.add_member", json!({ "name": "Eve", "kind": "person" }))["id"].as_str().unwrap().to_owned();
+    ask("access.give", json!({ "place": place, "to": { "member": eve }, "level": "manage" }));
+    let eve = Actor::member(&eve, "api");
+    let as_eve =
+        |op: &str, input: Value| world::ask(&s.engine, "acme", &eve, op, input, None, server::now()).map(|r| r.output);
+    let machine = ask("machines.add", json!({ "place": place, "name": "M", "hash": sha256_hex(b"key") }))["id"].clone();
+    let as_machine = |op: &str, mut input: Value| {
+        input["machine"] = machine.clone();
+        input["key"] = "key".into();
+        s.ask(op, input)
+    };
+    let policy = json!({ "branches": ["main"], "approvals": 1 });
+    ask("targets.set", json!({ "place": place, "name": "production", "policy": policy }));
+    ask(
+        "secrets.set",
+        json!({ "place": place, "target": "production", "name": "KEY", "value": "for production only" }),
+    );
+
+    let l = s.local("shop");
+    l.git(&["remote", "add", "origin", &s.url("boss", "shop")]);
+    let file = "name = 'Release'\non = [{ event = 'branch.moved' }]\n\
+         may = { deploy = ['production'], secrets = ['KEY'], write = ['PLACE'] }\n\
+         [[steps]]\nid = 'build'\nrun = 'make'\n\
+         [[steps]]\nid = 'ship'\nrun = './ship'\nsecrets = ['KEY']\nenv = { MADE = '{{ steps.build.output.made }}' }\n\
+         deploy = { to = 'production', parts = [10, 100], healthy = './check' }\n\
+         [[steps]]\nid = 'after'\nrun = 'true'\n[[steps]]\nid = 'sly'\nneeds = []\nrun = 'env'\nsecrets = ['KEY']\nmay_fail = true\n";
+    l.commit(".forge/workflows/release.toml", &file.replace("PLACE", &place));
+    let ring = || {
+        for _ in 0..20 {
+            for t in ["workflows.queue", "workflows.deploy", "workflows.alarm"] {
+                while s.engine.ring("acme", t, server::now()).unwrap() {}
+            }
+        }
+    };
+    let push = |branch: &str| {
+        l.git(&["push", "-q", "origin", &format!("HEAD:{branch}")]);
+        ring();
+    };
+    // Takes the next step, checks what it is, and ends it.
+    let work = |expect: &str, ok: bool| {
+        let w = as_machine("machines.take", json!({})).unwrap()["work"].clone();
+        let env = &w["env"];
+        let is = format!(
+            "{} {} {}",
+            w["command"].as_str().unwrap_or("nothing"),
+            env["PERCENT"].as_str().unwrap_or("-"),
+            env["MADE"].as_str().unwrap_or("-")
+        );
+        assert_eq!(is, expect, "{w}");
+        if w.is_null() {
+            return (w, None);
+        }
+        let secrets = as_machine("machines.secrets", json!({ "attempt": w["attempt"] })).ok();
+        let output = if expect.starts_with("make") { json!({ "made": w["contents"]["commit"] }) } else { json!({}) };
+        let note = if ok { "" } else { "The command ended with code 1." };
+        as_machine("machines.finish", json!({ "attempt": w["attempt"], "ok": ok, "output": output, "note": note }))
+            .unwrap();
+        ring();
+        (w, secrets)
+    };
+    let none = || assert_eq!(as_machine("machines.take", json!({})).unwrap()["work"], Value::Null);
+    let now = || ask("targets.list", json!({ "place": place }))["targets"][0].clone();
+    let head = || l.git(&["rev-parse", "HEAD"]);
+    let approve = |commit: &str| json!({ "deployment": now()["busy"]["id"], "commit": commit, "approve": true });
+
+    // Someone has to let the workflow do this at all.
+    push("main");
+    let kept = ask("workflows.in_code", json!({ "repo": repo }))["files"][0].clone();
+    ask("workflows.accept", json!({ "workflow": kept["workflow"], "version": kept["waits"]["version"] }));
+    l.commit("a", "1");
+    push("main");
+    let first = head();
+    work("make - -", true);
+    none();
+    let sly = ask("runs.list", json!({ "place": place }))["items"][0]["id"].clone();
+    let sly = ask("runs.get", json!({ "run": sly }));
+    let sly = sly["steps"].as_array().unwrap().iter().find(|s| s["id"] == "sly").unwrap().clone();
+    assert!(sly["note"].as_str().unwrap().contains("only given to deployments"), "{sly}");
+
+    // Not by whoever asked for it, nor by an agent, nor for another version than the one they saw.
+    assert_eq!(now()["busy"]["state"], "approval");
+    assert!(format!("{:?}", s.ask("deployments.approve", approve(&first))).contains("someone else has to approve"));
+    assert!(as_eve("deployments.approve", approve("another")).is_err());
+    as_eve("deployments.approve", approve(&first)).unwrap();
+    ring();
+    let (_, secrets) = work(&format!("./ship 10 {first}"), true);
+    assert_eq!(secrets.unwrap()["values"]["KEY"], "for production only");
+    work(&format!("./check 10 {first}"), true);
+    work(&format!("./ship 100 {first}"), true);
+    assert_eq!(now()["live"], Value::Null);
+    work(&format!("./check 100 {first}"), true);
+    let t = now();
+    assert_eq!((&t["live"]["contents"]["commit"], &t["busy"]), (&json!(first), &Value::Null), "{t}");
+    work("true - -", true);
+
+    // The next one is not healthy at 10%, so the first comes back, with the values it had.
+    l.commit("a", "2");
+    push("main");
+    let second = head();
+    work("make - -", true);
+    let looked = as_eve("deployments.get", json!({ "deployment": now()["busy"]["id"] })).unwrap();
+    assert_eq!((&looked["commits"], &looked["can_approve"]), (&json!([second]), &json!(true)), "{looked}");
+    as_eve("deployments.approve", approve(&second)).unwrap();
+    ring();
+    let bad = now()["busy"]["id"].clone();
+    work(&format!("./ship 10 {second}"), true);
+    work(&format!("./check 10 {second}"), false);
+    let (back, _) = work(&format!("./ship 100 {first}"), true);
+    assert_eq!((&back["env"]["ROLLBACK"], &back["contents"]["commit"]), (&json!("1"), &json!(first)), "{back}");
+    let t = now();
+    assert_eq!((&t["live"]["contents"]["commit"], &t["busy"]), (&json!(first), &Value::Null), "{t}");
+    let bad = ask("deployments.get", json!({ "deployment": bad }))["deployment"].clone();
+    assert_eq!(bad["state"], "rolled_back", "{bad}");
+    assert!(bad["note"].as_str().unwrap().contains("health check failed"), "{bad}");
+    let run = ask("runs.get", json!({ "run": bad["run"] }));
+    assert_eq!(run["run"]["state"], "failed", "{run}");
+
+    // A live one goes back on request.
+    l.commit("a", "3");
+    push("main");
+    let third = head();
+    work("make - -", true);
+    as_eve("deployments.approve", approve(&third)).unwrap();
+    ring();
+    let promoted = now()["busy"]["id"].clone();
+    ask("deployments.promote", json!({ "deployment": promoted }));
+    ask("deployments.pause", json!({ "deployment": promoted, "why": "" }));
+    work(&format!("./ship 10 {third}"), true);
+    none();
+    ask("deployments.resume", json!({ "deployment": promoted }));
+    ring();
+    work(&format!("./check 10 {third}"), true);
+    work(&format!("./ship 100 {third}"), true);
+    work(&format!("./check 100 {third}"), true);
+    assert_eq!(now()["live"]["contents"]["commit"], json!(third));
+    work("true - -", true);
+    ask("deployments.roll_back", json!({ "deployment": promoted, "why": "Prices are wrong" }));
+    ring();
+    work(&format!("./ship 100 {first}"), true);
+    let t = now();
+    assert_eq!((&t["live"]["contents"]["commit"], &t["live"]["state"]), (&json!(first), &json!("live")), "{t}");
+
+    // Another branch cannot deploy.
+    l.commit("a", "4");
+    push("try");
+    work("make - -", true);
+    let run = ask("runs.list", json!({ "place": place }))["items"][0]["id"].clone();
+    let run = ask("runs.get", json!({ "run": run }));
+    assert!(run.to_string().contains("only takes versions that are on main"), "{run}");
 }

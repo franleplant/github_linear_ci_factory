@@ -212,6 +212,9 @@ pub struct May {
     /// Secrets that its steps can name.
     #[serde(default, skip_serializing_if = "is_default")]
     pub secrets: Vec<String>,
+    /// Targets that it can deploy to, such as `production`.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub deploy: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -299,6 +302,10 @@ pub struct Step {
     /// Divides test files over several machines by how long they took before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub split: Option<Split>,
+    /// Makes the command a deployment. It runs once for each part, with `$TARGET`, `$PERCENT` and
+    /// `$DEPLOYMENT`. To go back, the command of the earlier version runs again with `$ROLLBACK` set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deploy: Option<Deploy>,
     /// Files in the repository that the command depends on, such as `src/**`. If they and everything
     /// else it is given are as in an earlier run, that result is used again. Name all of them: the
     /// command can read others, but a change to those is not noticed.
@@ -388,6 +395,34 @@ pub enum IfUnknown {
     Fail,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "StepDeploy")]
+pub struct Deploy {
+    /// The name of a target.
+    pub to: String,
+    /// The parts to go out in, in percent, such as `[10, 50, 100]`. All at once if left out.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub parts: Vec<u64>,
+    /// Minutes between one part and what comes after it.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub minutes: u64,
+    /// A command that fails if the target is not healthy. It runs after each part.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub healthy: Option<String>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub if_unhealthy: IfUnhealthy,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "DeployIfUnhealthy")]
+pub enum IfUnhealthy {
+    /// Restore the version that was live before.
+    #[default]
+    RollBack,
+    /// Stay where it is until someone decides.
+    Pause,
+}
 /// The step runs `into` times at once, each with a part of the files. They are listed in the file
 /// `$TESTS`, one on each line.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -529,6 +564,7 @@ pub struct Child {
 #[schemars(rename = "StepKind")]
 pub enum Kind {
     Command,
+    Deploy,
     Agent,
     Ask,
     Act,
@@ -567,7 +603,8 @@ impl Step {
     }
     pub fn kinds(&self) -> Vec<Kind> {
         let all = [
-            (self.run.is_some(), Kind::Command),
+            (self.deploy.is_some(), Kind::Deploy),
+            (self.run.is_some() && self.deploy.is_none(), Kind::Command),
             (self.agent.is_some(), Kind::Agent),
             (self.ask.is_some(), Kind::Ask),
             (self.act.is_some(), Kind::Act),
@@ -586,6 +623,10 @@ impl Step {
     /// Done by a runner, and not by Plumbline itself.
     pub fn needs_runner(&self) -> bool {
         matches!(self.kind(), Kind::Command | Kind::Agent)
+    }
+    /// Whether what it does happens on a machine, in this run or in one that it starts.
+    fn has_machine(&self) -> bool {
+        self.needs_runner() || self.kind() == Kind::Deploy
     }
     pub fn is_repeatable(&self) -> bool {
         self.repeatable.unwrap_or_else(|| {
@@ -925,6 +966,28 @@ pub fn problems(d: &Definition, known: &Known) -> Vec<Problem> {
     c.found
 }
 
+fn deploy_problems(c: &mut Checker, s: &Step, d: &Deploy) {
+    if s.run.is_none() {
+        c.say("deploy", "Give the command that deploys, with run.");
+    }
+    if !c.d.may.deploy.contains(&d.to) {
+        c.say("deploy.to", format!("Add {} to may.deploy, so that whoever turns this on sees it.", d.to));
+    }
+    if s.is_many() || s.cleanup || !s.reuse.is_empty() {
+        c.say("deploy", "A deployment is one step. Leave out each, matrix, split, reuse and cleanup.");
+    }
+    let grow = d.parts.windows(2).all(|w| w[0] < w[1]);
+    if !grow || d.parts.len() > 20 || d.parts.iter().any(|p| *p == 0 || *p > 100) {
+        c.say("deploy.parts", "Give growing numbers from 1 to 100, such as [10, 50, 100].");
+    }
+    if d.minutes > 7 * 24 * 60 {
+        c.say("deploy.minutes", "Wait at most a week between parts.");
+    }
+    if d.healthy.as_ref().is_some_and(|h| h.trim().is_empty() || h.contains("{{")) {
+        c.say("deploy.healthy", "Give a command that fails if something is wrong. It reads values as \"$NAME\".");
+    }
+}
+
 fn step_problems(c: &mut Checker, s: &Step, before: &BTreeSet<String>, known: &Known) {
     match s.kinds().as_slice() {
         [_] => {}
@@ -940,6 +1003,9 @@ fn step_problems(c: &mut Checker, s: &Step, before: &BTreeSet<String>, known: &K
     }
     if s.reuse.iter().any(|p| !is_inside(p)) {
         c.say("reuse", "Give paths inside the repository, without .. and not starting with /.");
+    }
+    if let Some(d) = &s.deploy {
+        deploy_problems(c, s, d);
     }
     if s.without.iter().any(|w| w.is_empty() || w.keys().any(|k| !s.matrix.contains_key(k))) {
         c.say("without", "Name settings that are in the matrix.");
@@ -986,11 +1052,11 @@ fn step_problems(c: &mut Checker, s: &Step, before: &BTreeSet<String>, known: &K
     for name in s.secrets.iter().filter(|n| !c.d.may.secrets.contains(n)).cloned().collect::<Vec<_>>() {
         c.say("secrets", format!("Add {name} to may.secrets, so that whoever turns this on sees it."));
     }
-    if !s.needs_runner() && !(s.env.is_empty() && s.image.is_none() && s.machines.is_none()) {
+    if !s.has_machine() && !(s.env.is_empty() && s.image.is_none() && s.machines.is_none()) {
         c.say("env", "Only commands and agents have an environment.");
     }
     let kept = s.services.is_empty() && s.keep.is_empty() && s.take.is_empty() && s.cache.is_empty();
-    if !s.needs_runner() && !kept {
+    if !s.has_machine() && !kept {
         c.say("keep", "Only commands and agents have services, a cache, and files to keep or take.");
     }
     for v in s.services.iter().flat_map(|v| v.env.values()) {
@@ -1018,7 +1084,7 @@ fn step_problems(c: &mut Checker, s: &Step, before: &BTreeSet<String>, known: &K
     if s.cache.iter().any(|k| k.key.iter().any(|f| !is_inside(f)) || k.paths.iter().any(|p| p.contains(".."))) {
         c.say("cache", "Give files and folders without .. in them.");
     }
-    if !s.needs_runner() && s.call.is_none() && !s.secrets.is_empty() {
+    if !s.has_machine() && s.call.is_none() && !s.secrets.is_empty() {
         c.say("secrets", "Only commands, agents and calls can use secrets.");
     }
     c.between("minutes", s.minutes, 1, 60 * 24);

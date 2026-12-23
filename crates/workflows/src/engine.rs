@@ -3,6 +3,7 @@
 //! by `rules::runs` and the money by `rules::budget`.
 
 use crate::definition::{After, Definition, IfUnknown, Kind, Step};
+use crate::deploy::{self, PartOf};
 use crate::expr;
 use crate::in_code::Repositories;
 use crate::model::*;
@@ -104,6 +105,8 @@ pub struct Start {
     pub draws: Vec<String>,
     /// Failures of earlier runs that this one has to try again (MQ-5).
     pub cases: Vec<FailedCase>,
+    /// The run does only one step, for a deployment.
+    pub deploys: Option<PartOf>,
 }
 impl Start {
     pub fn new(cause: Cause) -> Self {
@@ -117,6 +120,7 @@ impl Start {
             parent: None,
             draws: Vec::new(),
             cases: Vec::new(),
+            deploys: None,
         }
     }
 }
@@ -147,13 +151,16 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
             format!("Workflows started each other {} times in a row, so this looks like a loop.", runs::DEPTH + 1);
         return Ok(Err((Reason::Loop, why)));
     };
-    let has_agent = d.steps.iter().any(|s| s.kind() == Kind::Agent);
+    let has_agent = s.deploys.is_none() && d.steps.iter().any(|s| s.kind() == Kind::Agent);
     if has_agent && stopped(tx, &w.place)? {
         return Ok(Err((Reason::Emergency, "All agent activity here is stopped.".into())));
     }
     let per_hour = usize::try_from(d.limits.per_hour()).unwrap_or(usize::MAX);
     let latest = tx.by::<Run>("workflow", &(&w.id,), None, per_hour)?.items;
-    if latest.len() == per_hour && latest.last().is_some_and(|r| tx.now().saturating_sub(r.created_at) < HOUR) {
+    if s.deploys.is_none()
+        && latest.len() == per_hour
+        && latest.last().is_some_and(|r| tx.now().saturating_sub(r.created_at) < HOUR)
+    {
         return Ok(Err((Reason::TooMany, format!("It already started {per_hour} times in the last hour."))));
     }
     let about = match &d.subject {
@@ -164,10 +171,11 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
             Err(why) => return Ok(Err((Reason::Broken, why))),
         },
     };
+    let about = s.deploys.as_ref().map_or(about, |p| format!("deployment:{}", p.deployment));
     // The branch's version and the one in force run side by side, and do not wait for each other.
     let about = if s.edited { format!("{about}{EDITED}") } else { about };
     let untrusted = s.untrusted || !s.contents.as_ref().map_or(Ok(true), |c| is_trusted(tx, c))?;
-    let overlap = d.limits.overlap.into();
+    let overlap = if s.deploys.is_some() { runs::Overlap::Wait } else { d.limits.overlap.into() };
     let older = tx.by::<Run>("unfinished", &(&w.id, &about), None, usize::MAX)?.items;
     match runs::admit(overlap, !older.is_empty()) {
         Admit::Queue => {}
@@ -205,6 +213,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         untrusted,
         edited: s.edited,
         cases: s.cases,
+        deploys: s.deploys,
         started: false,
         pause: None,
         created_at: tx.now(),
@@ -233,7 +242,8 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     if run.untrusted {
         tx.mark_untrusted(&run.id);
     }
-    for (at, step) in (0..).zip(&d.steps) {
+    for (at, step) in (0..).zip(&d.steps).filter(|(at, _)| run.deploys.as_ref().is_none_or(|p| p.at == *at)) {
+        let step = &run.deploys.as_ref().map_or_else(|| step.clone(), |p| deploy::step_for(p, step));
         tx.put(&fresh(&run, at, 0, step, None))?;
     }
     moved(tx, &run)?;
@@ -279,6 +289,7 @@ fn fresh(run: &Run, at: u64, item: u64, step: &Step, each: Option<Value>) -> Ste
         awaits: None,
         child: None,
         decision: None,
+        deployment: None,
         aside: 0,
         cost: 0,
         reused_from: None,
@@ -301,13 +312,16 @@ pub fn start_queued(tx: &mut Tx, workflow: &str) -> Result<(), Fault> {
         for run in page.items {
             let at_once = run.limits.at_once();
             let most = usize::try_from(at_once).unwrap_or(usize::MAX);
-            if tx.by::<Run>("active", &(workflow,), None, most)?.items.len() >= most {
+            // Those for deployments come first in line, and need no place of their own.
+            if run.deploys.is_none() && tx.by::<Run>("active", &(workflow,), None, most)?.items.len() >= most {
                 return Ok(());
             }
             let first = tx.by::<Run>("unfinished", &(workflow, &run.about), None, 1)?.items.into_iter().next();
             let ahead = first.filter(|f| f.id != run.id);
             let d = version(tx, workflow, run.version)?.definition;
-            if !runs::may_start(d.limits.overlap.into(), ahead.is_some()) {
+            // What a deployment stopped has to end before it does the next thing.
+            let overlap = if run.deploys.is_some() { runs::Overlap::Wait } else { d.limits.overlap.into() };
+            if !runs::may_start(overlap, ahead.is_some()) {
                 let paused = ahead.as_ref().is_some_and(|a| a.state == RunState::Paused);
                 let what = if paused { "is paused" } else { "has not ended" };
                 let note = format!("Waiting its turn: an earlier run about {} {what}.", named(&run.about));
@@ -444,6 +458,25 @@ pub fn decided(tx: &mut Tx, decision: &str, answer: Option<&str>) -> Result<(), 
     }
     Ok(())
 }
+/// The deployment that a step waits for came to an end.
+pub(crate) fn deployed(
+    tx: &mut Tx,
+    run: &str,
+    at: u64,
+    deployment: &str,
+    ok: bool,
+    output: Value,
+    note: &str,
+) -> Result<(), Fault> {
+    let mut doing = Doing::load(tx, run)?;
+    let Some(i) = doing.find(at, 0) else { return Ok(()) };
+    if doing.steps[i].deployment.as_deref() != Some(deployment) || doing.steps[i].state != StepState::Waiting {
+        return Ok(());
+    }
+    doing.wake(tx, i, ok, output, note)?;
+    doing.go(tx)?;
+    doing.save(tx)
+}
 /// Remembers which decision a waiting step asked for.
 pub fn asked(tx: &mut Tx, a: &Attempt, decision: &str) -> Result<(), Fault> {
     let Some(mut s) = tx.get::<StepRun>(&(a.run.clone(), a.at, a.item))? else { return Ok(()) };
@@ -518,6 +551,8 @@ pub struct Doing {
     pub workflow: Workflow,
     pub d: Definition,
     pub steps: Vec<StepRun>,
+    /// For a deployment, what the steps before it gave in the run that asked for it.
+    before: Value,
     stored: Vec<StepRun>,
     stored_run: Run,
 }
@@ -525,9 +560,22 @@ impl Doing {
     pub fn load(tx: &View, run: &str) -> Result<Self, Fault> {
         let run = tx.get::<Run>(&run.to_owned())?.ok_or_else(|| broken("a run is missing"))?;
         let workflow = tx.get::<Workflow>(&run.workflow)?.ok_or_else(|| broken("a workflow is missing"))?;
-        let d = version(tx, &run.workflow, run.version)?.definition;
+        let mut d = version(tx, &run.workflow, run.version)?.definition;
         let steps = tx.list::<StepRun>(&(&run.id,), None, usize::MAX)?.items;
-        Ok(Doing { stored: steps.clone(), stored_run: run.clone(), run, workflow, d, steps })
+        let mut before = Value::Null;
+        if let Some(p) = &run.deploys {
+            // The others belong to the run that asked for the deployment.
+            for (at, s) in (0..).zip(&mut d.steps) {
+                *s = if at == p.at { deploy::step_for(p, s) } else { Step { cleanup: false, ..s.clone() } };
+            }
+            d.outputs.clear();
+            before = deploy::given(tx, p)?.1;
+        }
+        for s in d.steps.iter_mut().filter(|s| s.deploy.is_some()) {
+            // Trying again is for the runs that it starts.
+            s.retries = 0;
+        }
+        Ok(Doing { stored: steps.clone(), stored_run: run.clone(), run, workflow, d, steps, before })
     }
     pub fn actor(&self) -> Actor {
         actor_of(&self.workflow, &self.d, &self.run)
@@ -549,7 +597,8 @@ impl Doing {
     /// What conditions and `{{ }}` can read.
     pub fn about(&self, i: Option<usize>) -> Value {
         let of = |s: &StepRun| (s.id.clone(), json!({ "state": s.state, "output": s.output, "note": s.note }));
-        let steps: serde_json::Map<_, _> = self.steps.iter().filter(|s| s.item == 0).map(of).collect();
+        let mut steps = self.before.as_object().cloned().unwrap_or_default();
+        steps.extend(self.steps.iter().filter(|s| s.item == 0).map(of));
         json!({
             "event": self.run.cause.event, "inputs": self.run.inputs, "steps": steps,
             "each": i.and_then(|i| self.steps[i].each.clone()),
@@ -1239,6 +1288,17 @@ impl Doing {
                 Err(why) => Ok(Err(why)),
             };
         }
+        if let Some(d) = &step.deploy {
+            return match deploy::ask(tx, self, i, d)? {
+                Ok(id) => {
+                    self.shift(tx, i, StepMove::Wait)?;
+                    let s = &mut self.steps[i];
+                    (s.deployment, s.until) = (Some(id), None);
+                    Ok(Ok(()))
+                }
+                Err(why) => Ok(Err(why)),
+            };
+        }
         if step.call.is_some() {
             tx.effect(CALL, &self.run.place, serde_json::to_value(&me)?, tx.now())?;
             return Ok(Ok(()));
@@ -1336,6 +1396,12 @@ impl Doing {
                     tx.remove(&t)?;
                 }
             }
+            if let Some(d) = s.deployment.as_ref().filter(|_| s.state != StepState::Waiting)
+                && before.is_some_and(|b| b.state == StepState::Waiting)
+            {
+                let note = if s.note.is_empty() { "The run that asked for it was cancelled." } else { &s.note };
+                deploy::left(tx, d, note)?;
+            }
             if before.is_none_or(|b| b.state != s.state || b.offered.is_some() != s.offered.is_some()) {
                 let e = StepMoved { run: s.run.clone(), step: s.id.clone(), item: s.item, state: s.state };
                 tx.emit(&self.run.place, &run_subject(&self.run.id), &e)?;
@@ -1354,6 +1420,9 @@ impl Doing {
                 let queue = json!({ "workflow": self.run.workflow });
                 tx.at(QUEUE, &self.run.place, queue, now)?;
                 child_ended(tx, &self.run)?;
+                if let Some(p) = &self.run.deploys {
+                    deploy::run_ended(tx, &self.run, p)?;
+                }
             }
         }
         Ok(())

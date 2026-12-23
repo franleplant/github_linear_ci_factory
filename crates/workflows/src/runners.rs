@@ -390,7 +390,7 @@ pub(crate) fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, Str
         Err(e) => return Ok(Err(format!("The agent's task is not a text: {e}."))),
     };
     let mut take = BTreeMap::new();
-    for a in crate::reuse::of_run(v, &s.run)? {
+    for a in crate::reuse::for_steps(v, &doing.run)? {
         if d.take.contains(&a.step) {
             let name = if a.item == 0 { a.name } else { format!("{}-{}/{}", a.step, a.item, a.name) };
             take.insert(name, a.file);

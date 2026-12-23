@@ -43,6 +43,10 @@ pub trait Code: Send + Sync {
     /// Stands for the names and contents of all files that fit one of these patterns. None if they
     /// cannot be compared.
     fn fingerprint(&self, v: &View, repo: &str, commit: &str, patterns: &[String]) -> Result<Option<String>, Fault>;
+    /// Whether this version is on a branch with one of these names, which can have a `*`.
+    fn is_on(&self, v: &View, repo: &str, commit: &str, branches: &[String]) -> Result<bool, Fault>;
+    /// The commits that `commit` has and `old` does not, newest first. At most a few hundred.
+    fn between(&self, v: &View, repo: &str, old: Option<&str>, commit: &str) -> Result<Vec<String>, Fault>;
     /// The files that differ from `base`, or from the version before if there is none.
     fn changed(&self, v: &View, repo: &str, base: Option<&str>, commit: &str) -> Result<Vec<String>, Fault>;
 }
@@ -141,6 +145,8 @@ pub fn widens(old: Option<&Definition>, new: &Definition, own: &Scope) -> Vec<St
     all.extend(new.may.reach.iter().filter(|h| !covered(h)).map(|h| format!("It could reach {h}.")));
     let secret = |s: &&String| !before.may.secrets.contains(s);
     all.extend(new.may.secrets.iter().filter(secret).map(|s| format!("It could use the secret {s}.")));
+    let target = |t: &&String| !before.may.deploy.contains(t);
+    all.extend(new.may.deploy.iter().filter(target).map(|t| format!("It could deploy to {t}.")));
     for s in &new.steps {
         let same = before.step(&s.id);
         if s.agent.is_some() && same.is_none_or(|b| b.agent.is_none()) {

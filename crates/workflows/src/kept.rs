@@ -214,7 +214,15 @@ fn on_expire(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
             text(&what["name"]),
         );
         // A later attempt may have put a newer one in its place.
-        if let Some(a) = tx.get::<Artifact>(&key)?.filter(|a| a.until <= tx.now()) {
+        if let Some(mut a) = tx.get::<Artifact>(&key)?.filter(|a| a.until <= tx.now()) {
+            // Going back to an earlier deployment needs its files again.
+            let run = tx.get::<Run>(&a.run)?;
+            if run.map(|r| crate::deploy::needs_files_of(tx, &r)).transpose()? == Some(true) {
+                a.until = tx.now() + 7 * DAY;
+                tx.put(&a)?;
+                tx.at(EXPIRE, &a.place, payload.clone(), a.until)?;
+                return Ok(());
+            }
             files::remove(tx, &a.file)?;
             tx.remove(&a)?;
         }
@@ -281,7 +289,7 @@ pub fn fetch(v: &View, machine: &SignedIn, a: &Attempt, id: &str) -> Result<File
         let (doing, _) = held(v, machine, a)?;
         let missing = || Fault::not_found("such file");
         let f = v.get::<File>(&id.to_owned())?.filter(|f| f.place == doing.run.place).ok_or_else(missing)?;
-        let of_run = crate::reuse::of_run(v, &a.run)?.iter().any(|x| x.file == id);
+        let of_run = crate::reuse::for_steps(v, &doing.run)?.iter().any(|x| x.file == id);
         let untrusted = doing.run.untrusted || v.is_untrusted_run(&doing.run.id)?;
         let is_cache = |c: &Cache| c.file == id && (untrusted || !c.untrusted);
         if of_run || v.list::<Cache>(&(&f.place.0,), None, usize::MAX)?.items.iter().any(is_cache) {

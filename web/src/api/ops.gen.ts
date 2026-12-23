@@ -331,6 +331,89 @@ export type CyclePlan = {
   /** 1 to 8. */
   weeks: number;
 };
+export type DeployIfUnhealthy = "roll_back" | "pause";
+export type DeployPolicy = {
+  /** How many people have to approve each deployment. */
+  approvals?: number;
+  /** The members who can approve. Everyone who manages the place, if empty. */
+  approvers?: (string)[];
+  /** Only versions that are on one of these branches, such as `main` or `release/*`. Any, if empty. */
+  branches?: (string)[];
+  /** Keep older deployments in line when a newer one arrives, instead of withdrawing them. */
+  keep_older?: boolean;
+  /** Whoever asked for a deployment can also approve it. */
+  own?: boolean;
+};
+/** Somewhere that software runs, such as production. */
+export type DeployTarget = {
+  /** The one that has the target to itself now. */
+  busy?: string | null;
+  /** The deployment that is running there. */
+  live?: string | null;
+  name: string;
+  /** In words, if what runs there is not certain. */
+  note?: string;
+  place: Scope;
+  policy: DeployPolicy;
+  /** Where it can be seen. */
+  url?: string | null;
+};
+export type Deployment = {
+  approvals?: (DeploymentApproval)[];
+  /** The person or agent behind it. */
+  asked_by: string;
+  at: number;
+  began_at?: number | null;
+  contents: RepoContents;
+  created_at: number;
+  created_seq: number;
+  /** The run that carries out the current part. */
+  doing?: string | null;
+  /** How many of them are out and healthy. */
+  done: number;
+  ended_at?: number | null;
+  /** What the steps before it gave, for its commands. Going back to it needs the same again. */
+  given: unknown;
+  id: string;
+  live_at?: number | null;
+  name: string;
+  /** What it does next, unless something is being done. */
+  next: DeploymentPhase;
+  /** Not before then. */
+  not_before?: number | null;
+  /** In words, what it waits for or why it ended. */
+  note?: string;
+  /** The parts it goes out in, in percent. */
+  parts: (number)[];
+  place: Scope;
+  /** What was live when this one began, and what it can go back to. */
+  previous?: string | null;
+  /** Why it went back, or did not finish. */
+  reason?: string;
+  /** The run and the step that asked for it. */
+  run: string;
+  /** Every run that it started, in order. */
+  runs?: (DeploymentRun)[];
+  state: DeploymentState;
+  step: string;
+  target: string;
+  urgent: boolean;
+  version: number;
+  workflow: string;
+};
+export type DeploymentApproval = {
+  approved: boolean;
+  at: number;
+  by: string;
+  why?: string;
+};
+export type DeploymentPhase = "part" | "health" | "back";
+export type DeploymentRun = {
+  percent: number;
+  phase: DeploymentPhase;
+  run: string;
+};
+export type DeploymentState = "in_progress" | "paused" | "live" | "rolling_back" | "rolled_back" | "failed" | "waiting" | "approval" | "replaced" | "rejected" | "withdrawn";
 /** What a fact said before it was corrected. */
 export type Earlier = {
   at: number;
@@ -873,6 +956,8 @@ export type Run = {
   contents?: RepoContents | null;
   created_at: number;
   created_seq: number;
+  /** The part of a deployment that it carries out, if it was started for one. */
+  deploys?: RunForDeployment | null;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** The budgets it draws on, its own first. */
@@ -918,6 +1003,17 @@ export type RunCause = {
   /** The run whose step or event started this one. */
   run?: string | null;
 };
+/** What a run does for a deployment. Such a run has only the deploying step in it. */
+export type RunForDeployment = {
+  /** The step's position in the workflow. */
+  at: number;
+  deployment: string;
+  /** The deployment whose step, contents and values are used. Another one, when going back. */
+  from: string;
+  percent: number;
+  phase: DeploymentPhase;
+  target: string;
+};
 export type RunPause = {
   at: number;
   by?: string | null;
@@ -942,6 +1038,8 @@ export type Secret = {
   place: Scope;
   set_at: number;
   set_by: string;
+  /** The target it belongs to. Only deployments to it are given it, once its policy allows them. */
+  target?: string | null;
   used_at?: number | null;
 };
 export type Section = {
@@ -994,6 +1092,17 @@ export type StepCache = {
   /** The folders, in the step's folder or as whole paths such as `/root/.cargo`. */
   paths: (string)[];
 };
+export type StepDeploy = {
+  /** A command that fails if the target is not healthy. It runs after each part. */
+  healthy?: string | null;
+  if_unhealthy?: DeployIfUnhealthy;
+  /** Minutes between one part and what comes after it. */
+  minutes?: number;
+  /** The parts to go out in, in percent, such as `[10, 50, 100]`. All at once if left out. */
+  parts?: (number)[];
+  /** The name of a target. */
+  to: string;
+};
 /** What is left of a temporary ticket on its parent once it is removed. */
 export type StepDone = {
   category: Category;
@@ -1025,7 +1134,7 @@ export type StepKeep = {
   /** A path in the step's folder, where `*` is any part of a name and `**` any folders. */
   path: string;
 };
-export type StepKind = "command" | "agent" | "ask" | "act" | "call" | "wait" | "workflow";
+export type StepKind = "command" | "deploy" | "agent" | "ask" | "act" | "call" | "wait" | "workflow";
 /** A step of a run, or one item of a step with `each`. */
 export type StepRun = {
   /** Set aside for the current attempt, in millionths of a dollar. */
@@ -1042,6 +1151,8 @@ export type StepRun = {
   cost: number;
   /** The decision it asked for. */
   decision?: string | null;
+  /** The deployment it waits for. */
+  deployment?: string | null;
   /** What `each` stands for in this item. */
   each?: unknown;
   ended_at?: number | null;
@@ -1120,6 +1231,12 @@ export type Target = {
   priority?: number;
   /** It has to be closed within this many hours. */
   resolve_hours?: number | null;
+};
+export type TargetNow = {
+  busy?: Deployment | null;
+  live?: Deployment | null;
+  target: DeployTarget;
+  waiting: (Deployment)[];
 };
 export type Template = {
   about: string;
@@ -1420,6 +1537,8 @@ export type WorkflowOnBranch = {
 };
 export type WorkflowOverlap = "cancel_older" | "skip" | "both" | "wait";
 export type WorkflowPermissions = {
+  /** Targets that it can deploy to, such as `production`. */
+  deploy?: (string)[];
   /** Places it can manage, which few workflows need. */
   manage?: (Scope)[];
   /** Network addresses its commands and calls can reach, such as `registry.npmjs.org`. */
@@ -1455,6 +1574,8 @@ export type WorkflowStep = {
   check?: string | null;
   /** Runs when everything else has ended, also after a failure or when the run is cancelled. */
   cleanup?: boolean;
+  /** Makes the command a deployment. It runs once for each part, with `$TARGET`, `$PERCENT` and `$DEPLOYMENT`. To go back, the command of the earlier version runs again with `$ROLLBACK` set. */
+  deploy?: StepDeploy | null;
   /** Runs the step once for each item: a list, or one value such as `{{ steps.find.output }}`. Read the item as `each`. */
   each?: unknown;
   /** For commands and agents. */
@@ -2109,6 +2230,408 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
+  /** Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in. */
+  "deployments.approve": { input: {
+  approve: boolean;
+  /** The commit you looked at. Refused if the deployment is of another one. */
+  commit: string;
+  deployment: string;
+  why?: string;
+}; output: {
+  approvals?: (DeploymentApproval)[];
+  /** The person or agent behind it. */
+  asked_by: string;
+  at: number;
+  began_at?: number | null;
+  contents: RepoContents;
+  created_at: number;
+  created_seq: number;
+  /** The run that carries out the current part. */
+  doing?: string | null;
+  /** How many of them are out and healthy. */
+  done: number;
+  ended_at?: number | null;
+  /** What the steps before it gave, for its commands. Going back to it needs the same again. */
+  given: unknown;
+  id: string;
+  live_at?: number | null;
+  name: string;
+  /** What it does next, unless something is being done. */
+  next: DeploymentPhase;
+  /** Not before then. */
+  not_before?: number | null;
+  /** In words, what it waits for or why it ended. */
+  note?: string;
+  /** The parts it goes out in, in percent. */
+  parts: (number)[];
+  place: Scope;
+  /** What was live when this one began, and what it can go back to. */
+  previous?: string | null;
+  /** Why it went back, or did not finish. */
+  reason?: string;
+  /** The run and the step that asked for it. */
+  run: string;
+  /** Every run that it started, in order. */
+  runs?: (DeploymentRun)[];
+  state: DeploymentState;
+  step: string;
+  target: string;
+  urgent: boolean;
+  version: number;
+  workflow: string;
+} };
+  /** One deployment: what it changes, how far it is, who approved it, and what it would go back to. */
+  "deployments.get": { input: {
+  deployment: string;
+}; output: {
+  approvals_needed: number;
+  can_approve: boolean;
+  /** The commits that it brings, newest first, since the version that was live before. Empty for those who cannot read the code. */
+  commits: (string)[];
+  deployment: Deployment;
+  /** What it would go back to. */
+  previous?: Deployment | null;
+  /** Commits of the live version that it does not have, so that it would undo them. */
+  undoes: (string)[];
+} };
+  /** The deployments to a target, newest first. */
+  "deployments.list": { input: {
+  after?: string | null;
+  place: Scope;
+  target: string;
+}; output: {
+  items: (Deployment)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Stops a deployment from going further. The part that has begun is finished. */
+  "deployments.pause": { input: {
+  deployment: string;
+  why: string;
+}; output: {
+  approvals?: (DeploymentApproval)[];
+  /** The person or agent behind it. */
+  asked_by: string;
+  at: number;
+  began_at?: number | null;
+  contents: RepoContents;
+  created_at: number;
+  created_seq: number;
+  /** The run that carries out the current part. */
+  doing?: string | null;
+  /** How many of them are out and healthy. */
+  done: number;
+  ended_at?: number | null;
+  /** What the steps before it gave, for its commands. Going back to it needs the same again. */
+  given: unknown;
+  id: string;
+  live_at?: number | null;
+  name: string;
+  /** What it does next, unless something is being done. */
+  next: DeploymentPhase;
+  /** Not before then. */
+  not_before?: number | null;
+  /** In words, what it waits for or why it ended. */
+  note?: string;
+  /** The parts it goes out in, in percent. */
+  parts: (number)[];
+  place: Scope;
+  /** What was live when this one began, and what it can go back to. */
+  previous?: string | null;
+  /** Why it went back, or did not finish. */
+  reason?: string;
+  /** The run and the step that asked for it. */
+  run: string;
+  /** Every run that it started, in order. */
+  runs?: (DeploymentRun)[];
+  state: DeploymentState;
+  step: string;
+  target: string;
+  urgent: boolean;
+  version: number;
+  workflow: string;
+} };
+  /** Goes on to everyone at once, without the parts between. */
+  "deployments.promote": { input: {
+  deployment: string;
+}; output: {
+  approvals?: (DeploymentApproval)[];
+  /** The person or agent behind it. */
+  asked_by: string;
+  at: number;
+  began_at?: number | null;
+  contents: RepoContents;
+  created_at: number;
+  created_seq: number;
+  /** The run that carries out the current part. */
+  doing?: string | null;
+  /** How many of them are out and healthy. */
+  done: number;
+  ended_at?: number | null;
+  /** What the steps before it gave, for its commands. Going back to it needs the same again. */
+  given: unknown;
+  id: string;
+  live_at?: number | null;
+  name: string;
+  /** What it does next, unless something is being done. */
+  next: DeploymentPhase;
+  /** Not before then. */
+  not_before?: number | null;
+  /** In words, what it waits for or why it ended. */
+  note?: string;
+  /** The parts it goes out in, in percent. */
+  parts: (number)[];
+  place: Scope;
+  /** What was live when this one began, and what it can go back to. */
+  previous?: string | null;
+  /** Why it went back, or did not finish. */
+  reason?: string;
+  /** The run and the step that asked for it. */
+  run: string;
+  /** Every run that it started, in order. */
+  runs?: (DeploymentRun)[];
+  state: DeploymentState;
+  step: string;
+  target: string;
+  urgent: boolean;
+  version: number;
+  workflow: string;
+} };
+  /** Puts an urgent deployment ahead of the others that wait. One that waits for approval steps back in line. */
+  "deployments.put_first": { input: {
+  deployment: string;
+  why: string;
+}; output: {
+  approvals?: (DeploymentApproval)[];
+  /** The person or agent behind it. */
+  asked_by: string;
+  at: number;
+  began_at?: number | null;
+  contents: RepoContents;
+  created_at: number;
+  created_seq: number;
+  /** The run that carries out the current part. */
+  doing?: string | null;
+  /** How many of them are out and healthy. */
+  done: number;
+  ended_at?: number | null;
+  /** What the steps before it gave, for its commands. Going back to it needs the same again. */
+  given: unknown;
+  id: string;
+  live_at?: number | null;
+  name: string;
+  /** What it does next, unless something is being done. */
+  next: DeploymentPhase;
+  /** Not before then. */
+  not_before?: number | null;
+  /** In words, what it waits for or why it ended. */
+  note?: string;
+  /** The parts it goes out in, in percent. */
+  parts: (number)[];
+  place: Scope;
+  /** What was live when this one began, and what it can go back to. */
+  previous?: string | null;
+  /** Why it went back, or did not finish. */
+  reason?: string;
+  /** The run and the step that asked for it. */
+  run: string;
+  /** Every run that it started, in order. */
+  runs?: (DeploymentRun)[];
+  state: DeploymentState;
+  step: string;
+  target: string;
+  urgent: boolean;
+  version: number;
+  workflow: string;
+} };
+  /** Tells a deployment that is on its way or live whether it is healthy, for services that watch it. If it is not, it is paused or rolled back, as its workflow says. */
+  "deployments.report": { input: {
+  deployment: string;
+  healthy: boolean;
+  /** What is wrong. */
+  note?: string;
+}; output: {
+  approvals?: (DeploymentApproval)[];
+  /** The person or agent behind it. */
+  asked_by: string;
+  at: number;
+  began_at?: number | null;
+  contents: RepoContents;
+  created_at: number;
+  created_seq: number;
+  /** The run that carries out the current part. */
+  doing?: string | null;
+  /** How many of them are out and healthy. */
+  done: number;
+  ended_at?: number | null;
+  /** What the steps before it gave, for its commands. Going back to it needs the same again. */
+  given: unknown;
+  id: string;
+  live_at?: number | null;
+  name: string;
+  /** What it does next, unless something is being done. */
+  next: DeploymentPhase;
+  /** Not before then. */
+  not_before?: number | null;
+  /** In words, what it waits for or why it ended. */
+  note?: string;
+  /** The parts it goes out in, in percent. */
+  parts: (number)[];
+  place: Scope;
+  /** What was live when this one began, and what it can go back to. */
+  previous?: string | null;
+  /** Why it went back, or did not finish. */
+  reason?: string;
+  /** The run and the step that asked for it. */
+  run: string;
+  /** Every run that it started, in order. */
+  runs?: (DeploymentRun)[];
+  state: DeploymentState;
+  step: string;
+  target: string;
+  urgent: boolean;
+  version: number;
+  workflow: string;
+} };
+  /** Lets a paused deployment go on. If it was paused because something failed, that is tried again. */
+  "deployments.resume": { input: {
+  deployment: string;
+}; output: {
+  approvals?: (DeploymentApproval)[];
+  /** The person or agent behind it. */
+  asked_by: string;
+  at: number;
+  began_at?: number | null;
+  contents: RepoContents;
+  created_at: number;
+  created_seq: number;
+  /** The run that carries out the current part. */
+  doing?: string | null;
+  /** How many of them are out and healthy. */
+  done: number;
+  ended_at?: number | null;
+  /** What the steps before it gave, for its commands. Going back to it needs the same again. */
+  given: unknown;
+  id: string;
+  live_at?: number | null;
+  name: string;
+  /** What it does next, unless something is being done. */
+  next: DeploymentPhase;
+  /** Not before then. */
+  not_before?: number | null;
+  /** In words, what it waits for or why it ended. */
+  note?: string;
+  /** The parts it goes out in, in percent. */
+  parts: (number)[];
+  place: Scope;
+  /** What was live when this one began, and what it can go back to. */
+  previous?: string | null;
+  /** Why it went back, or did not finish. */
+  reason?: string;
+  /** The run and the step that asked for it. */
+  run: string;
+  /** Every run that it started, in order. */
+  runs?: (DeploymentRun)[];
+  state: DeploymentState;
+  step: string;
+  target: string;
+  urgent: boolean;
+  version: number;
+  workflow: string;
+} };
+  /** Restores the version that was live before this deployment. */
+  "deployments.roll_back": { input: {
+  deployment: string;
+  why: string;
+}; output: {
+  approvals?: (DeploymentApproval)[];
+  /** The person or agent behind it. */
+  asked_by: string;
+  at: number;
+  began_at?: number | null;
+  contents: RepoContents;
+  created_at: number;
+  created_seq: number;
+  /** The run that carries out the current part. */
+  doing?: string | null;
+  /** How many of them are out and healthy. */
+  done: number;
+  ended_at?: number | null;
+  /** What the steps before it gave, for its commands. Going back to it needs the same again. */
+  given: unknown;
+  id: string;
+  live_at?: number | null;
+  name: string;
+  /** What it does next, unless something is being done. */
+  next: DeploymentPhase;
+  /** Not before then. */
+  not_before?: number | null;
+  /** In words, what it waits for or why it ended. */
+  note?: string;
+  /** The parts it goes out in, in percent. */
+  parts: (number)[];
+  place: Scope;
+  /** What was live when this one began, and what it can go back to. */
+  previous?: string | null;
+  /** Why it went back, or did not finish. */
+  reason?: string;
+  /** The run and the step that asked for it. */
+  run: string;
+  /** Every run that it started, in order. */
+  runs?: (DeploymentRun)[];
+  state: DeploymentState;
+  step: string;
+  target: string;
+  urgent: boolean;
+  version: number;
+  workflow: string;
+} };
+  /** Takes a deployment that has not begun out of the line. */
+  "deployments.withdraw": { input: {
+  deployment: string;
+}; output: {
+  approvals?: (DeploymentApproval)[];
+  /** The person or agent behind it. */
+  asked_by: string;
+  at: number;
+  began_at?: number | null;
+  contents: RepoContents;
+  created_at: number;
+  created_seq: number;
+  /** The run that carries out the current part. */
+  doing?: string | null;
+  /** How many of them are out and healthy. */
+  done: number;
+  ended_at?: number | null;
+  /** What the steps before it gave, for its commands. Going back to it needs the same again. */
+  given: unknown;
+  id: string;
+  live_at?: number | null;
+  name: string;
+  /** What it does next, unless something is being done. */
+  next: DeploymentPhase;
+  /** Not before then. */
+  not_before?: number | null;
+  /** In words, what it waits for or why it ended. */
+  note?: string;
+  /** The parts it goes out in, in percent. */
+  parts: (number)[];
+  place: Scope;
+  /** What was live when this one began, and what it can go back to. */
+  previous?: string | null;
+  /** Why it went back, or did not finish. */
+  reason?: string;
+  /** The run and the step that asked for it. */
+  run: string;
+  /** Every run that it started, in order. */
+  runs?: (DeploymentRun)[];
+  state: DeploymentState;
+  step: string;
+  target: string;
+  urgent: boolean;
+  version: number;
+  workflow: string;
+} };
   /** Removes a file you uploaded and have not used anywhere. */
   "files.discard": { input: {
   file: string;
@@ -2507,6 +3030,8 @@ export interface Ops {
   contents?: RepoContents | null;
   created_at: number;
   created_seq: number;
+  /** The part of a deployment that it carries out, if it was started for one. */
+  deploys?: RunForDeployment | null;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** The budgets it draws on, its own first. */
@@ -2625,6 +3150,8 @@ export interface Ops {
   contents?: RepoContents | null;
   created_at: number;
   created_seq: number;
+  /** The part of a deployment that it carries out, if it was started for one. */
+  deploys?: RunForDeployment | null;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** The budgets it draws on, its own first. */
@@ -2679,6 +3206,8 @@ export interface Ops {
   contents?: RepoContents | null;
   created_at: number;
   created_seq: number;
+  /** The part of a deployment that it carries out, if it was started for one. */
+  deploys?: RunForDeployment | null;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** The budgets it draws on, its own first. */
@@ -2731,6 +3260,8 @@ export interface Ops {
   contents?: RepoContents | null;
   created_at: number;
   created_seq: number;
+  /** The part of a deployment that it carries out, if it was started for one. */
+  deploys?: RunForDeployment | null;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** The budgets it draws on, its own first. */
@@ -2781,6 +3312,8 @@ export interface Ops {
   contents?: RepoContents | null;
   created_at: number;
   created_seq: number;
+  /** The part of a deployment that it carries out, if it was started for one. */
+  deploys?: RunForDeployment | null;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** The budgets it draws on, its own first. */
@@ -2825,6 +3358,7 @@ export interface Ops {
   "secrets.remove": { input: {
   name: string;
   place: Scope;
+  target?: string | null;
 }; output: Record<string, never> };
   /** Adds a secret for workflows to use, or replaces its value. Nobody can read the value back. Everyone who can change the code that runs with it, including scripts that a step calls, is trusted with it. */
   "secrets.set": { input: {
@@ -2834,6 +3368,8 @@ export interface Ops {
   only_for?: (Scope)[];
   /** `org`, or the team or repository whose workflows use it. */
   place: Scope;
+  /** A target of this place, such as `production`, whose deployments alone are given it. */
+  target?: string | null;
   /** At least 8 characters. Leave out to change only the limits. */
   value?: string | null;
 }; output: {
@@ -2846,7 +3382,53 @@ export interface Ops {
   place: Scope;
   set_at: number;
   set_by: string;
+  /** The target it belongs to. Only deployments to it are given it, once its policy allows them. */
+  target?: string | null;
   used_at?: number | null;
+} };
+  /** Where a place deploys to: what is live on each, what is on its way, and what waits. */
+  "targets.list": { input: {
+  place: Scope;
+}; output: {
+  targets: (TargetNow)[];
+} };
+  /** Removes a target with its secrets. What runs there goes on, and its history is kept. */
+  "targets.remove": { input: {
+  name: string;
+  place: Scope;
+}; output: {
+  /** The one that has the target to itself now. */
+  busy?: string | null;
+  /** The deployment that is running there. */
+  live?: string | null;
+  name: string;
+  /** In words, if what runs there is not certain. */
+  note?: string;
+  place: Scope;
+  policy: DeployPolicy;
+  /** Where it can be seen. */
+  url?: string | null;
+} };
+  /** Adds somewhere to deploy to, such as production, or changes who approves deployments to it and which branches they can come from. */
+  "targets.set": { input: {
+  /** In small letters, such as `production`. */
+  name: string;
+  /** `org`, or the team or repository whose workflows deploy to it. */
+  place: Scope;
+  policy?: DeployPolicy;
+  url?: string | null;
+}; output: {
+  /** The one that has the target to itself now. */
+  busy?: string | null;
+  /** The deployment that is running there. */
+  live?: string | null;
+  name: string;
+  /** In words, if what runs there is not certain. */
+  note?: string;
+  place: Scope;
+  policy: DeployPolicy;
+  /** Where it can be seen. */
+  url?: string | null;
 } };
   /** Replaces how a team works. Read it first, change what you want, and send all of it back. */
   "teams.set_workflow": { input: {
@@ -4654,6 +5236,8 @@ export interface Ops {
   contents?: RepoContents | null;
   created_at: number;
   created_seq: number;
+  /** The part of a deployment that it carries out, if it was started for one. */
+  deploys?: RunForDeployment | null;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** The budgets it draws on, its own first. */
@@ -4737,6 +5321,8 @@ export interface Ops {
   contents?: RepoContents | null;
   created_at: number;
   created_seq: number;
+  /** The part of a deployment that it carries out, if it was started for one. */
+  deploys?: RunForDeployment | null;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** The budgets it draws on, its own first. */
@@ -4880,6 +5466,16 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.rules": { title: "Branch rules", about: "What has to be true before branches change: who can push, checks, approvals, evidence, and the merge queue.", query: true, destructive: false },
   "code.set_rule": { title: "Set branch rule", about: "Adds a rule for branches, or changes one. All rules that cover a branch apply together. Every change is recorded.", query: false, destructive: true },
   "code.tags": { title: "Tags", about: "A repository's tags, by name.", query: true, destructive: false },
+  "deployments.approve": { title: "Approve deployment", about: "Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.", query: false, destructive: false },
+  "deployments.get": { title: "Deployment", about: "One deployment: what it changes, how far it is, who approved it, and what it would go back to.", query: true, destructive: false },
+  "deployments.list": { title: "Deployments", about: "The deployments to a target, newest first.", query: true, destructive: false },
+  "deployments.pause": { title: "Pause deployment", about: "Stops a deployment from going further. The part that has begun is finished.", query: false, destructive: false },
+  "deployments.promote": { title: "Promote deployment", about: "Goes on to everyone at once, without the parts between.", query: false, destructive: false },
+  "deployments.put_first": { title: "Put deployment first", about: "Puts an urgent deployment ahead of the others that wait. One that waits for approval steps back in line.", query: false, destructive: false },
+  "deployments.report": { title: "Report health", about: "Tells a deployment that is on its way or live whether it is healthy, for services that watch it. If it is not, it is paused or rolled back, as its workflow says.", query: false, destructive: false },
+  "deployments.resume": { title: "Resume deployment", about: "Lets a paused deployment go on. If it was paused because something failed, that is tried again.", query: false, destructive: false },
+  "deployments.roll_back": { title: "Roll back deployment", about: "Restores the version that was live before this deployment.", query: false, destructive: false },
+  "deployments.withdraw": { title: "Withdraw deployment", about: "Takes a deployment that has not begun out of the line.", query: false, destructive: false },
   "files.discard": { title: "Discard upload", about: "Removes a file you uploaded and have not used anywhere.", query: false, destructive: false },
   "files.get": { title: "File", about: "What a file is, and its contents if it is small. Larger files have an address to download from.", query: true, destructive: false },
   "files.put": { title: "Upload file", about: "Uploads a small file that only you can see, to then use in a message, comment or release. Larger files go to the upload address.", query: false, destructive: false },
@@ -4919,6 +5515,9 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "secrets.list": { title: "Secrets", about: "The secrets of a place, with their limits and when each was last used. Never their values.", query: true, destructive: false },
   "secrets.remove": { title: "Remove secret", about: "Removes a secret and its value. Steps that name it fail from then on.", query: false, destructive: true },
   "secrets.set": { title: "Save secret", about: "Adds a secret for workflows to use, or replaces its value. Nobody can read the value back. Everyone who can change the code that runs with it, including scripts that a step calls, is trusted with it.", query: false, destructive: false },
+  "targets.list": { title: "Targets", about: "Where a place deploys to: what is live on each, what is on its way, and what waits.", query: true, destructive: false },
+  "targets.remove": { title: "Remove target", about: "Removes a target with its secrets. What runs there goes on, and its history is kept.", query: false, destructive: true },
+  "targets.set": { title: "Save target", about: "Adds somewhere to deploy to, such as production, or changes who approves deployments to it and which branches they can come from.", query: false, destructive: false },
   "teams.set_workflow": { title: "Change team workflow", about: "Replaces how a team works. Read it first, change what you want, and send all of it back.", query: false, destructive: false },
   "teams.workflow": { title: "Team workflow", about: "How a team works: its statuses, types and fields, how long holds last, and what happens by itself.", query: true, destructive: false },
   "templates.get": { title: "Template", about: "A ticket template: what it asks for and what it creates.", query: true, destructive: false },
@@ -4994,6 +5593,7 @@ export const events: Record<string, string> = {
   "budget.set": "Someone changed how much may be spent.",
   "check.finished": "A check gave a result about an exact version.",
   "check.reported": "A check passed or failed on an exact version of the code.",
+  "deployment.moved": "A deployment changed state, such as awaiting approval, live, or rolled back.",
   "emergency.lifted": "An emergency stop was lifted. Runs it paused can be continued.",
   "emergency.stopped": "All agent activity in a place was stopped at once.",
   "invitation.accepted": "Someone accepted an invitation.",
@@ -5027,6 +5627,8 @@ export const events: Record<string, string> = {
   "step.changed": "A step of a run started, ended, or is waiting.",
   "tag.deleted": "A tag was deleted.",
   "tag.moved": "A tag was created or moved.",
+  "target.removed": "A target was removed.",
+  "target.set": "Somewhere to deploy to was added, or its policy was changed.",
   "team.changed": "A team's name or visibility changed.",
   "team.created": "A team was created.",
   "team.joined": "A member was added to a team.",

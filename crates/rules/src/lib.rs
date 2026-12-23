@@ -7,6 +7,7 @@
 pub mod access;
 pub mod branch;
 pub mod budget;
+pub mod deploy;
 pub mod graph;
 pub mod lease;
 pub mod runs;

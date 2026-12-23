@@ -384,3 +384,57 @@ covers = "code"
 file = "crates/server/tests/workflows.rs"
 check = "a_trusted_run_never_starts_from_what_an_untrusted_one_saved"
 limits = "One cache, asked for as the runner program asks."
+
+[[claim]]
+supports = ["LIFE-7"]
+claim = "A deployment that ended stays ended, and one that was replaced can only become live again."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/deploy.rs"
+check = "a_deployment_that_ended_stays_ended"
+limits = "One move from any state."
+
+[[claim]]
+supports = ["CI-12", "LIFE-7"]
+claim = "Nothing goes out to a target before the approvals that its policy asks for."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/deploy.rs"
+check = "nothing_goes_out_without_the_approval_it_needs"
+limits = "One move from any state. Who may approve is covered by a test and the simulation."
+
+[[claim]]
+supports = ["LIFE-7"]
+claim = "A target has at most one deployment that awaits approval, is in progress, is paused, or is rolling back."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/deploy.rs"
+check = "a_target_has_one_deployment_under_way"
+limits = "One move from any state, given that the caller says truly whether the target is free. The simulation covers the caller."
+
+[[claim]]
+supports = ["LIFE-7", "CI-13"]
+claim = "A deployment is called live only after every part went out and was healthy, or when the one after it was rolled back to it."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/deploy.rs"
+check = "only_a_whole_deployment_is_live"
+limits = "One move from any state."
+
+[[claim]]
+supports = ["LIFE-7", "CI-12", "CI-13", "WF-17"]
+claim = "Whatever people and failing machines do, one deployment has the target at a time, none goes out unapproved, only its own runs get the target's secrets, and what is called live is what the commands last brought there."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "deployments_keep_their_promises_through_failures"
+limits = "120 random histories with one target and one workflow. If a deployment fails with nothing to go back to, the target says that it is not certain what runs there."
+
+[[claim]]
+supports = ["CI-12", "CI-13", "WF-17"]
+claim = "With real pushes, a deployment waits for someone else's approval, goes out in parts, goes back by itself when a health check fails, and goes back later on request with the values it had."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy"
+limits = "One history. The commands are answered by the test and not by the runner. Links to pull requests and tickets are not built yet."

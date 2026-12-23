@@ -118,6 +118,40 @@ impl Code for Trust {
             Ok(Some(kernel::log::sha256_hex(found.join("\n").as_bytes())))
         })
     }
+    fn is_on(&self, v: &View, repo: &str, commit: &str, branches: &[String]) -> Result<bool, Fault> {
+        v.as_system("only whether a version is on a branch is learned from it", |v| {
+            let (Some(r), Ok(id)) = (v.get::<Repo>(&repo.to_owned())?, commit.parse::<Oid>()) else { return Ok(false) };
+            let code = r.reader(v)?;
+            if code.kind(id)? != Some(objects::object::Kind::Commit) {
+                return Ok(false);
+            }
+            for f in v.list::<Ref>(&(repo,), None, usize::MAX)?.items {
+                let Some(name) = f.name().strip_prefix(HEADS) else { continue };
+                if branches.iter().any(|b| workflows::expr::matches(b, name))
+                    && walk::is_ancestor(&code, id, f.target()).map_err(code::packs::fault)?
+                {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        })
+    }
+    fn between(&self, v: &View, repo: &str, old: Option<&str>, commit: &str) -> Result<Vec<String>, Fault> {
+        let (Some(r), Ok(id)) = (v.get::<Repo>(&repo.to_owned())?, commit.parse::<Oid>()) else {
+            return Ok(Vec::new());
+        };
+        let code = r.reader(v)?;
+        let old: Vec<Oid> = old.and_then(|o| o.parse().ok()).into_iter().collect();
+        for c in old.iter().chain([&id]) {
+            if code.kind(*c)? != Some(objects::object::Kind::Commit) {
+                return Ok(Vec::new());
+            }
+        }
+        // Without an earlier version, all of history would be new.
+        let most = if old.is_empty() { 1 } else { 300 };
+        let all = walk::log(&code, &[id], &old, 0, most).map_err(code::packs::fault)?;
+        Ok(all.into_iter().map(|(id, _)| id.to_string()).collect())
+    }
     fn changed(&self, v: &View, repo: &str, base: Option<&str>, commit: &str) -> Result<Vec<String>, Fault> {
         let (Some(r), Ok(id)) = (v.get::<Repo>(&repo.to_owned())?, commit.parse::<Oid>()) else {
             return Ok(Vec::new());

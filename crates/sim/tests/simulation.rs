@@ -8,7 +8,7 @@ use kernel::store::MemStore;
 use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
-use sim::{access, code, runs, tickets, trust, world};
+use sim::{access, code, deployments, runs, tickets, trust, world};
 use std::sync::Arc;
 
 /// Runs one history for each seed. Set SIM_SEED to replay one, or SIM_SEEDS to try more. Says
@@ -258,4 +258,19 @@ proptest! {
         let (got, _) = engine.look("r", actor, 1, |v| v.level(&Scope::team("h"))).unwrap();
         prop_assert_eq!(got, own.0.min(sponsor.0).min(cap.0));
     }
+}
+
+/// LIFE-7, CI-12, CI-13: one deployment at a time, none without approval, and what is called live is
+/// what runs there.
+#[test]
+fn deployments_keep_their_promises_through_failures() {
+    let (done, enough) = histories(120, |seed| deployments::run(seed, 400));
+    let mut total = [0; 10];
+    for t in &done {
+        for (sum, n) in total.iter_mut().zip(t.all()) {
+            *sum += n;
+        }
+    }
+    println!("live, rolled back, after live, failed, withdrawn, rejected, gave way, paused, promoted, lost: {total:?}");
+    assert!(!enough || total.iter().all(|n| *n >= 10), "{total:?}");
 }

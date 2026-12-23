@@ -30,6 +30,18 @@ macro_rules! states {
         }
     };
 }
+states! { DeploymentState = rules::deploy::Deployment {
+    /// For the target to be free.
+    Waiting,
+    /// People have to approve it.
+    Approval, InProgress, Paused, Live, RollingBack, RolledBack, Failed,
+    /// A later one is live.
+    Replaced,
+    /// Someone refused it.
+    Rejected,
+    /// A newer one took its place, or it was cancelled.
+    Withdrawn
+} }
 states! { RunState = runs::Run {
     /// In line for its turn, or for a free place.
     Queued,
@@ -213,6 +225,9 @@ pub struct Run {
     /// Failures of earlier runs that this one has to try again (MQ-5).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cases: Vec<FailedCase>,
+    /// The part of a deployment that it carries out, if it was started for one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deploys: Option<crate::deploy::PartOf>,
     pub workflow: String,
     pub version: u64,
     pub place: Scope,
@@ -293,8 +308,9 @@ impl Record for Run {
             all.push(index("open", (&self.place.0, self.created_seq)));
         }
         match self.state {
-            RunState::Queued => all.push(index("queued", (&self.workflow, self.created_seq))),
-            RunState::Running | RunState::Waiting | RunState::Cancelling => {
+            RunState::Queued => all.push(index("queued", (&self.workflow, self.deploys.is_none(), self.created_seq))),
+            // One for a deployment is part of the run that waits for it, which has a place already.
+            RunState::Running | RunState::Waiting | RunState::Cancelling if self.deploys.is_none() => {
                 all.push(index("active", (&self.workflow,)));
             }
             _ => {}
@@ -369,6 +385,9 @@ pub struct StepRun {
     /// The run it started.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub child: Option<String>,
+    /// The deployment it waits for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deployment: Option<String>,
     /// The decision it asked for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decision: Option<String>,
@@ -630,6 +649,9 @@ events! {
     TestUnreliable "test.unreliable" "A test passed and failed on the same contents for the first time." { workflow: String, step: String, run: String }
     TestAside "test.set_aside" "Someone decided that a test's failures do not count for a while." { workflow: String, step: String }
     TestBack "test.taken_back" "A test's failures count again." { workflow: String, step: String }
+    TargetSet "target.set" "Somewhere to deploy to was added, or its policy was changed." { target: String }
+    TargetRemoved "target.removed" "A target was removed." { target: String }
+    DeploymentMoved "deployment.moved" "A deployment changed state, such as awaiting approval, live, or rolled back." { deployment: String, target: String, repo: String, commit: String, state: DeploymentState }
     BudgetSet "budget.set" "Someone changed how much may be spent." { budget: String }
     StopSet "emergency.stopped" "All agent activity in a place was stopped at once." { place: Scope }
     StopLifted "emergency.lifted" "An emergency stop was lifted. Runs it paused can be continued." { place: Scope }

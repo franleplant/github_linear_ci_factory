@@ -5,6 +5,7 @@
 //! the events in `model`.
 
 pub mod definition;
+pub mod deploy;
 pub mod engine;
 pub mod explain;
 pub mod expr;
@@ -36,6 +37,7 @@ pub fn register(r: Registry) -> Registry {
     let r = kept::register(r);
     let r = in_code::register(r);
     let r = results::register(r);
+    let r = deploy::register(r);
     let r = explain::register(r);
     runners::register(r)
         .command::<triggers::Receive>()

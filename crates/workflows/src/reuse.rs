@@ -53,7 +53,7 @@ fn key(v: &View, doing: &Doing, i: usize) -> Result<Option<String>, Fault> {
     if !work.cases.is_empty() {
         return Ok(None);
     }
-    let given: BTreeMap<String, String> = of_run(v, &doing.run.id)?
+    let given: BTreeMap<String, String> = for_steps(v, &doing.run)?
         .into_iter()
         .filter(|a| work.take.values().any(|f| *f == a.file))
         .map(in_run)
@@ -110,6 +110,14 @@ pub(crate) fn remember(tx: &mut Tx, doing: &Doing, i: usize) -> Result<(), Fault
     tx.put(&r)
 }
 
+/// The files that the steps of a run can take: its own, or for a deployment those of the run that
+/// asked for it.
+pub(crate) fn for_steps(v: &View, run: &Run) -> Result<Vec<Artifact>, Fault> {
+    match &run.deploys {
+        Some(p) => of_run(v, &crate::deploy::given(v, p)?.0),
+        None => of_run(v, &run.id),
+    }
+}
 /// The files of a run, with those of steps whose results it took from other runs.
 pub(crate) fn of_run(v: &View, run: &str) -> Result<Vec<Artifact>, Fault> {
     let mut all = v.list::<Artifact>(&(run,), None, usize::MAX)?.items;

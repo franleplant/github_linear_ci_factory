@@ -147,6 +147,7 @@ fn abilities(place: &Scope, d: &Definition) -> Vec<String> {
     }
     all.extend(d.may.reach.iter().map(|a| format!("Reach {a}")));
     all.extend(d.may.secrets.iter().map(|s| format!("Use the secret {s}")));
+    all.extend(d.may.deploy.iter().map(|t| format!("Deploy to {t}")));
     #[allow(clippy::cast_precision_loss)]
     let dollars = d.limits.cost() as f64 / 1e6;
     all.push(format!("Spend up to ${dollars:.2} in a run, and start up to {} times an hour", d.limits.per_hour()));
@@ -262,7 +263,9 @@ impl Command for TurnOn {
         sound(tx, &v.text)?;
         may_grant(tx, &w.place, &v.definition)?;
         for name in &v.definition.may.secrets {
-            if crate::secrets::find(tx, &w.place, name)?.is_none() {
+            let found = crate::secrets::find(tx, &w.place, name)?.is_some()
+                || crate::secrets::may_be_of_target(tx, &w.place, &v.definition.may.deploy, name)?;
+            if !found {
                 return Err(Fault::conflict(format!("There is no secret called {name} here yet. Add it first.")));
             }
         }
