@@ -154,7 +154,7 @@ Every requirement is required. There are no optional or later items. Identifiers
 - **ACC-1 Sign up and sign in.** People sign in with a passkey, or with email and password plus a second factor. Organizations can require single sign-on through a standard identity provider and have members added and removed by it automatically.
 - **ACC-2 Organizations.** A person can belong to several organizations and switch between them without signing in again. Nothing crosses between organizations unless it is public or deliberately shared (CHAT-13).
 - **ACC-3 Roles.** An organization has owners, administrators, members, and guests. Guests see only what they are invited to. Repositories, teams, and private channels have their own access levels: read, write, and manage. ACC-13 says what each allows.
-- **ACC-4 Agents as members.** An agent has a name, picture, profile, sponsor, and permissions. It is visibly an agent everywhere it appears. It can be mentioned, assigned, and messaged like a person.
+- **ACC-4 Agents as members.** An agent has a name, picture, profile, sponsor, and permissions. It is visibly an agent everywhere it appears. It can be mentioned, assigned, and messaged like a person, with the limits in CHAT-17.
 - **ACC-5 Accountability.** Each agent action shows the agent, its sponsor, and the run it came from. If a sponsor or workflow owner leaves, their agents and workflows pause until someone else takes them over.
 - **ACC-6 Limited credentials.** Anyone can create access tokens limited by ability, by repository or team, and by expiry. The token list shows when each was last used and can revoke any of them immediately.
 - **ACC-7 Explain access.** For any member and any object, someone with manage access can ask "can they do this, and why?" and get the rule responsible. When an action is refused, the message says which permission is missing and who can grant it, unless that would reveal something private exists.
@@ -502,6 +502,11 @@ Checks, deployments, and agent automations are all workflows. This section cover
 - **CHAT-14 Automation posts.** Workflow posts are visually distinct, grouped, and can be muted separately from people.
 - **CHAT-15 Retention and moderation.** Administrators set how long messages are kept. Channel managers can remove messages, which leaves a visible marker.
 - **CHAT-16 Reconnect.** After losing connection, the app catches up without gaps or repeats. Messages written while disconnected are sent once on return, or clearly shown as unsent.
+- **CHAT-17 Agents in private conversations.** An agent reads a private conversation only where its sponsor can read it too, as G9 requires. If the sponsor is a team, this means the team.
+  - An agent can be in a private channel only while its sponsor is in it. If the sponsor leaves, the agent can no longer read or post there.
+  - A direct or group message with an agent includes its sponsor. Everyone sees this before writing the first message, and who the sponsor is stays visible in the conversation. The sponsor is not notified of each message unless they ask to be.
+  - Adding an agent to an existing direct or group message starts a new conversation, so that nothing written earlier is shown to the agent or its sponsor.
+  - If an agent gets a new sponsor, its direct and group messages continue in new conversations. The new sponsor cannot read the earlier ones, and neither can the agent. In a private channel, the agent waits until the new sponsor is in it.
 
 ### 7.12 MCP, API, and command line (MCP)
 
