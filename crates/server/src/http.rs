@@ -176,11 +176,8 @@ pub fn router_at(engine: Arc<Engine>, clock: Clock, web: Option<&FilePath>) -> R
         Some(dir) => {
             let files = ServeDir::new(dir).fallback(ServeFile::new(dir.join("index.html")));
             let limits = HeaderValue::from_static(FRAME_MAY);
-            let frame = SetResponseHeader::overriding(
-                ServeFile::new(dir.join(FRAME)),
-                header::CONTENT_SECURITY_POLICY,
-                limits,
-            );
+            let frame =
+                SetResponseHeader::overriding(ServeFile::new(dir.join(FRAME)), header::CONTENT_SECURITY_POLICY, limits);
             r.route_service(&format!("/{FRAME}"), frame).fallback_service(files)
         }
         None => r,
