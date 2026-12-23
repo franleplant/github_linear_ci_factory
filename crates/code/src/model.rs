@@ -378,6 +378,46 @@ impl Record for Rule {
         Scope::repo(&self.repo)
     }
 }
+/// What a version of a rule would have refused while it only reports.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "RuleTrial")]
+pub struct Trial {
+    pub repo: String,
+    pub rule: String,
+    /// The version that this is about. Changing the rule starts again.
+    pub version: u64,
+    /// How many changes it would have refused.
+    pub refused: u64,
+    /// The latest of them, newest first.
+    pub latest: Vec<WouldRefuse>,
+}
+/// A change to a branch that a rule on trial would have refused.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct WouldRefuse {
+    /// Milliseconds since 1970.
+    pub at: u64,
+    pub by: kernel::Author,
+    pub branch: String,
+    /// Where the branch went. Absent if it was deleted.
+    pub commit: Option<Oid>,
+    /// What was missing, in words.
+    pub missing: Vec<String>,
+}
+impl Trial {
+    /// How many changes are kept.
+    pub const LATEST: usize = 20;
+}
+impl Record for Trial {
+    const TABLE: &'static str = "branch_rule_trial";
+    const WRITE: kernel::Level = kernel::Level::Write;
+    type Key = (String, String);
+    fn key(&self) -> Self::Key {
+        (self.repo.clone(), self.rule.clone())
+    }
+    fn scope(&self) -> Scope {
+        Scope::repo(&self.repo)
+    }
+}
 /// An earlier version of a rule, or the current one.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]

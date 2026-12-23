@@ -821,3 +821,59 @@ test("a test that cannot be relied on is found, looked into, and set aside for a
   await look(page);
   await page.screenshot({ path: "../evidence-out/unreliable.png", fullPage: true });
 });
+
+test("a run says what each step cost, what it kept, and what there is now because of it", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  // A team of its own, so that the machine gets no work of other scripts.
+  await owner.use("access_create_team", { name: "Ovens", handle: "ovens" });
+  const machine = await Machine.attach(request, owner, "oven", "team:ovens");
+  const old = await owner.use("tickets_create", { team: "ovens", title: "Measure the oven" });
+  const text = `name = "Measure the oven"
+on = [{ by_hand = true }]
+may = { write = ["team:ovens"] }
+
+[[steps]]
+id = "measure"
+name = "Measure"
+run = "./measure"
+keep = [{ path = "heat.txt" }]
+
+[[steps]]
+id = "report"
+name = "Open a ticket"
+needs = ["measure"]
+act = { op = "tickets.create", input = { team = "ovens", title = "The oven is too hot" } }
+
+[[steps]]
+id = "tell"
+name = "Rename the old one"
+needs = ["report"]
+act = { op = "tickets.update", input = { ticket = "${old.id}", title = "Measure the oven again" } }
+`;
+  const w = await owner.use("workflows_save", { place: "team:ovens", text, on: true });
+  const run = await owner.use("workflows_start", { workflow: w.id });
+  await signIn(page);
+  await open(page, `workflows/run/${run.id}`);
+  const measure = await machine.take();
+  await say(page, "Every run has a page like this one, whatever it does. This one measures an oven.");
+  await machine.say(measure, "Measuring for a while\n");
+  await expect(page.getByText("Measuring for a while")).toBeVisible();
+  await machine.keep(measure, "heat.txt", "261 degrees\n");
+  await page.waitForTimeout(1500);
+  await machine.finish(measure, true, { output: { degrees: 261 } });
+
+  const part = (title: string) => page.locator("section").filter({ has: page.getByRole("heading", { name: title, exact: true }) });
+  await expect(page.locator(".facts").getByText("Succeeded")).toBeVisible();
+  await expect(page.locator("#step-0-0").getByTitle("What it cost")).toHaveText(/\$/);
+  await expect(part("Cost")).toContainText("of $5.00");
+  await expect(part("Files").getByRole("link", { name: "heat.txt" })).toBeVisible();
+  await expect(part("What it made").getByRole("link", { name: /The oven is too hot/ })).toBeVisible();
+  await expect(part("What else it changed").getByRole("link", { name: /Measure the oven again/ })).toBeVisible();
+  await say(page, "It says what each step cost, which files it kept, and what there is now because of it.");
+  await page.locator("#step-0-0 .step-line").click();
+  await expect(page.locator("#step-0-0 .output")).toContainText("261");
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/run-made.png", fullPage: true });
+  await part("What it made").getByRole("link").click();
+  await expect(page.getByRole("heading", { name: "The oven is too hot" })).toBeVisible();
+});

@@ -46,7 +46,7 @@ export async function signInHere(page: Page): Promise<void> {
 async function signInTo(page: Page, name: string, path = ""): Promise<void> {
   // A passkey counts how often it was used, so scripts that run at the same time cannot share one,
   // and only Chromium has pretend passkeys. The others get a browser where Sam is signed in already.
-  const alone = test.info().project.name === "scripts";
+  const alone = ["scripts", "journeys"].includes(test.info().project.name);
   if (alone) await bringPasskey(page);
   else await page.context().addCookies(sam().cookies);
   await page.goto(`/${name}/${path}`);

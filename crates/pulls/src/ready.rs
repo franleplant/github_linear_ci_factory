@@ -412,8 +412,9 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
         for r in on.iter().filter(|r| !r.rule.checks.is_empty()) {
             let mut passed = Vec::new();
             for c in &r.rule.checks {
-                let result = t.tree.map(|tree| check(v, &repo, tree, c)).transpose()?.flatten();
-                passed.extend(result.filter(|r| r.passed).map(|r| Passed { check: c.clone(), run: r.run }));
+                let accepted = merge.rules_accepted;
+                let result = t.tree.map(|tree| code::checks::passing(v, &repo, tree, c, accepted)).transpose()?;
+                passed.extend(result.flatten().map(|r| Passed { check: r.check, run: r.run }));
             }
             if let Some(tree) = t.tree {
                 met.push(Met { rule: Some(r.id.clone()), what: Condition::Checks { tree, passed }, waived: false });

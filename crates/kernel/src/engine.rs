@@ -4,7 +4,7 @@ use crate::access::{self, Actor, Scope, Token};
 use crate::event::Event;
 use crate::key::encode;
 use crate::log::{LogRecord, sha256_hex};
-use crate::op::{Fault, OpInfo, RefusalCode, Registry, Run};
+use crate::op::{Fault, OpInfo, Prepare, RefusalCode, Registry, Run};
 use crate::outbox::{self, Effect};
 use crate::service::Services;
 use crate::store::{Commit, Heard, Store, StoreError};
@@ -204,12 +204,16 @@ impl Engine {
                 .map(|(output, seq)| Reply { seq, output, events: Vec::new(), repeated: false }),
             Run::Command(f) => {
                 let (actor, preview) = (request.actor.clone(), request.preview);
+                let prepared = match op.prepare.filter(|_| !request.preview) {
+                    Some(prepare) => self.prepare(realm, &op, prepare, &request, now)?,
+                    None => Value::Null,
+                };
                 let learned = Noted::default();
                 let told = Arc::clone(&learned);
                 let answer = self.line_up(
                     realm,
                     Box::new(move |engine, state, head, log| {
-                        engine.command(&op, f, request, now, state, head, log, &told)
+                        engine.command(&op, f, request, prepared, now, state, head, log, &told)
                     }),
                 );
                 // A refusal or a preview commits nothing, but what it says was still read.
@@ -230,6 +234,20 @@ impl Engine {
         for on in self.registry.refusals.iter().filter(|on| (on.wants)(r)) {
             let (keep, who, r) = (on.keep, who.author(), r.clone());
             let _ = self.system(realm, "refusal.kept", now, move |tx| keep(tx, &who, &r).map(|()| Value::Null));
+        }
+    }
+
+    /// What a command does before it waits for its turn. If it is refused here, it gets its answer
+    /// then, by the state of that moment.
+    fn prepare(&self, realm: &str, op: &OpInfo, prepare: Prepare, request: &Request, now: u64) -> Result<Value, Fault> {
+        let look = |view: &View| {
+            access::may_run(view.state, view.actor(), op.name)?;
+            prepare(view, request.input.clone())
+        };
+        match self.look(realm, request.actor.clone(), now, look).and_then(|(later, _)| later()) {
+            Ok(prepared) => Ok(prepared),
+            Err(Fault::Store(e)) => Err(Fault::Store(e)),
+            Err(_) => Ok(Value::Null),
         }
     }
 
@@ -638,6 +656,7 @@ impl Engine {
         op: &OpInfo,
         f: fn(&mut Tx, Value) -> Result<Value, Fault>,
         request: Request,
+        prepared: Value,
         now: u64,
         state: &State,
         head: &mut Head,
@@ -678,6 +697,7 @@ impl Engine {
                     .with(serde_json::json!({ "subject": subject, "version": at })));
                 }
             }
+            tx.prepared = prepared;
             noticing(tx, told, |tx| f(tx, input))
         })
         .and_then(|reply| {

@@ -819,6 +819,16 @@ A group that can be mentioned was changed or deleted.
 | `group` | text |  |
 
 
+## import.moved
+
+An import was started, is ready to look at, began to write, stopped, finished or failed.
+
+| Field | Value | |
+|---|---|---|
+| `import` | text |  |
+| `state` | writing\|done\|failed\|reading\|ready\|stopped |  |
+
+
 ## inbox.changed
 
 Something arrived in an inbox, came back, or was cleared.
@@ -1064,6 +1074,17 @@ Messages reached the end of the time they are kept, and were removed.
 |---|---|---|
 | `conversation` | text |  |
 | `upto` | number |  |
+
+
+## message.imported
+
+An import brought a message from another service, or a change to it.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+| `import` | text |  |
 
 
 ## message.mentioned
@@ -1535,6 +1556,7 @@ The files a pull request would leave on its target branch are ready for checks t
 | `repo` | text |  |
 | `commit` | text | Has exactly those files. |
 | `tree` | text |  |
+| `source_branch` | text | Optional. The branch the change comes from, unless that is in another repository. Checks also run as it defines them. It is not called `branch`, because these are not that branch's files: a run on them must not get what only that branch may have. |
 | `head` | text | The last commit of the pull request. |
 | `onto` | text |  |
 
@@ -2461,6 +2483,16 @@ A hold on a ticket ran out, so others can take it.
 |---|---|---|
 | `ticket` | text |  |
 | `holder` | text |  |
+
+
+## ticket.imported
+
+An import brought a ticket from another service, or changes to it.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `import` | text |  |
 
 
 ## ticket.late

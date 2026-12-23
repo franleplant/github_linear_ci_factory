@@ -12,6 +12,9 @@ export type View = "files" | "authors" | "commits" | "edit" | "add";
 export const view = (v: View, repo: string, path = "", at?: string): string => `${home(repo)}/${v}${path ? `/${parts(path)}` : ""}${query({ at })}`;
 export const files = (repo: string, path = "", at?: string): string => view("files", repo, path, at);
 export const commit = (repo: string, id: string): string => `${home(repo)}/commit/${id}`;
+/** What runs for a repository, and what ran on one version of it. */
+export const workflows = (id: string): string => `/workflows/all${query({ in: `repo:${id}` })}`;
+export const checks = (id: string, commit: string): string => `/workflows/checks/${id}/${commit}`;
 export const search = (q: string): string => `/code/~search${query({ q })}`;
 export const releases = (repo: string): string => `${home(repo)}/releases`;
 export const compare = (repo: string, from?: string, to?: string): string => `${home(repo)}/compare${query({ from, to })}`;

@@ -280,6 +280,38 @@ plumbline runs log $RUN 0 --search "warning*"
 plumbline runs log $RUN 0 --at-error
 ```
 
+## What a run made
+
+The tickets, pull requests, messages and other things that a run made or changed, as far as you can see them.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `runs_made` |
+| Command line | `plumbline runs made` |
+| API | `POST /api/v1/ORGANIZATION/runs.made` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `after` | text | Optional. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {run, subject, place, new, did, at} |  |
+| `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
+
+```sh
+plumbline runs made $RUN
+```
+
 ## Open terminal
 
 Opens a terminal in the environment of a step that has ended: the same image, code, files and services, but none of its secrets. Who opens it, and when, is recorded.
