@@ -105,7 +105,7 @@ export function Dependencies(p: { repo: RepoView }) {
           {(r) => (
             <>
               <section>
-                <div className="narrow-by">
+                <div className="code-narrow-by">
                   <TextField name="name" label={t("Name")} type="search" defaultValue={at.get("name") ?? ""} onChange={(v) => set("name", v)} />
                   <SelectField
                     name="license"

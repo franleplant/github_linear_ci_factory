@@ -48,13 +48,13 @@ test("an agent is a member with a sponsor, and stops when nobody answers for it"
   await open(page, `members/m/${iris}`);
   await page.getByLabel("Object").fill("team:payments");
   await page.getByLabel("What they would do").selectOption("edit");
-  await page.getByRole("button", { name: "Ask" }).click();
-  await expect(page.locator(".answer")).toContainText("Not more than the sponsor");
-  await expect(page.locator(".answer")).toContainText("No");
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(page.locator(".access-answer")).toContainText("Not more than the sponsor");
+  await expect(page.locator(".access-answer")).toContainText("No");
   await page.screenshot({ path: "../evidence-out/members-explain.png" });
   await say(page, "Paul cannot write there, so Iris cannot either. Once Paul can, it can.");
   await boss.use("access_give", { place: "team:payments", to: { member: paul.id }, level: "write" });
-  await expect(page.locator(".answer")).toContainText("Yes");
+  await expect(page.locator(".access-answer")).toContainText("Yes");
 
   await say(page, "Paul leaves. Everything Paul answers for stops at once.");
   await open(page, `members/m/${paul.id}`);

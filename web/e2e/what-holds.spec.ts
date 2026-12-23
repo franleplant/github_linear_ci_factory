@@ -311,6 +311,11 @@ test("a ticket shows how what it asks for stands, wherever that is shown", async
   await page.screenshot({ path: "../evidence-out/evidence-ticket.png" });
   await evidence.getByRole("link", { name: asked }).click();
   await expect(page.getByRole("heading", { name: asked })).toBeInViewport();
+  // And from what was checked back to the ticket.
+  await page.getByRole("link", { name: /never_more_than_was_paid/ }).first().click();
+  await expect(page.getByRole("heading", { name: "Shows these claims" })).toBeVisible();
+  await page.getByRole("link", { name: asked }).click();
+  await expect(page.getByRole("heading", { name: "Give back a part of an order at the desk" })).toBeVisible();
 });
 
 test("evidence is shared in a conversation, and read and played there", { tag: "@film" }, async ({ page, request }) => {

@@ -23,11 +23,10 @@ import type { Area } from "./ui";
 export const start = home;
 
 export const areas: Area[] = [
-  tickets, //
-  pulls,
   home, //
   inbox,
   tickets,
+  pulls,
   code,
   plans,
   agents,

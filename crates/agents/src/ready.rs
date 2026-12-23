@@ -92,6 +92,29 @@ fn is_whole(v: &View, f: &File) -> bool {
     })
 }
 
+/// A few of these texts, workflows or agents, to show a model what a good one looks like.
+pub(crate) fn examples(v: &View, workflows: bool) -> Result<Vec<String>, Fault> {
+    let mut all = Vec::new();
+    for (_, text) in FILES {
+        let f = read(text)?;
+        if all.len() == 3 || !is_whole(v, &f) {
+            continue;
+        }
+        let known = ["team", "repo", "channel"].into_iter();
+        let mut values: BTreeMap<String, String> = known
+            .flat_map(|k| [(k.to_owned(), format!("{k}:example")), (format!("{k}.id"), "example".to_owned())])
+            .chain([("zone".to_owned(), "UTC".to_owned())])
+            .collect();
+        for a in &f.agents {
+            let name = definition::read(&a.text).map(|d| d.name).unwrap_or_default();
+            values.insert(a.key.clone(), name);
+        }
+        let text = if workflows { Some(&f.workflow.text) } else { f.agents.first().map(|a| &a.text) };
+        all.extend(text.map(|t| fill(t, &values)));
+    }
+    Ok(all)
+}
+
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "ReadyMadeIn")]
 pub struct ListIn {}
