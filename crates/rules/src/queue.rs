@@ -59,6 +59,29 @@ pub fn judged(tries: &[bool], retries: usize) -> Verdict {
         Verdict::Testing
     }
 }
+/// What a run did with a test that failed before for a pull request in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum Repeat {
+    Passed,
+    FailedAgain,
+    /// Whoever was to try it ended without doing so.
+    LeftOut,
+    /// Whoever is to try it has not ended.
+    Awaited,
+}
+/// What a check that passed is worth, given what became in its run of all that failed before (MQ-5).
+/// A test that is left out decides, because trying the same contents again leaves it out again.
+/// Then one that failed again, which is known before the others end.
+pub fn worth(all: &[Repeat]) -> Repeat {
+    for r in [Repeat::LeftOut, Repeat::FailedAgain, Repeat::Awaited] {
+        if all.contains(&r) {
+            return r;
+        }
+    }
+    Repeat::Passed
+}
+
 /// Several checks together.
 pub fn both(a: Verdict, b: Verdict) -> Verdict {
     match (a, b) {
@@ -313,6 +336,31 @@ mod proofs {
         let (waiting, sizes) = (kani::any(), Sizes { least: kani::any(), most: kani::any() });
         let size = gather(&[], waiting, true, sizes, now);
         assert!(size <= waiting && (size > 0) == (waiting > 0));
+    }
+
+    /// MQ-5. Up to four tests: a check counts only when each that failed before has passed, and
+    /// what was decided against it does not change when those still awaited end.
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn a_check_counts_only_when_all_that_failed_passed() {
+        let all: [Repeat; 4] = kani::any();
+        let n: usize = kani::any();
+        kani::assume(n <= 4);
+        let now = worth(&all[..n]);
+        assert!((now == Repeat::Passed) == all[..n].iter().all(|r| *r == Repeat::Passed));
+        assert!((now == Repeat::Awaited) <= all[..n].contains(&Repeat::Awaited));
+        let mut later = all;
+        for r in &mut later {
+            if *r == Repeat::Awaited {
+                *r = kani::any();
+                kani::assume(*r != Repeat::Awaited);
+            }
+        }
+        let then = worth(&later[..n]);
+        assert!(then != Repeat::Awaited);
+        if matches!(now, Repeat::LeftOut | Repeat::FailedAgain) {
+            assert!(then != Repeat::Passed);
+        }
     }
 
     /// MQ-5. Up to five tries: a pass counts only within the limit, and more tries never change

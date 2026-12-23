@@ -354,6 +354,10 @@ pub struct Try {
     /// although it was asked to. It does not count as a pass then. The first of them, by name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub untried: Vec<String>,
+    /// Tests that failed before for a pull request and failed again in this run, although it gave
+    /// the check as passed. The first of them, by name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failing: Vec<String>,
     /// Milliseconds since 1970.
     pub at: u64,
 }
@@ -375,6 +379,10 @@ pub struct Check {
     /// does not count, and the check runs once more.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub redo: Option<String>,
+    /// This run passed, and tests that failed before are still being tried in it. It counts, or
+    /// not, once the run has ended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub awaits: Option<String>,
 }
 impl Check {
     pub fn verdict(&self, retries: u32) -> Verdict {

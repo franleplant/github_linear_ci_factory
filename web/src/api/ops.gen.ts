@@ -1920,6 +1920,8 @@ export type QueueCheck = {
   over?: boolean;
   /** This run passed without trying again what failed before for one of the pull requests, so it does not count, and the check runs once more. */
   redo?: string | null;
+  /** This run passed, and tests that failed before are still being tried in it. It counts, or not, once the run has ended. */
+  awaits?: string | null;
 };
 export type QueueCheckCount = {
   check: string;
@@ -2180,6 +2182,8 @@ export type QueueTry = {
   silent?: boolean;
   /** Tests that failed before for a pull request, and that this run neither passed nor failed although it was asked to. It does not count as a pass then. The first of them, by name. */
   untried?: (string)[];
+  /** Tests that failed before for a pull request and failed again in this run, although it gave the check as passed. The first of them, by name. */
+  failing?: (string)[];
   /** Milliseconds since 1970. */
   at: number;
 };

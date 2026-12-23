@@ -14,6 +14,7 @@ use objects::Oid;
 use pulls::model::Bypass;
 use pulls::ready::{self, Asking};
 use pulls::{Pull, State as PullState};
+use rules::queue::Repeat;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -710,7 +711,8 @@ fn lost(v: &View, e: &Entry, pull: u64) -> Result<BTreeSet<Case>, Fault> {
     v.as_system("what the queue asked its runs to try again", |v| {
         for c in &t.checks {
             for run in c.tries.iter().map(|t| &t.run).chain(&c.before) {
-                all.extend((others(v)?.untried)(v, run, &c.name, pull)?);
+                let repeated = (others(v)?.repeated)(v, run, &c.name, pull)?;
+                all.extend(repeated.into_iter().filter(|(_, r)| *r == Repeat::LeftOut).map(|(c, _)| c));
             }
         }
         Ok(all)

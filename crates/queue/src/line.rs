@@ -448,7 +448,13 @@ impl Working {
                 (why.cause, why.text, why.about, vec![])
             }
             None => {
-                let text = format!("{} failed on what would have been on {branch}.", listed(&failed));
+                let mut text = format!("{} failed on what would have been on {branch}.", listed(&failed));
+                let again: BTreeSet<String> =
+                    t.checks.iter().filter_map(|c| c.tries.last()).flat_map(|t| t.failing.clone()).collect();
+                if !again.is_empty() {
+                    let again: Vec<_> = again.into_iter().collect();
+                    text.push_str(&format!(" What failed before failed again next to it: {}.", listed(&again)));
+                }
                 (Cause::CheckFailed, text, failed, vec![])
             }
         };
@@ -485,7 +491,8 @@ impl Working {
             // Something failed for one of them in the meantime, in some other run.
             match build::judge(tx, &t, &c.name, &c.passed_in().unwrap_or_default(), at)? {
                 build::Pass::Counts => {}
-                build::Pass::Again => {
+                build::Pass::Awaited => return Ok(()),
+                build::Pass::Again | build::Pass::Failed(_) => {
                     return self.dissolve(tx, 0, "A test that failed before has to pass first.");
                 }
                 build::Pass::Untried(id, cases) => {
@@ -876,9 +883,11 @@ pub fn result(tx: &mut Tx, repo: &str, commit: &str, check: &str, passed: bool, 
         let counts = worth == build::Pass::Counts;
         match worth {
             build::Pass::Again => c.redo = Some(run.into()),
-            build::Pass::Counts => c.tries.push(Try { run: run.into(), passed, silent: false, untried: vec![], at }),
+            build::Pass::Awaited => c.awaits = Some(run.into()),
+            build::Pass::Counts => c.tries.push(Try { passed, ..failed_try(run, at) }),
+            build::Pass::Failed(failing) => c.tries.push(Try { failing, ..failed_try(run, at) }),
             build::Pass::Untried(_, untried) => {
-                c.tries.push(Try { run: run.into(), passed: false, silent: false, untried, at });
+                c.tries.push(Try { untried, ..failed_try(run, at) });
                 // Trying the same contents again would leave out the same.
                 c.over = true;
             }
@@ -905,9 +914,23 @@ pub fn result(tx: &mut Tx, repo: &str, commit: &str, check: &str, passed: bool, 
     }
     Ok(())
 }
+fn failed_try(run: &str, at: u64) -> Try {
+    Try { run: run.into(), passed: false, silent: false, untried: vec![], failing: vec![], at }
+}
 /// A run ended, so what failed in it can be tried again.
 pub fn run_ended(tx: &mut Tx, run: &str) -> Result<(), Fault> {
     let Some(r) = (others(tx)?.ended)(tx, run)? else { return Ok(()) };
+    let mut awaited = BTreeSet::new();
+    for mut t in live(tx, &r.repo, &r.commit)? {
+        for c in t.checks.iter_mut().filter(|c| c.awaits.as_deref() == Some(run)) {
+            c.awaits = None;
+            awaited.insert(c.name.clone());
+        }
+        tx.put(&t)?;
+    }
+    for check in awaited {
+        result(tx, &r.repo, &r.commit, &check, true, run)?;
+    }
     // Of several tests of one commit, only the latest says what it cost.
     let all = tx.by::<Test>("commit", &(&r.repo, &r.commit), None, usize::MAX)?.items;
     if let Some(mut t) = all.into_iter().max_by_key(|t| t.at) {
@@ -919,7 +942,7 @@ pub fn run_ended(tx: &mut Tx, run: &str) -> Result<(), Fault> {
         let (retries, at) = (line.settings.retries, tx.now());
         let open = |c: &&mut Check| c.verdict(retries) == Verdict::Testing;
         for c in t.checks.iter_mut().filter(|c| r.silent.contains(&c.name)).filter(open) {
-            c.tries.push(Try { run: run.into(), passed: false, silent: true, untried: vec![], at });
+            c.tries.push(Try { silent: true, ..failed_try(run, at) });
         }
         let again = |c: &Check| {
             let last = c.tries.last().is_some_and(|t| !t.passed && t.run == run);
