@@ -541,6 +541,15 @@ check = "a_terminal_opens_where_a_step_failed"
 limits = "One image and one shell. The environment is made again from the same parts, so what a step got from elsewhere on the network can differ."
 
 [[claim]]
+supports = ["CI-17"]
+claim = "A program in a terminal can be stopped with Ctrl+C also if the runner was started in the background, where a shell makes it ignore that."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_runner_in_the_background_has_terminals_that_can_be_interrupted"
+limits = "One image and one shell. Of the signals that can be ignored from the start, only Ctrl+C is tried."
+
+[[claim]]
 supports = ["CI-14", "CI-17"]
 claim = "On screen, a preview is found from its run and opened, a terminal is opened from a failed step, used and left with the keyboard, and closed, and its record says who closed it."
 level = "tested"

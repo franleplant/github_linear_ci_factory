@@ -632,7 +632,8 @@ fn a_terminal_opens_where_a_step_failed() {
     use futures_util::{SinkExt, StreamExt};
     use tokio_tungstenite::tungstenite::Message;
     use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-    let s = Site::new("terminal");
+    // It also runs on its own, below.
+    let s = Site::new(&std::env::var("TERMINAL_SITE").unwrap_or("terminal".into()));
     let code = s.push("shop", &[("price.txt", "12 euros\n")]);
     let w = s.workflow(&format!(
         r#"
@@ -714,6 +715,19 @@ run = "echo left behind > found; exit 3"
     assert_eq!(until("closed")["note"], "Its shell was left.");
     // What was done there stays on record.
     assert!(s.log(&behind, 0).contains("north-42"));
+}
+
+/// CI-17: a shell ignores Ctrl-C for what it starts in the background, and nohup hangups. That is
+/// for the runner, and not for what people do in its terminals.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn a_runner_in_the_background_has_terminals_that_can_be_interrupted() {
+    let mut c = Command::new("sh");
+    c.args(["-c", "trap '' HUP INT QUIT; exec \"$@\"", "sh"]).arg(std::env::current_exe().unwrap());
+    c.args(["--ignored", "--exact", "a_terminal_opens_where_a_step_failed"]).env("TERMINAL_SITE", "background");
+    let o = c.output().unwrap();
+    let said = String::from_utf8_lossy(&o.stdout);
+    assert!(o.status.success() && said.contains("1 passed"), "{said}");
 }
 
 /// CI-16: the same steps on one's own machine, for the files as they are now.

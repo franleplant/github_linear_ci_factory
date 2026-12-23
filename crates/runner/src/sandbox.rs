@@ -15,7 +15,9 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
+use std::sync::OnceLock;
 use std::time::Duration;
+use tokio::signal::unix::{SignalKind, signal};
 
 /// The first of the users outside that stand for those inside.
 const FIRST: u32 = 100_000;
@@ -68,10 +70,33 @@ fn clean(program: &str) -> Command {
     c
 }
 
+/// A runner that was started in the background, or with nohup, was told to ignore signals such as
+/// Ctrl-C, and every program that it starts would ignore them as well. A signal that has a handler
+/// is back to normal in the programs, so what is ignored gets one that does nothing.
+fn listen_again() -> std::io::Result<()> {
+    let told = std::fs::read_to_string("/proc/self/status")?;
+    let ignored = told.lines().find_map(|l| l.strip_prefix("SigIgn:"));
+    let ignored = ignored.and_then(|m| u64::from_str_radix(m.trim(), 16).ok()).unwrap_or(0);
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    let _inside = runtime.enter();
+    for kind in [SignalKind::hangup(), SignalKind::interrupt(), SignalKind::quit(), SignalKind::terminate()] {
+        if ignored >> (kind.as_raw_value() - 1) & 1 == 1 {
+            // The handler stays when this is dropped.
+            drop(signal(kind)?);
+        }
+    }
+    Ok(())
+}
+
 /// Ends the process if this is dropped.
 pub struct Running(Child);
 impl Running {
     pub fn start(c: &mut Command) -> Result<Running> {
+        static DONE: OnceLock<()> = OnceLock::new();
+        if DONE.get().is_none() {
+            listen_again().while_("Setting up signals")?;
+            let _ = DONE.set(());
+        }
         let name = c.get_program().to_string_lossy().into_owned();
         c.spawn().map(Running).while_(format!("Starting {name}"))
     }
