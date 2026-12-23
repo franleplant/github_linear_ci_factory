@@ -49,6 +49,29 @@ Whoever first turns it on is accountable for it, and it can never do more than t
 plumbline workflows take-over $FLOW
 ```
 
+A program that changes workflows, such as an editor, can hand over the changed definition as data, and get the text back with comments and order kept:
+
+```toml
+# note.toml
+# Tells the team.
+name = "Tell"
+on = [{ by_hand = true }]
+
+[[steps]]
+id = "tell"
+act = { op = "tickets.create", input = { team = "core", title = "Look here" } }
+```
+
+```sh
+plumbline workflows rewrite team:core - --definition '{"name": "Tell everyone", "on": [{"by_hand": true}], "steps": [{"id": "tell", "act": {"op": "tickets.create", "input": {"team": "core", "title": "Look here"}}}]}' < note.toml
+```
+
+Everything the text can have, with what it is for, is there as a JSON schema for editors and agents:
+
+```sh
+plumbline workflows language
+```
+
 ## Start it by hand
 
 ```sh
