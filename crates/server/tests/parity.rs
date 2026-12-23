@@ -268,9 +268,9 @@ async fn actions_with_consequences_say_so() {
     let telling = ["delete", "remove", "merge", "deploy", "revoke", "give", "purge", "transfer"];
     for op in app::registry().ops.values() {
         let verb = op.name.split_once('.').unwrap().1;
-        // One says what happens later, and can be turned off until then. The other only puts
+        // These can be taken back: what happens later, and a place in the queue. The last only puts
         // the two sides together, to test them.
-        if ["pulls.auto_merge", "pulls.try_merge"].contains(&op.name) {
+        if ["pulls.auto_merge", "pulls.try_merge", "queue.remove"].contains(&op.name) {
             continue;
         }
         if telling.iter().any(|t| verb.split('_').any(|w| w == *t)) && !op.is_query() {

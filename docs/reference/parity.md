@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-239 views and actions. 145 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+255 views and actions. 163 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -237,8 +237,8 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Commits | Not on screen | `pulls_commits` | `plumbline pulls commits` |
 | New pull request | Not on screen | `pulls_create` | `plumbline pulls create` |
 | Edit pull request | Not on screen | `pulls_edit` | `plumbline pulls edit` |
-| Pull request | Not on screen | `pulls_get` | `plumbline pulls get` |
-| Pull requests | Not on screen | `pulls_list` | `plumbline pulls list` |
+| Pull request | queue | `pulls_get` | `plumbline pulls get` |
+| Pull requests | queue | `pulls_list` | `plumbline pulls list` |
 | Merge | Not on screen | `pulls_merge` | `plumbline pulls merge` |
 | Mark ready | Not on screen | `pulls_ready` | `plumbline pulls ready` |
 | Review without a verdict | Not on screen | `pulls_remark` | `plumbline pulls remark` |
@@ -248,6 +248,27 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Test with the latest version | Not on screen | `pulls_try_merge` | `plumbline pulls try-merge` |
 | Mark as draft | Not on screen | `pulls_unready` | `plumbline pulls unready` |
 | Versions | Not on screen | `pulls_versions` | `plumbline pulls versions` |
+
+## queue
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Add to merge queue | queue | `queue_add` | `plumbline queue add` |
+| Allow one more try | queue | `queue_allow_try` | `plumbline queue allow-try` |
+| Queue entry | queue | `queue_entry` | `plumbline queue entry` |
+| Freeze merging | queue | `queue_freeze` | `plumbline queue freeze` |
+| Merge queue | queue | `queue_get` | `plumbline queue get` |
+| Queue history | queue | `queue_history` | `plumbline queue history` |
+| Accept lost tests | queue | `queue_let_cases_go` | `plumbline queue let-cases-go` |
+| Merge queues | queue | `queue_list` | `plumbline queue list` |
+| Queue measures | queue | `queue_measures` | `plumbline queue measures` |
+| Pause merge queue | queue | `queue_pause` | `plumbline queue pause` |
+| Try another priority | queue | `queue_preview` | `plumbline queue preview` |
+| Change queue priority | queue | `queue_prioritize` | `plumbline queue prioritize` |
+| Remove from merge queue | queue | `queue_remove` | `plumbline queue remove` |
+| Resume merge queue | queue | `queue_resume` | `plumbline queue resume` |
+| Change queue settings | queue | `queue_set` | `plumbline queue set` |
+| End freeze | queue | `queue_thaw` | `plumbline queue thaw` |
 
 ## runs
 
