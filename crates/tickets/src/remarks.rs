@@ -11,14 +11,14 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct DocReply {
-    pub by: String,
+    pub by: Author,
     pub at: u64,
     pub text: String,
     pub origin: Origin,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Settled {
-    pub by: String,
+    pub by: Author,
     pub at: u64,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -28,7 +28,7 @@ pub struct DocComment {
     pub place: Scope,
     /// The words it was made on, as they were then. Nothing if it is on the whole document.
     pub quote: Option<String>,
-    pub by: String,
+    pub by: Author,
     pub at: u64,
     pub text: String,
     pub replies: Vec<DocReply>,
@@ -88,7 +88,7 @@ impl Command for Comment {
             document: d.id.clone(),
             place: d.place.clone(),
             quote: place.map(|p| documents::part(&d.text, p).chars().take(500).collect()),
-            by: tx.actor().member.clone(),
+            by: tx.actor().author(),
             at: tx.now(),
             origin: tx.origin(&d.place, &[&i.text], None)?,
             text: i.text,
@@ -121,7 +121,7 @@ impl Command for Reply {
             return Err(Fault::conflict("This comment has 500 replies. Start a new one."));
         }
         let origin = tx.origin(&d.place, &[&i.text], None)?;
-        c.replies.push(DocReply { by: tx.actor().member.clone(), at: tx.now(), text: i.text, origin });
+        c.replies.push(DocReply { by: tx.actor().author(), at: tx.now(), text: i.text, origin });
         c.resolved = None;
         tx.as_system(READER, |tx| tx.put(&c))?;
         tx.emit(&d.place, &d.subject(), &DocCommented { document: d.id.clone(), comment: c.id.clone() })?;
@@ -139,11 +139,11 @@ pub struct ResolveIn {
 impl Command for Resolve {
     fn run(tx: &mut Tx, i: ResolveIn) -> Result<DocComment, Fault> {
         let (mut c, d) = load(tx, &i.comment)?;
-        if c.by != tx.actor().member {
+        if c.by.member != tx.actor().member {
             tx.require(&d.place, Level::Write)?;
         }
         if c.resolved.is_some() != i.resolved {
-            c.resolved = i.resolved.then(|| Settled { by: tx.actor().member.clone(), at: tx.now() });
+            c.resolved = i.resolved.then(|| Settled { by: tx.actor().author(), at: tx.now() });
             tx.as_system(READER, |tx| tx.put(&c))?;
             let e = DocResolved { document: d.id.clone(), comment: c.id.clone(), resolved: i.resolved };
             tx.emit(&d.place, &d.subject(), &e)?;

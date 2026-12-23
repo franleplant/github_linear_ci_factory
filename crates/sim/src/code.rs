@@ -307,11 +307,12 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 ask(&servers[s], who, "code.push", input, format!("{step}"), now)
             }
             How::Merge { queue, approvals, waive, rules_accepted } => {
+                let have = |r: &&(String, Rule)| *approvals >= r.1.approvals;
                 let merge = Merge {
                     untrusted: None,
                     queue: *queue,
-                    approvals: *approvals,
-                    evidenced: true,
+                    approved: m.rules.iter().filter(have).map(|r| r.0.clone()).collect(),
+                    evidenced: m.rules.iter().map(|r| r.0.clone()).collect(),
                     waived_by: waive.then(|| boss.member.clone()),
                     rules_accepted: *rules_accepted,
                     changes_checks: false,

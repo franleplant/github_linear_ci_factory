@@ -50,7 +50,7 @@ pub struct Exchange {
     pub seq: u64,
     pub at: u64,
     /// The member who wrote it for the team. Absent if the submitter did.
-    pub by: Option<String>,
+    pub by: Option<Author>,
     pub text: String,
     pub origin: Origin,
 }
@@ -137,7 +137,7 @@ fn file(tx: &mut Tx, team: &str, title: &str, text: String, hash: String, email:
     };
     let mut t = tx.from_outside(|tx| ops::create(tx, i, false))?;
     // Nobody here wrote it, also when a mail server brought it in.
-    t.created_by = String::new();
+    t.created_by = Author { member: String::new(), client: None, run: None };
     tx.put(&t)?;
     tx.put(&Submission { ticket: t.id.clone(), team: t.team.clone(), hash, email, at: tx.now() })?;
     tx.emit(&t.scope(), &t.subject(), &Submitted { ticket: t.id.clone() })
@@ -266,7 +266,7 @@ impl Query for Status {
     }
 }
 /// Adds to what was said, and passes it on.
-fn said(tx: &mut Tx, s: &Submission, by: Option<String>, text: String) -> Result<Changed, Fault> {
+fn said(tx: &mut Tx, s: &Submission, by: Option<Author>, text: String) -> Result<Changed, Fault> {
     if text.trim().is_empty() || text.len() > 20_000 {
         return Err(Fault::invalid("Write something, in at most 20,000 bytes."));
     }
@@ -352,12 +352,12 @@ impl Command for Tell {
         };
         let actor = tx.actor().clone();
         crate::targets::answered(tx, &t, &actor)?;
-        said(tx, &s, Some(actor.member), i.text)
+        said(tx, &s, Some(actor.author()), i.text)
     }
 }
 /// The ticket moved. Whoever sent it is told where that matters to them.
 pub fn moved(tx: &mut Tx, t: &Ticket, from: Category) -> Result<(), Fault> {
-    if !t.created_by.is_empty() || progress_of(from) == progress_of(t.category) {
+    if !t.created_by.member.is_empty() || progress_of(from) == progress_of(t.category) {
         return Ok(());
     }
     if let Some(s) = tx.get::<Submission>(&t.id)? {

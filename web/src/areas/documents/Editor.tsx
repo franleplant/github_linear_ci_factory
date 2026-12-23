@@ -166,12 +166,12 @@ export default function Editor(p: {
     session.onSaving = setSaving;
     session.onEdit = (changes, edit) => {
       const effects = [];
-      if (edit.by !== latest.current.me) {
+      if (edit.by.member !== latest.current.me) {
         let end = 0;
         changes.iterChanges((_a, _b, _c, to) => (end = to));
-        effects.push(movePen.of({ by: edit.by, at: end }));
-        clearTimeout(timers.get(edit.by));
-        timers.set(edit.by, setTimeout(() => view.dispatch({ effects: dropPen.of(edit.by) }), PEN));
+        effects.push(movePen.of({ by: edit.by.member, at: end }));
+        clearTimeout(timers.get(edit.by.member));
+        timers.set(edit.by.member, setTimeout(() => view.dispatch({ effects: dropPen.of(edit.by.member) }), PEN));
       }
       view.dispatch({ changes, effects, annotations: [fromOthers.of(true)] });
     };

@@ -5,7 +5,7 @@ import { Route, Routes, useLocation, useNavigate, useParams } from "react-router
 import { hashOf, useRead } from "../../api/client";
 import type { Progress } from "../../api/ops.gen";
 import { rich, t } from "../../text";
-import { Form, Loaded, type Mark, Notice, Said, Section, StatusMark, TextField, Time, type Tone, Who } from "../../ui";
+import { By, Form, Loaded, type Mark, Notice, Said, Section, StatusMark, TextField, Time, type Tone } from "../../ui";
 import type { Detail, Ticket } from "./types";
 import "./tickets.css";
 
@@ -120,7 +120,7 @@ export function Exchange(p: { ticket: Ticket; from: NonNullable<Detail["from_out
           {from.said.map((m) => (
             <li key={m.seq}>
               <header>
-                {m.by ? <Who id={m.by} /> : <strong>{t("The sender")}</strong>} <Time at={m.at} />
+                {m.by ? <By of={m.by} /> : <strong>{t("The sender")}</strong>} <Time at={m.at} />
               </header>
               <Said text={m.text} />
             </li>

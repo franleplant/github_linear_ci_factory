@@ -55,9 +55,13 @@ export function Row(p: { to?: string; id?: string; title: string; lead?: ReactNo
       ) : (
         <span className="row-main">{title}</span>
       )}
-      {p.meta && <span className="meta">{p.meta}</span>}
-      {p.status}
-      {p.actions && <span className="row-actions">{p.actions}</span>}
+      {(p.meta || p.status || p.actions) && (
+        <span className="row-end">
+          {p.meta && <span className="meta">{p.meta}</span>}
+          {p.status}
+          {p.actions && <span className="row-actions">{p.actions}</span>}
+        </span>
+      )}
     </li>
   );
 }

@@ -238,7 +238,7 @@ fn a_repeating_ticket_comes_on_its_days_and_does_not_pile_up() {
     let first = titled("Check backups");
     assert_eq!(first.len(), 1);
     let t = o.get(&first[0]);
-    assert_eq!((&t["ticket"]["labels"], &t["ticket"]["created_by"]), (&json!(["ops"]), &json!(o.owner)));
+    assert_eq!((&t["ticket"]["labels"], &t["ticket"]["created_by"]["member"]), (&json!(["ops"]), &json!(o.owner)));
     o.pass(3 * DAY);
     assert_eq!(titled("Check backups").len(), 2);
 

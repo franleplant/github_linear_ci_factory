@@ -127,7 +127,7 @@ pub struct HistoryIn {
 /// Edits that one person made without a long pause.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Sitting {
-    pub by: String,
+    pub by: Author,
     /// When the last of them was made.
     pub at: u64,
     /// The version before them, and the one they led to.

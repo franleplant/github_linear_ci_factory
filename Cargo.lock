@@ -104,6 +104,7 @@ dependencies = [
  "files",
  "kernel",
  "objects",
+ "pulls",
  "tickets",
  "workflows",
 ]
@@ -1795,6 +1796,19 @@ dependencies = [
  "rusty-fork",
  "tempfile",
  "unarray",
+]
+
+[[package]]
+name = "pulls"
+version = "0.1.0"
+dependencies = [
+ "code",
+ "kernel",
+ "objects",
+ "rules",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

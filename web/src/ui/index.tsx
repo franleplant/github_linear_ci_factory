@@ -18,4 +18,4 @@ export { type Area, type Connection, type Found, type Glance, type Kind, Referen
 export { Day, Time, useNow } from "./time";
 export { Share, type Span, Timeline } from "./timeline";
 export { UNDO_SECONDS, toast } from "./toast";
-export { Avatar, Who, WhoByName, useMembers, useNames } from "./who";
+export { Avatar, By, Who, WhoByName, useMembers, useNames } from "./who";

@@ -233,7 +233,7 @@ pub fn ring(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
         let trusted = tx.is_trusted(&r.scope(), &r.origin)?;
         let make = |tx: &mut Tx| ops::create(tx, i, true);
         let mut t = if trusted { make(tx)? } else { tx.from_outside(make)? };
-        t.created_by.clone_from(&r.owner);
+        t.created_by = Author { member: r.owner.clone(), client: None, run: None };
         tx.put(&t)?;
         r.made.insert(0, t.id.clone());
         r.made.truncate(20);

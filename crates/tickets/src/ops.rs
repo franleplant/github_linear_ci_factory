@@ -325,7 +325,7 @@ pub fn create_as(tx: &mut Tx, i: CreateIn, inside: bool, known_as: Option<String
         fields: BTreeMap::new(),
         criteria: vec![],
         proof: flow.proof,
-        created_by: tx.actor().member.clone(),
+        created_by: tx.actor().author(),
         created_at: tx.now(),
         created_seq: tx.seq(),
         updated_at: tx.now(),
@@ -698,7 +698,7 @@ pub fn update(tx: &mut Tx, i: UpdateIn) -> Result<Ticket, Fault> {
     }
     let actor = tx.actor().clone();
     // Whoever corrects their own ticket has not answered it.
-    if actor.member != t.created_by {
+    if actor.member != t.created_by.member {
         crate::targets::answered(tx, &t, &actor)?;
     }
     if t.assignee != assignee {

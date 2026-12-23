@@ -254,8 +254,35 @@ fn a_change_based_on_an_old_version_is_refused() {
         };
         w.engine.run("r", r, 1)
     };
+    let stale = |expect| matches!(with(expect), Err(Fault::Refused(r)) if r.code == kernel::op::RefusalCode::Stale);
     assert!(with(seq).is_ok());
-    assert!(matches!(with(seq), Err(Fault::Refused(r)) if r.code == kernel::op::RefusalCode::Stale));
+    assert!(stale(seq));
+    // Reading it says the position of the log, which later changes to other objects do not make old.
+    let read = w.write("other", "").unwrap().seq;
+    w.write("other", "").unwrap();
+    assert!(!stale(read), "it did not change since");
+    assert!(stale(read), "now it did");
+    assert!(stale(read + 100), "nobody can have read what has not happened");
+}
+
+/// An organization is there before anything happened to it.
+#[test]
+fn what_never_changed_can_be_changed_by_whoever_read_it() {
+    let w = world();
+    let read = w.write("other", "").unwrap().seq;
+    let write = || {
+        let r = Request {
+            actor: Actor::member("me", "api"),
+            op: "notes.write".into(),
+            input: json!({ "id": "n", "then": "" }),
+            key: None,
+            expect: Some(("note:n".into(), read)),
+            preview: false,
+        };
+        w.engine.run("r", r, 1)
+    };
+    assert!(write().is_ok());
+    assert!(matches!(write(), Err(Fault::Refused(r)) if r.code == kernel::op::RefusalCode::Stale));
 }
 
 #[test]

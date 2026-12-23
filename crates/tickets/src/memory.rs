@@ -12,12 +12,12 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Earlier {
     pub text: String,
-    pub by: String,
+    pub by: Author,
     pub at: u64,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Retired {
-    pub by: String,
+    pub by: Author,
     pub at: u64,
     /// Why it no longer holds.
     pub reason: String,
@@ -34,7 +34,7 @@ pub struct Fact {
     /// them see it, checked each time.
     #[serde(default)]
     pub came_from: BTreeSet<Scope>,
-    pub by: String,
+    pub by: Author,
     pub at: u64,
     /// When someone last said that it still holds, or corrected it.
     pub confirmed_at: u64,
@@ -178,7 +178,7 @@ impl Command for Save {
             text,
             source: i.source.or(run),
             came_from,
-            by: tx.actor().member.clone(),
+            by: tx.actor().author(),
             at: tx.now(),
             confirmed_at: tx.now(),
             earlier: vec![],
@@ -217,7 +217,7 @@ impl Command for Correct {
         let was = std::mem::replace(&mut f.text, text);
         f.earlier.insert(0, Earlier { text: was, by: who.0, at: who.1 });
         f.earlier.truncate(20);
-        f.by = tx.actor().member.clone();
+        f.by = tx.actor().author();
         f.confirmed_at = tx.now();
         if i.source.is_some() {
             f.source = i.source;
@@ -249,7 +249,7 @@ impl Command for Retire {
         if i.reason.trim().is_empty() || i.reason.len() > 2000 {
             return Err(Fault::invalid("Say why it no longer holds, in at most 2,000 bytes."));
         }
-        f.retired = Some(Retired { by: tx.actor().member.clone(), at: tx.now(), reason: i.reason });
+        f.retired = Some(Retired { by: tx.actor().author(), at: tx.now(), reason: i.reason });
         tx.put(&f)?;
         tx.emit(&f.place, &f.subject(), &RetiredFact { fact: f.id.clone() })?;
         Ok(f)

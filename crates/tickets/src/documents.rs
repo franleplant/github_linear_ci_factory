@@ -42,9 +42,9 @@ pub struct Doc {
     /// How many edits its text has had.
     pub version: u64,
     pub marks: Vec<Marked>,
-    pub created_by: String,
+    pub created_by: Author,
     pub created_at: u64,
-    pub changed_by: String,
+    pub changed_by: Author,
     pub changed_at: u64,
     /// Since when it is put away.
     pub archived_at: Option<u64>,
@@ -88,7 +88,7 @@ pub struct DocEdit {
     /// The version it led to.
     pub version: u64,
     pub place: Scope,
-    pub by: String,
+    pub by: Author,
     pub at: u64,
     pub puts: Vec<Put>,
     pub origin: Origin,
@@ -142,7 +142,7 @@ impl Doc {
     }
     fn stamp(&mut self, tx: &Tx) -> Result<(), Fault> {
         self.origin = tx.origin(&self.place, &[&self.title, &self.text], Some(&self.origin))?;
-        self.changed_by.clone_from(&tx.actor().member);
+        self.changed_by = tx.actor().author();
         self.changed_at = tx.now();
         Ok(())
     }
@@ -227,7 +227,7 @@ pub fn change(tx: &mut Tx, d: &mut Doc, mut puts: Vec<Put>) -> Result<(), Fault>
         document: d.id.clone(),
         version: d.version,
         place: d.place.clone(),
-        by: tx.actor().member.clone(),
+        by: tx.actor().author(),
         at: tx.now(),
         puts,
         origin: d.origin.clone(),
@@ -310,7 +310,7 @@ impl Command for Create {
         if i.text.chars().count() > LONGEST {
             return Err(Fault::invalid("A document has at most 300,000 characters. Split it and link the parts."));
         }
-        let (title, text, me) = (check_title(&i.title)?, one_ending(&i.text), tx.actor().member.clone());
+        let (title, text, me) = (check_title(&i.title)?, one_ending(&i.text), tx.actor().author());
         let d = Doc {
             id: tx.new_id()[..8].to_owned(),
             origin: tx.origin(&place, &[&title, &text], None)?,
@@ -365,7 +365,7 @@ pub struct DocBrief {
     pub id: String,
     pub title: String,
     pub place: Scope,
-    pub changed_by: String,
+    pub changed_by: Author,
     pub changed_at: u64,
     pub open_comments: u32,
     pub archived: bool,

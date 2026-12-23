@@ -12,6 +12,7 @@ pub mod evidence;
 pub mod graph;
 pub mod lease;
 pub mod plan;
+pub mod pulls;
 pub mod repeat;
 pub mod runs;
 pub mod splice;

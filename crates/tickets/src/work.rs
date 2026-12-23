@@ -351,7 +351,7 @@ impl Command for AddNote {
             team: t.team.clone(),
             seq: tx.seq(),
             at: tx.now(),
-            author: tx.actor().member.clone(),
+            author: tx.actor().author(),
             progress: i.progress,
             findings: i.findings,
             next: i.next,

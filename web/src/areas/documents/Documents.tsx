@@ -5,7 +5,7 @@ import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from "re
 import { useAct, useRead } from "../../api/client";
 import type { DocBrief, DocComment, Ops, Sitting } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Act, Anchored, Dialog, Form, FormButton, Loaded, Notice, ObjectPage, Page, RefusalText, Row, Rows, Said, Section, SelectField, Side, Tabs, Tag, TextField, Time, Who } from "../../ui";
+import { Act, Anchored, By, Dialog, Form, FormButton, Loaded, Notice, ObjectPage, Page, RefusalText, Row, Rows, Said, Section, SelectField, Side, Tabs, Tag, TextField, Time } from "../../ui";
 import { useTeams } from "../plans/fields";
 import { useMe } from "../tickets/state";
 import type { Chosen } from "./Editor";
@@ -57,7 +57,7 @@ export function DocumentRows(p: { label: string; documents: DocBrief[] }) {
           meta={
             <>
               {d.open_comments > 0 && <span>{plural(d.open_comments, { one: "1 comment", other: "{n} comments" })}</span>}
-              <Who id={d.changed_by} />
+              <By of={d.changed_by} />
               <Time at={d.changed_at} />
             </>
           }
@@ -118,15 +118,15 @@ function Thread(p: { subject: string; comment: DocComment; here: string | undefi
         )}
         <Said text={c.text} />
         <p className="muted small by">
-          <Who id={c.by} /> <Time at={c.at} />
+          <By of={c.by} /> <Time at={c.at} />
         </p>
         {c.replies.length > 0 && (
           <ul className="replies">
             {c.replies.map((r) => (
-              <li key={`${r.at} ${r.by} ${r.text}`}>
+              <li key={`${r.at} ${r.by.member} ${r.text}`}>
                 <Said text={r.text} />
                 <p className="muted small by">
-                  <Who id={r.by} /> <Time at={r.at} />
+                  <By of={r.by} /> <Time at={r.at} />
                 </p>
               </li>
             ))}
@@ -158,7 +158,7 @@ function Comments(p: { detail: DocDetail; me: string | undefined; open: string |
   const list = (all: DocComment[]) => (
     <ul className="threads">
       {all.map((c) => (
-        <Thread key={c.id} subject={`document:${d.id}`} comment={c} here={p.open} canSettle={p.detail.can_write || c.by === p.me} onOpen={() => p.onOpen(c.id)} />
+        <Thread key={c.id} subject={`document:${d.id}`} comment={c} here={p.open} canSettle={p.detail.can_write || c.by.member === p.me} onOpen={() => p.onOpen(c.id)} />
       ))}
     </ul>
   );
@@ -219,7 +219,7 @@ function OneDocument() {
             actions={
               d.can_write ? (
                 <>
-                  <FormButton op="documents.edit" label={t("Edit title")} icon={<Pencil aria-hidden="true" />} submit={t("Save")} input={(form) => ({ document: id, title: String(form.get("title")) })}>
+                  <FormButton op="documents.edit" editing={`document:${id}`} label={t("Edit title")} icon={<Pencil aria-hidden="true" />} submit={t("Save")} input={(form) => ({ document: id, title: String(form.get("title")) })}>
                     <TextField name="title" label={t("Title")} required autoFocus defaultValue={x.title} maxLength={200} />
                   </FormButton>
                   <Act op="documents.archive" input={{ document: id, archived: true }} label={t("Put away")} icon={Archive} done={t("The document is put away")} undo={() => ({ op: "documents.archive", input: { document: id, archived: false } })} />
@@ -333,7 +333,7 @@ function History() {
                       {sittings.map((s) => (
                         <li key={s.to}>
                           <Link to={`?${new URLSearchParams({ ...(before ? { before } : {}), at: String(s.to) })}`} aria-current={s === at ? "page" : undefined}>
-                            <Who id={s.by} />
+                            <By of={s.by} />
                             <span className="muted small tabular">
                               <Time at={s.at} /> · {t("{added} written, {removed} taken out", { added: s.added, removed: s.removed })}
                             </span>
