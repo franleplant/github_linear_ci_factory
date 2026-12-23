@@ -1,4 +1,4 @@
-import { CircleDot, CopyPlus, Eye, Split } from "lucide-react";
+import { CalendarClock, CircleDot, CopyPlus, Eye, Split } from "lucide-react";
 import { lazy } from "react";
 import { call } from "../../api/client";
 import { t } from "../../text";
@@ -52,6 +52,13 @@ export const tickets: Area = {
       icon: Eye,
       to: (id) => `/tickets/view/${id}`,
       look: async (id) => ({ title: (await call("views.get", { view: id })).name }),
+    },
+    {
+      kind: "schedule",
+      name: t("Repeating ticket"),
+      icon: CalendarClock,
+      to: (id) => `/tickets/repeating/${id}`,
+      look: async (id) => ({ title: (await call("recurring.get", { schedule: id })).title }),
     },
     {
       kind: "template",
