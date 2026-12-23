@@ -198,6 +198,9 @@ pub struct EvidenceDemand {
     pub paths: Vec<String>,
     /// At least one claim supported at this level or a stronger one.
     pub at_least: Strength,
+    /// Also a recording or picture of the same steps before and after the change.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub before_and_after: bool,
 }
 
 /// What a change to code marked critical needs on top (CODE-10).

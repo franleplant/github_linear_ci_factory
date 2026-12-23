@@ -1,0 +1,481 @@
+//! What the product says about claims, from pushes, runs, reports and reviews to the page.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use evidence::format::Format;
+use kernel::store::MemStore;
+use kernel::{Actor, Fault};
+use objects::Oid;
+use serde_json::{Value, json};
+use sim::lab::{Lab, Ran};
+use std::sync::Arc;
+
+const PASS: &str = "Kani Rust Verifier 0.69.0 (cargo plugin)\nChecking harness proofs::a_cap_holds...\n\nSUMMARY:\n ** 0 of 4 failed\n\nVERIFICATION:- SUCCESSFUL\nVerification Time: 0.1s\n\nManual Harness Summary:\nComplete - 1 successfully verified harnesses, 0 failures, 1 total.\n";
+const FAIL: &str = "Kani Rust Verifier 0.69.0 (cargo plugin)\nChecking harness proofs::a_cap_holds...\n\nSUMMARY:\n ** 1 of 4 failed\nFailed Checks: assertion failed: x <= 100\n\nVERIFICATION:- FAILED\nVerification Time: 0.1s\n\nManual Harness Summary:\nVerification failed for - proofs::a_cap_holds\nComplete - 0 successfully verified harnesses, 1 failures, 1 total.\n";
+const CHECK: &str = "Kani/proofs::a_cap_holds";
+const CODE: &str = "pub fn cap(x: u32) -> u32 { x.min(100) }\n";
+const PROOF: &str = "#[cfg(kani)]\nmod proofs {\n    #[kani::proof]\n    fn a_cap_holds() {\n        assert!(crate::cap(kani::any()) <= 100);\n    }\n}\n";
+
+fn lab() -> (Lab, Oid, Oid) {
+    let mut l = Lab::new(Arc::new(MemStore::default()));
+    let (boss, ada) = (l.boss.clone(), l.ada.clone());
+    let main = l.push(&boss, "main", &[], &[("README.md", "Shop\n")]);
+    let head =
+        l.push(&ada, "pr-1", &[main], &[("README.md", "Shop\n"), ("src/cap.rs", CODE), ("src/proofs.rs", PROOF)]);
+    (l, main, head)
+}
+fn claim(l: &mut Lab, who: &Actor, text: &str) -> String {
+    let c = l.ask(who, "evidence.add_claim", json!({ "on": "pull:1", "text": text })).unwrap();
+    c["id"].as_str().unwrap().to_owned()
+}
+fn link(l: &mut Lab, who: &Actor, claim: &str, check: &str) {
+    let repo = l.repo.clone();
+    let input =
+        json!({ "repo": repo, "claim": claim, "check": check, "reading": "For every number, the cap is at most 100." });
+    l.ask(who, "evidence.link", input).unwrap();
+}
+fn accept(l: &mut Lab, who: &Actor, claim: &str, check: &str) -> Result<Value, Fault> {
+    l.ask(who, "evidence.accept_match", json!({ "on": "pull:1", "claim": claim, "check": check }))
+}
+fn standing(l: &mut Lab, claim: &str) -> Value {
+    let ben = l.ben.clone();
+    let page = l.view(&ben, "pull:1");
+    let all = page["claims"].as_array().unwrap();
+    all.iter().find(|c| c["claim"]["id"] == claim).unwrap().clone()
+}
+fn says(l: &mut Lab, claim: &str) -> (bool, String, bool, bool) {
+    let s = standing(l, claim)["standing"].clone();
+    let is = |f: &str| s[f].as_bool().unwrap();
+    (is("supported"), s["strength"].as_str().unwrap().into(), is("matched"), is("failing"))
+}
+fn refused(r: Result<Value, Fault>) -> String {
+    match r {
+        Err(Fault::Refused(r)) => r.message,
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+/// EV-3, EV-4, EV-9, EV-26: from a bare claim to a reviewed proof, and back when things change.
+#[test]
+fn a_claim_is_supported_step_by_step() {
+    let (mut l, main, head) = lab();
+    let (ada, ben) = (l.ada.clone(), l.ben.clone());
+    let c = claim(&mut l, &ada, "A cap never lets more than 100 through");
+    assert_eq!(says(&mut l, &c), (false, "asserted".into(), false, false));
+    link(&mut l, &ada, &c, CHECK);
+    l.ran(&Ran::new(head, Format::Kani, PASS));
+    assert_eq!(says(&mut l, &c), (true, "checked_within_limits".into(), false, false));
+    let page = l.view(&ben, "pull:1");
+    assert_eq!(page["summary"], "The claim is supported on this version, with a match not yet reviewed.");
+    // The exact statement stands beside the claim, though Kani only prints a name.
+    let s = standing(&mut l, &c)["support"][0].clone();
+    assert!(s["result"]["says"]["text"].as_str().unwrap().contains("assert!(crate::cap(kani::any()) <= 100);"), "{s}");
+    assert_eq!(s["result"]["says"]["path"], "src/proofs.rs");
+
+    // The author cannot accept it. Nor can whoever proposed it, even if they did not write the code.
+    assert!(refused(accept(&mut l, &ada, &c, CHECK)).contains("took part"));
+    link(&mut l, &ben, &c, CHECK);
+    assert!(refused(accept(&mut l, &ben, &c, CHECK)).contains("proposed the link"));
+    link(&mut l, &ada, &c, CHECK);
+    accept(&mut l, &ben, &c, CHECK).unwrap();
+    assert_eq!(says(&mut l, &c), (true, "checked_within_limits".into(), true, false));
+
+    // It can be taken back, and accepted again. An agent's link stays the agent's.
+    let back = json!({ "repo": l.repo.clone(), "claim": c, "check": CHECK });
+    l.ask(&ben, "evidence.take_back_match", back.clone()).unwrap();
+    assert_eq!(says(&mut l, &c), (true, "checked_within_limits".into(), false, false));
+    assert!(refused(l.ask(&ben, "evidence.take_back_match", back)).contains("Nobody has accepted"));
+    accept(&mut l, &ben, &c, CHECK).unwrap();
+
+    // Another commit, and the evidence is out of date, though still there.
+    let more = CODE.replace("100", "99");
+    let next =
+        l.push(&ada, "pr-1", &[head], &[("README.md", "Shop\n"), ("src/cap.rs", &more), ("src/proofs.rs", PROOF)]);
+    assert_eq!(says(&mut l, &c), (false, "asserted".into(), false, false));
+    let s = standing(&mut l, &c)["support"][0].clone();
+    assert_eq!((&s["why_not"], &s["result"]["current"]), (&json!("out_of_date"), &json!(false)));
+    // It runs again. The statement is the same, so the match still holds.
+    l.ran(&Ran::new(next, Format::Kani, PASS));
+    assert_eq!(says(&mut l, &c), (true, "checked_within_limits".into(), true, false));
+
+    // A weaker statement under the same name is not what was accepted.
+    let weak = PROOF.replace("<= 100", "<= 1000");
+    let last =
+        l.push(&ada, "pr-1", &[next], &[("README.md", "Shop\n"), ("src/cap.rs", &more), ("src/proofs.rs", &weak)]);
+    l.ran(&Ran::new(last, Format::Kani, PASS));
+    assert_eq!(says(&mut l, &c), (true, "checked_within_limits".into(), false, false));
+    assert_eq!(standing(&mut l, &c)["support"][0]["state"], "reset");
+    // Nor do other words for the claim.
+    accept(&mut l, &ben, &c, CHECK).unwrap();
+    assert!(says(&mut l, &c).2);
+    let repo = l.repo.clone();
+    l.ask(&ada, "evidence.edit_claim", json!({ "repo": repo, "claim": c, "text": "A cap is exact" })).unwrap();
+    assert!(!says(&mut l, &c).2);
+    assert_ne!(main, head);
+}
+
+/// EV-5, EV-8: what people send in is shown, and does nothing by itself.
+#[test]
+fn reports_do_not_count_until_someone_entitled_says_so() {
+    let (mut l, _, head) = lab();
+    let (boss, ada, ben, repo) = (l.boss.clone(), l.ada.clone(), l.ben.clone(), l.repo.clone());
+    let c = claim(&mut l, &ada, "A cap holds");
+    link(&mut l, &ada, &c, CHECK);
+    let sent = l.report(&ada, head, "kani", PASS);
+    assert_eq!(says(&mut l, &c), (false, "asserted".into(), false, false));
+    let s = standing(&mut l, &c)["support"][0].clone();
+    assert_eq!((&s["why_not"], &s["result"]["strength"]), (&json!("reported"), &json!("checked_within_limits")));
+
+    let settings =
+        |member: &str| json!({ "repo": repo, "settings": { "trusted": [{ "member": member, "tool": "Kani" }] } });
+    assert!(refused(l.ask(&ada, "evidence.set_policy", settings(&ada.member))).contains("manage"));
+    l.ask(&boss, "evidence.set_policy", settings(&ada.member)).unwrap();
+    assert_eq!(says(&mut l, &c), (true, "checked_within_limits".into(), false, false));
+    // It stays labelled as reported.
+    assert!(standing(&mut l, &c)["support"][0]["result"]["source"]["reported"].is_object());
+
+    // A failing report from someone else changes nothing until it is accepted.
+    let bad = l.report(&ben, head, "kani", FAIL);
+    assert!(says(&mut l, &c).0);
+    let input = |b: &Value| json!({ "repo": repo, "claim": c, "evidence": b["id"] });
+    l.ask(&ben, "evidence.accept_report", input(&bad)).unwrap();
+    assert_eq!(says(&mut l, &c), (false, "asserted".into(), false, true));
+    assert_ne!(sent["id"], bad["id"]);
+    // Nobody can pass a report off as made by a run of ours.
+    assert!(sent["source"]["reported"].is_object());
+}
+
+/// EV-9: evidence stays current while everything the check could read is the same.
+#[test]
+fn evidence_with_unchanged_inputs_stays_current() {
+    let (mut l, _, head) = lab();
+    let ada = l.ada.clone();
+    let c = claim(&mut l, &ada, "A cap holds");
+    link(&mut l, &ada, &c, CHECK);
+    l.ran(&Ran { inputs: Some(vec!["src".into()]), ..Ran::new(head, Format::Kani, PASS) });
+    let next = l.push(&ada, "pr-1", &[head], &[("README.md", "New\n"), ("src/cap.rs", CODE), ("src/proofs.rs", PROOF)]);
+    assert!(says(&mut l, &c).0);
+    let s = standing(&mut l, &c)["support"][0]["result"].clone();
+    assert_eq!((&s["same_inputs"], &s["commit"]), (&json!(true), &json!(head)));
+    // A new file among the inputs is a change too.
+    let files = [("README.md", "New\n"), ("src/cap.rs", CODE), ("src/new.rs", ""), ("src/proofs.rs", PROOF)];
+    l.push(&ada, "pr-1", &[next], &files);
+    assert!(!says(&mut l, &c).0);
+}
+
+/// EV-11: a retry can settle a failure, a different answer without one cannot.
+#[test]
+fn repeats_that_disagree_support_nothing() {
+    let (mut l, _, head) = lab();
+    let (boss, ada, repo) = (l.boss.clone(), l.ada.clone(), l.repo.clone());
+    let c = claim(&mut l, &ada, "A cap holds");
+    link(&mut l, &ada, &c, CHECK);
+    l.ran(&Ran::new(head, Format::Kani, FAIL));
+    assert_eq!(says(&mut l, &c), (false, "asserted".into(), false, true));
+    l.ran(&Ran { retry: true, ..Ran::new(head, Format::Kani, PASS) });
+    assert!(says(&mut l, &c).0);
+    let r = standing(&mut l, &c)["support"][0]["result"].clone();
+    assert_eq!((&r["after_retry"], r["repeats"].as_array().unwrap().len()), (&json!(true), 2));
+    l.ask(&boss, "evidence.set_policy", json!({ "repo": repo, "settings": { "retries_count": false } })).unwrap();
+    assert_eq!(says(&mut l, &c), (false, "asserted".into(), false, false));
+    l.ask(&boss, "evidence.set_policy", json!({ "repo": repo, "settings": {} })).unwrap();
+    l.ran(&Ran::new(head, Format::Kani, FAIL));
+    let s = standing(&mut l, &c);
+    assert_eq!(
+        (&s["standing"]["supported"], &s["support"][0]["result"]["inconsistent"]),
+        (&json!(false), &json!(true))
+    );
+}
+
+/// EV-6: a model proves nothing about the code until something ties the two together.
+#[test]
+fn a_model_needs_a_tie_to_the_code() {
+    let (mut l, _, head) = lab();
+    let (ada, repo) = (l.ada.clone(), l.repo.clone());
+    let c = claim(&mut l, &ada, "Two workers never hold one ticket");
+    let real = |f: &str| std::fs::read(format!("{}/../evidence/tests/real/{f}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let output = String::from_utf8(real("tlc-pass.txt")).unwrap();
+    let b =
+        l.ran(&Ran { beside: vec![("tlc-pass.cfg", real("tlc-pass.cfg"))], ..Ran::new(head, Format::Tlc, &output) });
+    let page = l.view(&ada, "pull:1");
+    let check = page["other"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["id"].as_str().unwrap().starts_with(&b.id))
+        .unwrap()["check"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    link(&mut l, &ada, &c, &check);
+    assert_eq!(says(&mut l, &c), (false, "asserted".into(), false, false));
+    assert_eq!(standing(&mut l, &c)["support"][0]["why_not"], "model_only");
+    let input = json!({ "repo": repo, "claim": c, "check": check, "reading": "The model has one holder.", "model": true,
+        "tied_by": ["JUnit/lease::follows_the_model"] });
+    l.ask(&ada, "evidence.link", input).unwrap();
+    assert!(!says(&mut l, &c).0);
+    let xml = r#"<testsuite name="lease" tests="1"><testcase classname="lease" name="follows_the_model"/></testsuite>"#;
+    l.ran(&Ran::new(head, Format::Junit, xml));
+    let s = standing(&mut l, &c);
+    assert_eq!((&s["standing"]["supported"], &s["support"][0]["tied"]), (&json!(true), &json!(true)), "{s}");
+}
+
+/// EV-3, EV-22: who can take a claim away, and who can only disagree.
+#[test]
+fn authors_cannot_remove_what_others_ask() {
+    let (mut l, ..) = lab();
+    let (boss, ada, ben, repo) = (l.boss.clone(), l.ada.clone(), l.ben.clone(), l.repo.clone());
+    let c = claim(&mut l, &ben, "It also works for negative numbers");
+    assert!(standing(&mut l, &c)["claim"]["from"]["reviewer"].is_object());
+    let why = json!({ "repo": repo, "claim": c, "why": "There are no negative numbers here" });
+    assert!(refused(l.ask(&ada, "evidence.withdraw_claim", why.clone())).contains("manage"));
+    l.ask(&ada, "evidence.dispute_claim", why.clone()).unwrap();
+    let s = standing(&mut l, &c);
+    assert_eq!(s["state"]["disputed"]["by"], ada.member.as_str());
+    assert!(l.view(&ben, "pull:1")["summary"].as_str().unwrap().contains("1 is disputed"));
+    let ask = json!({ "repo": repo, "claim": c, "at_least": "tested", "why": "Try a few", "assignee": ada.member, "on": "pull:1" });
+    l.ask(&ben, "evidence.ask", ask).unwrap();
+    assert_eq!(standing(&mut l, &c)["state"]["wanted"]["at_least"], "tested");
+    l.ask(&boss, "evidence.withdraw_claim", why).unwrap();
+    assert!(l.view(&ben, "pull:1")["claims"].as_array().unwrap().is_empty());
+}
+
+/// EV-4: a review counts as a review, and not for whoever made the change.
+#[test]
+fn reviews_by_the_author_do_not_support() {
+    let (mut l, ..) = lab();
+    let (ada, ben) = (l.ada.clone(), l.ben.clone());
+    let c = claim(&mut l, &ada, "The names are clear");
+    let say = |holds: bool| json!({ "on": "pull:1", "claim": c, "holds": holds, "why": "Read all of it" });
+    l.ask(&ada, "evidence.review_claim", say(true)).unwrap();
+    assert!(!says(&mut l, &c).0);
+    l.ask(&ben, "evidence.review_claim", say(true)).unwrap();
+    assert_eq!(says(&mut l, &c), (true, "reviewed".into(), true, false));
+    l.ask(&ben, "evidence.review_claim", say(false)).unwrap();
+    assert!(says(&mut l, &c).3);
+}
+
+/// EV-10, EV-21, EV-26: what stands in the way of a merge.
+#[test]
+fn a_branch_can_demand_evidence() {
+    let (mut l, _, head) = lab();
+    let (boss, ada, ben, repo) = (l.boss.clone(), l.ada.clone(), l.ben.clone(), l.repo.clone());
+    let rule = json!({ "repo": repo, "rule": { "pattern": "main",
+        "evidence": [{ "paths": ["src/**"], "at_least": "checked_within_limits" }] } });
+    l.ask(&boss, "code.set_rule", rule).unwrap();
+    let lacks = |l: &mut Lab, unattended: bool| -> Vec<(bool, String)> {
+        let v = l.system(move |tx| {
+            let c = evidence::claims::change(tx, "pull:1")?;
+            let all = evidence::policy::lacks(tx, &c, unattended)?.missing;
+            Ok(json!(all.into_iter().map(|m| (m.needs_person, m.text)).collect::<Vec<_>>()))
+        });
+        serde_json::from_value(v.unwrap()).unwrap()
+    };
+    // The author sees it from the start.
+    assert_eq!(l.view(&ada, "pull:1")["asked"][0]["met"], false);
+    assert!(lacks(&mut l, false)[0].1.contains("evidence.add_claim"));
+    let needed = l.ask(&ada, "pulls.get", json!({ "pull": 1 })).unwrap()["needed"].clone();
+    assert_eq!((&needed[0]["what"], &needed[0]["resolve"]["op"]), (&json!("evidence"), &json!("evidence.view")));
+    l.ask(&ada, "pulls.merge", json!({ "pull": 1, "head": head })).unwrap_err();
+    let c = claim(&mut l, &ada, "A cap holds");
+    link(&mut l, &ada, &c, CHECK);
+    let ran = l.ran(&Ran::new(head, Format::Kani, PASS));
+    assert!(lacks(&mut l, false).is_empty());
+    // Without anyone watching, an unreviewed match is not enough.
+    assert!(lacks(&mut l, true)[0].1.contains("no independent reviewer"));
+    accept(&mut l, &ben, &c, CHECK).unwrap();
+    assert!(lacks(&mut l, true).is_empty());
+
+    let landed = l.ask(&ada, "pulls.merge", json!({ "pull": 1, "head": head })).unwrap();
+    assert_eq!(landed["pull"]["state"], "merged");
+    let met = landed["pull"]["landed"]["met"].to_string();
+    assert!(met.contains(&format!("{}.0", ran.id)), "it says for good what it relied on: {met}");
+
+    // A proof that goes away has to be accepted by a person who did not take it out.
+    let base = l.tip("main").unwrap();
+    let gone = l.push(&ada, "pr-2", &[base], &[("README.md", "Shop\n"), ("src/cap.rs", CODE)]);
+    l.ran(&Ran::new(gone, Format::Kani, PASS));
+    let page = l.view(&ben, "pull:2");
+    let w = page["warnings"][0].clone();
+    assert_eq!((&w["kind"], &w["about"]), (&json!("test_removed"), &json!("a_cap_holds")), "{page}");
+    let say = json!({ "on": "pull:2", "warning": w["id"], "why": "The proof covers it" });
+    assert!(refused(l.ask(&ada, "evidence.accept_warning", say.clone())).contains("did not work on"));
+    let robot = l.member("Robot", "agent", "write");
+    assert!(l.ask(&robot, "evidence.accept_warning", say.clone()).is_err());
+    l.ask(&ben, "evidence.accept_warning", say).unwrap();
+    assert_eq!(l.view(&ben, "pull:2")["warnings"][0]["accepted"]["by"], ben.member.as_str());
+}
+
+/// EV-3, EV-22, EV-26: what a ticket asks for is a claim of the pull request that closes it, and the
+/// ticket learns whether evidence supports it.
+#[test]
+fn a_ticket_hears_what_supports_its_criteria() {
+    let (mut l, _, head) = lab();
+    let (boss, ada, ben) = (l.boss.clone(), l.ada.clone(), l.ben.clone());
+    let set = json!({ "team": "core", "title": "Cap it", "criteria": ["Never more than 100"] });
+    let t = l.ask(&boss, "tickets.create", set).unwrap();
+    let (id, criterion) = (t["id"].as_str().unwrap().to_owned(), t["criteria"][0]["id"].clone());
+    l.ask(&ada, "pulls.edit", json!({ "pull": 1, "closes": [id] })).unwrap();
+    let c = l.view(&ada, "pull:1")["claims"][0]["claim"].clone();
+    assert_eq!((&c["text"], &c["from"]["ticket"]["criterion"]), (&json!("Never more than 100"), &criterion), "{c}");
+    let c = c["id"].as_str().unwrap().to_owned();
+    let withdraw = json!({ "repo": l.repo.clone(), "claim": c, "why": "Too hard" });
+    assert!(l.ask(&ada, "evidence.withdraw_claim", withdraw).is_err());
+    let state = |l: &mut Lab| {
+        let t = l.ask(&boss, "tickets.get", json!({ "ticket": id })).unwrap()["ticket"]["criteria"][0].clone();
+        (t["supported"] == true, t["accepted"] == true)
+    };
+    link(&mut l, &ada, &c, CHECK);
+    assert_eq!(state(&mut l), (false, false));
+    l.ran(&Ran::new(head, Format::Kani, PASS));
+    assert_eq!(state(&mut l), (true, false));
+    accept(&mut l, &ben, &c, CHECK).unwrap();
+    assert_eq!(state(&mut l), (true, true));
+    // The ticket shows the same as the pull request.
+    let about = l.ask(&boss, "evidence.about", json!({ "of": format!("ticket:{id}") })).unwrap();
+    assert_eq!(
+        (&about["changes"][0]["on"], &about["changes"][0]["claims"][0]),
+        (&json!("pull:1"), &l.view(&boss, "pull:1")["claims"][0])
+    );
+    // New commits, and it has to be shown again.
+    l.push(&ada, "pr-1", &[head], &[("README.md", "Shop\n"), ("src/cap.rs", "// new\n"), ("src/proofs.rs", PROOF)]);
+    assert_eq!(state(&mut l), (false, false));
+}
+
+/// EV-9, MQ-1: checks run on what a merge would give, and what they say counts for the change.
+#[test]
+fn evidence_about_the_merged_files_counts_until_the_branch_moves() {
+    let (mut l, main, _) = lab();
+    let (boss, ada) = (l.boss.clone(), l.ada.clone());
+    let c = claim(&mut l, &ada, "A cap holds");
+    link(&mut l, &ada, &c, CHECK);
+    let moved = l.push(&boss, "main", &[main], &[("README.md", "Shop\n"), ("more", "1")]);
+    let tried = l.ask(&ada, "pulls.try_merge", json!({ "pull": 1 })).unwrap()["pull"]["trial"].clone();
+    let tried: Oid = tried["commit"].as_str().unwrap().parse().unwrap();
+    l.ran(&Ran::new(tried, Format::Kani, PASS));
+    assert!(says(&mut l, &c).0);
+    let r = standing(&mut l, &c)["support"][0]["result"].clone();
+    assert_eq!((&r["current"], &r["together"]), (&json!(true), &json!(true)));
+    l.push(&boss, "main", &[moved], &[("README.md", "Shop\n"), ("more", "2")]);
+    assert!(!says(&mut l, &c).0);
+}
+
+/// EV-23: a repository's claims on its main branch over time.
+#[test]
+fn the_catalog_shows_what_weakened_or_stopped() {
+    let (mut l, main, _) = lab();
+    let (boss, repo) = (l.boss.clone(), l.repo.clone());
+    let files = [("README.md", "Shop\n"), ("src/cap.rs", CODE), ("src/proofs.rs", PROOF)];
+    let one = l.push(&boss, "main", &[main], &files);
+    let c =
+        l.ask(&boss, "evidence.add_claim", json!({ "repo": repo, "text": "A cap holds", "paths": ["src"] })).unwrap();
+    let c = c["id"].as_str().unwrap().to_owned();
+    link(&mut l, &boss, &c, CHECK);
+    l.ran(&Ran::new(one, Format::Kani, PASS));
+    let catalog = |l: &mut Lab| {
+        let ben = l.ben.clone();
+        l.ask(&ben, "evidence.properties", json!({ "repo": "shop" })).unwrap()["properties"][0].clone()
+    };
+    let now = catalog(&mut l);
+    assert_eq!(
+        (&now["standing"]["supported"], &now["weaker"], &now["stopped"]),
+        (&json!(true), &json!(false), &json!(false))
+    );
+    let files = [("README.md", "Shop\n"), ("src/cap.rs", CODE)];
+    let head = l.push(&boss, "pr-2", &[one], &files);
+    l.ask(&boss, "pulls.merge", json!({ "pull": 2, "head": head })).unwrap();
+    let now = catalog(&mut l);
+    assert_eq!(
+        (&now["standing"]["supported"], &now["weaker"], &now["stopped"]),
+        (&json!(false), &json!(true), &json!(true))
+    );
+    let h = l.ask(&boss, "evidence.claim_history", json!({ "repo": repo, "claim": c })).unwrap();
+    let kinds: Vec<&str> =
+        h["events"].as_array().unwrap().iter().map(|e| e["event"]["kind"].as_str().unwrap()).collect();
+    assert_eq!(kinds[0], "claim.standing_changed", "{kinds:?}");
+    assert_eq!(h["points"][0]["standing"]["supported"], false);
+    assert_eq!((&h["points"][0]["pull"], &h["points"][1]["pull"]), (&json!("pull:2"), &json!(null)));
+    // Only changes to what it is about have to answer to it.
+    let ada = l.ada.clone();
+    l.push(&ada, "pr-3", &[one], &[("README.md", "Words\n"), ("src/cap.rs", CODE), ("src/proofs.rs", PROOF)]);
+    let texts = l.view(&ada, "pull:3")["claims"].as_array().unwrap().len();
+    l.push(&ada, "pr-4", &[one], &[("README.md", "Shop\n"), ("src/cap.rs", "// new\n"), ("src/proofs.rs", PROOF)]);
+    assert_eq!((texts, l.view(&ada, "pull:4")["claims"].as_array().unwrap().len()), (0, 1));
+}
+
+/// EV-25: what justified a merge stays, and the rest goes when its time is over.
+#[test]
+fn evidence_behind_a_merge_is_kept() {
+    let (mut l, _, head) = lab();
+    let (boss, ada, repo) = (l.boss.clone(), l.ada.clone(), l.repo.clone());
+    let c = claim(&mut l, &ada, "A cap holds");
+    link(&mut l, &ada, &c, CHECK);
+    let old = l
+        .ran(&Ran { step: "early", ..Ran::new(head, Format::GoBench, "goos: linux\nBenchmarkX-2 10 5 ns/op\nPASS\n") });
+    let used = l.ran(&Ran::new(head, Format::Kani, PASS));
+    l.ask(&ada, "pulls.merge", json!({ "pull": 1, "head": head })).unwrap();
+    l.ask(&boss, "evidence.set_policy", json!({ "repo": repo, "settings": { "keep_days": 30 } })).unwrap();
+    let day = 86_400_000;
+    let ring = |l: &mut Lab, days: u64| {
+        l.now += days * day;
+        while l.engine.ring(sim::lab::REALM, evidence::intake::EXPIRE, l.now).unwrap() {}
+    };
+    ring(&mut l, 20);
+    let has = |l: &mut Lab, b: &evidence::model::Batch| {
+        l.ask(&ada, "evidence.get", json!({ "evidence": format!("{}.0", b.id) })).is_ok()
+    };
+    assert!(has(&mut l, &old) && has(&mut l, &used));
+    ring(&mut l, 15);
+    assert!(!has(&mut l, &old) && has(&mut l, &used));
+}
+
+/// CI-6, EV-9: a run that a push starts is about the version that was pushed.
+#[test]
+fn a_run_started_by_a_push_knows_its_version() {
+    let (mut l, main, _) = lab();
+    let boss = l.boss.clone();
+    let text =
+        "name = \"Check\"\non = [{ event = \"branch.moved\" }]\n[[steps]]\nid = \"t\"\nimage = \"a\"\nrun = \"true\"\n";
+    let place = format!("repo:{}", l.repo);
+    let w = l.ask(&boss, "workflows.save", json!({ "place": place, "text": text })).unwrap();
+    l.ask(&boss, "workflows.turn_on", json!({ "workflow": w["id"] })).unwrap();
+    let next = l.push(&boss, "main", &[main], &[("README.md", "New\n")]);
+    let runs = l.ask(&boss, "runs.list", json!({ "workflow": w["id"] })).unwrap();
+    assert_eq!(runs["items"][0]["contents"]["commit"], next.to_string(), "{runs}");
+}
+
+/// EV-10, CI-8: a test whose failures do not count is shown on every change until its time is over.
+#[test]
+fn a_test_set_aside_is_a_warning_on_every_change() {
+    let (mut l, ..) = lab();
+    let (boss, repo, until) = (l.boss.clone(), l.repo.clone(), l.now + 1000);
+    l.system(move |tx| {
+        tx.put(&workflows::results::Unsteady {
+            workflow: "w".into(),
+            step: "s".into(),
+            test: "pays_twice".into(),
+            place: kernel::Scope::repo(&repo),
+            first_at: 0,
+            last_at: 0,
+            times: 1,
+            contents: workflows::model::Contents { repo: repo.clone(), commit: String::new() },
+            failed_in: "a".into(),
+            passed_in: "b".into(),
+            owner: String::new(),
+            ticket: None,
+            aside: Some(workflows::results::Aside {
+                reason: "It waits for a clock".into(),
+                until,
+                by: "sam".into(),
+                at: 0,
+            }),
+        })?;
+        Ok(json!(null))
+    })
+    .unwrap();
+    let w = l.view(&boss, "pull:1")["warnings"][0].clone();
+    assert_eq!((&w["kind"], &w["about"]), (&json!("test_set_aside"), &json!("pays_twice")));
+    assert_eq!(w["accepted"]["why"], "It waits for a clock");
+    l.now += 2000;
+    assert!(l.view(&boss, "pull:1")["warnings"].as_array().is_none_or(Vec::is_empty));
+}

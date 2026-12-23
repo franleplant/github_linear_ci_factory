@@ -1,0 +1,42 @@
+Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=37251 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 60 and seed 6904004955144531259 with 1 worker on 4 cores with 3040MB heap and 64MB offheap memory [pid: 29290] (Linux 6.18.44-fc-v4990 amd64, N/A 21.0.13.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /shop/spec/Till.tla
+Parsing file /tmp/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module Till
+Starting... (2026-12-23 02:13:07)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-23 02:13:08.
+Error: Invariant NeverMoreThanPaid is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ refunded = 0
+/\ seen = (ann :> 0 @@ bo :> 0)
+/\ doing = (ann :> "nothing" @@ bo :> "nothing")
+
+State 2: <Read line 15, col 3 to line 18, col 23 of module Till>
+/\ refunded = 0
+/\ seen = (ann :> 0 @@ bo :> 0)
+/\ doing = (ann :> "has read" @@ bo :> "nothing")
+
+State 3: <Read line 15, col 3 to line 18, col 23 of module Till>
+/\ refunded = 0
+/\ seen = (ann :> 0 @@ bo :> 0)
+/\ doing = (ann :> "has read" @@ bo :> "has read")
+
+State 4: <PayOut line 22, col 3 to line 26, col 19 of module Till>
+/\ refunded = 1
+/\ seen = (ann :> 0 @@ bo :> 0)
+/\ doing = (ann :> "nothing" @@ bo :> "has read")
+
+State 5: <PayOut line 22, col 3 to line 26, col 19 of module Till>
+/\ refunded = 4
+/\ seen = (ann :> 0 @@ bo :> 0)
+/\ doing = (ann :> "nothing" @@ bo :> "nothing")
+
+39 states generated, 30 distinct states found, 15 states left on queue.
+The depth of the complete state graph search is 5.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 6 and the 95th percentile is 6).
+Finished in 00s at (2026-12-23 02:13:08)
