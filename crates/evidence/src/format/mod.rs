@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 /// The kinds of evidence with a view of their own (EV-19).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "EvidenceKind")]
 pub enum Kind {
     TheoremProver,
     ModelChecker,
@@ -57,6 +58,7 @@ impl Kind {
 /// What a file holds. The names are those a workflow step uses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "EvidenceFormat")]
 pub enum Format {
     /// What `lean` prints, as text or JSON, for `#print axioms` and `#check`.
     Lean,
@@ -92,6 +94,7 @@ pub enum Format {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "CheckEnded")]
 pub enum Ended {
     Passed,
     Failed,
@@ -101,12 +104,14 @@ pub enum Ended {
 
 /// Something a result takes for granted (EV-7).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "CheckAssumption")]
 pub struct Assumption {
     pub kind: Assumed,
     pub what: String,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "AssumedKind")]
 pub enum Assumed {
     UnprovedStep,
     AddedAxiom,
@@ -116,6 +121,7 @@ pub enum Assumed {
 
 /// What one name was before a step and after it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "CaseChange")]
 pub struct Changed {
     pub name: String,
     /// Absent at the start.
@@ -124,6 +130,7 @@ pub struct Changed {
     pub after: String,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "CaseStep")]
 pub struct Step {
     /// What was done, such as `Take`.
     pub action: String,
@@ -132,6 +139,7 @@ pub struct Step {
 }
 /// A failing case, as steps (EV-16).
 #[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "FailingCase")]
 pub struct Counterexample {
     pub steps: Vec<Step>,
     /// The step, counted from 0, after which the claim no longer held.
@@ -155,6 +163,7 @@ impl Counterexample {
 
 /// Repeated measurements of one thing (EV-17).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "MeasuredThing")]
 pub struct Measured {
     pub name: String,
     /// Such as `ms` or `bytes`.
@@ -169,6 +178,7 @@ pub struct Measured {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "CodePlace")]
 pub struct Place {
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -177,6 +187,7 @@ pub struct Place {
 
 /// One thing a scan found.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "ScanFinding")]
 pub struct Finding {
     pub rule: String,
     pub text: String,
@@ -188,11 +199,13 @@ pub struct Finding {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "CaptureSide")]
 pub enum Side {
     Before,
     After,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "RecordingMoment")]
 pub struct Moment {
     /// Milliseconds from the start.
     pub at: u64,
@@ -200,6 +213,7 @@ pub struct Moment {
 }
 /// Something recorded: a video, a picture, or text (EV-14, EV-15).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "EvidenceRecording")]
 pub struct Recording {
     /// The same for a before and an after that belong together.
     pub scene: String,
@@ -231,6 +245,7 @@ pub struct Recording {
 
 /// One result: a theorem, a property, a test, a scan, a recording.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "CheckItem")]
 pub struct Item {
     /// What the tool calls it. With the tool, this is the check's identity from version to version.
     pub name: String,
@@ -274,6 +289,9 @@ pub struct Item {
     pub recording: Option<Recording>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<Place>,
+    /// Claims it is meant for, by their identifiers. That is a proposal, for a reviewer to accept.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub claims: Vec<String>,
 }
 impl Item {
     fn new(name: impl Into<String>, kind: Kind, ended: Ended) -> Self {
@@ -296,12 +314,13 @@ impl Item {
             all_findings: None,
             recording: None,
             place: None,
+            claims: vec![],
         }
     }
     fn undecided(name: impl Into<String>, kind: Kind, why: impl Into<String>) -> Self {
         Item { why: Some(why.into()), ..Item::new(name, kind, Ended::Undecided) }
     }
-    fn doubt(&mut self, why: &str) {
+    pub(crate) fn doubt(&mut self, why: &str) {
         if self.ended == Ended::Passed {
             self.ended = Ended::Undecided;
             self.why = Some(why.into());
@@ -350,6 +369,11 @@ impl Report {
     fn of(tool: &str, items: Vec<Item>) -> Self {
         Report { tool: tool.into(), version: None, recognised: true, items, covered: vec![] }
     }
+}
+
+/// The format with this name, as a workflow step writes it.
+pub fn named(name: &str) -> Option<Format> {
+    serde_json::from_value(name.into()).ok()
 }
 
 /// How the command that wrote the output ended.

@@ -1,0 +1,42 @@
+   Compiling itoa v1.0.19
+   Compiling shop v1.5.0 (/shop)
+warning: unexpected `cfg` condition name: `kani`
+  --> src/refund.rs:30:7
+   |
+30 | #[cfg(kani)]
+   |       ^^^^
+   |
+   = help: expected names are: `docsrs`, `feature`, and `test` and 32 more
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(kani)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: `#[warn(unexpected_cfgs)]` on by default
+
+warning: `shop` (lib test) generated 1 warning (1 duplicate)
+warning: `shop` (lib) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.77s
+     Running unittests src/lib.rs (/tmp/target/debug/deps/shop-cbf57b9e876d2b48)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/refund.rs (/tmp/target/debug/deps/refund-115be322757085f7)
+
+running 4 tests
+test a_part_goes_back_and_the_rest_stays ... ok
+test an_order_goes_back_once ... ok
+test the_receipt_says_how_much_went_back ... ok
+test the_code_does_what_the_proved_rule_says ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Doc-tests shop
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

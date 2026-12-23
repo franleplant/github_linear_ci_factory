@@ -100,6 +100,7 @@
 .reference { display: inline-flex; align-items: center; gap: 5px; max-inline-size: 100%; vertical-align: bottom; font-weight: 560; text-decoration: none; }
 .reference > span:not(.status) { text-decoration: underline var(--edge); }
 a.reference:hover > span:not(.status) { text-decoration-color: currentColor; }
+.reference > .status { flex: none; }
 .reference > .lucide { inline-size: 14px; block-size: 14px; color: var(--muted); }
 .reference > span:not(.status) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

@@ -188,8 +188,9 @@ impl Start {
 /// The exact version an event is about, if it names one.
 fn contents(event: &Value) -> Option<Contents> {
     let text = |name: &str| event["data"][name].as_str().map(str::to_owned);
-    // Where a branch or a tag moved to.
-    let commit = text("commit").or_else(|| text("to").filter(|_| text("branch").or_else(|| text("tag")).is_some()))?;
+    let moved = || text("to").filter(|_| text("branch").or_else(|| text("tag")).is_some());
+    // Where a branch or a tag moved to, or the last commit of a pull request.
+    let commit = text("commit").or_else(moved).or_else(|| text("head"))?;
     Some(Contents { repo: text("repo")?, commit })
 }
 

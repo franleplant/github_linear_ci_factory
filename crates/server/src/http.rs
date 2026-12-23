@@ -20,9 +20,14 @@ use serde_json::{Value, json};
 use std::path::Path as FilePath;
 use std::sync::Arc;
 use tower_http::services::{ServeDir, ServeFile};
-use tower_http::set_header::SetResponseHeaderLayer;
+use tower_http::set_header::{SetResponseHeader, SetResponseHeaderLayer};
 
 pub(crate) const COOKIE: &str = "session";
+/// The page that shows a repository's own view of evidence. The web app puts it in a frame.
+const FRAME: &str = "frame.html";
+/// What a view that others wrote may do there: run what it brought along, as nobody, and nothing over
+/// the network. It cannot leave with what it was given either, since [`PAGE_MAY`] limits its frame.
+const FRAME_MAY: &str = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; worker-src blob:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 
 /// What every route is given.
 #[derive(Clone)]
@@ -168,7 +173,13 @@ pub fn router_at(engine: Arc<Engine>, clock: Clock, web: Option<&FilePath>) -> R
     let r = r.layer(DefaultBodyLimit::max(4 << 20)).with_state(Shared { engine, clock, public });
     let r = match web {
         // Addresses inside the web app are its own to understand.
-        Some(dir) => r.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(dir.join("index.html")))),
+        Some(dir) => {
+            let files = ServeDir::new(dir).fallback(ServeFile::new(dir.join("index.html")));
+            let limits = HeaderValue::from_static(FRAME_MAY);
+            let frame =
+                SetResponseHeader::overriding(ServeFile::new(dir.join(FRAME)), header::CONTENT_SECURITY_POLICY, limits);
+            r.route_service(&format!("/{FRAME}"), frame).fallback_service(files)
+        }
         None => r,
     };
     // A file sets a stricter policy of its own.

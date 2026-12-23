@@ -63,6 +63,11 @@ export function openTerminal(id: string): WebSocket {
   socket.binaryType = "arraybuffer";
   return socket;
 }
+/** The contents of a kept file, or nothing if it is gone or may not be read. */
+export async function fileBytes(id: string): Promise<ArrayBuffer | null> {
+  const r = await fetch(fileUrl(id));
+  return r.ok ? r.arrayBuffer() : null;
+}
 
 /** Where the bytes of a file in a repository come from. */
 export const rawUrl = (repo: string, at: string, path: string): string =>

@@ -1,12 +1,14 @@
 //! The whole product as one registry. Adding an area is one line here and one in `Cargo.toml`.
 
 mod checks;
+mod evidence;
 mod guidance;
 mod inbox;
 mod pulls;
 mod queue;
 mod subjects;
 mod unreliable;
+pub use evidence::links;
 mod waits;
 
 pub use code::signing::{Signing, Ssh, SshAddress, sign_in_with_key};
@@ -32,6 +34,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(pulls::merged())
         .with(Repositories(Arc::new(checks::Trust)))
         .with(workflows::triggers::Subjects(Arc::new(subjects::Subjects)))
+        .with(links())
         .with(pulls::others())
         .with(queue::others())
         .with(code::gate::Guard(pulls::may_push))
@@ -56,6 +59,8 @@ pub fn registry() -> Registry {
         .reaction(checks::on_check)
         .reaction(checks::on_reported)
         .reaction(unreliable::on_unreliable);
+    let r = r.reaction(checks::on_branch).reaction(checks::on_check);
+    let r = evidence::connect(::evidence::register(r));
     let r = r.reaction(checks::on_branch).reaction(checks::on_repository).reaction(checks::on_check);
     // Before the queue hears that a run ended and starts it again.
     let r = queue::connect(r);
