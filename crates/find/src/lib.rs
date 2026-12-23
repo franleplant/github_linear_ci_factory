@@ -7,6 +7,7 @@
 pub mod follow;
 pub mod index;
 pub mod ops;
+pub mod trace;
 pub mod words;
 
 pub use index::{Entry, Hit, Index, Wanted};
@@ -45,5 +46,5 @@ pub struct Sources {
 pub struct Indexed(pub Arc<dyn Index>);
 
 pub fn register(r: Registry) -> Registry {
-    r.query::<ops::Find>().worker("search", follow::work)
+    r.query::<ops::Find>().query::<trace::Show>().worker("search", follow::work)
 }

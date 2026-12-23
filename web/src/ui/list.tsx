@@ -25,7 +25,8 @@ export function Rows(p: { label: string; className?: string; children: ReactNode
       const free = at === document.body || at?.id === "main" || ref.current?.contains(at) || at?.closest(".side nav, .tabs");
       // One of them answers: the one someone is in, or else the first.
       const mine = document.activeElement?.closest("ul.rows") ?? document.querySelector("main ul.rows");
-      if (!free || mine !== ref.current || !prefs().letterKeys || e.metaKey || e.ctrlKey || e.altKey || (e.key !== "j" && e.key !== "k")) return;
+      // The list before this one may have just moved here because of the same key.
+      if (e.defaultPrevented || !free || mine !== ref.current || !prefs().letterKeys || e.metaKey || e.ctrlKey || e.altKey || (e.key !== "j" && e.key !== "k")) return;
       if (move(e.key === "j" ? 1 : -1)) e.preventDefault();
     };
     addEventListener("keydown", down);

@@ -368,3 +368,63 @@ fn home_puts_whoever_is_held_up_first_and_forgets_what_is_done() {
     assert_eq!(needs(&o, &ada).len(), before.len() - 1);
     assert!(!needs(&o, &ada).contains(&ticket(&secret, &[])));
 }
+
+/// Each part of a trace: which it is, the object, and how it stands.
+fn trace(o: &Org, who: &Actor, of: &str) -> Vec<(String, String, String)> {
+    let all = o.ok(who, "trace.show", json!({ "of": of }))["items"].clone();
+    let text = |v: &Value| v.as_str().unwrap().to_owned();
+    all.as_array().unwrap().iter().map(|i| (text(&i["stage"]), text(&i["about"]), text(&i["what"]))).collect()
+}
+
+#[test]
+fn a_trace_leads_from_who_asked_to_the_merge_and_back_and_to_nothing_else() {
+    let o = Org::new();
+    let (repo, main) = o.repo();
+    let ada = o.add("Ada", "person");
+    o.give(&format!("repo:{repo}"), &ada, "write");
+    o.ok(&o.boss, "access.create_team", json!({ "name": "Den", "handle": "den", "visibility": "private" }));
+    let epic = o.ticket(json!({ "team": "den", "title": "Epic" }));
+    let part = |title: &str| {
+        let t = o.ticket(json!({ "team": "den", "title": title }));
+        o.ok(&o.boss, "tickets.link", json!({ "ticket": t, "kind": "child_of", "other": epic }));
+        t
+    };
+    let (one, two) = (part("One"), part("Two"));
+    let open = |branch: &str, closes: &str, file: &str| {
+        let head = o.push(&repo, &o.boss, branch, Some(main), &[("a", "1"), (file, "2")]);
+        let input =
+            json!({ "repo": repo, "branch": branch, "title": branch, "description": "Why.", "closes": [closes] });
+        let p = o.ok(&o.boss, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
+        (p, head)
+    };
+    let ((first, head), (second, _)) = (open("fix", &one, "b"), open("more", &two, "c"));
+    o.ok(&o.boss, "pulls.merge", json!({ "pull": first, "head": head }));
+
+    let is = |stage: &str, about: String, what: &str| (stage.to_owned(), about, what.to_owned());
+    let (p, q) = (format!("pull:{first}"), format!("pull:{second}"));
+    let ticket = |id: &str| format!("ticket:{id}");
+    let whole = [
+        is("request", ticket(&epic), "Asked for"),
+        is("ticket", ticket(&epic), "Not started"),
+        is("ticket", ticket(&one), "Done"),
+        is("pull_request", p.clone(), "Merged"),
+        is("merge", p.clone(), "Merged"),
+    ];
+    // From either end of it, and without the other half of the epic.
+    let same = |of: &str| {
+        let mut all = trace(&o, &o.boss, of);
+        all.sort_by_key(|(stage, about, _)| (stage != "request", stage != "ticket", *about != ticket(&epic)));
+        all
+    };
+    assert_eq!(same(&p), whole);
+    assert_eq!(same(&ticket(&one)), whole);
+    // From the epic, everything that came of it.
+    let all = trace(&o, &o.boss, &ticket(&epic));
+    assert!([&p, &q].iter().all(|p| all.iter().any(|(_, about, _)| about == *p)), "{all:?}");
+
+    // Whoever cannot read the tickets sees the pull request alone, and cannot tell that there are any (G8).
+    assert_eq!(trace(&o, &ada, &p), whole[3..]);
+    let (hidden, nothing) =
+        [ticket(&one), ticket("nope")].map(|of| o.at(&ada, "trace.show", json!({ "of": of })).unwrap_err()).into();
+    assert_eq!(hidden.message, nothing.message);
+}

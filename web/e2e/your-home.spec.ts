@@ -16,7 +16,7 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   const winch = await add("Choose a winch for the jetty", { assignee: me });
   const fit = await add("Fit the winch", { assignee: its });
   await boss.use("tickets_link", { ticket: fit, kind: "blocked_by", other: winch });
-  await add("Paint the bollards");
+  await add("Paint the bollards", { assignee: me });
 
   await signIn(page);
   await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();

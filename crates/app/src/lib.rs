@@ -6,6 +6,7 @@ mod home;
 mod inbox;
 mod pulls;
 mod queue;
+mod trace;
 
 use files::store::Files;
 use kernel::Engine;
@@ -26,6 +27,7 @@ pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
         .with(inbox::sources())
         .with(home::desk())
         .with(find::sources())
+        .with(trace::links())
         .with(::find::Indexed(Arc::new(::find::index::InMemory::default())))
 }
 
