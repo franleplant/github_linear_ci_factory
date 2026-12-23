@@ -138,7 +138,7 @@ test("a repository says what must always hold, and a bare claim gets its evidenc
   await page.getByRole("textbox", { name: "What should always hold" }).fill("Giving money back is refused once an order is back whole.");
   await page.getByRole("dialog").getByRole("button", { name: "Add claim" }).click();
   await expect(page.getByText("1 of 2 claims is supported on this version")).toBeVisible();
-  await say(page, "The new one is only said so far. Its weight is an empty outline.");
+  await say(page, "The new one is only said so far. None of its five marks is filled.");
   await shop.ada.use("evidence_link", {
     repo: shop.repo,
     claim: (await boss.use("evidence_properties", { repo: shop.repo })).properties.find((p: { claim: { id: string } }) => p.claim.id !== property).claim.id,

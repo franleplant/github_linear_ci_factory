@@ -15,8 +15,6 @@ export function useNames(): (id: string) => string {
   return (id) => members.get(id)?.name ?? t("Someone");
 }
 
-const hue = (id: string): number => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
-
 const shown = new Map<string, Promise<string | null>>();
 /** A member's picture, if they have one. Asked for once, until it changes. */
 function usePicture(id: string | undefined): string | null | undefined {
@@ -42,7 +40,7 @@ export function Avatar(p: { member: Pick<Member, "id" | "name" | "kind"> | undef
   const m = p.member;
   const picture = usePicture(m?.id);
   return (
-    <span className="avatar" data-kind={m?.kind} data-large={p.large} style={{ "--hue": hue(m?.id ?? "") } as React.CSSProperties} aria-hidden="true">
+    <span className="avatar" data-kind={m?.kind} data-large={p.large} aria-hidden="true">
       {picture ? <img src={picture} alt="" /> : [...(m?.name ?? "?")][0]?.toUpperCase()}
     </span>
   );

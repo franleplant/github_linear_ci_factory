@@ -4,15 +4,17 @@ For everyone who builds a screen. The parts are in `web/src/ui`, and `web/src/ar
 
 ## What it should feel like
 
-A plumb line is the simplest instrument for checking that something is true: a weight, a string, and no opinion. The interface works the same way.
+A precise tool that someone uses all day. It is calm, it is fast, and it shows a lot without being loud. Nothing on it is decoration: whatever is drawn says something, or it goes.
 
-**Quiet until something matters.** Plaster and graphite, hairlines, no boxes around boxes. A screen with nothing wrong on it has almost no color on it. So when something is wrong, you see it before you read it.
+**Only what matters stands out.** Ink on white, three weights of one typeface, and few lines. A screen with nothing wrong on it has almost no color on it. So when something is wrong, you see it before you read it.
 
-**The line.** The page of every object hangs on one vertical line, from its title to the end of its discussion. Sections are points on it. In a list the line snaps to the row you are on. Use the line for things that belong to one object in order: evidence, steps, history. Do not use it as decoration.
+**What repeats lines up.** In a list, the same fact is always in the same column, so one glance down answers a question. What is usual is left out, and what is said above a group is not repeated in its rows.
 
-**The mark swings when the product is not current.** The plumb bob in the corner hangs still while the page is live, swings while the connection is gone, and comes to rest when it is back.
+**The menu is dimmer than the page.** Someone looks at it for a second and at the page for an hour.
 
 **Fast.** An action shows that it was received at once. Lists are dense, everything answers to a key, and nothing is animated that you would have to wait for.
+
+**The mark swings when the product is not current.** The plumb bob in the corner hangs still while the page is live, and swings while the connection is gone.
 
 ## Language
 
@@ -20,17 +22,19 @@ All of it is in `web/src/ui/tokens.css`, by name. The check fails on raw colors 
 
 | | |
 |---|---|
-| **Color** | `--text`, `--muted`, `--line`, `--edge` on `--bg`, `--surface`, `--raised`, `--sunk`. One color of our own, `--chalk`, the blue of a snapped chalk line. It means *where you are* and *what is alive now*: focus, selection, the open tab, a run in progress. It is never decoration and never a button. |
-| **States** | `--good`, `--warn`, `--bad`, each with a `-soft` background. They only ever mean a state, and always come with a shape and a word (`StatusMark`, `Tag`). |
+| **Color** | `--text`, `--muted`, `--line` on `--bg`, the page, with `--frame` around it and `--sunk` for what lies in it, such as code. `--hover` is under the pointer and `--chosen` is where you are: the open tab, the chosen row. `--edge` borders what can be typed in, and `--rim` what can be pressed. One blue, `--chalk`, for where the keyboard is and for the line a link leads to. It is never decoration and never a button. |
+| **States** | `--good`, `--warn`, `--bad`, each with a `-soft` background. They only ever mean a state, and always come with a shape and a word (`StatusMark`, `Tag`). The shape has the color, and the word has it only when something is wrong. |
 | **Main action** | Ink, not color: `primary`. One on a page. |
-| **Type** | Instrument Sans. Titles are set a little narrow (`font-stretch`), like lettering on a drawing. JetBrains Mono for what a machine named: identifiers, paths, commits, output. Sizes: `--tiny`, `--small`, `--body`, `--large`, `--title`. If you need a sixth, the page has too many levels. |
+| **Type** | Geist, and Geist Mono for what a machine named: identifiers, paths, commits, output. Weights 400, 500 for names, and 600 for titles. Sizes: `--tiny`, `--small`, `--body`, `--large`, `--title`. If you need a sixth, the page has too many levels. |
 | **Space** | `--s1` to `--s7`. Close together means belongs together. Separate with space first, then a hairline, and with a box only for something that can be picked up and moved. |
-| **Density** | Rows are 38 px and controls 30 px with a mouse, 52 and 44 with a finger. Use `--row` and `--control`, and that happens by itself. |
+| **Density** | Rows are 36 px and controls 30 px with a mouse, 52 and 44 with a finger. Use `--row` and `--control`, and that happens by itself. |
 | **Motion** | `--quick` for a change of color, `--settle` for something that arrives. Only to show where a thing came from or that it changed. Always inside `prefers-reduced-motion: no-preference`. |
 | **People and agents** | People are round and agents are square, everywhere (`Avatar`, `Who`). |
 | **Icons** | `lucide-react`, 16 px, beside a word. Alone only in an `icon-button` with a label. |
 
-**Strength is solidity, not color.** Where evidence strength is drawn, stronger is more solid: full, hatched, outlined, dashed. Green would say "good", and a strong proof that a claim is false is not good.
+**Strength is a word and five small ticks, not color.** The stronger the evidence, the more ticks are filled (`Strength` in the evidence area). Green would say "good", and a strong proof that a claim is false is not good.
+
+**A line first, and more on asking.** What is settled is one line that opens. What someone may have to act on is open already.
 
 ## Every view has five more states
 
@@ -84,7 +88,7 @@ A person directs agents and judges results, so the menu shows few places and not
 | Who can reach a place: a repository, team, project, channel | `PlaceAccess`, with `LevelSelect` where only a level is chosen |
 | Something to copy: a command, an address, a secret shown once | `Copyable`. Make the secret with `useSecret`, and send only its hash. |
 | A part of an object: comment, evidence item, log line | `Anchored`, which gives it an address |
-| Lists | `Rows` and `Row`. J, K, arrows and Enter work. `More` for the next page. |
+| Lists | `Rows` and `Row`, and `TicketRows` for tickets, in columns that line up. For times in a column, `<Time style="age">`. J, K, arrows and Enter work. `More` for the next page. |
 
 If you need a part that is not here and another area could need it too, add it to `web/src/ui`.
 

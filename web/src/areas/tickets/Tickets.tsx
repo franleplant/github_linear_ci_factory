@@ -3,11 +3,11 @@ import { type ReactNode, useState } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Brief, Place } from "../../api/ops.gen";
-import { t } from "../../text";
+import { number, t } from "../../text";
 import { Act, FormButton, Loaded, Menu, More, Notice, Page, Tabs } from "../../ui";
 import { Conflicts } from "./Conflicts";
 import { StartingContext } from "./Context";
-import { Looking, SavedLook } from "./Look";
+import { GroupName, Looking, SavedLook } from "./Look";
 import { Memory, Remember } from "./Memory";
 import { AskForTickets, OneProposal, Proposals } from "./Proposals";
 import { Flagged } from "./Flagged";
@@ -102,9 +102,34 @@ function TeamPage(p: Showing & { actions?: ReactNode; children: ReactNode }) {
   );
 }
 
+/** By how far they are, the furthest first. */
+const furthest = ["in_review", "in_progress", "not_started", "backlog", "triage"];
+function ByState(p: { team: string; tickets: Brief[] }) {
+  const flow = useFlow(p.team);
+  const states = [...new Set(p.tickets.map((x) => x.status))].map((status) => ({ status, tickets: p.tickets.filter((x) => x.status === status) }));
+  const order = (g: { tickets: Brief[] }) => furthest.indexOf(g.tickets[0]?.category ?? "");
+  return states
+    .sort((a, b) => order(a) - order(b))
+    .map((g) => (
+      <section key={g.status} className="grouped">
+        <header>
+          <h2>
+            <GroupName by="status" value={g.status} flow={flow} />
+          </h2>
+          <span className="muted">{number(g.tickets.length)}</span>
+        </header>
+        <TicketRows label={t("Tickets")} tickets={g.tickets} plain />
+      </section>
+    ));
+}
+
 const shown = (tickets: Brief[], view: string): ReactNode =>
   tickets.length ? (
-    <TicketRows label={t("Tickets")} tickets={tickets} />
+    view === "open" && tickets[0] ? (
+      <ByState team={tickets[0].team} tickets={tickets} />
+    ) : (
+      <TicketRows label={t("Tickets")} tickets={tickets} plain={view === "ready"} />
+    )
   ) : (
     <Notice title={t("Nothing here")}>
       <p>{empty[view]}</p>
