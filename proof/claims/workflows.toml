@@ -329,7 +329,7 @@ level = "tested"
 covers = "code"
 file = "crates/runner/tests/steps.rs"
 check = "a_cache_is_used_until_what_it_depends_on_changes"
-limits = "Reusing the result of a whole step is not built yet. That trusted runs never read what untrusted ones saved is not tested here."
+limits = "One cache of one folder. See the next claim for untrusted runs."
 
 [[claim]]
 supports = ["LIFE-5", "CI-15"]
@@ -339,3 +339,48 @@ covers = "code"
 file = "crates/runner/tests/steps.rs"
 check = "a_stopped_step_ends_and_a_lost_one_is_taken_again"
 limits = "The program is ended at once. A machine that only loses its network is covered by the simulation, not by this."
+
+[[claim]]
+supports = ["WF-5", "CODE-17", "CODE-18"]
+claim = "Workflows in a repository follow its branches. A version that could do more than the one in force waits until someone who may grant it accepts it, and until then the earlier version runs."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "workflows_in_a_repository_follow_its_branches_and_cannot_widen_themselves"
+limits = "One sequence of pushes with the real git program. Pull requests are not on main yet, so acceptance during a review is not covered."
+
+[[claim]]
+supports = ["CI-3", "CI-7", "CI-8"]
+claim = "A step runs once for each combination except those left out, its test files are divided over machines, and a test that fails and passes on the same contents is found and can be set aside."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "tests_run_in_parts_and_an_unreliable_one_is_found"
+limits = "Results in the JUnit format only. No ticket is made for an unreliable test yet."
+
+[[claim]]
+supports = ["CI-3"]
+claim = "Dividing test files puts each file in exactly one part, gives the same parts on every machine, and no part takes longer than the average and one more file."
+level = "tested"
+covers = "code"
+file = "crates/workflows/src/results.rs"
+check = "each_file_is_in_exactly_one_part"
+limits = "Random lists of up to 40 files. The bound on time holds only as far as past durations are known and stay the same."
+
+[[claim]]
+supports = ["CI-4", "CI-9", "MQ-5"]
+claim = "A result is used again only while the files it depends on are the same, a failed case with its seed is tried again and fails the step whatever the command says, and a failure is explained by the changed file it names."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "results_are_used_again_tried_again_and_explained"
+limits = "Files that a step reads without naming them are not noticed. Explanations go by signs of common tools, and are marked as suggestions. The merge queue does not pass cases on yet."
+
+[[claim]]
+supports = ["CI-4", "ACC-14"]
+claim = "A trusted run is never given a cache that an untrusted run saved, neither by its key nor by its file."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_trusted_run_never_starts_from_what_an_untrusted_one_saved"
+limits = "One cache, asked for as the runner program asks."

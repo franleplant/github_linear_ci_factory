@@ -78,11 +78,12 @@ fn named(line: &str) -> Vec<(String, Option<u64>)> {
     let mut all = Vec::new();
     let mut words = text.split(|c: char| c.is_whitespace() || "\"'`<>[]{}".contains(c)).peekable();
     while let Some(w) = words.next() {
+        let w = w.trim_start_matches('(');
         let (path, rest) = match w.find([':', '(']) {
             Some(n) => w.split_at(n),
             None => (w, ""),
         };
-        let path = path.trim_start_matches('(').trim_start_matches("./").trim_end_matches([',', '.', ')']);
+        let path = path.trim_start_matches("./").trim_end_matches([',', '.', ')']);
         let path = path.strip_prefix("/work/").unwrap_or(path);
         let name = path.rsplit('/').next().unwrap_or_default();
         let ending = name.rsplit_once('.').filter(|(n, e)| {
