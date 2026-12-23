@@ -77,14 +77,14 @@ impl Product {
             Err(e) => panic!("{op}: {e:?}"),
         }
     }
-    fn pull(&self, id: &str, ticket: &str, state: PullState, by: Option<&Actor>, now: u64) {
+    fn pull(&self, id: &str, ticket: &str, (state, needs_work): (PullState, bool), by: Option<&Actor>, now: u64) {
         let pull = Pull {
             id: id.into(),
             scope: Scope::team(&self.team),
             title: id.into(),
             branch: id.into(),
             state,
-            needs_work: false,
+            needs_work,
             counts: true,
             closes: vec![ticket.into()],
             after: vec![],
@@ -191,32 +191,41 @@ fn compare_one(seed: u64, oracle: &mut Oracle, seen: &mut Seen) {
             10 => {
                 let (op, spec, mut input, told) = holder("tickets.cancel", "ticket.cancel");
                 input["reason"] = json!("Not needed.");
-                // The rules let someone whose hold has ended cancel a ticket nobody holds. TKT-23 refuses
-                // it, and so does the product. Someone who never held it sends no number.
-                if t["holder"].is_null() {
+                // Someone who never held it sends no number.
+                if claim == 0 {
                     input.as_object_mut().unwrap().remove("epoch");
                 }
                 (op, spec, input, told)
             }
             11 => ("tickets.reopen", "ticket.reopen", json!({ "ticket": a }), json!({ "ticket": a })),
-            // The rest are what pull requests do. The holder opens one, it is closed unmerged, or it merges.
+            // The rest are what pull requests do.
             12..=15 if t["status"] == "in_progress" && mine => {
                 assert!(oracle.ask("ticket.review", &me, now, &json!({ "ticket": a, "claim": t["claim"] })).0);
                 let id = format!("p{step}");
-                product.pull(&id, &a, PullState::Open, Some(&who), now);
+                product.pull(&id, &a, (PullState::Open, false), Some(&who), now);
                 open.insert(a.clone(), id);
                 seen.entry("opened").or_default()[0] += 1;
                 state = same(&mut product, oracle, now, &at("review"));
+                continue;
+            }
+            // A reviewer asks for changes, or the author answers and waits again.
+            12..=14 if t["status"] == "in_review" => {
+                let changes = rng.one_in(2);
+                let spec = if changes { "ticket.needs_work" } else { "ticket.waiting" };
+                assert!(oracle.ask(spec, &me, now, &json!({ "ticket": a })).0);
+                product.pull(&open[&a], &a, (PullState::Open, changes), None, now);
+                seen.entry(if changes { "needs work" } else { "waits again" }).or_default()[0] += 1;
+                state = same(&mut product, oracle, now, &at(spec));
                 continue;
             }
             _ if t["status"] == "in_review" => {
                 let id = open.remove(&a).unwrap();
                 let merges = rng.one_in(2) && oracle.ask("ticket.complete", &me, now, &json!({ "ticket": a })).0;
                 if merges {
-                    product.pull(&id, &a, PullState::Merged, None, now);
+                    product.pull(&id, &a, (PullState::Merged, false), None, now);
                 } else {
-                    assert!(oracle.ask("ticket.needs_work", &me, now, &json!({ "ticket": a })).0);
-                    product.pull(&id, &a, PullState::Closed, None, now);
+                    assert!(oracle.ask("ticket.closed_unmerged", &me, now, &json!({ "ticket": a })).0);
+                    product.pull(&id, &a, (PullState::Closed, false), None, now);
                 }
                 seen.entry(if merges { "merged" } else { "closed" }).or_default()[0] += 1;
                 state = same(&mut product, oracle, now, &at("a pull request"));
@@ -245,7 +254,7 @@ fn compare_one(seed: u64, oracle: &mut Oracle, seen: &mut Seen) {
             if is["status"] == "in_review" {
                 open.insert(t, id);
             } else {
-                product.pull(&id, &t, PullState::Closed, None, now);
+                product.pull(&id, &t, (PullState::Closed, false), None, now);
             }
         }
         state = same(&mut product, oracle, now, &at(op));
@@ -296,9 +305,13 @@ fn the_product_agrees_with_the_proved_ticket_rules() {
     if from.is_none() {
         for (what, [accepted, refused]) in &seen {
             let enough = *accepted >= 50
-                && (*refused >= 50 || matches!(*what, "tickets.put_off" | "opened" | "merged" | "closed"));
+                && (*refused >= 50
+                    || matches!(
+                        *what,
+                        "tickets.put_off" | "opened" | "merged" | "closed" | "needs work" | "waits again"
+                    ));
             assert!(enough, "{what} was hardly tried: {seen:?}");
         }
-        assert_eq!(seen.len(), 12, "{seen:?}");
+        assert_eq!(seen.len(), 14, "{seen:?}");
     }
 }

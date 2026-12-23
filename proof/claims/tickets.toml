@@ -86,7 +86,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/oracle.rs"
 check = "the_product_agrees_with_the_proved_ticket_rules"
-limits = "600 random histories of 60 requests, one at a time, with up to 7 tickets. Backlog, triage, assignment and waits on pull requests are not in the proved rules. A late holder cancelling a ticket nobody holds is left out, because the rules allow it and TKT-23 does not."
+limits = "600 random histories of 60 requests, one at a time, with up to 7 tickets. Backlog, triage, assignment and waits on pull requests are not in the proved rules."
 
 [[claim]]
 supports = ["G3", "QUAL-3"]
