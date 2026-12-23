@@ -32,6 +32,7 @@ type Drawing = Stage & { pressed?: boolean; menu?: { x: number; y: number; width
 async function draw(page: Page, drawing: Drawing): Promise<void> {
   for (let tries = 0; ; tries++) {
     try {
+      await page.waitForFunction(() => document.body);
       return await drawNow(page, drawing);
     } catch (e) {
       // The click before this may be loading another page, which ends what runs in this one.
@@ -44,6 +45,8 @@ async function draw(page: Page, drawing: Drawing): Promise<void> {
 async function drawNow(page: Page, drawing: Drawing): Promise<void> {
   await page.evaluate((d) => {
     type Host = HTMLElement & { inside?: ShadowRoot };
+    // For an instant between two pages there is nothing to draw on.
+    if (!document.documentElement) throw new Error("The page is navigating.");
     let host = document.getElementById("film") as Host | null;
     if (!host) {
       host = document.createElement("div") as Host;
@@ -57,6 +60,7 @@ async function drawNow(page: Page, drawing: Drawing): Promise<void> {
         #ring { position:absolute; left:-15px; top:-15px; width:34px; height:34px; border-radius:50%; background:#e2542a; opacity:0; transform:scale(.4); }
         #ring.on { opacity:.45; transform:scale(1); transition:all 160ms; }
         #caption { position:absolute; left:50%; bottom:28px; transform:translateX(-50%); width:max-content; max-width:min(760px,86%); padding:12px 20px; border-radius:10px; background:#15171a; color:#fff; font:500 19px/1.4 system-ui,sans-serif; text-align:center; text-wrap:balance; box-shadow:0 6px 24px rgb(0 0 0/.3); }
+        #caption.above { bottom:auto; top:72px; }
         #caption:empty { display:none; }
         #menu { position:absolute; padding:4px; border-radius:8px; background:#fff; color:#1d1c1a; font:14px/1.4 system-ui,sans-serif; box-shadow:0 8px 28px rgb(0 0 0/.3); }
         #menu:empty { display:none; }
@@ -75,6 +79,9 @@ async function drawNow(page: Page, drawing: Drawing): Promise<void> {
     part("pointer").style.transform = `translate(${d.x}px,${d.y}px)`;
     part("ring").className = d.pressed ? "on" : "";
     part("caption").textContent = d.caption;
+    // Above, while someone writes where the caption would be.
+    const writing = document.activeElement?.matches("input, textarea") ? document.activeElement.getBoundingClientRect().bottom : 0;
+    part("caption").className = writing > innerHeight - 130 ? "above" : "";
     const menu = part("menu");
     menu.replaceChildren(
       ...(d.menu?.options ?? []).map((name) => {

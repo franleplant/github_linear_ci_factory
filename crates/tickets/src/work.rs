@@ -247,7 +247,7 @@ impl Command for Renew {
         let mut t = mine(tx, &i.ticket)?;
         let length = match (i.minutes, &t.hold) {
             (None, Some(h)) => h.length,
-            (minutes, _) => life::duration(tx, &t, minutes)?,
+            (minutes, _) => life::duration(tx, &t, &tx.actor().member.clone(), minutes)?,
         };
         let me = &tx.actor().member;
         let l = lease::renew(&t.lease(), me, i.epoch, tx.now(), length.unwrap_or(u64::MAX))
@@ -345,6 +345,7 @@ impl Command for AddNote {
         if size == 0 || size > 50_000 {
             return Err(Fault::invalid("A note says something, in at most 50,000 bytes."));
         }
+        let origin = tx.origin(&t.scope(), &[&i.progress, &i.findings, &i.next], None)?;
         let note = Note {
             ticket: t.id.clone(),
             team: t.team.clone(),
@@ -354,6 +355,7 @@ impl Command for AddNote {
             progress: i.progress,
             findings: i.findings,
             next: i.next,
+            origin,
         };
         tx.put(&note)?;
         t.updated_at = tx.now();
@@ -423,7 +425,7 @@ fn closed(t: &Ticket) -> Fault {
 }
 
 operation!(Cancel: CancelIn => Ticket, "tickets.cancel", "Cancel ticket", "Closes a ticket without doing it. Whoever waits on it is told.");
-#[derive(Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct CancelIn {
     pub ticket: String,
     pub reason: String,
@@ -449,16 +451,19 @@ pub fn cancel(tx: &mut Tx, i: CancelIn) -> Result<Ticket, Fault> {
 operation!(Reopen: Which => Ticket, "tickets.reopen", "Reopen", "Opens a closed ticket again. What waited on it waits again.");
 impl Command for Reopen {
     fn run(tx: &mut Tx, i: Which) -> Result<Ticket, Fault> {
-        let t = mine(tx, &i.ticket)?;
-        if !t.category.is_closed() {
-            return Err(Fault::conflict("This ticket is not closed."));
-        }
-        life::reopen(tx, t)
+        reopen(tx, i)
     }
+}
+pub fn reopen(tx: &mut Tx, i: Which) -> Result<Ticket, Fault> {
+    let t = mine(tx, &i.ticket)?;
+    if !t.category.is_closed() {
+        return Err(Fault::conflict("This ticket is not closed."));
+    }
+    life::reopen(tx, t)
 }
 
 operation!(SetStatus: SetStatusIn => Ticket, "tickets.set_status", "Change status", "Moves a ticket to one of the team's statuses. With write access you can plan it, put it in the backlog, or move it within its category. Any other move needs manage access, and stands until the next event.");
-#[derive(Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SetStatusIn {
     pub ticket: String,
     pub status: String,
@@ -481,8 +486,9 @@ pub fn set_status(tx: &mut Tx, i: SetStatusIn) -> Result<Ticket, Fault> {
     let planned = rules::tickets::may_move(t.category.rule(), to.rule(), Cause::Planned.rule());
     if planned || to == t.category {
         let cause = if planned { Cause::Planned } else { Cause::ByHand };
+        // A person who takes a ticket out of triage has read it.
         if t.category == Category::Triage && accepts(tx)? {
-            t.untrusted = false;
+            tx.accept(&t.scope(), &t.origin, kernel::trust::How::Directly)?;
         }
         life::enter(tx, &mut t, to, cause, Some(i.status))?;
         if t.is_ready(tx.now()) {
@@ -509,8 +515,7 @@ pub fn set_status(tx: &mut Tx, i: SetStatusIn) -> Result<Ticket, Fault> {
     }
     life::by_hand(tx, t, &i.status, why)
 }
-/// Accepting untrusted content takes a person (ACC-13).
+/// Whether this actor could accept untrusted content, which takes a person.
 fn accepts(tx: &Tx) -> Result<bool, Fault> {
-    Ok(!tx.actor().untrusted
-        && tx.get::<Member>(&tx.actor().member.clone())?.is_some_and(|m| m.kind == MemberKind::Person))
+    Ok(tx.actor().run.is_none() && tx.get::<Member>(&tx.actor().member.clone())?.is_some_and(|m| m.is_active_person()))
 }

@@ -95,7 +95,7 @@ level = "tested"
 covers = "code"
 file = "crates/store-pg/tests/postgres.rs"
 check = "a_thousand_agents_claim_at_once_and_none_collide"
-limits = "Real threads and Postgres on one machine of 4 cores, best of three rounds, 1,000 tickets. Not measured at the size in QUAL-2."
+limits = "Real threads and Postgres on one machine of 4 cores, the best of three to eight rounds, 1,000 tickets. Rounds on a busy machine take up to about 1.5 seconds. Not measured at the size in QUAL-2."
 
 [[claim]]
 supports = ["G4", "G5", "TKT-7"]
@@ -141,3 +141,132 @@ covers = "code"
 file = "web/e2e/tickets.spec.ts"
 check = "a circle of waits is refused, and work can be found from the keyboard"
 limits = "One circle of two tickets."
+
+[[claim]]
+supports = ["TKT-22"]
+claim = "A request with many changes to tickets happens as a whole or not at all, and says which change was refused."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_tools.rs"
+check = "many_changes_happen_together_or_not_at_all"
+limits = "One refused request of four changes, and one accepted of 500. What a failing store does to a commit is covered by the kernel's own claims."
+completes = true
+
+[[claim]]
+supports = ["TKT-18"]
+claim = "A template with parameters creates its linked tickets in one step, and can be made from finished work."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_tools.rs"
+check = "a_template_creates_its_tickets_and_links_again_and_again"
+limits = "Two templates of three tickets."
+
+[[claim]]
+supports = ["TKT-18"]
+claim = "A person writes a template, uses it, and gets the linked tickets."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/tools.spec.ts"
+check = "a template creates the same linked tickets each time"
+limits = "One template with one parameter."
+completes = true
+
+[[claim]]
+supports = ["TKT-20"]
+claim = "A proposal can be edited by anyone who can write, creates nothing until someone says so, and creates its tickets once."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_tools.rs"
+check = "a_goal_becomes_tickets_only_once_someone_says_so"
+limits = "Workflows that create the tickets directly do not exist yet."
+
+[[claim]]
+supports = ["TKT-20"]
+claim = "An agent proposes tickets for a goal, a person changes the proposal, and only then are they created."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/tools.spec.ts"
+check = "an agent breaks a goal into tickets, and nothing is created until a person says so"
+limits = "A script plays the agent. Nothing starts an agent by itself yet."
+
+[[claim]]
+supports = ["TKT-16", "ACC-14"]
+claim = "Facts are found by their words, keep what they said before, stop appearing once retired, and are held back from trusted runs when they came from outside."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_tools.rs"
+check = "memory_is_found_by_its_words_corrected_retired_and_kept_apart_when_from_outside"
+limits = "English endings only. Words are matched, not meaning."
+
+[[claim]]
+supports = ["TKT-16", "TKT-15"]
+claim = "A person corrects what an agent saved, and the next agent starts with the corrected fact."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/tools.spec.ts"
+check = "what an agent learns reaches the next agent, and people can correct it"
+limits = "One fact. A script plays the agent."
+
+[[claim]]
+supports = ["TKT-15"]
+claim = "A starting context never exceeds the size asked for, and everything it left out can be fetched as it says."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_tools.rs"
+check = "a_starting_context_keeps_to_its_limit_and_says_what_is_missing"
+limits = "One ticket at six sizes. Decisions are not in it, because chat does not report them yet."
+
+[[claim]]
+supports = ["TKT-15", "ACC-14"]
+claim = "Guidance of a repository reaches an agent, unless it came from outside and nobody accepted it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_tools.rs"
+check = "what_a_repository_tells_agents_reaches_them_unless_it_came_from_outside"
+limits = "The test reports the guidance itself. Code hosting does not do so yet."
+
+[[claim]]
+supports = ["TKT-17"]
+claim = "Tickets closed long ago are shown as a summary, and the original stays available."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_tools.rs"
+check = "old_closed_tickets_are_shown_as_a_summary_and_the_original_stays"
+limits = "One closed and one open ticket. The summary made by itself is put together from the ticket's own words, not written by a model."
+completes = true
+
+[[claim]]
+supports = ["TKT-21"]
+claim = "Offline edits to different fields combine, and an edit to a field that someone else changed is kept as a conflict, so nothing anyone wrote is lost."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_tools.rs"
+check = "offline_edits_combine_and_nothing_anyone_wrote_is_lost"
+limits = "40 random histories of 60 steps with three clones, three tickets and four fields. The command line tool that keeps the clone does not do this yet."
+
+[[claim]]
+supports = ["TKT-21", "G4"]
+claim = "Tickets and links made offline are taken in, and a link that would close a circle becomes a conflict."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_tools.rs"
+check = "a_clone_creates_tickets_and_links_and_a_circle_becomes_a_conflict"
+limits = "One history written by hand."
+
+[[claim]]
+supports = ["TKT-21"]
+claim = "An offline edit never replaces a value that its author had not seen."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/tickets.rs"
+check = "an_offline_edit_never_replaces_what_its_author_had_not_seen"
+limits = "All inputs, for one field. Which position a field last changed at comes from the tickets area."
+
+[[claim]]
+supports = ["TKT-21", "TKT-17"]
+claim = "A person decides on an edit that was held back, and opens the original of a summarized ticket."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/tools.spec.ts"
+check = "an edit made offline that no longer fits is decided on, and old tickets are short"
+limits = "The clone is played by requests to the server."

@@ -6,15 +6,16 @@ use crate::links::{self, On, check, refresh, ripple};
 use crate::model::*;
 use crate::temporary::StepDone;
 use crate::{dates, operation};
+use kernel::trust::How;
 use kernel::tx::{Happened, Page};
 use kernel::*;
 use rules::graph::Change;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Which {
     pub ticket: String,
 }
@@ -48,7 +49,7 @@ fn check_member(tx: &Tx, id: &str) -> Result<(), Fault> {
 }
 
 /// What can be set on a ticket, whether new or not. What is left out stays as it is.
-#[derive(Default, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct Fields {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -194,26 +195,32 @@ fn differences(tx: &Tx, t: &mut Ticket, before: &Value) -> Result<Vec<String>, F
     let after = serde_json::to_value(&*t)?;
     let mut changed = Vec::new();
     for (name, v) in after.as_object().into_iter().flatten() {
-        if before.get(name) == Some(v) || ["changed", "updated_at", "hold", "waiting", "later"].contains(&name.as_str())
+        if before.get(name) == Some(v)
+            || ["changed", "updated_at", "hold", "waiting", "later", "origin"].contains(&name.as_str())
         {
             continue;
         }
-        changed.push(name.clone());
+        // Each of the team's own fields is a field, so that edits to two of them combine.
+        if name == "fields" {
+            let (old, new) = (&before["fields"], v);
+            let keys: BTreeSet<&String> =
+                old.as_object().into_iter().chain(new.as_object()).flat_map(|o| o.keys()).collect();
+            changed.extend(keys.into_iter().filter(|k| old[*k] != new[*k]).map(|k| format!("fields.{k}")));
+        } else {
+            changed.push(name.clone());
+        }
     }
     for name in &changed {
         t.changed.insert(name.clone(), tx.seq());
     }
     if !changed.is_empty() {
         t.updated_at = tx.now();
-        if tx.actor().untrusted || tx.level(&t.scope())? < Level::Write {
-            t.untrusted = true;
-        }
     }
     Ok(changed)
 }
 
 operation!(Create: CreateIn => Ticket, "tickets.create", "New ticket", "Creates a ticket in a team, ready to start unless you put it in the backlog. From someone without write access it waits in triage. While you hold another ticket, the new one is linked to it as found along the way.");
-#[derive(Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct CreateIn {
     pub team: String,
     pub title: String,
@@ -259,7 +266,11 @@ impl Command for Create {
     }
 }
 pub fn create(tx: &mut Tx, i: CreateIn, inside: bool) -> Result<Ticket, Fault> {
-    let title = check_title(&i.title)?;
+    create_as(tx, i, inside, None)
+}
+/// The same, for a ticket that was given its identifier without a connection.
+pub fn create_as(tx: &mut Tx, i: CreateIn, inside: bool, known_as: Option<String>) -> Result<Ticket, Fault> {
+    let (title, place) = (check_title(&i.title)?, Scope::team(&i.team));
     let flow = Flow::of(tx, &i.team)?;
     // Short to read out loud, longer only when a short one is taken (TKT-4).
     let long = tx.new_id();
@@ -281,7 +292,7 @@ pub fn create(tx: &mut Tx, i: CreateIn, inside: bool) -> Result<Ticket, Fault> {
         (None, false) => held_by_actor(tx)?.filter(|t| i.parent.as_ref() != Some(t)),
     };
     let mut t = Ticket {
-        id: long[..n].to_owned(),
+        id: known_as.unwrap_or_else(|| long[..n].to_owned()),
         team: i.team,
         title,
         description: String::new(),
@@ -320,11 +331,12 @@ pub fn create(tx: &mut Tx, i: CreateIn, inside: bool) -> Result<Ticket, Fault> {
         completed_anyway: false,
         temporary_until: None,
         summary: None,
-        untrusted: tx.actor().untrusted || !inside,
+        origin: tx.origin(&place, &[], None)?,
         home: String::new(),
         changed: BTreeMap::new(),
     };
     apply(tx, &mut t, None, i.set)?;
+    t.origin = tx.origin(&place, &t.content(), None)?;
     t.changed.clear();
     if let Some(hours) = i.temporary_hours {
         if i.parent.is_none() {
@@ -372,7 +384,14 @@ fn held_by_actor(tx: &Tx) -> Result<Option<String>, Fault> {
     Ok(held.into_iter().filter(|t| !t.has_expired(now)).max_by_key(|t| t.changed.get("status").copied()).map(|t| t.id))
 }
 
-operation!(Get: Which => Detail, "tickets.get", "Ticket", "One ticket with what it waits on, what waits on it, its parts, its pull requests, and where the work stands.");
+operation!(Get: GetIn => Detail, "tickets.get", "Ticket", "One ticket with what it waits on, what waits on it, its parts, its pull requests, and where the work stands.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct GetIn {
+    pub ticket: String,
+    /// The original text of a ticket that was summarized, which is left out otherwise.
+    #[serde(default)]
+    pub full: bool,
+}
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct Detail {
     pub ticket: Ticket,
@@ -392,8 +411,13 @@ pub struct Detail {
     pub steps: Vec<StepDone>,
     /// The latest note for whoever works on it next.
     pub note: Option<Note>,
+    /// It was closed long ago, and only its summary is here. Ask with `full` for the original.
+    pub compact: bool,
     /// Done, although not all of its criteria are supported by evidence (PLAN-8).
     pub done_without_support: bool,
+    /// Its text is from outside the team, or from a run that read such text, and nobody here has
+    /// accepted it (ACC-14).
+    pub untrusted: bool,
     /// Pass as `expect` when changing the ticket, to be refused if it changed in between.
     pub version: u64,
 }
@@ -412,12 +436,18 @@ pub fn briefs(v: &View, ids: Vec<String>) -> Result<Vec<Brief>, Fault> {
     Ok(out)
 }
 impl Query for Get {
-    fn run(v: &View, i: Which) -> Result<Detail, Fault> {
+    fn run(v: &View, i: GetIn) -> Result<Detail, Fault> {
         const MANY: usize = 1000;
         let now = v.now();
         let mut ticket = v.get::<Ticket>(&i.ticket)?.ok_or_else(|| Fault::not_found("such ticket"))?.at(now);
         Flow::of(v, &ticket.team)?.fit(&mut ticket);
         let id = ticket.id.clone();
+        let done_without_support = ticket.done_without_support();
+        let compact = !i.full && ticket.summary.is_some();
+        if compact {
+            ticket.description = String::new();
+            ticket.criteria.clear();
+        }
         let up = v.list::<Block>(&(&id,), None, MANY)?.items;
         let down = v.by::<Block>("blocker", &(&id,), None, MANY)?.items;
         let mut relations = Vec::new();
@@ -449,8 +479,10 @@ impl Query for Get {
             waits_on: links::show(v, &id, outside)?.0,
             pulls: v.by::<Pull>("closes", &(&id,), None, MANY)?.items,
             steps: v.list::<StepDone>(&(&id,), None, MANY)?.items,
-            note: v.list::<Note>(&(&id,), None, 1)?.items.pop(),
-            done_without_support: ticket.done_without_support(),
+            note: if compact { None } else { v.list::<Note>(&(&id,), None, 1)?.items.pop() },
+            compact,
+            done_without_support,
+            untrusted: !v.is_trusted(&ticket.scope(), &ticket.origin)?,
             version: v.version(&ticket.subject())?,
             ticket,
         })
@@ -590,7 +622,7 @@ impl Query for History {
 }
 
 operation!(Update: UpdateIn => Ticket, "tickets.update", "Edit ticket", "Changes what a ticket says. Only what you send changes, and anyone with write access can do it while someone else holds the ticket.");
-#[derive(Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct UpdateIn {
     pub ticket: String,
     #[serde(default)]
@@ -633,6 +665,9 @@ pub fn update(tx: &mut Tx, i: UpdateIn) -> Result<Ticket, Fault> {
         return Ok(t);
     }
     life::sign_of_life(tx, &mut t);
+    if fields.iter().any(|f| ["title", "description", "criteria"].contains(&f.as_str())) {
+        t.origin = tx.origin(&t.scope(), &t.content(), Some(&t.origin))?;
+    }
     tx.put(&t)?;
     if t.assignee != assignee {
         let e = said::Assigned { ticket: t.id.clone(), member: t.assignee.clone() };
@@ -690,7 +725,7 @@ impl LinkKind {
         serde_json::to_value(self).ok().and_then(|v| Some(v.as_str()?.to_owned())).unwrap_or_default()
     }
 }
-#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct LinkIn {
     pub ticket: String,
     pub kind: LinkKind,
@@ -838,7 +873,7 @@ pub fn unlink(tx: &mut Tx, i: LinkIn) -> Result<Changed, Fault> {
 }
 
 operation!(PutOff: PutOffIn => Ticket, "tickets.put_off", "Put off", "Keeps a ticket and its parts from being ready until a time. Anyone who holds it keeps it.");
-#[derive(Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct PutOffIn {
     pub ticket: String,
     /// Milliseconds since 1970. Leave it out to take the date away.
@@ -847,17 +882,32 @@ pub struct PutOffIn {
 }
 impl Command for PutOff {
     fn run(tx: &mut Tx, i: PutOffIn) -> Result<Ticket, Fault> {
-        let mut t = mine(tx, &i.ticket)?;
-        if t.put_off == i.until {
-            return Ok(t);
+        put_off(tx, i)
+    }
+}
+pub fn put_off(tx: &mut Tx, i: PutOffIn) -> Result<Ticket, Fault> {
+    let mut t = mine(tx, &i.ticket)?;
+    if t.put_off == i.until {
+        return Ok(t);
+    }
+    t.put_off = i.until;
+    t.updated_at = tx.now();
+    t.changed.insert("put_off".into(), tx.seq());
+    tx.put(&t)?;
+    tx.emit(&t.scope(), &t.subject(), &said::Changed { ticket: t.id.clone(), fields: vec!["put_off".into()] })?;
+    refresh(tx, &[&t.id])?;
+    load(tx, &t.id)
+}
+
+operation!(Accept: Which => Ticket, "tickets.accept", "Accept text", "Says that a ticket's text, exactly as it is now, can be relied on, although it came from outside. Runs that read it may then use secrets. Takes a person with write access.");
+impl Command for Accept {
+    fn run(tx: &mut Tx, i: Which) -> Result<Ticket, Fault> {
+        let t = mine(tx, &i.ticket)?;
+        if !tx.is_trusted(&t.scope(), &t.origin)? {
+            tx.accept(&t.scope(), &t.origin, How::Directly)?;
+            tx.emit(&t.scope(), &t.subject(), &said::Accepted { ticket: t.id.clone() })?;
         }
-        t.put_off = i.until;
-        t.updated_at = tx.now();
-        t.changed.insert("put_off".into(), tx.seq());
-        tx.put(&t)?;
-        tx.emit(&t.scope(), &t.subject(), &said::Changed { ticket: t.id.clone(), fields: vec!["put_off".into()] })?;
-        refresh(tx, &[&t.id])?;
-        load(tx, &t.id)
+        Ok(t)
     }
 }
 

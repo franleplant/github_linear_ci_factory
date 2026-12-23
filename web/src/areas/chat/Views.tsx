@@ -2,7 +2,7 @@ import { CheckCheck, Hash, Search } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { call, useGathered, useRead } from "../../api/client";
-import type { About, Card, Found, Has, MessageShown, Unread as Pile, Worth } from "../../api/ops.gen";
+import type { About, Card, MessageFound, Has, MessageShown, Unread as Pile, Worth } from "../../api/ops.gen";
 import { fullTime, list, plural, rich, t } from "../../text";
 import { Act, Loaded, Notice, Page, Row, Rows, Tabs, Tag, Time, useNames, Reference } from "../../ui";
 import { DecisionRow } from "./Decision";
@@ -204,7 +204,7 @@ export function SearchMessages() {
   const day = (k: string, end: boolean) => (get(k) ? new Date(`${get(k)}T${end ? "23:59:59.999" : "00:00:00"}`).getTime() : null);
   const input = { text: get("q"), by: get("by") || null, channel: get("in") || null, has: (get("has") || null) as Has | null, from: day("from", false), to: day("to", true) };
   const asked = [...params.values()].some(Boolean);
-  const { read, more } = useMore<Found>("chat.search", input, (after) => call("chat.search", { ...input, after }), asked);
+  const { read, more } = useMore<MessageFound>("chat.search", input, (after) => call("chat.search", { ...input, after }), asked);
   const places = [...(channels.data?.channels ?? []).map((c) => ({ id: c.channel.id, name: `#${c.name}` })), ...(channels.data?.direct ?? []).map((c) => ({ id: c.channel.id, name: c.name }))];
   return (
     <Page title={t("Search messages")}>

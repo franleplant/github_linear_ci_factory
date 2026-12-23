@@ -253,6 +253,7 @@ pub struct GetIn {
 }
 /// A message on its own, away from its conversation.
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "MessageFound")]
 pub struct Found {
     pub message: Shown,
     /// What the conversation is called, for you.

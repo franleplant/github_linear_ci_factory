@@ -107,6 +107,7 @@ test("nothing is lost, repeated or out of order when the connection drops", { ta
   const ada = await Agent.join(request, "Noor", "core");
   await signIn(page);
   await open(page, "chat");
+  await say(page, "Sam opens a channel, and is about to lose the connection.");
   const channel = await newChannel(page, "on-the-train", "Work from bad connections");
   await sam.use("chat_add_members", { channel, members: [ada.id] });
   await write(page, "Write to on-the-train", "I am on the train, so I may drop out.");
@@ -198,7 +199,7 @@ test("someone who was away sees what matters first, and is not disturbed while o
   const list = page.locator(".highlights li");
   await expect(list.first()).toBeVisible();
   await expect(page.locator(".highlights")).toContainText("Mentions you");
-  await say(page, "Catch up lists what matters: the question to Sam, the mention, what was discussed. Each line is a real message.");
+  await say(page, "Catch up lists what matters: what Sam was asked, and the decision that waits. Each line is a real message.");
   await list.filter({ hasText: "price list" }).getByRole("button").click();
   await expect(page.locator('.message[data-here="true"]')).toContainText("price list");
   await look(page);

@@ -144,6 +144,27 @@ pub fn after_event(category: Category, c: Changes, criteria: bool, free: bool, h
     }
 }
 
+/// What becomes of an edit to one field that was made offline (TKT-21).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Combine {
+    Take,
+    /// The field already says this.
+    Nothing,
+    /// Someone else changed it meanwhile. Both are kept, for someone to settle.
+    Conflict,
+}
+/// `position` is where the log was when the copy was made, and `changed_at` where the field last
+/// changed.
+pub fn combine(position: u64, changed_at: u64, is_same: bool) -> Combine {
+    if is_same {
+        Combine::Nothing
+    } else if changed_at > position {
+        Combine::Conflict
+    } else {
+        Combine::Take
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -194,6 +215,15 @@ mod proofs {
     }
     fn changes() -> Changes {
         Changes { merged: kani::any(), in_review: kani::any(), draft: kani::any(), needs_work: kani::any() }
+    }
+
+    /// TKT-21: an edit made offline never replaces something its author had not seen.
+    #[kani::proof]
+    fn an_offline_edit_never_replaces_what_its_author_had_not_seen() {
+        let (position, changed_at, is_same) = (kani::any::<u64>(), kani::any::<u64>(), kani::any());
+        let c = combine(position, changed_at, is_same);
+        assert!(c != Combine::Take || changed_at <= position);
+        assert!((c == Combine::Conflict) == (!is_same && changed_at > position));
     }
 
     /// G4. All cases: a ticket is ready exactly when the four conditions hold, and time alone can
