@@ -10,6 +10,7 @@ pub mod expr;
 pub mod model;
 pub mod ops;
 pub mod runners;
+pub mod schedule;
 pub mod triggers;
 pub mod worker;
 
@@ -24,6 +25,7 @@ pub fn register(r: Registry) -> Registry {
         .reaction(triggers::on_event)
         .timer(engine::QUEUE, engine::on_queue)
         .timer(engine::ALARM, engine::on_alarm)
+        .timer(triggers::SCHEDULE, triggers::on_due)
         .effect(engine::ACT, |_, _, _| Ok(()))
         .worker("workflows.act", worker::act)
 }

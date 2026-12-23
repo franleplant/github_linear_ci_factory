@@ -114,7 +114,8 @@ fn runs_keep_their_promises_through_failures() {
     done.into_iter().for_each(|one| t.add(one));
     println!("{t:?}");
     if enough {
-        let common = [t.succeeded, t.failed, t.cancelled, t.not_started, t.acts, t.lost_machines, t.cleaned_up];
+        let common =
+            [t.succeeded, t.failed, t.cancelled, t.not_started, t.acts, t.lost_machines, t.cleaned_up, t.scheduled];
         let rare = [t.loops, t.late_results, t.paused, t.retried, t.out_of_money, t.emergencies, t.not_cleaned_up];
         assert!(common.iter().all(|n| *n > 200) && rare.iter().all(|n| *n >= 10), "{t:?}");
     }

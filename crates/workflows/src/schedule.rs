@@ -3,7 +3,7 @@
 
 use jiff::Timestamp;
 use jiff::civil::{Date, Time};
-use jiff::tz::TimeZone;
+use jiff::tz::{AmbiguousOffset, TimeZone};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Schedule {
@@ -109,7 +109,7 @@ impl Schedule {
                 for (hour, minute) in self.hours.iter().flat_map(|h| self.minutes.iter().map(move |m| (*h, *m))) {
                     let at = self.zone.to_ambiguous_timestamp(day.to_datetime(Time::new(hour, minute, 0, 0).ok()?));
                     let twice_or_never = at.is_ambiguous() && self.every_hour;
-                    let gap = at.offset().is_gap();
+                    let gap = matches!(at.offset(), AmbiguousOffset::Gap { .. });
                     let times = match (twice_or_never, gap) {
                         // The hour that is skipped has no turn of its own.
                         (true, true) => [None, None],
@@ -182,7 +182,8 @@ mod tests {
 
     #[test]
     fn a_schedule_that_makes_no_sense_is_refused() {
-        for bad in ["", "* * * *", "60 * * * *", "* 24 * * *", "* * 0 * *", "5-1 * * * *", "*/0 * * * *", "0 0 31 2 *"] {
+        for bad in ["", "* * * *", "60 * * * *", "* 24 * * *", "* * 0 * *", "5-1 * * * *", "*/0 * * * *", "0 0 31 2 *"]
+        {
             assert!(read(bad, None).is_err(), "{bad}");
         }
         assert!(read("0 9 * * *", Some("Mars/Olympus")).unwrap_err().contains("Mars/Olympus"));
@@ -192,10 +193,10 @@ mod tests {
         /// Compared with looking at every single minute. Zones whose clocks change are above.
         #[test]
         fn the_next_time_is_the_first_minute_that_fits(
-            minute in prop_oneof![Just("*".to_owned()), (0..60).prop_map(|m| m.to_string()), Just("*/7".into())],
-            hour in prop_oneof![Just("*".to_owned()), (0..24).prop_map(|m| m.to_string()), Just("8-18/3".into())],
-            day in prop_oneof![Just("*".to_owned()), (1..28).prop_map(|m| m.to_string())],
-            weekday in prop_oneof![Just("*".to_owned()), (0..8).prop_map(|m| m.to_string())],
+            minute in prop_oneof![Just("*".to_owned()), (0..60).prop_map(|m: i32| m.to_string()), Just("*/7".into())],
+            hour in prop_oneof![Just("*".to_owned()), (0..24).prop_map(|m: i32| m.to_string()), Just("8-18/3".into())],
+            day in prop_oneof![Just("*".to_owned()), (1..28).prop_map(|m: i32| m.to_string())],
+            weekday in prop_oneof![Just("*".to_owned()), (0..8).prop_map(|m: i32| m.to_string())],
             start in 0u64..2_000_000_000,
         ) {
             let s = read(&format!("{minute} {hour} {day} * {weekday}"), Some("America/Bogota")).unwrap();

@@ -19,6 +19,8 @@ const MINUTE: u64 = 60_000;
 
 #[derive(Default, Debug, Clone, Copy)]
 pub struct Tally {
+    /// Times of a schedule that came.
+    pub scheduled: usize,
     pub runs: usize,
     pub succeeded: usize,
     pub failed: usize,
@@ -38,6 +40,7 @@ pub struct Tally {
 impl Tally {
     pub fn add(&mut self, o: Tally) {
         self.runs += o.runs;
+        self.scheduled += o.scheduled;
         self.succeeded += o.succeeded;
         self.failed += o.failed;
         self.cancelled += o.cancelled;
@@ -61,6 +64,8 @@ struct Made {
     /// Listens to every ticket, or only to those people made.
     everything: bool,
     on: bool,
+    /// When it was turned on, if it also starts every two minutes.
+    every_two_minutes: Option<u64>,
     steps: Vec<Value>,
 }
 
@@ -108,9 +113,13 @@ fn random_workflow(rng: &mut Rng, name: usize) -> (Value, &'static str, bool) {
     if !everything {
         on["when"] = "event.data.ticket != null && event.actor != ''".into();
     }
+    let mut on = vec![on];
+    if rng.one_in(3) {
+        on.push(json!({ "schedule": "*/2 * * * *" }));
+    }
     let dollars = if rng.one_in(4) { 0.05 } else { 5.0 };
     let d = json!({
-        "name": format!("W{name}"), "on": [on], "subject": "same", "steps": steps,
+        "name": format!("W{name}"), "on": on, "subject": "same", "steps": steps,
         "may": { "write": ["team:core"] },
         "limits": { "overlap": overlap, "at_once": 1 + rng.below(4), "dollars": dollars, "paused_hours": 1 },
     });
@@ -217,7 +226,8 @@ pub fn run(seed: u64, steps: usize) -> Tally {
         let id = w["id"].as_str().unwrap().to_owned();
         sim.must("workflows.turn_on", json!({ "workflow": id }));
         let steps = d.steps.iter().map(|s| json!(s)).collect();
-        made.push(Made { id, overlap, everything, on: true, steps });
+        let every_two_minutes = (d.on.len() > 1).then_some(sim.now);
+        made.push(Made { id, overlap, everything, on: true, every_two_minutes, steps });
     }
     sim.must("budgets.set", json!({ "budget": "team:core", "dollars": 100 }));
     let mut machines = Vec::new();
@@ -322,6 +332,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
     for _ in 0..3000 {
         let quiet = sim.upkeep(500);
         if quiet {
+            on_schedule(&sim, &made);
             // A machine that went quiet is noticed as soon as its hold runs out.
             for s in items::<workflows::model::StepRun>(&sim.servers[0], &boss, sim.now) {
                 assert!(s.hold.as_ref().is_none_or(|h| h.until > sim.now), "seed {seed}: {s:?}");
@@ -390,6 +401,18 @@ fn items<R: kernel::Record>(e: &Engine, boss: &Actor, now: u64) -> Vec<R> {
     e.look(REALM, boss.clone(), now, |v| Ok(v.list::<R>(&(), None, usize::MAX)?.items)).unwrap().0
 }
 
+/// When everything due was done, no time of a schedule is left without an outcome (G10).
+fn on_schedule(sim: &Sim, made: &[Made]) {
+    let considered = items::<workflows::model::Considered>(&sim.servers[0], &sim.boss, sim.now);
+    for w in made {
+        let Some(since) = w.every_two_minutes else { continue };
+        let latest_due = sim.now - sim.now % (2 * MINUTE);
+        let of = considered.iter().filter(|c| c.workflow == w.id && c.event["kind"] == "schedule");
+        let latest = of.filter_map(|c| c.event["at"].as_u64()).max();
+        assert!(latest_due <= since || latest >= Some(latest_due), "seed {}: {} missed a time", sim.seed, w.id);
+    }
+}
+
 /// What has to hold after every single change.
 fn check_now(sim: &Sim, made: &[Made]) {
     use workflows::model::{Money, Run, RunState, StepRun, StepState};
@@ -449,6 +472,8 @@ fn check_history(sim: &mut Sim, made: &[Made]) {
     let mut on: BTreeSet<&str> = BTreeSet::new();
     let mut known: BTreeSet<&str> = BTreeSet::new();
     let mut expected: BTreeMap<(u64, &str), bool> = BTreeMap::new();
+    // What was on after each change of that.
+    let mut changes: BTreeMap<u64, BTreeSet<&str>> = BTreeMap::new();
     for r in &log {
         for ev in &r.events {
             let id = |ev: &kernel::Event| made.iter().position(|m| ev.data["workflow"] == *m.id);
@@ -469,10 +494,23 @@ fn check_history(sim: &mut Sim, made: &[Made]) {
                 _ => {}
             }
         }
+        if changes.last_key_value().is_none_or(|(_, last)| *last != on) {
+            changes.insert(r.seq, on.clone());
+        }
     }
     let mut started = 0;
+    let mut times: BTreeSet<(&str, u64)> = BTreeSet::new();
     for c in &considered {
-        let was_on = expected.remove(&(c.seq, made.iter().find(|m| m.id == c.workflow).unwrap().id.as_str()));
+        let id = made.iter().find(|m| m.id == c.workflow).unwrap().id.as_str();
+        let was_on = if c.event["kind"] == "schedule" {
+            sim.tally.scheduled += 1;
+            let due = c.event["data"]["due"].as_u64().unwrap();
+            assert!(due.is_multiple_of(2 * MINUTE) && due <= c.at, "seed {seed}: {c:?}");
+            // One outcome for each time.
+            times.insert((id, due)).then(|| changes.range(..c.seq).next_back().unwrap().1.contains(id))
+        } else {
+            expected.remove(&(c.seq, id))
+        };
         let was_on = was_on.unwrap_or_else(|| panic!("seed {seed}: considered twice, or for no reason: {c:?}"));
         match &c.outcome {
             Outcome::Started { run } => {

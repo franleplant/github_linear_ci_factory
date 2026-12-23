@@ -691,6 +691,9 @@ pub fn problems(d: &Definition, known: &Known) -> Vec<Problem> {
         if t.zone.is_some() && t.schedule.is_none() {
             c.say("on", "Only a schedule has a time zone.");
         }
+        if let Some(Err(why)) = t.schedule.as_ref().map(|s| crate::schedule::read(s, t.zone.as_deref())) {
+            c.say("on", why);
+        }
         c.condition("on", t.when.as_ref(), &none);
     }
     c.condition("when", d.when.as_ref(), &none);

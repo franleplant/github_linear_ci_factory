@@ -25,6 +25,8 @@ sha2 = "0.10"
 base64 = "0.22"
 proptest = "1"
 toml = "0.9"
+# Only the time zones it brings along, so that every server agrees on them.
+jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bundle-always"] }
 postgres = "0.19"
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal"] }

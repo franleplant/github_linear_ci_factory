@@ -1,12 +1,16 @@
 //! Matching what happens to workflows, inside the commit it happens in, so that nothing is missed
 //! and nothing is matched twice (G10).
 
-use crate::definition::Definition;
+use crate::definition::{Definition, Trigger};
 use crate::engine::{self, Doing, Start, start, version};
 use crate::expr;
 use crate::model::*;
+use crate::schedule;
 use kernel::{Event, Fault, Level, Tx};
 use serde_json::{Value, json};
+
+/// Rings when a schedule is due.
+pub const SCHEDULE: &str = "workflows.schedule";
 
 /// An event as conditions read it.
 pub fn seen(tx: &Tx, e: &Event) -> Value {
@@ -32,7 +36,10 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     });
     let parent = cause.map(|r| tx.get::<Run>(&r)).transpose()?.flatten();
     for w in listening {
-        consider(tx, &w, e, &event, parent.as_ref())?;
+        let d = version(tx, &w.id, w.version)?.definition;
+        let here = |t: &&Trigger| t.event.as_ref() == Some(&e.kind) && *t.place.as_ref().unwrap_or(&w.place) == e.scope;
+        let on: Vec<&Trigger> = d.on.iter().filter(here).collect();
+        consider(tx, &w, &d, &on, StartedBy::Event, e, &event, parent.as_ref())?;
     }
     for s in waiting {
         awaited(tx, &s, e, &event)?;
@@ -40,9 +47,19 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     Ok(())
 }
 
-fn consider(tx: &mut Tx, w: &Workflow, e: &Event, event: &Value, parent: Option<&Run>) -> Result<(), Fault> {
-    let d = version(tx, &w.id, w.version)?.definition;
-    let mut outcome = match why_not(&d, w, e, event) {
+/// Starts one run or records one reason (G10), for the triggers `on` that this is an event for.
+#[allow(clippy::too_many_arguments)]
+fn consider(
+    tx: &mut Tx,
+    w: &Workflow,
+    d: &Definition,
+    on: &[&Trigger],
+    by: StartedBy,
+    e: &Event,
+    event: &Value,
+    parent: Option<&Run>,
+) -> Result<(), Fault> {
+    let mut outcome = match why_not(d, on, event) {
         Some(why) => Err((Reason::Condition, why)),
         None => Ok(()),
     };
@@ -50,13 +67,13 @@ fn consider(tx: &mut Tx, w: &Workflow, e: &Event, event: &Value, parent: Option<
         outcome = Err((Reason::Paused, "The workflow was paused.".into()));
         tx.put(&Workflow { missed: w.missed + 1, ..w.clone() })?;
     }
-    if outcome.is_ok() && !can_see(tx, w, &d, e)? {
+    if outcome.is_ok() && !can_see(tx, w, d, e)? {
         outcome = Err((Reason::Access, format!("Its owner, or the workflow itself, cannot read {}.", e.scope.0)));
     }
     let outcome = match outcome {
         Ok(()) => {
             let cause = Cause {
-                by: StartedBy::Event,
+                by,
                 event: event.clone(),
                 member: None,
                 run: parent.map(|p| p.id.clone()),
@@ -90,8 +107,8 @@ fn can_see(tx: &Tx, w: &Workflow, d: &Definition, e: &Event) -> Result<bool, Fau
     Ok(tx.level_for(&me, &e.scope)? >= Level::Read)
 }
 
-/// `None` if a trigger and the workflow's own condition hold for the event.
-pub fn why_not(d: &Definition, w: &Workflow, e: &Event, event: &Value) -> Option<String> {
+/// `None` if one of the triggers and the workflow's own condition hold for the event.
+pub fn why_not(d: &Definition, on: &[&Trigger], event: &Value) -> Option<String> {
     let about = json!({ "event": event });
     let holds = |when: &Option<String>| match when.as_ref().map(|t| expr::parse(t)) {
         None => None,
@@ -99,15 +116,57 @@ pub fn why_not(d: &Definition, w: &Workflow, e: &Event, event: &Value) -> Option
         Some(Err(why)) => Some(why),
     };
     let mut first = None;
-    let listens =
-        d.on.iter().filter(|t| t.event.as_ref() == Some(&e.kind) && *t.place.as_ref().unwrap_or(&w.place) == e.scope);
-    for t in listens {
+    for t in on {
         match holds(&t.when) {
             None => return holds(&d.when),
             why => first = first.or(why),
         }
     }
     first.or_else(|| Some("It does not listen to this event here.".into()))
+}
+
+/// The next time each schedule of a workflow is due after `now`, with the position of its trigger.
+pub fn due(d: &Definition, now: u64) -> impl Iterator<Item = (usize, u64)> {
+    d.on.iter().enumerate().filter_map(move |(i, t)| {
+        let s = schedule::read(t.schedule.as_ref()?, t.zone.as_deref()).ok()?;
+        Some((i, s.next(now)?))
+    })
+}
+/// Sets a timer for each schedule. Timers of earlier versions do nothing when they ring.
+pub fn arm(tx: &mut Tx, w: &Workflow, d: &Definition) -> Result<(), Fault> {
+    for (trigger, at) in due(d, tx.now()) {
+        ring_at(tx, w, trigger, at)?;
+    }
+    Ok(())
+}
+fn ring_at(tx: &mut Tx, w: &Workflow, trigger: usize, at: u64) -> Result<(), Fault> {
+    let what = json!({ "workflow": w.id, "version": w.version, "trigger": trigger, "due": at });
+    tx.at(SCHEDULE, &w.place, what, at).map(|_| ())
+}
+/// A schedule is due. After a time when no server ran, it starts once and not once for each time
+/// missed.
+pub fn on_due(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
+    let id = payload["workflow"].as_str().unwrap_or_default().to_owned();
+    let Some(w) = tx.get::<Workflow>(&id)? else { return Ok(()) };
+    if payload["version"] != w.version || w.status == Status::Removed {
+        return Ok(());
+    }
+    let trigger = payload["trigger"].as_u64().and_then(|t| usize::try_from(t).ok()).unwrap_or(usize::MAX);
+    let d = version(tx, &w.id, w.version)?.definition;
+    let Some(t) = d.on.get(trigger) else { return Ok(()) };
+    if let Some((_, at)) = due(&d, tx.now()).find(|(i, _)| *i == trigger) {
+        ring_at(tx, &w, trigger, at)?;
+    }
+    let e = Event {
+        kind: "schedule".into(),
+        subject: subject(&w.id),
+        scope: w.place.clone(),
+        data: json!({ "schedule": t.schedule, "zone": t.zone, "due": payload["due"] }),
+        untrusted: false,
+        audited: false,
+    };
+    let event = seen(tx, &e);
+    consider(tx, &w, &d, &[t], StartedBy::Schedule, &e, &event, None)
 }
 
 /// Goes on with a step that waited for this event.
