@@ -40,7 +40,7 @@ The rules for the merge queue, leases through review (TKT-24), and run states ar
 
 ## Working together
 
-- **Shared files.** Adding an area is one line each in `Cargo.toml`, `crates/app/src/lib.rs`, and `web/src/areas.ts`. Conflicts there are resolved by keeping both lines.
+- **Shared files.** Adding an area is one line each in `Cargo.toml`, `crates/app/src/lib.rs`, and `web/src/areas.ts`. Lines added at the same place merge by themselves, because `.gitattributes` keeps both.
 - **Changing the kernel** affects everyone. Make it a pull request of its own, small, and landed quickly.
 - **Needing something from another area:** define a trait in your crate for what you need, use a simple stand-in in tests, and connect it in `crates/app` when the other side lands.
 - **Land small and often.** An operation with its simulation is a good size. Unfinished screens stay out of `web/src/areas.ts`.

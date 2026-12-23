@@ -154,6 +154,16 @@ def have(sha):
 
 def bring_in(sha):
     """Merges a commit into what is checked out. False, with nothing changed, when it conflicts."""
+    if not merge(sha):
+        return False
+    # Lists where both lines were kept, see .gitattributes, may be out of order.
+    run("cargo", "fmt", "--all", ok=True)
+    if git("status", "--porcelain"):
+        git("commit", "-q", "-a", "-m", "Format")
+    return True
+
+
+def merge(sha):
     have(sha)
     if run("git", "merge", "-q", "--no-edit", sha, ok=True).returncode == 0:
         return True
