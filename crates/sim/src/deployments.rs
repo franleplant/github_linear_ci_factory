@@ -74,7 +74,7 @@ impl Code for Good {
 }
 fn server(store: &Arc<FaultyStore>) -> Engine {
     let vault = Vault::new(vec![[3; 32]]).unwrap();
-    Engine::new(app::registry(), store.clone()).with(vault).with(Repositories(Arc::new(Good)))
+    app::engine(store.clone(), files::store::Files::memory()).with(vault).with(Repositories(Arc::new(Good)))
 }
 
 struct Sim {

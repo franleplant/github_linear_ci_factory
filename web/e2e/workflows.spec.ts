@@ -1,5 +1,5 @@
 import { expect, look, say, test } from "./film";
-import { Machine } from "./machine";
+import { Machine } from "./stand-in";
 import { Agent, open, signIn } from "./product";
 import { Repository } from "./repository";
 

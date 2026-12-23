@@ -7,7 +7,7 @@ use objects::object::Mode;
 use objects::{Oid, Source, walk};
 use workflows::expr::fits;
 use workflows::in_code::{self, Code, CodeFile, FOLDER};
-use workflows::model::{Check, CheckEnded, CheckState};
+use workflows::model::{Check, CheckEnded, CheckState, Contents, FailedCase};
 
 /// The most files, and bytes in one, that are looked at.
 const FILES: usize = 200;
@@ -84,6 +84,12 @@ pub fn on_check(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             return Ok(());
         }
         let tree = code.commit(id).map_err(code::packs::fault)?.tree;
+        // The queue counts tries, and says itself what passed on a version it made. And what passed
+        // on exactly these contents stays that way (MQ-5).
+        let known = code::checks::not_passed(tx, &r, tree, std::slice::from_ref(&name))?.is_empty();
+        if queue::line::is_ours(tx, &repo, &commit)? || (known && !passed) {
+            return Ok(());
+        }
         code::checks::report(tx, &r, tree, &name, passed, c.run.as_deref().unwrap_or_default())
     })
 }
@@ -91,6 +97,9 @@ pub fn on_check(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
 /// How workflows know whether code can be relied on.
 pub struct Trust;
 impl Code for Trust {
+    fn cases(&self, v: &View, workflow: &str, contents: &Contents) -> Result<Vec<FailedCase>, Fault> {
+        crate::queue::cases(v, workflow, contents)
+    }
     fn fingerprint(&self, v: &View, repo: &str, commit: &str, patterns: &[String]) -> Result<Option<String>, Fault> {
         v.as_system("only whether files changed is learned from it", |v| {
             let (Some(r), Ok(id)) = (v.get::<Repo>(&repo.to_owned())?, commit.parse::<Oid>()) else { return Ok(None) };

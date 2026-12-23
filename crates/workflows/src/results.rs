@@ -406,6 +406,41 @@ pub(crate) fn repeated(v: &View, run: &Run, s: &StepRun) -> Result<Repeated, Fau
     })
 }
 
+/// Which of these cases the steps of a run that ended did not try, though they were to. `check` is
+/// one that the run just gave, so the step that gives it has ended as well. A test that someone set
+/// aside may fail, and one in a step that the workflow no longer has was not tried.
+pub fn untried(v: &View, run: &Run, check: &str, cases: Vec<FailedCase>) -> Result<Vec<FailedCase>, Fault> {
+    if cases.is_empty() {
+        return Ok(cases);
+    }
+    let d = crate::engine::version(v, &run.workflow, run.version)?.definition;
+    let steps = v.list::<StepRun>(&(&run.id,), None, usize::MAX)?.items;
+    let mut tried: BTreeMap<String, Option<Vec<Case>>> = BTreeMap::new();
+    for id in cases.iter().map(|c| &c.step) {
+        if tried.contains_key(id) {
+            continue;
+        }
+        let gives = d.steps.iter().any(|s| s.id == *id && s.check.as_deref() == Some(check));
+        let whole = steps.iter().find(|s| s.id == *id && s.item == 0);
+        let ended = gives
+            || !d.steps.iter().any(|s| s.id == *id)
+            || whole.is_some_and(|s| rules::runs::Step::from(s.state).has_ended());
+        let mut found = Vec::new();
+        for s in steps.iter().filter(|s| s.id == *id) {
+            let from = s.reused_from.as_ref().unwrap_or(&s.run);
+            for suite in v.list::<Suite>(&(from, s.at, s.item, s.attempt), None, usize::MAX)?.items {
+                found.extend(suite.cases(v)?.into_iter().filter(|c| c.outcome != TestOutcome::Skipped));
+            }
+        }
+        tried.insert(id.clone(), ended.then_some(found));
+    }
+    let was = |c: &FailedCase| match tried.get(&c.step) {
+        Some(Some(all)) => all.iter().any(|o| o.test == c.test && (c.seed.is_none() || o.seed == c.seed)),
+        _ => true,
+    };
+    Ok(cases.into_iter().filter(|c| !was(c)).collect())
+}
+
 /// If every test that failed in this attempt is set aside, how many there are.
 pub(crate) fn only_set_aside(tx: &Tx, doing: &Doing, a: &Attempt, step: &str) -> Result<Option<usize>, Fault> {
     let suites = tx.list::<Suite>(&(&a.run, a.at, a.item, a.attempt), None, usize::MAX)?.items;

@@ -26,6 +26,7 @@ import {
   levels,
   subjectFrom,
   useGlance,
+  useKind,
   useSubjects,
   useTeams,
 } from "../../ui";
@@ -85,9 +86,10 @@ function ChangeSponsor(p: { agent: string }) {
 
 /** A place they were given access to, by its name if you can see it. */
 function Reached(p: { place: string; level: string }) {
+  const { kind } = useKind(p.place);
   const { data } = useGlance(p.place);
-  // Some places have no page of their own yet.
-  return <Row title={data?.title ?? p.place} {...(data ? { to: `/at/${p.place}` } : {})} meta={p.level} />;
+  // Not every place has a page of its own.
+  return <Row title={data?.title ?? p.place} {...(kind ? { to: `/at/${p.place}` } : {})} meta={p.level} />;
 }
 
 export function OneMember() {
