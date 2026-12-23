@@ -35,7 +35,7 @@ It answers:
 | `file` | text | Optional. SHA-256 of the file it reads. |
 | `state` | writing\|done\|failed\|reading\|ready\|stopped |  |
 | `round` | number | How often it was read. Repeating it begins the next round. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
 | `counts` | {comment, link, ticket} |  |
@@ -81,7 +81,7 @@ It answers:
 | `file` | text | Optional. SHA-256 of the file it reads. |
 | `state` | writing\|done\|failed\|reading\|ready\|stopped |  |
 | `round` | number | How often it was read. Repeating it begins the next round. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
 | `counts` | {comment, link, ticket} |  |
@@ -160,7 +160,7 @@ It answers:
 | `file` | text | Optional. SHA-256 of the file it reads. |
 | `state` | writing\|done\|failed\|reading\|ready\|stopped |  |
 | `round` | number | How often it was read. Repeating it begins the next round. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
 | `counts` | {comment, link, ticket} |  |
@@ -397,7 +397,7 @@ It answers:
 | `file` | text | Optional. SHA-256 of the file it reads. |
 | `state` | writing\|done\|failed\|reading\|ready\|stopped |  |
 | `round` | number | How often it was read. Repeating it begins the next round. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
 | `counts` | {comment, link, ticket} |  |
@@ -495,7 +495,7 @@ It answers:
 | `file` | text | Optional. SHA-256 of the file it reads. |
 | `state` | writing\|done\|failed\|reading\|ready\|stopped |  |
 | `round` | number | How often it was read. Repeating it begins the next round. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
 | `counts` | {comment, link, ticket} |  |
@@ -540,7 +540,7 @@ It answers:
 | `file` | text | Optional. SHA-256 of the file it reads. |
 | `state` | writing\|done\|failed\|reading\|ready\|stopped |  |
 | `round` | number | How often it was read. Repeating it begins the next round. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
 | `counts` | {comment, link, ticket} |  |
