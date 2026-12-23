@@ -1,0 +1,24 @@
+name = "Test a Go module"
+about = "Runs go vet and go test"
+help = """
+Add proxy.golang.org and sum.golang.org to may.reach.
+"""
+on = [{ called = true }]
+inputs = [
+  { name = "folder", about = "Where go.mod is", default = "." },
+  { name = "go", about = "The version of Go", default = "1" },
+]
+
+[may]
+reach = ["proxy.golang.org", "sum.golang.org"]
+
+[[steps]]
+id = "test"
+image = "docker.io/library/golang:{{ inputs.go }}"
+env = { FOLDER = "{{ inputs.folder }}" }
+run = """
+cd "$FOLDER"
+go vet ./...
+go test ./...
+"""
+cache = [{ name = "go", paths = ["/go/pkg/mod", "/root/.cache/go-build"] }]

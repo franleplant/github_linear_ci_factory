@@ -173,14 +173,20 @@ fn examples(text: &str) -> impl Iterator<Item = &str> {
 
 /// Shown only as refused, until what they need is there. Take them out then, and show them working.
 const NOT_YET: &[(&str, &str)] = &[
+    ("chat.connect_channel", "needs a second organization, and guides have one"),
+    ("chat.disconnect_channel", "needs a channel of a second organization"),
+    ("chat.set_shared_members", "needs a channel of a second organization"),
     ("account.cancel_recovery", "needs someone recovering the account, and nobody is"),
     ("tickets.hand_back", "needs a pull request, and there are none yet"),
+    ("checks.report", "needs a repository with files in it, and guides push nothing"),
     ("pulls.approve", "needs a change by someone else, and only one person is here"),
     ("queue.allow_try", "needs a change that failed too often, and nothing fails here"),
     ("queue.let_cases_go", "needs a test that failed and is gone, and nothing fails here"),
     ("programs.remove", "needs a connected program, and guides connect none"),
     ("search.ask", "needs a model, and guides connect none"),
     ("search.answer", "needs a question that was asked"),
+    ("search.suggest", "needs a model, and guides connect none"),
+    ("search.suggestion", "needs a suggestion that was asked for"),
     ("tickets.guidance", "needs a repository with files in it, and guides push nothing"),
 ];
 
@@ -195,13 +201,9 @@ const OWED: &[&str] = &[
     "agents.tell",
     "agents.transcript",
     "agents.work",
-    "chat.",
     "connections.",
-    "decisions.",
     "deployments.",
     "evidence.",
-    "targets.",
-    "usage.",
     "budgets.list",
     "code.about_path",
     "code.accept",

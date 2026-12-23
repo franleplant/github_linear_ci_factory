@@ -94,7 +94,7 @@ It takes:
 |---|---|---|
 | `run` | text |  |
 | `at` | number | Optional. The step's position, from `runs.get`. All steps if left out. |
-| `base` | text | Optional. The commit to compare with, such as where the branch began. The run of the same step before this one, if left out or if that commit has no results. |
+| `base` | text | Optional. The commit to compare with, such as where the branch began. If left out, or if that commit has no results: the latest run before this one for the default branch, or else the one before. |
 | `search` | text | Optional. Only tests with this in their name. |
 | `slowest` | yes or no | Optional. The slowest first, instead of the failures. |
 | `limit` | number | Optional. At most this many. 200 if left out. |
@@ -108,7 +108,7 @@ It answers:
 | `skipped` | number |  |
 | `millis` | number |  |
 | `gone` | list of text | Tests that the base had and this run does not. |
-| `compared_with` | text | Optional. The run it was compared with. |
+| `compared_with` | {run, commit} | Optional. The run it was compared with. |
 | `tests` | list of {test, file, outcome, millis, seed, message, step, at, item, change, unreliable, set_aside_until} |  |
 | `matching` | number | How many match, of which `tests` shows the first. |
 
@@ -201,7 +201,7 @@ plumbline tests take-back $FLOW test "cart > sums prices"
 
 ## Unreliable tests
 
-Tests that passed and failed on the same contents, with who looks after each and whether it is set aside.
+Tests that passed and failed on the same contents, with who looks after each and whether it is set aside. Of every place you can see, if you name none.
 
 Changes nothing.
 
@@ -215,7 +215,7 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `place` | text |  |
+| `place` | text | Optional. |
 | `after` | text | Optional. |
 
 It answers:
@@ -226,6 +226,6 @@ It answers:
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
-FLOW=$(plumbline tests unreliable repo:$WEB --only items.0.workflow)
-plumbline tests unreliable repo:$WEB
+FLOW=$(plumbline tests unreliable --place repo:$WEB --only items.0.workflow)
+plumbline tests unreliable --place repo:$WEB
 ```

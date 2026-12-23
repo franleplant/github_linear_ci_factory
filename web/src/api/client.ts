@@ -55,6 +55,14 @@ export async function upload(file: File): Promise<Ops["files.put"]["output"]> {
 }
 /** Where an image, a video or a download comes from. */
 export const fileUrl = (id: string): string => `/files/${org()}/${id}`;
+/** Where a running copy of a change is shown. It has an address of its own, to which this leads. */
+export const previewUrl = (id: string): string => `/enter/${org()}/${id}`;
+/** A connection to a terminal: bytes both ways, and its size as text. */
+export function openTerminal(id: string): WebSocket {
+  const socket = new WebSocket(`${location.origin.replace(/^http/, "ws")}/terminal/${org()}/${id}`);
+  socket.binaryType = "arraybuffer";
+  return socket;
+}
 /** The contents of a kept file, or nothing if it is gone or may not be read. */
 export async function fileBytes(id: string): Promise<ArrayBuffer | null> {
   const r = await fetch(fileUrl(id));
@@ -73,6 +81,8 @@ export type Asking = {
   key?: string;
   /** Refuse if this object, such as `ticket:k3f9`, changed since this version. */
   expect?: { subject: string; version: number };
+  /** The suggestion of a model that this agrees to, so that the record says so (NAV-12). */
+  suggestion?: string;
 };
 export type Happening = { kind: string; subject: string };
 
@@ -92,6 +102,7 @@ type Reply = { output: unknown; events: Happening[]; seq: number; current?: numb
 async function ask(op: OpName, input: unknown, asking: Asking & { preview?: boolean }, headers: Record<string, string> = {}): Promise<Reply> {
   if (asking.key) headers["idempotency-key"] = asking.key;
   if (asking.expect) headers["expect-version"] = `${asking.expect.subject}@${asking.expect.version}`;
+  if (asking.suggestion) headers.suggestion = asking.suggestion;
   if (asking.preview) headers.preview = "true";
   // What is about one's own account is in no organization.
   const path = `/api/v1/${org() || "-"}/${op}`;

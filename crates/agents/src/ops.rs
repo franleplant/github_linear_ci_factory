@@ -301,7 +301,8 @@ fn give(tx: &mut Tx, m: &Member, old: Option<&Definition>, new: &Definition) -> 
             continue;
         }
         if tx.level(&place)? >= Level::Manage {
-            let i = ::access::teams::GiveAccessIn { place, to: grant, level: level.into() };
+            let why = Some("Its definition asks for less now.".to_owned());
+            let i = ::access::teams::GiveAccessIn { place, to: grant, level: level.into(), why };
             ::access::teams::GiveAccess::run(tx, i)?;
         } else if level > Level::None && tx.level_for(&Actor::member(&m.id, "run"), &place)? < level {
             waits_for.push(place);

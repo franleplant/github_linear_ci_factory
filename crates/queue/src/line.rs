@@ -528,8 +528,13 @@ impl Working {
             }
         }
         for c in &t.checks {
+            // What another service reported is kept as that, and never as a result of our own (CI-19).
+            if code::checks::unlabelled(&c.name).is_some() {
+                continue;
+            }
             // A pass on exactly these contents stays one, whatever ran on them since (MQ-5).
-            if !code::checks::not_passed(tx, &self.repo, t.tree, std::slice::from_ref(&c.name))?.is_empty() {
+            let known = (self.repo.id.clone(), t.tree.to_string(), c.name.clone());
+            if tx.get::<code::checks::CheckResult>(&known)?.is_none_or(|r| !r.passed) {
                 code::checks::report(tx, &self.repo, t.tree, &c.name, true, &c.passed_in().unwrap_or_default())?;
             }
         }
@@ -957,6 +962,19 @@ pub fn result(tx: &mut Tx, repo: &str, commit: &str, check: &str, passed: bool, 
     }
     Ok(())
 }
+/// Another service said something about contents that a test may be waiting for.
+fn reported(tx: &mut Tx, repo: &str, tree: &str, check: &str) -> Result<(), Fault> {
+    let mut all = tx.by::<Test>("tree", &(repo, tree), None, usize::MAX)?.items;
+    all.retain(|t| t.ended.is_none());
+    for mut t in all {
+        let now = build::reported(tx, &t, check.to_owned())?;
+        let Some(c) = t.checks.iter_mut().find(|c| c.name == check) else { continue };
+        *c = now;
+        tx.put(&t)?;
+        look_soon(tx, &t.repo, &t.branch)?;
+    }
+    Ok(())
+}
 fn failed_try(run: &str, at: u64) -> Try {
     Try { run: run.into(), passed: false, silent: false, untried: vec![], failing: vec![], at }
 }
@@ -1067,6 +1085,9 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         "check.finished" => {
             let Some(run) = e.data["run"].as_str() else { return Ok(()) };
             result(tx, &text("repo"), &text("commit"), &text("name"), e.data["passed"] == true, run)
+        }
+        "check.reported" if code::checks::unlabelled(&text("check")).is_some() => {
+            reported(tx, &text("repo"), &text("tree"), &text("check"))
         }
         "run.finished" => run_ended(tx, &text("run")),
         _ => Ok(()),

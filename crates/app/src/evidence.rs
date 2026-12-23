@@ -47,12 +47,7 @@ pub fn links() -> Links {
             let now = |u: Unsteady| u.aside.filter(|a| a.until > v.now()).map(|a| (u.test, a));
             // It takes write access to set one aside, so its reason can be relied on.
             let origin = |why: &str| Origin { hash: kernel::log::sha256_hex(why.as_bytes()), untrusted: None };
-            let said = |a: Aside| Said {
-                by: Author { member: a.by, client: None, run: None },
-                at: a.at,
-                origin: origin(&a.reason),
-                why: a.reason,
-            };
+            let said = |a: Aside| Said { by: a.by, at: a.at, origin: origin(&a.reason), why: a.reason };
             Ok(all.into_iter().filter_map(now).map(|(test, a)| (test, said(a))).collect())
         },
         demands,
@@ -331,6 +326,10 @@ fn step_ended(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         _ => return Ok(()),
     };
     let doing = Doing::load(tx, text("run"))?;
+    // A trial shows what a workflow would do, and says nothing about the code.
+    if doing.run.trial.is_some() {
+        return Ok(());
+    }
     let item = e.data["item"].as_u64().unwrap_or(0);
     let Some(i) = doing.steps.iter().position(|s| s.id == text("step") && s.item == item) else { return Ok(()) };
     let s = &doing.steps[i];
