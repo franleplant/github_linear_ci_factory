@@ -57,7 +57,7 @@ export function AgentList() {
                   to={`/agents/a/${a.member.id}`}
                   lead={<Avatar member={a.member} />}
                   title={a.member.name}
-                  meta={a.about || (a.member.sponsor && "member" in a.member.sponsor ? t("Answered for by {name}", { name: name(a.member.sponsor.member) }) : undefined)}
+                  meta={a.about ? <span dir="auto">{a.about}</span> : (a.member.sponsor && "member" in a.member.sponsor ? t("Answered for by {name}", { name: name(a.member.sponsor.member) }) : undefined)}
                   status={
                     a.paused ? (
                       <StatusMark mark="paused" tone="wait">{t("Paused, nobody answers for it")}</StatusMark>
@@ -198,7 +198,7 @@ export function OneAgent() {
             {version !== undefined && <Notice title={t("This is an earlier version")}>{t("The agent works by the latest one. To go back to this one, edit the agent and save this text again.")}</Notice>}
             {d ? (
               <>
-                {d.about && <p>{d.about}</p>}
+                {d.about && <p dir="auto">{d.about}</p>}
                 <Section title={t("Instructions")}>
                   <Said text={d.instructions ?? ""} />
                 </Section>

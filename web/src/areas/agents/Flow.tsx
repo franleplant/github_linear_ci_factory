@@ -29,7 +29,7 @@ function Days(p: { days: FlowDay[] }) {
       <ol style={{ gridTemplateColumns: `repeat(${p.days.length}, minmax(2px, 24px))` }}>
         {p.days.map((d) => {
           const { succeeded, failed, cost } = d.ended;
-          const said = `${shortDate(d.until)}: ${plural(succeeded, { one: "{n} succeeded", other: "{n} succeeded" })}, ${plural(failed, { one: "{n} failed", other: "{n} failed" })}, ${dollars(cost)}`;
+          const said = t("{day}: {done}, {failed}, {cost}", { day: shortDate(d.until), done: plural(succeeded, { one: "{n} succeeded", other: "{n} succeeded" }), failed: plural(failed, { one: "{n} failed", other: "{n} failed" }), cost: dollars(cost) });
           return (
             <li key={d.until} title={`${said}\n${t("24 hours up to {time}", { time: fullTime(d.until) })}`}>
               <span className="unseen">{said}</span>
@@ -103,7 +103,7 @@ function Lane(p: { lane: FlowLane }) {
     lane.ended.cost > 0 && dollars(lane.ended.cost),
   ].filter(Boolean);
   return (
-    <section className="lane" aria-label={lane.name}>
+    <section className="lane" aria-label={t("Work of {name}", { name: lane.name })}>
       <header>
         <h2>
           <Link to={lane.agent ? `/agents/a/${lane.agent}` : `/agents/w/${lane.workflow}`}>

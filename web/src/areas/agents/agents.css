@@ -50,7 +50,8 @@
 .helpers > li { border-inline-start: 2px solid var(--edge); padding-inline-start: var(--s4); display: grid; gap: var(--s2); }
 .ready { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 32ch), 1fr)); gap: var(--s4); }
 .ready > li { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s4); display: flex; flex-direction: column; align-items: start; gap: var(--s2); }
-.ready > li > button { margin-block-start: auto; }
+.ready > li > button { margin-block-start: auto; max-inline-size: 100%; white-space: normal; text-align: start; }
+.ready h2 { font-size: inherit; }
 .memory { list-style: none; padding: 0; display: grid; gap: var(--s4); }
 .memory > li { border-block-end: 1px solid var(--line); padding-block-end: var(--s4); display: grid; gap: var(--s2); }
 .milestones [aria-current] { font-weight: 560; }

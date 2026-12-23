@@ -3,7 +3,7 @@ import { Plus } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import { useRead } from "../../api/client";
 import type { ReadyMadeAsks, ReadyMadeGroup, ReadyMadeWorkflow, Scope } from "../../api/ops.gen";
-import { t } from "../../text";
+import { fromServer, t } from "../../text";
 import { FormButton, Loaded, Section, SelectField, TextField, CheckField } from "../../ui";
 import { AreaPage } from "./Agents";
 
@@ -26,7 +26,7 @@ function Add(p: { r: ReadyMadeWorkflow }) {
   return (
     <FormButton
       op="agents.add_ready_made"
-      label={t("Add {name}", { name: r.name })}
+      label={t("Add {name}", { name: fromServer(r.name) })}
       submit={t("Add")}
       icon={<Plus aria-hidden="true" />}
       input={(form) => {
@@ -66,8 +66,8 @@ export function Ready() {
                   <ul className="ready">
                     {items.map((r) => (
                       <li key={r.id}>
-                        <h3>{r.name}</h3>
-                        <p>{r.about}</p>
+                        <h3>{fromServer(r.name)}</h3>
+                        <p>{fromServer(r.about)}</p>
                         <p className="small muted">{r.agents.map((a) => (a.dollars != null ? t("{agent}, at most {n} dollars each time", { agent: a.name, n: a.dollars }) : a.name)).join(", ")}</p>
                         <Add r={r} />
                       </li>

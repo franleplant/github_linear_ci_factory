@@ -14,7 +14,7 @@ const cost = (n: number | null | undefined) => dollars((n ?? 0) * 1e6);
 
 function ModelTable(p: { models: Model[] }) {
   return (
-    <div className="scroll">
+    <div className="scroll" role="region" aria-label={t("Its models")} tabIndex={0}>
       <table className="models">
         <thead>
           <tr>
@@ -29,7 +29,7 @@ function ModelTable(p: { models: Model[] }) {
           {p.models.map((m) => (
             <tr key={m.name}>
               <td>
-                {m.title || m.name} <span className="mono small muted">{m.name}</span>
+                <bdi>{m.title || m.name}</bdi> <span className="mono small muted">{m.name}</span>
               </td>
               <td className="tabular">{number(m.context)}</td>
               <td className="tabular">{number(m.output)}</td>
@@ -145,7 +145,7 @@ export function Models() {
       >
         {(x) =>
           x.items.map((p) => (
-            <section key={p.id} className="provider" aria-label={p.name}>
+            <section key={p.id} className="provider" aria-label={t("Provider {name}", { name: p.name })}>
               <header>
                 <h2>
                   <bdi>{p.name}</bdi>

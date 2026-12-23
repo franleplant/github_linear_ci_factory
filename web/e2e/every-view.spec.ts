@@ -54,7 +54,7 @@ test("every view can be used with the keyboard alone, and shows where it is", as
     await open(page, path);
     await settle(page);
     const wanted = await page.evaluate(() => {
-      const all = [...document.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, [tabindex='0']")];
+      const all = [...document.querySelectorAll<HTMLElement>("a[href], button, summary, input, select, textarea, [tabindex='0']")];
       const seen = all.filter((e) => e.checkVisibility() && !e.matches(":disabled, [tabindex='-1']") && !e.closest("[inert], [aria-hidden=true]"));
       seen.forEach((e, i) => {
         e.dataset.stop = String(i);
@@ -90,10 +90,12 @@ const failures = [
   { name: "a defect", state: "error", answer: refusal("broken", 500) },
   { name: "offline", state: "offline", answer: null },
 ];
-test("every view says so when it is loading, offline, broken or closed to the reader", async ({ page }) => {
+// Each view is opened many times, so they are shared out between tests that run side by side.
+const parts = 4;
+const unwell = async (page: Page, part: number) => {
   const defects: string[] = [];
   page.on("pageerror", (e) => defects.push(`${page.url()}: ${e.message}`));
-  for (const { path, reads } of await views(page)) {
+  for (const { path, reads } of (await views(page)).filter((_, i) => i % parts === part)) {
     const failing = async (ops: string[], answer: (typeof failures)[number]["answer"] | "never") => {
       await page.unrouteAll({ behavior: "ignoreErrors" });
       await page.route(new RegExp(`/api/${org}/(${ops.join("|").replaceAll(".", "\\.")})$`), async (route) => {
@@ -119,7 +121,10 @@ test("every view says so when it is loading, offline, broken or closed to the re
     expect.soft(defects, path).toEqual([]);
   }
   await page.unrouteAll({ behavior: "ignoreErrors" });
-});
+};
+for (let part = 0; part < parts; part++) {
+  test(`every view says so when it is loading, offline, broken or closed to the reader, ${part + 1} of ${parts}`, ({ page }) => unwell(page, part));
+}
 
 test("a new organization is told what to do on every view", async ({ page }) => {
   await signInToEmpty(page);
@@ -161,6 +166,8 @@ test("no text on any view is left out of translation", async ({ page }) => {
       for (const e of document.querySelectorAll("[aria-label], [title], [placeholder]"))
         for (const a of ["aria-label", "title", "placeholder"]) {
           const v = e.getAttribute(a);
+          // React Aria has translations of its own for the button with which a screen reader leaves a dialog.
+          if (v === "Dismiss" && e.matches("button[tabindex='-1']")) continue;
           if (v && e.tagName !== "TIME" && /\p{L}{2}/u.test(plain(v))) out.push(`${a}: ${v}`);
         }
       return out;

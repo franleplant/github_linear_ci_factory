@@ -4,7 +4,7 @@ import { ArrowRight, Wrench } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { titleOf, useRead } from "../../api/client";
 import { type AgentOutcome, type AgentWork, type OpName, type StepRun, type ToolResult, type TranscriptEntry, ops } from "../../api/ops.gen";
-import { duration, number, plural, t } from "../../text";
+import { fromServer, duration, number, plural, t } from "../../text";
 import { Act, Facts, Form, FormButton, Loaded, Reference, Said, StatusMark, Tag, TextField, Time, Who, useNow } from "../../ui";
 import { RunMark, StepMark, dollars } from "./parts";
 
@@ -308,7 +308,7 @@ export function AgentStep(p: Which) {
                     <progress value={share} max={1} aria-label={t("Part of its limit used")} />
                   </span>,
                 ],
-                [t("Time"), duration((work.ended_at ?? now) - work.started_at)],
+                [t("Time"), t("{time}", { time: duration((work.ended_at ?? now) - work.started_at) })],
                 [t("Model"), t("{model}, asked {n} times", { model: work.model, n: work.requests })],
                 [t("Read and written"), t("{read} and {written} tokens", { read: number(work.used.input + work.used.cache_read + work.used.cache_write), written: number(work.used.output) })],
               ]}
@@ -366,7 +366,7 @@ export function RunInPlace(p: { run: string }) {
               {about && <Reference subject={about} />}
               {run.untrusted && <Tag tone="wait">{t("Read something from outside")}</Tag>}
             </div>
-            {run.note && <p className="muted">{run.note}</p>}
+            {run.note && <p className="muted">{fromServer(run.note)}</p>}
             <ol className="run-steps">
               {steps.map((s) => (
                 <li key={`${s.at}:${s.item}`} data-kind={s.kind}>

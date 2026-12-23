@@ -66,7 +66,7 @@ function OfWorkflow(p: Props) {
   const allow = (more: Partial<WorkflowPermissions>) => onChange({ ...d, may: { ...may, ...more } });
   return (
     <>
-      <h3>{t("The whole workflow")}</h3>
+      <h2>{t("The whole workflow")}</h2>
       <p className="hint">{t("Choose a step in the drawing to change it. The plus signs add one.")}</p>
       <Line label={t("Name")} value={d.name} required problem={problem("name")} onChange={(name) => onChange({ ...d, name })} />
       <Line label={t("What it is for")} value={d.about ?? ""} problem={problem("about")} onChange={(about) => onChange({ ...d, about })} />
@@ -163,7 +163,7 @@ function OfStart(p: Props) {
   const set = (next: WorkflowTrigger[]) => p.onChange({ ...d, on: next });
   return (
     <>
-      <h3>{t("What starts it")}</h3>
+      <h2>{t("What starts it")}</h2>
       {on.length === 0 && <p className="hint">{t("Nothing starts it yet. Any one of the things you add here does.")}</p>}
       {on.map((x, i) => {
         const source = sourceOf(x);
@@ -261,7 +261,7 @@ function OfStep(p: Props & { step: Step; put: (text: string) => void }) {
   const [idProblem, setIdProblem] = useState<string>();
   return (
     <>
-      <h3>{kinds[kind].name}</h3>
+      <h2>{kinds[kind].name}</h2>
       {wrong.some((x) => !shown.has(x.field)) && (
         <ul className="problems" role="status">
           {wrong

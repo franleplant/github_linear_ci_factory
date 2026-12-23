@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { org, useAct, useRead } from "../../api/client";
 import type { Connection, ConnectionTool, Ops, OutsideService } from "../../api/ops.gen";
-import { plural, t } from "../../text";
+import { fromServer, plural, t } from "../../text";
 import { Act, CheckField, Copyable, FormButton, Loaded, Notice, Page, PlaceAccess, Section, StatusMark, Tag, TextField, Time, longSecret } from "../../ui";
 import { AreaPage } from "./Agents";
 
@@ -21,12 +21,12 @@ const insideHint = t("Agents may then tell it things from private places that al
 
 function Fields(p: { s: OutsideService; c?: Connection }) {
   const { s, c } = p;
-  const keyHint = [s.key, c?.has_key ? t("Leave it empty to keep the one there is.") : s.key_optional && t("Leave it empty if it asks for none.")].filter(Boolean).join(" ");
+  const keyHint = [s.key && fromServer(s.key), c?.has_key ? t("Leave it empty to keep the one there is.") : s.key_optional && t("Leave it empty if it asks for none.")].filter(Boolean).join(" ");
   return (
     <>
       {s.key && <TextField name="key" type="password" mono label={t("Key")} hint={keyHint} required={!s.key_optional && !c?.has_key} autoFocus />}
       {(s.own_address || !s.address) && s.id !== "email" && (
-        <TextField name="address" type="url" mono label={t("Address")} {...(s.own_address ? { hint: s.own_address } : {})} defaultValue={c?.address ?? s.address ?? ""} required />
+        <TextField name="address" type="url" mono label={t("Address")} {...(s.own_address ? { hint: fromServer(s.own_address) } : {})} defaultValue={c?.address ?? s.address ?? ""} required />
       )}
       <TextField name="name" label={t("What to call it")} defaultValue={c?.name ?? s.name} maxLength={60} required />
     </>
@@ -86,11 +86,11 @@ export function Connections() {
           <ul className="ready">
             {items.map((c) => (
               <li key={c.id}>
-                <h3>
+                <h2>
                   <Link to={`/agents/connections/${c.id}`}>
                     <bdi>{c.name}</bdi>
                   </Link>
-                </h3>
+                </h2>
                 <Health c={c} />
                 <p className="small muted">
                   <span className="mono">@{c.id}</span>{" "}
@@ -108,8 +108,8 @@ export function Connections() {
               <ul className="ready">
                 {x.items.map((s) => (
                   <li key={s.id}>
-                    <h3>{s.name}</h3>
-                    <p>{s.about}</p>
+                    <h3>{fromServer(s.name)}</h3>
+                    <p>{fromServer(s.about)}</p>
                     <Connect s={s} taken={items.map((c) => c.id)} />
                   </li>
                 ))}
@@ -125,6 +125,8 @@ export function Connections() {
 function ToolLine(p: { c: Connection; x: ConnectionTool; can: boolean }) {
   const { c, x } = p;
   const allow = useAct("connections.allow");
+  // What an MCP server says of its tools is its own.
+  const ours = c.service !== "mcp";
   const others = c.tools.filter((y) => y.allowed && y.name !== x.name).map((y) => y.name);
   return (
     <li>
@@ -138,7 +140,7 @@ function ToolLine(p: { c: Connection; x: ConnectionTool; can: boolean }) {
         <span className="mono">{x.name}</span>
         {x.changes && <Tag tone="wait">{t("Changes things there")}</Tag>}
       </label>
-      <p className="small muted">{x.about}</p>
+      <p className="small muted" {...(ours ? {} : { dir: "auto" })}>{ours ? fromServer(x.about) : x.about}</p>
       {x.differs && <p className="refusal">{t("The server describes this tool differently than when it was allowed. Read it again before you allow it.")}</p>}
     </li>
   );
@@ -166,7 +168,7 @@ function Listening(p: { x: One }) {
       </p>
       {can_manage && (
         <>
-          <p>{setup}</p>
+          <p>{fromServer(setup)}</p>
           <Copyable label={t("Address")} value={address} />
           {made && <Copyable label={t("Secret")} value={made} hint={t("Copy it now. It is not shown again.")} />}
           <div className="actions">
