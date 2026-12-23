@@ -73,6 +73,14 @@ export async function inPerson(page: Page, tool: string, input: object): Promise
   await window.close();
 }
 
+/** The same without a window: what Sam decides on screen, for scripts that show something else. */
+export async function asSam(request: APIRequestContext, tool: string, input: object): Promise<any> {
+  const cookie = sam().cookies.map((c) => `${c.name}=${c.value}`).join("; ");
+  const answer = await request.post(`/api/v1/${org}/${tool.replace("_", ".")}`, { data: input, headers: { cookie } });
+  expect(answer.ok(), await answer.text()).toBe(true);
+  return answer.json();
+}
+
 export class Agent {
   private readonly request: APIRequestContext;
   /** Also its password for Git. */
