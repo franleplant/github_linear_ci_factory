@@ -424,7 +424,7 @@ function SecondPerson(p: { workflow: Detail["workflow"]; waits: NonNullable<Deta
       </p>
       {widens.length > 0 && <Abilities all={widens} />}
       <div className="actions">
-        {me !== by && <Act op="workflows.accept" input={input} />}
+        {me !== by.member && <Act op="workflows.accept" input={input} />}
         <Act op="workflows.decline" input={input} />
         <Link className="button quiet" to={`/workflows/w/${p.workflow.id}/versions`}>
           {t("See what changed")}

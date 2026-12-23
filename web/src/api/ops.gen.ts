@@ -599,7 +599,7 @@ export type DeployTarget = {
 export type Deployment = {
   approvals?: (DeploymentApproval)[];
   /** The person or agent behind it. */
-  asked_by: string;
+  asked_by: Author;
   at: number;
   began_at?: number | null;
   contents: RepoContents;
@@ -642,7 +642,7 @@ export type Deployment = {
 export type DeploymentApproval = {
   approved: boolean;
   at: number;
-  by: string;
+  by: Author;
   why?: string;
 };
 export type DeploymentPhase = "part" | "health" | "back";
@@ -1107,7 +1107,7 @@ export type Look = {
 };
 export type Machine = {
   added_at: number;
-  added_by: string;
+  added_by: Author;
   /** The group that steps can ask for with `machines`. */
   group: string;
   id: string;
@@ -2196,11 +2196,11 @@ export type Run = {
 };
 /** What started a run (WF-14). */
 export type RunCause = {
+  /** Who started it by hand. */
+  author?: Author | null;
   by: RunStartedBy;
   /** Read as `event` in conditions and values: `kind`, `subject`, `place`, `data`, `at` and `actor`. */
   event: unknown;
-  /** Who started it by hand. */
-  member?: string | null;
   /** The run this one repeats (WF-15). */
   repeats?: string | null;
   /** It was started again on purpose from an event considered before (G10). */
@@ -2228,7 +2228,7 @@ export type RunForDoor = {
 };
 export type RunPause = {
   at: number;
-  by?: string | null;
+  by?: Author | null;
   cause: RunPauseCause;
   /** Other runs wait because of it, and the owner was told (WF-11). */
   told?: boolean;
@@ -2271,7 +2271,7 @@ export type Secret = {
   only_for: (Scope)[];
   place: Scope;
   set_at: number;
-  set_by: string;
+  set_by: Author;
   /** The target it belongs to. Only deployments to it are given it, once its policy allows them. */
   target?: string | null;
   used_at?: number | null;
@@ -2541,7 +2541,7 @@ export type TestPastResult = {
 /** A test whose failures do not count for a while. */
 export type TestSetAside = {
   at: number;
-  by: string;
+  by: Author;
   reason: string;
   until: number;
 };
@@ -2832,7 +2832,7 @@ export type WorkEnvironment = {
 export type Workflow = {
   about: string;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   id: string;
   /** The number of the newest version. One that waits to be accepted does not run yet. */
   latest?: number;
@@ -2930,7 +2930,7 @@ export type WorkflowLimits = {
 export type WorkflowOnBranch = {
   branch: string;
   /** Who moved the branch. */
-  by: string;
+  by: Author;
   path: string;
   repo: string;
   version: number;
@@ -3075,7 +3075,7 @@ export type WorkflowTrigger = {
 /** One saved text of a workflow. Never changed afterwards (WF-5). */
 export type WorkflowVersion = {
   at: number;
-  by: string;
+  by: Author;
   definition: WorkflowDefinition;
   number: number;
   place: Scope;
@@ -3085,12 +3085,12 @@ export type WorkflowVersion = {
 };
 export type WorkflowVersionLine = {
   at: number;
-  by: string;
+  by: Author;
   number: number;
 };
 export type WorkflowWaits = {
   /** Who brought it to the default branch. */
-  by: string;
+  by: Author;
   version: number;
   /** What it could do that the version in force cannot, in words. */
   widens: (string)[];
@@ -3639,7 +3639,7 @@ export interface Ops {
   place: Scope;
 }; output: {
   at: number;
-  by: string;
+  by: Author;
   place: Scope;
 } };
   /** Sends a message to an agent while it works. It reads it before it goes on thinking, and treats it as part of its task. */
@@ -4139,7 +4139,7 @@ export interface Ops {
 }; output: {
   approvals?: (DeploymentApproval)[];
   /** The person or agent behind it. */
-  asked_by: string;
+  asked_by: Author;
   at: number;
   began_at?: number | null;
   contents: RepoContents;
@@ -4210,7 +4210,7 @@ export interface Ops {
 }; output: {
   approvals?: (DeploymentApproval)[];
   /** The person or agent behind it. */
-  asked_by: string;
+  asked_by: Author;
   at: number;
   began_at?: number | null;
   contents: RepoContents;
@@ -4256,7 +4256,7 @@ export interface Ops {
 }; output: {
   approvals?: (DeploymentApproval)[];
   /** The person or agent behind it. */
-  asked_by: string;
+  asked_by: Author;
   at: number;
   began_at?: number | null;
   contents: RepoContents;
@@ -4303,7 +4303,7 @@ export interface Ops {
 }; output: {
   approvals?: (DeploymentApproval)[];
   /** The person or agent behind it. */
-  asked_by: string;
+  asked_by: Author;
   at: number;
   began_at?: number | null;
   contents: RepoContents;
@@ -4352,7 +4352,7 @@ export interface Ops {
 }; output: {
   approvals?: (DeploymentApproval)[];
   /** The person or agent behind it. */
-  asked_by: string;
+  asked_by: Author;
   at: number;
   began_at?: number | null;
   contents: RepoContents;
@@ -4398,7 +4398,7 @@ export interface Ops {
 }; output: {
   approvals?: (DeploymentApproval)[];
   /** The person or agent behind it. */
-  asked_by: string;
+  asked_by: Author;
   at: number;
   began_at?: number | null;
   contents: RepoContents;
@@ -4445,7 +4445,7 @@ export interface Ops {
 }; output: {
   approvals?: (DeploymentApproval)[];
   /** The person or agent behind it. */
-  asked_by: string;
+  asked_by: Author;
   at: number;
   began_at?: number | null;
   contents: RepoContents;
@@ -4491,7 +4491,7 @@ export interface Ops {
 }; output: {
   approvals?: (DeploymentApproval)[];
   /** The person or agent behind it. */
-  asked_by: string;
+  asked_by: Author;
   at: number;
   began_at?: number | null;
   contents: RepoContents;
@@ -4626,7 +4626,7 @@ export interface Ops {
   place: Scope;
 }; output: {
   added_at: number;
-  added_by: string;
+  added_by: Author;
   /** The group that steps can ask for with `machines`. */
   group: string;
   id: string;
@@ -6767,7 +6767,7 @@ export interface Ops {
   only_for: (Scope)[];
   place: Scope;
   set_at: number;
-  set_by: string;
+  set_by: Author;
   /** The target it belongs to. Only deployments to it are given it, once its policy allows them. */
   target?: string | null;
   used_at?: number | null;
@@ -8577,7 +8577,7 @@ export interface Ops {
 }; output: {
   about: string;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   id: string;
   /** The number of the newest version. One that waits to be accepted does not run yet. */
   latest?: number;
@@ -8626,7 +8626,7 @@ export interface Ops {
 }; output: {
   about: string;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   id: string;
   /** The number of the newest version. One that waits to be accepted does not run yet. */
   latest?: number;
@@ -8716,7 +8716,7 @@ export interface Ops {
 }; output: {
   about: string;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   id: string;
   /** The number of the newest version. One that waits to be accepted does not run yet. */
   latest?: number;
@@ -8856,7 +8856,7 @@ export interface Ops {
 }; output: {
   about: string;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   id: string;
   /** The number of the newest version. One that waits to be accepted does not run yet. */
   latest?: number;
@@ -8898,7 +8898,7 @@ export interface Ops {
 }; output: {
   about: string;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   id: string;
   /** The number of the newest version. One that waits to be accepted does not run yet. */
   latest?: number;
@@ -8996,7 +8996,7 @@ export interface Ops {
 }; output: {
   about: string;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   id: string;
   /** The number of the newest version. One that waits to be accepted does not run yet. */
   latest?: number;
@@ -9109,7 +9109,7 @@ export interface Ops {
 }; output: {
   about: string;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   id: string;
   /** The number of the newest version. One that waits to be accepted does not run yet. */
   latest?: number;

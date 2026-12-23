@@ -1167,3 +1167,12 @@ covers = "code"
 file = "crates/server/tests/git.rs"
 check = "a_merge_queue_waits_for_what_another_service_reports"
 limits = "Two pull requests, one after the other. A service that never answers is handled by the queue's time limit."
+
+[[claim]]
+supports = ["ACC-11"]
+claim = "What a program did for someone in workflows names the program: who started or paused a run, who changed a workflow, and who set a secret."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "what_a_program_did_for_someone_names_the_program"
+limits = "Four records of the ten that keep an author. The others get it from the same function. It does not check the screens."

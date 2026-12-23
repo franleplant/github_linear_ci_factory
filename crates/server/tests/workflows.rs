@@ -752,3 +752,27 @@ fn an_environment_is_shared_by_the_steps_that_name_it() {
     let wrong = s.must("workflows.check", json!({ "place": "team:core", "text": text }))["problems"].to_string();
     assert!(wrong.contains("no environment called none"));
 }
+
+/// ACC-11: what a program did for a person says so, wherever it is kept.
+#[test]
+fn what_a_program_did_for_someone_names_the_program() {
+    let s = Site::new();
+    let id = s.workflow("name = 'W'\non = [{ by_hand = true }]\n[[steps]]\nid = 'a'\nrun = 'true'\n");
+    let program = Actor { client: Some("script".into()), ..s.boss.clone() };
+    let through = json!({ "member": s.boss.member, "client": "script" });
+    let by_hand = json!({ "member": s.boss.member });
+
+    let run = s.ask(&program, "workflows.start", json!({ "workflow": id })).unwrap();
+    assert_eq!(run["cause"]["author"], through);
+    let paused = s.ask(&program, "runs.pause", json!({ "run": run["id"] })).unwrap();
+    assert_eq!(paused["pause"]["by"], through);
+    let text = "name = 'W2'\non = [{ by_hand = true }]\n[[steps]]\nid = 'a'\nrun = 'true'\n";
+    s.ask(&program, "workflows.save", json!({ "workflow": id, "after": 1, "text": text })).unwrap();
+    let versions = s.must("workflows.versions", json!({ "workflow": id }))["items"].clone();
+    let by: Vec<_> = versions.as_array().unwrap().iter().map(|v| v["by"].clone()).collect();
+    assert!(by.contains(&through) && by.contains(&by_hand), "{by:?}");
+    s.ask(&program, "secrets.set", json!({ "place": "org", "name": "NEW", "value": TOKEN })).unwrap();
+    let secrets = s.must("secrets.list", json!({ "place": "org" }))["items"].clone();
+    let set = |name: &str| secrets.as_array().unwrap().iter().find(|x| x["name"] == name).unwrap()["set_by"].clone();
+    assert_eq!((set("NEW"), set("TOKEN")), (through, by_hand));
+}
