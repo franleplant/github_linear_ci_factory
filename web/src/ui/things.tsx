@@ -40,8 +40,6 @@ export type Connection = { how: string; subject: string };
 export type Area = {
   path: string;
   name: string;
-  /** One short word for the bar of a phone, where the name is longer than that. */
-  short?: string;
   icon: LucideIcon;
   /** The second key of `g` and then this, which goes there. */
   key: string;

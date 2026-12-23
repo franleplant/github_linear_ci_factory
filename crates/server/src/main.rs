@@ -202,6 +202,7 @@ fn serve(s: Serve) -> Result<(), String> {
     let app = http::router(Arc::clone(&engine), web.as_deref())
         .merge(git::routes(Arc::clone(&engine), host.clone()))
         .merge(lfs::routes(lfs::Site { engine: Arc::clone(&engine), passes, address: address.clone() }));
+    let app = server::limits::limited(app, Arc::new(now));
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     runtime.block_on(async {
         let listener =

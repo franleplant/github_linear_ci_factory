@@ -425,6 +425,7 @@ It answers:
 ```sh
 PLUMBLINE_TOKEN=$SECRET plumbline access me   # refused
 plumbline access me
+ME=$(plumbline access me --only id)
 ```
 
 ## Member

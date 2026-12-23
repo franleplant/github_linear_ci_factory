@@ -112,7 +112,8 @@ for (let part = 0; part < parts; part++) {
         });
         await open(page, path);
       };
-      if (reads.length === 0) continue;
+      // The page More reads nothing itself. What was read there is for the menu, which is on every page.
+      if (reads.length === 0 || path === "more") continue;
       await failing(reads, "never");
       await expect.soft(page.locator('#main [data-state="loading"]').first(), `${path} loading`).toBeVisible();
       for (const f of failures) {
@@ -134,7 +135,9 @@ for (let part = 0; part < parts; part++) {
 
 test("a new organization is told what to do on every view", async ({ page }) => {
   await signInToEmpty(page);
-  const links = await page.locator(".side nav a").evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).pathname));
+  await page.goto("/empty/more");
+  await settle(page);
+  const links = await page.locator(".side nav a, .everything a").evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).pathname));
   for (const path of links) {
     await page.goto(path);
     await settle(page);
