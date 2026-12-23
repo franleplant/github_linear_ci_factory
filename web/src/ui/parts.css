@@ -95,7 +95,8 @@ a.reference:hover > span:not(.status) { text-decoration-color: currentColor; }
 .row { position: relative; display: flex; align-items: center; gap: var(--s3); min-block-size: var(--row); padding: 6px var(--s2); border-block-end: 1px solid var(--line); }
 .row > .mono { inline-size: 54px; flex: none; }
 .tabs + .rows { border-block-start: 0; margin-block-start: calc(-1 * var(--s5)); }
-.row-main { flex: 1; min-inline-size: 0; text-decoration: none; }
+/* A long remark beside it wraps before the name does. */
+.row-main { flex: 1; min-inline-size: min(18ch, 40%); text-decoration: none; }
 /* The whole line is the link, and what is on top of it still works. */
 a.row-main::after { content: ""; position: absolute; inset: 0; }
 a.row-main:focus-visible { outline: none; }

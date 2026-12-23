@@ -107,6 +107,8 @@ test("a limited token does only what it was made for, and the log shows who and 
   await page.getByRole("link", { name: "Organization" }).click();
   await page.getByRole("link", { name: "Audit log" }).click();
   await expect(page.getByText("Unaltered")).toBeVisible();
+  // Sam is signed in with the token this organization began with, and that has a name too.
+  await expect(page.locator(".audit-entry").first()).toContainText("Through First sign-in");
   await say(page, "The audit log says who did what, to what, and through which program. No entry can be changed without it showing.");
   await page.getByLabel("What happened").selectOption("token.revoked");
   await expect(page.locator(".audit-entry").first()).toContainText("Revoke access token");

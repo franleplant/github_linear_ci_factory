@@ -1,4 +1,5 @@
 .ask-why { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--s3); align-items: end; }
+.ask-one { display: grid; grid-template-columns: minmax(0, 40ch) auto; justify-content: start; gap: var(--s3); align-items: end; }
 .answer { display: grid; gap: var(--s2); padding-block: var(--s2); max-inline-size: 72ch; }
 /* Each limit follows from the one above it, so they hang on the line. */
 .steps { list-style: none; padding-block: 0; padding-inline: var(--s4) 0; display: grid; gap: var(--s1); border-inline-start: 1px solid var(--edge); }
@@ -13,6 +14,6 @@
 .audit-by { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); }
 .audit-about { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); font-size: var(--small); }
 @media (max-width: 720px) {
-  .ask-why, .audit-entry { grid-template-columns: minmax(0, 1fr); }
+  .ask-why, .ask-one, .audit-entry { grid-template-columns: minmax(0, 1fr); }
   .audit-entry { gap: 0; }
 }
