@@ -4,7 +4,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { type Refused, useAct, useActNow, useAll, useRead, useStart } from "../../api/client";
 import { type LinkKind, type Ops, type Project } from "../../api/ops.gen";
-import { plural, t } from "../../text";
+import { fromServer, plural, t } from "../../text";
 import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers } from "../../ui";
 import { ConflictsOf } from "./Conflicts";
 import { promiseFacts } from "./Flagged";
@@ -35,7 +35,7 @@ function WhyNot(p: { ticket: Ticket }) {
     <Section title={t("Why it is not ready")}>
       <ul className="reasons">
         {why.reasons.map((r) => (
-          <li key={r}>{r}</li>
+          <li key={r}>{fromServer(r)}</li>
         ))}
       </ul>
       {why.roots.length > 0 && (
