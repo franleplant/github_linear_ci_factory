@@ -4,6 +4,7 @@
 //! what is due is taken in the log.
 
 use crate::advisories::Advisories;
+use crate::health::Health;
 use crate::mail::{self, Post};
 use crate::mirror::Mirrors;
 use crate::now;
@@ -23,8 +24,11 @@ const TOGETHER: Duration = Duration::from_millis(20);
 const TURN: usize = 50;
 
 /// Runs `one` in every organization until it has nothing to do there, then rests, except where
-/// something happens. Never returns.
+/// something happens. Never returns. How it goes is part of the server's health.
 pub(crate) fn keep(engine: &Engine, name: &str, one: &dyn Fn(&str) -> Result<bool, Fault>) {
+    let health = engine.service::<Health>().ok();
+    // Where it failed the last time it looked, and whether it could not even tell where to look.
+    let (mut failing, mut lost) = (BTreeSet::new(), false);
     let (tell, told) = channel();
     let tell = Mutex::new(tell);
     engine.listen(Arc::new(move |realm| {
@@ -35,13 +39,16 @@ pub(crate) fn keep(engine: &Engine, name: &str, one: &dyn Fn(&str) -> Result<boo
     let mut again: BTreeSet<String> = BTreeSet::new();
     loop {
         if sweep <= Instant::now() {
-            match engine.realms() {
+            let all = engine.realms();
+            lost = all.is_err();
+            match all {
                 Ok(all) => again.extend(all),
                 Err(e) => eprintln!("{name}: {e:?}"),
             }
             sweep = Instant::now() + REST;
         }
         for realm in std::mem::take(&mut again) {
+            failing.remove(&realm);
             for n in 1.. {
                 match one(&realm) {
                     Ok(true) if n == TURN => {
@@ -52,10 +59,14 @@ pub(crate) fn keep(engine: &Engine, name: &str, one: &dyn Fn(&str) -> Result<boo
                     Ok(false) => break,
                     Err(e) => {
                         eprintln!("{name} in {realm}: {e:?}");
+                        failing.insert(realm);
                         break;
                     }
                 }
             }
+        }
+        if let Some(h) = health {
+            h.went(name, failing.is_empty() && !lost, now());
         }
         if again.is_empty()
             && let Ok(news) = told.recv_timeout(sweep.saturating_duration_since(Instant::now()))
@@ -93,15 +104,16 @@ pub fn start(engine: &Arc<Engine>, post: Arc<Post>) {
     std::thread::spawn(move || {
         let kinds: Vec<&str> = e.registry().timers.keys().copied().collect();
         keep(&e, "timers", &|realm| {
-            let mut did = false;
+            let mut rang = Ok(false);
             for kind in &kinds {
                 // One kind that fails must not hold up those after it.
                 match e.ring(realm, kind, now()) {
-                    Ok(rang) => did |= rang,
-                    Err(e) => eprintln!("timer {kind} in {realm}: {e:?}"),
+                    Ok(true) if rang.is_ok() => rang = Ok(true),
+                    Ok(_) => {}
+                    Err(e) => rang = Err(e),
                 }
             }
-            Ok(did)
+            rang
         });
     });
     for (&name, &work) in &engine.registry().workers {
