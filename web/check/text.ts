@@ -4,6 +4,7 @@
 // - Texts, and what the server says in refusals, use the words of PRODUCT.md, section 4, and no
 //   filler (QUAL-12).
 // - Styles use the visual language's names, and work from right to left (QUAL-8, QUAL-9).
+// - A class has its style in one file, because all styles are loaded together.
 // - Operations with the same verb start with the same word (NAV-1).
 //
 // `node web/check/text.ts` prints what is wrong. `--list` prints every text, for a translator.
@@ -153,6 +154,15 @@ export function checkStyle(css: string, file: string): string[] {
   return problems;
 }
 
+/** Classes that a file styles by themselves, and not only inside of something of its own. */
+export const styled = (css: string): string[] => [
+  ...new Set(
+    [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/(?:^|[{};])([^{};@]+)\{/g)]
+      .flatMap((m) => (m[1] ?? "").split(/,(?![^(]*\))/))
+      .flatMap((s) => /^\s*\.([\w-]+)\s*$/.exec(s)?.[1] ?? []),
+  ),
+];
+
 /** What forms say they edit, such as `ticket:`, where it is written in the code. */
 export const edited = (code: string): string[] => [...code.matchAll(/\bediting=\{?[^"`>}]*["`]([a-z_]+:?)/g)].map((m) => m[1] ?? "");
 
@@ -165,6 +175,7 @@ if (process.argv[1] === import.meta.filename) {
   const problems: string[] = [];
   const texts = new Set<string>();
   const subjects = new Map<string, string>();
+  const styles = new Map<string, string>();
   for (const path of files) {
     const file = relative(join(root, ".."), path);
     if (/\.tsx?$/.test(path)) {
@@ -173,7 +184,15 @@ if (process.argv[1] === import.meta.filename) {
       for (const s of edited(code)) subjects.set(s, file);
       problems.push(...r.problems);
       for (const x of r.texts) texts.add(x);
-    } else if (path.endsWith(".css")) problems.push(...checkStyle(readFileSync(path, "utf8"), file));
+    } else if (path.endsWith(".css")) {
+      const css = readFileSync(path, "utf8");
+      problems.push(...checkStyle(css, file));
+      for (const c of styled(css)) {
+        const other = styles.get(c);
+        if (other) problems.push(`${file}: .${c} has a style in ${other} too, and both would count everywhere. Give one another name, such as that of its area first, or share it in web/src/ui/parts.css.`);
+        else styles.set(c, file);
+      }
+    }
   }
   const crates = join(root, "../crates");
   // Not the simulation and the repository tasks, which nobody using Plumbline sees.

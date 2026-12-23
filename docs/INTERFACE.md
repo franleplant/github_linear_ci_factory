@@ -16,7 +16,7 @@ A plumb line is the simplest instrument for checking that something is true: a w
 
 ## Language
 
-All of it is in `web/src/ui/tokens.css`, by name. The check fails on raw colors and on text sizes in pixels.
+All of it is in `web/src/ui/tokens.css`, by name. The check fails on raw colors and on text sizes in pixels. All styles are loaded together, so it also fails when two files style the same class.
 
 | | |
 |---|---|

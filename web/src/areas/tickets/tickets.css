@@ -81,9 +81,6 @@
 .weekdays { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); }
 .settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); }
 .lines { display: grid; gap: var(--s4); justify-items: start; min-inline-size: 0; }
-.updates { list-style: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
-.updates > li { display: grid; gap: var(--s2); padding-block: var(--s3); border-block-end: 1px solid var(--line); min-inline-size: 0; }
-.updates header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); font-size: var(--small); }
 .outside { display: grid; align-content: start; grid-template-columns: minmax(0, 1fr); gap: var(--s4); inline-size: min(560px, 100%); min-block-size: 100dvh; margin-inline: auto; padding-inline: var(--s4); padding-block: var(--s7); }
 .settings .fact-list > div { grid-template-columns: minmax(0, 260px) minmax(0, 1fr); }
 .outside .form { padding: 0; }

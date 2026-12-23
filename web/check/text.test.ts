@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { byShape } from "../src/sentences.ts";
-import { check, checkStyle, edited, sentences, wordsIn } from "./text.ts";
+import { check, checkStyle, edited, sentences, styled, wordsIn } from "./text.ts";
 
 const wrong = (code: string) => check(code, "a.tsx").problems.length;
 
@@ -84,4 +84,8 @@ test("a refusal is translated by its shape, with names left alone and known part
   assert.equal(byShape(catalog, "There is no such ticket here."), "Aquí no hay ese ticket.");
   assert.equal(byShape(catalog, "Sign in to do this."), "Entra para hacer esto.");
   assert.equal(byShape(catalog, "Nobody translated this."), "Nobody translated this.");
+});
+
+test("a class styled by itself is told from one styled inside of something", () => {
+  assert.deepEqual(styled("/* .no { } */ .a, .b > li { x: y; } .c .d { } @media (width < 9px) { .e { } .f:hover { } } .g:is(.h, .i) { } .a { }"), ["a", "e"]);
 });
