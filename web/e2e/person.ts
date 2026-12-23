@@ -1,6 +1,6 @@
 // A person with an account of their own: their mail, and the passkeys of their devices.
 import { createHmac } from "node:crypto";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { CDPSession, Page } from "@playwright/test";
 import { expect } from "./film";
@@ -12,9 +12,10 @@ export async function mail(to: string, subject: RegExp): Promise<{ subject: stri
   let found: { subject: string; body: string } | undefined;
   await expect(() => {
     const all = readdirSync(folder)
-      .map((f) => join(folder, f))
-      .sort((a, b) => statSync(a).mtimeMs - statSync(b).mtimeMs)
-      .map((f) => JSON.parse(readFileSync(f, "utf8")) as { to: string; subject: string; body: string });
+      .filter((f) => f.endsWith(".json"))
+      // Their names count up.
+      .sort()
+      .map((f) => JSON.parse(readFileSync(join(folder, f), "utf8")) as { to: string; subject: string; body: string });
     found = all.filter((m) => m.to === to && subject.test(m.subject)).at(-1);
     expect(found, `mail to ${to}`).toBeDefined();
   }).toPass({ timeout: 10_000 });
