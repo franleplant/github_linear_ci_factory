@@ -39,5 +39,5 @@ pub fn register(r: Registry) -> Registry {
         .effect(routes::MAIL, |_, _, _| Ok(()))
         .timer(ops::BACK, ops::is_back)
         .timer(ops::FORGET, ops::forget)
-        .worker("inbox", sort::work)
+        .follower(sort::NAME, sort::wants, sort::hear)
 }

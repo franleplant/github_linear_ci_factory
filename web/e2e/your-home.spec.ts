@@ -98,10 +98,10 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   // The number in the menu counts what needs Sam. On Now it is beside the page, and elsewhere beside Now.
   const { needs } = await boss.use("home_count", {});
   const side = page.locator(".side");
-  await expect(side.getByRole("link", { name: /^Home/ }).locator(".badge")).toHaveText(String(needs));
+  await expect(side.getByRole("link", { name: /^What needs you/ }).locator(".badge")).toHaveText(String(needs));
   await boss.use("tickets_cancel", { ticket: flag, reason: "The storm is over." });
   await expect(page.getByText("Hoist the storm flag")).toHaveCount(0);
-  await expect(side.getByRole("link", { name: /^Home/ }).locator(".badge")).toHaveText(String(needs - 1));
+  await expect(side.getByRole("link", { name: /^What needs you/ }).locator(".badge")).toHaveText(String(needs - 1));
   await side.getByRole("link", { name: "Work" }).click();
   await expect(side.getByRole("link", { name: /^Now/ }).locator(".badge")).toHaveText(String(needs - 1));
 });

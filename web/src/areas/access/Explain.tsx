@@ -2,7 +2,7 @@ import { type FormEvent, useState } from "react";
 import { useRead } from "../../api/client";
 import type { ActionName, Ops, Step } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Loaded, SelectField, StatusMark, SubjectName, TextField, levels } from "../../ui";
+import { Loaded, SelectField, StatusMark, SubjectName, TakenAway, TextField, levels } from "../../ui";
 
 const actions: Record<ActionName, string> = {
   view: t("See it"),
@@ -65,6 +65,7 @@ export function Explain(p: { member: string }) {
                 {a.allowed ? t("Yes") : t("No")}
               </StatusMark>
               <p>{a.because}</p>
+              {a.taken && <TakenAway taken={a.taken} />}
               <ol className="steps">
                 {a.steps.map((s, i) => (
                   <li key={`${i} ${s.reason}`}>

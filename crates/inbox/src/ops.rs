@@ -198,8 +198,7 @@ impl Query for List {
 }
 /// How far the log was sorted. An inbox has nothing later than this.
 pub(crate) fn seen(v: &View) -> Result<u64, Fault> {
-    let sorted = v.as_system("a position in the log says nothing about anyone", |v| v.get::<Sorted>(&()))?;
-    Ok(sorted.unwrap_or_default().seq)
+    kernel::follow::heard(v, crate::sort::NAME)
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]

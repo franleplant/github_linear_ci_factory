@@ -2,13 +2,14 @@
 // (QUAL-8) and moving between areas never feels like changing products (NAV-1).
 // `docs/INTERFACE.md` shows how they go together.
 export { Through } from "./through";
-export { LevelSelect, PlaceAccess, SubjectName, keyOf, levelOptions, levels, subjectFrom, useSubjects, useTeams, visibilities } from "./access";
+export { LevelSelect, PlaceAccess, SubjectName, TakenAway, keyOf, levelOptions, levels, subjectFrom, useSubjects, useTeams, visibilities } from "./access";
 export { Act, type ActProps } from "./act";
 export { ChangedLines, type ChangedRange, Code, CodeSnippet, Counts, Diagram, type LineRange, rangeHash, rangeIn } from "./code";
 export { type Command, Keys, Repeated, useCommand } from "./commands";
 export { Dialog } from "./dialog";
 export { Follow, canFollow, followWord, useFollowChoices } from "./follow";
 export { CheckField, Form, FormButton, type Option, Picker, SelectField, TextField } from "./form";
+export { Given } from "./given";
 export { More, Row, Rows, Tabs } from "./list";
 export { type Choice, Menu } from "./menu";
 export { Anchored, type Crumb, Facts, ObjectPage, Page, Section, Side, copyLink } from "./page";

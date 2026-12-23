@@ -159,6 +159,30 @@ fn marked_code_is_always_shown_and_owners_are_named() {
     assert_eq!(affected[0]["why"], "Owns src/audit.txt and 2 more paths that this changes");
 }
 
+/// EV-24: evidence and claims have a card wherever people talk, for those who may see them.
+#[test]
+fn shared_evidence_is_shown_only_to_those_who_may_see_it() {
+    let (mut l, _, head) = lab();
+    let (boss, ada) = (l.boss.clone(), l.ada.clone());
+    let c = claim(&mut l, &ada, "A cap holds");
+    link(&mut l, &ada, &c, CHECK);
+    l.ran(&Ran::new(head, Format::Kani, FAIL));
+    let id = standing(&mut l, &c)["support"][0]["result"]["id"].as_str().unwrap().to_owned();
+    let shared =
+        json!({ "objects": [format!("evidence:{id}"), format!("claim:{c}"), "evidence:none.0", "claim:none"] });
+    let cards = l.ask(&ada, "chat.previews", shared.clone()).unwrap()["cards"].clone();
+    let of = |n: usize| (cards[n]["title"].clone(), cards[n]["state"].clone(), cards[n]["tone"].clone());
+    assert_eq!(of(0), (json!("proofs::a_cap_holds"), json!("Failed"), json!("failed")));
+    assert_eq!(of(1), (json!("A cap holds"), json!("Not on the main branch yet"), json!("waiting")));
+    assert!(cards[2].is_null() && cards[3].is_null(), "{cards}");
+    let who = l.ask(&boss, "access.add_member", json!({ "name": "Cal", "kind": "agent" })).unwrap();
+    let cal = Actor::member(who["id"].as_str().unwrap(), "api");
+    let repo = l.repo.clone();
+    l.ask(&boss, "code.set_visibility", json!({ "repo": repo, "visibility": "private", "confirm": "shop" })).unwrap();
+    let cards = l.ask(&cal, "chat.previews", shared).unwrap()["cards"].clone();
+    assert_eq!(cards, json!([null, null, null, null]));
+}
+
 /// EV-5, EV-8: what people send in is shown, and does nothing by itself.
 #[test]
 fn reports_do_not_count_until_someone_entitled_says_so() {

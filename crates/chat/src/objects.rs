@@ -13,6 +13,8 @@ pub enum Tone {
     Waiting,
     Active,
     Done,
+    /// It went wrong, or shows that something is.
+    Failed,
     Off,
 }
 
