@@ -68,6 +68,7 @@ impl Record for Change {
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         let mut all = vec![index("workflow", (&self.workflow, u64::MAX - self.at, &self.subject))];
+        all.push(index("run", (&self.run, &self.subject)));
         all.extend(self.agent.iter().map(|a| index("agent", (a, u64::MAX - self.at, &self.subject))));
         all
     }
