@@ -68,6 +68,8 @@ pub struct Affected {
 }
 
 type Answer<T> = Result<T, Fault>;
+/// The name of a test, and who set it aside and why.
+type SetAside = (String, Said);
 
 /// All of these read with the rights of whoever is asking, unless they say otherwise.
 pub struct Links {
@@ -91,7 +93,7 @@ pub struct Links {
     /// The words of one criterion of a ticket.
     pub criterion: fn(&View, &str, &str) -> Answer<Option<String>>,
     /// Tests of a repository whose failures do not count at present, with who decided that and why.
-    pub set_aside: fn(&View, &str) -> Answer<Vec<(String, Said)>>,
+    pub set_aside: fn(&View, &str) -> Answer<Vec<SetAside>>,
     /// What the rules of the branch it goes into ask of its evidence (EV-21).
     pub demands: fn(&View, &Change) -> Answer<Vec<Demand>>,
     /// The owners of these paths, by name.
