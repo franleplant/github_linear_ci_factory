@@ -44,7 +44,7 @@ test("a person reads what agents told each other in plain words, with the messag
     const list = page.getByRole("list", { name: "What agents told each other" });
     await expect(list).toContainText("Scanner is slow with full baskets");
     await expect(list).toContainText("5 messages");
-    await expect(list).toContainText("Led to nothing so far");
+    await expect(list).toContainText("led to nothing so far");
     await say(page, "Agents write to each other all day. Here is what came of it, and what came to nothing.");
     await page.screenshot({ path: "../evidence-out/between-list.png", fullPage: true });
     await list.getByRole("link", { name: "Scanner is slow with full baskets" }).click();

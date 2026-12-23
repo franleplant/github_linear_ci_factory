@@ -20,6 +20,22 @@ export const crumbs = [{ name: t("Pull requests"), to: "/pulls" }];
 
 const writes = (d: Detail): boolean => d.access === "write" || d.access === "manage";
 
+/** The rule that asks for something, if a person set one (FAC-28). */
+function behindOf(d: Detail, n: Detail["needed"][number]) {
+  const id = n.what === "flagged" ? "flag_policy:org" : `branch_rule:${n.rule ?? ""}`;
+  return d.behind.find((b) => b.rule === id);
+}
+
+function Why(p: { of: Detail["behind"][number] | undefined }) {
+  if (!p.of) return null;
+  return (
+    <p className="muted">
+      {p.of.reason && <>{rich("Why: {reason}", { reason: <bdi>{p.of.reason}</bdi> })} </>}
+      <Link to={`/agents/rule/${encodeURIComponent(p.of.rule)}`}>{t("Open the rule")}</Link>
+    </p>
+  );
+}
+
 /** Everything that is still needed, whose move it is, and what settles it (PR-4). */
 export function Needs(p: { detail: Detail; me: string | undefined }) {
   const { needed, pull, needs_queue } = p.detail;
@@ -43,6 +59,7 @@ export function Needs(p: { detail: Detail; me: string | undefined }) {
                   {n.about.length > 5 && <li className="muted">{t("and {n} more", { n: n.about.length - 5 })}</li>}
                 </ul>
               )}
+              <Why of={behindOf(p.detail, n)} />
               <p className="muted">
                 {n.who && n.who.length > 0
                   ? rich("Waits on {who}", { who: n.who.slice(0, 3).map((w, k) => ("member" in w ? <Who key={k} id={w.member} /> : <Reference key={k} subject={`team:${w.team}`} />)) })

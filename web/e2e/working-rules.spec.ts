@@ -1,9 +1,11 @@
 import { expect, look, say, test } from "./film";
+import { Code } from "./machine";
 import { Agent, open, signIn } from "./product";
 
 test("an agent proposes a rule, a person reads what would change and agrees, and the rule keeps its reason", { tag: "@film" }, async ({ page, request }) => {
   const owner = Agent.owner(request);
-  const repo = (await owner.use("code_create", { name: "till" })).id;
+  const code = await Code.create(owner, "till", { "hours.txt": "9 to 17\n" });
+  const repo = code.id;
   const bot = await Agent.at(request, "Watcher", `repo:${repo}`);
   const rule = { pattern: "main", approvals: 1, checks: ["test"] };
   const p = await bot.use("rules_propose", { op: "code.set_rule", input: { repo, rule }, reason: "Two changes broke the till last week. Nobody had read them." });
@@ -38,5 +40,20 @@ test("an agent proposes a rule, a person reads what would change and agrees, and
   await page.getByRole("dialog").getByLabel("Answer").fill("Yes. A wrong hour closed the shop once.");
   await page.getByRole("dialog").getByRole("button", { name: "Answer" }).click();
   await expect(page.getByText("Yes. A wrong hour closed the shop once.")).toBeVisible();
+  await look(page);
+
+  // The rule stops the agent, and says why.
+  const head = code.push("open-longer", { "hours.txt": "9 to 18\n" }, "Open an hour longer");
+  const { pull } = await bot.use("pulls_create", { repo, branch: "open-longer", title: "Open an hour longer", description: "Customers come after work." });
+  await expect(bot.use("pulls_merge", { pull: pull.id, head })).rejects.toThrow(/Two changes broke the till last week.*can change it/s);
+  await expect(page.getByRole("link", { name: "Open an hour longer" })).toBeVisible();
+  await say(page, "The agent tried to merge without approvals. The rule lists what it stopped.");
+  await page.screenshot({ path: "../evidence-out/rules-stopped.png", fullPage: true });
+  await page.getByRole("link", { name: "Open an hour longer" }).click();
+  await expect(page.getByText("Two changes broke the till last week. One person had read them.").first()).toBeVisible();
+  await say(page, "On the pull request, what is missing comes with the reason for the rule that asks for it.");
+  await page.screenshot({ path: "../evidence-out/rules-on-pull.png", fullPage: true });
+  await page.getByRole("link", { name: "Open the rule" }).first().click();
+  await expect(page.getByRole("heading", { name: "Branch main of till" })).toBeVisible();
   await look(page);
 });

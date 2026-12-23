@@ -173,6 +173,12 @@ pub type OnDue = fn(&mut Tx, payload: &Value) -> Result<(), Fault>;
 /// Answers whether there was anything to do. Every server runs all of them for every
 /// organization, so what they do has to go through the outbox.
 pub type Worker = fn(&Engine, realm: &str, now: u64) -> Result<bool, Fault>;
+pub type KeepRefusal = fn(&mut Tx, who: &crate::Author, &Refusal) -> Result<(), Fault>;
+#[derive(Clone, Copy)]
+pub struct OnRefusal {
+    pub wants: fn(&Refusal) -> bool,
+    pub keep: KeepRefusal,
+}
 
 #[derive(Clone, Default)]
 pub struct Registry {
@@ -183,6 +189,7 @@ pub struct Registry {
     pub effects: BTreeMap<&'static str, OnResult>,
     pub timers: BTreeMap<&'static str, OnDue>,
     pub workers: BTreeMap<&'static str, Worker>,
+    pub refusals: Vec<OnRefusal>,
     pub(crate) put_again: BTreeMap<&'static str, crate::again::Step>,
     /// Two things registered under one name. Checked by a test over the whole product.
     pub duplicates: Vec<&'static str>,
@@ -241,6 +248,13 @@ impl Registry {
         if self.timers.insert(kind, on_due).is_some() {
             self.duplicates.push(kind);
         }
+        self
+    }
+    /// `keep` hears of every refusal that `wants` picks, with who was refused. What was refused left
+    /// nothing behind, so this runs by itself afterwards, and not for a preview. It is for keeping
+    /// track, and a refusal stands whether or not this works.
+    pub fn refusal(mut self, wants: fn(&Refusal) -> bool, keep: KeepRefusal) -> Self {
+        self.refusals.push(OnRefusal { wants, keep });
         self
     }
     pub fn worker(mut self, name: &'static str, w: Worker) -> Self {

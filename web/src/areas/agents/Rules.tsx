@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { ProposalOut, RuleOut, RuleReads } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
-import { Act, By, Facts, FormButton, Loaded, Page, Row, Rows, Said, Section, StatusMark, TextField, Time, Who } from "../../ui";
+import { Act, By, Facts, FormButton, Loaded, Page, Reference, Row, Rows, Said, Section, StatusMark, TextField, Time, Who } from "../../ui";
 import { AreaPage } from "./Agents";
 
 const page = (id: string) => `/agents/rule/${encodeURIComponent(id)}`;
@@ -71,11 +71,11 @@ function RuleRow(p: { of: RuleOut }) {
   const asked = (x.questions ?? []).filter((q) => !q.answer).length;
   return (
     <Row
-      id={x.id}
       to={page(x.id)}
       title={fromServer(x.reads.title)}
       meta={
         <>
+          {(x.stopped ?? []).length > 0 && <>{plural(x.stopped.length, { one: "Stopped {n} change", other: "Stopped {n} changes" })} · </>}
           <span dir="auto">{last?.reason ?? t("No reason given")}</span>
           {last && (
             <>
@@ -128,6 +128,12 @@ export function RuleList() {
       </Loaded>
     </AreaPage>
   );
+}
+
+/** What was stopped. A branch has no page of its own, so its name has to do. */
+function What(p: { about: string }) {
+  const branch = /^ref:[^/]+\/refs\/(?:heads|tags)\/(.+)$/.exec(p.about)?.[1];
+  return branch ? <span dir="auto">{t("Change to {branch}", { branch })}</span> : <Reference subject={p.about} />;
 }
 
 function Standing(p: { of: RuleOut }) {
@@ -191,6 +197,22 @@ function Standing(p: { of: RuleOut }) {
           </ol>
         </Section>
       )}
+      <Section title={t("What it has stopped")}>
+        {(x.stopped ?? []).length === 0 ? (
+          <p className="muted">{t("Nothing that you can see, since it is kept track of.")}</p>
+        ) : (
+          <ol className="record">
+            {x.stopped.map((s) => (
+              <li key={`${s.about} ${s.by.member}`}>
+                <Time at={s.at} />
+                <div>
+                  <By of={s.by} /> <What about={s.about} /> {s.times > 1 && <span className="muted">{plural(s.times, { one: "{n} time", other: "{n} times" })}</span>}
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </Section>
       {x.steps.length > 1 && (
         <Section title={t("How it came to be")}>
           <ol className="record">

@@ -306,6 +306,8 @@ pub struct Verdict {
     pub missing: Vec<Need>,
     /// What rules that only report would have asked for, with the rule.
     pub reported: Vec<(String, Vec<Need>)>,
+    /// The rules that ask for some of it, as `rulebook` knows them.
+    pub asked_by: Vec<String>,
     pub rules: Vec<Rule>,
     kind: Kind,
 }
@@ -330,7 +332,8 @@ pub fn judge_in(
     let main = current(v, repo, &format!("{HEADS}{}", repo.default_branch))?.map(|r| r.target);
     let f = facts(v, s, (repo, main), (branch, &rules), from, to)?;
     let mut missing = against(v, repo, None, &f, through)?;
-    let mut reported = Vec::new();
+    let (mut reported, mut asked_by) = (Vec::new(), Vec::new());
+    let built_in = missing.clone();
     for r in &rules {
         let found = against(v, repo, Some(r), &f, through)?;
         if r.rule.report_only {
@@ -340,6 +343,9 @@ pub fn judge_in(
                 reported.push((r.id.clone(), own));
             }
         } else {
+            if found.iter().any(|n| !built_in.contains(n)) {
+                asked_by.push(crate::ops::rules::rule_id(&r.id));
+            }
             for n in found {
                 if !missing.contains(&n) {
                     missing.push(n);
@@ -347,7 +353,7 @@ pub fn judge_in(
             }
         }
     }
-    Ok(Verdict { missing, reported, rules, kind: f.kind })
+    Ok(Verdict { missing, reported, asked_by, rules, kind: f.kind })
 }
 
 fn say(n: &Need, branch: &str) -> String {
@@ -483,7 +489,9 @@ pub fn move_ref(tx: &mut Tx, repo: &Repo, m: &Move, through: &Through) -> Result
         }
         let verdict = judge(tx, repo, b, m.to, through)?;
         if !verdict.missing.is_empty() {
-            return Err(refusal(&verdict.missing, b));
+            let e = refusal(&verdict.missing, b);
+            let about = subject(repo, &m.name);
+            return Err(rulebook::because(tx, e, &verdict.asked_by, &about, &repo.scope())?);
         }
         for (rule, missing) in verdict.reported {
             let e = Judged { repo: repo.id.clone(), branch: b.into(), rule, missing };

@@ -33,6 +33,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -79,6 +80,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -152,6 +154,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -196,6 +199,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -238,6 +242,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -376,6 +381,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -534,6 +540,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -619,6 +626,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -662,6 +670,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -842,6 +851,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -929,6 +939,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -972,6 +983,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -1041,6 +1053,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -1127,6 +1140,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -1243,6 +1257,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -1286,6 +1301,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -1588,6 +1604,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -1694,6 +1711,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |

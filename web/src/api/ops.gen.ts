@@ -4625,6 +4625,18 @@ export type Rule = {
   /** This version ended the rule. */
   removed?: boolean;
 };
+/** What stands behind a rule, for whoever it stops. */
+export type RuleBehind = {
+  /** Such as `branch_rule:k3f9a`. Pass it to `rules.get` or `rules.question`. */
+  rule: string;
+  title: string;
+  /** None if it was brought in from elsewhere without one. */
+  reason?: string | null;
+  /** The person who agreed to it. */
+  agreed_by: string;
+  /** Some of the people who can change it, for whoever can see the members. */
+  can_change: (string)[];
+};
 /** A rule in force, with what stands behind it. */
 export type RuleOut = {
   /** Its kind, and which one, such as `branch_rule:k3f9a`. */
@@ -4638,6 +4650,8 @@ export type RuleOut = {
   can_change: boolean;
   /** What was asked about it, the latest last. */
   questions: (RuleQuestion)[];
+  /** Whom it stopped from what, as far as you may see that, the latest first. */
+  stopped: (RuleStop)[];
 };
 export type RuleProposalClosed = {
   by: Author;
@@ -4675,6 +4689,17 @@ export type RuleStep = {
   at: number;
   /** This ended the rule. */
   removed: boolean;
+};
+/** How often a rule stopped someone from the same thing. */
+export type RuleStop = {
+  rule: string;
+  /** What was stopped, such as `pull:12`. */
+  about: string;
+  by: Author;
+  times: number;
+  /** The last time, in milliseconds since 1970. */
+  at: number;
+  place: Scope;
 };
 export type RuleUsed = {
   id: string;
@@ -12313,6 +12338,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Why the rules are there that ask for some of it, and who can change them. */
+  behind: (RuleBehind)[];
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -12347,6 +12374,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Why the rules are there that ask for some of it, and who can change them. */
+  behind: (RuleBehind)[];
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -12393,6 +12422,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Why the rules are there that ask for some of it, and who can change them. */
+  behind: (RuleBehind)[];
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -12428,6 +12459,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Why the rules are there that ask for some of it, and who can change them. */
+  behind: (RuleBehind)[];
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -12462,6 +12495,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Why the rules are there that ask for some of it, and who can change them. */
+  behind: (RuleBehind)[];
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -12529,6 +12564,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Why the rules are there that ask for some of it, and who can change them. */
+  behind: (RuleBehind)[];
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -12629,6 +12666,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Why the rules are there that ask for some of it, and who can change them. */
+  behind: (RuleBehind)[];
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -12686,6 +12725,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Why the rules are there that ask for some of it, and who can change them. */
+  behind: (RuleBehind)[];
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -12718,6 +12759,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Why the rules are there that ask for some of it, and who can change them. */
+  behind: (RuleBehind)[];
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -12814,6 +12857,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Why the rules are there that ask for some of it, and who can change them. */
+  behind: (RuleBehind)[];
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -12878,6 +12923,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Why the rules are there that ask for some of it, and who can change them. */
+  behind: (RuleBehind)[];
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -12913,6 +12960,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Why the rules are there that ask for some of it, and who can change them. */
+  behind: (RuleBehind)[];
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -12952,6 +13001,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Why the rules are there that ask for some of it, and who can change them. */
+  behind: (RuleBehind)[];
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -13018,6 +13069,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Why the rules are there that ask for some of it, and who can change them. */
+  behind: (RuleBehind)[];
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -13090,6 +13143,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Why the rules are there that ask for some of it, and who can change them. */
+  behind: (RuleBehind)[];
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -13124,6 +13179,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Why the rules are there that ask for some of it, and who can change them. */
+  behind: (RuleBehind)[];
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -13249,6 +13306,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Why the rules are there that ask for some of it, and who can change them. */
+  behind: (RuleBehind)[];
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -13302,6 +13361,8 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Why the rules are there that ask for some of it, and who can change them. */
+  behind: (RuleBehind)[];
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -13788,6 +13849,8 @@ export interface Ops {
   can_change: boolean;
   /** What was asked about it, the latest last. */
   questions: (RuleQuestion)[];
+  /** Whom it stopped from what, as far as you may see that, the latest first. */
+  stopped: (RuleStop)[];
 } };
   /** Changes the text of a proposal, or brings it up to date with the rule that it changes. Whoever looks at it has to look again. */
   "rules.amend": { input: {
@@ -13837,6 +13900,8 @@ export interface Ops {
   can_change: boolean;
   /** What was asked about it, the latest last. */
   questions: (RuleQuestion)[];
+  /** Whom it stopped from what, as far as you may see that, the latest first. */
+  stopped: (RuleStop)[];
 } };
   /** Says that a rule should stay as it is, and that you stand behind it from now on. For rules whose person is gone, and those that were brought in without a reason. */
   "rules.confirm": { input: {
@@ -13855,6 +13920,8 @@ export interface Ops {
   can_change: boolean;
   /** What was asked about it, the latest last. */
   questions: (RuleQuestion)[];
+  /** Whom it stopped from what, as far as you may see that, the latest first. */
+  stopped: (RuleStop)[];
 } };
   /** Closes a proposal without making it a rule, with a reason. Whoever proposed it can take it back in the same way. */
   "rules.decline": { input: {
@@ -13954,6 +14021,8 @@ export interface Ops {
   can_change: boolean;
   /** What was asked about it, the latest last. */
   questions: (RuleQuestion)[];
+  /** Whom it stopped from what, as far as you may see that, the latest first. */
+  stopped: (RuleStop)[];
 } };
   /** Stops a run. Its cleanup steps still run. */
   "runs.cancel": { input: {
@@ -17874,6 +17943,7 @@ export const events: Record<string, string> = {
   "rule.proposal_closed": "A proposed rule was agreed to, declined or taken back.",
   "rule.proposed": "Someone proposed a rule, or changed the text of a proposal. It binds nobody yet.",
   "rule.questioned": "Someone asked about a rule, or was answered.",
+  "rule.stopped": "A rule stopped someone from doing something.",
   "run.changed": "A run was queued, started, or is waiting, paused or stopping.",
   "run.finished": "A run succeeded, failed, or was cancelled.",
   "search.answered": "Looking for the answer to a question came further, or ended.",

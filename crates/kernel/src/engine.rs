@@ -203,7 +203,7 @@ impl Engine {
                 })
                 .map(|(output, seq)| Reply { seq, output, events: Vec::new(), repeated: false }),
             Run::Command(f) => {
-                let actor = request.actor.clone();
+                let (actor, preview) = (request.actor.clone(), request.preview);
                 let learned = Noted::default();
                 let told = Arc::clone(&learned);
                 let answer = self.line_up(
@@ -215,8 +215,21 @@ impl Engine {
                 // A refusal or a preview commits nothing, but what it says was still read.
                 let learned = lock(&learned).clone();
                 self.remember(realm, &actor, learned, now)?;
+                if !preview {
+                    self.refused(realm, &actor, &answer, now);
+                }
                 answer
             }
+        }
+    }
+
+    /// Tells whoever keeps track of such refusals. If that fails, the refusal stands all the same, and
+    /// only the record of it is missing.
+    fn refused(&self, realm: &str, who: &Actor, answer: &Answer, now: u64) {
+        let Err(Fault::Refused(r)) = answer else { return };
+        for on in self.registry.refusals.iter().filter(|on| (on.wants)(r)) {
+            let (keep, who, r) = (on.keep, who.author(), r.clone());
+            let _ = self.system(realm, "refusal.kept", now, move |tx| keep(tx, &who, &r).map(|()| Value::Null));
         }
     }
 
@@ -286,6 +299,7 @@ impl Engine {
         );
         let learned = lock(&learned).clone();
         self.remember(realm, &who, learned, now)?;
+        self.refused(realm, &who, &answer, now);
         answer
     }
 

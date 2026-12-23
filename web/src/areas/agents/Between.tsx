@@ -27,7 +27,7 @@ function ExchangeRow(p: { of: Exchange }) {
   return (
     <Row
       to={page(x.id)}
-      title={x.says ?? titleOf(x)}
+      title={x.says ?? (x.outcome ? titleOf(x) : t("{names}: led to nothing so far", { names: x.agents.slice(0, 3).map(name).join(", ") }))}
       status={
         flagged > 0 ? (
           <StatusMark mark="warn" tone="bad">

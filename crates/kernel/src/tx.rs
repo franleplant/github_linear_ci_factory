@@ -425,6 +425,13 @@ impl<'a> View<'a> {
         };
         Err(self.refusal(missing, scope)?)
     }
+    /// Some of the people who manage a place, for whoever can see the members (ACC-7).
+    pub fn who_manages(&self, scope: &Scope) -> Result<Vec<Member>, Fault> {
+        if self.decided(&Scope::org())?.standing.level < Level::Read {
+            return Ok(Vec::new());
+        }
+        access::who_can_give(self.state, scope)
+    }
     /// Says what is missing and who can give it, without revealing what they cannot see (ACC-7).
     fn refusal(&self, missing: Missing, scope: &Scope) -> Result<Fault, Fault> {
         let (needs, place) = match missing {

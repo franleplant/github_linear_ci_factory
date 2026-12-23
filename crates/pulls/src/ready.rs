@@ -125,6 +125,15 @@ impl Standing {
     }
 }
 
+/// The rules that ask for these, as `rulebook` knows them.
+pub fn rules_of(items: &[Item]) -> Vec<String> {
+    let rule = |i: &Item| match i.what {
+        What::Flagged => Some(rulebook::FLAGS.to_owned()),
+        _ => i.rule.as_deref().map(code::ops::rules::rule_id),
+    };
+    items.iter().filter_map(rule).collect()
+}
+
 /// Who wants to merge, beyond what is on the pull request.
 #[derive(Clone, Default)]
 pub struct Asking {

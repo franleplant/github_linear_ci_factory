@@ -2014,6 +2014,17 @@ Someone asked about a rule, or was answered.
 | `answered` | yes or no |  |
 
 
+## rule.stopped
+
+A rule stopped someone from doing something.
+
+| Field | Value | |
+|---|---|---|
+| `rule` | text |  |
+| `about` | text |  |
+| `by` | text |  |
+
+
 ## run.changed
 
 A run was queued, started, or is waiting, paused or stopping.

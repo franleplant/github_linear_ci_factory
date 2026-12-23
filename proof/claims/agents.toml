@@ -545,11 +545,20 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/rulebook.rs"
 check = "a_rule_can_be_questioned_and_stays_when_its_person_leaves"
-limits = "One rule, one question. A refusal does not name the rule and its reason yet."
+limits = "One rule, one question."
 
 [[claim]]
 supports = ["FAC-28"]
-claim = "A person reads what a proposed rule would change, sees its text change under them, agrees to what is on screen, and answers a question about it."
+claim = "A push or merge that a branch rule stops says which rule it was, the reason that was given for it and who can change it, and the rule lists what it stopped to those who can read the place, without counting previews."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/rulebook.rs"
+check = "a_refusal_names_the_rule_its_reason_and_who_can_change_it_and_the_rule_says_what_it_stopped"
+limits = "One branch rule and one history. Entering the merge queue and flags use the same function but are not tried here. Code owners, critical markings, rules that come with the product and holds are not named yet. If the store fails while a stop is written down, that stop is missing from the list."
+
+[[claim]]
+supports = ["FAC-28"]
+claim = "A person reads what a proposed rule would change, sees its text change under them, agrees to what is on screen, and answers a question about it. Whoever the rule stops reads its reason on the pull request, and the rule lists what it stopped."
 level = "demonstrated"
 covers = "code"
 file = "web/e2e/working-rules.spec.ts"
