@@ -134,7 +134,7 @@ a.row-main:focus-visible { outline: none; }
 .row-end { display: flex; align-items: center; gap: var(--s3); }
 .row-actions { position: relative; display: flex; gap: var(--s1); }
 .copyable { display: flex; gap: var(--s2); align-items: stretch; }
-.copyable code { flex: 1; min-inline-size: 0; display: flex; align-items: center; padding: 6px 10px; border-radius: var(--radius); background: var(--sunk); font-family: var(--mono); font-size: var(--small); overflow-wrap: anywhere; user-select: all; }
+.copyable code { flex: 1; white-space: pre-wrap; min-inline-size: 0; display: flex; align-items: center; padding: 6px 10px; border-radius: var(--radius); background: var(--sunk); font-family: var(--mono); font-size: var(--small); overflow-wrap: anywhere; user-select: all; }
 .copyable .button { inline-size: auto; }
 .inline-select { min-block-size: var(--control); padding: 0 var(--s2); border: 1px solid var(--rim); border-radius: var(--radius); background: var(--surface); cursor: pointer; }
 .avatar img { inline-size: 100%; block-size: 100%; object-fit: cover; border-radius: inherit; }
@@ -142,6 +142,19 @@ a.row-main:focus-visible { outline: none; }
 .tabs a { display: inline-flex; align-items: center; gap: 6px; flex: none; min-block-size: calc(var(--control) - 2px); padding-inline: 10px; border-radius: var(--radius); text-decoration: none; color: var(--muted); white-space: nowrap; outline-offset: -2px; }
 .tabs a:hover { background: var(--hover); }
 .tabs a[aria-current] { color: var(--text); background: var(--chosen); font-weight: 500; }
+.tabs-rare { display: contents; }
+.tabs-rare > button { display: none; }
+.tabs-rare > div { display: contents; }
+@media (min-width: 721px) {
+  .tabs:has(> .tabs-rare) { overflow: visible; }
+  .tabs-rare { display: block; position: relative; }
+  .tabs-rare > button { display: inline-flex; align-items: center; gap: var(--s1); min-block-size: calc(var(--control) - 2px); padding-inline: 10px; border: 0; border-radius: var(--radius); background: none; color: var(--muted); cursor: pointer; }
+  .tabs-rare > button:hover, .tabs-rare > button[aria-expanded="true"] { background: var(--hover); }
+  .tabs-rare .lucide { inline-size: 14px; block-size: 14px; }
+  .tabs-rare > div { position: absolute; z-index: 10; inset-block-start: calc(100% + 4px); inset-inline-start: 0; display: grid; min-inline-size: 180px; padding: var(--s1); border: 1px solid var(--line); border-radius: 8px; background: var(--raised); box-shadow: var(--lift); }
+  .tabs-rare[data-open="false"] > div { display: none; }
+  .tabs-rare > div > a { color: var(--text); }
+}
 .count { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 
 .page { --pad: var(--s5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-content: start; padding: 0 var(--pad) var(--s7); }
@@ -189,6 +202,7 @@ html:has(.object[data-sticky="true"]) { scroll-padding-block: 165px 40px; }
 summary { cursor: pointer; }
 .side-block h2 { font-weight: 600; }
 .connected { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--s1); }
+.connected > .reference { min-block-size: 24px; }
 .fact-list { display: grid; gap: var(--s2); }
 .fact-list > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--s2); }
 /* The side is narrow: a title may take two lines, and its state goes below. */
