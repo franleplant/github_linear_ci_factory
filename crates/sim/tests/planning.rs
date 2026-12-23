@@ -124,6 +124,15 @@ fn the_graph_shows_the_longest_chain_and_what_each_ticket_unblocks() {
     // D waits on something else too, so finishing A alone does not make it ready.
     assert_eq!(node(&a)["unblocks"], json!([b]));
     assert_eq!(list(&node(&d)["waits_on"]).len(), 2);
+    // What is not shown still counts: E holds D up, so finishing A does not free it.
+    for t in [&a, &d] {
+        o.ok("tickets.update", json!({ "ticket": t, "labels": ["shown"] }));
+    }
+    let part = o.ok("views.graph", json!({ "look": { "teams": ["core"], "filter": { "labels": ["shown"] } } }));
+    let nodes = list(&part["nodes"]);
+    assert_eq!(nodes.len(), 2);
+    assert!(nodes.iter().all(|n| n["unblocks"] == json!([])), "{part}");
+    assert!(nodes.iter().any(|n| n["elsewhere"] == json!(1)));
     // An estimate outweighs a longer row of small things.
     o.ok("tickets.update", json!({ "ticket": e, "estimate": 8 }));
     let g = o.ok("views.graph", json!({ "look": { "teams": ["core"] } }));
@@ -134,11 +143,12 @@ fn the_graph_shows_the_longest_chain_and_what_each_ticket_unblocks() {
 fn unfinished_work_goes_on_to_the_next_cycle() {
     let o = Org::new();
     o.now.set(1000 * DAY); // 1972-09-27
-    let ring = || while o.engine.ring("r", "tickets.cycle", o.now.get()).unwrap() {};
+    let ring = || (0..).take_while(|_| o.engine.ring("r", "tickets.cycle", o.now.get()).unwrap()).count();
     let plan = json!({ "first_day": "1972-09-25", "weeks": 1, "capacity": 5 });
     o.flow(|f| f["cycles"] = plan.clone());
-    // Saying the same again, or changing it, leaves only one bell that matters.
-    o.flow(|f| f["cycles"]["capacity"] = json!(8));
+    for capacity in [6, 7, 8] {
+        o.flow(|f| f["cycles"]["capacity"] = json!(capacity));
+    }
     let cycles = o.ok("cycles.list", json!({ "team": "core" }));
     let starts: Vec<_> = list(&cycles).iter().rev().map(|c| text(&c["start"])).collect();
     assert_eq!(starts, ["1972-09-25", "1972-10-02", "1972-10-09", "1972-10-16"]);
@@ -155,8 +165,8 @@ fn unfinished_work_goes_on_to_the_next_cycle() {
     ring();
     assert_eq!(o.get(&b)["cycle"], json!("core-1"));
     o.now.set(1005 * DAY);
-    ring();
-    ring();
+    // Each change of the plan had set a bell of its own. Only one of them sets the next.
+    assert_eq!(ring(), 4);
     assert_eq!((o.get(&a)["cycle"].clone(), o.get(&b)["cycle"].clone()), (json!("core-1"), json!("core-2")));
     assert_eq!(o.get(&b)["rolled_over"], json!(1));
     let first = o.ok("cycles.get", json!({ "cycle": "core-1" }));
@@ -165,7 +175,7 @@ fn unfinished_work_goes_on_to_the_next_cycle() {
 
     // Nobody rang for three weeks. It ends up where today is, and there are still three to come.
     o.now.set(1026 * DAY);
-    ring();
+    assert_eq!(ring(), 1);
     let cycles = o.ok("cycles.list", json!({ "team": "core" }));
     let now = list(&cycles).iter().find(|c| c["is_current"] == json!(true)).unwrap();
     assert_eq!(o.get(&b)["cycle"], now["id"]);
