@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useRead, useStart } from "../../api/client";
 import type { CheckWarning, CriticalPiece, EvidenceAsked, Ops } from "../../api/ops.gen";
 import { fromServer, list, number, plural, t } from "../../text";
-import { Act, Anchored, By, FormButton, Loaded, Picker, Row, Rows, Section, StatusMark, Tag, TextField, Time } from "../../ui";
+import { Act, Anchored, By, FormButton, Loaded, Picker, Reference, Row, Rows, Section, StatusMark, Tag, TextField, Time } from "../../ui";
 import { Claim } from "./Claim";
 import { compare } from "./compare";
 import { ChangedLines } from "./lines";
@@ -295,6 +295,8 @@ function Rest(p: { of: Page }) {
  */
 export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: ReactNode; rest?: ReactNode }) {
   const read = useRead("evidence.view", { on: p.subject });
+  // A running copy says more than a recording of one.
+  const previews = useRead("previews.list", { about: p.subject }).data?.items.filter((d) => d.kind === "preview" && d.state === "open") ?? [];
   return (
     <Loaded read={read}>
       {(v) => {
@@ -331,6 +333,16 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
               </ol>
               {v.claims_not_shown > 0 && <p className="muted">{plural(v.claims_not_shown, { one: "{n} more claim comes from a ticket that you cannot see. It counts all the same.", other: "{n} more claims come from tickets that you cannot see. They count all the same." })}</p>}
             </Section>
+            {previews.length > 0 && (
+              <Section title={t("Try it")}>
+                {previews.map((d) => (
+                  <p key={d.id}>
+                    <Reference subject={`preview:${d.id}`} />
+                    {d.contents && d.contents.commit !== v.change.head && d.contents.commit !== v.change.together && <Tag tone="wait">{t("Out of date")}</Tag>}
+                  </p>
+                ))}
+              </Section>
+            )}
             {(v.scenes.length > 0 || v.measurements.length > 0) && (
               <Section title={t("Before and after")}>
                 {v.scenes.map((s) => (

@@ -1,8 +1,9 @@
 // How tickets look wherever they appear.
+import { Link } from "react-router";
 import type { Brief, Category, ProposalState, Ticket } from "../../api/ops.gen";
 import { useRead } from "../../api/client";
 import { plural, shortDate, t } from "../../text";
-import { type Mark, Reference, Row, Rows, StatusMark, Tag, type Tone, Who, useNames } from "../../ui";
+import { type Mark, Reference, Rows, StatusMark, Tag, Time, type Tone, Who, useNames } from "../../ui";
 import { Choose } from "./Choose";
 import type { Flow } from "./types";
 
@@ -123,12 +124,68 @@ export function Meta(p: { ticket: Brief; fields?: string[] }) {
   );
 }
 
-export function TicketRows(p: { label: string; tickets: Brief[]; fields?: string[] }) {
+/** Three bars, as many of them filled as it matters. Urgent stands out. */
+function Priority(p: { of: number }) {
   return (
-    <Rows label={p.label}>
-      {p.tickets.map((x) => (
-        <Row key={x.id} lead={<><Choose ticket={x} /><span className="mono muted">{x.id}</span></>} title={x.title} to={`/tickets/t/${x.id}`} meta={hasMeta(x, p.fields) && <Meta ticket={x} {...(p.fields ? { fields: p.fields } : {})} />} status={<State ticket={x} />} />
-      ))}
+    <svg className="priority" viewBox="0 0 14 14" role="img" aria-label={priorities[p.of]} data-urgent={p.of === 0}>
+      <title>{priorities[p.of]}</title>
+      {p.of === 0 ? (
+        <>
+          <rect x="0.500" y="0.500" width="13" height="13" rx="3.500" fill="currentColor" />
+          <path d="M7 3.500v4M7 9.500v1.300" stroke="var(--bg)" strokeWidth="1.700" />
+        </>
+      ) : (
+        [0, 1, 2].map((i) => <rect key={i} x={1 + i * 4.5} y={8 - i * 3} width="3" height={4 + i * 3} rx="1" fill={i < 4 - p.of ? "currentColor" : "var(--rim)"} />)
+      )}
+    </svg>
+  );
+}
+
+/** What has a column of its own, and so is not repeated beside the title. */
+const columns = ["priority", "criteria", "assignee"];
+
+/** Tickets in columns that line up. `plain` where all of them are in the same state, which is said above them. */
+export function TicketRows(p: { label: string; tickets: Brief[]; fields?: string[]; plain?: boolean }) {
+  const fields = p.fields ?? usualFields;
+  const beside = fields.filter((f) => !columns.includes(f));
+  return (
+    <Rows label={p.label} className={p.plain ? "ticket-rows plain-state" : "ticket-rows"}>
+      {p.tickets.map((x) => {
+        const who = x.holder ?? x.assignee;
+        return (
+          <li className="row" key={x.id}>
+            <Choose ticket={x} />
+            {fields.includes("priority") && <Priority of={x.priority} />}
+            <span className="mono muted">{x.id}</span>
+            <span className="ticket-title">
+              <Link className="row-main" to={`/tickets/t/${x.id}`}>
+                <span className="name" dir="auto">
+                  {x.title}
+                </span>
+              </Link>
+              {hasMeta(x, beside) && <Meta ticket={x} fields={beside} />}
+              {p.plain && x.waiting && <Tag tone="wait">{t("Waiting")}</Tag>}
+            </span>
+            {!p.plain && (
+              <span className="ticket-state">
+                <State ticket={{ ...x, holder: null }} />
+              </span>
+            )}
+            <span className="ticket-criteria muted">
+              {fields.includes("criteria") && x.criteria > 0 && (
+                <>
+                  <span aria-hidden="true">{`${x.supported}/${x.criteria}`}</span>
+                  <span className="unseen">{t("{supported} of {n} supported", { supported: x.supported, n: x.criteria })}</span>
+                </>
+              )}
+            </span>
+            <span className="ticket-who">{who && <Who id={who} />}</span>
+            <span className="ticket-age muted">
+              <Time at={x.updated_at} style="age" />
+            </span>
+          </li>
+        );
+      })}
     </Rows>
   );
 }

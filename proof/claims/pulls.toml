@@ -440,3 +440,11 @@ check = "a_run_does_not_choose_who_approves_its_change"
 limits = "One story with runs started by hand from within a run. That repeating or replaying a run is treated the same is not shown."
 completes = true
 
+[[claim]]
+supports = ["FAC-25", "EV-26"]
+claim = "Where a policy for merging without a person asks for evidence, nothing merges by itself before that evidence is there and someone independent accepted that it fits its claim."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "a_policy_for_merging_without_a_person_waits_for_its_evidence"
+limits = "One policy, one claim, and a branch without rules of its own."

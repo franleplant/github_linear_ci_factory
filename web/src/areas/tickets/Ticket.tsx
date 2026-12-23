@@ -1,5 +1,5 @@
 // The page of one ticket.
-import { CopyPlus, Link2, Pencil } from "lucide-react";
+import { CopyPlus, GitBranch, Link2, Pencil, X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { type Refused, useAct, useActNow, useRead, useStart } from "../../api/client";
@@ -22,6 +22,9 @@ const kinds: [LinkKind, string][] = [
   ["related_to", t("Is related to")],
   ["replaces", t("Replaces")],
   ["found_while", t("Was found while working on")],
+  ["decision", t("Waits on a decision")],
+  ["pull_request", t("Waits on a pull request")],
+  ["run", t("Waits on a run")],
 ];
 
 /** Says what holds the ticket up, down to the work at the bottom of it (TKT-10). */
@@ -39,11 +42,40 @@ function WhyNot(p: { ticket: Ticket }) {
         <p className="roots">
           <span className="muted">{t("Start here:")}</span>
           {why.roots.map((r) => (
-            <Reference key={r.id} subject={`${r.kind === "pull_request" ? "pull" : r.kind}:${r.id}`} />
+            <Reference key={r.id} subject={subjectOf(r.kind, r.id)} />
           ))}
         </p>
       )}
       {why.hidden > 0 && <p className="muted small">{plural(why.hidden, { one: "One more is in a place you cannot see.", other: "{n} more are in places you cannot see." })}</p>}
+    </Section>
+  );
+}
+
+const subjectOf = (kind: string, id: string): string => `${kind === "pull_request" ? "pull" : kind}:${id}`;
+
+/** The decisions, pull requests and runs it was told to wait on, and a way to stop that. */
+function WaitsOutside(p: { ticket: Ticket; on: Detail["waits_on"] }) {
+  const start = useStart();
+  if (p.on.length === 0) return null;
+  const stop = (kind: LinkKind, other: string) => {
+    const link = { ticket: p.ticket.id, kind, other };
+    const problem = (e: Refused) => toast({ text: e.refusal.message, problem: true });
+    start("tickets.unlink", link).then(() => toast({ text: t("Link removed"), undo: () => void start("tickets.link", link).catch(problem) }), problem);
+  };
+  return (
+    <Section title={t("Told to wait on")}>
+      <ul className="plain">
+        {p.on.map((o) => (
+          <li key={o.kind + o.id} className="outside-wait">
+            <Reference subject={subjectOf(o.kind, o.id)} />
+            {!isClosed(p.ticket.category) && (
+              <button type="button" className="icon-button" aria-label={t("Stop waiting on {title}", { title: o.title })} onClick={() => stop(o.kind as LinkKind, o.id)}>
+                <X aria-hidden="true" />
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
     </Section>
   );
 }
@@ -68,7 +100,7 @@ function Criteria(p: { ticket: Ticket; pulls: Closer[] }) {
   const { criteria, proof } = p.ticket;
   if (criteria.length === 0) return null;
   const landed = p.pulls.some((x) => x.state === "merged") && p.pulls.every((x) => x.state === "merged" || x.state === "closed");
-  const open = !["done", "cancelled", "duplicate"].includes(p.ticket.category);
+  const open = !isClosed(p.ticket.category);
   return (
     <Section title={t("Acceptance criteria")}>
       <ul className="criteria">
@@ -205,11 +237,23 @@ function Circle(p: { error: Refused | null }) {
   );
 }
 
+/** What a ticket can be linked to in this way: only what is not over, for things to wait on. */
+function useOthers(kind: LinkKind, ticket: Ticket): { value: string; name: string; note?: string }[] {
+  const outside = kind === "decision" || kind === "pull_request" || kind === "run";
+  const tickets = useRead("tickets.list", { team: ticket.team, limit: 500 }, !outside).data;
+  const decisions = useRead("decisions.list", {}, kind === "decision").data;
+  const pulls = useRead("pulls.list", {}, kind === "pull_request").data;
+  const runs = useRead("runs.list", { open: true }, kind === "run").data;
+  if (kind === "decision") return decisions?.items.map(({ decision: d }) => ({ value: d.id, name: d.question })) ?? [];
+  if (kind === "pull_request") return pulls?.items.map(({ pull, repo_name }) => ({ value: String(pull.id), name: pull.title, note: `${repo_name} #${pull.id}` })) ?? [];
+  if (kind === "run") return runs?.items.map((r) => ({ value: r.id, name: r.name, note: r.id })) ?? [];
+  return tickets?.items.filter((x) => x.id !== ticket.id).map((x) => ({ value: x.id, name: x.title, note: x.id })) ?? [];
+}
+
 function AddLink(p: { ticket: Ticket }) {
   const [kind, setKind] = useState<LinkKind>("blocked_by");
   const link = useAct("tickets.link");
-  const open = useRead("tickets.list", { team: p.ticket.team, limit: 500 });
-  const others = open.data?.items.filter((x) => x.id !== p.ticket.id) ?? [];
+  const others = useOthers(kind, p.ticket);
   const here = useRef<HTMLDivElement>(null);
   useCommand({ id: "add-link", name: t("Add a link"), keys: "l", icon: <Link2 aria-hidden="true" />, run: () => here.current?.querySelector("select")?.focus() });
   return (
@@ -225,9 +269,10 @@ function AddLink(p: { ticket: Ticket }) {
         </select>
       </label>
       <Picker
-        label={t("Other ticket")}
+        key={kind}
+        label={kind === "decision" ? t("Decision") : kind === "pull_request" ? t("Pull request") : kind === "run" ? t("Run") : t("Other ticket")}
         busy={link.isPending}
-        options={others.map((x) => ({ value: x.id, name: x.title, note: x.id }))}
+        options={others}
         onPick={(other) => link.mutate({ ticket: p.ticket.id, kind, other })}
       />
       <RefusalText error={link.error} />
@@ -351,6 +396,19 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
   );
 }
 
+/** A branch that starts with the ticket's id belongs to it: only whoever holds the ticket can push to it. */
+function CopyBranch(p: { ticket: Ticket }) {
+  const words = p.ticket.title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").slice(0, 40).replace(/^-+|-+$/g, "");
+  const copy = () => void navigator.clipboard.writeText(`${p.ticket.id}-${words || "work"}`).then(() => toast({ text: t("Branch name copied") }));
+  useCommand({ id: "copy-branch", name: t("Copy branch name"), icon: <GitBranch aria-hidden="true" />, run: copy });
+  return (
+    <button type="button" className="button" onClick={copy}>
+      <GitBranch aria-hidden="true" />
+      {t("Copy branch name")}
+    </button>
+  );
+}
+
 function Actions(p: { detail: Detail; mine: number | undefined }) {
   const { ticket: x } = p.detail;
   const flow = useFlow(x.team);
@@ -447,6 +505,7 @@ export function One() {
                 <Side title={t("More")}>
                   <div className="stacked">
                     {!isClosed(x.category) && <Link to={`/tickets/t/${x.id}/context`}>{t("What an agent starts with")}</Link>}
+                    {!isClosed(x.category) && <CopyBranch ticket={x} />}
                     {!isClosed(x.category) && <AskForTickets team={x.team} ticket={x} />}
                     <FormButton
                       op="templates.save_ticket"
@@ -510,6 +569,7 @@ export function One() {
                 </ul>
               </Section>
             )}
+            <WaitsOutside ticket={x} on={d.waits_on} />
             {lists.map(
               ([title, tickets]) =>
                 tickets.length > 0 && (

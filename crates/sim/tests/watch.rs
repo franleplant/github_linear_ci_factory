@@ -53,7 +53,8 @@ fn an_answer_changes_only_when_something_it_read_was_written() {
         let mut open: BTreeMap<u64, Open> = BTreeMap::new();
         let mut watched = Watched::default();
         let mut version = engine.written("r", 0).unwrap().version;
-        for step in 0..1500_u64 {
+        // As many tries for each, however many operations there are.
+        for step in 0..4 * ops.len() as u64 {
             // The owner most of the time, because others are refused more often.
             let who = if rng.one_in(3) { people[rng.below(people.len())].clone() } else { owner.clone() };
             let of = if rng.one_in(2) { &questions } else { &changes };

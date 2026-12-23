@@ -166,7 +166,14 @@ fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
                 };
                 workflows::doors::over(tx, &p.subject(), why)?;
             }
-            tell(tx, &p, (opened && p.state == State::Open).then_some(&by))
+            tell(tx, &p, (opened && p.state == State::Open).then_some(&by))?;
+            // Those that go into its branch build on it from now on, and wait for it.
+            if e.kind == "pull.created" || (e.kind == "pull.moved" && e.data["from"] == "closed") {
+                for up in ::pulls::stack::above(tx, &p)? {
+                    tell(tx, &up, None)?;
+                }
+            }
+            Ok(())
         }
         "message.posted" => {
             let word = |k: &str| e.data[k].as_str().unwrap_or_default().to_owned();
