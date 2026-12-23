@@ -1,9 +1,10 @@
 // A person with an account of their own: their mail, and the passkeys of their devices.
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import type { CDPSession, Page } from "@playwright/test";
+import { type Browser, type BrowserContext, type CDPSession, type Page, request } from "@playwright/test";
 import { expect } from "./film";
+import { Agent, org } from "./product";
 
 const folder = process.env.MAIL_DIR ?? "";
 
@@ -83,4 +84,27 @@ export function appCode(secret: string, ahead = 0): string {
   const mac = createHmac("sha1", key).update(step).digest();
   const at = (mac[19] ?? 0) & 15;
   return String((mac.readUInt32BE(at) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
+/**
+ * Someone who is in the organization and signed in, for scripts about something else. Call it
+ * before the page is there, so that a film does not wait for it: put `cookies` on the page's
+ * context, and the page is theirs.
+ */
+export async function member(browser: Browser, name: string): Promise<{ id: string; cookies: Awaited<ReturnType<BrowserContext["cookies"]>> }> {
+  const boss = Agent.owner(await request.newContext({ baseURL: process.env.E2E_URL ?? "" }));
+  const email = `${name.toLowerCase().replaceAll(/\W/g, ".")}.${randomBytes(4).toString("hex")}@example.com`;
+  await boss.use("access_invite", { email });
+  const link = /http\S+\/join\/\S+/.exec((await mail(email, /invited you/)).body)?.[0] ?? "";
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await Keys.on(page);
+  await page.goto(link);
+  await signUp(page, name, email);
+  await page.getByRole("button", { name: `Join ${org}` }).click();
+  await expect(page.getByRole("navigation", { name: "Areas" }).first()).toBeVisible();
+  const { output } = await (await page.request.post(`/api/v1/${org}/access.me`, { data: {} })).json();
+  const cookies = await context.cookies();
+  await context.close();
+  return { id: output.id, cookies };
 }

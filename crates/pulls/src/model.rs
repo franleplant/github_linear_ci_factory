@@ -520,6 +520,10 @@ events! {
         state: crate::hand::Progress,
     }
     SharingChanged "team.reviews_changed" "A team changed how it shares reviews among its members." { team: String, each: u32 }
+    Commented "pull.commented" "Someone commented on a pull request." { pull: u64, repo: String, thread: String, by_person: bool }
+    CommentChanged "pull.comment_changed" "A program brought its comment on a pull request up to date." { pull: u64, repo: String, thread: String }
+    CommentPromoted "pull.comment_promoted" "A person showed a program's comment to everyone, or folded it away again." { pull: u64, repo: String, thread: String, promoted: bool }
+    ThreadSettled "pull.thread_settled" "A comment on a pull request was resolved, or reopened." { pull: u64, repo: String, thread: String, resolved: bool }
     WorkNeeded "pull.needs_work" "Something a pull request still needs waits on its author, or nothing does any more." { pull: u64, repo: String, needs_work: bool }
     Reverted "pull.reverted" "A merged pull request was taken back by another one." { pull: u64, repo: String, by: u64 }
 }

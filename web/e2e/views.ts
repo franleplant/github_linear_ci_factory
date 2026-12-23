@@ -11,6 +11,8 @@ export const shape = (path: string): string => {
   const [area, , what] = path.split("/");
   return what ? `${area}/*/${what} ${/\.\w+$/.exec(path)?.[0] ?? ""}` : path;
 };
+/** Only the views of one area, such as `pulls`, for whoever works on that. */
+const only = process.env.VIEWS ?? "";
 type View = { path: string; reads: string[] };
 /** Goes with the run, so that each view is looked for once and not again in every browser. */
 const kept = process.env.MAIL_DIR ? `${process.env.MAIL_DIR}/../views.json` : undefined;
@@ -31,7 +33,7 @@ export async function views(page: Page, each = 5_000): Promise<View[]> {
     renameSync(mine, kept);
   }
   test.setTimeout(Date.now() - start + 60_000 + all.length * each);
-  return all;
+  return all.filter((v) => v.path.startsWith(only));
 }
 
 export async function settle(page: Page): Promise<void> {
@@ -60,7 +62,9 @@ async function crawl(page: Page): Promise<View[]> {
     const links = await page.locator("a[href]").evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).pathname));
     for (const link of links) {
       const next = link.startsWith(`/${org}/`) ? link.slice(org.length + 2) : "";
-      const parent = next.slice(0, next.lastIndexOf("/") + 1);
+      const cut = next.lastIndexOf("/") + 1;
+      // Objects are counted apart from the lists beside them: `pulls/12` is not like `pulls/open`.
+      const parent = next.slice(0, cut) + (cut > 0 && /\d/.test(next.slice(cut)) ? "1" : "");
       const n = alike.get(parent) ?? 0;
       const same = alike.get(shape(next)) ?? 0;
       if (!next || known.has(next) || (parent && n >= ALIKE) || same >= ALIKE) continue;

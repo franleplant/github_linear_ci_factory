@@ -1,0 +1,351 @@
+// The page of one pull request. What shows that it is right comes first, and its code later.
+import { Pencil, Undo2 } from "lucide-react";
+import type { ReactNode } from "react";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
+import { useRead } from "../../api/client";
+import type { OpName, Ops, PullRequest } from "../../api/ops.gen";
+import { fromServer, plural, rich, t } from "../../text";
+import { By, Act, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Section, Side, StatusMark, Tabs, Tag, TextField, Time, Who, useAreas } from "../../ui";
+import { Changes, rangeOf } from "./Changes";
+import { Conversation, Intent, People, Rest } from "./Conversation";
+import { History } from "./History";
+import { HandOver } from "./Requests";
+import { Reviewers } from "./Reviewers";
+import { Runs } from "./Runs";
+import { WhyMerged } from "./WhyMerged";
+import { PullMark, Verdictline, home, isFinished, needMark, tabOf, waitsOn } from "./state";
+import type { Detail } from "./types";
+
+export const crumbs = [{ name: t("Pull requests"), to: "/pulls" }];
+
+const writes = (d: Detail): boolean => d.access === "write" || d.access === "manage";
+
+/** Everything that is still needed, whose move it is, and what settles it (PR-4). */
+export function Needs(p: { detail: Detail; me: string | undefined }) {
+  const { needed, pull, needs_queue } = p.detail;
+  if (isFinished(pull)) return null;
+  return (
+    <Side title={t("Before it can merge")}>
+      {needed.length === 0 ? (
+        <p>
+          <Verdictline detail={p.detail} />
+        </p>
+      ) : (
+        <ul className="needs" id="needed">
+          {needed.map((n, i) => (
+            <li key={`${n.what}:${i}`}>
+              <StatusMark {...needMark(n)}>{fromServer(n.text)}</StatusMark>
+              {n.about && n.about.length > 0 && (
+                <ul className="about">
+                  {n.about.slice(0, 5).map((x) => (
+                    <li key={x}>{/^(pull|ticket):/.test(x) ? <Reference subject={x} /> : <span className="mono">{x}</span>}</li>
+                  ))}
+                  {n.about.length > 5 && <li className="muted">{t("and {n} more", { n: n.about.length - 5 })}</li>}
+                </ul>
+              )}
+              <p className="muted">
+                {n.who && n.who.length > 0
+                  ? rich("Waits on {who}", { who: n.who.slice(0, 3).map((w, k) => ("member" in w ? <Who key={k} id={w.member} /> : <Reference key={k} subject={`team:${w.team}`} />)) })
+                  : waitsOn[n.waits]}
+              </p>
+              <div className="actions">
+                {n.what === "conflicts" && <Link className="button" to={tabOf(pull.id, "conflicts")}>{t("Settle conflicts")}</Link>}
+                {n.resolve && !(n.resolve.op === "pulls.approve" && pull.author.member === p.me) && <Act op={n.resolve.op as OpName} input={n.resolve.input as Ops[OpName]["input"]} />}
+                {n.what === "conflicts" && <HandOver pull={pull.id} about="conflicts" />}
+                {n.what === "check_failed" && n.about?.map((check) => <HandOver key={check} pull={pull.id} about={{ check }} />)}
+                {n.what === "evidence" && n.rule && <HandOver pull={pull.id} about={{ evidence: n.rule }} />}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {needs_queue && needed.some((n) => n.what !== "left_queue") && <p className="muted">{t("Then it goes through the merge queue.")}</p>}
+    </Side>
+  );
+}
+
+function Review(p: { detail: Detail; me: string | undefined }) {
+  const { pull } = p.detail;
+  const ready = p.detail.needed.length === 0;
+  const seen = plural(pull.versions, { one: "This is about version {n}, the only one so far.", other: "This is about version {n}, the latest one." });
+  // Nobody judges their own.
+  if (pull.author.member === p.me) return null;
+  return (
+    <>
+      <FormButton op="pulls.request_changes" input={(form) => ({ pull: pull.id, head: pull.head, text: String(form.get("text")) })}>
+        <p className="muted">{seen}</p>
+        <TextField name="text" label={t("What has to change")} required autoFocus rows={5} />
+      </FormButton>
+      <FormButton op="pulls.approve" primary={!ready} input={(form) => ({ pull: pull.id, head: pull.head, text: String(form.get("text")) })}>
+        <p className="muted">{seen}</p>
+        <TextField name="text" label={t("Anything to say with it")} autoFocus rows={3} />
+      </FormButton>
+    </>
+  );
+}
+
+function Actions(p: { detail: Detail; me: string | undefined }) {
+  const { detail: d, me } = p;
+  const x = d.pull;
+  const mine = x.author.member === me || writes(d);
+  const go = useNavigate();
+  if (x.state === "merged")
+    return writes(d) && d.reverted_by.length === 0 ? (
+      <FormButton op="pulls.revert" icon={<Undo2 aria-hidden="true" />} input={(form) => ({ pull: x.id, reason: String(form.get("reason")) })} onDone={(r) => void go(home(r.pull.id))}>
+        <p className="muted">{t("This opens a pull request that takes back what this one did, and nothing that came after it.")}</p>
+        <TextField name="reason" label={t("Why it has to go")} required autoFocus rows={3} />
+      </FormButton>
+    ) : null;
+  if (x.state === "closed") return mine ? <Act op="pulls.reopen" input={{ pull: x.id }} /> : null;
+  if (x.state === "draft") return mine ? <Act op="pulls.ready" input={{ pull: x.id }} primary /> : null;
+  const auto = (on: boolean) => ({ op: "pulls.auto_merge" as const, input: { pull: x.id, on } });
+  return (
+    <>
+      <Review detail={d} me={me} />
+      {writes(d) &&
+        x.state === "open" &&
+        (x.auto ? (
+          <Act {...auto(false)} label={t("Do not merge by itself")} />
+        ) : d.needed.length > 0 ? (
+          <Act {...auto(true)} done={t("It merges once nothing is missing")} undo={() => auto(false)} />
+        ) : d.needs_queue ? (
+          <Act op="queue.add" input={{ pull: x.id, head: x.head }} primary />
+        ) : (
+          <Act op="pulls.merge" input={{ pull: x.id, head: x.head }} primary />
+        ))}
+    </>
+  );
+}
+
+function MoreActions(p: { detail: Detail; me: string | undefined }) {
+  const { detail: d } = p;
+  const x = d.pull;
+  const mine = x.author.member === p.me || writes(d);
+  const open = !isFinished(x);
+  const waivable = d.needed.some((n) => n.what === "approvals" || n.what === "evidence");
+  return (
+    <Side title={t("More")}>
+      <div className="stacked">
+        {mine && <EditPull detail={d} />}
+        {open && (
+          <FormButton op="pulls.remark" input={(form) => ({ pull: x.id, head: x.head, text: String(form.get("text")) })}>
+            <TextField name="text" label={t("What you think of it")} required autoFocus rows={5} />
+          </FormButton>
+        )}
+        {open && <HandOver pull={x.id} about="everything" />}
+        {mine && open && <Act op="pulls.catch_up" input={{ pull: x.id }} />}
+        {mine && x.state !== "draft" && open && <Act op="pulls.unready" input={{ pull: x.id }} />}
+        {writes(d) && x.state === "open" && waivable && !d.needs_queue && (
+          <FormButton op="pulls.merge" label={t("Merge without waiting")} input={(form) => ({ pull: x.id, head: x.head, bypass: String(form.get("reason")) })}>
+            <p className="muted">{t("Only those whom the rules of the branch name can do this. Checks cannot be skipped. Your name and the reason stay on the pull request.")}</p>
+            <TextField name="reason" label={t("Why it cannot wait")} required autoFocus rows={3} />
+          </FormButton>
+        )}
+        {mine && open && <Act op="pulls.close" input={{ pull: x.id }} done={t("Closed")} undo={() => ({ op: "pulls.reopen", input: { pull: x.id } })} />}
+      </div>
+    </Side>
+  );
+}
+
+function EditPull(p: { detail: Detail }) {
+  const { pull: x } = p.detail;
+  const words = (form: FormData, name: string) => String(form.get(name)).split(/[\s,#]+/).filter(Boolean);
+  return (
+    <FormButton
+      op="pulls.edit"
+      icon={<Pencil aria-hidden="true" />}
+      submit={t("Save")}
+      editing={`pull:${x.id}`}
+      input={(form) => ({
+        pull: x.id,
+        title: String(form.get("title")),
+        description: String(form.get("description")),
+        ...(isFinished(x) ? {} : { into: String(form.get("into")), closes: words(form, "closes"), after: words(form, "after").map(Number) }),
+      })}
+    >
+      <TextField name="title" label={t("Title")} required autoFocus defaultValue={x.title} maxLength={300} />
+      <TextField name="description" label={t("What was asked, and what this changes")} rows={8} defaultValue={x.description} />
+      {!isFinished(x) && (
+        <>
+          <TextField name="into" label={t("Goes into")} required mono defaultValue={x.into} />
+          <TextField name="closes" label={t("Tickets it finishes")} mono defaultValue={x.closes.join(" ")} />
+          <TextField name="after" label={t("Pull requests that have to merge first")} hint={t("Their numbers.")} mono defaultValue={x.after.join(" ")} />
+        </>
+      )}
+    </FormButton>
+  );
+}
+
+/** Pull requests that build on each other, in the order in which they have to merge (PR-12). */
+export function Stack(p: { pull: PullRequest }) {
+  const layers = useRead("pulls.stack", { pull: p.pull.id }).data?.layers ?? [];
+  if (layers.length < 2) return null;
+  return (
+    <Side title={t("Stack")}>
+      <p className="muted">{t("They build on each other. The lowest merges first, and each shows only its own change.")}</p>
+      <ol className="stack" reversed>
+        {[...layers].reverse().map((l) => (
+          <li key={l.pull} aria-current={l.pull === p.pull.id ? "true" : undefined}>
+            <Link to={home(l.pull)} dir="auto">
+              {l.title}
+            </Link>
+            <PullMark pull={l} />
+            {l.conflicts.length > 0 ? (
+              <StatusMark mark="failed" tone="bad">
+                {t("Does not go together with what is below")}
+              </StatusMark>
+            ) : (
+              l.behind && (
+                <StatusMark mark="paused" tone="wait">
+                  {t("Lacks something new from below")}
+                </StatusMark>
+              )
+            )}
+          </li>
+        ))}
+      </ol>
+      <p className="mono muted small">{layers[0]?.into}</p>
+    </Side>
+  );
+}
+
+function About(p: { detail: Detail }) {
+  const { pull: x, method, hidden_links, reverted_by } = p.detail;
+  const how = { merge: t("With a merge commit"), squash: t("As one commit"), rebase: t("Commit by commit") };
+  return (
+    <Side title={t("Details")}>
+      <Facts
+        facts={[
+          [t("Goes into"), <span key="into" className="mono">{x.into}</span>],
+          [t("From"), <span key="from" className="mono">{x.from.branch}</span>],
+          ...(isFinished(x) ? [] : [[t("Merges"), how[method]] as [string, ReactNode]]),
+          ...(x.asked_by ? [[t("Asked for by"), <Who key="asked" id={x.asked_by} />] as [string, ReactNode]] : []),
+          ...x.closes.map((c): [string, ReactNode] => [t("Finishes"), <Reference key={c} subject={`ticket:${c}`} />]),
+          ...x.after.map((a): [string, ReactNode] => [t("Merges after"), <Reference key={a} subject={`pull:${a}`} />]),
+          ...(x.reverts ? [[t("Takes back"), <Reference key="reverts" subject={`pull:${x.reverts}`} />] as [string, ReactNode]] : []),
+          ...reverted_by.map((r): [string, ReactNode] => [t("Taken back by"), <Reference key={r} subject={`pull:${r}`} />]),
+          [t("Opened"), <Time key="at" at={x.created_at} />],
+        ]}
+      />
+      {hidden_links > 0 && <p className="muted">{plural(hidden_links, { one: "It is linked to one more thing that you cannot see.", other: "It is linked to {n} more things that you cannot see." })}</p>}
+    </Side>
+  );
+}
+
+/** What is not as usual and has to be seen before anything else. */
+function Warnings(p: { detail: Detail }) {
+  const { pull: x, untrusted } = p.detail;
+  const back = x.state === "merged" && p.detail.reverted_by.length > 0;
+  return (
+    <>
+      {untrusted && !isFinished(x) && (
+        <Notice title={t("These commits come from outside")}>
+          <p>{t("Someone who cannot write here made them. Checks run without secrets until a person has read exactly these commits and accepts them.")}</p>
+          {writes(p.detail) && <Act op="pulls.accept_content" input={{ pull: x.id, head: x.head }} />}
+        </Notice>
+      )}
+      {back && (
+        <Notice title={t("This was taken back")}>
+          <p>
+            {p.detail.reverted_by.map((r) => (
+              <Reference key={r} subject={`pull:${r}`} />
+            ))}
+          </p>
+        </Notice>
+      )}
+    </>
+  );
+}
+
+/** Without anything recorded, the page says so and does not look as if all were well (EV-1). */
+function NoEvidence(p: { intent: ReactNode; people: ReactNode; rest: ReactNode }) {
+  return (
+    <>
+      {p.intent}
+      <Section title={t("Evidence")}>
+        <Notice title={t("Nothing shows yet that this works")}>
+          <p>{t("Nobody has recorded what this change claims, or what supports it. Ask its author, or read the code.")}</p>
+        </Notice>
+      </Section>
+      {p.people}
+      {p.rest}
+    </>
+  );
+}
+
+export function OnePull() {
+  const params = useParams();
+  const id = Number(params.view);
+  const tab = params.tab ?? "evidence";
+  const read = useRead("pulls.get", { pull: id }, Number.isInteger(id));
+  const me = useRead("access.me", {}).data?.id;
+  const Evidence = useAreas().find((a) => a.evidence)?.evidence ?? NoEvidence;
+  const { hash } = useLocation();
+  const part = decodeURIComponent(hash.slice(1));
+  // The permanent address of a part names the pull request, and not the tab that shows it.
+  if (!params.tab && rangeOf(part)) return <Navigate to={tabOf(id, "code", hash)} replace />;
+  if (!params.tab && /^(review|comment)-/.test(part)) return <Navigate to={tabOf(id, "conversation", hash)} replace />;
+  if (!Number.isInteger(id)) return <Notice title={t("Not here")}>{t("Pull requests have numbers, such as 12.")}</Notice>;
+  return (
+    <Loaded read={read}>
+      {(d) => {
+        const x = d.pull;
+        const tabs = [
+          { key: "evidence", to: home(id), name: t("Evidence") },
+          { key: "conversation", to: tabOf(id, "conversation"), name: t("Conversation") },
+          { key: "code", to: tabOf(id, "code"), name: t("Code") },
+          { key: "runs", to: tabOf(id, "runs"), name: t("Runs") },
+          { key: "history", to: tabOf(id, "history"), name: t("History") },
+        ];
+        const body = () => {
+          switch (tab) {
+            case "code":
+              return <Changes detail={d} me={me} />;
+            case "conversation":
+              return <Conversation detail={d} me={me} />;
+            case "runs":
+              return <Runs detail={d} />;
+            case "history":
+              return <History detail={d} />;
+            default:
+              return <Evidence subject={`pull:${id}`} intent={<Intent detail={d} />} people={<People detail={d} me={me} />} rest={<Rest detail={d} />} />;
+          }
+        };
+        return (
+          <ObjectPage
+            subject={`pull:${id}`}
+            title={x.title}
+            crumbs={crumbs}
+            sticky
+            quiet
+            id={`#${id}`}
+            wide={tab === "code"}
+            status={<PullMark pull={x} />}
+            facts={
+              <>
+                <By of={x.author} />
+                {x.auto && !isFinished(x) && <Tag tone="active">{t("Merges when ready")}</Tag>}
+                {isFinished(x) ? x.closed_at && <Time at={x.closed_at} /> : <Verdictline detail={d} />}
+              </>
+            }
+            actions={<Actions detail={d} me={me} />}
+            tabs={<Tabs label={t("Parts of the pull request")} at={tabs.find((k) => k.key === tab)?.to ?? ""} tabs={tabs} />}
+            side={
+              <>
+                <Needs detail={d} me={me} />
+                <Reviewers detail={d} me={me} />
+                <Stack pull={x} />
+                <About detail={d} />
+                <MoreActions detail={d} me={me} />
+              </>
+            }
+          >
+            {tab !== "code" && <Warnings detail={d} />}
+            {(tab === "evidence" || tab === "conversation") && <WhyMerged detail={d} />}
+            {body()}
+          </ObjectPage>
+        );
+      }}
+    </Loaded>
+  );
+}

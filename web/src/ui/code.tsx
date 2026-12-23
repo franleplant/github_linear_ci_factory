@@ -119,10 +119,34 @@ type Around = {
   beside?: (line: Line) => ReactNode;
   /** Something under a line, such as comments on it. */
   under?: (line: Line) => ReactNode;
+  /** Whether a changed line only came from, or went to, somewhere else. */
+  moved?: (line: Line) => boolean;
+  /** Both versions next to each other, and not one above the other. */
+  split?: boolean;
   /** Marked lines. Without `onHere`, lines cannot be marked. */
   here?: ChangedRange | undefined;
   onHere?: (r: ChangedRange) => void;
 };
+
+type Shown = { line: Line; colors: Colored | undefined };
+/** What is on each side of a row. A removed line is beside the one that was put in its place. */
+function pairs(lines: Shown[]): { before?: Shown; after?: Shown }[] {
+  const out: { before?: Shown; after?: Shown }[] = [];
+  let open = 0;
+  for (const x of lines) {
+    if (x.line.before != null && x.line.after != null) {
+      out.push({ before: x, after: x });
+      open = out.length;
+    } else if (x.line.after == null) out.push({ before: x });
+    else {
+      while (open < out.length && out[open]?.after) open++;
+      const row = out[open];
+      if (row) row.after = x;
+      else out.push({ after: x });
+    }
+  }
+  return out;
+}
 
 function Part(p: Around & { lines: Line[]; path: string }) {
   const { was, now } = useMemo(
@@ -135,46 +159,73 @@ function Part(p: Around & { lines: Line[]; path: string }) {
   const old = useColors(was, p.path);
   const fresh = useColors(now, p.path);
   let [a, b] = [0, 0];
-  return (
-    <>
-      {p.lines.map((l, i) => {
-        const colors = l.after == null ? old[a] : fresh[b];
-        if (l.before != null) a++;
-        if (l.after != null) b++;
-        const number = (side: "before" | "after") => {
-          const n = l[side];
-          if (n == null || !p.onHere) return <span className="code-number">{n}</span>;
-          const pick = (e: MouseEvent) => {
-            const h = p.here?.side === side && e.shiftKey ? p.here : { from: n, to: n };
-            p.onHere?.({ side, from: Math.min(h.from, n), to: Math.max(h.to, n) });
-          };
-          return (
-            <button type="button" className="code-number" tabIndex={-1} aria-label={t("Line {n}", { n })} onClick={pick}>
-              {n}
-            </button>
-          );
-        };
-        const at = p.here && l[p.here.side];
-        const under = p.under?.(l);
-        const kind = l.before == null ? "added" : l.after == null ? "removed" : undefined;
-        return (
-          <Fragment key={i}>
-          <div className="code-line" data-change={kind} data-here={p.here && at != null && at >= p.here.from && at <= p.here.to}>
-            {number("before")}
-            {number("after")}
-            <span className="code-sign">
-              {kind === "added" ? "+" : kind === "removed" ? "−" : ""}
-              {kind && <span className="unseen">{kind === "added" ? t("added") : t("removed")}</span>}
-            </span>
-            <Text text={l.text} colors={colors} />
-            {p.beside?.(l)}
-          </div>
-          {under && <div className="code-under">{under}</div>}
-          </Fragment>
-        );
-      })}
-    </>
+  const lines = p.lines.map((line): Shown => {
+    const colors = line.after == null ? old[a] : fresh[b];
+    if (line.before != null) a++;
+    if (line.after != null) b++;
+    return { line, colors };
+  });
+  const number = (l: Line, side: "before" | "after") => {
+    const n = l[side];
+    if (n == null || !p.onHere) return <span className="code-number">{n}</span>;
+    const pick = (e: MouseEvent) => {
+      const h = p.here?.side === side && e.shiftKey ? p.here : { from: n, to: n };
+      p.onHere?.({ side, from: Math.min(h.from, n), to: Math.max(h.to, n) });
+    };
+    return (
+      <button type="button" className="code-number" tabIndex={-1} aria-label={t("Line {n}", { n })} onClick={pick}>
+        {n}
+      </button>
+    );
+  };
+  const about = (l: Line) => {
+    const at = p.here && l[p.here.side];
+    return {
+      "data-change": l.before == null ? "added" : l.after == null ? "removed" : undefined,
+      "data-moved": p.moved?.(l) || undefined,
+      "data-here": p.here && at != null && at >= p.here.from && at <= p.here.to,
+    };
+  };
+  const sign = (l: Line) => (
+    <span className="code-sign">
+      {l.before == null ? "+" : l.after == null ? "−" : ""}
+      {l.before == null ? <span className="unseen">{t("added")}</span> : l.after == null && <span className="unseen">{t("removed")}</span>}
+    </span>
   );
+  const under = (x: ReactNode) => x && <div className="code-under">{x}</div>;
+  if (!p.split)
+    return lines.map(({ line, colors }, i) => (
+      <Fragment key={i}>
+        <div className="code-line" {...about(line)}>
+          {number(line, "before")}
+          {number(line, "after")}
+          {sign(line)}
+          <Text text={line.text} colors={colors} />
+          {p.beside?.(line)}
+        </div>
+        {under(p.under?.(line))}
+      </Fragment>
+    ));
+  return pairs(lines).map(({ before, after }, i) => (
+    <Fragment key={i}>
+      <div className="code-pair">
+        {(["before", "after"] as const).map((side) => {
+          const x = side === "before" ? before : after;
+          if (!x) return <div key={side} className="code-line" data-none="true" />;
+          return (
+            <div key={side} className="code-line" {...about(x.line)}>
+              {number(x.line, side)}
+              {before === after ? <span className="code-sign" /> : sign(x.line)}
+              <Text text={x.line.text} colors={x.colors} />
+              {(side === "after" || before !== after) && p.beside?.(x.line)}
+            </div>
+          );
+        })}
+      </div>
+      {before !== after && before && under(p.under?.(before.line))}
+      {after && under(p.under?.(after.line))}
+    </Fragment>
+  ));
 }
 
 /** Lines that changed, in groups with some around them. */
@@ -182,7 +233,7 @@ export function ChangedLines(p: Around & { parts: Line[][]; path: string }) {
   let last = 0;
   const most = Math.max(...p.parts.flatMap((x) => x.slice(-1)).map((l) => Math.max(l.before ?? 0, l.after ?? 0)), 1);
   return (
-    <div className="code" dir="ltr" tabIndex={0} role="region" aria-label={t("Changes in {path}", { path: p.path })} style={{ "--digits": String(most).length } as React.CSSProperties}>
+    <div className="code" data-split={p.split} dir="ltr" tabIndex={0} role="region" aria-label={t("Changes in {path}", { path: p.path })} style={{ "--digits": String(most).length } as React.CSSProperties}>
       {p.parts.map((lines, i) => {
         const first = lines.find((l) => l.after != null)?.after ?? 1;
         const skipped = first - last - 1;
@@ -196,6 +247,23 @@ export function ChangedLines(p: Around & { parts: Line[][]; path: string }) {
         );
       })}
     </div>
+  );
+}
+
+/** How many lines were added and removed. */
+export function Counts(p: { added: number | null | undefined; removed: number | null | undefined }) {
+  if (p.added == null || p.removed == null) return null;
+  return (
+    <span className="counts tabular">
+      <span className="added">
+        +{p.added}
+        <span className="unseen"> {t("lines added")}</span>
+      </span>
+      <span className="removed">
+        −{p.removed}
+        <span className="unseen"> {t("lines removed")}</span>
+      </span>
+    </span>
   );
 }
 

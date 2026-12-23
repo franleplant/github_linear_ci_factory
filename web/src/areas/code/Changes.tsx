@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Changes, FileChange, Ops, RepoView } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { ChangedLines, Facts, Loaded, Notice, ObjectPage, Said, Section, Side, Tag, Time } from "../../ui";
+import { ChangedLines, Counts, Facts, Loaded, Notice, ObjectPage, Said, Section, Side, Tag, Time } from "../../ui";
 import { Arrow, CommitRows, RepoPage, VersionFinder, short } from "./parts";
 import * as links from "./links";
 
@@ -11,22 +11,6 @@ type FileDiff = Ops["code.diff"]["output"];
 
 /** Files opened without being asked. The rest open when pressed. */
 const OPEN = 20;
-
-export function Counts(p: { added: number | null | undefined; removed: number | null | undefined }) {
-  if (p.added == null || p.removed == null) return null;
-  return (
-    <span className="counts tabular">
-      <span className="added">
-        +{p.added}
-        <span className="unseen"> {t("lines added")}</span>
-      </span>
-      <span className="removed">
-        −{p.removed}
-        <span className="unseen"> {t("lines removed")}</span>
-      </span>
-    </span>
-  );
-}
 
 function OneChange(p: { file: FileChange; first: boolean; to: string; lines: (path: string, open: boolean) => ReturnType<typeof useRead<"code.diff">> }) {
   const { file } = p;

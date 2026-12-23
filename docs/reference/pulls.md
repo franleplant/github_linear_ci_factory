@@ -81,6 +81,31 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 
+## Apply suggestion
+
+Changes the lines as suggested, in one commit on the pull request's branch, and settles those comments.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_apply_suggestions` |
+| Command line | `plumbline pulls apply-suggestions` |
+| API | `POST /api/v1/ORGANIZATION/pulls.apply_suggestions` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `head` | text | The last commit you looked at. |
+| `threads` | list of text | The comments whose suggestions to take, all in one commit. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `head` | text | The last commit of the pull request now. |
+
+
 ## Approve
 
 Says that a version of a pull request should merge. It counts if you have write access and did not work on it yourself, unless the branch's rules say otherwise.
@@ -303,6 +328,47 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 
+## Comment
+
+Comments on a pull request, or on some of its lines, perhaps with what they should be instead. To reply, use chat.post with thread: and the comment's identifier.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_comment` |
+| Command line | `plumbline pulls comment` |
+| API | `POST /api/v1/ORGANIZATION/pulls.comment` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `text` | text | Optional. Markdown. |
+| `on` | {path, side, from, to, head} | Optional. The lines it is about. The whole pull request, if left out. |
+| `suggestion` | text | Optional. What those lines should be instead. It can be applied with one action. |
+| `topic` | text | Optional. For programs and agents: what you report on, such as `coverage`. Reporting on it again changes your earlier comment and does not add another. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `id` | text | The identifier of the message that began it. |
+| `by` | {member, client, run} |  |
+| `by_person` | yes or no | Written by a person on screen, and not by an agent or a program. |
+| `at` | number | Milliseconds since 1970. |
+| `on` | {path, side, from, to, head} | Optional. |
+| `base` | text | Optional. Where the file was at that time, for lines as they were before the change. |
+| `suggestion` | text | Optional. What those lines should be instead. |
+| `origin` | {hash, untrusted} |  |
+| `applied` | text | Optional. The commit that took the suggestion. |
+| `topic` | text | Optional. What a program reports about here. It has one comment for each, and changes it. |
+| `updates` | number | How often it was changed since. |
+| `promoted` | {member, client, run} | Optional. The person who thought it worth everyone's attention. |
+| `resolved` | {by, at} | Optional. |
+
+
 ## Commits
 
 The commits of a pull request that its target branch does not have, oldest first.
@@ -506,7 +572,7 @@ It answers:
 
 ## Ask an agent
 
-Asks an agent to settle what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits.
+Asks an agent to settle a comment, what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits.
 
 | Through | Call |
 |---|---|
@@ -520,7 +586,7 @@ It takes:
 |---|---|---|
 | `pull` | number |  |
 | `to` | text | The agent to ask. |
-| `about` | {review}\|{check}\|{evidence}\|conflicts\|everything |  |
+| `about` | {comment}\|{review}\|{check}\|{evidence}\|conflicts\|everything |  |
 | `note` | text | Optional. Anything it should know. |
 
 It answers:
@@ -530,7 +596,7 @@ It answers:
 | `pull` | number |  |
 | `repo` | text |  |
 | `id` | number | The log position it was asked at. |
-| `about` | {review}\|{check}\|{evidence}\|conflicts\|everything |  |
+| `about` | {comment}\|{review}\|{check}\|{evidence}\|conflicts\|everything |  |
 | `to` | text | The agent that was asked. |
 | `by` | {member, client, run} |  |
 | `note` | text | In the words of whoever asked. |
@@ -655,6 +721,47 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 
+## Show to everyone
+
+Puts a comment by a program or agent among those of people, with your name on it.
+
+A person has to confirm it with their own sign-in.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_promote_comment` |
+| Command line | `plumbline pulls promote-comment` |
+| API | `POST /api/v1/ORGANIZATION/pulls.promote_comment` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `thread` | text |  |
+| `on` | yes or no | `false` to fold it away again. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `id` | text | The identifier of the message that began it. |
+| `by` | {member, client, run} |  |
+| `by_person` | yes or no | Written by a person on screen, and not by an agent or a program. |
+| `at` | number | Milliseconds since 1970. |
+| `on` | {path, side, from, to, head} | Optional. |
+| `base` | text | Optional. Where the file was at that time, for lines as they were before the change. |
+| `suggestion` | text | Optional. What those lines should be instead. |
+| `origin` | {hash, untrusted} |  |
+| `applied` | text | Optional. The commit that took the suggestion. |
+| `topic` | text | Optional. What a program reports about here. It has one comment for each, and changes it. |
+| `updates` | number | How often it was changed since. |
+| `promoted` | {member, client, run} | Optional. The person who thought it worth everyone's attention. |
+| `resolved` | {by, at} | Optional. |
+
+
 ## Mark ready
 
 Says that a draft is ready for review.
@@ -759,6 +866,44 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 
+## Reopen
+
+Says that a comment is not settled after all.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_reopen_thread` |
+| Command line | `plumbline pulls reopen-thread` |
+| API | `POST /api/v1/ORGANIZATION/pulls.reopen_thread` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `thread` | text | The identifier of the message that began it. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `id` | text | The identifier of the message that began it. |
+| `by` | {member, client, run} |  |
+| `by_person` | yes or no | Written by a person on screen, and not by an agent or a program. |
+| `at` | number | Milliseconds since 1970. |
+| `on` | {path, side, from, to, head} | Optional. |
+| `base` | text | Optional. Where the file was at that time, for lines as they were before the change. |
+| `suggestion` | text | Optional. What those lines should be instead. |
+| `origin` | {hash, untrusted} |  |
+| `applied` | text | Optional. The commit that took the suggestion. |
+| `topic` | text | Optional. What a program reports about here. It has one comment for each, and changes it. |
+| `updates` | number | How often it was changed since. |
+| `promoted` | {member, client, run} | Optional. The person who thought it worth everyone's attention. |
+| `resolved` | {by, at} | Optional. |
+
+
 ## Request changes
 
 Says what has to change first. If you have write access, this holds up the merge until you approve or someone who manages the repository sets it aside.
@@ -818,6 +963,44 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `requests` | list of {pull, repo, id, about, to, by, note, origin, head, at, state, version} | Oldest first. |
+
+
+## Resolve
+
+Says that a comment and its replies are settled.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_resolve_thread` |
+| Command line | `plumbline pulls resolve-thread` |
+| API | `POST /api/v1/ORGANIZATION/pulls.resolve_thread` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `thread` | text | The identifier of the message that began it. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `id` | text | The identifier of the message that began it. |
+| `by` | {member, client, run} |  |
+| `by_person` | yes or no | Written by a person on screen, and not by an agent or a program. |
+| `at` | number | Milliseconds since 1970. |
+| `on` | {path, side, from, to, head} | Optional. |
+| `base` | text | Optional. Where the file was at that time, for lines as they were before the change. |
+| `suggestion` | text | Optional. What those lines should be instead. |
+| `origin` | {hash, untrusted} |  |
+| `applied` | text | Optional. The commit that took the suggestion. |
+| `topic` | text | Optional. What a program reports about here. It has one comment for each, and changes it. |
+| `updates` | number | How often it was changed since. |
+| `promoted` | {member, client, run} | Optional. The person who thought it worth everyone's attention. |
+| `resolved` | {by, at} | Optional. |
 
 
 ## Revert
@@ -1018,7 +1201,7 @@ It answers:
 | `pull` | number |  |
 | `repo` | text |  |
 | `id` | number | The log position it was asked at. |
-| `about` | {review}\|{check}\|{evidence}\|conflicts\|everything |  |
+| `about` | {comment}\|{review}\|{check}\|{evidence}\|conflicts\|everything |  |
 | `to` | text | The agent that was asked. |
 | `by` | {member, client, run} |  |
 | `note` | text | In the words of whoever asked. |
@@ -1054,6 +1237,31 @@ It answers:
 | `team` | text |  |
 | `each` | number | How many members review each pull request. `0` leaves it to the team as a whole. |
 | `skip` | list of text | Members who are not chosen for now. |
+
+
+## Comments
+
+What is known about each comment on a pull request: its lines, its suggestion, and whether it is settled. The words are in chat.read, with pull: and the number.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_threads` |
+| Command line | `plumbline pulls threads` |
+| API | `POST /api/v1/ORGANIZATION/pulls.threads` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `threads` | list of {pull, repo, id, by, by_person, at, on, base, suggestion, origin, applied, topic, updates, promoted, resolved, now} | Oldest first. |
 
 
 ## Test with the latest version

@@ -196,6 +196,17 @@ fn pull(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
                 _ => "Someone commented on this pull request.",
             }
         }
+        // What programs write is folded away, and whoever reads the page finds it there (PR-8).
+        "pull.commented" if e.data["by_person"] == true => {
+            let what = "Someone commented on this pull request.";
+            tell(tx, h, &author, Why::Yours, &notice(h, Kind::Outcome, what))?;
+            what
+        }
+        "pull.handed_over" => {
+            let n = asks(h, Kind::Request, "You were asked to settle something about this pull request.", &request(h));
+            return tell(tx, h, &text(h, "to"), Why::Asked, &n);
+        }
+        "pull.request_ended" => return settled(tx, &e.subject, Some(&text(h, "to")), |w| w == request(h)),
         // It is somebody else's turn, and what failed on the old commits says nothing about the new.
         "pull.updated" => {
             settled(tx, &e.subject, None, |w| w == "changes" || w == "queue" || w.starts_with("run:"))?;
@@ -235,6 +246,10 @@ fn pull(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         _ => return Ok(()),
     };
     news(tx, h, &e.subject, &e.scope, what)
+}
+/// What a request to an agent waits for.
+fn request(h: &Happened) -> String {
+    format!("request:{}", text(h, "request"))
 }
 /// What a request for a review waits for.
 fn review(who: &Subject) -> String {

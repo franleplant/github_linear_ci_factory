@@ -158,6 +158,34 @@ fn a_review_is_asked_for_and_answered_by_one_or_by_a_team() {
     assert!(o.inbox(&ada).is_empty(), "she merged it herself");
 }
 
+/// PR-8, PR-14: the author hears of what people write, and an agent of what it is asked to settle.
+#[test]
+fn comments_reach_the_author_and_requests_reach_the_agent() {
+    let o = Org::new();
+    let (repo, main) = o.repo();
+    let (ada, bo, lin) = (o.add("Ada", "person"), o.add("Bo", "person"), o.add("Lin", "agent"));
+    for a in [&ada, &bo, &lin] {
+        o.give(&format!("repo:{repo}"), a, "write");
+    }
+    o.push(&repo, &ada, "fix", Some(main), &[("a", "2")]);
+    let input = json!({ "repo": repo, "branch": "fix", "title": "A fix", "description": "Why." });
+    let p = o.ok(&ada, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
+    let about = format!("pull:{p}");
+    o.ok(&lin, "pulls.comment", json!({ "pull": p, "text": "All good." }));
+    assert!(o.inbox(&ada).is_empty(), "what a program writes interrupts nobody");
+    let said = o.ok(&bo, "pulls.comment", json!({ "pull": p, "text": "Why twice?" }));
+    assert_eq!(o.inbox(&ada), [is(&about, &["Someone commented on this pull request."])]);
+
+    let hand = |note: &str| {
+        let input = json!({ "pull": p, "to": lin.member, "about": { "comment": said["id"] }, "note": note });
+        o.ok(&ada, "pulls.hand_over", input)["id"].clone()
+    };
+    let request = hand("Please look.");
+    assert_eq!(o.inbox(&lin), [is(&about, &["You were asked to settle something about this pull request."])]);
+    o.ok(&ada, "pulls.take_back", json!({ "pull": p, "request": request }));
+    assert!(o.inbox(&lin).is_empty());
+}
+
 #[test]
 fn what_someone_cannot_read_never_reaches_them() {
     let o = Org::new();

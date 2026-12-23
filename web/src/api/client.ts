@@ -116,6 +116,8 @@ export const onHelp = (): boolean => /^\/help(\/|$)/.test(location.pathname);
 export const lastOrg = (): string => localStorage.getItem("org") ?? "";
 export const rememberOrg = (): void => localStorage.setItem("org", org());
 
+/** What is about one's own account has a log of its own, and its positions say nothing about the organization's. */
+const ofAccount = (op: unknown): boolean => String(op).startsWith("account.");
 /** The position of the log at which each read was last made. */
 const readAt = new Map<string, number>();
 
@@ -140,11 +142,11 @@ export function useRead<O extends OpName>(op: O, input: Ops[O]["input"], enabled
 }
 
 /** How far what is on screen is current for certain, and a way to read all of it again. */
-export function useCurrent(): { at: () => number | undefined; refresh: () => Promise<void> } {
+export function useCurrent(op: OpName): { at: () => number | undefined; refresh: () => Promise<void> } {
   const client = useQueryClient();
   return {
     at: () => {
-      const reads = client.getQueryCache().findAll({ type: "active", predicate: (q) => q.state.status === "success" });
+      const reads = client.getQueryCache().findAll({ type: "active", predicate: (q) => q.state.status === "success" && ofAccount(q.queryKey[0]) === ofAccount(op) });
       const known = reads.flatMap((q) => readAt.get(q.queryHash) ?? []);
       return known.length ? Math.min(...known) : undefined;
     },

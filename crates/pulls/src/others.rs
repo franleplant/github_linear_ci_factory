@@ -1,6 +1,7 @@
 //! What pull requests ask of other areas. Areas do not depend on each other, so `crates/app`
 //! fills these in. Each is read as the system, for deciding.
 
+use crate::comments::Posted;
 use crate::model::Pull;
 use code::model::Rule;
 use kernel::*;
@@ -33,6 +34,14 @@ pub struct Wait {
     pub scope: Scope,
 }
 
+/// How comments become messages. Both act as whoever is acting, with what they may do.
+#[derive(Clone, Copy)]
+pub struct Chat {
+    /// Posts to the discussion of a pull request. The last is the lines it is about, as an address.
+    pub post: fn(&mut Tx, &str, &str, Option<String>) -> Result<Posted, Fault>,
+    /// Changes what a message says.
+    pub change: fn(&mut Tx, &str, &str) -> Result<(), Fault>,
+}
 type Enqueue = fn(&mut Tx, &Pull, &Actor) -> Result<(), Fault>;
 #[derive(Clone, Copy)]
 pub struct Others {
@@ -43,11 +52,12 @@ pub struct Others {
     pub started_by: fn(&View, &str) -> Result<Option<String>, Fault>,
     /// Puts it in the merge queue, for whoever asked.
     pub enqueue: Option<Enqueue>,
+    pub chat: Option<Chat>,
 }
 impl Default for Others {
     /// While nobody answers, no evidence is there.
     fn default() -> Self {
-        Others { evidence: none_yet, waits: |_, _| Ok(vec![]), started_by: |_, _| Ok(None), enqueue: None }
+        Others { evidence: none_yet, waits: |_, _| Ok(vec![]), started_by: |_, _| Ok(None), enqueue: None, chat: None }
     }
 }
 fn none_yet(_: &View, _: &Pull, rules: &[Rule]) -> Result<Evidence, Fault> {

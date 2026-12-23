@@ -1,14 +1,28 @@
-//! Pull requests and tickets, connected. A ticket follows the pull requests that close it, and a
-//! pull request waits for what those tickets wait on.
+//! Pull requests, connected with tickets and chat. A ticket follows the pull requests that close
+//! it, and a pull request waits for what those tickets wait on. Comments are messages in the
+//! discussion of the pull request, wherever they were written.
 
-use ::pulls::others::{Others, Wait};
+use crate::objects::Product;
+use ::pulls::others::{Chat, Others, Wait};
 use ::pulls::{Pull, State};
+use chat::model::Message;
 use kernel::*;
 use tickets::links::On;
 use tickets::model::{Pull as Known, PullState, Ticket};
 
 pub fn others() -> Others {
-    Others { waits, enqueue: Some(::queue::enqueue), ..Others::default() }
+    Others { waits, enqueue: Some(::queue::enqueue), chat: Some(Chat { post, change }), ..Others::default() }
+}
+
+fn post(tx: &mut Tx, to: &str, text: &str, part: Option<String>) -> Result<::pulls::comments::Posted, Fault> {
+    let who = tx.actor().clone();
+    let new = chat::messages::New { text: text.into(), part, ..Default::default() };
+    let m = chat::messages::post::<Product>(tx, &who, to, new)?.message;
+    Ok(::pulls::comments::Posted { id: m.id, by_person: !m.automatic })
+}
+fn change(tx: &mut Tx, message: &str, text: &str) -> Result<(), Fault> {
+    let i = chat::messages::EditIn { message: message.into(), text: Some(text.into()), progress: None, reaches: None };
+    chat::messages::Edit::<Product>::run(tx, i).map(|_| ())
 }
 
 fn waits(v: &View, p: &Pull) -> Result<Vec<Wait>, Fault> {
@@ -38,6 +52,16 @@ fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             let by = tx.actor().clone();
             tell(tx, &p, (opened && p.state == State::Open).then_some(&by))
         }
+        "message.posted" => {
+            let word = |k: &str| e.data[k].as_str().unwrap_or_default().to_owned();
+            let to = word("conversation").strip_prefix("pull:").and_then(|n| n.parse().ok());
+            let (Some(to), Some(m)) = (to, tx.by::<Message>("id", &(word("message"),), None, 1)?.items.pop()) else {
+                return Ok(());
+            };
+            let by = Author { member: m.by.clone(), client: m.client.clone(), run: m.run.clone() };
+            ::pulls::comments::heard(tx, to, &m.id, by, !m.automatic, m.origin)
+        }
+        "message.deleted" => ::pulls::comments::gone(tx, e.data["message"].as_str().unwrap_or_default()),
         "pull.reverted" => tickets::outside::pull_reverted(tx, &pull().to_string()),
         // Those that merge by themselves may have waited for this.
         "ticket.closed" | "ticket.unlinked" => {

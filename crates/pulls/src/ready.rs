@@ -29,6 +29,8 @@ pub enum What {
     /// The commits cannot be put on the branch the way it wants them.
     Commits,
     ChangesRequested,
+    /// Comments by people on lines have to be settled first.
+    Threads,
     CheckFailed,
     /// The merge queue took it out, and nobody has done anything about it since.
     LeftQueue,
@@ -284,6 +286,20 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
                 format!("Needs {}.", plenty(missing, "more approval", "more approvals")),
             );
             items.push(Item { who: asked.clone(), rule: Some(r.id.clone()), ..i }.by("pulls.approve", this.clone()));
+        }
+    }
+
+    // Comments.
+    if let Some(r) = on.iter().find(|r| r.rule.review.threads) {
+        let open: Vec<_> = crate::comments::all(v, p.id)?.into_iter().filter(|t| t.is_open_question()).collect();
+        if !open.is_empty() {
+            let i = item(
+                What::Threads,
+                Waits::Author,
+                format!("{} not settled yet.", plenty(open.len(), "comment is", "comments are")),
+            );
+            let about = open.iter().map(|t| format!("message:{}", t.id)).collect();
+            items.push(Item { about, rule: Some(r.id.clone()), ..i }.by("pulls.resolve_thread", this.clone()));
         }
     }
 

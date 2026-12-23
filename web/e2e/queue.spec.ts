@@ -280,3 +280,19 @@ test("a test that failed once has to pass, and leaving it out does not help", { 
   await say(page, "The price that failed was tried first, it passed, and the change merged.");
   s.code.remove();
 });
+
+test("the page of a pull request says that the queue took it out, and why", async ({ page, request }) => {
+  const s = await start(request, "kiosk", { most: 1, least: 1, wait_minutes: 0, retries: 0 });
+  const p = await s.propose("broken", "Show the stock", { "pages/stock.sh": "exit 1\n" });
+  await signIn(page);
+  await open(page, `pulls/${p.id}`);
+  await page.getByRole("button", { name: "Add to merge queue" }).click();
+  await expect(page.getByText("The merge queue is testing it").first()).toBeVisible();
+  await s.machine.workUntil(async () => (await s.boss.use("pulls_get", { pull: p.id })).pull.state === "open");
+  await expect(page.locator("#needed")).toContainText("The merge queue took it out.");
+  // Its commits are the same, so a person decides whether it is worth another try.
+  await expect(page.locator("#needed").getByRole("button", { name: "Add to merge queue" })).toBeVisible();
+  await page.getByRole("link", { name: "History" }).click();
+  await expect(page.getByText("The merge queue took it out.").last()).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/pull-left-queue.png", fullPage: true });
+});
