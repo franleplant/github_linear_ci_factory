@@ -467,7 +467,8 @@ fn usage_adds_up_by_workflow_place_and_day_and_suggests_what_would_help() {
     assert_eq!(used["suggestions"][0]["name"], "Slow", "{used:#}");
 }
 
-/// What a run made is told apart from what it changed, and nobody learns of what they cannot see.
+/// What a run made is told apart from what it changed. Once it worked in a closed place, only those who can
+/// read that place are told.
 #[test]
 fn a_run_lists_what_it_made_and_changed_for_those_who_can_see_it() {
     let o = Org::new();
@@ -476,8 +477,9 @@ fn a_run_lists_what_it_made_and_changed_for_those_who_can_see_it() {
     let make = |team: &str| format!("{{ op = 'tickets.create', input = {{ team = '{team}', title = 'New' }} }}");
     let w = o.on(&format!(
         "name = 'All'\non = [{{ by_hand = true }}]\nmay = {{ write = ['team:core', 'team:closed'] }}\n\
-         [[steps]]\nid = 'open'\nact = {}\n[[steps]]\nid = 'closed'\nact = {}\n\
-         [[steps]]\nid = 'old'\nact = {{ op = 'tickets.update', input = {{ ticket = '{old}', title = 'Older' }} }}",
+         [[steps]]\nid = 'open'\nact = {}\n\
+         [[steps]]\nid = 'old'\nact = {{ op = 'tickets.update', input = {{ ticket = '{old}', title = 'Older' }} }}\n\
+         [[steps]]\nid = 'closed'\nneeds = ['open', 'old']\nact = {}",
         make("core"),
         make("closed"),
     ));
@@ -489,10 +491,10 @@ fn a_run_lists_what_it_made_and_changed_for_those_who_can_see_it() {
         made.as_array().unwrap().iter().filter(here).count()
     };
     assert_eq!((of("core", true), of("closed", true), of("core", false)), (1, 1, 1), "{made}");
-    // Someone who can read the run, and not the closed team.
+    // Someone who can read the place of the run, and not the closed team that it worked in.
     let ana = json!({ "name": "Ana", "kind": "person", "role": "member" });
     let ana = o.ok("access.add_member", ana)["id"].as_str().unwrap().to_owned();
     o.ok("access.give", json!({ "place": "team:core", "to": { "member": ana }, "level": "read" }));
-    let seen = o.ask(&Actor::member(&ana, "web"), "runs.made", json!({ "run": run })).unwrap();
-    assert_eq!((seen["items"].as_array().unwrap().len(), seen.to_string().contains("closed")), (2, false), "{seen}");
+    let seen = o.ask(&Actor::member(&ana, "web"), "runs.made", json!({ "run": run })).unwrap_err();
+    assert!(seen.contains("only for those who can read all of it"), "{seen}");
 }

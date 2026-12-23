@@ -1306,7 +1306,7 @@ completes = true
 
 [[claim]]
 supports = ["WF-14"]
-claim = "What a run made is told apart from what it only changed, and whoever looks sees only what is in places that they can read."
+claim = "What a run made is told apart from what it only changed, and once it worked in a private place, only those who can read that place are told what it did."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/workflows.rs"
