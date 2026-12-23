@@ -1,0 +1,32 @@
+{
+  "id": "GHSA-c2qf-rxjj-qqgw",
+  "aliases": [
+    "CVE-2022-25883"
+  ],
+  "published": "2023-06-21T06:30:28Z",
+  "summary": "semver vulnerable to Regular Expression Denial of Service",
+  "database_specific": {
+    "severity": "HIGH"
+  },
+  "affected": [
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "semver"
+      },
+      "ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "7.5.2"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
