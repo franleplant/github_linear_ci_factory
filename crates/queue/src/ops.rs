@@ -14,7 +14,7 @@ use objects::Oid;
 use pulls::model::Bypass;
 use pulls::ready::{self, Asking};
 use pulls::{Pull, State as PullState};
-use rules::queue::Repeat;
+use rules::queue::{self as rule, Repeat};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -126,7 +126,7 @@ fn reasons(v: &View, w: &Working) -> Result<Vec<String>, Fault> {
     let l = &w.line;
     let retries = l.settings.retries;
     let mut out = Vec::new();
-    let paused = l.paused.is_some();
+    let paused = l.is_paused(v.now());
     let mut ahead: Vec<u64> = Vec::new();
     let mut held = false;
     for g in &w.groups {
@@ -254,7 +254,7 @@ impl Query for List {
                 branch: branch.into(),
                 waiting: waiting as u32,
                 testing: testing as u32,
-                paused: line.is_some_and(|l| l.paused.is_some()),
+                paused: line.is_some_and(|l| l.is_paused(v.now())),
                 frozen: line.is_some_and(|l| l.is_frozen(v.now())),
             };
             found.insert((repo.name.clone(), repo.id.clone(), branch.to_owned()), s);
@@ -383,7 +383,7 @@ fn show(v: &View, repo: &Repo, branch: &str) -> Result<Queue, Fault> {
         access: v.level(&repo.scope())?.into(),
         version: v.version(&w.line.subject())?,
         frozen: w.line.frozen.clone().filter(|_| w.line.is_frozen(v.now())),
-        paused: w.line.paused,
+        paused: w.line.paused.clone().filter(|_| w.line.is_paused(v.now())),
         settings: w.line.settings,
     })
 }
@@ -875,6 +875,19 @@ fn manage(
     look_soon(tx, &repo.id, &branch)?;
     show(tx, &repo, &branch)
 }
+/// A pause or a freeze, set now. One by an agent has to end by itself (MQ-10).
+fn halt(tx: &Tx, reason: String, until: Option<u64>) -> Result<Halt, Fault> {
+    let agent = tx.get::<Member>(&tx.actor().member)?.is_some_and(|m| m.is_agent());
+    if !rule::may_halt(agent, until, tx.now(), 90 * DAY) {
+        return Err(Fault::invalid(match until {
+            Some(_) => "Choose an end that is between now and 90 days from now.",
+            None => {
+                "What an agent pauses has to go on by itself. Give the time it ends in `until`, at most 90 days from now. A person who manages the repository can pause without an end."
+            }
+        }));
+    }
+    Ok(Halt { by: tx.actor().author(), reason, at: tx.now(), until })
+}
 fn delay(tx: &mut Tx, w: &Working, count: fn(&mut Delays) -> &mut u32) -> Result<(), Fault> {
     for id in w.order() {
         let mut e = entry(tx, &id)?;
@@ -889,20 +902,24 @@ pub struct PauseIn {
     pub repo: String,
     #[serde(default)]
     pub branch: Option<String>,
+    /// When the queue goes on by itself, in milliseconds since 1970, at most 90 days from now. An
+    /// agent has to give this. Left out by a person, the pause lasts until someone ends it.
+    #[serde(default)]
+    pub until: Option<u64>,
     /// Everyone who has something in line sees this.
     pub reason: String,
 }
-operation!(Pause: PauseIn => Queue, "queue.pause", "Pause merge queue", "Stops testing and merging until someone resumes the queue. Everyone keeps their place, and tests that run already go on.");
+operation!(Pause: PauseIn => Queue, "queue.pause", "Pause merge queue", "Stops testing and merging until a time you set, or until someone resumes the queue. A pause by an agent needs an end. Everyone keeps their place, and tests that run already go on.");
 impl Command for Pause {
     fn run(tx: &mut Tx, i: PauseIn) -> Result<Queue, Fault> {
         manage(tx, &i.repo, i.branch, |tx, w| {
-            if w.line.paused.is_some() {
+            if w.line.is_paused(tx.now()) {
                 return Err(Fault::conflict("This queue is paused already."));
             }
             let reason = reason(&i.reason, "pausing the queue")?;
-            w.line.paused = Some(Halt { by: tx.actor().author(), reason, at: tx.now(), until: None });
+            w.line.paused = Some(halt(tx, reason, i.until)?);
             delay(tx, w, |d| &mut d.pauses)?;
-            let e = Paused { repo: w.line.repo.clone(), branch: w.line.branch.clone() };
+            let e = Paused { repo: w.line.repo.clone(), branch: w.line.branch.clone(), until: i.until };
             tx.emit(&w.line.scope(), &w.line.subject(), &e)
         })
     }
@@ -935,14 +952,11 @@ impl Command for Freeze {
     fn run(tx: &mut Tx, i: FreezeIn) -> Result<Queue, Fault> {
         manage(tx, &i.repo, i.branch, |tx, w| {
             let reason = reason(&i.reason, "freezing merges")?;
-            if i.until <= tx.now() || i.until > tx.now().saturating_add(90 * DAY) {
-                return Err(Fault::invalid("Choose an end that is between now and 90 days from now."));
-            }
+            let halt = halt(tx, reason, Some(i.until))?;
             if !w.line.is_frozen(tx.now()) {
                 delay(tx, w, |d| &mut d.freezes)?;
             }
-            let by = tx.actor().author();
-            w.line.frozen = Some(Halt { by, reason, at: tx.now(), until: Some(i.until) });
+            w.line.frozen = Some(halt);
             let e = Frozen { repo: w.line.repo.clone(), branch: w.line.branch.clone(), until: i.until };
             tx.emit(&w.line.scope(), &w.line.subject(), &e)
         })

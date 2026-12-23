@@ -449,6 +449,34 @@ fn the_program_behind_a_person_is_named() {
     assert_eq!(moved, by.as_object());
 }
 
+/// MQ-10: nobody has to notice that an agent stopped everyone, for the queue to go on.
+#[test]
+fn what_an_agent_pauses_goes_on_by_itself() {
+    let o = Org::new(json!({ "least": 1, "wait_minutes": 0 }));
+    let bot = o.ok(&o.boss, "access.add_member", json!({ "name": "Bot", "kind": "agent" }))["id"].clone();
+    let bot = Actor::member(bot.as_str().unwrap(), "mcp");
+    o.give(&bot, "manage");
+    let pause = |until: Value| json!({ "repo": o.repo, "until": until, "reason": "The tests look wrong." });
+    let end = o.now.get() + 30 * MINUTE;
+    assert!(o.no(&bot, "queue.pause", pause(Value::Null)).contains("has to go on by itself"));
+    o.no(&bot, "queue.pause", pause(json!(o.now.get())));
+    o.no(&bot, "queue.pause", pause(json!(o.now.get() + 91 * 24 * 60 * MINUTE)));
+    o.ok(&bot, "queue.pause", pause(json!(end)));
+    let p = o.propose("x", &[("x", "1")]);
+    o.queue(p);
+    o.wait(29);
+    assert!(o.running().is_empty());
+    assert_eq!(o.view()["paused"]["until"], end);
+    // Nobody does anything.
+    o.wait(1);
+    assert_eq!(o.view()["paused"], Value::Null);
+    assert_eq!(o.running().len(), 1);
+    o.run(&[]);
+    assert_eq!(o.state(p.0), "merged");
+    // A person can leave the end open, and pause again after one that ran out.
+    o.ok(&o.boss, "queue.pause", pause(Value::Null));
+}
+
 /// MQ-10.
 #[test]
 fn a_paused_queue_does_nothing_and_a_frozen_one_only_tests() {

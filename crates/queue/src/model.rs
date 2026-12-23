@@ -95,7 +95,7 @@ pub struct Halt {
     pub reason: String,
     /// Milliseconds since 1970.
     pub at: u64,
-    /// When it ends by itself. A pause does not.
+    /// When it ends by itself. A pause that a person set can go on until someone ends it.
     #[serde(default)]
     pub until: Option<u64>,
 }
@@ -145,7 +145,10 @@ impl Line {
         Scope::repo(&self.repo)
     }
     pub fn is_frozen(&self, now: u64) -> bool {
-        self.frozen.as_ref().is_some_and(|f| f.until.is_none_or(|u| now < u))
+        self.frozen.as_ref().is_some_and(|f| rule::holds(f.until, now))
+    }
+    pub fn is_paused(&self, now: u64) -> bool {
+        self.paused.as_ref().is_some_and(|p| rule::holds(p.until, now))
     }
 }
 pub fn subject(repo: &str, branch: &str) -> String {
@@ -675,7 +678,7 @@ events! {
     Moved "queue.moved" "An entry's priority changed, or it was put ahead of all others." AUDITED { repo: String, branch: String, entry: String, pulls: Vec<u64>, priority: Priority, urgent: bool }
     TryAllowed "queue.try_allowed" "Someone allowed one more try for a pull request that failed too often in a merge queue." AUDITED { repo: String, branch: String, pull: u64 }
     CasesLetGo "queue.cases_let_go" "Someone accepted that tests which failed before for a pull request can no longer be tried again." AUDITED { repo: String, pull: u64, count: u64 }
-    Paused "queue.paused" "A merge queue was paused. It tests and merges nothing." AUDITED { repo: String, branch: String }
+    Paused "queue.paused" "A merge queue was paused. It tests and merges nothing until someone resumes it, or until the time given." AUDITED { repo: String, branch: String, until: Option<u64> }
     Resumed "queue.resumed" "A paused merge queue goes on." AUDITED { repo: String, branch: String }
     Frozen "queue.frozen" "Merging through a queue was frozen for a time. Testing goes on." AUDITED { repo: String, branch: String, until: u64 }
     Thawed "queue.thawed" "A freeze was ended early." AUDITED { repo: String, branch: String }

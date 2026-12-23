@@ -95,7 +95,7 @@ impl Working {
         self.groups.iter().flat_map(|g| &g.entries).chain(&self.line.waiting).cloned().collect()
     }
     pub fn now(&self, now: u64) -> Now {
-        let open = self.line.paused.is_none();
+        let open = !self.line.is_paused(now);
         Now { open, merging: !self.line.is_frozen(now), at_once: self.line.settings.at_once.max(1) as usize }
     }
 
@@ -103,6 +103,9 @@ impl Working {
     fn go(mut self, tx: &mut Tx) -> Result<(), Fault> {
         if self.line.frozen.is_some() && !self.line.is_frozen(tx.now()) {
             self.line.frozen = None;
+        }
+        if self.line.paused.is_some() && !self.line.is_paused(tx.now()) {
+            self.line.paused = None;
         }
         loop {
             self.settle(tx)?;
@@ -141,9 +144,9 @@ impl Working {
         let now = tx.now();
         let company = self.company_until(tx)?;
         let tests = self.groups.iter().filter(|g| g.begun && g.ended.is_none()).map(|g| g.until);
-        let thaws = self.line.frozen.iter().filter_map(|f| f.until);
+        let halts = self.line.frozen.iter().chain(&self.line.paused).filter_map(|h| h.until);
         let searching = cause::until(tx, &self.line)?;
-        let next = tests.chain(searching).chain(thaws).chain(company).filter(|t| *t > now).min();
+        let next = tests.chain(searching).chain(halts).chain(company).filter(|t| *t > now).min();
         let known = self.line.alarm.filter(|a| *a > now);
         if let Some(at) = next.filter(|at| known.is_none_or(|k| *at < k)) {
             look_at(tx, &self.line.repo, &self.line.branch, at)?;
@@ -670,16 +673,15 @@ impl Working {
         let n = self.order().len();
         let mut took = self.line.took.clone();
         took.sort_unstable();
-        let (Some(usual), None) = (took.get(took.len() / 2).copied(), &self.line.paused) else {
+        let Some(usual) = took.get(took.len() / 2).copied() else { return vec![None; n] };
+        let ends = |h: &Option<Halt>| match h {
+            Some(h) if rule::holds(h.until, now) => h.until,
+            _ => Some(now),
+        };
+        let (Some(thaw), Some(open)) = (ends(&self.line.frozen), ends(&self.line.paused)) else {
             return vec![None; n];
         };
-        let thaw = match &self.line.frozen {
-            Some(f) if self.line.is_frozen(now) => match f.until {
-                Some(u) => u,
-                None => return vec![None; n],
-            },
-            _ => now,
-        };
+        let thaw = thaw.max(open);
         let at_once = self.line.settings.at_once.max(1) as usize;
         let most = self.line.settings.most.max(1) as usize;
         let (mut out, mut last) = (Vec::with_capacity(n), thaw);
