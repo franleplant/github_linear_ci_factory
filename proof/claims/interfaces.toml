@@ -43,6 +43,7 @@ level = "tested"
 covers = "code"
 file = "crates/server/tests/parity.rs"
 check = "actions_with_consequences_say_so"
+completes = true
 limits = "Goes by the words in an operation's name."
 
 [[claim]]
@@ -55,12 +56,13 @@ check = "both_supported_versions_work_and_others_are_refused"
 limits = "Requests written by hand. The claims below try the official libraries and suite."
 
 [[claim]]
-supports = ["MCP-17", "G15", "MCP-1"]
+supports = ["G15", "MCP-1"]
 claim = "The command line program gives the same answers, refusals, and history as the API, for any operation."
 level = "tested"
 covers = "code"
 file = "crates/cli/tests/program.rs"
 check = "the_program_gives_the_same_results_as_the_api"
+completes = true
 limits = "600 random requests from one seed, against a real server on a real port with a store in memory."
 
 [[claim]]
@@ -70,7 +72,7 @@ level = "tested"
 covers = "code"
 file = "crates/cli/tests/program.rs"
 check = "mistakes_are_explained_and_told_apart"
-limits = "Chosen examples. The workflow runs these on Linux, macOS, and Windows for each pull request, but landing waits only for Linux."
+limits = "Chosen examples. Run on Linux."
 
 [[claim]]
 supports = ["MCP-4"]
@@ -125,6 +127,7 @@ level = "tested"
 covers = "code"
 file = "crates/server/tests/mcp.rs"
 check = "nothing_that_changes_a_view_goes_untold"
+completes = true
 limits = "Random changes to any registered operation by one member, checked for views that name an object. A view whose answer changes only because time passes is not told about."
 
 [[claim]]
@@ -170,6 +173,7 @@ level = "demonstrated"
 covers = "code"
 file = "web/e2e/watching.spec.ts"
 check = "a person watches agents work, with who did what and how, and never presses reload"
+completes = true
 limits = "On the Activity page and the page of a ticket. Other areas say it on their own pages as they are built."
 
 [[claim]]
@@ -197,6 +201,7 @@ level = "demonstrated"
 covers = "code"
 file = "web/e2e/watching.spec.ts"
 check = "a person connects another service, and sees a request that did not arrive and sends it again"
+completes = true
 limits = "A receiver on the same machine, in Chrome."
 
 [[claim]]
@@ -306,6 +311,7 @@ level = "tested"
 covers = "code"
 file = "crates/cli/tests/offline.rs"
 check = "nothing_typed_offline_is_lost_and_only_true_conflicts_are_shown"
+completes = true
 limits = "12 random histories of 60 steps, with three tickets and three fields, compared with a small model. A machine that stops while the copy is being written is not simulated. The copy is written beside the old one and then takes its place."
 
 [[claim]]
@@ -424,4 +430,63 @@ level = "tested"
 covers = "code"
 file = "web/e2e/your-clients.spec.ts"
 check = "the official test suite finds nothing wrong"
+completes = true
 limits = "The scenarios that apply to a server with real tools. Those that need the suite's own example tools are left out."
+
+[[claim]]
+supports = ["MCP-17"]
+claim = "The command line program does whatever the API does, for any operation, with the same answers, refusals, and history."
+level = "tested"
+covers = "code"
+file = "crates/cli/tests/program.rs"
+check = "the_program_gives_the_same_results_as_the_api"
+limits = "600 random requests from one seed. On Linux; Windows and macOS are not run yet."
+
+[[claim]]
+supports = ["MCP-2"]
+claim = "Every view and action on screen is on a public page with its MCP counterpart, and the page is the one the product has now."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/parity.spec.ts"
+check = "anyone can read the documentation and see what agents can do, without signing in"
+completes = true
+limits = "The page is generated, and the checks fail when it is out of date. It finds uses on screen by an operation's name in the source."
+
+[[claim]]
+supports = ["MCP-7"]
+claim = "A client can take only the tools of the areas it names, and a wrong name is refused."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/mcp.rs"
+check = "requests_that_break_the_standard_are_refused_as_it_says"
+completes = true
+limits = "One choice of areas and one wrong name. That names and descriptions are clear needs a reader, or a model that uses them."
+
+[[claim]]
+supports = ["MCP-8"]
+claim = "Every refusal is a sentence and says whether asking again can help, whichever operation and route it is."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/parity.rs"
+check = "every_route_gives_the_same_results"
+completes = true
+limits = "The refusals that random requests reach. That each sentence says what to do instead needs a reader."
+
+[[claim]]
+supports = ["MCP-8"]
+claim = "The command line explains a mistake with what the action takes, and tells a refusal from a mistake and from no connection."
+level = "tested"
+covers = "code"
+file = "crates/cli/tests/program.rs"
+check = "mistakes_are_explained_and_told_apart"
+limits = "Chosen examples."
+
+[[claim]]
+supports = ["MCP-12"]
+claim = "Something lengthy answers at once with work to follow, says how far it is, can be cancelled in between, and goes on from there when asked again."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/outgoing.rs"
+check = "what_failed_is_kept_and_can_be_sent_again"
+completes = true
+limits = "One kind of lengthy work, sending 45 requests again. Runs of workflows and agents are followed as runs, which their own claims cover."
