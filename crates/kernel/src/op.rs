@@ -5,6 +5,7 @@
 
 use crate::engine::Engine;
 use crate::event::{Event, EventType};
+use crate::follow::Follower;
 use crate::store::StoreError;
 use crate::tx::{Tx, View};
 use schemars::{JsonSchema, Schema, schema_for};
@@ -178,6 +179,7 @@ pub struct Registry {
     pub ops: BTreeMap<&'static str, OpInfo>,
     pub events: BTreeMap<&'static str, EventInfo>,
     pub reactions: Vec<Reaction>,
+    pub followers: BTreeMap<&'static str, Follower>,
     pub effects: BTreeMap<&'static str, OnResult>,
     pub timers: BTreeMap<&'static str, OnDue>,
     pub workers: BTreeMap<&'static str, Worker>,
@@ -221,6 +223,9 @@ impl Registry {
         }
         self
     }
+    /// Something that has to be true together with the command: it runs in the same commit, and if
+    /// it fails, so does the command. Anything a push or a merge can do without is a follower
+    /// instead (QUAL-4). See [`crate::follow`].
     pub fn reaction(mut self, r: Reaction) -> Self {
         self.reactions.push(r);
         self
