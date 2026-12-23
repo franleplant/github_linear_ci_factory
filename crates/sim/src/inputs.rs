@@ -60,7 +60,12 @@ impl Seen {
             self.add(one, id);
         }
         if let (Some(kind), Some(id)) = (output["title"].as_str(), answer["id"].as_str()) {
-            self.add(&kind.to_lowercase(), id);
+            let kind = kind.to_lowercase();
+            self.add(&kind, id);
+            // People talk in a channel, and about a ticket, under its name.
+            if ["channel", "ticket"].contains(&kind.as_str()) {
+                self.add("conversation", &format!("{kind}:{id}"));
+            }
         }
     }
     pub fn add(&mut self, field: &str, text: &str) {
