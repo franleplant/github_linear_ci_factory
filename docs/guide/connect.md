@@ -30,6 +30,12 @@ A long answer is cut, and `_cut` in it says what was left out and how to get it:
 
 Something that takes a while answers at once with [lengthy work](work.md) to follow.
 
+## What only a person can do
+
+A few things need a person, such as changing how an organization signs in, and an agent is refused with `needs_person`. The refusal has a `link`. The agent gives it to you, you see exactly what it asks for, and you confirm it with your own sign-in or close the page. After that, the agent repeats its call with the same key and learns what came of it.
+
+Signing in, and seeing the value of a new access token, are left to you too.
+
 ## Good habits for agents
 
 - Read `docs_read` with `guide/tickets` before planning or taking work.

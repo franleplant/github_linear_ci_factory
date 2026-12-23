@@ -1,3 +1,4 @@
+use agents::reach::Mail;
 use agents::talk::Minds;
 use app::Ssh;
 use code::mirror::Mirroring;
@@ -112,7 +113,14 @@ fn open_files(files: &str) -> Result<Files, String> {
     }
 }
 
-fn engine(store: PgStore, files: &str, url: &str, key: Option<&str>, ssh: Ssh) -> Result<(Engine, Files), String> {
+fn engine(
+    store: PgStore,
+    files: &str,
+    url: &str,
+    key: Option<&str>,
+    ssh: Ssh,
+    post: Arc<Post>,
+) -> Result<(Engine, Files), String> {
     let keys = secret_keys(files.as_ref())?;
     let front = Front::new(url, &keys)?;
     let vault = Vault::new(keys).ok_or("There is no key for secrets.")?;
@@ -128,7 +136,8 @@ fn engine(store: PgStore, files: &str, url: &str, key: Option<&str>, ssh: Ssh) -
         .with(minds)
         .with(signing)
         .with(ssh)
-        .with(mirroring);
+        .with(mirroring)
+        .with(Mail(post));
     Ok((engine, files))
 }
 
@@ -189,7 +198,7 @@ fn init(org: &str, owner: &str, files: &str) -> Result<(), String> {
         );
     }
     let (store, _present) = enter()?;
-    let (engine, _) = engine(store, files, "http://localhost", None, Ssh(None))?;
+    let (engine, _) = engine(store, files, "http://localhost", None, Ssh(None), Arc::new(Post::Print))?;
     engine.system(org, "org.found", now(), found).map_err(|e| match e {
         Fault::Refused(r) => r.message,
         other => format!("{other:?}"),
@@ -268,10 +277,11 @@ fn serve(s: Serve) -> Result<(), String> {
     let url = setting("PUBLIC_URL").unwrap_or_else(|| format!("http://localhost:{port}"));
     let post =
         Post::new(setting("SMTP_URL").as_deref(), setting("MAIL_FROM").as_deref(), setting("MAIL_DIR").as_deref())?;
+    let post = Arc::new(post);
     let address: Arc<str> = url.trim_end_matches('/').into();
     let told = door.as_ref().map_or(Ssh(None), |(at, key)| key.told(s.ssh_name.unwrap_or(at)));
     let (store, _present) = enter()?;
-    let (engine, kept) = engine(store, files, &url, s.signing_key, told)?;
+    let (engine, kept) = engine(store, files, &url, s.signing_key, told, Arc::clone(&post))?;
     let (health, stop) = (Health::default(), Stop::default());
     let engine = Arc::new(engine.with(health.clone()));
     let host = Host::new(Arc::clone(&engine), copies.as_ref());
@@ -287,7 +297,9 @@ fn serve(s: Serve) -> Result<(), String> {
     upkeep::start_code(&engine, Arc::clone(&host), mirrors, Arc::new(advisories));
     let app = http::router(Arc::clone(&engine), web.as_deref())
         .merge(git::routes(Arc::clone(&engine), host.clone()))
-        .merge(lfs::routes(lfs::Site { engine: Arc::clone(&engine), passes, address: address.clone() }))
+        .merge(lfs::routes(lfs::Site { engine: Arc::clone(&engine), passes, address: address.clone() }));
+    // How the server is stays outside the limits, for whoever watches over it.
+    let app = server::limits::limited(app, Arc::new(now))
         .merge(health.routes())
         .layer(axum::middleware::from_fn_with_state(stop.clone(), stop::let_go));
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;

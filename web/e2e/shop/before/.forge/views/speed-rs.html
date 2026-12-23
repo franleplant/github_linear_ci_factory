@@ -1,0 +1,27 @@
+<style>
+  body { margin: 0; padding: 0 16px 8px; display: flow-root; font: 14px/1.5 system-ui; color: #26292c; background: #fff }
+  body.dark { color: #e4e5e2; background: #1d2022 }
+  svg { display: block; inline-size: 100%; block-size: 150px }
+  text { font: 12px system-ui; fill: currentColor; opacity: .7 }
+</style>
+<p id="said">Waiting for the measurements.</p>
+<svg viewBox="0 0 600 150" role="img" aria-label="Each repeat as a dot, on the scale of a till that has to answer within 100 ms"></svg>
+<script>
+  // How the shop looks at speed: against what a clerk notices, and not only against the last version.
+  addEventListener("message", ({ data }) => {
+    const { samples, base = [], unit } = data.evidence.measured[0];
+    const middle = (all) => [...all].sort((a, b) => a - b)[all.length >> 1];
+    const most = Math.max(...samples, ...base) * 1.2;
+    const at = (v) => 80 + (v / most) * 500;
+    const row = (all, y, name) =>
+      `<text x="0" y="${y + 4}">${name}</text><line x1="80" x2="580" y1="${y}" y2="${y}" stroke="currentColor" opacity=".2"/>` +
+      all.map((v) => `<circle cx="${at(v)}" cy="${y}" r="5" fill="currentColor" opacity=".45"/>`).join("");
+    document.body.classList.toggle("dark", data.dark);
+    document.querySelector("svg").innerHTML =
+      row(base.length ? base : samples, 40, base.length ? "Before" : "Now") + (base.length ? row(samples, 90, "Now") : "") +
+      `<text x="80" y="140">0 ${unit}</text><text x="580" y="140" text-anchor="end">${most.toFixed(0)} ${unit}</text>`;
+    document.querySelector("#said").textContent = `200,000 receipts take ${middle(samples).toFixed(1)} ${unit}, so a clerk who prints one waits for nothing.`;
+    parent.postMessage({ height: document.body.offsetHeight }, "*");
+  });
+  parent.postMessage("ready", "*");
+</script>

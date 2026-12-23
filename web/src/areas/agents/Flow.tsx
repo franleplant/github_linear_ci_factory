@@ -1,0 +1,212 @@
+// All work of all workflows on one page (FAC-21). Each workflow is a line, and its work moves along it.
+import { ChevronDown, OctagonX, Plus } from "lucide-react";
+import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+import { useRead } from "../../api/client";
+import type { FlowDay, FlowItem, FlowLane, FlowStage, Ops } from "../../api/ops.gen";
+import { duration, fromServer, fullTime, number, plural, shortDate, t } from "../../text";
+import { Act, Dialog, Loaded, Menu, Notice, Reference, Time, Who } from "../../ui";
+import { AreaPage } from "./Agents";
+import { RunMark, dollars } from "./parts";
+import { RunInPlace } from "./Work";
+
+type FlowOut = Ops["agents.flow"]["output"];
+
+const stages: [FlowStage, string][] = [
+  ["waiting", t("Waiting")],
+  ["running", t("Running")],
+  ["blocked", t("Needs a person")],
+  ["done", t("Done")],
+];
+const periods = [1, 7, 30, 90];
+const periodName = (days: number) => (days === 1 ? t("Last 24 hours") : plural(days, { one: "Last {n} day", other: "Last {n} days" }));
+
+/** What ended on each day: a solid bar for what went well, and a hatched one on top for what failed. */
+function Days(p: { days: FlowDay[] }) {
+  const most = Math.max(1, ...p.days.map((d) => d.ended.succeeded + d.ended.failed));
+  return (
+    <figure className="per-day">
+      <ol style={{ gridTemplateColumns: `repeat(${p.days.length}, minmax(2px, 24px))` }}>
+        {p.days.map((d) => {
+          const { succeeded, failed, cost } = d.ended;
+          const said = t("{day}: {done}, {failed}, {cost}", { day: shortDate(d.until), done: plural(succeeded, { one: "{n} succeeded", other: "{n} succeeded" }), failed: plural(failed, { one: "{n} failed", other: "{n} failed" }), cost: dollars(cost) });
+          return (
+            <li key={d.until} title={`${said}\n${t("24 hours up to {time}", { time: fullTime(d.until) })}`}>
+              <span className="unseen">{said}</span>
+              <i data-of="failed" style={{ blockSize: `${(failed / most) * 100}%` }} />
+              <i data-of="succeeded" style={{ blockSize: `${(succeeded / most) * 100}%` }} />
+            </li>
+          );
+        })}
+      </ol>
+      <figcaption className="small muted">
+        <span data-of="succeeded">{t("Succeeded")}</span>
+        <span data-of="failed">{t("Failed")}</span>
+        <span>{t("at most {n} in a day", { n: most })}</span>
+      </figcaption>
+    </figure>
+  );
+}
+
+function Numbers(p: { flow: FlowOut }) {
+  const items = p.flow.lanes.flatMap((l) => l.items);
+  const at = (s: FlowStage) => items.filter((i) => i.stage === s).length;
+  const sum = (of: "succeeded" | "failed" | "cost") => p.flow.days.reduce((n, d) => n + d.ended[of], 0);
+  const all: [string, string, string | undefined][] = [
+    [t("Waiting"), number(at("waiting")), undefined],
+    [t("Running"), number(at("running")), at("running") > 0 ? "active" : undefined],
+    [t("Needs a person"), number(at("blocked")), at("blocked") > 0 ? "wait" : undefined],
+    [t("Succeeded"), number(sum("succeeded")), undefined],
+    [t("Failed"), number(sum("failed")), sum("failed") > 0 ? "bad" : undefined],
+    [t("Cost"), dollars(sum("cost")), undefined],
+  ];
+  return (
+    <dl className="numbers">
+      {all.map(([name, value, tone]) => (
+        <div key={name} data-tone={tone}>
+          <dt>{name}</dt>
+          <dd className="tabular">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Item(p: { item: FlowItem }) {
+  const x = p.item;
+  const agent = x.agents[0];
+  return (
+    <li className="work" data-stage={x.stage}>
+      <Link to={`/agents/run/${x.run}`} className="work-open">
+        <RunMark state={x.state} />
+        <Time at={x.since} />
+      </Link>
+      {x.about && <Reference subject={x.about} plain />}
+      {agent && (
+        <span className="small">
+          <Who id={agent.agent} /> {agent.at && <span dir="auto">{agent.at}</span>}
+          {x.agents.length > 1 && <span className="muted">{t("and {n} more", { n: x.agents.length - 1 })}</span>}
+        </span>
+      )}
+      {!agent && x.note && x.stage !== "done" && <span className="small muted" dir="auto">{fromServer(x.note)}</span>}
+    </li>
+  );
+}
+
+function Lane(p: { lane: FlowLane }) {
+  const { lane } = p;
+  const done = lane.ended.succeeded + lane.ended.failed + lane.ended.cancelled;
+  const facts = [
+    done > 0 && plural(done, { one: "{n} ended", other: "{n} ended" }),
+    lane.ended.failed > 0 && plural(lane.ended.failed, { one: "{n} failed", other: "{n} failed" }),
+    lane.usual_time != null && t("usually takes {time}", { time: duration(lane.usual_time) }),
+    lane.ended.cost > 0 && dollars(lane.ended.cost),
+  ].filter(Boolean);
+  return (
+    <section className="lane" aria-label={lane.place_name ? t("Work of {name} in {place}", { name: lane.name, place: lane.place_name }) : t("Work of {name}", { name: lane.name })}>
+      <header>
+        <h2>
+          <Link to={lane.agent ? `/agents/a/${lane.agent}` : `/agents/w/${lane.workflow}`}>
+            <bdi>{lane.name}</bdi>
+          </Link>
+        </h2>
+        {lane.place_name && <bdi className="small muted">{lane.place_name}</bdi>}
+        <span className="small muted">{facts.join(" · ")}</span>
+      </header>
+      <div className="stages">
+        {stages.map(([stage, name]) => {
+          const items = lane.items.filter((i) => i.stage === stage);
+          return (
+            <div key={stage} data-empty={items.length === 0}>
+              <h3 className="small muted">
+                {name} {items.length > 0 && <span className="tabular">{number(stage === "done" ? done : items.length)}</span>}
+              </h3>
+              {items.length > 0 && (
+                <ul>
+                  {items.map((i) => (
+                    <Item key={i.run} item={i} />
+                  ))}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/** An emergency stop in force, and the two ways to lift it (FAC-17). */
+function Stopped(p: { flow: FlowOut }) {
+  return p.flow.stops.map((s) => (
+    <Notice key={s.place} title={s.place === "org" ? t("All agents are stopped") : t("Agents in {place} are stopped", { place: s.place.slice(s.place.indexOf(":") + 1) })} icon={OctagonX} state="stopped">
+      <p>
+        <Who id={s.by} /> <Time at={s.at} />
+      </p>
+      <p>{t("No agent run starts or goes on until this is lifted. Nothing was cleaned up.")}</p>
+      <div className="actions">
+        <Act op="agents.lift_stop" input={{ place: s.place, resume: true }} label={t("Lift, and continue every run")} primary />
+        <Act op="agents.lift_stop" input={{ place: s.place }} label={t("Lift, and keep runs paused")} />
+      </div>
+    </Notice>
+  ));
+}
+
+export function Flow() {
+  const [days, setDays] = useState(7);
+  const { run } = useParams();
+  const go = useNavigate();
+  const read = useRead("agents.flow", { days });
+  const me = useRead("access.me", {}).data;
+  const stopped = read.data?.stops.some((s) => s.place === "org");
+  return (
+    <AreaPage
+      at="/agents"
+      actions={
+        <>
+          <Link to="/agents/w/new" className="button">
+            <Plus aria-hidden="true" />
+            {t("New workflow")}
+          </Link>
+          <Menu
+            label={t("Choose a period")}
+            button={
+              <>
+                {periodName(days)} <ChevronDown aria-hidden="true" />
+              </>
+            }
+            choices={periods.map((d) => ({ name: periodName(d), chosen: d === days, run: () => setDays(d) }))}
+          />
+          {(me?.role === "owner" || me?.role === "admin") && !stopped && <Act op="agents.stop_all" input={{ place: "org" }} icon={OctagonX} />}
+        </>
+      }
+    >
+      <Loaded read={read}>
+        {(flow) => (
+          <div className="flow">
+            <Stopped flow={flow} />
+            {flow.lanes.length === 0 ? (
+              <Notice title={t("No work has gone through a workflow yet")}>
+                <p>{t("A workflow starts work by itself when something happens, such as a new ticket. Once one is on, everything it does is on this page while it happens.")}</p>
+              </Notice>
+            ) : (
+              <>
+                <div className="overview">
+                  <Numbers flow={flow} />
+                  <Days days={flow.days} />
+                </div>
+                {flow.cut && <p className="small muted">{t("There is more than can be counted here, so these numbers are too low. Choose a shorter period.")}</p>}
+                {flow.lanes.map((l) => (
+                  <Lane key={l.workflow} lane={l} />
+                ))}
+              </>
+            )}
+          </div>
+        )}
+      </Loaded>
+      <Dialog open={run !== undefined} label={t("Run")} wide onClose={() => void go("/agents")}>
+        {run && <RunInPlace run={run} />}
+      </Dialog>
+    </AreaPage>
+  );
+}

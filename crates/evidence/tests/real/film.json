@@ -1,0 +1,49 @@
+{
+  "evidence": 1,
+  "tool": "Playwright film",
+  "results": [
+    {
+      "name": "a repository says what must always hold, and a bare claim gets its evidence, after",
+      "kind": "video",
+      "ended": "passed",
+      "recording": {
+        "scene": "a repository says what must always hold, and a bare claim gets its evidence",
+        "side": "after",
+        "file": "a-repository-says-what-must-always-hold-and-a-bare-claim-gets.mp4",
+        "length": 74435,
+        "captions": [
+          {
+            "at": 2640,
+            "text": "Signing in."
+          },
+          {
+            "at": 17823,
+            "text": "Each repository has a list of what must always hold, whatever changes."
+          },
+          {
+            "at": 33076,
+            "text": "The new one is only said so far. Its weight is an empty outline."
+          },
+          {
+            "at": 38166,
+            "text": "Ada links a test that is run on every change. Now it is tested, and it says so."
+          },
+          {
+            "at": 46397,
+            "text": "Every claim has its own page: what shows it, how it stood over time, and who did what."
+          },
+          {
+            "at": 55078,
+            "text": "Sam compares this claim with what was checked, and accepts that they mean the same."
+          },
+          {
+            "at": 63546,
+            "text": "And every result has one: exactly what was checked, within which limits, and by which tool."
+          }
+        ],
+        "account": "Signing in. Each repository has a list of what must always hold, whatever changes. The new one is only said so far. Its weight is an empty outline. Ada links a test that is run on every change. Now it is tested, and it says so. Every claim has its own page: what shows it, how it stood over time, and who did what. Sam compares this claim with what was checked, and accepts that they mean the same. And every result has one: exactly what was checked, within which limits, and by which tool.",
+        "script": "web/e2e/what-holds.spec.ts"
+      }
+    }
+  ]
+}

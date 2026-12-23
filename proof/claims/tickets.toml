@@ -187,7 +187,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/ticket_tools.rs"
 check = "a_goal_becomes_tickets_only_once_someone_says_so"
-limits = "Workflows that create the tickets directly do not exist yet."
+limits = "One proposal. Workflows that create the tickets directly have a claim of their own."
 
 [[claim]]
 supports = ["TKT-20"]
@@ -196,7 +196,7 @@ level = "demonstrated"
 covers = "code"
 file = "web/e2e/tools.spec.ts"
 check = "an agent breaks a goal into tickets, and nothing is created until a person says so"
-limits = "A script plays the agent. Nothing starts an agent by itself yet."
+limits = "A script plays the agent. That an agent starts by itself has a claim of its own."
 
 [[claim]]
 supports = ["TKT-16", "ACC-14"]
@@ -232,7 +232,16 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/ticket_tools.rs"
 check = "what_a_repository_tells_agents_reaches_them_unless_it_came_from_outside"
-limits = "The test reports the guidance itself. Code hosting does not do so yet."
+limits = "The test reports the guidance itself. Real pushes have a claim of their own."
+
+[[claim]]
+supports = ["TKT-15", "ACC-14"]
+claim = "The guidance files of a repository's default branch are given to whoever starts on a ticket, as they are after each push, and are held back from a run when an untrusted run put them there."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "guidance_in_a_repository_reaches_whoever_starts_on_a_ticket"
+limits = "Files called AGENTS.md or CLAUDE.md, up to 256 KB each. After someone accepts a version of the code without changing it, its guidance is held back until the next push. That another branch becomes the default is handled and not tested, because nothing can change it yet."
 
 [[claim]]
 supports = ["TKT-17"]
@@ -670,7 +679,26 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/ticket_basics.rs"
 check = "a_ticket_waits_on_dates_changes_runs_decisions_and_other_teams"
-limits = "The test plays the areas of pull requests, runs and decisions."
+limits = "The test plays the areas of pull requests, runs and decisions. Real runs have a claim of their own."
+
+[[claim]]
+supports = ["TKT-6"]
+claim = "A ticket that waits on a run is ready by itself once that run has ended."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_ticket_waits_until_a_run_has_ended"
+limits = "One run, which is cancelled. A run that failed or was cancelled has ended too, and how it ended is shown."
+
+[[claim]]
+supports = ["TKT-20"]
+claim = "A workflow that starts when someone asks for a goal to be broken down can have an agent write the tickets and create them, linked, with nobody pressing anything."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_workflow_breaks_a_goal_into_linked_tickets_and_creates_them_directly"
+limits = "A script stands in for the model. How well a real model breaks a goal down is not measured."
+completes = true
 
 [[claim]]
 supports = ["TKT-10"]
@@ -731,3 +759,41 @@ file = "web/e2e/work-plans.spec.ts"
 check = "everything common on a ticket is done from the keyboard, or found in the command menu"
 limits = "One ticket, in one browser. Milestones and cycles use the same part. That every view works with the keyboard alone is checked in every-view.spec.ts."
 completes = true
+
+[[claim]]
+supports = ["TKT-9"]
+claim = "One request returns exactly the tickets that a member can start now, for a repository, a label and what they can do, most urgent first and then oldest."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_basics.rs"
+check = "ready_work_is_exactly_what_fits_in_the_order_it_says"
+limits = "108 requests about 60 tickets of one team, each compared with the answer worked out from every ticket."
+completes = true
+
+[[claim]]
+supports = ["G3", "TKT-23"]
+claim = "While someone holds a ticket nobody else may push to its branch, and whoever had a hold that ended may not until they hold it again."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/lease.rs"
+check = "only_the_holder_pushes_and_never_after_their_hold_ended"
+limits = "All inputs, for one push. A push says who makes it and not which hold they rely on, so two sessions of one member are not told apart."
+
+[[claim]]
+supports = ["TKT-23"]
+claim = "Pushes to the branch of a held ticket are refused to everyone but its holder and those who manage its team, with who holds it and what to do, and nothing about a ticket is told to those who cannot see it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "only_whoever_holds_a_ticket_pushes_to_its_branch"
+limits = "One ticket, five members. A branch belongs to a ticket if its open pull request closes the ticket or its name begins with the ticket's identifier; work under another name without a pull request is not protected."
+completes = true
+
+[[claim]]
+supports = ["PLAN-13"]
+claim = "A repeating ticket that can no longer be created, such as one for someone who has left, is skipped, its schedule says why, and it comes again once that is put right."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/upkeep.rs"
+check = "a_repeating_ticket_that_can_no_longer_be_created_says_why_and_comes_back_when_it_is_put_right"
+limits = "An assignee who left. Projects, cycles and types that are gone go the same way and are not in the test. The team sees it where schedules are listed, and nobody is sent a message."

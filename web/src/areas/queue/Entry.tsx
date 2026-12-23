@@ -4,8 +4,8 @@ import { useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Ops, QueueNote, QueuePriority, QueueRow, QueueTestShown } from "../../api/ops.gen";
 import { fromServer, plural, rich, t } from "../../text";
-import { Act, Anchored, By, Facts, FormButton, Loaded, ObjectPage, Reference, Section, SelectField, Side, StatusMark, TextField, Time } from "../../ui";
-import { Checks, EntryState, Expected, Place, VerdictMark, causes, lineAt, money, priorities, pullsNamed, short, titleOfEntry } from "./state";
+import { Act, Anchored, By, Commit, Facts, FormButton, Loaded, ObjectPage, Reference, Section, SelectField, Side, StatusMark, TextField, Time, short } from "../../ui";
+import { Checks, EntryState, Expected, Place, VerdictMark, causes, lineAt, money, priorities, pullsNamed, titleOfEntry } from "./state";
 import "./queue.css";
 
 type Detail = Ops["queue.entry"]["output"];
@@ -175,7 +175,7 @@ function Tested(p: { test: QueueTestShown; branch: string }) {
   );
 }
 
-function told(note: QueueNote, tests: QueueTestShown[]): ReactNode {
+function told(repo: string, note: QueueNote, tests: QueueTestShown[]): ReactNode {
   const { what } = note;
   if (what === "added") return t("Queued");
   if (what === "removed") return t("Left the queue");
@@ -192,7 +192,7 @@ function told(note: QueueNote, tests: QueueTestShown[]): ReactNode {
     return urgent ? rich("{who} made it an urgent fix: {reason}", values) : rich("{who} changed its priority to {priority}: {reason}", values);
   }
   if ("overtaken" in what) return rich("{entry} went ahead of it", { entry: <Reference key="e" subject={`queue_entry:${what.overtaken.by}`} /> });
-  return rich("Merged as {commit}", { commit: <span key="c" className="mono">{short(what.merged.commit)}</span> });
+  return rich("Merged as {commit}", { commit: <Commit key="c" repo={repo} id={what.merged.commit} /> });
 }
 
 function Shown(p: { detail: Detail }) {
@@ -235,7 +235,7 @@ function Shown(p: { detail: Detail }) {
                 ? [[t("Failed before"), limit ? t("{n} of {limit} times with the same contents", { n: failed_before, limit }) : plural(failed_before, { one: "Once with the same contents", other: "{n} times with the same contents" })] as [string, ReactNode]]
                 : []),
               ...(cost > 0 ? [[t("Cost"), money(cost)] as [string, ReactNode]] : []),
-              ...(entry.commit ? [[t("Merged as"), <span key="c" className="mono">{short(entry.commit)}</span>] as [string, ReactNode]] : []),
+              ...(entry.commit ? [[t("Merged as"), <Commit key="c" repo={entry.repo} id={entry.commit} />] as [string, ReactNode]] : []),
               ...(entry.removal ? [[t("Cause"), causes[entry.removal.cause]] as [string, ReactNode]] : []),
               ...(entry.removal?.by ? [[t("Taken out by"), <By key="b" of={entry.removal.by} />] as [string, ReactNode]] : []),
             ]}
@@ -248,8 +248,12 @@ function Shown(p: { detail: Detail }) {
         <ol className="queue-what">
           {pulls.map((x) => (
             <li key={x.id}>
-              <span className="queue-number mono">#{x.id}</span> <span dir="auto">{x.title}</span> <By of={x.author} />{" "}
-              <span className="mono muted">{short(x.head)}</span>
+              <span className="queue-number mono">#{x.id}</span>
+              <span dir="auto">{x.title}</span>
+              <span className="queue-meta small">
+                <By of={x.author} />
+                <Commit repo={entry.repo} id={x.head} />
+              </span>
             </li>
           ))}
         </ol>
@@ -282,7 +286,7 @@ function Shown(p: { detail: Detail }) {
           {entry.history.map((n, i) => (
             <li key={`${n.at} ${i}`}>
               <Time at={n.at} style="clock" />
-              <span>{told(n, tests)}</span>
+              <span>{told(entry.repo, n, tests)}</span>
             </li>
           ))}
         </ol>

@@ -23,7 +23,8 @@ level = "checked_within_limits"
 covers = "code"
 file = "crates/rules/src/evidence.rs"
 check = "a_contradicted_claim_is_failing_and_never_supported"
-limits = "All cases with three pieces of evidence. Showing it is not built yet."
+limits = "All cases with three pieces of evidence."
+completes = true
 
 [[claim]]
 supports = ["EV-4"]
@@ -33,6 +34,7 @@ covers = "code"
 file = "crates/rules/src/evidence.rs"
 check = "support_needs_more_than_the_producers_word"
 limits = "All cases with three pieces of evidence."
+completes = true
 
 [[claim]]
 supports = ["EV-21", "EV-26"]
@@ -41,7 +43,8 @@ level = "checked_within_limits"
 covers = "code"
 file = "crates/rules/src/evidence.rs"
 check = "a_policy_is_met_only_by_evidence_that_meets_it"
-limits = "All cases with three pieces of evidence. Policies are not connected to pull requests yet."
+limits = "All cases with three pieces of evidence."
+completes = true
 
 [[claim]]
 supports = ["G6", "EV-9"]
@@ -60,6 +63,7 @@ covers = "code"
 file = "crates/rules/src/evidence.rs"
 check = "a_check_establishes_no_more_than_it_did"
 limits = "All cases of the rule."
+completes = true
 
 [[claim]]
 supports = ["EV-11", "MQ-5"]
@@ -87,6 +91,7 @@ covers = "code"
 file = "crates/evidence/tests/adapters.rs"
 check = "lean_proofs_show_what_they_rest_on"
 limits = "Real output of one version of Lean. Code that prints words that look like Lean's own would be believed."
+completes = true
 
 [[claim]]
 supports = ["EV-16", "EV-19"]
@@ -95,7 +100,7 @@ level = "tested"
 covers = "code"
 file = "crates/evidence/tests/adapters.rs"
 check = "a_tlc_trace_is_steps_with_what_changed"
-limits = "Real output of TLC 2.19 for one model, as text and with -tool. No screen shows it yet."
+limits = "Real output of TLC 2.19 for one model, as text and with -tool."
 
 [[claim]]
 supports = ["EV-16", "EV-19"]
@@ -105,6 +110,15 @@ covers = "code"
 file = "crates/evidence/tests/adapters.rs"
 check = "property_tests_show_the_smallest_failing_case"
 limits = "Real output of proptest, quickcheck, Hypothesis, fast-check and rapid. Those for Java and Lean are read by their documentation only."
+
+[[claim]]
+supports = ["EV-16"]
+claim = "A failing case of proptest, Hypothesis, fast-check or rapid becomes text that makes the test try it every time."
+level = "tested"
+covers = "code"
+file = "crates/evidence/tests/adapters.rs"
+check = "a_failing_case_of_a_property_test_becomes_text_that_keeps_it"
+limits = "One case of each tool. That the tools accept the texts was tried by hand once. quickcheck and jqwik have no such text, because they have no place to keep a case."
 
 [[claim]]
 supports = ["G7", "EV-4"]
@@ -123,3 +137,391 @@ covers = "code"
 file = "crates/evidence/tests/adapters.rs"
 check = "a_failure_outside_of_any_test_puts_the_passes_in_doubt"
 limits = "Two real mistakes, with Node and Vitest. Other runners report this in other ways."
+
+[[claim]]
+supports = ["G7", "EV-4", "EV-5", "EV-6", "EV-8"]
+claim = "The strength shown on the page is the one that the rule proved in Lean gives for the same facts."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/oracle.rs"
+check = "the_evidence_page_agrees_with_the_proved_rule"
+limits = "Random facts within what the test sets up. That the facts are true is for other tests."
+
+[[claim]]
+supports = ["G6", "G7", "EV-3", "EV-5", "EV-8", "EV-9", "EV-26"]
+claim = "Through pushes, reports, retries, acceptances and failures of the store, claims stand as a separate model says."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "claims_stand_as_the_model_says_through_failures"
+limits = "Random histories with a few members, checks and versions of one change. The store and the clock are simulated."
+
+[[claim]]
+supports = ["EV-3", "EV-4", "EV-9", "EV-26"]
+claim = "A claim goes from bare to supported to accepted, and other contents, another statement or other words take it back."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "a_claim_is_supported_step_by_step"
+limits = "One claim and one check, on one pull request."
+
+[[claim]]
+supports = ["EV-5", "EV-8"]
+claim = "Reports count only from a source that the policy names, and one against a claim only once accepted."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "reports_do_not_count_until_someone_entitled_says_so"
+limits = "One accepted source."
+
+[[claim]]
+supports = ["EV-9"]
+claim = "Evidence whose inputs did not change stays current when other files change."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "evidence_with_unchanged_inputs_stays_current"
+limits = "The inputs are stated by the test. A run that reads the whole repository has all of it as its inputs."
+
+[[claim]]
+supports = ["EV-11"]
+claim = "Repeats that disagree are both shown and support nothing, unless a retry settled it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "repeats_that_disagree_support_nothing"
+limits = "The results are handed in. Producing one again with a run is tried with the real runner."
+completes = true
+
+[[claim]]
+supports = ["EV-6"]
+claim = "A proof about a model supports a claim about the product only when something that ran ties the two."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "a_model_needs_a_tie_to_the_code"
+limits = "That the check that ties them compares enough is for a reviewer to judge."
+completes = true
+
+[[claim]]
+supports = ["EV-3", "EV-22"]
+claim = "Authors cannot remove what others claimed or asked for. They can dispute it, and it still counts."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "authors_cannot_remove_what_others_ask"
+limits = "A claim of one reviewer. What a ticket asks for is tried in its own test."
+
+[[claim]]
+supports = ["EV-21"]
+claim = "A branch rule can demand evidence of a level for some paths, and says what is missing."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "a_branch_can_demand_evidence"
+limits = "One rule for one path."
+
+[[claim]]
+supports = ["EV-21"]
+claim = "A branch rule can ask for evidence only of changes that touch critical code, stored data, dependencies and the like, and the branch a change goes into decides."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "a_branch_can_demand_evidence_of_some_changes_only"
+limits = "Three of the seven kinds, with one change each. What a change does is told from its files, so what no pattern knows is missed."
+
+[[claim]]
+supports = ["EV-23"]
+claim = "The catalog says which properties became weaker, which are no longer checked, and which pull request changed them."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "the_catalog_shows_what_weakened_or_stopped"
+limits = "One property and one pull request that changed it."
+completes = true
+
+[[claim]]
+supports = ["EV-25"]
+claim = "Evidence behind a merge stays when the rest is cleaned up."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "evidence_behind_a_merge_is_kept"
+limits = "One merge. Recordings are kept as they are and never reduced in quality, which the requirement leaves open."
+completes = true
+
+[[claim]]
+supports = ["EV-10"]
+claim = "Each way of weakening a check is noticed, with the old and the new version."
+level = "tested"
+covers = "code"
+file = "crates/evidence/tests/change.rs"
+check = "each_way_of_weakening_a_check_is_noticed"
+limits = "Examples of each kind in the languages that are read. Code is read by its form and not compiled, so a new way of writing a check can be missed."
+completes = true
+
+[[claim]]
+supports = ["EV-10"]
+claim = "Ordinary changes give no such warning."
+level = "tested"
+covers = "code"
+file = "crates/evidence/tests/change.rs"
+check = "ordinary_changes_give_no_warning"
+limits = "A list of examples."
+
+[[claim]]
+supports = ["EV-12", "EV-13"]
+claim = "Every changed line is in exactly one piece of code, so what is not shown is counted rightly."
+level = "tested"
+covers = "code"
+file = "crates/evidence/tests/change.rs"
+check = "every_changed_line_is_in_exactly_one_piece"
+limits = "Random changes to generated files."
+
+[[claim]]
+supports = ["EV-12"]
+claim = "A few pieces are picked, each with its reason."
+level = "tested"
+covers = "code"
+file = "crates/evidence/tests/change.rs"
+check = "a_few_pieces_are_picked_each_with_a_reason"
+limits = "Reasons come from names, patterns and markings, so they can miss what only a reader would see."
+
+[[claim]]
+supports = ["EV-18"]
+claim = "What a change affects is listed, with whether it can be taken back."
+level = "tested"
+covers = "code"
+file = "crates/evidence/tests/change.rs"
+check = "what_a_change_affects_is_listed_and_whether_it_can_be_taken_back"
+limits = "Known file names and statements only. Services and cost are listed where configuration names them."
+
+[[claim]]
+supports = ["EV-16"]
+claim = "A failing case is read step by step, with what each step changed and where the claim broke, and becomes a ticket."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "a claim is disputed, asked about and reviewed, and settings decide whose reports count"
+limits = "A case of TLC with five states. Text for a permanent test is offered for Kani, proptest, Hypothesis, fast-check and rapid. It is copied, not committed."
+completes = true
+
+[[claim]]
+supports = ["G7", "EV-1", "EV-2", "EV-5", "EV-6", "EV-10", "EV-16"]
+claim = "A reader sees that a claim fails and why, and sees it supported once an agent fixes it, without touching the page."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "a change is judged by what shows that it works, and a failing case explains itself"
+limits = "Evidence of real tools, handed in by a script."
+
+[[claim]]
+supports = ["EV-14", "EV-15"]
+claim = "Recordings of the same steps play side by side in step, with captions, chapters and a link to a moment."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "what people will see is shown before and after, in step"
+limits = "Chromium, two recordings and two pictures."
+completes = true
+
+[[claim]]
+supports = ["EV-12", "EV-13", "EV-17", "EV-18"]
+claim = "Critical code, what is not shown, measurements beyond their variation, and what cannot be taken back are on one page."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "what people will see is shown before and after, in step"
+limits = "One change of one small repository."
+
+[[claim]]
+supports = ["EV-23", "EV-26"]
+claim = "A repository lists what always holds, a bare claim gets its evidence from an agent, and a person accepts the match."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "a repository says what must always hold, and a bare claim gets its evidence"
+limits = "Two properties. A script plays the agent."
+
+[[claim]]
+supports = ["EV-3", "EV-8", "EV-12", "EV-22"]
+claim = "People dispute, ask, review and link from the page, and reports stop counting when their sender is no longer accepted."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "a claim is disputed, asked about and reviewed, and settings decide whose reports count"
+limits = "One person."
+
+[[claim]]
+supports = ["EV-1"]
+claim = "The page fits a phone, in the dark too."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "the evidence fits a phone and the dark"
+limits = "390 pixels wide. It is seen in Chromium only."
+
+[[claim]]
+supports = ["EV-14", "EV-15"]
+claim = "The side that finishes a step sooner waits, and neither side skips, runs backwards or ends early."
+level = "tested"
+covers = "code"
+file = "web/check/evidence.test.ts"
+check = "neither side ever runs backwards, skips or ends early"
+limits = "300 random pairs of recordings with up to five captions."
+
+[[claim]]
+supports = ["EV-14"]
+claim = "What differs between two pictures is marked, and equal pictures have no marks."
+level = "tested"
+covers = "code"
+file = "web/check/evidence.test.ts"
+check = "what differs between pictures is found, and what does not is not"
+limits = "Small made pictures. Differences are marked in squares, not to the pixel."
+
+[[claim]]
+supports = ["EV-16"]
+claim = "Each step shows every value, and marks what changed."
+level = "tested"
+covers = "code"
+file = "web/check/evidence.test.ts"
+check = "each step shows every value, and marks what it changed and whose it was"
+limits = "Values as TLC prints them."
+
+[[claim]]
+supports = ["EV-20"]
+claim = "A repository's own view gets the evidence it is for, and cannot act as the reader, reach the page around it, or send a request anywhere."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "a repository's own view shows its evidence, and can do nothing else"
+limits = "Seven ways out are tried, in Chromium. A browser may open a connection before it refuses to go to an address, which can tell that address's owner its name and that someone looked. Views are for results, and are not shown inside a claim."
+completes = true
+
+[[claim]]
+supports = ["EV-6", "EV-8", "EV-9", "EV-11", "CI-6"]
+claim = "What tools write in a step becomes evidence about the version it ran on, a retry settles a failure, and one action makes it again."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "what_a_step_keeps_becomes_evidence"
+limits = "The real runner and one container image. Two formats. A step can read the whole repository, so any new commit puts its evidence out of date."
+
+[[claim]]
+supports = ["EV-3", "EV-22", "EV-26", "TKT-3"]
+claim = "What a ticket asks for is a claim of the pull request that closes it. The author cannot withdraw it, and the ticket learns whether evidence supports it and whether someone accepted the match."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "a_ticket_hears_what_supports_its_criteria"
+limits = "One ticket with one criterion."
+
+[[claim]]
+supports = ["G6", "EV-9", "MQ-1"]
+claim = "Evidence about the files that a merge would give counts for the pull request, and stops counting when either branch moves."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "evidence_about_the_merged_files_counts_until_the_branch_moves"
+limits = "One move of the target branch. The queue is another area."
+
+[[claim]]
+supports = ["G6", "CI-6", "EV-9"]
+claim = "A run that a push starts says which version it is about."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "a_run_started_by_a_push_knows_its_version"
+limits = "One workflow on one branch."
+
+[[claim]]
+supports = ["EV-4"]
+claim = "A review supports a claim as a review and nothing more, and not when it is by whoever made the change."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "reviews_by_the_author_do_not_support"
+limits = "One author and one reviewer."
+
+[[claim]]
+supports = ["EV-10", "CI-8"]
+claim = "A test whose failures do not count for now is a warning on every change, with who decided that and why, until its time is over."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "a_test_set_aside_is_a_warning_on_every_change"
+limits = "One test. It is written into the record by the test, and not set aside through a run."
+
+[[claim]]
+supports = ["EV-24"]
+claim = "A ticket shows how each of its criteria stands on the pull requests that address it, with a way to the evidence."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "a ticket shows how what it asks for stands, wherever that is shown"
+limits = "One ticket and one pull request. Runs give their evidence to agents, and have no page yet. Releases, deployments and chat do not show evidence yet."
+
+[[claim]]
+supports = ["EV-8", "ACC-11"]
+claim = "A claim, a link to a check and an acceptance name the program that acted for a person, and a result names its run."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "evidence_names_the_program_or_run_behind_it"
+limits = "One program, one person and one run."
+
+[[claim]]
+supports = ["EV-16"]
+claim = "A text to paste into a terminal is left out when what the test printed could be a command."
+level = "tested"
+covers = "code"
+file = "crates/evidence/tests/adapters.rs"
+check = "a_text_to_paste_is_not_made_of_what_could_be_a_command"
+limits = "Two attempts, in the output of rapid. The other texts go into source files, where a reviewer reads them."
+
+[[claim]]
+supports = ["EV-2"]
+claim = "The sentence at the top counts every claim once: failing, supported, with a match to review, only asserted, disputed."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/evidence/src/standing.rs"
+check = "the_sentence_counts_every_claim_once"
+limits = "Every way for up to four claims to stand. The page says it in its own words, which people can have translated, and only one case of those is tried."
+completes = true
+
+[[claim]]
+supports = ["EV-1"]
+claim = "The page shows its parts in the order that is asked for: weakened checks, intent, claims, before and after, critical code, impact, everything else."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "a change is judged by what shows that it works, and a failing case explains itself"
+limits = "One change that has all of these. It has no comments from people, which come with the page of pull requests."
+
+[[claim]]
+supports = ["EV-13"]
+claim = "Code that no tool can measure is not called unused."
+level = "tested"
+covers = "code"
+file = "crates/evidence/src/critical.rs"
+check = "code_that_no_tool_can_measure_is_not_called_unused"
+limits = "A few examples."
+
+[[claim]]
+supports = ["EV-13"]
+claim = "A changed test or proof that ran is known to be a check itself."
+level = "tested"
+covers = "code"
+file = "crates/evidence/src/critical.rs"
+check = "a_check_is_known_by_its_name_and_its_file"
+limits = "It is known by the name of its function and its file, so one that is named by a text of its own is not."
+
+[[claim]]
+supports = ["EV-13"]
+claim = "For each changed piece of code the page says what ran it and for which claim, and lists those that nothing touches."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "a claim is disputed, asked about and reviewed, and settings decide whose reports count"
+limits = "One change. Most coverage tools say that a line ran and not which test ran it, and then the page names the tool."
+completes = true

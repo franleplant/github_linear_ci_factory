@@ -9,9 +9,11 @@ use kernel::store::{MemStore, Store};
 use kernel::{Engine, Reply};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use workflows::outside::{Answer, Ask, Network, Outside, Unanswered};
+use workflows::runners::SignedIn;
 use workflows::vault::Vault;
 
 pub const OWNER: &str = "the-owners-secret";
@@ -23,6 +25,9 @@ pub struct Server {
     store: Arc<MemStore>,
     /// How many of the next answers get lost on the way back, after the work was done.
     pub lose: Arc<AtomicU64>,
+    /// Working copies of repositories, gone with the server.
+    folder: PathBuf,
+    files: Files,
     _runtime: tokio::runtime::Runtime,
 }
 
@@ -40,16 +45,26 @@ pub struct Said {
     pub err: String,
 }
 
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}
+
 impl Server {
     /// An organization called `acme` with an owner, Sam, and nothing else.
     pub fn start() -> Self {
-        let store = Arc::new(MemStore::default());
+        Self::start_at(1_800_000_000_000)
+    }
+    /// The same at a chosen time. Git goes by the real one, so an organization that uses it has to.
+    pub fn start_at(now: u64) -> Self {
+        let (store, files) = (Arc::new(MemStore::default()), Files::memory());
         let engine = Arc::new(
-            app::engine(store.clone(), Files::memory())
+            app::engine(store.clone(), files.clone())
                 .with(Vault::new(vec![[7; 32]]).unwrap())
                 .with(Outside(Arc::new(Silent))),
         );
-        let clock = Arc::new(AtomicU64::new(1_800_000_000_000));
+        let clock = Arc::new(AtomicU64::new(now));
         let hash = sha256_hex(OWNER.as_bytes());
         let found = move |tx: &mut kernel::Tx| {
             Ok(access::found(tx, "acme", "Sam", access::members::Founder::Token(hash))?.id.into())
@@ -58,7 +73,12 @@ impl Server {
         sim::accounts::account(&engine, "acme", "Sam", clock.load(Ordering::SeqCst));
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
         let time = clock.clone();
-        let router = server::http::router_at(engine.clone(), Arc::new(move || time.load(Ordering::SeqCst)), None);
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let folder = std::env::temp_dir().join(format!("plumbline-server-{}-{n}", std::process::id()));
+        let host = githost::Host::new(engine.clone(), &folder).unwrap();
+        let router = server::http::router_at(engine.clone(), Arc::new(move || time.load(Ordering::SeqCst)), None)
+            .merge(server::git::routes(engine.clone(), Arc::new(host)));
         let lose = Arc::new(AtomicU64::new(0));
         let left = lose.clone();
         let router =
@@ -75,7 +95,7 @@ impl Server {
         let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         runtime.spawn(async move { axum::serve(listener, router).await.unwrap() });
-        Server { url, engine, clock, store, lose, _runtime: runtime }
+        Server { url, engine, clock, store, lose, folder, files, _runtime: runtime }
     }
 
     /// Does what the server does in the background, with the rest of the internet switched off.
@@ -94,6 +114,42 @@ impl Server {
             rang || r.workers.values().any(|work| work(&self.engine, "acme", now).unwrap())
         };
         while turn() {}
+    }
+
+    /// Attaches a machine, for [`Server::carry_out`].
+    pub fn attach(&self) -> SignedIn {
+        let input = json!({ "place": "org", "name": "Machine", "hash": sha256_hex(b"machine") });
+        let machine = self.ask("machines.add", input, false).unwrap().output["id"].as_str().unwrap().to_owned();
+        SignedIn { machine, key: "machine".into() }
+    }
+    /// Does what the runner program does with each step that waits, with this in place of running
+    /// its command: the JUnit file it leaves behind. The step fails if a test in it does.
+    pub fn carry_out(&self, machine: &SignedIn, mut leaves: impl FnMut() -> String) {
+        loop {
+            let as_machine = |op: &str, mut input: Value| {
+                input["machine"] = machine.machine.clone().into();
+                input["key"] = machine.key.clone().into();
+                self.ask(op, input, false).unwrap().output
+            };
+            let took = as_machine("machines.take", json!({}))["work"].clone();
+            if took.is_null() {
+                return;
+            }
+            let xml = leaves();
+            let kept = self.files.put(&mut xml.as_bytes()).unwrap();
+            let (m, a) = (machine.clone(), serde_json::from_value(took["attempt"].clone()).unwrap());
+            let nobody = kernel::Actor::nobody("api");
+            let now = self.clock.load(Ordering::SeqCst);
+            let keep = move |tx: &mut kernel::Tx| workflows::kept::keep(tx, &m, &a, "report.xml", 0, &kept);
+            self.engine.act("acme", "machines.send", nobody, now, keep).unwrap();
+            let ok = !xml.contains("<failure");
+            let note = if ok { "" } else { "The command ended with code 1." };
+            as_machine(
+                "machines.finish",
+                json!({ "attempt": took["attempt"], "ok": ok, "note": note, "by_command": !ok }),
+            );
+            self.nothing_answers();
+        }
     }
 
     pub fn env(&self) -> BTreeMap<String, String> {

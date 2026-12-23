@@ -1,0 +1,44 @@
+name = "Slack"
+about = "Messages in the channels of a Slack workspace"
+address = "https://slack.com/api"
+key = "The bot token of a Slack app, which starts with xoxb. Make the app at api.slack.com/apps, give it chat:write, channels:read and channels:history, and install it in your workspace."
+auth = ["authorization", "Bearer {key}"]
+fails = "error"
+
+[events]
+setup = "In your Slack app, open Event Subscriptions, give this address, and choose the events. The secret is the app's Signing Secret, under Basic Information."
+theirs = true
+signature = "x-slack-signature"
+how = "slack"
+kind = ["body:event.type"]
+delivery = "body:event_id"
+examples = ["app_mention", "message", "reaction_added"]
+
+[[tools]]
+name = "post_message"
+about = "Posts a message in a channel, or as a reply in a thread."
+changes = true
+method = "POST"
+path = "/chat.postMessage"
+input = { channel = "The channel's identifier, such as C0123456789.", text = "What to say.", thread_ts = "The ts of the message to reply to. Empty for a new message." }
+body = { channel = "{{ channel }}", text = "{{ text }}", thread_ts = "{{ thread_ts }}" }
+optional = ["thread_ts"]
+keep = ["ok", "error", "ts", "channel"]
+[[tools]]
+name = "list_channels"
+about = "Shows the public channels, with their identifiers."
+path = "/conversations.list?exclude_archived=true&limit=200&types=public_channel"
+input = {}
+keep = ["ok", "error", "channels", "id", "name", "purpose", "value", "is_member"]
+[[tools]]
+name = "read_channel"
+about = "Shows the latest messages of a channel that the app is in."
+path = "/conversations.history?limit=50&channel={{ channel }}"
+input = { channel = "The channel's identifier." }
+keep = ["ok", "error", "messages", "user", "text", "ts", "thread_ts", "reply_count"]
+[[tools]]
+name = "read_thread"
+about = "Shows the replies to a message."
+path = "/conversations.replies?limit=100&channel={{ channel }}&ts={{ ts }}"
+input = { channel = "The channel's identifier.", ts = "The ts of the first message." }
+keep = ["ok", "error", "messages", "user", "text", "ts"]
