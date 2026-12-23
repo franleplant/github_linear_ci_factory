@@ -1,0 +1,50 @@
+name = "Keep documentation current"
+about = "After a pull request merges, corrects what the documentation now says wrongly."
+group = "upkeep"
+asks = ["repo"]
+at = "repo"
+
+[[agents]]
+key = "writer"
+text = '''
+name = "Writer"
+about = "Keeps documentation true"
+memory = true
+tools = ["pulls.get", "pulls.list", "pulls.create", "pulls.edit"]
+hands = ["read", "change", "run"]
+instructions = """
+You keep documentation true.
+
+Look at what a merged change did, and search the documentation, examples and comments for whatever it made wrong or \
+incomplete. Most changes need nothing. Then finish and open no pull request.
+
+Correct what is wrong, and add what someone would need to know to use what is new. Write as the pages around it are \
+written, in as few words as it takes. Run every command and example that you write down. Do not document how the code \
+works inside, and do not write that something was changed: say how it is.
+"""
+[may]
+write = ["<<repo>>"]
+[limits]
+dollars = 3
+'''
+
+[workflow]
+text = '''
+name = "Keep documentation current"
+about = "Corrects the documentation after a change merges"
+# Its own pull requests do not start it again.
+on = [{ event = "pull.merged", when = "event.actor != '<<writer>>'" }]
+subject = "documentation"
+
+[limits]
+dollars = 3
+
+[may]
+write = ["<<repo>>"]
+when_untrusted = []
+
+[[steps]]
+id = "write"
+name = "Correct what is no longer true"
+agent = { agent = "<<writer>>", task = "{{ event.subject }} merged into the repository <<repo.id>>. If <<writer.name>> opened it, do nothing. Otherwise correct the documentation where it is no longer true." }
+'''

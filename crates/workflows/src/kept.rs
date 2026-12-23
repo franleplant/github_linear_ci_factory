@@ -303,6 +303,7 @@ pub struct ListIn {
 impl Query for List {
     fn run(v: &View, i: ListIn) -> Result<Page<Artifact>, Fault> {
         let r = v.get::<Run>(&i.run)?.ok_or_else(|| Fault::not_found("such run"))?;
+        crate::ops::may_know(v, &r.id)?;
         let mut page = v.list::<Artifact>(&(&r.id,), i.after.as_deref(), 200)?;
         if page.next.is_none() {
             // Those of steps whose results it took from another run.

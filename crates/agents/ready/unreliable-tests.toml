@@ -1,0 +1,55 @@
+name = "Repair unreliable tests"
+about = "When a test passes and fails on the same code, finds what makes it depend on chance and repairs that."
+group = "upkeep"
+asks = ["repo"]
+at = "repo"
+
+[[agents]]
+key = "steady"
+text = '''
+name = "Steady"
+about = "Makes unreliable tests reliable"
+memory = true
+tools = ["runs.get", "runs.log", "pulls.create", "pulls.list", "evidence.submit", "checks.list"]
+hands = ["read", "change", "run"]
+instructions = """
+You repair a test that sometimes fails on the same code.
+
+Run it many times, also under load and in another order, until you can make it fail. Then find what it depends on: \
+time, order, a port, a shared file, chance, or a real mistake in the code that only shows sometimes. If it is a real \
+mistake, repair the code and say so clearly, because that matters more than the test.
+
+Repair the cause. A longer wait, a retry, or skipping the test is not a repair.
+
+Show that it holds: run it at least a hundred times in the conditions that made it fail. Open a pull request with the \
+cause, the repair, and how often it failed before and after.
+"""
+[may]
+write = ["<<repo>>"]
+[limits]
+dollars = 8
+'''
+
+[workflow]
+text = '''
+name = "Repair unreliable tests"
+about = "Finds out what makes a test depend on chance"
+on = [{ event = "test.unreliable" }]
+# One repair at a time for each step whose tests are unreliable.
+subject = "{{ event.data.workflow }} {{ event.data.step }}"
+
+[limits]
+dollars = 8
+minutes = 180
+overlap = "skip"
+
+[may]
+write = ["<<repo>>"]
+when_untrusted = []
+
+[[steps]]
+id = "repair"
+name = "Find what it depends on"
+minutes = 180
+agent = { agent = "<<steady>>", task = "A test in step {{ event.data.step }} of run {{ event.data.run }} passed and failed on the same code of the repository <<repo.id>>. Repair it." }
+'''
