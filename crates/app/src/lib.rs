@@ -104,6 +104,20 @@ pub mod objects;
 
 #[cfg(test)]
 mod tests {
+    /// Workflows know the names, and the evidence area reads what they stand for.
+    #[test]
+    fn every_format_that_a_step_can_name_is_read() {
+        for f in workflows::definition::FORMATS {
+            assert!(evidence::format::named(f).is_some(), "nothing reads {f}");
+        }
+        let all = serde_json::from_str::<evidence::format::Format>("\"none\"").err().map(|e| e.to_string());
+        let all = all.unwrap_or_default();
+        assert!(all.contains("lean"), "{all}");
+        for f in all.split('`').skip(3).step_by(2) {
+            assert!(workflows::definition::FORMATS.contains(&f), "a step cannot name {f}");
+        }
+    }
+
     #[test]
     fn every_name_is_used_once_and_says_what_it_does() {
         let r = super::registry();
