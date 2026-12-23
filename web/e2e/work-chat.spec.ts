@@ -289,7 +289,7 @@ test("everyone sees who can read a conversation with an agent, and a new sponsor
   const first = channelOf(page);
 
   await say(page, "Adding someone starts a new conversation, so they do not see what was said here.");
-  await page.getByRole("link", { name: "Details" }).click();
+  await page.getByRole("link", { name: "2 members" }).click();
   await page.getByRole("button", { name: "Add someone" }).click();
   await dialog.getByRole("combobox", { name: "People and agents" }).fill("Mika");
   await page.getByRole("option", { name: "Mika" }).click();
@@ -510,4 +510,61 @@ test("an agent that is mentioned does the work, and answers in the thread", { ta
     await sam.use("providers_disconnect", { provider: provider.id });
     mind.stop();
   }
+});
+
+test("posts by a workflow are marked, grouped, and muted without muting people", { tag: "@film" }, async ({ page, request }) => {
+  const sam = await core(request);
+  const lin = await Agent.join(request, "Lin", "core");
+  const { id: channel } = await sam.use("chat_create_channel", { name: "builds", purpose: "What gets built", members: [lin.id] });
+  const at = `channel:${channel}`;
+  const text = `name = "Nightly build"
+
+[[on]]
+by_hand = true
+
+[may]
+write = ["${at}"]
+
+[[steps]]
+id = "tell"
+each = ["Linux", "macOS", "Windows", "Android", "iOS"]
+act = { op = "chat.post", input = { conversation = "${at}", text = "{{ each }} is built." } }
+`;
+  const { id: workflow } = await lin.use("workflows_save", { place: "team:core", text });
+  await lin.use("workflows_turn_on", { workflow });
+  const build = async () => {
+    const { id: run } = await lin.use("workflows_start", { workflow });
+    await expect.poll(async () => (await lin.use("runs_get", { run })).run.state).toBe("succeeded");
+  };
+  await build();
+  await lin.use("chat_post", { conversation: at, text: "All of them are through. Good night." });
+
+  await signIn(page);
+  await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Talk" }).click();
+  const line = page.locator(".chat-side").getByRole("link", { name: /^builds/ });
+  await expect(line).toContainText("6 new messages");
+  await line.click();
+  await expect(says(page, "All of them are through.")).toBeVisible();
+  const posts = page.locator(".message[data-auto=true]");
+  await expect(posts).toHaveCount(5);
+  await expect(posts.first()).toContainText("Workflow");
+  await expect(says(page, "All of them are through.")).not.toContainText("Workflow");
+  await say(page, "A workflow posted five results, and then Lin wrote. Posts by a workflow say so and look different.");
+  // Once they were read, the earlier ones no longer take up the screen.
+  await page.reload();
+  await expect(posts).toHaveCount(2);
+  await say(page, "Once Sam has read them, the earlier ones fold into one line.");
+  await page.getByRole("button", { name: /^Show 3 earlier posts by/ }).click();
+  await expect(posts).toHaveCount(5);
+  await say(page, "They are still there for whoever wants them.");
+
+  await page.getByRole("link", { name: "2 members" }).click();
+  await page.getByLabel("Mute only automation").click();
+  await expect(page.getByLabel("Mute only automation")).toBeChecked();
+  await say(page, "Sam no longer wants to be told what workflows post here, and still wants to hear from people.");
+  await page.getByRole("link", { name: "Decisions" }).click();
+  await build();
+  await lin.use("chat_post", { conversation: at, text: "Can someone look at the Windows one?" });
+  await expect(line).toContainText("1 new message");
+  await say(page, "The workflow posted five more, and Lin asked something. Only what Lin wrote counts as new.");
 });

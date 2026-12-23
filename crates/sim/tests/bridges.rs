@@ -47,9 +47,12 @@ impl Org {
         self.start_steps(who, &json!([{ "id": "ship", "ask": ask }]))
     }
     fn start_steps(&self, who: &str, steps: &Value) -> String {
+        self.start_with(who, steps, &json!({}))
+    }
+    fn start_with(&self, who: &str, steps: &Value, may: &Value) -> String {
         let on = json!([{ "by_hand": true }]);
         let d: workflows::definition::Definition =
-            serde_json::from_value(json!({ "name": "Release", "on": on, "steps": steps })).unwrap();
+            serde_json::from_value(json!({ "name": "Release", "on": on, "may": may, "steps": steps })).unwrap();
         let text = workflows::definition::write(&d).unwrap();
         let w = id(&self.ask(&self.owner, "workflows.save", json!({ "place": "team:core", "text": text })));
         self.ask(&self.owner, "workflows.turn_on", json!({ "workflow": w }));
@@ -72,6 +75,13 @@ impl Org {
         for kind in ["decisions.deadline", workflows::engine::ALARM, workflows::engine::QUEUE] {
             while self.engine.ring("r", kind, self.now.get()).unwrap() {}
         }
+    }
+    /// Lets steps that act do so.
+    fn work(&self) {
+        for work in self.engine.registry().workers.values() {
+            while work(&self.engine, "r", self.now.get()).unwrap() {}
+        }
+        self.ring();
     }
 }
 fn id(v: &Value) -> String {
@@ -238,11 +248,14 @@ fn what_a_workflow_posts_says_so_and_is_muted_without_muting_people() {
     let at = format!("channel:{channel}");
     let tell =
         json!([{ "id": "tell", "act": { "op": "chat.post", "input": { "conversation": at, "text": "Built" } } }]);
+    let may = json!({ "write": [at] });
     let line = || {
         let all = o.ask(&ben, "chat.overview", json!({}));
-        all["channels"].as_array().unwrap().iter().find(|c| c["id"] == json!(channel)).unwrap()["unread"].clone()
+        all["channels"].as_array().unwrap().iter().find(|c| c["channel"]["id"] == json!(channel)).unwrap()["unread"]
+            .clone()
     };
-    let run = o.start_steps(&ada, &tell);
+    let run = o.start_with(&ada, &tell, &may);
+    o.work();
     assert_eq!(o.run(&run)["run"]["state"], "succeeded", "{}", o.run(&run));
     o.ask(&ada, "chat.post", json!({ "conversation": at, "text": "Thanks" }));
     // Everyone can tell the workflow from a person, also when it works in that person's name.
@@ -255,13 +268,15 @@ fn what_a_workflow_posts_says_so_and_is_muted_without_muting_people() {
     // Without automation, only what people write counts.
     o.ask(&ben, "chat.mark_read", json!({ "conversation": at }));
     o.ask(&ben, "chat.mute_channel", json!({ "channel": channel, "muted": false, "bots_muted": true }));
-    o.start_steps(&ada, &tell);
+    o.start_with(&ada, &tell, &may);
+    o.work();
     assert_eq!(line(), 0);
     o.ask(&ada, "chat.post", json!({ "conversation": at, "text": "Lunch?" }));
     assert_eq!(line(), 1);
     // Whoever did not ask for that still hears of both.
     o.ask(&ben, "chat.mark_read", json!({ "conversation": at }));
     o.ask(&ben, "chat.mute_channel", json!({ "channel": channel, "muted": false, "bots_muted": false }));
-    o.start_steps(&ada, &tell);
+    o.start_with(&ada, &tell, &may);
+    o.work();
     assert_eq!(line(), 1);
 }
