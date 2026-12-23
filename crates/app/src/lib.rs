@@ -1,6 +1,7 @@
 //! The whole product as one registry. Adding an area is one line here and one in `Cargo.toml`.
 
 mod ask;
+mod bridges;
 mod checks;
 mod evidence;
 mod find;
@@ -72,7 +73,7 @@ pub fn registry() -> Registry {
     // Before the queue hears that a run ended and starts it again.
     let r = queue::connect(r);
     let r = ::queue::register(r);
-    let r = workflows::register(r);
+    let r = workflows::register(r).reaction(bridges::on_event).timer(bridges::MENTIONED, bridges::begin);
     let r = r.reaction(waits::on_run).reaction(guidance::on_code);
     let r = ::inbox::register(r);
     let r = ::find::register(r);

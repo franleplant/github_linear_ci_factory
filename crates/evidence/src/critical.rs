@@ -2,8 +2,8 @@
 
 use crate::change::{FileChange, Piece, pieces};
 use crate::format::Covered;
+use crate::links::Marked;
 use crate::source::{self, Language, What};
-use objects::names;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -27,42 +27,30 @@ pub enum Reason {
     NotCovered,
 }
 
-/// A line of the file that says what is critical: a path or pattern, then `#name` for one function
-/// or `:10-20` for lines, then ` -- ` and the reason.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Mark {
-    pub pattern: String,
-    pub symbol: Option<String>,
-    pub lines: Option<(u32, u32)>,
-    pub why: String,
+/// Whether code that the repository marks is in this piece. Where it is gone and the file is not,
+/// it is the piece that its lines were taken out of.
+fn marked_in(m: &Marked, f: &FileChange, p: &Piece) -> bool {
+    let Some(lines) = m.lines else { return true };
+    if !m.gone || p.gone {
+        return overlaps(&[lines], &[(p.from, p.to)]);
+    }
+    let last = f.after.as_ref().map_or(0, |t| t.lines().count() as u32).max(1);
+    f.hunks.iter().any(|h| {
+        // Lines of a hunk are counted from 0, and where it has none, it is before the one it names.
+        let to = if h.after.is_empty() { h.after.start + 1 } else { h.after.end };
+        overlaps(&[lines], &[(h.before.start + 1, h.before.end)])
+            && overlaps(&[((h.after.start + 1).min(last), to.min(last))], &[(p.from, p.to)])
+    })
 }
-pub fn marks(text: &str) -> Vec<Mark> {
-    let mut out = Vec::new();
-    for l in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("# ") && *l != "#") {
-        let (place, why) = l.split_once(" -- ").unwrap_or((l, ""));
-        let place = place.trim();
-        let (place, symbol) = place.split_once('#').map_or((place, None), |(p, s)| (p, Some(s.to_owned())));
-        let lines = place.rsplit_once(':').and_then(|(p, r)| {
-            let (a, b) = r.split_once('-').unwrap_or((r, r));
-            Some((p, (a.parse().ok()?, b.parse().ok()?)))
-        });
-        let (place, lines) = lines.map_or((place, None), |(p, l)| (p, Some(l)));
-        let pattern = place.trim_start_matches('/').to_owned();
-        out.push(Mark { pattern, symbol, lines, why: why.trim().to_owned() });
-    }
-    out
-}
-impl Mark {
-    /// A folder covers all that is in it.
-    pub fn covers_path(&self, path: &str) -> bool {
-        let folder = self.pattern.trim_end_matches('/');
-        names::matches(&self.pattern, path) || path.strip_prefix(folder).is_some_and(|r| r.starts_with('/'))
-    }
-    pub fn covers(&self, p: &Piece) -> bool {
-        self.covers_path(&p.path)
-            && self.symbol.as_ref().is_none_or(|s| p.name.as_ref() == Some(s))
-            && self.lines.is_none_or(|(a, b)| p.from <= b && a <= p.to)
-    }
+/// Marked code that a change touches without changing a line of it that can be shown, such as a
+/// file that moved or a picture.
+fn whole(m: &Marked, f: &FileChange) -> Piece {
+    let gone = !f.stays;
+    let text = if gone { &f.before } else { &f.after };
+    let last = text.as_ref().map_or(0, |t| t.lines().count() as u32).max(1);
+    let (from, to) = m.lines.filter(|_| m.gone == gone).unwrap_or((1, last));
+    let (path, name) = (f.path.clone(), m.name.clone());
+    Piece { path, name, what: None, from, to, changed: vec![], added: 0, removed: 0, gone }
 }
 
 const PERMISSIONS: [&str; 22] = [
@@ -222,12 +210,21 @@ pub fn overlaps(a: &[(u32, u32)], b: &[(u32, u32)]) -> bool {
 
 /// Every changed piece, the ones most worth reading first. `run` says whether anything is known to
 /// have run a piece's changed lines: `None` when nothing speaks of its file.
-pub fn judge(files: &[FileChange], marks: &[Mark], run: &dyn Fn(&Piece) -> Option<bool>) -> Vec<Judged> {
+pub fn judge(files: &[FileChange], marked: &[Marked], run: &dyn Fn(&Piece) -> Option<bool>) -> Vec<Judged> {
     let mut out = Vec::new();
     for f in files {
-        for piece in pieces(f) {
+        let marked: Vec<&Marked> =
+            marked.iter().filter(|m| m.path == f.path || f.moved_from.as_ref() == Some(&m.path)).collect();
+        let mut all = pieces(f);
+        for m in &marked {
+            // Nothing that is marked goes unsaid.
+            if !all.iter().any(|p| marked_in(m, f, p)) {
+                all.push(whole(m, f));
+            }
+        }
+        for piece in all {
             let mut reasons: Vec<Reason> =
-                marks.iter().filter(|m| m.covers(&piece)).map(|m| Reason::Marked(m.why.clone())).collect();
+                marked.iter().filter(|m| marked_in(m, f, &piece)).map(|m| Reason::Marked(m.why.clone())).collect();
             reasons.dedup();
             let mut score = if reasons.is_empty() { 0 } else { 1000 };
             let test = f.is_test() || piece.what == Some(What::Test);
@@ -289,17 +286,6 @@ pub fn few(all: &[Judged]) -> Vec<&Judged> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn marks_name_a_path_a_function_or_lines() {
-        let m = marks(
-            "# What is critical\nbilling/ -- Money moves here\nsrc/a.rs#pay  -- Charged once\nsrc/b.rs:10-20 -- Order matters\n",
-        );
-        assert_eq!(m.len(), 3);
-        assert!(m[0].covers_path("billing/deep/x.rs") && !m[0].covers_path("billings/x.rs"));
-        assert_eq!((m[1].symbol.as_deref(), m[1].why.as_str()), (Some("pay"), "Charged once"));
-        assert_eq!((m[2].lines, m[2].why.as_str()), (Some((10, 20)), "Order matters"));
-    }
 
     fn piece(path: &str, name: &str, changed: (u32, u32)) -> Piece {
         Piece {

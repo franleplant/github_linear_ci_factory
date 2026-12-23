@@ -37,7 +37,7 @@ export type ActStep = {
   op: string;
   input?: unknown;
 };
-export type ActionName = "view" | "comment" | "view_transcript" | "edit" | "approve" | "start_workflow" | "answer_decision" | "accept_untrusted" | "change_workflow" | "manage_secrets" | "control_runs" | "change_policy" | "accept_rule_change";
+export type ActionName = "view" | "comment" | "view_transcript" | "edit" | "approve" | "start_workflow" | "answer_decision" | "accept_untrusted" | "change_workflow" | "manage_secrets" | "allow_secret" | "control_runs" | "change_access" | "change_rules" | "close_flag" | "accept_rule_change";
 /** One thing that happened, with who did it and how. */
 export type ActivityChange = {
   /** The position in the organization's history. Changes made together have the same one. */
@@ -69,6 +69,8 @@ export type Actor = {
   member: string;
   /** The person who asked an agent to do this. The agent then cannot do what they could not (FAC-26), unless its workflow offers the action to people like them, in which case the workflow leaves this empty and records who asked in the run. */
   asked_by?: string | null;
+  /** Where what an agent finds is going to be told, such as the channel it was mentioned in. It then sees only what everyone who can read that place may see too (CHAT-8). */
+  audience?: Scope | null;
   /** Who answers for the workflow in which an agent does this, if it is not the member. A workflow never does more than its owner could, whichever agent works in it (ACC-12). */
   owner?: string | null;
   /** The members whose work this is a part of: an agent that asked another one for help, and who answers for its workflow. A helper never does more than any of them could (FAC-10). */
@@ -3808,7 +3810,7 @@ export type ReadyMadeWorkflow = {
   agents: (ReadyMadeAgent)[];
 };
 /** Why someone has the level they have, one step for each thing that decided it (ACC-7). */
-export type Reason = "role" | "visibility" | "given" | "team" | "own" | "not_member" | "nothing" | "sponsor" | "paused" | "asked_by" | "owner" | "helps" | "limit";
+export type Reason = "role" | "visibility" | "given" | "team" | "own" | "not_member" | "nothing" | "sponsor" | "paused" | "asked_by" | "owner" | "helps" | "limit" | "audience";
 export type RecordingMoment = {
   /** Milliseconds from the start. */
   at: number;
@@ -4074,6 +4076,8 @@ export type Run = {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -4970,7 +4974,7 @@ export type Which = {
 };
 /** Whose work it is. */
 export type Whose = "people" | "agents" | "plumbline";
-export type Why = "mention" | "group" | "everyone" | "direct" | "decision" | "not_sent";
+export type Why = "mention" | "group" | "everyone" | "direct" | "decision" | "answer" | "not_sent";
 /** Why evidence does not raise what is said about a claim. */
 export type WhyNotCounted = "failed" | "undecided" | "inconsistent" | "out_of_date" | "retried" | "reported" | "model_only" | "by_producer";
 /** A claim that no longer counts, with who said so and why. */
@@ -5331,7 +5335,7 @@ export interface Ops {
   /** Every record read for this page is unaltered and follows the one before it. */
   intact: boolean;
 } };
-  /** Changes the organization's name, or whether content by any member is trusted. */
+  /** Changes the organization's name, or whether content by any member is trusted, which only a person can. */
   "access.change_organization": { input: {
   name?: string | null;
   /** Trust what any member writes, even where they cannot write to the repository or team. */
@@ -5820,6 +5824,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -11478,6 +11484,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -11600,6 +11608,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -11656,6 +11666,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -11710,6 +11722,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -11762,6 +11776,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -13886,6 +13902,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -13983,6 +14001,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -14086,7 +14106,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.add_to_team": { title: "Add to team", about: "Puts a member in a team, with everything the team can reach.", query: false, destructive: true, needs: ["team","member"], fields: {"team":"text","member":"text"} },
   "access.add_token": { title: "Create access token", about: "Creates a token for signing in from a program, limited to what you choose. It never does more than the member can, and what it does is shown as done by it.", query: false, destructive: false, needs: ["name","hash"], fields: {"name":"text","hash":"text","member":"text","caps":"json","expires":"json"} },
   "access.audit": { title: "Audit log", about: "Who changed access, policy, secrets and members, when and through which route, newest first. For administrators. Follow `next` to export all of it.", query: true, destructive: false, needs: [], fields: {"member":"text","object":"text","event":"text","since":"json","until":"json","everything":"flag","before":"json","limit":"json"} },
-  "access.change_organization": { title: "Change organization", about: "Changes the organization's name, or whether content by any member is trusted.", query: false, destructive: true, needs: [], fields: {"name":"text","trusts_members":"flag"} },
+  "access.change_organization": { title: "Change organization", about: "Changes the organization's name, or whether content by any member is trusted, which only a person can.", query: false, destructive: true, needs: [], fields: {"name":"text","trusts_members":"flag"} },
   "access.change_team": { title: "Change team", about: "Renames a team or changes who can read it without being invited.", query: false, destructive: true, needs: ["team"], fields: {"team":"text","name":"text","visibility":"text"} },
   "access.create_team": { title: "New team", about: "Creates a team, with you in it and managing it. Everyone in a team can write to it.", query: false, destructive: false, needs: ["name","handle"], fields: {"name":"text","handle":"text","visibility":"text"} },
   "access.explain": { title: "Why can they do this?", about: "Says whether a member can do something to an object, and which rule decides it. For yourself, or for anyone where you have manage access.", query: true, destructive: false, needs: ["member","object"], fields: {"member":"text","object":"text","action":"text"} },
