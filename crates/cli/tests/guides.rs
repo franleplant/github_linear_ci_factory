@@ -200,7 +200,6 @@ const OWED: &[&str] = &[
     "evidence.",
     "insights.",
     "intake.",
-    "pulls.",
     "queue.",
     "recurring.",
     "targets.",

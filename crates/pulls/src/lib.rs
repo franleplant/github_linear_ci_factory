@@ -23,6 +23,7 @@ macro_rules! operation {
 }
 
 pub mod change;
+pub mod comments;
 pub mod conflicts;
 pub mod count;
 pub mod files;
@@ -48,6 +49,7 @@ pub fn register(r: Registry) -> Registry {
         ops::register,
         stack::register,
         conflicts::register,
+        comments::register,
         revert::register,
         hand::register,
         reviewers::register,

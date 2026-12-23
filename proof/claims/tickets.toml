@@ -68,7 +68,7 @@ level = "checked_within_limits"
 covers = "code"
 file = "crates/rules/src/tickets.rs"
 check = "a_ticket_completes_only_when_everything_is_met"
-limits = "All inputs, for one event. Whether a criterion is supported is reported by the evidence area, which does not exist yet."
+limits = "All inputs, for one event. Whether a criterion is supported is the evidence area's answer, which other claims cover."
 
 [[claim]]
 supports = ["G3", "G4", "G5", "TKT-7", "TKT-9", "TKT-11", "TKT-12", "TKT-24", "PLAN-10", "LIFE-3"]
@@ -140,7 +140,7 @@ level = "demonstrated"
 covers = "code"
 file = "web/e2e/tickets.spec.ts"
 check = "an agent hands a ticket over with a note, and it is done only once its criteria are supported"
-limits = "Scripts play the agents. No evidence is attached, because its area does not exist yet."
+limits = "Scripts play the agents. No evidence is attached. Another script does that."
 
 [[claim]]
 supports = ["TKT-7"]
@@ -797,3 +797,31 @@ covers = "code"
 file = "crates/sim/tests/upkeep.rs"
 check = "a_repeating_ticket_that_can_no_longer_be_created_says_why_and_comes_back_when_it_is_put_right"
 limits = "An assignee who left. Projects, cycles and types that are gone go the same way and are not in the test. The team sees it where schedules are listed, and nobody is sent a message."
+
+[[claim]]
+supports = ["PLAN-10", "TKT-3", "LIFE-3"]
+claim = "A merged change finishes its ticket only once what the ticket asks for is supported, and accepted where the ticket says so. Evidence that comes after the merge counts. Reverting the change opens the ticket again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "a_ticket_is_done_only_once_its_evidence_is_accepted"
+limits = "One ticket with one criterion and one pull request. Once a ticket is finished, later evidence no longer changes what its criteria say."
+
+[[claim]]
+supports = ["TKT-3", "PLAN-10"]
+claim = "A criterion is supported while one of the ticket's own pull requests shows it, whatever the others say. It no longer is when that one is closed, stops closing the ticket, or merged before the ticket was opened again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "a_criterion_counts_while_one_of_its_pull_requests_shows_it"
+limits = "Two pull requests in one repository."
+completes = true
+
+[[claim]]
+supports = ["TKT-1", "TKT-3", "PLAN-10"]
+claim = "Someone watching a ticket sees its change merge, the evidence arrive and be accepted, and the ticket finish by itself."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-evidence.spec.ts"
+check = "a merge does not finish a ticket until someone accepted what shows that it works"
+limits = "The outputs of the tools were recorded before and are handed in by a script that plays the agent."

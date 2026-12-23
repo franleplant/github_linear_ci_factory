@@ -16,6 +16,8 @@ export type ActProps<O extends OpName> = {
   input: Ops[O]["input"];
   /** The operation's title, if left out. Keep it unless the page makes something shorter clear. */
   label?: string;
+  /** What it is done to, where the same button is in a list several times. Read out, not shown. */
+  of?: string;
   icon?: LucideIcon;
   primary?: boolean;
   /** Only the icon is shown. */
@@ -126,6 +128,7 @@ export function Act<O extends OpName>(p: ActProps<O>) {
       >
         {Icon && <Icon aria-hidden="true" />}
         {!p.compact && (copied ? t("Copied") : name)}
+        {p.of && <bdi className="unseen">{p.of}</bdi>}
         {!p.compact && p.primary && keys && <Keys keys={keys} />}
       </button>
       <RefusalText error={act.error as Refused | null} />
