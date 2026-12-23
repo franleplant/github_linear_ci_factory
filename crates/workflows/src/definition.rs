@@ -996,11 +996,12 @@ fn step_problems(c: &mut Checker, s: &Step, before: &BTreeSet<String>, known: &K
     for name in s.secrets.iter().filter(|n| !c.d.may.secrets.contains(n)).cloned().collect::<Vec<_>>() {
         c.say("secrets", format!("Add {name} to may.secrets, so that whoever turns this on sees it."));
     }
-    if !s.needs_runner() && !(s.env.is_empty() && s.image.is_none() && s.machines.is_none()) {
+    let on_machine = s.needs_runner() || s.kind() == Kind::Agent;
+    if !on_machine && !(s.env.is_empty() && s.image.is_none() && s.machines.is_none()) {
         c.say("env", "Only commands and agents have an environment.");
     }
     let kept = s.services.is_empty() && s.keep.is_empty() && s.take.is_empty() && s.cache.is_empty();
-    if !s.needs_runner() && !kept {
+    if !on_machine && !kept {
         c.say("keep", "Only commands and agents have services, a cache, and files to keep or take.");
     }
     for v in s.services.iter().flat_map(|v| v.env.values()) {

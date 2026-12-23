@@ -11,7 +11,7 @@ use tickets::links::On;
 use tickets::model::{Pull as Known, PullState, Ticket};
 
 pub fn others() -> Others {
-    Others { waits, enqueue: Some(::queue::enqueue), ..Others::default() }
+    Others { waits, evidence: crate::evidence::lacks, enqueue: Some(::queue::enqueue), ..Others::default() }
 }
 
 fn waits(v: &View, p: &Pull) -> Result<Vec<Wait>, Fault> {

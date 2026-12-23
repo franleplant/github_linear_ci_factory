@@ -2,13 +2,13 @@ import { randomBytes } from "node:crypto";
 import { type IncomingHttpHeaders, createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, look, say, test } from "./film";
-import { Agent, open, signIn } from "./product";
+import { Agent, open, signIn, goTo } from "./product";
 
 test("a person watches agents work, with who did what and how, and never presses reload", { tag: "@film" }, async ({ page, request }) => {
   const mark = randomBytes(3).toString("hex");
   await signIn(page);
-  await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Activity" }).click();
-  await page.getByRole("link", { name: "Agents" }).click();
+  await goTo(page, "Activity");
+  await page.getByRole("navigation", { name: "Which activity" }).getByRole("link", { name: "Agents" }).click();
   await say(page, "Sam keeps this page open. It shows what agents do in the organization, as they do it.");
 
   const agent = await Agent.join(request, `Scout ${mark}`, "core");
@@ -56,7 +56,7 @@ test("a person connects another service, and sees a request that did not arrive 
   const url = `http://127.0.0.1:${(service.address() as AddressInfo).port}/plumbline`;
   try {
     await signIn(page);
-    await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Outgoing requests" }).click();
+    await goTo(page, "Outgoing requests");
     await say(page, "Sam's own website should know when a team is created.");
     await page.getByRole("button", { name: "New outgoing address" }).first().click();
     await page.getByRole("textbox", { name: "Name" }).fill("Our site");

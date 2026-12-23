@@ -33,7 +33,7 @@ test("a team talks, turns talk into work, and decides, with an agent beside them
   const sam = await core(request);
   const ada = await Agent.join(request, "Ida", "core");
   await signIn(page);
-  await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Chat" }).click();
+  await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Talk" }).click();
   await say(page, "Sam opens a channel for the work on payments.");
   const channel = await newChannel(page, "payments", "Everything about charging customers");
   await sam.use("chat_add_members", { channel, members: [ada.id] });

@@ -1,0 +1,66 @@
+{
+ "evidence": 1,
+ "tool": "film.mjs",
+ "results": [
+  {
+   "ended": "passed",
+   "limits": [
+    "One order",
+    "Chromium"
+   ],
+   "name": "A clerk gives money back, after",
+   "kind": "video",
+   "recording": {
+    "scene": "A clerk gives money back",
+    "side": "after",
+    "file": "order.webm",
+    "length": 12163,
+    "captions": [
+     {
+      "at": 107,
+      "text": "The clerk opens order 1042, paid with 42.00"
+     },
+     {
+      "at": 3110,
+      "text": "They change the amount to 15.00"
+     },
+     {
+      "at": 6507,
+      "text": "They press the button"
+     },
+     {
+      "at": 8369,
+      "text": "The page says what went back"
+     }
+    ],
+    "chapters": [
+     {
+      "at": 107,
+      "text": "The clerk opens order 1042, paid with 42.00"
+     },
+     {
+      "at": 8369,
+      "text": "The page says what went back"
+     }
+    ],
+    "account": "The page shows order 1042, paid with 42.00, a field with the amount to give back, and the button Refund this order. The clerk changes the amount from 42.00 to 15.00 and presses the button. The page says Refunded 15.00, kept 27.00.",
+    "script": "web/film.mjs"
+   }
+  },
+  {
+   "ended": "passed",
+   "limits": [
+    "One order",
+    "Chromium"
+   ],
+   "name": "The page afterwards, after",
+   "kind": "screenshot",
+   "recording": {
+    "scene": "The page afterwards",
+    "side": "after",
+    "file": "order.png",
+    "account": "The page says Refunded 15.00, kept 27.00."
+   }
+  }
+ ]
+}

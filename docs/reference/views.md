@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: views
 
-Everything that can be done with views.
+Everything that can be done with views. [The guide](../guide/views.md) explains how it fits together.
 
 ## View
 
@@ -32,6 +32,9 @@ It answers:
 | `look` | {teams, filter, closed_days, layout, group, sort, reverse, fields} |  |
 | `changed_at` | number |  |
 
+```sh
+plumbline views get $VIEW
+```
 
 ## Graph of tickets
 
@@ -62,6 +65,9 @@ It answers:
 | `length` | number | How much work the chain is. |
 | `cut` | yes or no |  |
 
+```sh
+plumbline views graph --look '{"teams": ["core"]}'
+```
 
 ## Views
 
@@ -81,6 +87,9 @@ It takes:
 |---|---|---|
 | `team` | text | Optional. Only those shared with this team, and your own. |
 
+```sh
+plumbline views list
+```
 
 ## Pin view
 
@@ -99,6 +108,9 @@ It takes:
 | `view` | text |  |
 | `pinned` | yes or no |  |
 
+```sh
+plumbline views pin $VIEW --pinned
+```
 
 ## Remove view
 
@@ -118,6 +130,9 @@ It takes:
 |---|---|---|
 | `view` | text |  |
 
+```sh
+plumbline views remove $VIEW
+```
 
 ## Save view
 
@@ -149,6 +164,10 @@ It answers:
 | `look` | {teams, filter, closed_days, layout, group, sort, reverse, fields} |  |
 | `changed_at` | number |  |
 
+```sh
+plumbline views save "Core, most urgent first" '{"teams": ["core"], "layout": "board", "group": "priority"}' --share-with core --view $VIEW
+VIEW=$(plumbline views save "Core by status" '{"teams": ["core"], "layout": "board", "group": "status"}' --share-with core --only id)
+```
 
 ## Look at tickets
 
@@ -176,3 +195,9 @@ It answers:
 |---|---|---|
 | `groups` | list of {key, count, estimate, tickets} | In the order to show them. One group without a key if nothing was asked to group by. |
 | `cut` | yes or no | There was too much to look at everything. Narrow it down. |
+
+```sh
+plumbline views show --view $VIEW
+plumbline views show --look '{"filter": {"assignee": "me", "ready": true}}'
+plumbline views show --look '{"teams": ["core"], "group": "status", "sort": "due"}'
+```

@@ -10,6 +10,12 @@ const owner = process.env.E2E_TOKEN ?? "";
 /** Opens an address inside the organization, such as `tickets/open`. */
 export const open = (page: Page, path: string) => page.goto(`/${org}/${path}`);
 
+/** Goes to an area the way a person finds one that the menu does not show: through the page More. */
+export async function goTo(page: Page, name: string): Promise<void> {
+  await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "More" }).click();
+  await page.locator("#main .everything").getByRole("link", { name, exact: true }).click();
+}
+
 export const signIn = (page: Page) => signInTo(page, org, owner);
 /** An organization that nobody has put anything in. */
 export const signInToEmpty = (page: Page) => signInTo(page, "empty", process.env.E2E_EMPTY_TOKEN ?? "");
@@ -21,13 +27,13 @@ async function signInTo(page: Page, name: string, token: string): Promise<void> 
   await page.getByLabel("Organization").fill(name);
   await page.getByLabel("Access token").fill(token);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Areas" }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true })).toBeVisible();
 }
 
 export class Agent {
   private readonly request: APIRequestContext;
-  private readonly token: string;
-  /** Which member it is. */
+  readonly token: string;
+  /** Who it is, where the script made it. */
   readonly id: string;
   private constructor(request: APIRequestContext, token: string, id = "") {
     this.request = request;
@@ -40,11 +46,25 @@ export class Agent {
     return new Agent(request, owner);
   }
 
+  /** Uploads a file and gives its identifier. */
+  async upload(name: string, bytes: Buffer): Promise<string> {
+    const response = await this.request.post(`/files/${org}?name=${encodeURIComponent(name)}`, {
+      headers: { authorization: `Bearer ${this.token}`, "content-type": "application/octet-stream" },
+      data: bytes,
+    });
+    if (!response.ok()) throw new Error(await response.text());
+    return (await response.json()).id;
+  }
+
   /** Adds an agent sponsored by the owner, with write access to a team, all through MCP. */
   static async join(request: APIRequestContext, name: string, team: string): Promise<Agent> {
+    return Agent.at(request, name, `team:${team}`);
+  }
+  /** The same for any place, such as `repo:k3f9`. */
+  static async at(request: APIRequestContext, name: string, place: string): Promise<Agent> {
     const boss = new Agent(request, owner);
     const member = await boss.use("access_add_member", { name, kind: "agent" });
-    await boss.use("access_give", { place: `team:${team}`, to: { member: member.id }, level: "write" });
+    await boss.use("access_give", { place, to: { member: member.id }, level: "write" });
     const token = randomBytes(32).toString("hex");
     const hash = createHash("sha256").update(token).digest("hex");
     await boss.use("access_add_token", { name: "e2e", hash, member: member.id });
@@ -82,7 +102,7 @@ export async function joinAs(page: Page, request: APIRequestContext, name: strin
   await page.goto(link);
   await signUp(page, name, email);
   await page.getByRole("button", { name: `Join ${org}` }).click();
-  await expect(page.getByRole("navigation", { name: "Areas" }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true })).toBeVisible();
   const { items } = await boss.use("access_members", {});
   const member = items.find((m: { name: string }) => m.name === name);
   await boss.use("access_give", { place: `team:${team}`, to: { member: member.id }, level: "write" });
