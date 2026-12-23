@@ -175,6 +175,7 @@ html:has(.object[data-sticky="true"]) { scroll-padding-block: 165px 40px; }
 .object .columns[data-alone="true"] > .main { padding-inline-start: 0; border: 0; }
 .page section { display: grid; gap: var(--s2); min-inline-size: 0; }
 .page section > header { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); }
+.main section > .form { padding: 0; margin-block-start: var(--s3); }
 summary { cursor: pointer; }
 .side-block { font-size: var(--small); }
 .side-block h2 { font-size: var(--small); color: var(--muted); font-weight: 560; }
@@ -186,6 +187,8 @@ summary { cursor: pointer; }
 .object aside .reference > .lucide { position: relative; inset-block-start: 2px; }
 .object aside .reference > span:not(.status) { flex: 1; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .object aside .reference > .status { flex-basis: 100%; padding-inline-start: 19px; font-weight: 450; }
+.object aside .status { white-space: normal; align-items: baseline; }
+.object aside .status > svg { position: relative; inset-block-start: 2px; }
 .fact-list dt { color: var(--muted); }
 .fact-list dd { min-inline-size: 0; overflow-wrap: anywhere; }
 .fact-list .status { white-space: normal; }
@@ -198,7 +201,8 @@ summary { cursor: pointer; }
 .code-number + .code-number { padding-inline-start: var(--s1); }
 button.code-number { align-self: start; border: 0; background: none; font: inherit; cursor: pointer; padding-block: 0; }
 .code:has(.code-beside) { line-height: 24px; }
-.code-under { position: sticky; inset-inline-start: 0; padding: var(--s3) var(--s4); border-block: 1px solid var(--line); background: var(--bg); font: 450 var(--body)/1.5 var(--font); }
+.code-under { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); max-inline-size: 760px; white-space: normal; position: sticky; inset-inline-start: 0; padding: var(--s3) var(--s4); border-block: 1px solid var(--line); background: var(--bg); font: 450 var(--body)/1.5 var(--font); }
+.code-under .form { padding: 0; }
 a.code-number:hover, button.code-number:hover { color: var(--text); }
 .code-sign { flex: none; inline-size: 2ch; text-align: center; color: var(--muted); user-select: none; }
 .code-sign + code { padding-inline-start: 0; }
@@ -217,6 +221,8 @@ a.code-number:hover, button.code-number:hover { color: var(--text); }
 .change > summary > .mono { overflow-wrap: anywhere; min-inline-size: 0; }
 .change > summary > .counts { margin-inline-start: auto; }
 .change .code { border: 0; border-block-start: 1px solid var(--line); border-radius: 0; }
+.change[data-viewed="true"] > summary { color: var(--muted); }
+.change .code-line[data-marked="true"] > .code-number ~ .code-number { box-shadow: none; }
 /* Neither new nor gone, only somewhere else. */
 .code-line[data-moved="true"] { background: repeating-linear-gradient(135deg, var(--sunk) 0 5px, transparent 5px 10px); }
 /* Side by side, lines wrap, because two halves that scroll apart cannot be compared. */
