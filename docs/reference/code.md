@@ -1576,7 +1576,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `rules` | list of {id, repo, version, pattern, report_only, push, queue, checks, evidence, approvals, critical, review, method, linear, signed, allow_rewrite, allow_delete, bypass, set_by, set_at, removed} |  |
+| `rules` | list of {id, repo, version, pattern, report_only, push, queue, checks, reported, evidence, approvals, critical, review, method, linear, signed, allow_rewrite, allow_delete, bypass, set_by, set_at, removed} |  |
 
 ```sh
 plumbline code rule-history web $RULE
@@ -1605,7 +1605,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `rules` | list of {id, repo, version, pattern, report_only, push, queue, checks, evidence, approvals, critical, review, method, linear, signed, allow_rewrite, allow_delete, bypass, set_by, set_at, removed} |  |
+| `rules` | list of {id, repo, version, pattern, report_only, push, queue, checks, reported, evidence, approvals, critical, review, method, linear, signed, allow_rewrite, allow_delete, bypass, set_by, set_at, removed} |  |
 
 ```sh
 plumbline code rules web --branch main
@@ -1722,7 +1722,7 @@ It takes:
 |---|---|---|
 | `repo` | text |  |
 | `id` | text | Optional. The rule to change. A new one, if left out. |
-| `rule` | {pattern, report_only, push, queue, checks, evidence, approvals, critical, review, method, linear, signed, allow_rewrite, allow_delete, bypass} |  |
+| `rule` | {pattern, report_only, push, queue, checks, reported, evidence, approvals, critical, review, method, linear, signed, allow_rewrite, allow_delete, bypass} |  |
 
 It answers:
 
@@ -1736,6 +1736,7 @@ It answers:
 | `push` | managers\|writers\|{only}\|nobody | Optional. |
 | `queue` | yes or no | Optional. The merge queue is the only way in. |
 | `checks` | list of text | Optional. Checks that have to pass on exactly the contents the branch would have. |
+| `reported` | list of {check, by} | Optional. Checks that another service runs and reports, which have to pass on exactly those contents too. |
 | `evidence` | list of {paths, kinds, at_least, before_and_after} | Optional. |
 | `approvals` | number | Optional. How many approvals a pull request needs. |
 | `critical` | {approvals, evidence} | Optional. What it asks for as well when a change touches critical code. |

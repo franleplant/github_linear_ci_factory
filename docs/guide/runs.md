@@ -48,6 +48,16 @@ plumbline runs log $RUN 0 --search "warning*"
 plumbline runs files $RUN
 ```
 
+## Have an agent look at a failure
+
+These workflows can take a run that failed and look into it. Start one with the run as its input.
+
+```sh
+plumbline runs helpers $RUN
+```
+
+To look yourself, [open a terminal](previews.md) where the step failed.
+
 ## Pause, resume, and cancel
 
 A step that is interrupted by a pause starts again when the run goes on. Cancelling still runs the cleanup steps.

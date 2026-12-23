@@ -31,6 +31,33 @@ It answers:
 plumbline budgets get team:core
 ```
 
+## Budgets
+
+The budgets of teams, repositories, workflows and the organization that you can see. Those of single runs are on the run.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `budgets_list` |
+| Command line | `plumbline budgets list` |
+| API | `POST /api/v1/ORGANIZATION/budgets.list` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `place` | text | Optional. |
+| `after` | text | Optional. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {id, place, limit, spent, aside, period, since} |  |
+| `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
+
+
 ## Set budget
 
 Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost.

@@ -66,8 +66,8 @@ A test that fails and passes on the same version is unreliable. Run it again, an
 
 ```sh
 plumbline runs rerun $RUN
-plumbline tests unreliable repo:$WEB
-FLOW=$(plumbline tests unreliable repo:$WEB --only items.0.workflow)
+plumbline tests unreliable --place repo:$WEB
+FLOW=$(plumbline tests unreliable --place repo:$WEB --only items.0.workflow)
 plumbline tests history $FLOW test "cart > sums prices"
 ```
 

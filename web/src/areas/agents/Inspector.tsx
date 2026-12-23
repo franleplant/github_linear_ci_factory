@@ -78,6 +78,7 @@ function OfWorkflow(p: Props) {
         <Several label={t("Places it can change")} hint={t("One on each line, such as {example}.", { example: p.place })} value={may.write} mono onChange={(write) => allow({ write: write as Scope[] })} problem={problem("may.write")} />
         <Several label={t("Addresses it can reach")} hint={t("Such as registry.npmjs.org, one on each line.")} value={may.reach} mono onChange={(reach) => allow({ reach })} problem={problem("may.reach")} />
         <Several label={t("Secrets its steps can use")} value={may.secrets} mono onChange={(secrets) => allow({ secrets })} problem={problem("may.secrets")} />
+        <Several label={t("Targets it can deploy to")} hint={t("Such as production, one on each line.")} value={may.deploy} mono onChange={(deploy) => allow({ deploy })} problem={problem("may.deploy")} />
       </details>
       <details>
         <summary>{t("Limits")}</summary>
@@ -254,14 +255,14 @@ function OfStep(p: Props & { step: Step; put: (text: string) => void }) {
   const kind = kindOf(s);
   const wrong = p.problems.filter((x) => x.step === at);
   const problem = (field: string) => wrong.find((x) => x.field === field)?.message;
-  const shown = new Set(["name", "id", "needs", "when", "agent.agent", "agent.task", "run", "ask.question", "ask.options", "act.op", "call.url", "wait.minutes", "wait.event", "workflow.id"]);
+  const shown = new Set(["name", "id", "needs", "when", "agent.agent", "agent.task", "run", "uses", "deploy.to", "deploy.parts", "deploy.healthy", "preview.port", "preview.hours", "ask.question", "ask.options", "act.op", "call.url", "wait.minutes", "wait.event", "workflow.id"]);
   const needs = needsOf(steps, at);
   const others = steps.filter((x) => x.id !== s.id && !x.cleanup);
   const [id, setId] = useState(s.id);
   const [idProblem, setIdProblem] = useState<string>();
   return (
     <>
-      <h2>{kinds[kind].name}</h2>
+      <h2>{s.uses ? t("Shared step") : kinds[kind].name}</h2>
       {wrong.some((x) => !shown.has(x.field)) && (
         <ul className="problems" role="status">
           {wrong
@@ -317,7 +318,7 @@ function OfStep(p: Props & { step: Step; put: (text: string) => void }) {
         <Amount label={t("Give up after minutes")} least={1} value={s.minutes} without="15" onChange={(minutes) => p.onStep({ ...s, minutes })} problem={problem("minutes")} />
         <Tick label={t("Go on without it")} hint={t("The run can succeed even if this step fails.")} value={s.may_fail ?? false} onChange={(may_fail) => p.onStep({ ...s, may_fail })} />
       </details>
-      {(kind === "command" || kind === "agent") && (
+      {(kind === "command" || kind === "agent" || kind === "deploy" || kind === "preview") && (
         <details>
           <summary>{t("Its machine")}</summary>
           <Line label={t("Image")} mono hint={t("Such as node:24.")} value={s.image ?? ""} onChange={(image) => p.onStep({ ...s, image: orNone(image) })} problem={problem("image")} />
@@ -381,7 +382,9 @@ function What(p: Props & { step: Step; kind: ReturnType<typeof kindOf>; problem:
   const { step: s, problem, onStep } = p;
   const agents = useRead("agents.list", {}, p.kind === "agent").data?.items ?? [];
   const workflows = useRead("workflows.list", { place: p.place }, p.kind === "workflow").data?.items ?? [];
+  const targets = useRead("targets.list", {}, p.kind === "deploy").data?.targets ?? [];
   const events = useEvents();
+  if (s.uses) return <Line label={t("Which one")} mono required hint={t("Its name and version, such as node-test@1.")} value={s.uses} problem={problem("uses")} onChange={(uses) => onStep({ ...s, uses })} />;
   if (s.agent) {
     const { agent } = s;
     return (
@@ -398,7 +401,45 @@ function What(p: Props & { step: Step; kind: ReturnType<typeof kindOf>; problem:
       </>
     );
   }
-  if (s.run != null) return <Line label={t("Command")} mono rows={5} required hint={t("Run by bash. Give it values through its environment.")} value={s.run} problem={problem("run")} onChange={(run) => onStep({ ...s, run })} />;
+  if (s.run != null) {
+    const { deploy, preview } = s;
+    return (
+      <>
+        {deploy && (
+          <Choose
+            label={t("Target")}
+            value={deploy.to}
+            options={targets.map((x) => ({ value: x.target.name, name: x.target.name }))}
+            problem={problem("deploy.to")}
+            onChange={(to) => onStep({ ...s, deploy: { ...deploy, to } })}
+          />
+        )}
+        <Line label={t("Command")} mono rows={5} required hint={t("Run by bash. Give it values through its environment.")} value={s.run} problem={problem("run")} onChange={(run) => onStep({ ...s, run })} />
+        {deploy && (
+          <>
+            <Several label={t("Parts to go out in, in percent")} hint={t("Such as 10, 50 and 100, one on each line. All at once if empty.")} value={deploy.parts?.map(String)} problem={problem("deploy.parts")} onChange={(parts) => onStep({ ...s, deploy: { ...deploy, parts: parts.map(Number).filter(Number.isInteger) } })} />
+            <Amount label={t("Minutes between parts")} value={deploy.minutes} without="0" onChange={(minutes) => onStep({ ...s, deploy: { ...deploy, minutes: minutes ?? 0 } })} />
+            <Line label={t("Command that checks its health")} mono rows={2} hint={t("Runs after each part. The target is not healthy if it fails.")} value={deploy.healthy ?? ""} problem={problem("deploy.healthy")} onChange={(healthy) => onStep({ ...s, deploy: { ...deploy, healthy: orNone(healthy) } })} />
+            <Choose
+              label={t("If it is not healthy")}
+              value={deploy.if_unhealthy ?? "roll_back"}
+              options={[
+                { value: "roll_back", name: t("Go back to the version before") },
+                { value: "pause", name: t("Stay there until someone decides") },
+              ]}
+              onChange={(if_unhealthy) => onStep({ ...s, deploy: { ...deploy, if_unhealthy } })}
+            />
+          </>
+        )}
+        {preview && (
+          <>
+            <Amount label={t("Port")} least={1} hint={t("Where the command serves the page.")} value={preview.port} problem={problem("preview.port")} onChange={(port) => onStep({ ...s, preview: { ...preview, port: port ?? 0 } })} />
+            <Amount label={t("Hours it stays open")} least={1} without="8" value={preview.hours} problem={problem("preview.hours")} onChange={(hours) => onStep({ ...s, preview: { ...preview, hours } })} />
+          </>
+        )}
+      </>
+    );
+  }
   if (s.ask) {
     const { ask } = s;
     return (
