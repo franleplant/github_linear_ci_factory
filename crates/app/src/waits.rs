@@ -1,7 +1,10 @@
 //! Tells tickets about what they can wait on elsewhere (TKT-6), in the commit that changes it.
 
-use kernel::{Event, EventType, Fault, Tx};
-use tickets::model::{Outside, OutsideKind};
+use chat::model::{
+    Decision, DecisionAnswered, DecisionAsked, DecisionExpired, DecisionWithdrawn, MessagePosted, Outcome,
+};
+use kernel::{Actor, Event, EventType, Fault, Tx};
+use tickets::model::{Outside, OutsideKind, Ticket};
 use workflows::model::{Run, RunEnded, RunMoved};
 
 /// A run began, moved on or ended.
@@ -14,7 +17,79 @@ pub fn on_run(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     tx.as_system("what waits on a run goes on when it ends, whoever can see it", |tx| {
         let Some(run) = tx.get::<Run>(&id.to_owned())? else { return Ok(()) };
         let outcome = e.data["state"].as_str().filter(|_| finished).map(str::to_owned);
-        let new = Outside { kind: OutsideKind::Run, id: run.id, scope: run.place, name: run.name, finished, outcome };
+        let new = Outside {
+            kind: OutsideKind::Run,
+            id: run.id,
+            scope: run.place,
+            name: run.name,
+            finished,
+            outcome,
+            about: vec![],
+            origin: None,
+        };
         tickets::outside::changed(tx, new)
     })
+}
+
+/// A decision was asked for, made, or closed without an answer. Only an option that was chosen, or
+/// announced for when nobody answers, lets work go on. A withdrawn one, or one that ran out with
+/// nothing to fall back on, was never made: what waits on it goes on waiting, and moves to the
+/// decision that replaces it (LIFE-6, FAC-8).
+pub fn on_decision(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    if ![DecisionAsked::KIND, DecisionAnswered::KIND, DecisionExpired::KIND, DecisionWithdrawn::KIND]
+        .contains(&e.kind.as_str())
+    {
+        return Ok(());
+    }
+    let Some(id) = e.data["decision"].as_str() else { return Ok(()) };
+    let why = "what waits on a decision goes on when it is made, whoever can see it";
+    let found = tx.as_system(why, |tx| {
+        let Some(d) = tx.get::<Decision>(&id.to_owned())?.map(|d| d.at(tx.now())) else { return Ok(None) };
+        let kept = tx.get::<Outside>(&(OutsideKind::Decision.name().into(), d.id.clone()))?.and_then(|o| o.origin);
+        // The question came in the message that asks it.
+        let asked = match kept {
+            Some(o) => Some(o),
+            None => chat::spot::message_by_id(tx, &d.message)?.map(|m| m.origin),
+        };
+        Ok(Some((d, asked)))
+    })?;
+    let Some((d, asked)) = found else { return Ok(()) };
+    let chosen = d.chosen.filter(|_| matches!(d.state, Outcome::Answered | Outcome::Expired));
+    let label = chosen.and_then(|c| d.options.get(c)).map(|o| o.label.clone());
+    let outcome = label.map(|l| if d.comment.is_empty() { l } else { format!("{l}. {}", d.comment) });
+    let words = [d.question.as_str(), outcome.as_deref().unwrap_or_default()];
+    let origin = Some(tx.origin(&d.place, &words, asked.as_ref())?);
+    let new = Outside {
+        kind: OutsideKind::Decision,
+        id: d.id.clone(),
+        scope: d.place,
+        name: d.question,
+        finished: chosen.is_some(),
+        outcome,
+        about: d.about,
+        origin,
+    };
+    tx.as_system(why, |tx| {
+        tickets::outside::changed(tx, new)?;
+        match d.instead_of.filter(|_| e.kind == DecisionAsked::KIND) {
+            Some(old) => tickets::outside::replaced(tx, OutsideKind::Decision, &old, &d.id),
+            None => Ok(()),
+        }
+    })
+}
+
+/// Someone wrote about a ticket, which answers it if they are of its team (PLAN-12).
+pub fn on_message(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    if e.kind != MessagePosted::KIND || e.data["automatic"] == true {
+        return Ok(());
+    }
+    let ticket = e.data["conversation"].as_str().and_then(|c| c.strip_prefix("ticket:")).map(str::to_owned);
+    let (Some(id), Some(by)) = (ticket, e.data["by"].as_str()) else { return Ok(()) };
+    // A message that was sent at a set time counts for whoever wrote it.
+    let by = Actor::member(by, "chat");
+    match tx.as_system("the answer counts, whoever may see the ticket", |tx| tx.get::<Ticket>(&id))? {
+        // Adding to one's own ticket answers nothing.
+        Some(t) if t.created_by.member != by.member => tickets::targets::answered(tx, &t, &by),
+        _ => Ok(()),
+    }
 }

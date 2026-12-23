@@ -418,14 +418,14 @@ check = "test"
 
 test("a failed check, missing evidence and conflicts are handed to an agent", async ({ page, request }) => {
   const boss = Agent.owner(request);
-  const code = await Code.create(boss, "till", { "drawers.txt": "coins\n", "open.sh": "for x in *.txt; do\n  cat $x\ndone\n", "check.sh": "grep -q notes drawers.txt || { echo 'Nowhere to put notes.'; exit 1; }\n" });
+  const code = await Code.create(boss, "cash-drawer", { "drawers.txt": "coins\n", "open.sh": "for x in *.txt; do\n  cat $x\ndone\n", "check.sh": "grep -q notes drawers.txt || { echo 'Nowhere to put notes.'; exit 1; }\n" });
   const place = `repo:${code.id}`;
   const kim = await Agent.at(request, "Kim", place);
   await boss.use("access_give", { place, to: { member: ana.id }, level: "manage" });
   await boss.use("code_set_rule", { repo: code.id, rule: { pattern: "main", checks: ["test"], evidence: [{ paths: ["*.txt"], at_least: "tested" }], bypass: [{ member: ana.id }] } });
   await boss.use("workflows_turn_on", { workflow: (await boss.use("workflows_save", { place, text: checks })).id });
   const machine = await Machine.attach(boss, code);
-  const own = new Project("till", "Kim", kim.token);
+  const own = new Project("cash-drawer", "Kim", kim.token);
   own.git("fetch", "-q", "origin");
   own.git("checkout", "-q", "-b", "cards", "origin/main");
   // One file with a change that matters, and one where only spaces differ.

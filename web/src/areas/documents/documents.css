@@ -15,11 +15,11 @@
 .paper .cm-editor .cm-cursor { border-inline-start: 2px solid var(--chalk); border-inline-end: 0; }
 .paper .cm-editor .cm-placeholder { color: var(--muted); }
 .paper .cm-editor .cm-selectionBackground, .paper .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: var(--chalk-soft); }
-.paper .cm-editor .h { padding-block-start: var(--s4); font-weight: 640; line-height: 1.35; }
-.paper .cm-editor .h1 { font-size: var(--title); font-stretch: 88%; letter-spacing: -0.015em; }
+.paper .cm-editor .h { padding-block-start: var(--s4); font-weight: 600; line-height: 1.35; }
+.paper .cm-editor .h1 { font-size: var(--title); letter-spacing: -0.015em; }
 .paper .cm-editor .h2 { font-size: var(--large); }
 .paper .as-em { font-style: italic; }
-.paper .as-strong { font-weight: 640; }
+.paper .as-strong { font-weight: 600; }
 .paper .as-struck { text-decoration: line-through; }
 .paper .as-code { padding: 1px 4px; border-radius: 3px; background: var(--sunk); font-family: var(--mono); font-size: 0.88em; }
 .paper .as-link { text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 3px; }
@@ -53,7 +53,7 @@ blockquote.quote { padding-inline-start: var(--s3); border-inline-start: 2px sol
 .versions { display: grid; grid-template-columns: minmax(200px, 280px) minmax(0, 1fr); gap: var(--s6); align-items: start; }
 .versions nav ul { padding: 0; list-style: none; }
 .versions nav a { display: grid; gap: 2px; padding: var(--s2) var(--s3); border-inline-start: 2px solid var(--line); text-decoration: none; }
-.versions nav a[aria-current] { border-color: var(--chalk); background: var(--chalk-soft); }
+.versions nav a[aria-current] { border-color: var(--text); background: var(--chosen); }
 .compared { max-inline-size: 76ch; line-height: 1.65; overflow-wrap: anywhere; white-space: pre-wrap; }
 .compared ins { background: var(--good-soft); text-decoration: underline; text-decoration-color: var(--good); text-underline-offset: 3px; }
 .compared del { background: var(--bad-soft); text-decoration-color: var(--bad); }
