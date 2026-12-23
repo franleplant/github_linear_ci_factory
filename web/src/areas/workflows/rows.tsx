@@ -1,0 +1,62 @@
+// Lists of runs.
+import { type ReactNode, useState } from "react";
+import { useRead } from "../../api/client";
+import type { Run } from "../../api/ops.gen";
+import { t } from "../../text";
+import { Loaded, More, Row, Rows, Tag, Time } from "../../ui";
+import { Cause, Commit, PlaceName, Took, Untrusted } from "./common";
+import { RunMark } from "./marks";
+
+/** One line for each run, saying what it was about before anything else. */
+export function RunRows(p: { runs: Run[]; label: string; place?: boolean }) {
+  return (
+    <Rows label={p.label}>
+      {p.runs.map((r) => (
+        <Row
+          key={r.id}
+          to={`/workflows/run/${r.id}`}
+          title={r.name}
+          lead={<span className="workflows-lead"><RunMark run={r} /></span>}
+          meta={
+            <span className="run-meta">
+              <span>
+                <Cause run={r} />
+              </span>
+              {r.contents && <Commit id={r.contents.commit} />}
+              {p.place && <PlaceName scope={r.place} />}
+              {r.untrusted && <Untrusted />}
+              {r.edited && <Tag>{t("Changed on its branch")}</Tag>}
+              {r.started_at && <Took from={r.started_at} to={r.ended_at} />}
+              <Time at={r.created_at} />
+            </span>
+          }
+        />
+      ))}
+    </Rows>
+  );
+}
+
+/** Pages of runs, one under the other. Each stays current by itself. */
+export function RunPages(p: { workflow?: string; place?: string | undefined; empty: ReactNode }) {
+  const [after, setAfter] = useState<(string | undefined)[]>([undefined]);
+  return (
+    <>
+      {after.map((a, i) => (
+        <OnePage key={a ?? "first"} {...p} after={a} {...(i === after.length - 1 ? { onMore: (next: string) => setAfter([...after, next]) } : {})} />
+      ))}
+    </>
+  );
+}
+function OnePage(p: { workflow?: string; place?: string | undefined; after: string | undefined; empty: ReactNode; onMore?: (next: string) => void }) {
+  const read = useRead("runs.list", { ...(p.workflow ? { workflow: p.workflow } : {}), ...(p.place ? { place: p.place } : {}), ...(p.after ? { after: p.after } : {}) });
+  return (
+    <Loaded read={read}>
+      {(r) => (
+        <>
+          {r.items.length > 0 ? <RunRows label={t("Runs")} runs={r.items} place={!p.workflow && !p.place} /> : !p.after && p.empty}
+          {p.onMore && <More next={r.next} busy={read.isFetching} onMore={() => r.next && p.onMore?.(r.next)} />}
+        </>
+      )}
+    </Loaded>
+  );
+}

@@ -14,8 +14,9 @@ import { code } from "./areas/code/area";
 import { pulls } from "./areas/pulls/area";
 import { plans } from "./areas/plans/area";
 import { search } from "./areas/search/area";
-import { tickets } from "./areas/tickets/area";
 import { organization } from "./areas/access/settings";
+import { tickets } from "./areas/tickets/area";
+import { workflows } from "./areas/workflows/area";
 import { chat } from "./areas/chat/area";
 import type { Area } from "./ui";
 
@@ -29,6 +30,7 @@ export const areas: Area[] = [
   pulls,
   code,
   plans,
+  workflows,
   agents,
   evidence,
   documents,

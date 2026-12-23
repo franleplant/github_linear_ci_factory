@@ -25,7 +25,14 @@ pub fn rules(v: &View, repo: &Repo, branch: &str) -> Result<Vec<Rule>, Fault> {
     Ok(all)
 }
 pub fn required(rules: &[Rule]) -> Vec<String> {
-    rules.iter().flat_map(|r| r.rule.checks.clone()).collect::<BTreeSet<_>>().into_iter().collect()
+    // What other services report has to be there too, under a name that says so (CI-19).
+    let reported = |r: &Rule| r.rule.reported.iter().map(|c| checks::labelled(&c.check)).collect::<Vec<_>>();
+    rules
+        .iter()
+        .flat_map(|r| [r.rule.checks.clone(), reported(r)].concat())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
 }
 /// The checks a test still has to pass, with those that passed before on the same contents. Tries
 /// count for as long as an entry is in line, so an entry that is tested again on contents it was
@@ -37,6 +44,10 @@ pub fn checks_for(v: &View, t: &Test, names: Vec<String>) -> Result<Vec<Check>, 
     let last = earlier.iter().filter(same).max_by_key(|o| o.at);
     let mut out = Vec::new();
     for name in names {
+        if checks::unlabelled(&name).is_some() {
+            out.push(reported(v, t, name)?);
+            continue;
+        }
         let known = v.get::<checks::CheckResult>(&(t.repo.clone(), tree.clone(), name.clone()))?;
         let known = match known.filter(|k| k.passed) {
             Some(k) if judge(v, t, &name, &k.run, k.at)? == Pass::Counts => Some(k.run),
@@ -62,6 +73,21 @@ pub fn checks_for(v: &View, t: &Test, names: Vec<String>) -> Result<Vec<Check>, 
     Ok(out)
 }
 
+/// A check that another service reports, as far as it has said something about these contents.
+pub fn reported(v: &View, t: &Test, name: String) -> Result<Check, Fault> {
+    let repo = v.get::<Repo>(&t.repo)?.ok_or_else(|| Fault::not_found("such repository"))?;
+    let said = checks::said(v, &t.repo, t.tree, &rules(v, &repo, &t.branch)?, &name)?;
+    let failed = said.contains(&Some(false));
+    let tries = if failed {
+        vec![Try { run: String::new(), passed: false, silent: false, untried: vec![], failing: vec![], at: v.now() }]
+    } else {
+        vec![]
+    };
+    let passed = !failed && !said.is_empty() && said.iter().all(|s| *s == Some(true));
+    // It cannot be started again from here.
+    Ok(Check { before: passed.then(String::new), name, carried: 0, tries, over: failed, redo: None, awaits: None })
+}
+
 /// What a check that passed is worth to a test.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Pass {
@@ -78,6 +104,10 @@ pub enum Pass {
 /// Whatever failed before in the same workflow, for a pull request in the test, has to have passed
 /// since that was queued (MQ-5).
 pub fn judge(v: &View, t: &Test, check: &str, run: &str, at: u64) -> Result<Pass, Fault> {
+    // Another service has no run here that could be told what failed before.
+    if checks::unlabelled(check).is_some() {
+        return Ok(Pass::Counts);
+    }
     for id in &t.entries {
         let e = crate::line::entry(v, id)?;
         for q in &e.pulls {
@@ -182,6 +212,7 @@ pub fn keeps_out(i: &Item) -> bool {
         | What::Evidence
         | What::Rules
         | What::Untrusted
+        | What::Policy
         | What::Threads
         | What::Before => true,
         What::Conflicts

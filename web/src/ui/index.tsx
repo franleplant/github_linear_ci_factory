@@ -2,7 +2,7 @@
 // (QUAL-8) and moving between areas never feels like changing products (NAV-1).
 // `docs/INTERFACE.md` shows how they go together.
 export { Through } from "./through";
-export { LevelSelect, PlaceAccess, SubjectName, keyOf, levelOptions, levels, subjectFrom, useSubjects, useTeams, visibilities } from "./access";
+export { LevelSelect, PlaceAccess, SubjectName, TakenAway, keyOf, levelOptions, levels, subjectFrom, useSubjects, useTeams, visibilities } from "./access";
 export { Act, type ActProps } from "./act";
 export { ChangedLines, type ChangedRange, Code, CodeSnippet, Counts, Diagram, type LineRange, rangeHash, rangeIn } from "./code";
 export { type Command, Keys, Repeated, useCommand } from "./commands";
@@ -16,6 +16,7 @@ export { Copyable, longSecret, useSecret, writtenSecret } from "./secret";
 export { Said, references } from "./said";
 export { Loaded, Notice, RefusalText } from "./states";
 export { type Mark, StatusMark, Tag, type Tone } from "./status";
+export { usePlaces } from "./publishing";
 export { type Area, Commit, type Connection, EvidenceOf, type Found, type Glance, type Kind, Preview, Reference, short, useAreas, useGlance, useKind, useKinds } from "./things";
 export { Day, Lasting, Time, useNow } from "./time";
 export { Share, type Span, Timeline } from "./timeline";

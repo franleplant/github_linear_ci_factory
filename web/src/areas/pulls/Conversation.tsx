@@ -103,7 +103,7 @@ function OneReview(p: { review: Review; detail: Detail }) {
           <Time at={r.at} />
           {counted?.asked_for_it && <Tag tone="wait">{t("Asked for this work")}</Tag>}
         </p>
-        {r.text && <Said text={r.text} />}
+        {r.text && <Said text={r.text} lines />}
         <p className="muted small">
           {t("About version {n}", { n: r.version })}
 .{" "}

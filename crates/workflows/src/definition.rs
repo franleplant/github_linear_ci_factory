@@ -37,6 +37,9 @@ pub struct Definition {
     /// What it is for, in a sentence.
     #[serde(default, skip_serializing_if = "is_default")]
     pub about: String,
+    /// How to use it, for others who run it from their workflows. A few lines.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub help: String,
     /// What starts it. Without any, it never starts.
     #[serde(default, skip_serializing_if = "is_default")]
     pub on: Vec<Trigger>,
@@ -54,6 +57,10 @@ pub struct Definition {
     /// What it may do, beyond reading its own repository or team.
     #[serde(default, skip_serializing_if = "is_default")]
     pub may: May,
+    /// Where steps run, by name, such as `dev`. Checks, agents and people who open a terminal in a run
+    /// all get the same.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub environments: BTreeMap<String, Environment>,
     #[serde(default)]
     pub steps: Vec<Step>,
     /// What a workflow that runs this one gets back, such as `{ link = "{{ steps.build.output }}" }`.
@@ -94,9 +101,49 @@ pub struct Trigger {
     /// Another workflow can run it as a step.
     #[serde(default, skip_serializing_if = "is_default")]
     pub called: bool,
-    /// A condition, such as `event.data.branch == 'main'`.
+    /// A condition, such as `event.data.branch == 'main'`. `event.about` has what is set on the
+    /// ticket an event is about, such as `event.about.type == 'bug'`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<String>,
+}
+
+/// A place to run commands in: always the same, clean, and shut off from others (CI-2).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "WorkEnvironment")]
+pub struct Environment {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    /// Commands that prepare it, such as installing a tool.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<String>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub size: Size,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub env: BTreeMap<String, String>,
+}
+impl Definition {
+    /// Gives each step what its environment says, and says which steps name one that is not there.
+    pub(crate) fn settle_in(&mut self) -> Vec<Problem> {
+        let mut wrong = Vec::new();
+        for (at, s) in self.steps.iter_mut().enumerate() {
+            let Some(name) = &s.environment else { continue };
+            let Some(e) = self.environments.get(name) else {
+                let message = format!("There is no environment called {name}. Describe it under environments.{name}.");
+                wrong.push(Problem { line: None, step: Some(at), field: "environment".into(), message });
+                continue;
+            };
+            s.image = s.image.take().or_else(|| e.image.clone());
+            s.setup = s.setup.take().or_else(|| e.setup.clone());
+            if s.size == Size::default() {
+                s.size = e.size;
+            }
+            for (k, v) in &e.env {
+                s.env.entry(k.clone()).or_insert_with(|| v.clone());
+            }
+        }
+        wrong
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -216,6 +263,9 @@ pub struct May {
     /// Secrets that its steps can name.
     #[serde(default, skip_serializing_if = "is_default")]
     pub secrets: Vec<String>,
+    /// Targets that it can deploy to, such as `production`.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub deploy: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -225,7 +275,7 @@ pub enum After {
     /// Everything it needs succeeded.
     #[default]
     Success,
-    /// Something it needs failed.
+    /// Something it needs failed, or was skipped because something before it failed.
     Failure,
     /// Everything it needs ended, however it went.
     Any,
@@ -303,12 +353,28 @@ pub struct Step {
     /// Divides test files over several machines by how long they took before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub split: Option<Split>,
+    /// Makes the command a deployment. It runs once for each part, with `$TARGET`, `$PERCENT` and
+    /// `$DEPLOYMENT`. To go back, the command of the earlier version runs again with `$ROLLBACK` set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deploy: Option<Deploy>,
+    /// Keeps the command running for people to try, such as the shop as a pull request changes it. The
+    /// step ends once the port answers. The copy is closed when a newer one is ready, and when the
+    /// pull request or branch is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<Preview>,
     /// Files in the repository that the command depends on, such as `src/**`. If they and everything
     /// else it is given are as in an earlier run, that result is used again. Name all of them: the
     /// command can read others, but a change to those is not noticed.
     #[serde(default, skip_serializing_if = "is_default")]
     pub reuse: Vec<String>,
 
+    /// A step that is shared: `NAME@VERSION` from the catalog, such as `node-test@1`. It takes the place
+    /// of what this step does. What it needs has to be in `may`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uses: Option<String>,
+    /// What it asks for.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub with: BTreeMap<String, Value>,
     /// A command, run by `bash -e`. Give it values through `env`, not with `{{ }}`, so that text
     /// other people wrote is never read as a command.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -332,9 +398,15 @@ pub struct Step {
     /// Secrets given to this step only, as environment variables of the same name.
     #[serde(default, skip_serializing_if = "is_default")]
     pub secrets: Vec<String>,
+    /// The name of the environment it runs in. What the step itself says wins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub environment: Option<String>,
     /// The image it runs in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
+    /// Commands that prepare the container before the step's own work, such as installing a tool.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<String>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub size: Size,
     /// The group of machines that runs it. Any that this place may use, if left out.
@@ -392,6 +464,45 @@ pub enum IfUnknown {
     Fail,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "StepPreview")]
+pub struct Preview {
+    /// Where the command serves the page, such as `3000`.
+    pub port: u16,
+    /// How long it stays open. 8 if left out, and 168 at most. It holds a machine for that long.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hours: Option<u64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "StepDeploy")]
+pub struct Deploy {
+    /// The name of a target.
+    pub to: String,
+    /// The parts to go out in, in percent, such as `[10, 50, 100]`. All at once if left out.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub parts: Vec<u64>,
+    /// Minutes between one part and what comes after it.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub minutes: u64,
+    /// A command that fails if the target is not healthy. It runs after each part.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub healthy: Option<String>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub if_unhealthy: IfUnhealthy,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "DeployIfUnhealthy")]
+pub enum IfUnhealthy {
+    /// Restore the version that was live before.
+    #[default]
+    RollBack,
+    /// Stay where it is until someone decides.
+    Pause,
+}
 /// The step runs `into` times at once, each with a part of the files. They are listed in the file
 /// `$TESTS`, one on each line.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -524,6 +635,9 @@ pub struct Wait {
 pub struct Child {
     /// The workflow's identifier.
     pub id: String,
+    /// The one in force when it runs, if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u64>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub inputs: BTreeMap<String, Value>,
 }
@@ -533,6 +647,8 @@ pub struct Child {
 #[schemars(rename = "StepKind")]
 pub enum Kind {
     Command,
+    Deploy,
+    Preview,
     Agent,
     Ask,
     Act,
@@ -571,7 +687,9 @@ impl Step {
     }
     pub fn kinds(&self) -> Vec<Kind> {
         let all = [
-            (self.run.is_some(), Kind::Command),
+            (self.deploy.is_some(), Kind::Deploy),
+            (self.preview.is_some(), Kind::Preview),
+            (self.run.is_some() && self.deploy.is_none() && self.preview.is_none(), Kind::Command),
             (self.agent.is_some(), Kind::Agent),
             (self.ask.is_some(), Kind::Ask),
             (self.act.is_some(), Kind::Act),
@@ -591,6 +709,10 @@ impl Step {
     /// machine only when it wants to work on one.
     pub fn needs_runner(&self) -> bool {
         self.kind() == Kind::Command
+    }
+    /// Whether what it does happens on a machine, in this run or in one that it starts.
+    fn has_machine(&self) -> bool {
+        self.needs_runner() || matches!(self.kind(), Kind::Deploy | Kind::Preview)
     }
     pub fn is_repeatable(&self) -> bool {
         self.repeatable.unwrap_or_else(|| {
@@ -702,10 +824,22 @@ impl Checker<'_> {
         self.found.push(Problem { line: None, step: self.step, field: field.into(), message: message.into() });
     }
     fn names(&mut self, field: &str, e: &expr::Expr, before: &BTreeSet<String>) {
+        // What a shared step says is about what it is given, and was checked when it was saved.
+        let shared = self.step.and_then(|s| self.d.steps[s].uses.as_ref()).is_some();
+        let shared = shared && !matches!(field, "when" | "each" | "with");
         for p in expr::paths(e) {
             let first = p.first().map_or("", String::as_str);
+            if shared && first != "secrets" {
+                continue;
+            }
             if !NAMES.contains(&first) {
                 self.say(field, format!("There is nothing called {first}. Start with one of {}.", NAMES.join(", ")));
+            } else if p.len() > 1
+                && p[1] == "about"
+                && matches!((first, field), ("event", f) if !["on", "when", "wait.when"].contains(&f) || (f == "when" && self.step.is_some()))
+            {
+                // Not kept with the run, because more people can read a run than what it is about.
+                self.say(field, "event.about is only there for the conditions of on, of the workflow and of wait. A step reads what it needs with a call.");
             } else if let ("inputs", Some(n)) = (first, p.get(1)) {
                 if !self.d.inputs.iter().any(|i| i.name == *n) {
                     self.say(field, format!("There is no input called {n}."));
@@ -907,7 +1041,7 @@ pub fn problems(d: &Definition, known: &Known) -> Vec<Problem> {
         if s.cleanup && s.agent.is_some() {
             c.say("cleanup", "An agent cannot clean up, because nobody knows beforehand what that would cost.");
         }
-        if s.cleanup && s.needs.is_some() {
+        if s.cleanup && s.needs.as_ref().is_some_and(|n| !n.is_empty()) {
             c.say("needs", "Cleanup always comes after everything else, so it needs nothing.");
         }
     }
@@ -924,9 +1058,13 @@ pub fn problems(d: &Definition, known: &Known) -> Vec<Problem> {
         c.step = Some(i);
         step_problems(&mut c, s, &before[i], known);
         if let Some(name) = &s.check
-            && (name.trim().is_empty() || name.len() > 100 || !checks.insert(name))
+            && (name.trim().is_empty()
+                || name.len() > 100
+                || name.ends_with(')')
+                || name.chars().any(char::is_control)
+                || !checks.insert(name))
         {
-            c.say("check", "A check needs a name of its own, of at most 100 characters.");
+            c.say("check", "A check needs a name of its own, of at most 100 characters, without a bracket at its end.");
         }
     }
     c.step = None;
@@ -935,9 +1073,37 @@ pub fn problems(d: &Definition, known: &Known) -> Vec<Problem> {
     c.found
 }
 
+fn deploy_problems(c: &mut Checker, s: &Step, d: &Deploy) {
+    if s.run.is_none() {
+        c.say("deploy", "Give the command that deploys, with run.");
+    }
+    if !c.d.may.deploy.contains(&d.to) {
+        c.say("deploy.to", format!("Add {} to may.deploy, so that whoever turns this on sees it.", d.to));
+    }
+    if s.is_many() || s.cleanup || !s.reuse.is_empty() {
+        c.say("deploy", "A deployment is one step. Leave out each, matrix, split, reuse and cleanup.");
+    }
+    let grow = d.parts.windows(2).all(|w| w[0] < w[1]);
+    if !grow || d.parts.len() > 20 || d.parts.iter().any(|p| *p == 0 || *p > 100) {
+        c.say("deploy.parts", "Give growing numbers from 1 to 100, such as [10, 50, 100].");
+    }
+    if d.minutes > 7 * 24 * 60 {
+        c.say("deploy.minutes", "Wait at most a week between parts.");
+    }
+    if d.healthy.as_ref().is_some_and(|h| h.trim().is_empty() || h.contains("{{")) {
+        c.say("deploy.healthy", "Give a command that fails if something is wrong. It reads values as \"$NAME\".");
+    }
+}
+
 fn step_problems(c: &mut Checker, s: &Step, before: &BTreeSet<String>, known: &Known) {
+    s.with.values().for_each(|v| c.values("with", v, before));
+    if s.uses.is_none() && !s.with.is_empty() {
+        c.say("with", "Only a shared step is given something with this. Commands get values through env.");
+    }
     match s.kinds().as_slice() {
         [_] => {}
+        // Why nothing is in its place is said already.
+        [] if s.uses.is_some() => return,
         [] => c.say("", "Say what this step does with one of run, agent, ask, act, call, wait and workflow."),
         _ => c.say("", "A step does one thing. Make a second step for the other."),
     }
@@ -950,6 +1116,23 @@ fn step_problems(c: &mut Checker, s: &Step, before: &BTreeSet<String>, known: &K
     }
     if s.reuse.iter().any(|p| !is_inside(p)) {
         c.say("reuse", "Give paths inside the repository, without .. and not starting with /.");
+    }
+    if let Some(d) = &s.deploy {
+        deploy_problems(c, s, d);
+    }
+    if let Some(p) = &s.preview {
+        if s.run.is_none() || s.deploy.is_some() {
+            c.say("preview", "Give the command that serves it, with run.");
+        }
+        if s.is_many() || s.cleanup || !s.reuse.is_empty() {
+            c.say("preview", "A preview is one step. Leave out each, matrix, split, reuse and cleanup.");
+        }
+        if p.port == 0 {
+            c.say("preview.port", "Give the port that the command serves on, such as 3000.");
+        }
+        if p.hours.is_some_and(|h| h == 0 || h > 7 * 24) {
+            c.say("preview.hours", "A preview lasts from an hour to a week.");
+        }
     }
     if s.without.iter().any(|w| w.is_empty() || w.keys().any(|k| !s.matrix.contains_key(k))) {
         c.say("without", "Name settings that are in the matrix.");
@@ -984,8 +1167,10 @@ fn step_problems(c: &mut Checker, s: &Step, before: &BTreeSet<String>, known: &K
     if s.run.as_ref().is_some_and(|r| r.trim().is_empty()) {
         c.say("run", "The command is empty.");
     }
-    if s.run.as_ref().is_some_and(|r| r.contains("{{")) {
-        c.say("run", "Give values to a command through env, and read them as \"$NAME\". Filled into the command, text that someone else wrote could run as part of it.");
+    for (field, text) in [("setup", &s.setup), ("run", &s.run)] {
+        if text.as_ref().is_some_and(|r| r.contains("{{")) {
+            c.say(field, "Give values to a command through env, and read them as \"$NAME\". Filled into the command, text that someone else wrote could run as part of it.");
+        }
     }
     for (name, v) in &s.env {
         if !is_name(name) || name.contains('-') {
@@ -996,8 +1181,8 @@ fn step_problems(c: &mut Checker, s: &Step, before: &BTreeSet<String>, known: &K
     for name in s.secrets.iter().filter(|n| !c.d.may.secrets.contains(n)).cloned().collect::<Vec<_>>() {
         c.say("secrets", format!("Add {name} to may.secrets, so that whoever turns this on sees it."));
     }
-    let on_machine = s.needs_runner() || s.kind() == Kind::Agent;
-    if !on_machine && !(s.env.is_empty() && s.image.is_none() && s.machines.is_none()) {
+    let on_machine = s.has_machine() || s.kind() == Kind::Agent;
+    if !on_machine && !(s.env.is_empty() && s.image.is_none() && s.setup.is_none() && s.machines.is_none()) {
         c.say("env", "Only commands and agents have an environment.");
     }
     let kept = s.services.is_empty() && s.keep.is_empty() && s.take.is_empty() && s.cache.is_empty();
@@ -1029,7 +1214,7 @@ fn step_problems(c: &mut Checker, s: &Step, before: &BTreeSet<String>, known: &K
     if s.cache.iter().any(|k| k.key.iter().any(|f| !is_inside(f)) || k.paths.iter().any(|p| p.contains(".."))) {
         c.say("cache", "Give files and folders without .. in them.");
     }
-    if !s.needs_runner() && s.call.is_none() && !s.secrets.is_empty() {
+    if !s.has_machine() && s.call.is_none() && !s.secrets.is_empty() {
         c.say("secrets", "Only commands, agents and calls can use secrets.");
     }
     c.between("minutes", s.minutes, 1, 60 * 24);
@@ -1087,6 +1272,32 @@ fn step_problems(c: &mut Checker, s: &Step, before: &BTreeSet<String>, known: &K
     if let Some(w) = &s.workflow {
         w.inputs.values().for_each(|v| c.values("workflow.inputs", v, before));
     }
+}
+
+/// The names that the values of a step start with, such as `inputs` or `steps`.
+pub(crate) fn reads(s: &Step) -> BTreeSet<String> {
+    fn of(v: &Value, out: &mut BTreeSet<String>) {
+        match v {
+            Value::String(s) => {
+                for p in expr::pieces(s).unwrap_or_default() {
+                    if let expr::Piece::Value(e) = p {
+                        out.extend(expr::paths(&e).into_iter().filter_map(|p| p.first().cloned()));
+                    }
+                }
+            }
+            Value::Array(a) => a.iter().for_each(|v| of(v, out)),
+            Value::Object(o) => o.values().for_each(|v| of(v, out)),
+            _ => {}
+        }
+    }
+    let mut out = BTreeSet::new();
+    of(&serde_json::to_value(s).unwrap_or_default(), &mut out);
+    for when in [s.when.as_ref(), s.wait.as_ref().and_then(|w| w.when.as_ref())].into_iter().flatten() {
+        if let Ok(e) = expr::parse(when) {
+            out.extend(expr::paths(&e).into_iter().filter_map(|p| p.first().cloned()));
+        }
+    }
+    out
 }
 
 /// Whether an entry of `may.reach` covers a host.

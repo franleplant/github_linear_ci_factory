@@ -396,3 +396,66 @@ covers = "model"
 file = "spec/traces.py"
 check = "REPLAY"
 limits = "40 random behaviours of up to 30 steps for each. Workflows and messages have no Lean twin."
+
+[[claim]]
+supports = ["FAC-28", "ACC-13"]
+claim = "Every rule in force says exactly what a person with manage access agreed to, whoever proposed it."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Oversight.lean"
+check = "person_behind"
+limits = "The rule only. That policy, critical markings and code owners are all changed this way is a property of the code. That a workflow which a policy requires counts as part of it is left out."
+
+[[claim]]
+supports = ["FAC-28"]
+claim = "Nothing an agent does changes a rule in force, whether flagged results are held, or who may decide about flags."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Oversight.lean"
+check = "agent_binds_nobody"
+limits = "The rule only. That nothing outside these rules refuses anyone is a property of the code."
+
+[[claim]]
+supports = ["FAC-30"]
+claim = "No agent can close or hide a flag, or change what was decided about it."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Oversight.lean"
+check = "agent_keeps_flags"
+limits = "The rule only. What raises a flag, and who may turn off a kind of flag, are left out."
+
+[[claim]]
+supports = ["FAC-30"]
+claim = "A flag never disappears, and every earlier decision about it is kept."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Oversight.lean"
+check = "flag_stays"
+limits = "The rule only. The reasons people gave are left out."
+
+[[claim]]
+supports = ["FAC-30"]
+claim = "While policy holds results, a version goes out only if every flag on the runs behind it was closed as harmless, or a person accepted that version after a problem."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Oversight.lean"
+check = "held_back"
+limits = "The rule only. Assumes that the runs behind a result are recorded completely. A flag raised after a result went out does not bring it back."
+
+[[claim]]
+supports = ["ACC-13"]
+claim = "An organization always has an owner who is a person, whatever members, agents and an identity provider do, until a person deletes it."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Members.lean"
+check = "always_owned"
+limits = "The rule only, with one role for each member. Whether that person can still sign in is left out."
+
+[[claim]]
+supports = ["ACC-13"]
+claim = "An agent never takes manage access away from another person."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Members.lean"
+check = "agent_takes_nothing"
+limits = "The rule only, for the whole organization. Teams, repositories, and access lost by changing a team or a default are left out."
