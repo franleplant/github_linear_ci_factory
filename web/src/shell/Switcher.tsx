@@ -6,7 +6,6 @@ import { Menu } from "../ui";
 /** The organization on screen, and the way to the person's others (ACC-2). */
 export function Switcher() {
   const here = useRead("access.organization", {});
-  // Someone who came with a token may have no account, and then has only this one.
   const mine = useRead("account.organizations", {});
   const name = here.data?.name ?? org();
   if (!mine.data) return <strong dir="auto">{name}</strong>;

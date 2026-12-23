@@ -60,12 +60,15 @@ impl Server {
     /// The same at a chosen time. Git goes by the real one, so an organization that uses it has to.
     pub fn start_at(now: u64) -> Self {
         let (store, files) = (Arc::new(MemStore::default()), Files::memory());
+        let vault = Vault::new(vec![[7; 32]]).unwrap();
+        let mirroring = code::mirror::Mirroring { seals: Arc::new(server::mirror::Sealed(vault.clone())), local: true };
         // A model that says it is done with whatever it is asked.
         let script = sim::script::Script::default();
         script.answers(|_| vec![("finish", json!({ "outcome": "done", "summary": "I looked at it." }))]);
         let engine = Arc::new(
             app::engine(store.clone(), files.clone())
-                .with(Vault::new(vec![[7; 32]]).unwrap())
+                .with(vault)
+                .with(mirroring)
                 .with(Outside(Arc::new(Silent)))
                 .with(Minds(Arc::new(script))),
         );

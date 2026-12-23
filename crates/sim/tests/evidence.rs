@@ -355,7 +355,7 @@ fn a_branch_can_demand_evidence() {
     let lacks = |l: &mut Lab, unattended: bool| -> Vec<(bool, String)> {
         let v = l.system(move |tx| {
             let c = evidence::claims::change(tx, "pull:1")?;
-            let all = evidence::policy::lacks(tx, &c, unattended)?.missing;
+            let all = evidence::policy::lacks(tx, &c, unattended, vec![])?.missing;
             Ok(json!(all.into_iter().map(|m| (m.needs_person, m.text)).collect::<Vec<_>>()))
         });
         serde_json::from_value(v.unwrap()).unwrap()
@@ -393,6 +393,33 @@ fn a_branch_can_demand_evidence() {
     assert!(l.ask(&robot, "evidence.accept_warning", say.clone()).is_err());
     l.ask(&ben, "evidence.accept_warning", say).unwrap();
     assert_eq!(l.view(&ben, "pull:2")["warnings"][0]["accepted"]["by"]["member"], ben.member.as_str());
+}
+
+/// FAC-25 and EV-26: a policy for merging without a person can ask for more evidence than the branch
+/// does, and then nothing merges by itself before that is there and someone independent accepted it.
+#[test]
+fn a_policy_for_merging_without_a_person_waits_for_its_evidence() {
+    let (mut l, _, head) = lab();
+    let (boss, ada, ben, repo) = (l.boss.clone(), l.ada.clone(), l.ben.clone(), l.repo.clone());
+    let policy = json!({ "pattern": "main", "mode": "on", "risk": "high", "evidence": [{ "at_least": "checked_within_limits" }] });
+    l.ask(&boss, "pulls.set_unattended", json!({ "repo": repo, "policy": policy })).unwrap();
+    let now = |l: &mut Lab| {
+        l.now += 1;
+        while ["pulls.take_in", "pulls.look"].iter().any(|t| l.engine.ring(sim::lab::REALM, t, l.now).unwrap()) {}
+        // Once it is merged, no policy has anything to say about it.
+        let why = l.ask(&ada, "pulls.why_unattended", json!({ "pull": 1 })).unwrap()["policies"][0]["why_not"].clone();
+        let what =
+            why.as_array().into_iter().flatten().map(|w| w["what"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+        (l.ask(&ada, "pulls.get", json!({ "pull": 1 })).unwrap()["pull"]["state"].as_str().unwrap().to_owned(), what)
+    };
+    assert_eq!(now(&mut l), ("open".into(), vec!["evidence".into()]));
+    let c = claim(&mut l, &ada, "A cap holds");
+    link(&mut l, &ada, &c, CHECK);
+    l.ran(&Ran::new(head, Format::Kani, PASS));
+    // It passes, but nobody has said that it shows what the claim says.
+    assert_eq!(now(&mut l), ("open".into(), vec!["evidence".into()]));
+    accept(&mut l, &ben, &c, CHECK).unwrap();
+    assert_eq!(now(&mut l), ("merged".into(), vec![]));
 }
 
 /// EV-21: a rule can be for some kinds of change, and it is the branch a change goes into that asks.
