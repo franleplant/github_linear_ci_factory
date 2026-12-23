@@ -118,8 +118,8 @@ fn exchange(v: &View, g: &Group) -> Result<Exchange, Fault> {
     let areas = v.service::<Areas>()?;
     let mut agents: Vec<String> = Vec::new();
     for l in &g.lines {
-        if !agents.contains(&l.by) {
-            agents.push(l.by.clone());
+        if !agents.contains(&l.by.member) {
+            agents.push(l.by.member.clone());
         }
     }
     let outcome = match &g.led_to {
@@ -128,7 +128,7 @@ fn exchange(v: &View, g: &Group) -> Result<Exchange, Fault> {
         }
         None => None,
     };
-    let runs: BTreeSet<String> = g.lines.iter().filter_map(|l| l.run.clone()).collect();
+    let runs: BTreeSet<String> = g.lines.iter().filter_map(|l| l.by.run.clone()).collect();
     Ok(Exchange {
         id: g.id.clone(),
         outcome,
@@ -148,8 +148,7 @@ pub struct ExchangeLine {
     pub kind: Kind,
     /// Where it was written, or what it is about, such as `pull:12`.
     pub talk: String,
-    pub by: String,
-    pub run: Option<String>,
+    pub by: Author,
     pub at: u64,
     /// Absent if it is gone from where it was written, or came from something you cannot read.
     pub text: Option<String>,
@@ -195,7 +194,6 @@ pub(crate) fn out(v: &View, id: &str) -> Result<ExchangeOut, Fault> {
             kind: l.kind,
             talk: l.talk.clone(),
             by: l.by.clone(),
-            run: l.run.clone(),
             at: l.at,
             left_out: text.is_some() && !cited.is_empty() && !cited.contains(&l.source),
             text,

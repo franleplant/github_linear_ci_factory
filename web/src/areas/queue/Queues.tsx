@@ -1,7 +1,7 @@
 import { Pause, Play, Plus, Snowflake, Sun } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Route, Routes, useNavigate, useParams } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import type { Listed, QueueHalt, QueueRow, QueueTestShown } from "../../api/ops.gen";
 import { fromServer, fullTime, list, plural, rich, t } from "../../text";
 import { Act, By, CheckField, FormButton, Loaded, More, Notice, Page, Picker, Row, Rows, StatusMark, Tabs, TextField, Time, short } from "../../ui";
@@ -58,7 +58,7 @@ function All() {
 
 function AddPull(p: { queue: QueueNow }) {
   const go = useNavigate();
-  const pulls = useRead("pulls.list", { repo: p.queue.repo }).data?.items ?? [];
+  const pulls = useAll("pulls.list", { repo: p.queue.repo }).data?.items ?? [];
   const free = pulls.filter((x: Listed) => x.pull.into === p.queue.branch && !p.queue.entries.some((e) => e.pulls.some((q) => q.id === x.pull.id)));
   return (
     <FormButton

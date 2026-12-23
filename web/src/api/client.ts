@@ -1,6 +1,6 @@
 // The only file that talks to the server, so everything the screen can do is an operation, and
 // every operation is also an MCP tool (G15). `scripts/check.sh` fails if another file calls fetch.
-import { type Query, type QueryClient, type QueryKey, hashKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type Query, type QueryClient, type QueryKey, type UseQueryResult, hashKey, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { fromServer, t } from "../text";
 import { asMcp as mcp } from "./command";
@@ -194,21 +194,64 @@ function sent(client: QueryClient, data: string): void {
   }
 }
 
+const reading = <O extends OpName>(op: O, input: Ops[O]["input"], enabled: boolean) => ({
+  queryKey: [op, input] as QueryKey,
+  queryFn: async ({ client, queryKey }: { client: QueryClient; queryKey: QueryKey }) => (await read(client, queryKey)) as Ops[O]["output"],
+  retry: (_: number, e: Error) => again(e),
+  retryDelay: (n: number) => Math.min(500 * 2 ** n, 5000),
+  networkMode: "always" as const,
+  enabled,
+});
+
 /**
  * What a view shows. It stays current by itself while `useLive` is mounted. Progress is not told
  * as something that happened, so for that say with `going` while it should be asked for again.
+ *
+ * For a list this is its first page. Show `More` for the others, or read all of it with `useAll`.
  */
 export function useRead<O extends OpName>(op: O, input: Ops[O]["input"], enabled = true, going?: (now: Ops[O]["output"]) => boolean) {
   return useQuery<Ops[O]["output"], Refused>({
-    queryKey: [op, input] as QueryKey,
-    queryFn: async ({ client, queryKey }) => (await read(client, queryKey)) as Ops[O]["output"],
-    retry: (_, e) => again(e),
-    retryDelay: (n) => Math.min(500 * 2 ** n, 5000),
-    networkMode: "always",
-    enabled,
+    ...reading(op, input, enabled),
     refetchInterval: (q) => (going && q.state.data !== undefined && going(q.state.data) ? 1000 : false),
   });
 }
+
+type Page = { items: unknown[]; next?: string | null };
+/** The operations that give a list in pages. */
+export type Paged = { [O in OpName]: Ops[O] extends { input: { after?: string | null }; output: Page } ? O : never }[OpName];
+
+/** Puts the pages together. While there is nothing to show yet and more to come, it is still loading. */
+function joined<T extends Page>(pages: UseQueryResult<T, Refused>[]): UseQueryResult<T, Refused> {
+  const [first] = pages;
+  const items = pages.flatMap((p) => p.data?.items ?? []);
+  const failed = pages.find((p) => p.error && !p.data);
+  const last = pages.at(-1);
+  if (!first?.data) return first as UseQueryResult<T, Refused>;
+  if (failed) return failed;
+  if (items.length === 0 && last?.isPending) return last;
+  // The type allows no `next` that is left out, but every reader of a page has to expect one.
+  return { ...first, data: { ...first.data, items, next: null } } as UseQueryResult<T, Refused>;
+}
+/**
+ * A whole list, for choosing from it, for finding a name in it, or where it stays short. Each page
+ * is kept current like any other read. Not for lists that grow with every day of work.
+ */
+export function useAll<O extends Paged>(op: O, input: Ops[O]["input"], enabled = true): UseQueryResult<Ops[O]["output"], Refused> {
+  const client = useQueryClient();
+  const inputs = [input];
+  // The next page is known once the one before it is there, and that shows this again.
+  for (let at = input; ; ) {
+    const { next } = client.getQueryData<Page>([op, at]) ?? {};
+    if (!next || inputs.length === MOST_PAGES) break;
+    at = { ...input, after: next };
+    inputs.push(at);
+  }
+  // What goes wrong is always a `Refused`, but queries in a list have no way to say so.
+  const combine = joined as (pages: UseQueryResult[]) => UseQueryResult;
+  return useQueries({ queries: inputs.map((i) => reading(op, i, enabled)), combine }) as UseQueryResult<Ops[O]["output"], Refused>;
+}
+/** Only so that a mistake in the server cannot make a page ask forever. */
+const MOST_PAGES = 1000;
 
 /** How far what is on screen is current for certain, and a way to read all of it again. */
 export function useCurrent(op: OpName): { at: () => number | undefined; refresh: () => Promise<void> } {

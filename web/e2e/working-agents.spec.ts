@@ -127,6 +127,9 @@ test("a person connects a model, describes an agent, and watches it work on a ne
     // Nothing may start work with a model that is gone.
     const all = await Agent.owner(request).use("workflows_list", { place: "team:support" });
     for (const w of all.items) await Agent.owner(request).use("workflows_pause", { workflow: w.id });
+    // Nor may other scripts be offered it.
+    const models = await Agent.owner(request).use("providers_list", {});
+    for (const x of models.items.filter((x: { name: string }) => x.name === "Our own models")) await Agent.owner(request).use("providers_disconnect", { provider: x.id });
     mind.stop();
   }
 });

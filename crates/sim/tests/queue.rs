@@ -688,9 +688,13 @@ impl Machine<'_> {
             .any(|t| o.engine.ring("r", t, o.now.get()).unwrap())
         {}
     }
-    fn take(&self) -> Value {
+    /// What there is to do, if anything.
+    fn next(&self) -> Value {
         self.settle();
-        let work = self.ask("machines.take", json!({}))["work"].clone();
+        self.ask("machines.take", json!({}))["work"].clone()
+    }
+    fn take(&self) -> Value {
+        let work = self.next();
         assert!(work.is_object(), "there is nothing to do");
         work
     }
@@ -797,6 +801,47 @@ fn a_pass_that_leaves_out_what_failed_does_not_count() {
     m.end(&m.take(), true, "<testcase name='adds'/>");
     assert_eq!(o.entry(&fourth)["entry"]["state"], "merged");
     assert!(o.no(&o.boss, "queue.let_cases_go", ask).contains("No test has to be let go"));
+}
+
+/// MQ-4, J6: a group fails in a test that one of them brings. It is not asked of the others, neither
+/// of the one ahead, which it does not go together with, nor of the one behind.
+#[test]
+fn a_new_test_that_fails_in_a_group_is_only_asked_of_whoever_brought_it() {
+    let o = Org::new(json!({ "most": 3, "least": 3, "at_once": 1, "wait_minutes": 5, "retries": 0 }));
+    let m = Machine::attach(&o);
+    let carts = o.propose("carts", &[("carts", "1")]);
+    let dearest = o.propose("dearest", &[("dearest", "1")]);
+    let about = o.propose("about", &[("about", "1")]);
+    let all = [carts, dearest, about].map(|p| o.queue(p));
+    o.wait(5);
+    let mut tested = Vec::new();
+    while let work @ Value::Object(_) = m.next() {
+        let files = o.files_of(work["contents"]["commit"].as_str().unwrap().parse().unwrap());
+        let has = |f: &str| files.iter().any(|n| n == f);
+        let ok = !(has("carts") && has("dearest"));
+        let bad = if ok { "" } else { "<failure message='it reads the cart the old way'/>" };
+        let new =
+            if has("dearest") { format!("<testcase name='finds the dearest'>{bad}</testcase>") } else { String::new() };
+        m.end(&work, ok, &(sums(1, true) + &new));
+        tested.push((files, ok));
+        assert!(tested.len() < 12, "{tested:?}");
+        o.wait(5);
+    }
+    let e = all.map(|e| o.entry(&e)["entry"].clone());
+    let states = [&e[0], &e[1], &e[2]].map(|e| e["state"].as_str().unwrap());
+    assert_eq!(states, ["merged", "removed", "merged"], "{e:#?}");
+    let why = &e[1]["removal"];
+    assert_eq!((&why["cause"], &why["with"]), (&json!("check_failed"), &json!([carts.0])), "{why}");
+
+    // Corrected on top of what merged, it lands with its test.
+    let tip = o.tip();
+    let files = [("a", "1"), ("carts", "1"), ("about", "1"), ("dearest", "2")];
+    let head = o.push(&o.boss, "dearest", Some(dearest.1), &[dearest.1, tip], &files);
+    let fixed = o.queue((dearest.0, head));
+    o.wait(5);
+    let new = "<testcase name='finds the dearest'/>";
+    m.end(&m.take(), true, &(sums(1, true) + new));
+    assert_eq!(o.entry(&fixed)["entry"]["state"], "merged");
 }
 
 /// MQ-5: a test that failed has to pass again, also in a step that no rule asks for.
@@ -1229,6 +1274,35 @@ fn evidence_that_can_be_neither_repeated_nor_carried_keeps_it_out() {
     assert_eq!(review["commit"], p.1.to_string());
     let old = &claim["support"][0];
     assert_eq!((&old["counts"], &old["why_not"]), (&json!(false), &json!("out_of_date")), "{claim}");
+}
+
+/// ACC-14, EV-9: what a run makes is as trusted as what it worked with. Whether its workflow may write
+/// in the repository makes no difference: most only read it.
+#[test]
+fn evidence_of_a_run_is_as_trusted_as_the_run() {
+    let o = Org::new(json!({ "retries": 0, "wait_minutes": 0 }));
+    let s = Proving::new(&o, "", JUNIT, json!({ "paths": [], "at_least": "tested" }));
+    for (name, taint) in [("x", false), ("y", true)] {
+        o.propose(name, &[(name, "1")]);
+        let work = s.take(0).1;
+        let run = work["attempt"]["run"].as_str().unwrap().to_owned();
+        if taint {
+            let run = run.clone();
+            let mark = move |tx: &mut Tx| {
+                tx.mark_untrusted(&run);
+                Ok(Value::Null)
+            };
+            o.engine.system("r", "test", o.now.get(), mark).unwrap();
+        }
+        s.machines[0].end(&work, true, &sums(1, true));
+        let made = o.engine.system("r", "test", o.now.get(), move |tx| {
+            Ok(json!(tx.by::<evidence::model::Batch>("run", &(&run,), None, 9)?.items))
+        });
+        let made = made.unwrap().output;
+        assert_eq!(made.as_array().unwrap().len(), 1, "{made}");
+        let why = if taint { json!("run") } else { Value::Null };
+        assert_eq!(made[0]["origin"]["untrusted"], why, "{made}");
+    }
 }
 
 /// MQ-2: a recording of the pull request's own version is not made again, and is labelled.

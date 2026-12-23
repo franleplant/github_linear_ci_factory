@@ -16,7 +16,8 @@ use std::collections::BTreeMap;
 use workflows::model::{Money, Run, Workflow};
 
 pub(crate) fn register(r: Registry) -> Registry {
-    r.query::<Results>()
+    // Those from 0.1.0 are not in the index by run.
+    r.query::<Results>().put_again::<Change>("agent changes by run", None)
 }
 const WEEK: u64 = 7 * 24 * 3_600_000;
 /// The most runs or changes that are counted. More than that is said in the answer.

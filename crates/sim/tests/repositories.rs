@@ -49,18 +49,23 @@ impl Model {
     }
     fn reads(&self, id: &str, who: usize) -> bool {
         let Some(r) = self.repos.get(id) else { return false };
-        !matches!(r.state, State::Deleted { .. }) && (r.open == 2 || r.open == 1 && who < 3 || self.manages(id, who))
+        !matches!(r.state, State::Deleted { .. })
+            && (r.open == 2 || r.open == 1 && who < 3 || who == 3 && r.by == 3 || self.manages(id, who))
     }
     fn level(&self, id: &str, who: usize) -> &'static str {
         match () {
             () if self.manages(id, who) => "manage",
-            () if who == 4 && self.repos[id].by == 4 && self.repos[id].open == 2 => "write",
+            () if self.own_copy(id, who) => "write",
             () => "read",
         }
     }
-    /// Whoever made it, except that nobody outside manages anything. The owner manages everything.
+    /// A guest's, or a public one of someone outside.
+    fn own_copy(&self, id: &str, who: usize) -> bool {
+        self.repos.get(id).is_some_and(|r| r.by == who && (who == 3 || who == 4 && r.open == 2))
+    }
+    /// Whoever made it, except that guests and those outside manage nothing. The owner manages everything.
     fn manages(&self, id: &str, who: usize) -> bool {
-        self.repos.get(id).is_some_and(|r| who == 0 || r.by == who && who < 4)
+        self.repos.get(id).is_some_and(|r| who == 0 || r.by == who && who < 3)
     }
 }
 fn is_over(r: &Known, now: u64) -> bool {
@@ -143,7 +148,7 @@ fn step(w: &World, m: &mut Model, rng: &mut Rng, now: u64, fresh: usize) -> (&'s
         7 => ("code.archive", json!({ "repo": id }), changes),
         8 => ("code.unarchive", json!({ "repo": id }), changes),
         9 => {
-            let own = who == 4 && old.as_ref().is_some_and(|r| r.by == 4 && r.open == 2);
+            let own = m.own_copy(&id, who);
             ("code.delete", json!({ "repo": id, "confirm": confirm }), m.reads(&id, who) && (changes || own))
         }
         _ => {
@@ -158,7 +163,7 @@ fn step(w: &World, m: &mut Model, rng: &mut Rng, now: u64, fresh: usize) -> (&'s
     match kind {
         0..=3 => {
             let new = out["id"].as_str().unwrap().to_owned();
-            let level = if who == 4 { "write" } else { "manage" };
+            let level = if who > 2 { "write" } else { "manage" };
             assert_eq!(out["access"], level, "{} after {op}", WHO[who]);
             let of = (kind > 1).then(|| id.clone());
             m.names.insert(name.to_lowercase(), new.clone());

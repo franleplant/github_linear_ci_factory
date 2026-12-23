@@ -1,6 +1,6 @@
 import { expect, look, say, test } from "./film";
 import { Code } from "./machine";
-import { Agent, signIn, signInToEmpty } from "./product";
+import { Agent, asSam, signIn, signInToEmpty } from "./product";
 
 test.beforeAll(async ({ request }) => {
   // After a failure this starts again, and the team is there already.
@@ -113,9 +113,14 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await say(page, "Once it merged, it is among what landed since Sam last looked.");
   await page.screenshot({ path: "../evidence-out/home-landed.png", fullPage: true });
   // The number in the menu counts what needs Sam. On Now it is beside the page, and elsewhere beside Now.
-  const { needs } = await boss.use("home_count", {});
   const side = page.locator(".side");
-  await expect(side.getByRole("link", { name: /^What needs you/ }).locator(".badge")).toHaveText(String(needs));
+  let needs = 0;
+  // Counted for Sam in person, because a program that acts for Sam cannot do all of it. What other
+  // scripts began can still add something, so both are asked again until they agree.
+  await expect(async () => {
+    needs = (await asSam(request, "home_count", {})).output.needs;
+    await expect(side.getByRole("link", { name: /^What needs you/ }).locator(".badge")).toHaveText(String(needs), { timeout: 500 });
+  }).toPass({ timeout: 10_000 });
   await boss.use("tickets_cancel", { ticket: flag, reason: "The storm is over." });
   await expect(page.getByText("Hoist the storm flag")).toHaveCount(0);
   await expect(side.getByRole("link", { name: /^What needs you/ }).locator(".badge")).toHaveText(String(needs - 1));

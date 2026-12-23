@@ -26,7 +26,7 @@ enum Covers {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Claim {
-    /// Requirement and guarantee identifiers in PRODUCT.md.
+    /// Identifiers of requirements, guarantees and journeys in PRODUCT.md.
     supports: Vec<String>,
     /// What is true if the check passes, in one sentence.
     claim: String,
@@ -47,18 +47,19 @@ struct File {
     claim: Vec<Claim>,
 }
 
-/// Identifiers in PRODUCT.md, in order. Withdrawn requirements stay in the file but need nothing.
+/// Identifiers in PRODUCT.md, in order: requirements, guarantees, and journeys. Withdrawn requirements stay in the file but need nothing.
 fn requirements(product: &str) -> Vec<String> {
     let mut found = Vec::new();
     for line in product.lines() {
         let line = line.trim_start();
-        let start = line.strip_prefix("- **").or_else(|| line.strip_prefix("| **"));
-        let Some(id) = start.and_then(|s| s.split([' ', '*']).next()) else { continue };
+        let start = ["- **", "| **", "**"].iter().find_map(|p| line.strip_prefix(p));
+        let Some(id) = start.and_then(|s| s.split([' ', '*', '.']).next()) else { continue };
         let guarantee = id.strip_prefix('G').is_some_and(|n| n.parse::<u32>().is_ok());
         let requirement = id.rsplit_once('-').is_some_and(|(area, n)| {
             n.parse::<u32>().is_ok() && !area.is_empty() && area.chars().all(|c| c.is_ascii_uppercase())
         });
-        if (guarantee || requirement) && !line.to_lowercase().contains("withdrawn") {
+        let journey = id.strip_prefix('J').is_some_and(|n| n.parse::<u32>().is_ok());
+        if (guarantee || requirement || journey) && !line.to_lowercase().contains("withdrawn") {
             found.push(id.to_owned());
         }
     }
@@ -121,7 +122,7 @@ pub fn check(complete: bool) -> Result<String, String> {
     }
     let _ = write!(
         out,
-        "{} requirements: {done} complete, {some} partly shown, {} with nothing. {claims} claims, all pointing at real checks.",
+        "{} requirements, guarantees and journeys: {done} complete, {some} partly shown, {} with nothing. {claims} claims, all pointing at real checks.",
         wanted.len(),
         wanted.len() - done - some
     );
@@ -129,4 +130,14 @@ pub fn check(complete: bool) -> Result<String, String> {
         return Err(format!("{out}\nNot complete: {}", missing.join(", ")));
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn finds_what_needs_evidence() {
+        let product = "**J1. From a message.** Text.\n- **ACC-4 Kinds.** Text.\n| **G1** | Text. |\n\
+                       **Merge queue** J2.\n- **OLD-1 Withdrawn.** Text.\n- **Trust.** Text.";
+        assert_eq!(super::requirements(product), ["J1", "ACC-4", "G1"]);
+    }
 }

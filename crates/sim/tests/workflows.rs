@@ -395,6 +395,33 @@ fn a_workflow_can_read_its_own_place_and_what_it_asks_for_is_said_in_words() {
     assert_eq!(ends("may = { read = ['team:other'] }", &make("other")), "failed");
 }
 
+/// WF-9, J10: nobody can name a channel that does not exist yet. The run that opens one can use it,
+/// and no other run can, whatever else both may do.
+#[test]
+fn a_run_can_use_the_channel_that_it_opened_and_no_other_run_can() {
+    let o = Org::new();
+    let ends = |may: &str, steps: &str| {
+        let w = o.on(&format!("name = 'W'\non = [{{ by_hand = true }}]\nmay = {{ {may} }}\n{steps}"));
+        o.ok("workflows.start", json!({ "workflow": w }));
+        o.settle();
+        let run = o.ok("runs.get", json!({ "run": o.runs(&w)[0]["id"] }));
+        (run["run"]["state"].clone(), run["steps"].clone())
+    };
+    let open = |name: &str| {
+        format!("[[steps]]\nid = 'open'\nact = {{ op = 'chat.create_channel', input = {{ name = '{name}' }} }}\n")
+    };
+    let say = |channel: &str| {
+        format!(
+            "[[steps]]\nid = 'say'\nact = {{ op = 'chat.post', input = {{ conversation = 'channel:{channel}', text = 'Look here' }} }}\n"
+        )
+    };
+    let (state, steps) = ends("read = ['org']", &(open("incident-7") + &say("{{ steps.open.output.id }}")));
+    assert_eq!(state, "succeeded", "{steps:#}");
+    let channel = steps[0]["output"]["id"].as_str().unwrap();
+    assert_eq!(ends("read = ['org']", &say(channel)).0, "failed", "another run");
+    assert_eq!(ends("", &open("incident-8")).0, "failed", "it did not ask for the organization");
+}
+
 /// WF-12
 #[test]
 fn a_failed_step_is_tried_later_and_later_let_go_or_cleaned_up_after() {
@@ -465,4 +492,36 @@ fn usage_adds_up_by_workflow_place_and_day_and_suggests_what_would_help() {
     assert_eq!((&used["by_workflow"][0]["name"], &used["by_workflow"][0]["sum"]), (&json!("Slow"), all));
     assert_eq!((&used["by_place"][0]["id"], &used["by_day"][0]["sum"]), (&json!("team:core"), all));
     assert_eq!(used["suggestions"][0]["name"], "Slow", "{used:#}");
+}
+
+/// What a run made is told apart from what it changed. Once it worked in a closed place, only those who can
+/// read that place are told.
+#[test]
+fn a_run_lists_what_it_made_and_changed_for_those_who_can_see_it() {
+    let o = Org::new();
+    let old = o.ok("tickets.create", json!({ "team": "core", "title": "Old" }))["id"].as_str().unwrap().to_owned();
+    o.ok("access.create_team", json!({ "name": "Closed", "handle": "closed", "visibility": "private" }));
+    let make = |team: &str| format!("{{ op = 'tickets.create', input = {{ team = '{team}', title = 'New' }} }}");
+    let w = o.on(&format!(
+        "name = 'All'\non = [{{ by_hand = true }}]\nmay = {{ write = ['team:core', 'team:closed'] }}\n\
+         [[steps]]\nid = 'open'\nact = {}\n\
+         [[steps]]\nid = 'old'\nact = {{ op = 'tickets.update', input = {{ ticket = '{old}', title = 'Older' }} }}\n\
+         [[steps]]\nid = 'closed'\nneeds = ['open', 'old']\nact = {}",
+        make("core"),
+        make("closed"),
+    ));
+    let run = o.ok("workflows.start", json!({ "workflow": w }))["id"].clone();
+    o.settle();
+    let made = o.ok("runs.made", json!({ "run": run }))["items"].clone();
+    let of = |team: &str, new: bool| {
+        let here = |m: &&Value| m["place"] == format!("team:{team}") && m["new"] == new;
+        made.as_array().unwrap().iter().filter(here).count()
+    };
+    assert_eq!((of("core", true), of("closed", true), of("core", false)), (1, 1, 1), "{made}");
+    // Someone who can read the place of the run, and not the closed team that it worked in.
+    let ana = json!({ "name": "Ana", "kind": "person", "role": "member" });
+    let ana = o.ok("access.add_member", ana)["id"].as_str().unwrap().to_owned();
+    o.ok("access.give", json!({ "place": "team:core", "to": { "member": ana }, "level": "read" }));
+    let seen = o.ask(&Actor::member(&ana, "web"), "runs.made", json!({ "run": run })).unwrap_err();
+    assert!(seen.contains("only for those who can read all of it"), "{seen}");
 }

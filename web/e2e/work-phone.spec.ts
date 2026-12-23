@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./film";
 import { Mind } from "./mind";
 import { member } from "./person";
-import { Agent, open, signIn } from "./product";
+import { Agent, inPerson, open, signIn } from "./product";
 import { Repository } from "./repository";
 import { claims, shop } from "./shop";
 import { Machine } from "./stand-in";
@@ -73,7 +73,8 @@ test("a person reads and replies from a phone, and decides what an agent waits f
   // It is shown in the lines that it was written in.
   await expect(page.getByRole("article").getByText("Good to know.\nThank you.")).toBeVisible();
   const two = page.getByRole("article").locator("p", { hasText: "Good to know." }).last();
-  expect(await two.evaluate((x) => x.getClientRects().length && x.clientHeight / Number.parseFloat(getComputedStyle(x).lineHeight))).toBeCloseTo(2, 0);
+  // What was sent takes the place of what was waiting to be sent, so it is measured until it is there.
+  await expect.poll(() => two.evaluate((x) => x.getClientRects().length && x.clientHeight / Number.parseFloat(getComputedStyle(x).lineHeight))).toBeCloseTo(2, 0);
   await shot(page, "chat");
   await fits(page, "the conversation");
   await said.getByRole("link", { name: "1 reply" }).tap();
@@ -234,7 +235,7 @@ test("a person looks into a failed run from a phone, starts it again, and lets a
   repo.push("Open the kiosk", { ".forge/workflows/release.toml": release, "deploy.sh": "echo deploy" });
   const { files } = await boss.use("workflows_in_code", { repo: repo.id });
   const workflow = (await boss.use("workflows_list", { place: at })).items.find((w: { id: string }) => w.id !== tests).id;
-  if (files[0].waits) await boss.use("workflows_accept", { workflow, version: files[0].waits.version });
+  if (files[0].waits) await inPerson(page, "workflows_accept", { workflow, version: files[0].waits.version });
   await open(page, `workflows/w/${workflow}`);
   await page.getByRole("button", { name: "Start" }).tap();
   await page.getByRole("link", { name: "The kiosk to production" }).tap();

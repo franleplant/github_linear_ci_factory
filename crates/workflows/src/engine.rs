@@ -2,6 +2,7 @@
 //! to something a person, a runner, a timer or another area did. The moves themselves are decided
 //! by `rules::runs` and the money by `rules::budget`.
 
+use crate::authors::{self, Held};
 use crate::definition::{After, Definition, IfUnknown, Kind, Size, Step};
 use crate::deploy::{self, PartOf};
 use crate::doors::{self, Behind, Door};
@@ -39,20 +40,26 @@ fn broken(what: &str) -> Fault {
 
 /// Who a run acts as: the workflow's owner, limited to what the workflow may do and to what
 /// whoever asked for it could do (G9, FAC-26). It can read the code it is about, if its owner can,
-/// without the workflow having to say so.
-pub fn actor_of(w: &Workflow, d: &Definition, run: &Run) -> Actor {
+/// without the workflow having to say so. Whoever made the workflow what it is limits it too (CODE-18).
+fn actor_of(w: &Workflow, d: &Definition, run: &Run, held: &Held) -> Actor {
     let mut caps = d.caps(&w.place);
     if let Some(c) = &run.contents {
         let has = caps.places.entry(Scope::repo(&c.repo)).or_insert(Level::Read);
         *has = (*has).max(Level::Read);
     }
     let (mut caps, mut helps) = (vec![caps], Vec::new());
-    let mut when_untrusted = d.may.when_untrusted.iter().cloned().collect();
+    let mut when_untrusted: BTreeSet<String> = d.may.when_untrusted.iter().cloned().collect();
     if let Some(w) = &run.within {
         caps.extend(w.caps.iter().cloned());
         helps.clone_from(&w.helps);
         when_untrusted = kernel::access::in_both(&when_untrusted, &w.when_untrusted);
     }
+    if when_untrusted.contains("code.push") {
+        // What Git does first when it pushes. People only know the other name.
+        when_untrusted.insert("code.receive".into());
+    }
+    caps.extend(held.caps.iter().cloned());
+    helps.extend(held.agents.iter().filter(|a| !helps.contains(a)).cloned().collect::<Vec<_>>());
     Actor {
         asked_by: run.asked_by.clone(),
         audience: run.audience.clone(),
@@ -179,6 +186,8 @@ pub struct Start {
     pub rehearsal: bool,
     /// It is help for this agent.
     pub within: Option<Within>,
+    /// See [`Run::under`].
+    pub under: Vec<(String, u64)>,
     /// The run that led to this one.
     pub parent: Option<Run>,
     /// Budgets of the run that started it, and of the agent it helps, which it draws on too (FAC-10).
@@ -206,6 +215,7 @@ impl Start {
             edited: false,
             rehearsal: false,
             within: None,
+            under: Vec::new(),
             parent: None,
             draws: Vec::new(),
             most: None,
@@ -232,6 +242,10 @@ fn is_trusted(v: &View, c: &Contents) -> Result<bool, Fault> {
         Err(_) => Ok(false),
     }
 }
+/// Whose authors limit a run. Someone who tries a workflow does it themselves, with what they may do.
+fn made_by(workflow: &str, number: u64, trial: bool) -> impl Iterator<Item = (String, u64)> {
+    (!trial).then(|| (workflow.to_owned(), number)).into_iter()
+}
 /// At the end of what a run is about, when its version is one that only a branch has.
 pub const EDITED: &str = "#edited";
 
@@ -248,7 +262,9 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         return Ok(Err((Reason::Loop, why)));
     };
     let alone = s.deploys.is_some() || s.behind.is_some();
-    let has_agent = !alone && d.steps.iter().any(|s| s.kind() == Kind::Agent);
+    let made: Vec<_> = made_by(&w.id, number, s.trial.is_some()).chain(s.under.iter().cloned()).collect();
+    let by_agent = || Ok::<_, Fault>(!authors::held(tx, &made, &[])?.agents.is_empty());
+    let has_agent = !alone && (d.steps.iter().any(|s| s.kind() == Kind::Agent) || by_agent()?);
     if has_agent && stopped(tx, &w.place)? {
         return Ok(Err((Reason::Emergency, "All agent activity here is stopped.".into())));
     }
@@ -258,10 +274,12 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         return Ok(Err((Reason::Paused, "The repository is archived.".into())));
     }
     let per_hour = usize::try_from(d.limits.per_hour()).unwrap_or(usize::MAX);
-    let latest = tx.by::<Run>("workflow", &(&w.id,), None, per_hour)?.items;
     let counts = !alone && s.trial.is_none();
-    if counts && latest.len() == per_hour && latest.last().is_some_and(|r| tx.now().saturating_sub(r.created_at) < HOUR)
-    {
+    // The newest are first. If the last that is allowed is too recent, all before it are.
+    let last = tx.as_system("how often it ran is only counted", |tx| {
+        tx.nth_by::<Run>("workflow", &(&w.id,), per_hour.saturating_sub(1))
+    })?;
+    if counts && last.is_some_and(|r| tx.now().saturating_sub(r.created_at) < HOUR) {
         return Ok(Err((Reason::TooMany, format!("It already started {per_hour} times in the last hour."))));
     }
     let about = match &d.subject {
@@ -333,7 +351,9 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         asked_by: s.asked_by,
         audience: s.audience,
         within: s.within,
+        under: s.under,
         untrusted,
+        began_untrusted: untrusted,
         edited: s.edited,
         rehearsal: s.rehearsal,
         cases,
@@ -452,6 +472,7 @@ fn fresh(run: &Run, at: u64, item: u64, step: &Step, each: Option<Value>) -> Ste
         runner: None,
         started_at: None,
         ended_at: None,
+        reached: Vec::new(),
         until: None,
         output: Value::Null,
         awaits: None,
@@ -488,7 +509,11 @@ pub fn start_queued(tx: &mut Tx, workflow: &str) -> Result<(), Fault> {
             // Those for deployments come first in line, and need no place of their own.
             if run.only().is_none()
                 && run.trial.is_none()
-                && tx.by::<Run>("active", &(workflow,), None, most)?.items.len() >= most
+                && tx
+                    .as_system("how many run is only counted", |v| {
+                        v.nth_by::<Run>("active", &(workflow,), most.saturating_sub(1))
+                    })?
+                    .is_some()
             {
                 return Ok(());
             }
@@ -594,6 +619,12 @@ pub fn resume(tx: &mut Tx, run: &str) -> Result<Result<(), String>, Fault> {
         return Ok(
             Err("The owner of this workflow has left. Someone who manages it has to take it over first.".into()),
         );
+    }
+    for (workflow, number) in doing.under() {
+        if authors::away(tx, &workflow, number)?.is_some() {
+            let why = "An agent that added or changed this workflow is paused or gone. Accept the workflow as it stands, and start it again.";
+            return Ok(Err(why.into()));
+        }
     }
     let Some(to) = doing.would(tx, RunMove::Resume)? else {
         return Ok(Err("This run cannot be continued now.".into()));
@@ -828,6 +859,7 @@ pub struct Doing {
     stored_run: Run,
     /// Runs that help an agent of this one.
     helpers: Vec<String>,
+    held: Held,
 }
 impl Doing {
     pub fn load(tx: &View, run: &str) -> Result<Self, Fault> {
@@ -867,7 +899,12 @@ impl Doing {
         }
         let led_to = tx.by::<Run>("cause", &(&run.id,), None, usize::MAX)?.items;
         let helpers = led_to.into_iter().filter(|r| r.within.is_some() && !r.state.is_final()).map(|r| r.id).collect();
-        Ok(Doing { helpers, stored: steps.clone(), stored_run: run.clone(), run, workflow, d, steps, before })
+        let made: Vec<_> =
+            made_by(&run.workflow, run.version, run.trial.is_some()).chain(run.under.iter().cloned()).collect();
+        let own: Vec<Scope> =
+            run.contents.iter().map(|c| Scope::repo(&c.repo)).chain([workflow.place.clone()]).collect();
+        let held = authors::held(tx, &made, &own)?;
+        Ok(Doing { held, helpers, stored: steps.clone(), stored_run: run.clone(), run, workflow, d, steps, before })
     }
     /// The same for a run that a machine named, which may not exist.
     pub fn named(tx: &View, a: &Attempt) -> Result<Self, Fault> {
@@ -877,7 +914,27 @@ impl Doing {
         }
     }
     pub fn actor(&self) -> Actor {
-        actor_of(&self.workflow, &self.d, &self.run)
+        actor_of(&self.workflow, &self.d, &self.run, &self.held)
+    }
+    /// The same without what the workflow says it may do, for what it says in another way, such as
+    /// where it deploys.
+    pub fn whoever(&self) -> Actor {
+        Actor { caps: self.held.caps.clone(), ..self.actor() }
+    }
+    /// The network addresses that its commands and calls can reach.
+    pub fn reach(&self) -> Vec<String> {
+        self.held.reach(&self.d.may.reach)
+    }
+    /// Whose authors also limit what this run starts.
+    pub fn under(&self) -> Vec<(String, u64)> {
+        let own = made_by(&self.run.workflow, self.run.version, self.run.trial.is_some());
+        own.chain(self.run.under.iter().cloned()).collect()
+    }
+    /// What limits a run that this one starts and that is under it, leaving out what [`Doing::under`]
+    /// brings back. What people could do is not kept where the run is shown.
+    pub fn own_caps(&self, mut all: Vec<kernel::Caps>) -> Vec<kernel::Caps> {
+        all.retain(|c| !self.held.caps.contains(c));
+        all
     }
     /// Who an agent's step acts as: the agent, limited by everything that limits the run and by
     /// what the agent itself was given.
@@ -1164,7 +1221,7 @@ impl Doing {
             return Ok(());
         }
         // Shown next to the result of the version in force, and never in its place (CODE-17).
-        let name = &if self.run.edited { format!("{name} (as changed)") } else { name.clone() };
+        let name = &if self.run.edited { format!("{name}{}", rules::branch::AS_CHANGED) } else { name.clone() };
         let key = (contents.repo.clone(), contents.commit.clone(), name.clone());
         let mut c = tx.get::<Check>(&key)?.unwrap_or_else(|| Check {
             contents: contents.clone(),
@@ -1253,6 +1310,7 @@ impl Doing {
             PauseCause::Emergency => "Paused, because all agent activity here was stopped.",
             PauseCause::Owner => "Paused, because the owner of the workflow has left.",
             PauseCause::Parent => "Paused together with the run that started it.",
+            PauseCause::Author => "Paused, because an agent that added or changed the workflow is paused or gone.",
         }
         .into();
         for i in 0..self.steps.len() {
@@ -1869,6 +1927,7 @@ impl Doing {
             // It does no more than whoever is behind this run could have started by hand.
             asked_by: me.asked_by.or(Some(me.member)),
             audience: self.run.audience.clone(),
+            under: self.under(),
             untrusted: self.run.untrusted || tx.is_untrusted_run(&self.run.id)?,
             parent: Some(self.run.clone()),
             draws: self.run.draws.clone(),

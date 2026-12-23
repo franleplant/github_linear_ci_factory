@@ -142,7 +142,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/simulation.rs"
 check = "runs_keep_their_promises_through_failures"
-limits = "300 seeds of 80 steps, two servers and up to three machines that can die. Machines are simulated, and no real command runs. Costs are reported by the simulated machines. Model requests are not metered one by one yet."
+limits = "300 seeds of 80 steps, two servers and up to three machines that can die. Machines are simulated, and no real command runs. Costs are reported by the simulated machines. Requests to a model are not in it. They are counted one by one in crates/models."
 
 [[claim]]
 supports = ["WF-11", "WF-15"]
@@ -286,7 +286,7 @@ level = "tested"
 covers = "code"
 file = "crates/runner/tests/steps.rs"
 check = "a_step_gets_the_code_and_later_steps_get_what_it_made"
-limits = "One small image. Screens for logs and files are not built yet."
+limits = "One small image. Logs and files are read through operations and not on screen."
 
 [[claim]]
 supports = ["G14"]
@@ -396,7 +396,7 @@ level = "tested"
 covers = "code"
 file = "crates/server/tests/git.rs"
 check = "results_are_used_again_tried_again_and_explained"
-limits = "Explanations go by signs of common tools, and are marked as suggestions. The merge queue does not pass cases on yet."
+limits = "Explanations go by signs of common tools, and are marked as suggestions. That the merge queue passes on what failed is shown in crates/sim/tests/queue.rs."
 
 [[claim]]
 supports = ["CI-4", "ACC-14"]
@@ -1190,6 +1190,7 @@ covers = "code"
 file = "crates/server/tests/git.rs"
 check = "a_preview_of_a_pull_request_goes_when_that_is_closed"
 limits = "One pull request, closed by hand. A merged one goes the same way."
+completes = true
 
 [[claim]]
 supports = ["CI-19", "G1"]
@@ -1216,7 +1217,7 @@ level = "tested"
 covers = "code"
 file = "crates/server/tests/git.rs"
 check = "a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy"
-limits = "One pull request with one ticket. Links to evidence are not there yet. At most a few hundred commits are looked at, so a very large deployment can leave out the oldest."
+limits = "One pull request with one ticket. The evidence of a deployment is shown by `a run and what it deployed show their evidence, and the next change says what it may affect`. At most a few hundred commits are looked at, so a very large deployment can leave out the oldest."
 
 [[claim]]
 supports = ["WF-2", "ACC-14"]
@@ -1247,3 +1248,85 @@ file = "crates/runner/tests/steps.rs"
 check = "an_agent_works_on_code_and_pushes_it"
 limits = "A stand-in model on Linux with real containers. People who want to reproduce a run use the same environments with one command, which is a claim of its own."
 completes = true
+
+[[claim]]
+supports = ["CODE-18", "ACC-12"]
+claim = "At one place, a change that goes through at once lets nobody do through a workflow what they could not do themselves, limits only add up, and people who accept together allow what one of them could."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/authors.rs"
+check = "a_change_never_lends_what_its_author_could_not_do"
+limits = "One place and one kind of action. That limits of many places, operations and addresses add up in the same way is tested with random limits in crates/workflows/src/authors.rs."
+
+[[claim]]
+supports = ["CODE-18", "WF-18", "FAC-17"]
+claim = "For workflows kept in the organization: what an agent added stays within what it could do then and may do now, also through components and through stronger workflows that it calls. It pauses with the agent, and with an emergency stop. A change by someone who may not do all of it waits for people who may, who can accept it together."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/authors.rs"
+check = "a_workflow_stays_within_the_agent_that_added_it_until_a_person_accepts_it"
+limits = "Chosen examples, one for each rule, in the other tests of the same file. Workflows in a repository have a claim of their own. What an agent spends through a workflow is counted by the area for agents."
+
+[[claim]]
+supports = ["CODE-18", "ACC-14"]
+claim = "What an agent writes in a run reaches no address that the run could not, and after the run has read something from outside, no workflow of its making is turned on without a person."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_workflow_that_an_agent_wrote_in_a_run_stays_within_that_run"
+limits = "One example of each, with a scripted model. An agent that works from outside with a token of its own is not in a run, so nobody knows which addresses it could reach, and none is held back because of that."
+
+[[claim]]
+supports = ["CODE-18", "WF-9"]
+claim = "The page of a workflow names the agents that had a part in it, says what does not happen because of that, and shows a person what accepting it allows before they do."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a person sees what an agent had a part in, and accepts it"
+limits = "One agent and one person who may do everything. Accepting together is tested without a browser."
+
+[[claim]]
+supports = ["CODE-18", "WF-5"]
+claim = "For workflows kept in a repository: what someone wrote on a branch waits, if the workflow can do something that they may not, until a person accepts it. That holds whoever merges it, and approving the pull request does not count as accepting. What an agent may do itself takes effect, and the agent counts from then on."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/authors.rs"
+check = "an_agent_counts_for_what_it_wrote_on_a_branch_until_a_person_accepts_it"
+limits = "Chosen examples, with a person who may do less in the test before it. If someone merges an agent's branch with their own git and the text of the workflow comes out different, nothing says that the agent had a part in it. What an agent spends through a workflow is counted by the area for agents."
+
+[[claim]]
+supports = ["WF-14"]
+claim = "The page of a run shows what each step cost and put out, which files it kept, and which tickets, pull requests, messages and other things the run made or changed, each with a link."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a run says what each step cost, what it kept, and what there is now because of it"
+limits = "One run in one browser, that makes one ticket and changes another. The command is answered by the test and not by the runner. That checks, deployments and agents have the same page is shown by their own claims."
+completes = true
+
+[[claim]]
+supports = ["WF-14"]
+claim = "What a run made is told apart from what it only changed, and once it worked in a private place, only those who can read that place are told what it did."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workflows.rs"
+check = "a_run_lists_what_it_made_and_changed_for_those_who_can_see_it"
+limits = "Three tickets in two teams. A thing of a kind that is not in the list of kinds, such as a budget, is not listed. Something that moved without the run stays listed for those who can read where the run left it, by its identifier only."
+
+[[claim]]
+supports = ["G14", "ACC-14"]
+claim = "In real containers, once a command is connected to an address outside, no later step of its run is given a secret. The step itself keeps the one it had."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_command_that_reaches_outside_leaves_later_steps_without_secrets"
+limits = "One address, over one kind of connection. The published sources of packages do not count, although what they serve is only as good as the versions that a repository names. Neither does the image that a step runs in. Steps that began before keep their secrets."
+
+[[claim]]
+supports = ["G14", "ACC-14", "FAC-14"]
+claim = "A machine says where a command is about to be connected before it connects it, and from that moment the run counts as untrusted: it is given no secret, also when it is run again with what it loaded. The run names the address."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_step_after_one_that_reached_outside_is_given_no_secret"
+limits = "One history over the operations that machines use. This relies on the machine's own word, so whoever controls a machine can leave it out. A step that is tried again after it reached outside is refused its secrets too, although the first try left nothing behind."

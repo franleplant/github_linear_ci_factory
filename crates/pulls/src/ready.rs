@@ -378,7 +378,14 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
             met.extend(a.map(|a| Met { rule: None, what: Condition::ContentAccepted { by: a.by }, waived: false }));
         } else if !(asking.unattended && allowed()) {
             merge.untrusted = Some(why);
-            let text = "The commits come from someone without write access. A person who has it needs to read and accept them.";
+            let text = match why {
+                kernel::trust::Untrusted::Run => {
+                    "The commits come from a run that had read something from outside. A person with write access needs to read and accept them."
+                }
+                _ => {
+                    "The commits come from someone without write access. A person who has it needs to read and accept them."
+                }
+            };
             items.push(
                 item(What::Untrusted, Waits::Writer, text)
                     .by("pulls.accept_content", json!({ "pull": p.id, "head": p.head })),
@@ -401,8 +408,9 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
         for r in on.iter().filter(|r| !r.rule.checks.is_empty()) {
             let mut passed = Vec::new();
             for c in &r.rule.checks {
-                let result = t.tree.map(|tree| check(v, &repo, tree, c)).transpose()?.flatten();
-                passed.extend(result.filter(|r| r.passed).map(|r| Passed { check: c.clone(), run: r.run }));
+                let accepted = merge.rules_accepted;
+                let result = t.tree.map(|tree| code::checks::passing(v, &repo, tree, c, accepted)).transpose()?;
+                passed.extend(result.flatten().map(|r| Passed { check: r.check, run: r.run }));
             }
             if let Some(tree) = t.tree {
                 met.push(Met { rule: Some(r.id.clone()), what: Condition::Checks { tree, passed }, waived: false });

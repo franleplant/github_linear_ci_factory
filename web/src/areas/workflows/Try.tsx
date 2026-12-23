@@ -1,12 +1,12 @@
 // Testing a workflow without effects (WF-7, WF-8): choosing what to test it with and what each step
 // does, and showing what it would have done.
 import { FlaskConical } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { Fragment, type ReactNode, useId, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useAct, useRead } from "../../api/client";
 import { type OpName, type Ops, type Run, type StepRun, type TrialStep, type TryEvent, type WorkflowTrigger, events, ops } from "../../api/ops.gen";
 import { fromServer, number, relative, rich, t } from "../../text";
-import { Facts, Loaded, More, Notice, Reference, RefusalText, Section, SelectField, StatusMark, TextField, Time } from "../../ui";
+import { Facts, Loaded, More, Notice, Reference, RefusalText, Section, SelectField, StatusMark, TextField, Time, Who } from "../../ui";
 import { dollars } from "./common";
 import { InputField, inputsOf } from "./inputs";
 import { runStates } from "./marks";
@@ -130,7 +130,10 @@ function StepChoice(p: { step: Step; runs: Run[] }) {
           options={p.runs.map((r) => ({ value: r.id, name: t("{state}, {when}", { state: runStates[r.state].name, when: relative(r.created_at) }) }))}
         />
       )}
-      {what === "output" && <TextField name={`output:${step.id}`} label={t("Its output, as JSON")} hint={t("Later steps read it as steps.{id}.output.", { id: step.id })} rows={3} mono defaultValue="{}" />}
+      {/* What agents and people answer with is known, so nobody has to write it as data. */}
+      {what === "output" && step.agent && <TextField name={`says:${step.id}`} label={t("What it reports at the end")} rows={3} required />}
+      {what === "output" && step.ask && <SelectField name={`answers:${step.id}`} label={t("The answer")} options={(step.ask.options ?? []).map((o) => ({ value: o, name: o }))} />}
+      {what === "output" && !step.agent && !step.ask && <TextField name={`output:${step.id}`} label={t("Its output, as JSON")} hint={t("Later steps read it as steps.{id}.output.", { id: step.id })} rows={3} mono defaultValue="{}" />}
     </li>
   );
 }
@@ -154,6 +157,7 @@ function TryForm(p: { detail: Detail; definition: Definition; text: string | und
   const [source, setSource] = useState<Source>(listens ? "past" : byHand ? "hand" : "sample");
   const [wrong, setWrong] = useState("");
   const send = useAct("workflows.try");
+  // The first page has the latest runs.
   const runs = useRead("runs.list", { workflow: w.id }).data?.items.filter((r) => r.ended_at) ?? [];
   const inputs = d.inputs ?? [];
   const submit = (form: FormData) => {
@@ -173,7 +177,9 @@ function TryForm(p: { detail: Detail; definition: Definition; text: string | und
       const how = form.get(`how:${s.id}`) as What;
       if (how === "act") steps[s.id] = "act";
       if (how === "result_of") steps[s.id] = { result_of: String(form.get(`run:${s.id}`)) };
-      if (how === "output") {
+      if (how === "output" && s.agent) steps[s.id] = { output: { outcome: "done", summary: String(form.get(`says:${s.id}`)) } };
+      else if (how === "output" && s.ask) steps[s.id] = { output: { answer: String(form.get(`answers:${s.id}`)) } };
+      else if (how === "output") {
         const output = json(form, `output:${s.id}`);
         if (!output) return setWrong(t("The output of {step} is not JSON.", { step: s.name || s.id }));
         steps[s.id] = { output: output.value };
@@ -333,7 +339,9 @@ const shown = (v: unknown): string => (typeof v === "string" ? v : JSON.stringif
 function Values(p: { of: unknown }) {
   const all = Object.entries((p.of ?? {}) as Record<string, unknown>).filter(([, v]) => v !== null && v !== undefined);
   if (all.length === 0) return null;
-  return <Facts facts={all.map(([k, v]) => [k, <bdi key={k}>{shown(v)}</bdi>])} />;
+  // People know things by their names, not by their addresses.
+  const value = (v: unknown) => (typeof v === "string" && /^[a-z]+:[\w/.-]+$/.test(v) ? <Reference subject={v} plain /> : <bdi>{shown(v)}</bdi>);
+  return <Facts facts={all.map(([k, v]) => [k, <Fragment key={k}>{value(v)}</Fragment>])} />;
 }
 
 /** What a step would have done, with its values filled in. */
@@ -373,7 +381,15 @@ export function WouldDo(p: { step: StepRun }) {
         <Values of={w.workflow.inputs} />
       </>
     );
-  else if (w.agent) deed = <Values of={w.agent} />;
+  else if (w.agent)
+    deed = (
+      <Facts
+        facts={[
+          [t("Agent"), <Who key="a" id={w.agent.agent} />],
+          [t("Task"), <bdi key="t">{w.agent.task}</bdi>],
+        ]}
+      />
+    );
   else
     deed = (
       <>

@@ -2,9 +2,9 @@
 import { CopyPlus, GitBranch, Link2, Pencil, X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { type Refused, useAct, useActNow, useRead, useStart } from "../../api/client";
+import { type Refused, useAct, useActNow, useAll, useRead, useStart } from "../../api/client";
 import { type LinkKind, type Ops, type Project } from "../../api/ops.gen";
-import { plural, t } from "../../text";
+import { fromServer, plural, t } from "../../text";
 import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers } from "../../ui";
 import { ConflictsOf } from "./Conflicts";
 import { promiseFacts } from "./Flagged";
@@ -35,7 +35,7 @@ function WhyNot(p: { ticket: Ticket }) {
     <Section title={t("Why it is not ready")}>
       <ul className="reasons">
         {why.reasons.map((r) => (
-          <li key={r}>{r}</li>
+          <li key={r}>{fromServer(r)}</li>
         ))}
       </ul>
       {why.roots.length > 0 && (
@@ -240,6 +240,7 @@ function Circle(p: { error: Refused | null }) {
 /** What a ticket can be linked to in this way: only what is not over, for things to wait on. */
 function useOthers(kind: LinkKind, ticket: Ticket): { value: string; name: string; note?: string }[] {
   const outside = kind === "decision" || kind === "pull_request" || kind === "run";
+  // The first page of each, which has the newest. What is older cannot be chosen here yet.
   const tickets = useRead("tickets.list", { team: ticket.team, limit: 500 }, !outside).data;
   const decisions = useRead("decisions.list", {}, kind === "decision").data;
   const pulls = useRead("pulls.list", {}, kind === "pull_request").data;
@@ -325,7 +326,7 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
   });
   const [error, setError] = useState<Refused | null>(null);
   const act = { onError: setError, onSuccess: () => setError(null) };
-  const projects = useRead("projects.list", { team: x.team }).data?.items.map((s) => s.project) ?? [];
+  const projects = useAll("projects.list", { team: x.team }).data?.items.map((s) => s.project) ?? [];
   const cycles = (useRead("cycles.list", { team: x.team }, Boolean(flow?.cycles)).data ?? []).filter((c) => !c.ended).toReversed();
   const status = flow?.statuses.find((s) => s.id === x.status);
   const type = flow?.types.find((k) => k.id === x.type);

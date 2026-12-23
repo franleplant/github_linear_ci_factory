@@ -65,10 +65,11 @@ pub async fn follow(
     };
     // A browser that reconnects says what it saw last.
     let from = text(&h, "last-event-id").and_then(|v| v.parse().ok()).or(q.after);
-    let mut after = match (from, end_of_log(&s, &org, actor.clone()).await) {
-        (Some(n), _) | (None, Ok(n)) => n,
-        (None, Err(f)) => return fault(f),
+    let end = match end_of_log(&s, &org, actor.clone()).await {
+        Ok(n) => n,
+        Err(f) => return fault(f),
     };
+    let mut after = from.unwrap_or(end);
     let (send, receive) = channel::<Result<Event, Infallible>>(WAITING);
     let follower = Follower {
         actor: Mutex::new(actor.clone()),
@@ -85,9 +86,9 @@ pub async fn follow(
     }
     let name = q.page.unwrap_or_default();
     tokio::spawn(async move {
-        // What was missed, at the pace of whoever missed it.
-        let mut more = true;
-        while more {
+        // What was missed, at the pace of whoever missed it. Not what happens from now on: when much
+        // does, a thousand who each run after it would never get there.
+        while after < end {
             let (engine, realm, a, now) = (s.clone(), org.clone(), actor.clone(), s.now());
             let told = work(move || engine.tell(&realm, &[(a, after)], STRETCH, now)).await;
             let Ok(told) = told else { return s.pages.close(&org, &name, &f) };
@@ -100,9 +101,14 @@ pub async fn follow(
                     return s.pages.close(&org, &name, &f);
                 }
             }
-            (after, more) = (told.at, told.more);
+            after = told.at;
+            if !told.more {
+                break;
+            }
         }
         s.live.enter(&org, follower, after);
+        // Their sign-in can have ended since it was checked above, before anyone listened for that.
+        f.doubt.notify_one();
         // What they can see is looked up each time something is passed on. That their sign-in or
         // token still counts is checked here.
         let mut last = Instant::now();

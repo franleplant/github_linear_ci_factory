@@ -3,7 +3,7 @@
 use crate::op::{Fault, RefusalCode};
 use crate::record::{Record, index, primary};
 use crate::trust::Origin;
-use crate::tx::{State, View, untrusted_run};
+use crate::tx::{State, View, made_in_run, untrusted_run};
 use rules::access as rule;
 use rules::access::{Level, Standing};
 use schemars::JsonSchema;
@@ -226,8 +226,9 @@ pub(crate) fn grant_key(scope: &Scope, subject: &Subject) -> (String, String, St
     (scope.0.clone(), kind.into(), id.into())
 }
 
-/// Whose copy of public code a repository is, if that is someone outside the organization. Nobody
-/// outside can be given access, so this is how they have something of their own (CODE-7).
+/// Whose copy of code a repository is, if that is a guest or someone outside the organization. Neither
+/// manages anything here, and nobody outside can be given access, so this is how they have something
+/// of their own (CODE-7).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Copy {
     pub scope: Scope,
@@ -326,8 +327,33 @@ impl Caps {
     pub fn allows(&self, operation: &str) -> bool {
         self.operations.as_ref().is_none_or(|all| lists(all, operation))
     }
-    pub(crate) fn at(&self, scope: &Scope) -> Level {
+    pub fn at(&self, scope: &Scope) -> Level {
         self.places.get(scope).copied().unwrap_or(self.elsewhere)
+    }
+    /// Both limits at once.
+    #[must_use]
+    pub fn and(&self, other: &Caps) -> Caps {
+        let operations = match (&self.operations, &other.operations) {
+            (Some(a), Some(b)) => Some(in_both(a, b)),
+            (a, b) => a.as_ref().or(b.as_ref()).cloned(),
+        };
+        self.merge(other, operations, |a, b| rule::narrowed(a, &[b]))
+    }
+    /// What at least one of them allows. For operations that is not said place by place, so give
+    /// this only limits that people have.
+    #[must_use]
+    pub fn or(&self, other: &Caps) -> Caps {
+        let operations = match (&self.operations, &other.operations) {
+            (Some(a), Some(b)) => Some(a | b),
+            _ => None,
+        };
+        self.merge(other, operations, |a, b| rules::authors::together(&[a, b]))
+    }
+    fn merge(&self, other: &Caps, operations: Option<BTreeSet<String>>, both: impl Fn(Level, Level) -> Level) -> Caps {
+        let elsewhere = both(self.elsewhere, other.elsewhere);
+        let all: BTreeSet<&Scope> = self.places.keys().chain(other.places.keys()).collect();
+        let places = all.into_iter().map(|p| (p.clone(), both(self.at(p), other.at(p))));
+        Caps { elsewhere, places: places.filter(|(_, l)| *l != elsewhere).collect(), operations }
     }
 }
 
@@ -744,13 +770,36 @@ pub(crate) fn decide(state: &State, actor: &Actor, scope: &Scope) -> Result<Deci
         let level = if unseen.is_some() { Level::None } else { Level::Manage };
         limit(Standing { level, inside: true }, Step { reason: Reason::Audience, level, through: unseen.flatten() });
     }
+    let made = match &actor.run {
+        Some(run) if !actor.caps.is_empty() => state.get_raw(&made_in_run(run, scope))?.is_some(),
+        _ => false,
+    };
     for c in &actor.caps {
-        let level = c.at(scope);
+        // Nobody could list a place that the run made itself.
+        let level = if made { Level::Manage } else { c.at(scope) };
         limit(Standing { level, inside: true }, Step { reason: Reason::Limit, level, through: None });
     }
     standing.level = rule::narrowed(standing.level, &limits);
     standing.inside &= standing.level > Level::None;
     Ok(Decided { standing, steps })
+}
+
+/// Everything that `actor` may do at this moment, to limit later what they leave behind (CODE-18). A
+/// place that is made afterwards is not in it, nor one that nobody described, unless `also` names it.
+pub(crate) fn could(state: &State, actor: &Actor, also: &[Scope]) -> Result<Caps, Fault> {
+    let mut all: BTreeSet<Scope> = state.list::<Place>(&())?.into_iter().map(|p| p.scope).collect();
+    all.extend(also.iter().cloned());
+    all.extend([Scope::org(), Scope::member(&actor.member)]);
+    let mut can = Caps::only(Level::None);
+    for scope in all {
+        let level = decide(state, actor, &scope)?.standing.level;
+        if level > Level::None {
+            can.places.insert(scope, level);
+        }
+    }
+    let anything = Caps::only(Level::Manage);
+    can.operations = actor.caps.iter().fold(anything, |a, b| a.and(b)).operations;
+    Ok(can)
 }
 
 /// Refuses someone who cannot act at all now, or whose token does not cover the operation.

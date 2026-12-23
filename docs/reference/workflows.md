@@ -5,7 +5,7 @@ Everything that can be done with workflows. [The guide](../guide/workflows.md) e
 
 ## Accept workflow
 
-Accepts a change to a workflow that waits: one in a repository that lets it do more than before, or any change where a second person is asked for. Until then the earlier version runs.
+Accepts a change to a workflow that waits, and until then the earlier version runs. Where nothing waits, it accepts the version in force as it stands: the agents and people who made it no longer limit it, and what you may do at this moment does.
 
 A person has to confirm it with their own sign-in.
 
@@ -37,12 +37,13 @@ It answers:
 | `version` | number | The version that runs. Versions count from 1. |
 | `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
 | `reviewed` | yes or no | Optional. A change to it waits until someone else accepts it. |
-| `waits` | {version, widens, by} | Optional. The version that waits, if it is not kept in a repository. |
+| `waits` | {version, widens, beyond, outside, accepted, by} | Optional. The version that waits, if it is not kept in a repository. |
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
+| `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
 | `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
@@ -151,12 +152,13 @@ It answers:
 | `version` | number | The version that runs. Versions count from 1. |
 | `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
 | `reviewed` | yes or no | Optional. A change to it waits until someone else accepts it. |
-| `waits` | {version, widens, by} | Optional. The version that waits, if it is not kept in a repository. |
+| `waits` | {version, widens, beyond, outside, accepted, by} | Optional. The version that waits, if it is not kept in a repository. |
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
+| `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
 | `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
@@ -191,9 +193,10 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `workflow` | {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, uses, shared, repairs, missed, created_at, created_by} |  |
+| `workflow` | {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, uses, shared, held, repairs, missed, created_at, created_by} |  |
 | `version` | {workflow, number, place, text, definition, by, at} |  |
 | `abilities` | list of text |  |
+| `authors` | {agents, held_back, beyond_you} | Who made it what it is, and what it cannot do because of them. |
 | `next_at` | number | Optional. When its next schedule is due, if it has one and is on. |
 | `at` | number | Give this back when saving, to not undo what someone else changed meanwhile. |
 
@@ -318,7 +321,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, uses, shared, repairs, missed, created_at, created_by} |  |
+| `items` | list of {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, uses, shared, held, repairs, missed, created_at, created_by} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -387,12 +390,13 @@ It answers:
 | `version` | number | The version that runs. Versions count from 1. |
 | `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
 | `reviewed` | yes or no | Optional. A change to it waits until someone else accepts it. |
-| `waits` | {version, widens, by} | Optional. The version that waits, if it is not kept in a repository. |
+| `waits` | {version, widens, beyond, outside, accepted, by} | Optional. The version that waits, if it is not kept in a repository. |
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
+| `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
 | `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
@@ -597,7 +601,9 @@ It answers:
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
 | `audience` | text | Optional. Where its result will be read, if it sees only what everyone there may see. |
 | `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
+| `under` | list of list | Optional. The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too. |
 | `untrusted` | yes or no | It has executed or read untrusted content. |
+| `began_untrusted` | yes or no | Optional. It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. |
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
@@ -651,12 +657,13 @@ It answers:
 | `version` | number | The version that runs. Versions count from 1. |
 | `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
 | `reviewed` | yes or no | Optional. A change to it waits until someone else accepts it. |
-| `waits` | {version, widens, by} | Optional. The version that waits, if it is not kept in a repository. |
+| `waits` | {version, widens, beyond, outside, accepted, by} | Optional. The version that waits, if it is not kept in a repository. |
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
+| `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
 | `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
@@ -733,12 +740,13 @@ It answers:
 | `version` | number | The version that runs. Versions count from 1. |
 | `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
 | `reviewed` | yes or no | Optional. A change to it waits until someone else accepts it. |
-| `waits` | {version, widens, by} | Optional. The version that waits, if it is not kept in a repository. |
+| `waits` | {version, widens, beyond, outside, accepted, by} | Optional. The version that waits, if it is not kept in a repository. |
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
+| `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
 | `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
@@ -795,7 +803,9 @@ It answers:
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
 | `audience` | text | Optional. Where its result will be read, if it sees only what everyone there may see. |
 | `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
+| `under` | list of list | Optional. The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too. |
 | `untrusted` | yes or no | It has executed or read untrusted content. |
+| `began_untrusted` | yes or no | Optional. It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. |
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
@@ -850,12 +860,13 @@ It answers:
 | `version` | number | The version that runs. Versions count from 1. |
 | `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
 | `reviewed` | yes or no | Optional. A change to it waits until someone else accepts it. |
-| `waits` | {version, widens, by} | Optional. The version that waits, if it is not kept in a repository. |
+| `waits` | {version, widens, beyond, outside, accepted, by} | Optional. The version that waits, if it is not kept in a repository. |
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
+| `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
 | `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
@@ -890,7 +901,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, cases, deploys, behind, trial, workflow, version, place, name, state, note, cause, about, ahead, contents, inputs, output, depth, asked_by, audience, within, untrusted, edited, rehearsal, started, pause, created_at, created_seq, started_at, ended_at, worked, waited, since, limits, draws, cleanup_aside, has_agent, alarm} |  |
+| `items` | list of {id, cases, deploys, behind, trial, workflow, version, place, name, state, note, cause, about, ahead, contents, inputs, output, depth, asked_by, audience, within, under, untrusted, began_untrusted, edited, rehearsal, started, pause, created_at, created_seq, started_at, ended_at, worked, waited, since, limits, draws, cleanup_aside, has_agent, alarm} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -945,7 +956,9 @@ It answers:
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
 | `audience` | text | Optional. Where its result will be read, if it sees only what everyone there may see. |
 | `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
+| `under` | list of list | Optional. The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too. |
 | `untrusted` | yes or no | It has executed or read untrusted content. |
+| `began_untrusted` | yes or no | Optional. It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. |
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
@@ -998,12 +1011,13 @@ It answers:
 | `version` | number | The version that runs. Versions count from 1. |
 | `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
 | `reviewed` | yes or no | Optional. A change to it waits until someone else accepts it. |
-| `waits` | {version, widens, by} | Optional. The version that waits, if it is not kept in a repository. |
+| `waits` | {version, widens, beyond, outside, accepted, by} | Optional. The version that waits, if it is not kept in a repository. |
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
+| `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
 | `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |

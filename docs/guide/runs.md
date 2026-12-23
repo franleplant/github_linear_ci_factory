@@ -48,6 +48,14 @@ plumbline runs log $RUN 0 --search "warning*"
 plumbline runs files $RUN
 ```
 
+## See what it made
+
+The tickets, pull requests, messages and other things that the run made or changed. `new` says which of them were not there before. The run itself says what each step cost, in millionths of a dollar.
+
+```sh
+plumbline runs made $RUN
+```
+
 ## Have an agent look at a failure
 
 These workflows can take a run that failed and look into it. Start one with the run as its input.

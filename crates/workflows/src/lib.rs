@@ -4,6 +4,7 @@
 //! `triggers` what starts them. Other areas use [`checks`], [`start`], [`stop`], [`decided`] and
 //! the events in `model`.
 
+pub mod authors;
 pub mod components;
 pub mod definition;
 pub mod deploy;
@@ -16,6 +17,7 @@ pub mod hide;
 pub mod in_code;
 pub mod kept;
 pub mod logs;
+pub mod made;
 pub mod model;
 pub mod ops;
 pub mod origin;
@@ -43,10 +45,12 @@ use model::Check;
 
 pub fn register(r: Registry) -> Registry {
     let r = model::register_events(r);
+    let r = r.put_again::<model::StepRun>("steps on offer by place", Some("offered"));
     let r = ops::register(r);
     let r = secrets::register(r);
     let r = logs::register(r);
     let r = kept::register(r);
+    let r = made::register(r);
     let r = in_code::register(r);
     let r = results::register(r);
     let r = deploy::register(r);
@@ -65,6 +69,7 @@ pub fn register(r: Registry) -> Registry {
         .command::<triggers::Receive>()
         .reaction(triggers::on_event)
         .reaction(engine::on_leaving)
+        .reaction(authors::on_people)
         .timer(engine::QUEUE, engine::on_queue)
         .timer(engine::ALARM, engine::on_alarm)
         .timer(triggers::SCHEDULE, triggers::on_due)

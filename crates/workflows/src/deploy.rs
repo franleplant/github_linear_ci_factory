@@ -252,6 +252,16 @@ fn find(v: &View, run: &Run, name: &str) -> Result<Option<Target>, Fault> {
     Ok(None)
 }
 
+/// Where a target belongs that a workflow of this place names.
+pub(crate) fn target(v: &View, place: &Scope, name: &str) -> Result<Option<Scope>, Fault> {
+    for at in [place, &Scope::org()] {
+        if let Some(t) = v.get::<Target>(&(at.0.clone(), name.to_owned()))? {
+            return Ok(Some(t.place));
+        }
+    }
+    Ok(None)
+}
+
 /// A step asks for a deployment. Gives its identifier, or in words why there is none.
 pub(crate) fn ask(tx: &mut Tx, doing: &Doing, i: usize, d: &Deploy) -> Result<Result<String, String>, Fault> {
     let run = &doing.run;
@@ -262,12 +272,20 @@ pub(crate) fn ask(tx: &mut Tx, doing: &Doing, i: usize, d: &Deploy) -> Result<Re
         return Ok(Err("This run is not about any version of code, so there is nothing to deploy.".into()));
     };
     if run.untrusted || tx.is_untrusted_run(&run.id)? {
-        let why = "This run has worked with content from outside that nobody accepted, so it cannot deploy.";
-        return Ok(Err(why.into()));
+        let before = doing.steps.iter().find_map(|s| Some((s, s.reached.first()?)));
+        return Ok(Err(before.map_or_else(
+            || "This run has worked with content from outside that nobody accepted, so it cannot deploy.".into(),
+            |(s, host)| {
+                format!(
+                    "The step {} was connected to {host} before, and what comes from there can be anything, so this \
+                     run cannot deploy. Do that in the step that deploys, or in a workflow of its own.",
+                    s.id
+                )
+            },
+        )));
     }
     // Its owner has to be able to change the target's place (ACC-13).
-    let me = doing.actor();
-    if tx.level_for(&Actor { caps: Vec::new(), ..me.clone() }, &t.place)? < Level::Write {
+    if tx.level_for(&doing.whoever(), &t.place)? < Level::Write {
         return Ok(Err(format!("The workflow's owner cannot deploy to {}, which belongs to {}.", t.name, t.place.0)));
     }
     if !t.policy.branches.is_empty() {
@@ -506,6 +524,7 @@ impl Site {
                 from: from.id.clone(),
                 at: from.at,
             }),
+            under: parent.as_ref().map(|r| r.under.clone()).unwrap_or_default(),
             parent,
             ..Start::new(cause)
         };

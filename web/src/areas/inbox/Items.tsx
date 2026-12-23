@@ -277,6 +277,7 @@ function PageOf(p: { part: InboxPart; kind: NoticeKind | undefined; after: strin
 /** Takes everything away that was seen. */
 export function ClearAll() {
   const start = useStart();
+  // The first page says whether there is anything.
   const read = useRead("inbox.list", { part: "open", kind: null, after: null });
   if (!read.data?.items.length) return null;
   const { seen } = read.data;

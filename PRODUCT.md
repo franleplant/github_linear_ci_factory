@@ -82,6 +82,7 @@ An agent is a full user in this document. "Anyone" includes agents unless a requ
 | **Repository** | A Git repository with its settings and history. |
 | **Ticket** | A unit of work. It can depend on other tickets. |
 | **Project** | A set of tickets with a goal and a target date. |
+| **Goal** | What a project, or a group of projects, is meant to achieve, in words a person wrote or agreed to (PLAN-6, PLAN-7). |
 | **Pull request** | A proposed change to a branch, with its evidence and discussion. |
 | **Claim** | A statement about a change that can be true or false, such as "a retried payment is never charged twice". |
 | **Evidence** | A recorded result that supports or contradicts a claim. |
@@ -123,6 +124,8 @@ Each journey must work from start to finish in the shipped product, and each is 
 **J9. An outsider contributes safely.** Someone without membership opens a pull request from a fork. Checks run with no access to secrets. Text in the pull request that tries to instruct an agent does not gain any ability the outsider lacks.
 
 **J10. An incident is investigated.** An alert arrives from an outside monitor. A workflow opens a ticket and a channel, an agent traces the likely cause to a merged pull request, and proposes a revert with evidence that the revert fixes the problem. A person approves, and the revert goes to the front of the queue.
+
+**J11. One person steers many agents.** Someone comes back on Monday to forty agents that worked all weekend. One screen says what changed, what was decided without them, and what it cost. They answer once a question that six agents asked. They send one result back with a correction, and it holds for later work too. They change a goal in one sentence, see which work that stops and which it redirects, and agree. They look at two changes picked at random from those that merged with no person involved. It takes ten minutes, and they read no code and no agent's transcript unless they choose to.
 
 ## 6. Guarantees
 
@@ -236,7 +239,7 @@ Every requirement is required. There are no optional or later items. Identifiers
 - **PR-3 States.** Draft, open, queued, merged, and closed. A closed pull request can be reopened while its branch exists.
 - **PR-4 Merge readiness.** One list says everything still needed to merge, who or what each item is waiting on, and the action that resolves it. When nothing is left, it says so.
 - **PR-5 Reviews.** Reviewers can approve, request changes, or comment. A review records which version and which evidence the reviewer saw. New commits show what changed since that review. Policy decides if an approval survives new commits. That setting is only about approvals. The same review used as evidence for a claim follows EV-9, and as acceptance of untrusted content covers only the exact content reviewed.
-- **PR-6 Independent review.** Anyone who contributed commits to a change cannot give an approval that counts. A person who asked for or sponsors the work can approve it, and the approval is labelled that way, so that policy can refuse to count it. Two agents with the same sponsor are independent only if policy says so. Whatever policy says, an agent is never independent of one that added it or changed its definition, directly or through others, or of others added by the same agent. An agent's approval does not count if it took part in producing the change, or was started by a run that did. Policy says whether agent approvals count at all, and for which paths.
+- **PR-6 Independent review.** Anyone who contributed commits to a change cannot give an approval that counts. A person who asked for or sponsors the work can approve it, and the approval is labelled that way, so that policy can refuse to count it. Two agents with the same sponsor are independent only if policy says so. Whatever policy says, an agent is never independent of one that added it or changed its definition, directly or through others, or of others added by the same agent. Nor is it ever independent of a person who sponsors it, so nobody can approve their own change through an agent of theirs. For an agent whose sponsor is a team, policy decides. An agent's approval does not count if it took part in producing the change, or was started by a run that did. Policy says whether agent approvals count at all, and for which paths.
 - **PR-7 Reviewer choice.** Reviewers are suggested from ownership, history, and current load. Teams can distribute reviews automatically.
 - **PR-8 Human voices first.** In the conversation, comments from people are prominent. Bot comments, including those from agents and connected clients, are folded into one group per bot with a count and one-line summary. A review by an agent that blocks the merge is not folded, and appears in merge readiness (PR-4). A person can promote a bot comment, which then appears as part of the main conversation with the person's name attached.
 - **PR-9 Quiet bots.** A bot updates its earlier comment instead of adding another when it is reporting the same thing. A finding that must block a merge is a check, not a comment.
@@ -321,7 +324,7 @@ Evidence is the center of the product. This section describes the default view o
 - **MQ-7 Policy at the moment of merging.** Approvals, evidence, and permissions are confirmed again immediately before merging. If any no longer holds, the entry leaves the queue with the reason.
 - **MQ-8 Stacks and dependencies.** A stack can be queued as one unit. It is tested and lands as one group, in one move of the branch. If any part is removed, all of it is. A pull request can wait for one in another repository to merge first. Waits that would form a cycle are refused, as in TKT-7.
 - **MQ-9 Queue view.** A live page shows each entry, what it is being tested with, progress, expected merge time, and history. It explains why any entry is where it is.
-- **MQ-10 Control.** People and agents with manage access can pause the queue, freeze merging for a period, remove an entry, or merge an urgent fix ahead of the rest. All are recorded and announced on the queue page. A pause or freeze set by an agent has an end time (FAC-28).
+- **MQ-10 Control.** People and agents with manage access can pause the queue, freeze merging for a period, remove an entry, or merge an urgent fix ahead of the rest. All are recorded and announced on the queue page. A pause or freeze set by an agent ends by itself (FAC-28).
 - **MQ-11 Merge method.** Each branch sets how changes are combined: merge commit, squash, or rebase. What was tested has the same contents as what lands.
 - **MQ-12 Measures.** The queue reports time to merge, failure rate, causes of removal, retests, and compute cost over time.
 - **MQ-13 Recovery.** If Plumbline is interrupted, the queue resumes with nothing lost, merged twice, or merged untested.
@@ -380,6 +383,11 @@ Tickets are designed first for agents that work in parallel, forget everything b
 - **TKT-22 Bulk changes.** Many tickets and links can be created or changed in one request that succeeds or fails as a whole.
 - **TKT-23 What a lease protects.** Holding the lease is required to change a held ticket's status, write handover notes, or push to its working branch. The exceptions are automatic status changes (PLAN-10) and people or agents with manage access. Comments and edits to other fields stay open to anyone with write access. Once a lease has ended, these actions by the earlier holder are refused, naming the new holder if there is one. Refused work can be pushed to a new branch, so it is not lost.
 - **TKT-24 Leases and review.** The holder keeps the lease while the ticket is in review, so they can go on fixing the pull request. The lease's clock stops while the pull request waits only on others. It starts again, at full length, when the pull request **needs work**, meaning that something in PR-4 waits on its author, such as requested changes, a failed check, a conflict, missing evidence, or removal from the merge queue. If the lease then expires, the ticket is ready with the pull request and its branch attached, so the next holder continues it and does not start again. If everything has merged and only other tickets are unfinished, the ticket stays in review with the clock stopped, and completes by itself. A ticket whose pull request has waited on others longer than the team's target (PLAN-12) is flagged to the team and to those it waits on.
+- **TKT-25 Overlapping work.** Plumbline notices when work in progress overlaps, before it meets as a merge conflict: two tickets, runs, or open pull requests that change the same code, or that appear to ask for the same thing.
+  - Both holders are told, with what overlaps and what each has done so far. Starting context (TKT-15) says so as well.
+  - Overlap in code comes from the changes themselves. Likeness in meaning is marked as a suggestion.
+  - It stops nobody. Those involved can link the tickets, put one off, or say that both should go on, after which it is not raised again unless more overlaps.
+  - Someone who cannot see the other work is told only that there is some, and only where that is not itself private.
 
 ### 7.7 Planning (PLAN)
 
@@ -398,6 +406,12 @@ Tickets are designed first for agents that work in parallel, forget everything b
 - **PLAN-13 Recurring tickets.** Tickets can be created on a schedule.
 - **PLAN-14 Insights.** Reports cover pace, time in each status, age, work by people and by agents, reopened work, and scope change. Any number can be opened to see the tickets behind it.
 - **PLAN-15 Public intake.** A team can accept tickets from a public form or an email address. Submitters can get updates without joining.
+- **PLAN-16 Change direction.** A person with write access to a goal's project can change the goal, or stop work on it, in one place and in their own words.
+  - Before anything changes, they see what it means: which tickets no longer fit, which change, which are new, and which runs and pull requests are affected, with what has been spent on each. They can alter any of it, and nothing happens until they agree. Agreeing is refused if the affected work has changed since it was shown, and they see what is different.
+  - They agree for what they may change themselves. The rest is sent as a proposal to someone who may, and the goal shows it as waiting. Work they cannot see is counted only where that is not itself private.
+  - Agents already at work are then told what changed and why. They stop, continue, or start over as agreed. Work that stops is kept and can be taken up again.
+  - An agent can propose such a change, and only a person can agree to it.
+  - The goal's page keeps each earlier version, who changed it, and why.
 
 ### 7.8 Workflows (WF)
 
@@ -507,12 +521,12 @@ Checks, deployments, and agent automations are all workflows. This section cover
 - **FAC-25 Unattended merging.** Policy can allow changes to merge with no person involved, limited by path, size, risk, evidence, and author. Changes with untrusted origin (ACC-14) are refused unless the policy explicitly allows them. The limit in MQ-5 on queuing the same contents cannot be removed for changes that merge this way, and it counts the same contents across all pull requests to the same branch, so opening a new pull request does not reset it. The setting is off to begin with, shows its consequences when turned on, and can be tried in report-only mode against past pull requests.
 - **FAC-26 No borrowed authority.** A person cannot use an agent to do something they could not do themselves, unless the workflow explicitly offers that action to people like them. The run shows who asked.
 - **FAC-27 Results do not leak.** A run cannot put its results where they could be read by people who cannot read everything the run read. There are two exceptions: someone with manage access to the restricted source has allowed that workflow to publish to that place, or a person who can read the source approves the exact content. A refusal names the source only to people who can see it. This covers messages, tickets, pull requests, evidence, memory, and calls to outside services. It does not cover requests to model providers the organization has turned on (QUAL-14).
-- **FAC-28 Rules have a person behind them.** A rule here is one of these, set for an organization, team, or repository: policy, critical markings, code owners, and what FAC-30 watches for and holds. Who has access is not a rule in this sense: ACC-13 says who may change it, and ACC-7 explains it.
+- **FAC-28 Rules have a person behind them.** A rule here is one of these, set for an organization, team, or repository: policy, critical markings, code owners, standing answers (NAV-14), and what FAC-30 watches for and holds. Who has access is not a rule in this sense: ACC-13 says who may change it, and ACC-7 explains it.
   - Each rule shows who proposed it, which person agreed to it and when, its reason, and what it has stopped, as far as the viewer may see that. A rule cannot be saved without a reason. Rules built into Plumbline are shown as built in, with theirs. Imported rules (ADM-4) are marked as imported with no reason given, and those who can change them are asked to add one.
   - An agent can propose a new rule or a change to one, stricter or looser. It binds nobody until a person who may set that rule agrees to exactly that text. Until then the earlier rule stays in force. Agreeing is refused if the text or the rule it changes is no longer what the person was shown. A workflow that a policy requires is part of that policy, so changing one outside a pull request needs a person in the same way.
   - A refusal names the rule, its reason, and who can change it, within the limits of ACC-7. The person or agent refused can question the rule from there, which reaches those who can change it.
   - Tests and checks can also stop someone, and are not rules in this sense, so an agent can add one without a person. When one stops a change, the refusal shows which test failed, the change that added it, who or what wrote it, the claim it supports, and which person accepted it. If it supports no claim or no person accepted it, the refusal says so. It can be questioned from there in the same way.
-  - A hold stops others until it is lifted: a paused queue, a freeze on merging, a blocking review, or access taken away. Each shows who placed it, why, and who can lift it. A pause or freeze placed by an agent has an end time. An agent's blocking review can be dismissed, with a reason, by anyone whose approval of that change would count.
+  - A hold stops others until it is lifted: a paused queue, a freeze on merging, a blocking review, or access taken away. Each shows who placed it, why, and who can lift it. A pause or freeze placed by an agent ends after a day at most, unless policy sets another limit, and only a person can extend it or let an agent place another within a day of it. An agent's blocking review can be dismissed, with a reason, by anyone whose approval of that change would count.
   - What an agent says in a message, its memory, or a guidance file is never a rule, and Plumbline refuses nothing because of it.
   - If the person who agreed to a rule leaves, the rule stays in force, and those who can change it are asked to confirm or remove it.
 - **FAC-29 What agents told each other.** What agents write to each other can be read as a story. This covers direct messages, messages between a run and its helpers, notes on tickets, comments on pull requests, and shared memory. The page says what it does not cover, such as files, and what outside agents (FAC-4) tell each other elsewhere.
@@ -524,7 +538,7 @@ Checks, deployments, and agent automations are all workflows. This section cover
   - Messages are kept as long as the place they were written in keeps them. The page says when some are gone, and a retelling goes when its messages do.
   - Without a model provider, the groups and the original messages are still there, and the page says why there is no retelling.
 - **FAC-30 Odd behavior.** Plumbline flags agent work whose recorded actions a person should look at.
-  - It flags at least work that weakens a check (EV-10) which the same work had failed, that tries an action more than twice after being refused it, that tries to reach what it is not allowed to (FAC-15), or that reports something the record does not show, such as tests passing that never ran.
+  - It flags at least work that weakens a check (EV-10) which the same work had failed, that tries an action more than twice after being refused it, within a period shown on the page, that tries to reach what it is not allowed to (FAC-15), or that reports something the record does not show, such as tests passing that never ran.
   - Work is looked at as a whole: everything done for the same ticket or pull request, a run with all its helpers, and repeated runs of the same agent. Splitting it over several runs does not avoid a flag. The flag names every run involved, and the results of flagged work include anything one of those runs had a part in.
   - Flags come from what Plumbline recorded. The agent's own account counts only as something to compare with the record.
   - A flag says what happened, in order, with a link to each action, and why that is unusual. It is a reason to look, not a finding of fault. It goes to the sponsors of the agents involved and to administrators, and shows each of them only what they may read.
@@ -532,6 +546,23 @@ Checks, deployments, and agent automations are all workflows. This section cover
   - Only a person can close a flag, as harmless or as a problem, with a reason: a sponsor of an agent involved, or someone with manage access. Policy can require someone other than a sponsor. No agent can remove, close, or hide one. Only a person can change the outcome later, and the record of each step stays.
   - Held results are released when the flag is closed as harmless. When it is a problem, they stay held until it has been repaired and a person accepts the new version.
   - The page lists what is watched for and what is not, how often each kind of flag was closed as harmless, and who turned any kind off. Work by outside agents (FAC-4) and by clients acting for a person (ACC-11) is only partly recorded, and is listed as such. No flags does not mean that nothing is wrong, and the page says so.
+- **FAC-31 An agent of one's own.** Each person can have an agent that works for them across Plumbline, so that directing many agents can be one conversation.
+  - It takes a request in plain words, hands the parts to other agents or workflows, follows them, and comes back with the result or with a question it could not settle. The person can always see whom it asked for what.
+  - It is an agent like any other, with that person as sponsor. It can do no more than the person has allowed it, and nothing that needs a person (ACC-11). What it writes is shown as written by it, never by the person.
+  - The box in NAV-12 and direct messages with it are one conversation. The box keeps its own rule, that an action worked out from the person's words waits for them to agree. Work the person has agreed to hand over goes on without further questions, within its budget.
+  - The conversation is private to the person (FAC-27). A request the person made may be passed on. Plumbline shows them its exact text the first time it goes to a new place, and keeps every such text where they can see it. Nothing else from the conversation goes with it unless they agree to exactly that text.
+  - A person can give it standing requests, such as "tell me when a customer reports a payment problem". They are listed, say when they last did something, and can be changed or ended.
+  - What it remembers follows FAC-18, so what comes from its conversation with the person is seen by no one else. Policy can turn personal agents off or limit what they may do. When the person leaves, the agent ends once its open work has been handed over, and nobody else takes it over.
+- **FAC-32 Corrections that last.** When a person sends work back, rejects it, reverts it, or corrects an agent in conversation, they can say that it should hold from now on.
+  - Plumbline proposes where to keep it: this agent's memory, its instructions, the repository's guidance (FAC-5), or a rule (FAC-28). It shows the exact text and which agents it will reach.
+  - It is kept only when someone who may change that place agrees. A correction to guidance in a repository is a pull request like any other.
+  - A correction from someone without write access is untrusted content (ACC-14). It is only a proposal, and is marked as such to whoever decides to keep it.
+  - Later runs show which corrections they were given. If the same correction is needed again, the person is told that the earlier one did not work, and can make it a check or a rule instead.
+  - Corrections can be listed, changed, and retired. Two that contradict each other are shown together, for a person to settle.
+- **FAC-33 Spot checks.** Policy can have a share of the work that no person looked at, such as unattended merges and closed tickets, picked for a person to look at afterwards. That person took no part in it and does not sponsor an agent that did. Where there is nobody else with access, one who did may look, and the result says so.
+  - Plumbline picks at random, with a larger share where the risk is higher. No agent can influence the choice or learn of it before its work has ended, and the choice can be verified later.
+  - The person sees what was asked, what was done, and the evidence, and says whether they would have accepted it, and why if not. A problem can be reverted (PR-16), flagged (FAC-30), or turned into a correction (FAC-32) from there.
+  - Results count in FAC-22. They say how much was looked at out of how much, and claim nothing about quality where too little was. Checks that nobody did are shown as not done.
 
 ### 7.11 Chat (CHAT)
 
@@ -598,6 +629,18 @@ Checks, deployments, and agent automations are all workflows. This section cover
   - The box can do nothing the person could not. A command the person picks by name is their own action. When a model works out what to do from their words, the box shows the exact action and waits for the person to agree before anything changes. The record says that a model suggested it. Apart from the person's own words in the box, everything it reads, on the screen or elsewhere, is untrusted to it (FAC-14). An action that needs a person still asks for that person's own confirmation (ACC-11).
   - Every other page is reached from the object it belongs to, from the box, or from one list of all pages, which can be searched. No page is reached only by knowing its address.
   - Details start closed, and what is closed says what it holds, such as "12 bot comments". What EV-1 and PR-8 put in plain view, such as claims without support and comments from people, stays open. Anything that stops work or warns is never only behind a menu or a closed part: a refusal, a hold, a weakened check, a flag, lost connection, or the emergency stop for those who can use it.
+- **NAV-13 Since you were away.** After an absence, one screen tells a person what happened in what they follow or are responsible for.
+  - In this order: what waits for them now, what was decided without them and by whom or by which default, how each goal moved, what merged or was deployed with no person involved, flags, and what was spent.
+  - It fits on one screen however much happened. It says how much it leaves out, and every line opens what it stands for.
+  - The items and numbers come from the record. Where a model writes the words, they are marked as such, and the messages it reads are untrusted to it (FAC-14). Without a model provider the same items are shown as a plain list.
+  - It covers only what the person may read. They can choose the period, and get it as a daily or weekly summary (NAV-4).
+- **NAV-14 Fewer questions.** Questions for people are the scarcest thing agents spend, and Plumbline keeps them few.
+  - The same question from several agents or runs is shown as one, with everyone who asked, and one answer settles it for all of them. The person can take one out and answer it separately. A combined question lists what each asker will do. Approvals under FAC-9 can be shown together, but each action is listed and agreed to by itself.
+  - After several like answers, Plumbline offers a standing answer. It states the kind of action, the places, the largest size or cost it covers, and until when. Plumbline compares these with what will actually be done, taken from the record and not from the asker's words, and holds the run to them. A question that cannot be compared this way goes to a person.
+  - A standing answer is a rule (FAC-28). Only a person can set one, and only for questions they may answer themselves. It ends when they no longer may. Each use is recorded and shown in NAV-13, and a question that a person asks again after one goes to a person (LIFE-6).
+  - A standing answer never gives an approval under FAC-9, accepts untrusted content, or stands in where a person's own confirmation is needed.
+  - A person can hand one question, or all of theirs for a period, to another person who may answer them. The asker sees who has it now.
+  - For each agent and workflow, its sponsor or owner can see how many questions it asked, how long they waited, and how often the answer was the one it had recommended.
 
 ### 7.14 Administration, import, and export (ADM)
 
@@ -724,10 +767,11 @@ These tables are complete: a move that is not listed is refused. "System" means 
   |---|---|---|---|
   | (new) | Open | Asked | Anyone in the conversation, or a run |
   | Open | Answered | An option was chosen | Those named, or as in ACC-13. A person where policy requires one |
+  | Open | Answered | A standing answer applies (NAV-14) | System |
   | Open | Expired | The deadline passed, and the stated default applies (FAC-8) | System |
   | Open | Withdrawn | No longer needed, or the run that asked has ended | Asker, system |
 
-  All but open are final. Only the first answer counts, and later ones are told so. Changing one's mind means asking a new decision linked to the old one.
+  All but open are final. Only the first answer counts, and later ones are told so. Changing one's mind means asking a new decision linked to the old one. No standing answer applies to one that a person asks again.
 - **LIFE-7 Deployment.**
 
   | From | To | What moves it | Who |

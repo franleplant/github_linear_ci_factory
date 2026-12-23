@@ -84,7 +84,7 @@ impl Command for CreateTeam {
         let me = tx.actor().member.clone();
         // The creator cannot manage a place that does not exist yet.
         tx.as_system("a new team is managed by whoever created it", |tx| {
-            tx.put(&place)?;
+            tx.put_new_place(&place)?;
             tx.put(&TeamMember { team: i.handle.clone(), member: me.clone() })?;
             let members = Subject::Team(i.handle.clone());
             tx.put(&Grant { scope: scope.clone(), subject: members, level: Level::Write })?;
@@ -241,6 +241,9 @@ impl Command for GiveAccess {
         let own = match &i.to {
             Subject::Member(m) => {
                 let to = member(tx, m)?;
+                if to.role == rule::Role::Guest && i.level == names::LevelName::Manage {
+                    return Err(Fault::invalid(GUEST));
+                }
                 actor.as_ref().is_some_and(|a| is_own(a, &to))
             }
             Subject::Team(t) => {

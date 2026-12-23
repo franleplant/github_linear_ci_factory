@@ -2,7 +2,9 @@
 //! relied on, and the results of checks about it.
 
 use ::pulls::Pull;
+use ::pulls::model::Tried;
 use code::model::{BranchDeleted, BranchMoved, Changed, HEADS, Ref, Repo, RepoState};
+use code::packs::Reader;
 use kernel::access::Copy;
 use kernel::{Event, EventType, Fault, Scope, Tx, View};
 use objects::object::Mode;
@@ -71,6 +73,17 @@ pub fn on_repository(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
 fn is_outside(v: &View, repo: &Repo) -> Result<bool, Fault> {
     Ok(v.get::<Copy>(&repo.scope().0)?.is_some())
 }
+/// The last contents of each pull request that lands with this move of the default branch. What lands can
+/// differ from what its authors wrote.
+fn landing(v: &View, repo: &Repo, code: &Reader, from: Oid, to: Oid) -> Result<Vec<Oid>, Fault> {
+    let mut all = Vec::new();
+    for c in Trust.between(v, &repo.id, Some(&from.to_string()), &to.to_string())? {
+        for p in v.by::<Pull>("landed", &(&repo.id, &c), None, usize::MAX)?.items {
+            all.push(code.commit(p.head).map_err(code::packs::fault)?.tree);
+        }
+    }
+    Ok(all)
+}
 /// The workflows at a commit, and who accepted what changed in them since `from`.
 fn read(v: &View, repo: &Repo, from: Option<Oid>, commit: Oid) -> Result<Vec<CodeFile>, Fault> {
     let code = repo.reader(v)?;
@@ -81,19 +94,32 @@ fn read(v: &View, repo: &Repo, from: Option<Oid>, commit: Oid) -> Result<Vec<Cod
     if folder.mode != Mode::Folder {
         return Ok(Vec::new());
     }
+    let landing = from.map(|from| landing(v, repo, &code, from, commit)).transpose()?.unwrap_or_default();
+    let text = |id: Oid| -> Result<String, Fault> {
+        let bytes = code.blob(id).map_err(damaged)?;
+        // Cut short it cannot be read, which its page then says.
+        Ok(String::from_utf8_lossy(&bytes[..bytes.len().min(LARGEST)]).into_owned())
+    };
     let mut files = Vec::new();
     for e in code.tree(folder.id).map_err(damaged)?.into_iter().take(FILES) {
         let Ok(name) = String::from_utf8(e.name) else { continue };
         if !name.ends_with(".toml") || !matches!(e.mode, Mode::File | Mode::Executable) {
             continue;
         }
-        let bytes = code.blob(e.id).map_err(damaged)?;
-        // Cut short it cannot be read, which its page then says.
-        let text = String::from_utf8_lossy(&bytes[..bytes.len().min(LARGEST)]).into_owned();
         let path = format!("{FOLDER}/{name}");
         let old = before.map(|t| walk::at_path(&code, t, &path).map_err(damaged)).transpose()?.flatten();
-        let accepted = code::accept::accepted(v, repo, &path, old.map(|o| o.id), Some(e.id))?;
-        files.push(CodeFile { path, text, accepted_by: accepted.map(|a| a.by.member) });
+        let old = old.map(|o| o.id);
+        let (mut accepted_by, mut written) = (Vec::new(), Vec::new());
+        if old != Some(e.id) {
+            accepted_by.extend(code::accept::accepted(v, repo, &path, old, Some(e.id))?.map(|a| a.by.member));
+            for tree in &landing {
+                let theirs = walk::at_path(&code, *tree, &path).map_err(damaged)?.map(|f| f.id);
+                if let Some(id) = theirs.filter(|id| *id != e.id && Some(*id) != old) {
+                    written.push(text(id)?);
+                }
+            }
+        }
+        files.push(CodeFile { path, text: text(e.id)?, accepted_by, written });
     }
     Ok(files)
 }
@@ -309,6 +335,17 @@ impl Code for Trust {
             Ok(v.get::<Repo>(&id.to_owned())?.is_some_and(|r| r.state != RepoState::Active))
         })
     }
+    fn was_accepted(&self, v: &View, event: &serde_json::Value) -> Result<bool, Fault> {
+        // It says which pull request and which commits, and nothing that anyone wrote.
+        if event["kind"] != Tried::KIND {
+            return Ok(false);
+        }
+        v.as_system("whether a run may be given secrets depends on it", |v| {
+            let Some(id) = event["data"]["pull"].as_u64() else { return Ok(false) };
+            let Some(p) = v.get::<Pull>(&id)? else { return Ok(false) };
+            Ok(event["data"]["head"] == p.head.to_string() && v.is_trusted(&Scope::repo(&p.repo), &p.content)?)
+        })
+    }
     fn is_trusted(&self, v: &View, repo: &str, commit: &str) -> Result<bool, Fault> {
         v.as_system("whether a run may be given secrets depends on it", |v| {
             let (Some(r), Ok(id)) = (v.get::<Repo>(&repo.to_owned())?, commit.parse::<Oid>()) else { return Ok(false) };
@@ -316,7 +353,13 @@ impl Code for Trust {
             let refs = v.list::<Ref>(&(repo,), None, usize::MAX)?.items;
             let mut good = Vec::new();
             for f in refs {
-                if v.is_trusted(&scope, f.origin())? {
+                // What a pull request would leave on its target branch is as good as its commits,
+                // whoever or whatever put them together.
+                let pull = f.name().strip_prefix("refs/pull/").and_then(|n| n.strip_suffix("/merge"));
+                let pull = pull.filter(|_| f.target() == id).and_then(|n| n.parse::<u64>().ok());
+                let pull = pull.map(|n| v.get::<Pull>(&n)).transpose()?.flatten();
+                let origin = pull.as_ref().map_or(f.origin(), |p| &p.content);
+                if v.is_trusted(&scope, origin)? {
                     if f.target() == id {
                         return Ok(true);
                     }

@@ -99,6 +99,8 @@ plumbline code push web '[{"name": "refs/heads/next", "to": "1111111111111111111
 
 A rule says what has to be true before a branch changes. It covers one branch, or every branch that matches a pattern. When several rules cover a branch, all of them apply.
 
+A person who manages the repository sets rules on screen, so that nothing done by a program can loosen them. Anyone who can read the repository can read its rules.
+
 ```sh
 plumbline rules propose code.set_rule '{"repo": "web", "rule": {"pattern": "main", "checks": ["test"], "approvals": 1}}' "So that main always works"
 # A person agrees to it in Plumbline, under Agents, Rules.
@@ -120,3 +122,5 @@ Every version of a rule is kept, with who set it.
 plumbline code rule-history web $RULE
 plumbline code remove-rule web $RULE "Nobody needs it any more"   # refused
 ```
+
+The files `.forge/owners` and `.forge/critical` are rules too. Once a repository has code, a push that changes them on a protected branch or the default one is refused. Open a pull request for it, which a person who manages the repository accepts, or change them on screen.

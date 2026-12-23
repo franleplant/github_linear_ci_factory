@@ -1,10 +1,9 @@
 import { Bot, CircleHelp, CloudOff, Contrast, Keyboard, LogOut, Menu as MenuIcon, Search, UserRound } from "lucide-react";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
-import { org, rememberOrg, signOut, useLive, useRead } from "../api/client";
+import { type Refusal, org, rememberOrg, signOut, useLive, useRead } from "../api/client";
 import type { Member } from "../api/ops.gen";
 import { ConfirmPerson } from "../account/ConfirmPerson";
-import { NoWayIn } from "../account/NoWayIn";
 import { Personal } from "../account/Personal";
 import { areas, start } from "../areas";
 import { Arrivals } from "../areas/inbox/notify";
@@ -21,6 +20,7 @@ import { Confirm } from "./Confirm";
 import { PlumbMark } from "./Mark";
 import { Switcher } from "./Switcher";
 import { Standing } from "./Standing";
+import { Visitor } from "./Visitor";
 import { Appearance, ForAgents, Shortcuts } from "./dialogs";
 import "./shell.css";
 
@@ -226,7 +226,13 @@ function Organization() {
   useEffect(() => {
     if (inside) rememberOrg();
   }, [inside]);
-  if (me.error?.refusal.code === "sign_in") return <NoWayIn refusal={me.error.refusal} />;
+  // They may still see what is public here. A page that asks who they are asks again, and in the
+  // meantime there is neither an answer nor a refusal, so the last refusal stands until an answer.
+  const [refusal, setRefusal] = useState<Refusal>();
+  if (me.error && me.error.refusal !== refusal) setRefusal(me.error.refusal);
+  if (inside && refusal) setRefusal(undefined);
+  if (refusal?.code === "sign_in") return <Visitor refusal={refusal} />;
+  if (me.data?.role === "outsider") return <Visitor me={me.data} />;
   if (me.data)
     return (
       <Areas.Provider value={areas}>

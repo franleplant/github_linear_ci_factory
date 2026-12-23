@@ -97,7 +97,9 @@ fn tokens(text: &str) -> Result<Vec<Token>, String> {
             out.push(Token::Value(rest[1..end].into()));
             taken = end + 1;
         } else if c.is_ascii_digit() {
-            taken = rest.find(|c: char| !c.is_ascii_digit() && c != '.').unwrap_or(rest.len());
+            // After a dot it is a position in a list, and another dot goes on from there: items.0.id.
+            let place = matches!(out.last(), Some(Token::Sign(".")));
+            taken = rest.find(|c: char| !c.is_ascii_digit() && (place || c != '.')).unwrap_or(rest.len());
             let n: serde_json::Number =
                 rest[..taken].parse().map_err(|_| format!("{} is not a number.", &rest[..taken]))?;
             out.push(Token::Value(n.into()));
@@ -437,7 +439,7 @@ mod tests {
     use serde_json::json;
 
     fn about() -> Value {
-        json!({ "event": { "kind": "code.pushed", "data": { "branch": "main", "files": ["a.rs", "b.md"], "n": 3 } } })
+        json!({ "event": { "kind": "code.pushed", "data": { "branch": "main", "files": ["a.rs", "b.md"], "n": 3, "parts": [{}, { "names": ["b"] }] } } })
     }
 
     #[test]
@@ -449,6 +451,7 @@ mod tests {
             ("not (event.data.n == 3)", false),
             ("'a.rs' in event.data.files", true),
             ("event.data.files.1 matches '*.md'", true),
+            ("event.data.parts.1.names.0 == 'b' && 1.5 < 2", true),
             ("event.data.missing == null", true),
             ("event.data.missing", false),
             ("event.data.branch in ['main', 'release']", true),
@@ -506,7 +509,8 @@ mod tests {
             "[a-z ]{0,5}".prop_map(|s| Expr::Value(s.into())),
             (0..9_i64).prop_map(|n| Expr::Value(n.into())),
             any::<bool>().prop_map(|b| Expr::Value(b.into())),
-            prop::collection::vec("x[a-z]{0,3}|event|data|branch", 1..4).prop_map(Expr::Path),
+            ("x[a-z]{0,3}|event", prop::collection::vec("x[a-z]{0,3}|data|branch|0|[1-9][0-9]?", 0..4))
+                .prop_map(|(first, rest)| Expr::Path([vec![first], rest].concat())),
         ];
         leaf.prop_recursive(4, 24, 3, |inner| {
             let op = prop::sample::select(vec![

@@ -5,12 +5,12 @@
 .run-meta .workflows-about { display: block; min-inline-size: 0; max-inline-size: min(48ch, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workflows-lead { display: inline-flex; align-items: center; min-inline-size: 104px; }
 /* In a list of runs the same fact stands in the same place on every line. */
-.row-end:has(> .meta > .run-columns) { flex: none; inline-size: min(68%, 780px); min-inline-size: 0; }
+.row-end:has(> .meta > .run-columns) { flex: 0 1 min(68%, 780px); min-inline-size: 0; }
 .meta:has(> .run-columns) { inline-size: 100%; min-inline-size: 0; }
-.run-columns { display: grid; inline-size: 100%; grid-template-columns: minmax(0, 1fr) 72px 64px 72px; align-items: center; gap: 0 var(--s4); }
-.run-columns[data-place] { grid-template-columns: minmax(0, 1fr) 72px minmax(0, 120px) 64px 72px; }
+.run-columns { display: grid; inline-size: 100%; grid-template-columns: minmax(0, 1fr) 64px 64px 48px; align-items: center; gap: 0 var(--s3); }
+.run-columns[data-place] { grid-template-columns: minmax(0, 1fr) 64px minmax(0, 120px) 64px 48px; }
 .run-columns > * { min-inline-size: 0; }
-.run-columns > .run-cause { display: flex; align-items: center; gap: 0.35em; white-space: pre-wrap; }
+.run-columns > .run-cause { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35em; white-space: pre-wrap; }
 .run-columns .workflows-about { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-columns > .run-place { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-columns > .run-took, .run-columns > time { text-align: end; white-space: nowrap; }
@@ -37,7 +37,7 @@
 .workflows-step { border-block-end: 1px solid var(--line); scroll-margin-block: 80px; min-inline-size: 0; }
 .workflows-steps .workflows-steps { padding-inline-start: var(--s5); }
 .workflows-steps .workflows-steps > .workflows-step:last-child { border-block-end: 0; }
-.step-line { display: grid; grid-template-columns: 16px minmax(120px, auto) auto auto minmax(80px, 1fr) 72px 116px; align-items: center; gap: var(--s2); inline-size: 100%; min-block-size: var(--row); padding: 0; border: 0; background: none; text-align: start; cursor: pointer; }
+.step-line { display: grid; grid-template-columns: 16px minmax(120px, auto) auto auto minmax(80px, 1fr) 72px 88px 116px; align-items: center; gap: var(--s2); inline-size: 100%; min-block-size: var(--row); padding: 0; border: 0; background: none; text-align: start; cursor: pointer; }
 .step-line > * { grid-row: 1; }
 .step-line > .chevron { grid-column: 1; }
 .step-line > .step-name { grid-column: 2; font-weight: 500; overflow-wrap: anywhere; }
@@ -45,7 +45,9 @@
 .step-line > .muted { grid-column: 4; }
 .step-line > .length { grid-column: 5; }
 .step-line > .step-time { grid-column: 6; text-align: end; color: var(--muted); }
-.step-line > .status { grid-column: 7; }
+.step-line > .step-cost { grid-column: 7; text-align: end; color: var(--muted); font-variant-numeric: tabular-nums; }
+.step-line > .status { grid-column: 8; }
+.workflows-made { list-style: none; padding: 0; display: grid; gap: var(--s2); }
 .step-line:hover { background: var(--surface); }
 .chevron, .log-part summary > .lucide { color: var(--muted); }
 .step-line[aria-expanded="true"] > .chevron, .log-part[open] > summary > .lucide { rotate: 90deg; }
@@ -220,7 +222,7 @@
   .step-line { grid-template-columns: 16px minmax(0, 1fr) auto; row-gap: 0; }
   .step-line > .step-name { grid-column: 2; }
   .step-line > .status { grid-column: 3; }
-  .step-line > .step-time, .step-line > .length, .step-line > .tag, .step-line > .muted { display: none; }
+  .step-line > .step-time, .step-line > .step-cost, .step-line > .length, .step-line > .tag, .step-line > .muted { display: none; }
   .workflows-steps .workflows-steps, .step-inside { padding-inline-start: var(--s3); }
   .test-history > li { grid-template-columns: 80px minmax(0, 1fr) auto; }
   .test-history .length, .test-history li > .muted { display: none; }
@@ -266,3 +268,9 @@
 .workflows-chain { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); margin: 0; padding: 0; list-style: none; color: var(--muted); }
 .workflows-chain li + li::before { content: "›"; margin-inline-end: var(--s2); }
 .workflows-chain li:last-child { color: var(--text); font-weight: 500; }
+
+.workflows-members {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}

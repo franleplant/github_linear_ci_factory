@@ -43,7 +43,7 @@ level = "checked_within_limits"
 covers = "code"
 file = "crates/rules/src/access.rs"
 check = "no_one_gives_what_they_do_not_have_and_no_agent_raises_itself"
-limits = "All inputs of the rule, one change at a time. Budgets and workflow limits are not built yet."
+limits = "All inputs of the rule, one change at a time. Budgets are covered by `an_agent_never_raises_a_budget_that_holds_it`."
 
 [[claim]]
 supports = ["ACC-12", "ACC-13"]
@@ -106,7 +106,7 @@ level = "checked_within_limits"
 covers = "code"
 file = "crates/rules/src/trust.rs"
 check = "no_secret_after_anything_untrusted"
-limits = "Sequences of up to 6 reads. The runner that hands out secrets is not built yet."
+limits = "Sequences of up to 6 reads. That the runner asks before it hands one out is shown by the area for workflows."
 
 [[claim]]
 supports = ["ACC-14", "G14"]
@@ -382,6 +382,7 @@ covers = "code"
 file = "web/e2e/who.spec.ts"
 check = "an invitation by link works once, for a guest of one team"
 limits = "One guest and one team."
+completes = true
 
 [[claim]]
 supports = ["QUAL-6", "QUAL-7"]
@@ -393,13 +394,14 @@ check = "the way in, and a person's own pages, are held to the same"
 limits = "A program finds only part of what WCAG asks. The steps after an email code are not checked one by one."
 
 [[claim]]
-supports = ["ACC-11", "ACC-5"]
-claim = "A ticket, its notes and its history name the program that acted for a person and who answers for an agent, and name no program when the person acted themselves."
+supports = ["ACC-4", "ACC-5", "ACC-11"]
+claim = "In the browser, a ticket and its history, messages and decisions name the program that acted for a person and who answers for an agent, and name no program when the person acted themselves. An agent is told apart also where only its name is written."
 level = "tested"
 covers = "code"
 file = "web/e2e/who.spec.ts"
 check = "what a program did for a person says so, and what the person did does not"
-limits = "Tickets only. Pull requests, evidence, agents and workflows are not covered yet."
+limits = "One person, one program and one agent. That each other area keeps the program and the run is shown by `every_answer_that_says_who_did_something_can_say_through_which_program`, and how they look there by the scripts of those areas."
+completes = true
 
 [[claim]]
 supports = ["G9", "ACC-12"]
@@ -408,7 +410,8 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/authority.rs"
 check = "a_run_acts_with_what_its_owner_and_its_workflow_have_at_that_moment"
-limits = "Every level of the owner with a workflow that may read or write, for one kind of action. Steps run by agents are not built yet."
+limits = "Every level of the owner with a workflow that may read or write, for one kind of action. Steps run by agents are covered by the area for agents."
+completes = true
 
 [[claim]]
 supports = ["ACC-5", "G9"]
@@ -435,7 +438,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/authority.rs"
 check = "no_one_gives_a_workflow_what_they_do_not_have"
-limits = "Written cases for access to places. Budgets are not covered."
+limits = "Written cases for access to places. Budgets have a claim of their own."
 
 [[claim]]
 supports = ["ACC-5", "ACC-11"]
@@ -447,13 +450,23 @@ check = "what_is_written_through_a_program_or_a_run_says_so_wherever_it_is_kept"
 limits = "Written cases, for the areas of tickets and projects only. An edit made offline is kept the same way and is not tried here. How it is shown is another claim."
 
 [[claim]]
-supports = ["G8", "ACC-3", "ACC-13"]
+supports = ["G8"]
 claim = "Whatever an owner does in private places with any operation of any area, a guest or member without access who names the same things is told none of the texts and changes nothing there."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/nobody_learns.rs"
 check = "nobody_learns_or_changes_what_they_have_no_access_to"
-limits = "100 random histories of 1,500 steps, about 50,000 requests without access. Finds texts and events, and not that something exists, which `an_outsider_cannot_tell_what_is_there` looks for. Up to a third of the operations, about one in eight today, are never carried out by an insider, and are only shown to refuse. Requests run in the engine and not over the network. Operations of the runner program are asked without a machine's key."
+limits = "100 random histories of 1,500 steps, about 50,000 requests without access. Finds texts and events, and not that something exists, which `an_outsider_cannot_tell_what_is_there` looks for. Up to a quarter of the operations, about one in five today, are never carried out by an insider, and are only shown to refuse. Requests run in the engine and not over the network. Operations of the runner program are asked without a machine's key."
+completes = true
+
+[[claim]]
+supports = ["ACC-3", "ACC-13"]
+claim = "Whatever an owner does in private places with any operation of any area, a guest or member without access who names the same things is told none of the texts and changes nothing there."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/nobody_learns.rs"
+check = "nobody_learns_or_changes_what_they_have_no_access_to"
+limits = "100 random histories of 1,500 steps, about 50,000 requests without access. Finds texts and events, and not that something exists, which `an_outsider_cannot_tell_what_is_there` looks for. Up to a quarter of the operations, about one in five today, are never carried out by an insider, and are only shown to refuse. Requests run in the engine and not over the network. Operations of the runner program are asked without a machine's key."
 
 [[claim]]
 supports = ["ACC-1", "ADM-9"]
@@ -535,3 +548,39 @@ covers = "code"
 file = "crates/sim/tests/who_did_it.rs"
 check = "every_answer_that_says_who_did_something_can_say_through_which_program"
 limits = "Goes by the names of fields, such as `by` and `set_by`, and by the types that operations declare. 22 fields that mean something else are listed with the reason. Whether an operation fills it in, and whether a screen shows it, are other claims."
+
+[[claim]]
+supports = ["ACC-12"]
+claim = "An agent never gets more from a budget that it is held to: neither a higher limit nor one that starts again sooner."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/budget.rs"
+check = "an_agent_never_gets_more_from_its_own_budget"
+limits = "All amounts, for up to 1,000 times that a budget starts again within a year. Which budgets hold an agent is not part of the rule."
+
+[[claim]]
+supports = ["ACC-12"]
+claim = "Even with manage access everywhere, an agent cannot raise a budget that its own work or that of an agent it made may count against, whether it sets the budget or saves the agent. A person can."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/authority.rs"
+check = "an_agent_never_raises_a_budget_that_holds_it"
+limits = "Written cases, with an agent that made one that made another. Budgets of a team, a repository or the organization count as holding every agent, also one that never works there. What a workflow may cost in one run is a limit of its text, and is accepted with it (CODE-18)."
+
+[[claim]]
+supports = ["ACC-13", "G8"]
+claim = "Every row of the table in ACC-13 holds in operations that do what it says, for everyone it tells apart, in person and through a program."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/table.rs"
+check = "every_row_of_the_table_holds_in_the_operations_that_do_it"
+limits = "31 operations, one to five for each row, on one public repository and one public team. Of the last row only accepting changed rules of a pull request is tried, and opening a terminal is not. Git pushes have claims of their own."
+
+[[claim]]
+supports = ["ACC-13", "ACC-3"]
+claim = "A guest reads or writes where they are invited, and never manages: not when given it, not when invited, not through a team, and not after being made a guest."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/table.rs"
+check = "a_guest_never_manages"
+limits = "Written cases for a team. That it holds for every place and level is proved for the rule by `a_guest_sees_only_public_things_and_invitations`."

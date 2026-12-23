@@ -15,7 +15,8 @@
 .chat-side nav a .lucide { inline-size: 15px; block-size: 15px; margin-inline: 2.5px; }
 .chat-side nav a:hover { background: var(--sunk); color: var(--text); }
 .chat-side nav a[data-unread="true"] { color: var(--text); font-weight: 600; }
-.chat-side nav a[data-muted="true"]:not([data-unread="true"]) { opacity: 0.75; }
+/* Only the sign is dimmed, because a paler name is hard to read. */
+.chat-side nav a[data-muted="true"]:not([data-unread="true"]) > .lucide { opacity: 0.5; }
 .chat-side nav a.active { background: var(--chosen); color: var(--text); font-weight: 500; }
 .chat-side > footer { display: flex; align-items: center; gap: var(--s1); margin-block-start: auto; position: sticky; inset-block-end: calc(-1 * var(--s3)); padding-block: var(--s2); background: var(--bg); }
 .chat-side .my-status { flex: 1; min-inline-size: 0; justify-content: flex-start; padding: 0 var(--s2); }

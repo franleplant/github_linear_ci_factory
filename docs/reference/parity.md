@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-559 views and actions. 519 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+575 views and actions. 534 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -53,7 +53,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Signed-in devices | account | `account_devices` | `plumbline account devices` |
 | Edit your name | account | `account_edit` | `plumbline account edit` |
 | Join organization | account | `account_join` | `plumbline account join` |
-| Your account | account | `account_me` | `plumbline account me` |
+| Your account | account, everywhere | `account_me` | `plumbline account me` |
 | Your organizations | account, code, everywhere | `account_organizations` | `plumbline account organizations` |
 | Remove email address | account | `account_remove_email` | `plumbline account remove-email` |
 | Remove passkey | account | `account_remove_passkey` | `plumbline account remove-passkey` |
@@ -226,7 +226,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Remove key | code | `code_remove_key` | `plumbline code remove-key` |
 | Remove branch rule | code | `code_remove_rule` | `plumbline code remove-rule` |
 | Repositories | agents, code, everywhere, evidence, pulls, workflows | `code_repositories` | `plumbline code repositories` |
-| Repository | code, evidence, pulls | `code_repository` | `plumbline code repository` |
+| Repository | code, everywhere, evidence, pulls | `code_repository` | `plumbline code repository` |
 | Restore repository | code | `code_restore` | `plumbline code restore` |
 | Rule history | Not on screen | `code_rule_history` | `plumbline code rule-history` |
 | Branch rules | code | `code_rules` | `plumbline code rules` |
@@ -392,6 +392,26 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | How much needs you | home | `home_count` | `plumbline home count` |
 | Look at what needs you | home | `home_look` | `plumbline home look` |
 | Now | home | `home_show` | `plumbline home show` |
+
+## imports
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Accept import | imports | `imports_accept` | `plumbline imports accept` |
+| Import | imports | `imports_begin` | `plumbline imports begin` |
+| Import conflicts | imports | `imports_conflicts` | `plumbline imports conflicts` |
+| Import | imports | `imports_get` | `plumbline imports get` |
+| What was found | imports | `imports_items` | `plumbline imports items` |
+| Imports | imports | `imports_list` | `plumbline imports list` |
+| Match person | imports | `imports_match_person` | `plumbline imports match-person` |
+| Not imported | imports | `imports_missed` | `plumbline imports missed` |
+| Imported from | Not on screen | `imports_of` | `plumbline imports of` |
+| People in an import | imports | `imports_people` | `plumbline imports people` |
+| Repeat import | imports | `imports_repeat` | `plumbline imports repeat` |
+| Settle conflict | imports | `imports_settle_conflict` | `plumbline imports settle-conflict` |
+| Import sources | imports | `imports_sources` | `plumbline imports sources` |
+| Read import | imports | `imports_start` | `plumbline imports start` |
+| Stop import | imports | `imports_stop` | `plumbline imports stop` |
 
 ## inbox
 
@@ -560,7 +580,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | New pull request | pulls | `pulls_create` | `plumbline pulls create` |
 | Changed lines | pulls | `pulls_diff` | `plumbline pulls diff` |
 | Edit pull request | pulls | `pulls_edit` | `plumbline pulls edit` |
-| Pull request | agents, pulls, queue | `pulls_get` | `plumbline pulls get` |
+| Pull request | agents, everywhere, pulls, queue | `pulls_get` | `plumbline pulls get` |
 | Ask an agent | pulls | `pulls_hand_over` | `plumbline pulls hand-over` |
 | History | pulls | `pulls_history` | `plumbline pulls history` |
 | Pull requests | evidence, pulls, queue, tickets | `pulls_list` | `plumbline pulls list` |
@@ -648,6 +668,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Who can fix it | workflows | `runs_helpers` | `plumbline runs helpers` |
 | Runs | tickets, workflows | `runs_list` | `plumbline runs list` |
 | Log | workflows | `runs_log` | `plumbline runs log` |
+| What a run made | workflows | `runs_made` | `plumbline runs made` |
 | Open terminal | workflows | `runs_open_terminal` | `plumbline runs open-terminal` |
 | Pause run | agents, workflows | `runs_pause` | `plumbline runs pause` |
 | Say what happened | workflows | `runs_record_step` | `plumbline runs record-step` |
@@ -839,6 +860,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Accept a repaired version. After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. Any other version stays held.
 - Decide about a flag. Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.
 - Change what is watched for. Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.
+- Accept import. Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.
 - Accept commits from outside. Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.
 - Accept change to rules. Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.
 - Show to everyone. Puts a comment by a program or agent among those of people, with your name on it.
@@ -847,7 +869,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Agree to a proposed rule. Makes a proposed rule count from now on, exactly as you read it. Refused if its text changed since, or the rule that it changes did.
 - Confirm a rule. Says that a rule should stay as it is, and that you stand behind it from now on. For rules whose person is gone, and those that were brought in without a reason.
 - Say what happened. For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.
-- Accept workflow. Accepts a change to a workflow that waits: one in a repository that lets it do more than before, or any change where a second person is asked for. Until then the earlier version runs.
+- Accept workflow. Accepts a change to a workflow that waits, and until then the earlier version runs. Where nothing waits, it accepts the version in force as it stands: the agents and people who made it no longer limit it, and what you may do at this moment does.
 - Confirm what a policy reserves for a person.
 
 ## Addresses that are not operations

@@ -7,6 +7,7 @@
 pub mod access;
 pub mod agents;
 pub mod ask;
+pub mod authors;
 pub mod branch;
 pub mod budget;
 pub mod compare;
@@ -27,6 +28,7 @@ pub mod repeat;
 pub mod rulebook;
 pub mod runs;
 pub mod splice;
+pub mod sync;
 pub mod target;
 pub mod tickets;
 pub mod trust;

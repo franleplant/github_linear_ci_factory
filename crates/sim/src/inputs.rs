@@ -96,6 +96,12 @@ impl Seen {
                             if let Some(id) = other["id"].as_str() {
                                 self.add(k, id);
                             }
+                            // And one of its `threads` is what a field `thread` asks for.
+                            for one in other.as_array().into_iter().flatten() {
+                                if let Some(id) = one["id"].as_str() {
+                                    self.add(k.strip_suffix('s').unwrap_or(k), id);
+                                }
+                            }
                             self.learn(other);
                         }
                     }
