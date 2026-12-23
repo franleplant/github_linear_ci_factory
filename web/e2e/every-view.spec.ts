@@ -21,7 +21,7 @@ test.describe.configure({ mode: "parallel", timeout: 300_000 });
 test.use({ video: "off", contextOptions: { reducedMotion: "reduce" } });
 
 test("every view meets WCAG 2.2 AA as far as a program can tell, light and dark", async ({ page }) => {
-  for (const { path } of await views(page)) {
+  for (const { path } of await views(page, 4)) {
     await open(page, path);
     await settle(page);
     for (const colorScheme of ["light", "dark"] as const) {
@@ -90,29 +90,40 @@ const failures = [
   { name: "a defect", state: "error", answer: refusal("broken", 500) },
   { name: "offline", state: "offline", answer: null },
 ];
+/** Opens a view while some of what it reads gets another answer. */
+async function failing(page: Page, path: string, ops: string[], answer: (typeof failures)[number]["answer"] | "never"): Promise<void> {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.route(new RegExp(`/api/${org}/(${ops.join("|").replaceAll(".", "\\.")})$`), async (route) => {
+    if (answer === "never") return;
+    await (answer ? route.fulfill(answer) : route.abort());
+  });
+  await open(page, path);
+}
+
 test("every view says so when it is loading, offline, broken or closed to the reader", async ({ page }) => {
-  const defects: string[] = [];
-  page.on("pageerror", (e) => defects.push(`${page.url()}: ${e.message}`));
-  for (const { path, reads } of await views(page)) {
-    const failing = async (ops: string[], answer: (typeof failures)[number]["answer"] | "never") => {
-      await page.unrouteAll({ behavior: "ignoreErrors" });
-      await page.route(new RegExp(`/api/${org}/(${ops.join("|").replaceAll(".", "\\.")})$`), async (route) => {
-        if (answer === "never") return;
-        await (answer ? route.fulfill(answer) : route.abort());
-      });
-      await open(page, path);
-    };
+  for (const { path, reads } of await views(page, 1)) {
     if (reads.length === 0) continue;
-    await failing(reads, "never");
+    await failing(page, path, reads, "never");
     await expect.soft(page.locator('#main [data-state="loading"]').first(), `${path} loading`).toBeVisible();
     for (const f of failures) {
-      await failing(reads, f.answer);
+      await failing(page, path, reads, f.answer);
       await expect.soft(page.locator(`#main [data-state="${f.state}"]`).first(), `${path}, ${f.name}`).toBeVisible();
       await expect.soft(page.getByRole("button", { name: "Try again" }).first(), `${path}, ${f.name}`).toBeVisible();
     }
-    // One part failing alone leaves the rest standing.
-    for (const op of reads) {
-      await failing([op], failures[2]?.answer ?? null);
+  }
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("one part of a view failing leaves the rest standing", async ({ page }) => {
+  const defects: string[] = [];
+  page.on("pageerror", (e) => defects.push(`${page.url()}: ${e.message}`));
+  const tried = new Set<string>();
+  for (const { path, reads, own } of await views(page, 1)) {
+    // What is read for the frame and for names is made to fail on the first view that reads it.
+    const ops = reads.filter((op) => own.includes(op) || !tried.has(op));
+    for (const op of ops) {
+      tried.add(op);
+      await failing(page, path, [op], failures[2]?.answer ?? null);
       await expect(page.locator("#main")).not.toBeEmpty();
       await page.waitForTimeout(100);
     }

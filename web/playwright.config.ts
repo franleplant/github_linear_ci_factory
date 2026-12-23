@@ -10,12 +10,13 @@ export default defineConfig({
   expect: { timeout: 5_000 },
   // The check of every view comes last, when the others have left content in every area.
   projects: [
-    { name: "scripts", testIgnore: ["every-view.spec.ts", "browsers.spec.ts"], workers: 1 },
-    { name: "every view", testMatch: "every-view.spec.ts", dependencies: ["scripts"] },
+    { name: "scripts", testIgnore: ["map.spec.ts", "every-view.spec.ts", "browsers.spec.ts"], workers: 1 },
+    { name: "map", testMatch: "map.spec.ts", dependencies: ["scripts"] },
+    { name: "every view", testMatch: "every-view.spec.ts", dependencies: ["map"] },
     // The engines behind the main browsers (QUAL-7). Chrome and Edge share the one used above.
-    { name: "Firefox", testMatch: "browsers.spec.ts", dependencies: ["scripts"], use: { browserName: "firefox", channel: "", permissions: [] } },
-    { name: "Safari", testMatch: "browsers.spec.ts", dependencies: ["scripts"], use: { browserName: "webkit", channel: "", permissions: [] } },
-    { name: "iPhone", testMatch: "browsers.spec.ts", dependencies: ["scripts"], use: { ...devices["iPhone 15"], channel: "", permissions: [], video: "off" } },
+    { name: "Firefox", testMatch: "browsers.spec.ts", dependencies: ["map"], use: { browserName: "firefox", channel: "", permissions: [] } },
+    { name: "Safari", testMatch: "browsers.spec.ts", dependencies: ["map"], use: { browserName: "webkit", channel: "", permissions: [] } },
+    { name: "iPhone", testMatch: "browsers.spec.ts", dependencies: ["map"], use: { ...devices["iPhone 15"], channel: "", permissions: [], video: "off" } },
   ],
   use: {
     // The browser people use, and not its smaller stand-in for scripts.
