@@ -2187,6 +2187,19 @@ export type Landed = {
   met: (MergeConditionMet)[];
   bypass?: Bypass | null;
 };
+/** Something that landed since you last looked. */
+export type LandedThing = {
+  /** The object, such as `pull:12`. */
+  about: string;
+  title: string;
+  /** The member whose work it is. */
+  by: string;
+  why: LandedWhy;
+  /** Milliseconds since 1970. */
+  at: number;
+};
+/** Why something that landed is shown to you. */
+export type LandedWhy = "yours" | "followed" | "your_agent";
 /** One goal on the roadmap with the projects that serve it. */
 export type Lane = {
   /** Absent for projects that serve no larger goal. */
@@ -2886,6 +2899,16 @@ export type Need = {
   due?: string | null;
   /** Since when, in milliseconds since 1970. */
   since: number;
+  /** What settles it or takes it a step further, the likeliest first. Empty if you have to look at it before you can decide, as with a review. */
+  actions: (NeedAction)[];
+};
+/** Something you can do about it right there. */
+export type NeedAction = {
+  /** What to call it, if not by the name of the operation, such as an option of a decision. */
+  label?: string | null;
+  /** The operation that does it, and what to give it. */
+  op: string;
+  input: unknown;
 };
 export type NeedKind = "decision" | "review" | "change" | "ticket" | "conversation" | "request";
 /** One thing that is still needed. */
@@ -8703,7 +8726,17 @@ export interface Ops {
   by: string;
   at: number;
 } };
-  /** What needs you now: decisions, reviews, your tickets and changes, in the order of who or what is held up. Also what the agents you answer for are doing. */
+  /** How many things need you now. Quicker than reading them all. */
+  "home.count": { input: Record<string, never>; output: {
+  /** How many things need you. */
+  needs: number;
+} };
+  /** Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown. */
+  "home.look": { input: Record<string, never>; output: {
+  /** When your last visit was, in milliseconds since 1970. */
+  last_visit: number;
+} };
+  /** What needs you now: decisions, reviews, your tickets and changes, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit. */
   "home.show": { input: Record<string, never>; output: {
   /** What needs you, whoever is held up first. */
   needs: (Need)[];
@@ -8711,6 +8744,12 @@ export interface Ops {
   more: number;
   /** What your agents are doing, those that are stuck first. */
   agents: (AgentNow)[];
+  /** What landed since your last visit and concerns you, the latest first: your work, your agents' work, and what you follow. */
+  landed: (LandedThing)[];
+  /** There may be more than is shown. */
+  more_landed: boolean;
+  /** When your last visit was, in milliseconds since 1970. `home.look` begins a new one. */
+  last_visit: number;
 } };
   /** What arrived since the last time that you chose to be shown by your browser. For a program that shows it at once. */
   "inbox.arrived": { input: {
@@ -13766,7 +13805,9 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "files.discard": { title: "Discard upload", about: "Removes a file you uploaded and have not used anywhere.", query: false, destructive: false, needs: ["file"], fields: {"file":"text"} },
   "files.get": { title: "File", about: "What a file is, and its contents if it is small. Larger files have an address to download from.", query: true, destructive: false, needs: ["file"], fields: {"file":"text"} },
   "files.put": { title: "Upload file", about: "Uploads a small file that only you can see, to then use in a message, comment or release. Larger files go to the upload address.", query: false, destructive: false, needs: ["name","base64"], fields: {"name":"text","base64":"text"} },
-  "home.show": { title: "Home", about: "What needs you now: decisions, reviews, your tickets and changes, in the order of who or what is held up. Also what the agents you answer for are doing.", query: true, destructive: false, needs: [], fields: {} },
+  "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },
+  "home.look": { title: "Look at what needs you", about: "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown.", query: false, destructive: false, needs: [], fields: {} },
+  "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit.", query: true, destructive: false, needs: [], fields: {} },
   "inbox.arrived": { title: "What just arrived", about: "What arrived since the last time that you chose to be shown by your browser. For a program that shows it at once.", query: true, destructive: false, needs: [], fields: {"after":"json"} },
   "inbox.bring_back": { title: "Bring back", about: "Puts items that were cleared or put off in front of you again. What was dealt with in the meantime stays done.", query: false, destructive: false, needs: ["about"], fields: {"about":"texts"} },
   "inbox.choose": { title: "Change notification settings", about: "Chooses what reaches you in the app, in the browser, by email and in the daily summary, when that summary is sent, and whether taking part in something follows it.", query: false, destructive: false, needs: [], fields: {"routes":"json","reset":"flag","follow_by_taking_part":"flag","summary":"json"} },
