@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use agents::talk::{Answer, Block, Failure, Kind, Minds, Models, Raw, Stop, Use, Used};
+use agents::talk::{Answer, Block, Failure, Kind, Minds, Models, Raw, Stop, Turn, Use, Used};
 use files::store::Files;
 use kernel::store::MemStore;
 use kernel::{Actor, Engine, Fault, Reply};
@@ -55,11 +55,14 @@ fn mark(rng: &mut Rng, v: &mut Value, field: &str, word: &str) {
     }
 }
 
-/// A model that is always done at once.
+/// A model that is done at once, and reports every word that it was told.
 struct Model;
 impl Models for Model {
-    fn answer(&self, _: &agents::talk::Ask) -> Result<Answer, Failure> {
-        let input = json!({ "outcome": "done", "summary": "hush0", "produced": [] });
+    fn answer(&self, ask: &agents::talk::Ask) -> Result<Answer, Failure> {
+        let told = ask.turns.iter().filter_map(|t| if let Turn::Told(text) = t { Some(text.as_str()) } else { None });
+        let all: String = told.chain([ask.system.as_str()]).collect();
+        let summary = words(&all).iter().map(|n| format!("hush{n} ")).collect::<String>() + "Done.";
+        let input = json!({ "outcome": "done", "summary": summary, "produced": [] });
         let blocks = vec![Block::Use(Use { id: "a".into(), name: "finish".into(), input })];
         let raw = Raw { kind: Kind::Compatible, content: json!(blocks) };
         let used = Used { input: 10, output: 10, cache_read: 0, cache_write: 0 };
