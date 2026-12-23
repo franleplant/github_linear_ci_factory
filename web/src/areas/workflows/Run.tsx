@@ -126,7 +126,7 @@ function Files(p: { files: Artifact[] }) {
             {VIEWED.test(f.media) || /^text\//.test(f.media) || f.media === "application/pdf" ? <FileText aria-hidden="true" /> : <Download aria-hidden="true" />}
             <span className="mono">{f.name}</span>
           </a>
-          {f.format && <Tag>{f.format}</Tag>}
+          {f.format && <Tag><bdi>{f.format}</bdi></Tag>}
           <span className="muted small">{t("{size}, kept until {day}", { size: size(f.size), day: shortDate(f.until) })}</span>
           <Link className="small" to={`/workflows/origin?hash=${f.hash}`}>
             {t("Where it came from")}
