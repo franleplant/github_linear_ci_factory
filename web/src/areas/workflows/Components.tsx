@@ -78,7 +78,7 @@ function Asks(p: { inputs: WorkflowInput[] }) {
               {i.about && <p dir="auto">{i.about}</p>}
               <p className="muted small">
                 {kinds[i.kind ?? "text"]}
-                {i.options && i.options.length > 0 && <>: {i.options.join(", ")}</>}
+                {i.options && i.options.length > 0 && <>: <bdi>{i.options.join(", ")}</bdi></>}
                 {!must && i.default !== "" && <>. {rich("{value} if left out", { value: <span className="mono">{String(i.default)}</span> })}</>}
               </p>
             </dd>
@@ -97,7 +97,7 @@ function Needs(p: { needs: Detail["needs"] }) {
     <ul className="abilities">
       {all.map(([field, values]) => (
         <li key={field}>
-          <span className="mono">{`may.${field}`}</span>: {values.join(", ")}
+          <span className="mono">{`may.${field}`}</span>: <span className="mono">{values.join(", ")}</span>
         </li>
       ))}
     </ul>
