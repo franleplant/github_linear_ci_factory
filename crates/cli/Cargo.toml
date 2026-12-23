@@ -23,6 +23,7 @@ ureq.workspace = true
 docs.workspace = true
 app.workspace = true
 access.workspace = true
+files.workspace = true
 kernel.workspace = true
 server.workspace = true
 sim.workspace = true

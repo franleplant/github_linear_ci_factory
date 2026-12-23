@@ -7,6 +7,7 @@ use crate::log::{LogRecord, sha256_hex};
 use crate::op::{Fault, RefusalCode, Registry};
 use crate::outbox::Effect;
 use crate::record::{Record, primary, primary_prefix, secondary};
+use crate::service::Services;
 use crate::store::{Pairs, Snapshot, StoreError};
 use rules::access::Level;
 use serde::{Deserialize, Serialize};
@@ -31,6 +32,7 @@ pub struct Page<T> {
 /// the command now running. Private to the kernel.
 pub(crate) struct State<'a> {
     snapshot: &'a dyn Snapshot,
+    services: &'a Services,
     accepted: RefCell<Layer>,
     pending: RefCell<Layer>,
     read: RefCell<BTreeMap<Vec<u8>, Option<Vec<u8>>>>,
@@ -47,9 +49,10 @@ const BLOCK: usize = 64;
 const PAGE: usize = 256;
 
 impl<'a> State<'a> {
-    pub fn new(snapshot: &'a dyn Snapshot) -> Self {
+    pub fn new(snapshot: &'a dyn Snapshot, services: &'a Services) -> Self {
         State {
             snapshot,
+            services,
             accepted: RefCell::default(),
             pending: RefCell::default(),
             read: RefCell::default(),
@@ -230,6 +233,11 @@ impl<'a> View<'a> {
     /// Milliseconds since 1970. Never goes backwards within an organization.
     pub fn now(&self) -> u64 {
         self.now
+    }
+    /// Something outside the log that this server was given, such as the file store. What it may
+    /// be used for is in [`crate::service`].
+    pub fn service<S: Send + Sync + 'static>(&self) -> Result<&'a S, Fault> {
+        self.state.services.get()
     }
     pub fn level(&self, scope: &Scope) -> Result<Level, Fault> {
         if self.system.get() {

@@ -32,6 +32,7 @@ version = "0.1.0"
 dependencies = [
  "access",
  "docs",
+ "files",
  "kernel",
  "tickets",
 ]
@@ -273,6 +274,7 @@ dependencies = [
  "app",
  "axum",
  "docs",
+ "files",
  "getrandom 0.3.4",
  "kernel",
  "serde",
@@ -507,6 +509,19 @@ name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
+
+[[package]]
+name = "files"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "kernel",
+ "proptest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
 
 [[package]]
 name = "find-msvc-tools"
@@ -1429,7 +1444,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1634,14 +1649,17 @@ dependencies = [
  "app",
  "axum",
  "base64 0.22.1",
+ "files",
  "getrandom 0.3.4",
  "kernel",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "sim",
  "store-pg",
  "tokio",
  "tokio-stream",
+ "tokio-util",
  "tower",
  "tower-http",
 ]
@@ -1690,6 +1708,7 @@ version = "0.1.0"
 dependencies = [
  "access",
  "app",
+ "files",
  "kernel",
  "proptest",
  "serde_json",
@@ -1755,6 +1774,7 @@ name = "store-pg"
 version = "0.1.0"
 dependencies = [
  "app",
+ "files",
  "kernel",
  "postgres",
  "serde_json",

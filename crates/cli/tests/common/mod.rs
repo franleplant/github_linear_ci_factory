@@ -2,6 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods, dead_code)]
 
+use files::store::Files;
 use kernel::log::{LogRecord, sha256_hex};
 use kernel::store::{MemStore, Store};
 use kernel::{Engine, Reply};
@@ -30,14 +31,14 @@ impl Server {
     /// An organization called `acme` with an owner, Sam, and nothing else.
     pub fn start() -> Self {
         let store = Arc::new(MemStore::default());
-        let engine = Arc::new(Engine::new(app::registry(), store.clone()));
+        let engine = Arc::new(app::engine(store.clone(), Files::memory()));
         let clock = Arc::new(AtomicU64::new(1_800_000_000_000));
         let hash = sha256_hex(OWNER.as_bytes());
         let found = move |tx: &mut kernel::Tx| Ok(access::found(tx, "Sam", &hash)?.id.into());
         engine.system("acme", "org.found", clock.load(Ordering::SeqCst), found).unwrap();
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
         let time = clock.clone();
-        let router = server::http::router(engine.clone(), Arc::new(move || time.load(Ordering::SeqCst)), None);
+        let router = server::http::router_at(engine.clone(), Arc::new(move || time.load(Ordering::SeqCst)), None);
         let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         runtime.spawn(async move { axum::serve(listener, router).await.unwrap() });

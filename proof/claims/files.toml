@@ -1,0 +1,17 @@
+[[claim]]
+supports = ["G8"]
+claim = "A file can be read by its uploader until it is used somewhere, and from then on by exactly those who can read that place, checked at each request."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/files.rs"
+check = "a_file_is_its_uploaders_until_it_is_placed_and_then_the_places"
+limits = "Chosen cases over the real routes. Bytes nobody refers to any more are not cleared up yet."
+
+[[claim]]
+supports = ["G8"]
+claim = "A directory and memory keep exactly what they are given, under its hash, readable from any point."
+level = "tested"
+covers = "code"
+file = "crates/files/tests/store.rs"
+check = "a_directory_and_memory_keep_the_same_things"
+limits = "100 random sets of up to 8 small files. That a file survives a power cut rests on the file system. There is no S3 store yet."

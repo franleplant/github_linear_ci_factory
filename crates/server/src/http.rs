@@ -33,8 +33,14 @@ pub struct Shared {
     pub engine: Arc<Engine>,
     pub clock: Clock,
 }
+impl std::ops::Deref for Shared {
+    type Target = Engine;
+    fn deref(&self) -> &Engine {
+        &self.engine
+    }
+}
 impl Shared {
-    fn now(&self) -> u64 {
+    pub(crate) fn now(&self) -> u64 {
         (self.clock)()
     }
 }
@@ -67,6 +73,18 @@ pub fn doors() -> Vec<Door> {
             get(|State(s): State<Shared>| async move { Json(catalog::catalog(s.engine.registry())) })
         }),
         door(
+            "/files/{org}",
+            "Takes a file of any size.",
+            "files_put for up to 2 MB. For more, this same address with the agent's access token.",
+            crate::files::uploads,
+        ),
+        door(
+            "/files/{org}/{file}",
+            "Gives a file, or a part of it.",
+            "files_get for up to 2 MB. For more, this same address with the agent's access token.",
+            crate::files::downloads,
+        ),
+        door(
             "/sign-in/{org}",
             "Signs a person in, in their browser.",
             "Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request.",
@@ -84,24 +102,31 @@ pub fn doors() -> Vec<Door> {
 /// The page may load from and talk to this server only, so the list of routes is all it can use.
 const PAGE_MAY: &str = "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
-pub fn router(engine: Arc<Engine>, clock: Clock, web: Option<&FilePath>) -> Router {
+/// Everything the server answers. A new address that is not an operation goes in [`doors`].
+pub fn router(engine: Arc<Engine>, web: Option<&FilePath>) -> Router {
+    router_at(engine, Arc::new(crate::now), web)
+}
+/// The same with a time of the caller's choosing.
+pub fn router_at(engine: Arc<Engine>, clock: Clock, web: Option<&FilePath>) -> Router {
     let mut r = Router::new().route(OPERATIONS, post(run));
     for d in doors() {
         r = r.route(d.path, (d.route)());
     }
+    // A route that takes more says so itself.
     let r = r.layer(DefaultBodyLimit::max(4 << 20)).with_state(Shared { engine, clock });
     let r = match web {
         // Addresses inside the web app are its own to understand.
         Some(dir) => r.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(dir.join("index.html")))),
         None => r,
     };
-    let always = |name, value| SetResponseHeaderLayer::overriding(name, HeaderValue::from_static(value));
+    // A file sets a stricter policy of its own.
+    let always = |name, value| SetResponseHeaderLayer::if_not_present(name, HeaderValue::from_static(value));
     r.layer(always(header::CONTENT_SECURITY_POLICY, PAGE_MAY))
         .layer(always(header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
         .layer(always(header::REFERRER_POLICY, "same-origin"))
 }
 
-fn fault(f: Fault) -> Response {
+pub(crate) fn fault(f: Fault) -> Response {
     let (status, body) = match f {
         Fault::Refused(r) => {
             let status = match r.code {
@@ -146,15 +171,15 @@ pub fn refused(r: &Refusal) -> Value {
 }
 
 /// Runs blocking work away from the threads that serve connections.
-async fn work<T: Send + 'static>(f: impl FnOnce() -> Result<T, Fault> + Send + 'static) -> Result<T, Fault> {
+pub(crate) async fn work<T: Send + 'static>(f: impl FnOnce() -> Result<T, Fault> + Send + 'static) -> Result<T, Fault> {
     tokio::task::spawn_blocking(f).await.unwrap_or_else(|e| Err(Fault::Broken(e.to_string())))
 }
 
-fn text<'a>(h: &'a HeaderMap, name: &str) -> Option<&'a str> {
+pub(crate) fn text<'a>(h: &'a HeaderMap, name: &str) -> Option<&'a str> {
     h.get(name).and_then(|v| v.to_str().ok())
 }
 
-async fn who(s: &Shared, org: &str, h: &HeaderMap, bearer_route: &'static str) -> Result<Actor, Fault> {
+pub(crate) async fn who(s: &Shared, org: &str, h: &HeaderMap, bearer_route: &'static str) -> Result<Actor, Fault> {
     let bearer = text(h, "authorization").and_then(|v| v.strip_prefix("Bearer "));
     let cookie = text(h, "cookie")
         .into_iter()

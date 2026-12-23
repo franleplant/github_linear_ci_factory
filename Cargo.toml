@@ -13,6 +13,7 @@ rules = { path = "crates/rules" }
 kernel = { path = "crates/kernel" }
 tickets = { path = "crates/tickets" }
 access = { path = "crates/access" }
+files = { path = "crates/files" }
 store-pg = { path = "crates/store-pg" }
 app = { path = "crates/app" }
 sim = { path = "crates/sim" }
@@ -23,15 +24,16 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 schemars = "1"
 sha2 = "0.10"
+base64 = "0.22"
 proptest = "1"
 postgres = "0.19"
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal"] }
 tokio-stream = "0.1"
 tower-http = { version = "0.6", features = ["fs", "set-header"] }
+tokio-util = { version = "0.7", features = ["io", "io-util"] }
 tower = { version = "0.5", features = ["util"] }
 getrandom = "0.3"
-base64 = "0.22"
 ureq = { version = "3", features = ["json", "platform-verifier"] }
 
 [workspace.lints.rust]

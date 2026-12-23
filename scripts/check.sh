@@ -33,7 +33,19 @@ web() {
   cargo xtask commands | node web/test/commands.ts
 }
 e2e() { packages; scripts/e2e.sh; }
-spec() { if [ -x spec/check.sh ]; then spec/check.sh; else echo "spec/check.sh is not here yet"; fi; }
+spec() {
+  # Minutes of work that depend only on these files. When exactly they already passed here, that
+  # result stands. CI always starts from nothing.
+  local inputs passed
+  inputs=$(git ls-files -s spec flake.nix flake.lock scripts/check.sh | sha256sum | cut -c1-32)
+  passed=target/passed/spec-$inputs
+  if [ -f "$passed" ] && [ -z "$(git status --porcelain spec flake.nix flake.lock scripts/check.sh)" ]; then
+    echo "Passed before with the same files."
+    return
+  fi
+  spec/check.sh
+  mkdir -p target/passed && touch "$passed"
+}
 evidence() { cargo xtask evidence; }
 
 [ $# -gt 0 ] || set -- rust web evidence postgres kani e2e spec
