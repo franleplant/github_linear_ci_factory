@@ -35,6 +35,30 @@ Jqwik and Plausible are read by the words they document. The others are tested o
 
 Output that is cut off or damaged, a skipped test, a check that looked at no cases, a proof with a step left out, a command that failed without its output saying why, and passes in a report where something failed outside of any test.
 
+### From a workflow
+
+A step says which files to keep and how to read them. That is all it takes:
+
+```toml
+[[steps]]
+id = "prove"
+image = "ghcr.io/example/tla:1"
+run = "tlc -config Till.cfg Till.tla > out/Till.txt; cp Till.cfg out/"
+keep = [{ path = "out/*", format = "tlc", about = "model" }]
+```
+
+What the step kept is read when it ends, whether it succeeded or failed, and belongs to the commit it ran on. `about = "model"` says that it is not about the code itself. With `tlc`, the `.cfg` files go with the output of the same name. With `evidence`, every file that is not JSON goes with the JSON that names it. A file of any other format is one report.
+
+Making evidence again starts its run again, on the same contents.
+
+### Whose word counts
+
+Evidence from a run counts by itself. Anything handed in is shown as reported, and counts only when the repository's evidence settings name who sent it. Naming a source accepts what it says against a claim too: a failure from it makes the claim fail. A failure from anyone else is shown as a report to look at, until someone with write access takes it as true.
+
+A proof or check of a model counts for the product only when another check that ran ties the model to the code. Name that check in `tied_by` when you link the proof to its claim.
+
+Someone who did not make the change, and did not link the check, accepts that the check states what the claim means. They can take that back. On a comparison of two branches nobody can accept anything, because a comparison does not say who made it.
+
 ## The evidence format
 
 For any other tool, write one JSON file:
@@ -98,3 +122,15 @@ A tool we do not know is taken to have tried cases, never to have proved somethi
 ```
 
 A before and an after with the same `scene` play side by side. If their captions have the same texts, they are kept in step by them, even when one is slower. `account` is for people who cannot see the video, and for agents. For `output`, give `text` in place of `file`.
+
+## Your own view
+
+A repository can show a tool's results, or a kind of evidence, in its own way. Put a page in `.forge/views` on the main branch, named after the tool or the kind: `speed-rs.html` for a tool called `speed.rs`, or `benchmark.html` for every benchmark. The tool wins. In the tool's name, everything but letters and digits becomes `-`. The page is at most 1 MB, with its scripts and styles inside.
+
+It is shown in a frame that has no network, no address, no storage, and no access to the page around it. It says `parent.postMessage("ready", "*")` and then gets one message:
+
+- `evidence`: the result, as `evidence.get` gives it.
+- `files`: the files that belong to it, each with `name` and `bytes`. `bytes` is null if all of them together are over 50 MB.
+- `dark`: whether the reader uses dark colors.
+
+It can say how tall it wants to be with `parent.postMessage({ height: 400 }, "*")`. There is an example in `web/e2e/shop/before/.forge/views`.

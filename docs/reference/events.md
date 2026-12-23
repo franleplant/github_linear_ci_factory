@@ -203,6 +203,137 @@ A check passed or failed on an exact version of the code.
 | `passed` | yes or no |  |
 
 
+## claim.added
+
+A claim was added to a repository or a pull request.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+| `on` | text | Optional. |
+
+
+## claim.disputed
+
+The author of a change disputes a claim, or no longer does.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+| `disputed` | yes or no |  |
+
+
+## claim.edited
+
+The words of a claim, or where it applies, changed.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+
+
+## claim.evidence_wanted
+
+Someone asked for stronger evidence for a claim.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+| `at_least` | asserted\|reviewed\|demonstrated\|tested\|checked_within_limits\|proved |  |
+| `assignee` | text | Optional. |
+| `on` | text | Optional. |
+
+
+## claim.match_accepted
+
+A reviewer accepted that a check matches a claim.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+
+
+## claim.match_proposed
+
+Someone says that a check is evidence for a claim.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+
+
+## claim.match_removed
+
+A check is no longer linked to a claim.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+
+
+## claim.match_taken_back
+
+Someone took back that a check matches a claim.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+
+
+## claim.report_accepted
+
+Someone took a report against a claim as true.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+| `batch` | text |  |
+
+
+## claim.reviewed
+
+Someone examined whether a claim holds.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+| `holds` | yes or no |  |
+
+
+## claim.standing_changed
+
+How well a claim is supported on the main branch changed.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+| `before` | {failing, strength, supported, matched} | Optional. |
+| `after` | {failing, strength, supported, matched} |  |
+| `weaker` | yes or no | It was supported and no longer is, or by something less strong. |
+
+
+## claim.withdrawn
+
+A claim no longer counts, or counts again.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+| `withdrawn` | yes or no |  |
+
+
 ## cycle.ended
 
 A cycle of a team ended, and its unfinished tickets went on to the next.
@@ -306,6 +437,62 @@ All agent activity in a place was stopped at once.
 | Field | Value | |
 |---|---|---|
 | `place` | text |  |
+
+
+## evidence.arrived
+
+A tool's results came in for a version of the code.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `batch` | text |  |
+| `commit` | text |  |
+| `tool` | text |  |
+| `reported` | yes or no |  |
+| `failed` | number |  |
+
+
+## evidence.critical_code_picked
+
+A reader changed which code is shown as critical in a change.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `on` | text |  |
+| `shown` | yes or no |  |
+
+
+## evidence.policy_changed
+
+What a repository asks of evidence changed.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `version` | number |  |
+
+
+## evidence.removed
+
+Evidence that justified no merge was removed after the time set for it.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `batch` | text |  |
+
+
+## evidence.warning_accepted
+
+Someone accepted that a change weakens a check.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `on` | text |  |
+| `warning` | text |  |
 
 
 ## inbox.changed
@@ -1699,7 +1886,7 @@ A ticket was not created on its schedule, and why.
 | Field | Value | |
 |---|---|---|
 | `schedule` | text |  |
-| `reason` | still_open\|no_access |  |
+| `reason` | still_open\|no_access\|refused |  |
 
 
 ## ticket.repeated
