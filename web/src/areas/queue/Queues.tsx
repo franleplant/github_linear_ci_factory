@@ -4,11 +4,11 @@ import { Route, Routes, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Listed, QueueHalt, QueueRow, QueueTestShown } from "../../api/ops.gen";
 import { fromServer, fullTime, list, plural, rich, t } from "../../text";
-import { Act, By, CheckField, FormButton, Loaded, More, Notice, Page, Picker, Row, Rows, StatusMark, Tabs, TextField, Time } from "../../ui";
+import { Act, By, CheckField, FormButton, Loaded, More, Notice, Page, Picker, Row, Rows, StatusMark, Tabs, TextField, Time, short } from "../../ui";
 import { OneEntry } from "./Entry";
 import { Measured } from "./Measured";
 import { Settings } from "./Settings";
-import { Checks, type QueueNow, EntryState, Expected, Place, lineAt, numbersOf, pullsNamed, short, titleOfEntry } from "./state";
+import { Checks, type QueueNow, EntryState, Expected, Place, lineAt, numbersOf, pullsNamed, titleOfEntry } from "./state";
 import "./queue.css";
 
 function All() {
@@ -118,9 +118,10 @@ function Control(p: { queue: QueueNow }) {
         (paused ? (
           <Act op="queue.resume" input={which} icon={Play} />
         ) : (
-          <FormButton op="queue.pause" icon={<Pause aria-hidden="true" />} input={(form) => ({ ...which, reason: reasonOf(form) })}>
-            <p>{t("Nothing new is tested or merged until someone resumes the queue. Everyone keeps their place.")}</p>
+          <FormButton op="queue.pause" icon={<Pause aria-hidden="true" />} input={(form) => ({ ...which, until: form.get("until") ? new Date(String(form.get("until"))).getTime() : null, reason: reasonOf(form) })}>
+            <p>{t("Nothing new is tested or merged until the pause ends. Everyone keeps their place.")}</p>
             <TextField name="reason" label={t("Reason")} hint={t("Everyone with something in line sees it.")} maxLength={1000} required autoFocus />
+            <TextField name="until" type="datetime-local" label={t("Until")} hint={t("In your own time zone. Leave it empty to pause until someone resumes the queue.")} />
           </FormButton>
         ))}
       {(access === "manage" || access === "write") && <AddPull queue={p.queue} />}

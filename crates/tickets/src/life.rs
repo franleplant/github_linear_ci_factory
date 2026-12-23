@@ -87,6 +87,39 @@ pub fn may_move(tx: &Tx, t: &Ticket, epoch: Option<u64>) -> Result<(), Fault> {
     }
 }
 
+/// Refuses a push to the branch a ticket is worked on, unless the actor holds the ticket or nobody
+/// does (TKT-23). Those who manage the team can always push. Reads as the system, and names only
+/// what the actor can see.
+pub fn may_push(v: &View, ticket: &str, branch: &str) -> Result<(), Fault> {
+    let me = &v.actor().member;
+    let found = v.as_system("the hold counts for everyone who can push, also if they cannot see the ticket", |v| {
+        let Some(t) = v.get::<Ticket>(&ticket.to_owned())?.filter(|t| !t.category.is_closed()) else { return Ok(None) };
+        let last = v.list::<Moved>(&(&t.id,), None, usize::MAX)?.items.pop();
+        let last = last.filter(|m| m.cause == Some(Cause::HoldEnded)).map(|m| m.by);
+        Ok(lease::may_push(&t.lease(), last.as_ref(), me, v.now()).err().map(|e| (t, e)))
+    })?;
+    let Some((t, e)) = found else { return Ok(()) };
+    let level = v.level(&t.scope())?;
+    if level >= Level::Manage {
+        return Ok(());
+    }
+    let go_on = "Push to a new branch instead, so that your work is not lost.";
+    if level < Level::Read {
+        return Err(Fault::conflict(format!("Someone else holds the work that {branch} is for. {go_on}")));
+    }
+    let (id, hold) = (&t.id, t.hold.as_ref().filter(|_| e == LeaseError::Held));
+    let said = match hold {
+        Some(h) => {
+            let name = v.get::<Member>(&h.holder)?.map_or_else(|| "Someone else".into(), |m| m.name);
+            format!("{name} holds #{id} now, and {branch} is its branch. {go_on}")
+        }
+        None => format!(
+            "Your hold on #{id} has ended, and {branch} is its branch. Claim it again to go on, or push to a new branch."
+        ),
+    };
+    Err(Fault::conflict(said).with(json!({ "ticket": t.id, "hold": hold })))
+}
+
 fn record(
     tx: &mut Tx,
     t: &Ticket,
