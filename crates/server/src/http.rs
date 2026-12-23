@@ -206,7 +206,7 @@ pub fn doors() -> Vec<Door> {
         git("/git/{org}/{repo}/git-upload-pack"),
         git("/git/{org}/{repo}/git-receive-pack"),
     ];
-    all.extend([auth::doors(), sso::doors(), scim::doors()].into_iter().flatten());
+    all.extend([auth::doors(), sso::doors(), scim::doors(), crate::doors::routes()].into_iter().flatten());
     all
 }
 

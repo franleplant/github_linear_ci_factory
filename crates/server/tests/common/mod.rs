@@ -128,6 +128,8 @@ impl Side {
             let ticket = json!({ "team": "core", "title": title });
             made.push(("tickets.create", self.must("tickets.create", ticket).await));
         }
+        let project = json!({ "name": "Shop", "teams": ["core"] });
+        made.push(("projects.create", self.must("projects.create", project).await));
         let place = json!({ "team": "core", "title": "Plan", "text": "First this, then that." });
         made.push(("documents.create", self.must("documents.create", place).await));
         // A repository with something in it, and changes that wait to go in.
