@@ -102,6 +102,41 @@ pub(crate) fn asked(tx: &mut Tx, w: &Wish, decision: &Value) -> Result<(), Fault
     work::waits(tx, w, id)
 }
 
+/// If the refusal says that people were asked to approve it, the agent waits for their answer.
+pub(crate) fn waits_for_approval(tx: &mut Tx, w: &Wish, r: &Refusal) -> Result<bool, Fault> {
+    if r.detail["asks"].is_null() {
+        return Ok(false);
+    }
+    let Some((s, _)) = work::undone(tx, w)? else { return Ok(false) };
+    let Some(who) = work::actor(tx, &s)?.map(|a| a.author()) else { return Ok(false) };
+    let Some(approval) = approvals::redo_of(tx, r, &who)? else { return Ok(false) };
+    let id = format!("approval:{approval}");
+    tx.put(&Awaited { id: id.clone(), session: s.key(), aside: 0 })?;
+    work::waits(tx, w, id)?;
+    Ok(true)
+}
+/// People answered such a request, or it lapsed. The agent does what it wanted then, which is checked
+/// again, or hears why not.
+pub fn approval_ended(tx: &mut Tx, approval: &str) -> Result<(), Fault> {
+    let id = format!("approval:{approval}");
+    let Some(w) = tx.get::<Awaited>(&id)? else { return Ok(()) };
+    let Some(a) = tx.get::<approvals::Approval>(&approval.to_owned())? else { return Ok(()) };
+    if a.state == approvals::State::Waiting {
+        return Ok(());
+    }
+    tx.remove(&w)?;
+    let said = a.answer.map(|x| x.comment).filter(|c| !c.is_empty());
+    let said = said.map_or(String::new(), |c| format!(" They said: {}", expr::cut(&c, 2000)));
+    let text = match a.state {
+        approvals::State::Approved => return work::again(tx, &w.session, &id),
+        approvals::State::Refused => format!(
+            "A person refused this, so nothing was changed.{said} Do not try the same again. Find another way, or say what is left undone."
+        ),
+        _ => "Nobody approved this in time, so nothing was changed. Go on without it, or say what is left undone.".into(),
+    };
+    work::heard(tx, &w.session, Heard { id, text, failed: true, aside: 0, spent: 0, stop: false })
+}
+
 /// How a question ended.
 pub enum Ended<'a> {
     /// Someone chose this option, and perhaps said why. Also what was to be done without an answer.

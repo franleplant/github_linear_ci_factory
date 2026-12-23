@@ -287,7 +287,10 @@ impl Engine {
             }
             tx.as_system("keeping track of who asked for this", before)?;
             let output = noticing(tx, &told, |tx| match run {
-                Run::Command(f) => f(tx, input),
+                Run::Command(f) => {
+                    let output = f(tx, input.clone())?;
+                    checked(tx, name, &input).map(|()| output)
+                }
                 Run::Query(f) => f(tx, input),
             })?;
             tx.as_system("keeping track of who asked for this", |tx| after(tx, &output))?;
@@ -678,7 +681,10 @@ impl Engine {
                     .with(serde_json::json!({ "subject": subject, "version": at })));
                 }
             }
-            noticing(tx, told, |tx| f(tx, input))
+            noticing(tx, told, |tx| {
+                let output = f(tx, input.clone())?;
+                checked(tx, op.name, &input).map(|()| output)
+            })
         })
         .and_then(|reply| {
             if let (Some(k), false) = (done_key, preview) {
@@ -746,6 +752,12 @@ impl Engine {
         log.push(record);
         Ok(Reply { seq, output, events, repeated: false })
     }
+}
+
+/// What looks at every command, such as whether a person has to approve it.
+fn checked(tx: &mut Tx, name: &'static str, input: &Value) -> Result<(), Fault> {
+    let checks = tx.registry().checks.clone();
+    checks.into_iter().try_for_each(|c| tx.as_system("what a command did is checked for others", |tx| c(tx, name, input)))
 }
 
 /// The same request, however whoever sent it ordered its fields.

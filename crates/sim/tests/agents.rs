@@ -1359,3 +1359,51 @@ fn without_an_answer_an_agent_does_what_it_said_it_would() {
     let Some(Turn::Results(all)) = heard[1].turns.last() else { panic!("{:?}", heard[1].turns) };
     assert!(all[0].failed && all[0].text.contains("an option that approves something cannot be taken"), "{all:?}");
 }
+
+/// FAC-9: the agent waits, and what it wanted is done as soon as a person approved it.
+#[test]
+fn an_agent_waits_for_an_approval_and_goes_on_by_itself() {
+    let o = Org::new().with_a_model();
+    let boss = Actor { in_person: true, ..Actor::member(&o.owner, "web") };
+    let by_boss = |op: &str, input: Value| {
+        world::ask(&o.engine, "r", &boss, op, input, None, 20).unwrap_or_else(|e| panic!("{op}: {e:?}")).output
+    };
+    o.agent(&o.owner, "tools = ['tickets.create']\nmay = { write = ['team:core'] }").unwrap();
+    let rule = json!({ "place": "team:core", "operations": ["tickets.create"], "reason": "Too many tickets" });
+    by_boss("approvals.set_policy", rule);
+    let start = |title: &str| {
+        o.says(vec![vec![create(title)], finish()]);
+        let run = o.ok(&o.owner, "agents.assign", json!({ "agent": "Helper", "task": "Tidy.", "place": "team:core" }));
+        o.settle();
+        run["id"].clone()
+    };
+    let state = |run: &Value| o.ok(&o.owner, "runs.get", json!({ "run": run }))["run"]["state"].clone();
+    let answer = |option: u64| {
+        let a = o.ok(&o.owner, "approvals.list", json!({ "waiting": true }))["items"][0].clone();
+        by_boss("decisions.answer", json!({ "decision": a["decision"], "option": option, "comment": "Not now." }));
+        o.settle();
+    };
+    let told = || {
+        let heard = o.script.heard.lock().unwrap();
+        let Some(Turn::Results(all)) = heard.last().unwrap().turns.last() else { panic!() };
+        (all[0].text.clone(), all[0].failed)
+    };
+
+    let run = start("Wanted");
+    assert_eq!((state(&run), o.titles().contains(&"Wanted".into())), (json!("waiting"), false));
+    answer(0);
+    assert_eq!((state(&run), o.titles().contains(&"Wanted".into())), (json!("succeeded"), true));
+    assert!(!told().1, "{:?}", told());
+
+    let run = start("Unwanted");
+    answer(1);
+    assert_eq!((state(&run), o.titles().contains(&"Unwanted".into())), (json!("succeeded"), false));
+    assert!(told().1 && told().0.contains("refused this") && told().0.contains("Not now."), "{:?}", told());
+
+    // Stopping the run takes the question back.
+    let run = start("Late");
+    o.ok(&o.owner, "runs.cancel", json!({ "run": run }));
+    o.settle();
+    assert_eq!(o.ok(&o.owner, "approvals.list", json!({ "waiting": true }))["items"], json!([]));
+    assert_eq!(o.ok(&o.owner, "decisions.list", json!({ "mine": true }))["items"], json!([]));
+}

@@ -111,7 +111,7 @@ export function RuleList() {
                 ))}
               </Section>
             )}
-            <Section title={t("In force")}>
+            <Section title={t("In force")} actions={<Link to="/agents/approvals">{t("Actions that need approval")}</Link>}>
               {x.rules.length === 0 ? (
                 <p className="muted">{t("Nobody has set a rule that you can see.")}</p>
               ) : (

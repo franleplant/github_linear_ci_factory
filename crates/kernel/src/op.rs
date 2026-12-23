@@ -173,6 +173,9 @@ pub type OnDue = fn(&mut Tx, payload: &Value) -> Result<(), Fault>;
 /// Answers whether there was anything to do. Every server runs all of them for every
 /// organization, so what they do has to go through the outbox.
 pub type Worker = fn(&Engine, realm: &str, now: u64) -> Result<bool, Fault>;
+/// Looks at what a command did and would keep, and can still call it off. It is not called for what
+/// Plumbline does by itself.
+pub type Check = fn(&mut Tx, operation: &'static str, input: &Value) -> Result<(), Fault>;
 pub type KeepRefusal = fn(&mut Tx, who: &crate::Author, &Refusal) -> Result<(), Fault>;
 #[derive(Clone, Copy)]
 pub struct OnRefusal {
@@ -190,6 +193,7 @@ pub struct Registry {
     pub timers: BTreeMap<&'static str, OnDue>,
     pub workers: BTreeMap<&'static str, Worker>,
     pub refusals: Vec<OnRefusal>,
+    pub checks: Vec<Check>,
     pub(crate) put_again: BTreeMap<&'static str, crate::again::Step>,
     /// Two things registered under one name. Checked by a test over the whole product.
     pub duplicates: Vec<&'static str>,
@@ -248,6 +252,12 @@ impl Registry {
         if self.timers.insert(kind, on_due).is_some() {
             self.duplicates.push(kind);
         }
+        self
+    }
+    /// Runs after every command, before its consequences and in the same commit, for a preview too. A
+    /// refusal undoes the command.
+    pub fn check(mut self, c: Check) -> Self {
+        self.checks.push(c);
         self
     }
     /// `keep` hears of every refusal that `wants` picks, with who was refused. What was refused left

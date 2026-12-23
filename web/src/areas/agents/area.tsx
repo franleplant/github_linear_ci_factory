@@ -1,4 +1,4 @@
-import { Bot, Flag, Scale, Workflow } from "lucide-react";
+import { Bot, Flag, Hand, Scale, Workflow } from "lucide-react";
 import { lazy } from "react";
 import { call } from "../../api/client";
 import { fromServer, t } from "../../text";
@@ -31,6 +31,7 @@ export const agents: Area = {
       },
     },
     { kind: "flag", name: t("Odd behavior"), icon: Flag, to: (id) => `/agents/flag/${id}`, look: async (id) => ({ title: flagNames[(await call("flags.get", { flag: id })).kind] }) },
+    { kind: "approval", name: t("Approval"), icon: Hand, to: (id) => `/agents/approval/${id}`, look: async (id) => ({ title: fromServer((await call("approvals.get", { approval: id })).title) }) },
     ...(["rule", "rule_proposal"] as const).map((kind) => ({
       kind,
       name: kind === "rule" ? t("Rule") : t("Proposed rule"),

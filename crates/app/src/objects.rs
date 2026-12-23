@@ -5,6 +5,7 @@ use ::evidence::glance::{self, Glance};
 use ::pulls::model::Review;
 use ::pulls::{Pull, State};
 use access::model::MemberAdded;
+use approvals::Approval;
 use chat::{Card, CardAction, Objects, Tone};
 use kernel::{Command, Fault, Level, Member, MemberKind, Record, Role, Scope, Tx, View};
 use serde_json::json;
@@ -115,6 +116,18 @@ fn cycle_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
     let title = format!("Cycle {}, {} to {}", c.number, c.start, c.end);
     Ok(plain(format!("cycle:{id}"), "Cycle", title, state, format!("/plans/c/{id}")))
 }
+fn approval_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
+    let Some(a) = v.get::<Approval>(&id.to_owned())? else { return Ok(None) };
+    let state = match a.state {
+        approvals::State::Waiting => ("Waits for a person", Tone::Waiting),
+        approvals::State::Approved => ("Approved", Tone::Active),
+        approvals::State::Refused => ("Refused", Tone::Off),
+        approvals::State::Used => ("Approved and done", Tone::Done),
+        approvals::State::Lapsed => ("Lapsed", Tone::Off),
+    };
+    let title = v.registry().ops.get(a.operation.as_str()).map_or(a.operation.clone(), |o| o.title.into());
+    Ok(plain(a.subject(), "Approval", title, state, format!("/agents/approval/{id}")))
+}
 /// The page of each kind that has one, and the kind.
 const PAGES: [(&str, &str); 4] =
     [("/docs/d/", "document"), ("/plans/p/", "project"), ("/plans/i/", "initiative"), ("/plans/c/", "cycle")];
@@ -200,6 +213,7 @@ impl Objects for Product {
         "project",
         "initiative",
         "cycle",
+        "approval",
     ];
 
     fn place(v: &View, object: &str) -> Result<Option<Scope>, Fault> {
@@ -213,6 +227,7 @@ impl Objects for Product {
             Some(("project", id)) => Ok(v.get::<Project>(&id.to_owned())?.map(|p| p.scope())),
             Some(("initiative", id)) => Ok(v.get::<Initiative>(&id.to_owned())?.map(|i| i.scope())),
             Some(("cycle", id)) => Ok(v.get::<Cycle>(&id.to_owned())?.map(|c| c.scope())),
+            Some(("approval", id)) => Ok(v.get::<Approval>(&id.to_owned())?.map(|a| a.place)),
             Some(("evidence", id)) => Ok(glance::result(v, id)?.map(|g| g.scope)),
             Some(("claim", id)) => Ok(glance::claim(v, id)?.map(|g| g.scope)),
             _ => Ok(None),
@@ -230,6 +245,7 @@ impl Objects for Product {
             Some(("project", id)) => return project_card(v, id),
             Some(("initiative", id)) => return initiative_card(v, id),
             Some(("cycle", id)) => return cycle_card(v, id),
+            Some(("approval", id)) => return approval_card(v, id),
             Some(("evidence", id)) => {
                 let g = glance::result(v, id)?;
                 return Ok(g.map(|g| evidence_card(object, "Evidence", &format!("e/{id}"), g)));

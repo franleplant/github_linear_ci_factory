@@ -204,3 +204,10 @@
 .between-lines { list-style: none; padding: 0; }
 .between-lines > li { display: grid; grid-template-columns: 2.5ch 1fr; gap: var(--s2); padding-block: var(--s2); border-block-start: 1px solid var(--line); }
 .between-lines > li:target { background: var(--chosen); }
+
+/* What waits for an approval. */
+.approval-actions { max-block-size: 320px; overflow: auto; }
+.approval-policy { padding-block: var(--s3); border-block-end: 1px solid var(--line); }
+.approval-would { padding-inline-start: 20px; }
+.approval-input > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: var(--s3); padding-block: var(--s1); border-block-end: 1px solid var(--line); }
+.approval-input dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -1127,6 +1127,17 @@ pub(crate) fn heard(tx: &mut Tx, at: &At, h: Heard) -> Result<(), Fault> {
     save(tx, &s)?;
     engine::rested(tx, &s.attempt())
 }
+/// Something it wanted waited for a person, and may be tried again now.
+pub(crate) fn again(tx: &mut Tx, at: &At, id: &str) -> Result<(), Fault> {
+    let Some(mut s) = tx.get::<Session>(at)?.filter(|s| s.phase == Phase::Acting) else { return Ok(()) };
+    let Some(w) = s.wanted.iter_mut().find(|w| w.awaits.as_deref() == Some(id)) else { return Ok(()) };
+    w.awaits = None;
+    if is_live(tx, &s)? {
+        return act(tx, s);
+    }
+    save(tx, &s)?;
+    engine::rested(tx, &s.attempt())
+}
 pub(crate) struct Heard {
     pub id: String,
     pub text: String,

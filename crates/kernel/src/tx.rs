@@ -111,6 +111,16 @@ impl<'a> State<'a> {
         self.read.borrow_mut().insert(key.to_vec(), found.clone());
         Ok(found)
     }
+    /// What was there before the command that is being carried out.
+    fn before_raw(&self, key: &[u8]) -> Result<Option<Vec<u8>>, StoreError> {
+        if !self.pending.borrow().contains_key(key) {
+            return self.get_raw(key);
+        }
+        match self.accepted.borrow().get(key) {
+            Some(v) => Ok(v.clone()),
+            None => self.snapshot.get(key),
+        }
+    }
     pub fn put_raw(&self, key: Vec<u8>, value: Option<Vec<u8>>) {
         self.pending.borrow_mut().insert(key, value);
     }
@@ -875,6 +885,17 @@ impl<'a> Tx<'a> {
             audited: E::AUDITED,
         });
         Ok(())
+    }
+
+    /// What has happened so far in this command.
+    pub fn happened(&self) -> &[Event] {
+        &self.events
+    }
+    /// The [`View::version`] of an object before this command. 0 if there was none.
+    pub fn version_before(&self, subject: &str) -> Result<u64, Fault> {
+        let found = self.state.before_raw(&encode(&("version", subject)))?;
+        let found: Option<(u64, Scope)> = found.map(|b| serde_json::from_slice(&b)).transpose()?;
+        Ok(found.map_or(0, |(seq, _)| seq))
     }
 
     /// Sets a timer of a kind in the registry, to ring at `due`. Returns its identifier.

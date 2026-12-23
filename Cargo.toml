@@ -40,6 +40,7 @@ server = { path = "crates/server" }
 sim = { path = "crates/sim" }
 work = { path = "crates/work" }
 outgoing = { path = "crates/outgoing" }
+approvals = { path = "crates/approvals" }
 rulebook = { path = "crates/rulebook" }
 activity = { path = "crates/activity" }
 connect = { path = "crates/connect" }

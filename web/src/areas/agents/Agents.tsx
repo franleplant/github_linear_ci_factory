@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Route, Routes } from "react-router";
 import { t } from "../../text";
 import { Page, Tabs } from "../../ui";
+import { Approvals, OneApproval } from "./Approvals";
 import { BetweenList, OneExchange } from "./Between";
 import { EditAgent, NewAgent } from "./Editor";
 import { NewWorkflow, OneWorkflow } from "./Builder";
@@ -50,6 +51,8 @@ export function Agents() {
       <Route path="between/:id" element={<OneExchange />} />
       <Route path="rules" element={<RuleList />} />
       <Route path="rule/:id" element={<OneRule />} />
+      <Route path="approvals" element={<Approvals />} />
+      <Route path="approval/:id" element={<OneApproval />} />
       <Route path="compare/:id" element={<OneComparison />} />
       <Route path="w/new" element={<NewWorkflow />} />
       <Route path="w/:id" element={<OneWorkflow />} />

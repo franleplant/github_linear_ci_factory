@@ -47,6 +47,7 @@ pub fn act(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
         );
         let refused = match done {
             Ok(_) => None,
+            Err(Fault::Refused(r)) if waits_for_approval(engine, realm, &w, &r, now)? => None,
             Err(Fault::Refused(r)) => {
                 if matches!(r.code, RefusalCode::Forbidden | RefusalCode::NeedsPerson) {
                     let (w, op) = (w.clone(), name.clone());
@@ -73,6 +74,13 @@ pub fn act(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
     }
     engine.finish_effect(realm, &wish, Value::Null, now)?;
     Ok(true)
+}
+/// Whether people were asked to approve what was refused. The agent then waits, and does it once they
+/// did (FAC-9).
+fn waits_for_approval(engine: &Engine, realm: &str, w: &Wish, r: &Refusal, now: u64) -> Result<bool, Fault> {
+    let (w, r) = (w.clone(), r.clone());
+    let waits = engine.system(realm, "agents.waits", now, move |tx| people::waits_for_approval(tx, &w, &r).map(Value::from))?;
+    Ok(waits.output == true)
 }
 fn refusal(r: Refusal) -> String {
     if r.detail.is_null() { r.message } else { format!("{} {}", r.message, r.detail) }
