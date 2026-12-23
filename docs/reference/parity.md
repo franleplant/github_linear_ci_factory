@@ -38,7 +38,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Become sponsor | access | `access_set_sponsor` | `plumbline access set-sponsor` |
 | Single sign-on | access | `access_single_sign_on` | `plumbline access single-sign-on` |
 | Team | access | `access_team` | `plumbline access team` |
-| Teams | access, agents, chat, everywhere, evidence, home, imports, outgoing, plans, programs, pulls, tickets, workflows | `access_teams` | `plumbline access teams` |
+| Teams | access, agents, chat, everywhere, evidence, home, outgoing, plans, programs, pulls, tickets, workflows | `access_teams` | `plumbline access teams` |
 | Access tokens | access | `access_tokens` | `plumbline access tokens` |
 | Who did this | access, everywhere | `access_who` | `plumbline access who` |
 | Withdraw invitation | access | `access_withdraw_invitation` | `plumbline access withdraw-invitation` |
