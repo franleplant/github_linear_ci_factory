@@ -1,3 +1,4 @@
+import "./access.css";
 import { Bot, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { Route, Routes, useLocation, useNavigate } from "react-router";

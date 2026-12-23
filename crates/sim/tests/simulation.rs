@@ -8,7 +8,7 @@ use kernel::store::MemStore;
 use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
-use sim::{access, accounts, code, runs, tickets, trust, world};
+use sim::{access, code, runs, tickets, trust, world};
 use std::sync::Arc;
 
 /// Runs one history for each seed. Set SIM_SEED to replay one, or SIM_SEEDS to try more. Says
@@ -93,8 +93,8 @@ fn access_agrees_with_the_model_through_failures() {
 /// ACC-1, ACC-2, ACC-9, ACC-10: who is signed in as whom, and where they belong.
 #[test]
 fn accounts_agree_with_the_model_through_failures() {
-    let mut total = accounts::Tally::default();
-    let (done, enough) = histories(300, |seed| accounts::run(seed, 120));
+    let mut total = sim::accounts::Tally::default();
+    let (done, enough) = histories(300, |seed| sim::accounts::run(seed, 120));
     for t in done {
         total.signed_up += t.signed_up;
         total.signed_in += t.signed_in;

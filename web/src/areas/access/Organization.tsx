@@ -1,3 +1,4 @@
+import "./access.css";
 import { Download } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { useLocation } from "react-router";
