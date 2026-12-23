@@ -189,7 +189,7 @@ It answers:
 | `claim` | text |  |
 | `disputed` | {by, at, why, origin} | Optional. The author disagrees with it. It still counts. |
 | `withdrawn` | {by, at, why, origin} | Optional. It no longer counts. |
-| `wanted` | {at_least, by, at, why, origin, assignee} | Optional. |
+| `wanted` | {at_least, by, at, why, origin, assignee, on, run, not_started} | Optional. |
 
 ```sh
 plumbline evidence ask shop $CLAIM tested "Show it for more than one order." --assignee $ADA --on pull:$PULL
@@ -284,7 +284,7 @@ It answers:
 | `claim` | text |  |
 | `disputed` | {by, at, why, origin} | Optional. The author disagrees with it. It still counts. |
 | `withdrawn` | {by, at, why, origin} | Optional. It no longer counts. |
-| `wanted` | {at_least, by, at, why, origin, assignee} | Optional. |
+| `wanted` | {at_least, by, at, why, origin, assignee, on, run, not_started} | Optional. |
 
 ```sh
 plumbline evidence dispute-claim shop $CLAIM "They do." --undo
@@ -682,6 +682,37 @@ It answers:
 plumbline evidence set-policy shop "{\"trusted\": [{\"member\": \"$ADA\"}], \"retries_count\": true, \"matches_accepted\": true, \"warnings_accepted\": true}" "So that nobody has to read a passing test"   # refused
 ```
 
+## Stop asking for stronger evidence
+
+Takes back that stronger evidence is asked for. For whoever asked, or someone who manages the repository. An agent that works on it already goes on until its run is stopped.
+
+| Through | Call |
+|---|---|
+| MCP | `evidence_stop_asking` |
+| Command line | `plumbline evidence stop-asking` |
+| API | `POST /api/v1/ORGANIZATION/evidence.stop_asking` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+| `disputed` | {by, at, why, origin} | Optional. The author disagrees with it. It still counts. |
+| `withdrawn` | {by, at, why, origin} | Optional. It no longer counts. |
+| `wanted` | {at_least, by, at, why, origin, assignee, on, run, not_started} | Optional. |
+
+```sh
+plumbline evidence stop-asking shop $CLAIM
+```
+
 ## Send evidence
 
 Sends in what a tool printed about one version of the code. It is shown as reported, and only counts if the repository accepts reports from you.
@@ -858,7 +889,7 @@ It answers:
 | `claim` | text |  |
 | `disputed` | {by, at, why, origin} | Optional. The author disagrees with it. It still counts. |
 | `withdrawn` | {by, at, why, origin} | Optional. It no longer counts. |
-| `wanted` | {at_least, by, at, why, origin, assignee} | Optional. |
+| `wanted` | {at_least, by, at, why, origin, assignee, on, run, not_started} | Optional. |
 
 ```sh
 PLUMBLINE_TOKEN=$SECRET plumbline evidence withdraw-claim shop $CLAIM "It is clear from the number."

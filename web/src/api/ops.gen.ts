@@ -3749,32 +3749,6 @@ export type Proposal = {
   tickets: (string)[];
   origin: Origin;
 };
-/** A rule that someone would like. It binds nobody. */
-export type ProposalOut = {
-  id: string;
-  place: Scope;
-  /** Goes up by one with each change to the text. */
-  version: number;
-  /** The operation that sets it, and what it takes. */
-  op: string;
-  input: unknown;
-  reason: string;
-  /** The rule that it changes, and the version of it that the text was written for. */
-  rule?: string | null;
-  written_for?: number | null;
-  by: Author;
-  at: number;
-  state: RuleProposalState;
-  /** Who closed it, and what they said. */
-  closed?: RuleProposalClosed | null;
-  /** How it would read. */
-  reads: RuleReads;
-  /** How the rule that it changes reads now. */
-  now?: RuleReads | null;
-  /** The rule it changes is not the one it was written for any more, so nobody can agree to it before its text is brought up to date. */
-  out_of_date: boolean;
-  can_agree: boolean;
-};
 export type ProposalState = "created" | "dropped" | "asked" | "written";
 export type Provider = {
   oidc: {
@@ -4543,57 +4517,6 @@ export type Rule = {
   set_at: number;
   /** This version ended the rule. */
   removed?: boolean;
-};
-/** A rule in force, with what stands behind it. */
-export type RuleOut = {
-  /** Its kind, and which one, such as `branch_rule:k3f9a`. */
-  id: string;
-  place: Scope;
-  /** Every version, the one in force last. */
-  steps: (RuleStep)[];
-  reads: RuleReads;
-  /** Whoever can change it is asked to say why it is there, or to end it: it came without a reason, or the person who agreed to it is gone. */
-  to_confirm: boolean;
-  can_change: boolean;
-  /** What was asked about it, the latest last. */
-  questions: (RuleQuestion)[];
-};
-export type RuleProposalClosed = {
-  by: string;
-  at: number;
-  reason: string;
-};
-export type RuleProposalState = "open" | "agreed" | "declined";
-/** Someone does not see why a rule is there, or thinks that it is wrong. */
-export type RuleQuestion = {
-  id: string;
-  rule: string;
-  place: Scope;
-  text: string;
-  by: Author;
-  at: number;
-  answer?: RuleProposalClosed | null;
-};
-/** A rule in plain words, for people who decide about it. */
-export type RuleReads = {
-  /** What it is about, such as "Branch main". */
-  title: string;
-  /** What it asks for, one thing in each sentence. */
-  says: (string)[];
-  /** Where in Plumbline it is set. */
-  address: string;
-};
-export type RuleStep = {
-  version: number;
-  /** None if it was brought in from elsewhere without one. */
-  reason?: string | null;
-  proposed_by: Author;
-  /** The person who agreed, who can be the same. */
-  agreed_by: string;
-  /** Milliseconds since 1970. */
-  at: number;
-  /** This ended the rule. */
-  removed: boolean;
 };
 export type RuleUsed = {
   id: string;
@@ -5784,6 +5707,12 @@ export type WantedEvidence = {
   origin: Origin;
   /** Who is to supply it. */
   assignee?: string | null;
+  /** The change it is asked for on. Without one it is asked for on the main branch. */
+  on?: string | null;
+  /** The run in which the agent that was asked works on it. */
+  run?: string | null;
+  /** Why the agent that was asked did not start. */
+  not_started?: string | null;
 };
 /** What a ticket was promised, and whether that was kept. */
 export type Watch = {
@@ -8735,12 +8664,10 @@ export interface Ops {
   /** Connecting with it ends with the access token it was added with. */
   until?: number | null;
 } };
-  /** Ends a rule, with a reason. The branches it covered can then change without it. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`. */
+  /** Ends a rule. The branches it covered can then change without it. What it said stays on record. */
   "code.remove_rule": { input: {
   repo: string;
   id: string;
-  /** Why it is not needed any more. */
-  reason: string;
 }; output: Record<string, never> };
   /** The repositories you can read, by name. */
   "code.repositories": { input: {
@@ -8865,14 +8792,12 @@ export interface Ops {
   url?: string | null;
   user?: string | null;
 } };
-  /** Adds a rule for branches, or changes one, with a reason. All rules that cover a branch apply together. Only a person can do this. Anyone else can propose it with `rules.propose`. */
+  /** Adds a rule for branches, or changes one. All rules that cover a branch apply together. Every change is recorded. */
   "code.set_rule": { input: {
   repo: string;
   /** The rule to change. A new one, if left out. */
   id?: string | null;
   rule: BranchRule;
-  /** Why it is there, for whoever it stops. */
-  reason: string;
 }; output: {
   id: string;
   repo: string;
@@ -10412,12 +10337,10 @@ export interface Ops {
   /** The claim's words they looked at, as a hash. */
   of: string;
 } };
-  /** Sets whose reports count, what has to be accepted by a reviewer, and how long evidence is kept. Every version stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`. */
+  /** Sets whose reports count, what has to be accepted by a reviewer, and how long evidence is kept. Every version stays on record. */
   "evidence.set_policy": { input: {
   repo: string;
   settings: EvidenceSettings;
-  /** Why, for whoever it stops. */
-  reason: string;
 }; output: {
   repo: string;
   /** 0 when nobody has set anything. */
@@ -10434,6 +10357,19 @@ export interface Ops {
   keep_days?: number | null;
   set_by: Author;
   set_at: number;
+} };
+  /** Takes back that stronger evidence is asked for. For whoever asked, or someone who manages the repository. An agent that works on it already goes on until its run is stopped. */
+  "evidence.stop_asking": { input: {
+  repo: string;
+  claim: string;
+}; output: {
+  repo: string;
+  claim: string;
+  /** The author disagrees with it. It still counts (EV-3). */
+  disputed?: SaidAbout | null;
+  /** It no longer counts. */
+  withdrawn?: SaidAbout | null;
+  wanted?: WantedEvidence | null;
 } };
   /** Sends in what a tool printed about one version of the code. It is shown as reported, and only counts if the repository accepts reports from you. */
   "evidence.submit": { input: {
@@ -12676,12 +12612,10 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
-  /** Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`. */
+  /** Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record. */
   "pulls.remove_unattended": { input: {
   repo: string;
   id: string;
-  /** Why it is not needed any more. */
-  reason: string;
 }; output: Record<string, never> };
   /** Opens a closed pull request again, with whatever its branch has now. */
   "pulls.reopen": { input: {
@@ -12901,14 +12835,12 @@ export interface Ops {
   /** Members who are not chosen for now. */
   skip: (string)[];
 } };
-  /** Lets changes merge with no person involved, within limits on what they touch, how large and risky they are, their evidence, and who made them. It takes away nothing that the branch asks for. Try it first: a preview says what it means. Only a person can set it. Anyone else can propose it with `rules.propose`. */
+  /** Lets changes merge with no person involved, within limits on what they touch, how large and risky they are, their evidence, and who made them. It takes away nothing that the branch asks for. Try it first: a preview says what it means. Only a person can turn it on. */
   "pulls.set_unattended": { input: {
   repo: string;
   /** The policy to change. A new one, if left out. */
   id?: string | null;
   policy: UnattendedRule;
-  /** Why, for whoever wonders how a change got in. */
-  reason: string;
 }; output: {
   policy: UnattendedPolicy;
   tried: UnattendedTried;
@@ -13487,190 +13419,6 @@ export interface Ops {
   /** Why no ticket came the last time, if something has to be changed first. */
   problem?: string | null;
   origin: Origin;
-} };
-  /** Makes a proposed rule count from now on, exactly as you read it. Refused if its text changed since, or the rule that it changes did. */
-  "rules.agree": { input: {
-  proposal: string;
-  /** The version of the text that you read. */
-  version: number;
-}; output: {
-  /** Its kind, and which one, such as `branch_rule:k3f9a`. */
-  id: string;
-  place: Scope;
-  /** Every version, the one in force last. */
-  steps: (RuleStep)[];
-  reads: RuleReads;
-  /** Whoever can change it is asked to say why it is there, or to end it: it came without a reason, or the person who agreed to it is gone. */
-  to_confirm: boolean;
-  can_change: boolean;
-  /** What was asked about it, the latest last. */
-  questions: (RuleQuestion)[];
-} };
-  /** Changes the text of a proposal, or brings it up to date with the rule that it changes. Whoever looks at it has to look again. */
-  "rules.amend": { input: {
-  proposal: string;
-  /** All of what the operation takes, as it should be now. */
-  input: unknown;
-  reason: string;
-}; output: {
-  id: string;
-  place: Scope;
-  /** Goes up by one with each change to the text. */
-  version: number;
-  /** The operation that sets it, and what it takes. */
-  op: string;
-  input: unknown;
-  reason: string;
-  /** The rule that it changes, and the version of it that the text was written for. */
-  rule?: string | null;
-  written_for?: number | null;
-  by: Author;
-  at: number;
-  state: RuleProposalState;
-  /** Who closed it, and what they said. */
-  closed?: RuleProposalClosed | null;
-  /** How it would read. */
-  reads: RuleReads;
-  /** How the rule that it changes reads now. */
-  now?: RuleReads | null;
-  /** The rule it changes is not the one it was written for any more, so nobody can agree to it before its text is brought up to date. */
-  out_of_date: boolean;
-  can_agree: boolean;
-} };
-  /** Answers someone who asked about a rule. To change the rule, do that where it is set. */
-  "rules.answer": { input: {
-  rule: string;
-  question: string;
-  text: string;
-}; output: {
-  /** Its kind, and which one, such as `branch_rule:k3f9a`. */
-  id: string;
-  place: Scope;
-  /** Every version, the one in force last. */
-  steps: (RuleStep)[];
-  reads: RuleReads;
-  /** Whoever can change it is asked to say why it is there, or to end it: it came without a reason, or the person who agreed to it is gone. */
-  to_confirm: boolean;
-  can_change: boolean;
-  /** What was asked about it, the latest last. */
-  questions: (RuleQuestion)[];
-} };
-  /** Says that a rule should stay as it is, and that you stand behind it from now on. For rules whose person is gone, and those that were brought in without a reason. */
-  "rules.confirm": { input: {
-  rule: string;
-  /** Why it is there. The reason it had, if left out. */
-  reason?: string | null;
-}; output: {
-  /** Its kind, and which one, such as `branch_rule:k3f9a`. */
-  id: string;
-  place: Scope;
-  /** Every version, the one in force last. */
-  steps: (RuleStep)[];
-  reads: RuleReads;
-  /** Whoever can change it is asked to say why it is there, or to end it: it came without a reason, or the person who agreed to it is gone. */
-  to_confirm: boolean;
-  can_change: boolean;
-  /** What was asked about it, the latest last. */
-  questions: (RuleQuestion)[];
-} };
-  /** Closes a proposal without making it a rule, with a reason. Whoever proposed it can take it back in the same way. */
-  "rules.decline": { input: {
-  proposal: string;
-  /** Why not, for whoever proposed it. */
-  reason: string;
-}; output: {
-  id: string;
-  place: Scope;
-  /** Goes up by one with each change to the text. */
-  version: number;
-  /** The operation that sets it, and what it takes. */
-  op: string;
-  input: unknown;
-  reason: string;
-  /** The rule that it changes, and the version of it that the text was written for. */
-  rule?: string | null;
-  written_for?: number | null;
-  by: Author;
-  at: number;
-  state: RuleProposalState;
-  /** Who closed it, and what they said. */
-  closed?: RuleProposalClosed | null;
-  /** How it would read. */
-  reads: RuleReads;
-  /** How the rule that it changes reads now. */
-  now?: RuleReads | null;
-  /** The rule it changes is not the one it was written for any more, so nobody can agree to it before its text is brought up to date. */
-  out_of_date: boolean;
-  can_agree: boolean;
-} };
-  /** A rule or a proposed rule: what it says, why, who proposed it, which person agreed, and what was asked about it. */
-  "rules.get": { input: {
-  /** Such as `branch_rule:k3f9a`, or the identifier of a proposal. */
-  rule: string;
-}; output: {
-  rule?: RuleOut | null;
-  proposal?: ProposalOut | null;
-} };
-  /** The rules that people set for organizations, teams and repositories, each in plain words with its reason, who proposed it and which person agreed. Also the rules that are proposed and bind nobody yet. */
-  "rules.list": { input: {
-  /** Only those that count here, such as `repo:k3f9a`. All that you can see, if left out. */
-  place?: Scope | null;
-}; output: {
-  /** Rules that are proposed and bind nobody yet, the latest first. */
-  proposed: (ProposalOut)[];
-  /** Rules in force, those that need someone to confirm them first. */
-  rules: (RuleOut)[];
-} };
-  /** Proposes a new rule, or a change to one, stricter or looser. It binds nobody until a person who may set that rule agrees to exactly this text. Until then the rule in force stays as it is. */
-  "rules.propose": { input: {
-  /** The operation that sets or ends such a rule, such as `code.set_rule`. */
-  op: string;
-  /** What that operation takes. The reason is given beside it. */
-  input: unknown;
-  /** What the rule is for, in words that whoever it stops can understand. */
-  reason: string;
-}; output: {
-  id: string;
-  place: Scope;
-  /** Goes up by one with each change to the text. */
-  version: number;
-  /** The operation that sets it, and what it takes. */
-  op: string;
-  input: unknown;
-  reason: string;
-  /** The rule that it changes, and the version of it that the text was written for. */
-  rule?: string | null;
-  written_for?: number | null;
-  by: Author;
-  at: number;
-  state: RuleProposalState;
-  /** Who closed it, and what they said. */
-  closed?: RuleProposalClosed | null;
-  /** How it would read. */
-  reads: RuleReads;
-  /** How the rule that it changes reads now. */
-  now?: RuleReads | null;
-  /** The rule it changes is not the one it was written for any more, so nobody can agree to it before its text is brought up to date. */
-  out_of_date: boolean;
-  can_agree: boolean;
-} };
-  /** Asks whoever can change a rule about it. The rule stays in force meanwhile. */
-  "rules.question": { input: {
-  rule: string;
-  /** What you do not understand about it, or why you think that it is wrong. */
-  text: string;
-}; output: {
-  /** Its kind, and which one, such as `branch_rule:k3f9a`. */
-  id: string;
-  place: Scope;
-  /** Every version, the one in force last. */
-  steps: (RuleStep)[];
-  reads: RuleReads;
-  /** Whoever can change it is asked to say why it is there, or to end it: it came without a reason, or the person who agreed to it is gone. */
-  to_confirm: boolean;
-  can_change: boolean;
-  /** What was asked about it, the latest last. */
-  questions: (RuleQuestion)[];
 } };
   /** Stops a run. Its cleanup steps still run. */
   "runs.cancel": { input: {
@@ -17005,7 +16753,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.push": { title: "Move branches", about: "Creates, moves or deletes branches and tags, to commits that are already in the repository. The rules for each branch apply, as with git push.", query: false, destructive: true, needs: ["repo","moves"], fields: {"repo":"text","moves":"json","all_or_nothing":"flag","received":"text"} },
   "code.releases": { title: "Releases", about: "The versions of a repository that were released, with notes, files, and the pull requests in each.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "code.remove_key": { title: "Remove key", about: "Stops recognizing a key, also for connecting to Git. Commits signed with it stay, and say that the key was removed. Administrators can remove anyone's.", query: false, destructive: true, needs: ["fingerprint"], fields: {"fingerprint":"text"} },
-  "code.remove_rule": { title: "Remove branch rule", about: "Ends a rule, with a reason. The branches it covered can then change without it. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.", query: false, destructive: true, needs: ["repo","id","reason"], fields: {"repo":"text","id":"text","reason":"text"} },
+  "code.remove_rule": { title: "Remove branch rule", about: "Ends a rule. The branches it covered can then change without it. What it said stays on record.", query: false, destructive: true, needs: ["repo","id"], fields: {"repo":"text","id":"text"} },
   "code.repositories": { title: "Repositories", about: "The repositories you can read, by name.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "code.repository": { title: "Repository", about: "One repository: its settings, who can see it, and what you can do in it.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "code.restore": { title: "Restore repository", about: "Brings a deleted repository back as it was, with everyone's access.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
@@ -17014,7 +16762,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.search": { title: "Search code", about: "Searches the default branch of every repository you can read: text, regular expressions, file paths, and definitions by name.", query: true, destructive: false, needs: ["query"], fields: {"query":"text","after":"text"} },
   "code.secrets": { title: "Credentials in code", about: "Keys, tokens and passwords that are in the repository's history, with where they came in. The credentials themselves are not shown. Replace each at the service it is for, because everyone who can read the code has it.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "code.set_mirror": { title: "Set mirror", about: "Keeps a repository in step with one on another Git host. With `from`, the other host decides: its branches cannot be changed or protected here. With `to`, everything the branches contain is sent there. Large files kept with Git LFS stay where they are.", query: false, destructive: true, needs: ["repo","direction","url"], fields: {"repo":"text","direction":"text","url":"text","user":"text","secret":"text","branches":"texts"} },
-  "code.set_rule": { title: "Set branch rule", about: "Adds a rule for branches, or changes one, with a reason. All rules that cover a branch apply together. Only a person can do this. Anyone else can propose it with `rules.propose`.", query: false, destructive: true, needs: ["repo","rule","reason"], fields: {"repo":"text","id":"text","rule":"json","reason":"text"} },
+  "code.set_rule": { title: "Set branch rule", about: "Adds a rule for branches, or changes one. All rules that cover a branch apply together. Every change is recorded.", query: false, destructive: true, needs: ["repo","rule"], fields: {"repo":"text","id":"text","rule":"json"} },
   "code.set_visibility": { title: "Change visibility", about: "Makes a repository public, visible to the organization, or private. Look at code.if_visibility first: what others have copied while it was open stays with them.", query: false, destructive: true, needs: ["repo","visibility","confirm"], fields: {"repo":"text","visibility":"text","confirm":"text"} },
   "code.ssh": { title: "Git over SSH", about: "Where to connect for Git over SSH, and the fingerprint of the server's key. Empty if there is only Git over HTTPS.", query: true, destructive: false, needs: [], fields: {} },
   "code.stop_mirror": { title: "Stop mirror", about: "Ends a mirror. What was copied stays on both sides. Branches that the other host decided can be changed and protected here from now on.", query: false, destructive: true, needs: ["repo","direction"], fields: {"repo":"text","direction":"text"} },
@@ -17089,7 +16837,8 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "evidence.repeat": { title: "Make evidence again", about: "Runs the step that made this evidence again, on the same contents. If it says something else, both are shown and the evidence counts as inconsistent.", query: false, destructive: false, needs: ["evidence"], fields: {"evidence":"text"} },
   "evidence.results": { title: "Results of one report", about: "Each result in what a tool said, the failed ones first.", query: true, destructive: false, needs: ["report"], fields: {"report":"text","from":"json"} },
   "evidence.review_claim": { title: "Review claim", about: "Says that you examined this version and whether the claim holds. It counts as reviewed evidence, and not as more than that.", query: false, destructive: false, needs: ["on","claim","holds","why"], fields: {"on":"text","claim":"text","holds":"flag","why":"text"} },
-  "evidence.set_policy": { title: "Change evidence settings", about: "Sets whose reports count, what has to be accepted by a reviewer, and how long evidence is kept. Every version stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.", query: false, destructive: false, needs: ["repo","settings","reason"], fields: {"repo":"text","settings":"json","reason":"text"} },
+  "evidence.set_policy": { title: "Change evidence settings", about: "Sets whose reports count, what has to be accepted by a reviewer, and how long evidence is kept. Every version stays on record.", query: false, destructive: false, needs: ["repo","settings"], fields: {"repo":"text","settings":"json"} },
+  "evidence.stop_asking": { title: "Stop asking for stronger evidence", about: "Takes back that stronger evidence is asked for. For whoever asked, or someone who manages the repository. An agent that works on it already goes on until its run is stopped.", query: false, destructive: false, needs: ["repo","claim"], fields: {"repo":"text","claim":"text"} },
   "evidence.submit": { title: "Send evidence", about: "Sends in what a tool printed about one version of the code. It is shown as reported, and only counts if the repository accepts reports from you.", query: false, destructive: false, needs: ["repo","commit","format","files"], fields: {"repo":"text","commit":"text","format":"text","files":"texts","from":"text","link":"text"} },
   "evidence.take_back_match": { title: "Take back match", about: "Takes back that a check matches a claim, whoever accepted it. The check stays linked, and someone can compare the two again.", query: false, destructive: false, needs: ["repo","claim","check"], fields: {"repo":"text","claim":"text","check":"text"} },
   "evidence.unlink": { title: "Unlink check from claim", about: "Says that a check is not evidence for a claim after all. The check and its results stay.", query: false, destructive: false, needs: ["repo","claim","check"], fields: {"repo":"text","claim":"text","check":"text"} },
@@ -17214,7 +16963,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.promote_comment": { title: "Show to everyone", about: "Puts a comment by a program or agent among those of people, with your name on it.", query: false, destructive: false, needs: ["pull","thread","on"], fields: {"pull":"json","thread":"text","on":"flag"} },
   "pulls.ready": { title: "Mark ready", about: "Says that a draft is ready for review.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.remark": { title: "Review without a verdict", about: "Says what you think of a version without approving it or asking for changes.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text"} },
-  "pulls.remove_unattended": { title: "Remove policy for merging without a person", about: "Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.", query: false, destructive: true, needs: ["repo","id","reason"], fields: {"repo":"text","id":"text","reason":"text"} },
+  "pulls.remove_unattended": { title: "Remove policy for merging without a person", about: "Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record.", query: false, destructive: true, needs: ["repo","id"], fields: {"repo":"text","id":"text"} },
   "pulls.reopen": { title: "Reopen", about: "Opens a closed pull request again, with whatever its branch has now.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.reopen_thread": { title: "Reopen", about: "Says that a comment is not settled after all.", query: false, destructive: false, needs: ["pull","thread"], fields: {"pull":"json","thread":"text"} },
   "pulls.request_changes": { title: "Request changes", about: "Says what has to change first. If you have write access, this holds up the merge until you approve or someone who manages the repository sets it aside.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text"} },
@@ -17223,7 +16972,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.revert": { title: "Revert", about: "Opens a pull request that takes back what a merged one did, and nothing that came after it. Say why.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text"} },
   "pulls.set_aside_review": { title: "Set review aside", about: "Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any. If an agent asked for changes, anyone whose approval would count can too.", query: false, destructive: false, needs: ["pull","review","reason"], fields: {"pull":"json","review":"json","reason":"text"} },
   "pulls.set_team_reviews": { title: "Share reviews in a team", about: "Hands each review a team is asked for to its members who have the fewest waiting.", query: false, destructive: false, needs: ["team","each","skip"], fields: {"team":"text","each":"json","skip":"texts"} },
-  "pulls.set_unattended": { title: "Set policy for merging without a person", about: "Lets changes merge with no person involved, within limits on what they touch, how large and risky they are, their evidence, and who made them. It takes away nothing that the branch asks for. Try it first: a preview says what it means. Only a person can set it. Anyone else can propose it with `rules.propose`.", query: false, destructive: true, needs: ["repo","policy","reason"], fields: {"repo":"text","id":"text","policy":"json","reason":"text"} },
+  "pulls.set_unattended": { title: "Set policy for merging without a person", about: "Lets changes merge with no person involved, within limits on what they touch, how large and risky they are, their evidence, and who made them. It takes away nothing that the branch asks for. Try it first: a preview says what it means. Only a person can turn it on.", query: false, destructive: true, needs: ["repo","policy"], fields: {"repo":"text","id":"text","policy":"json"} },
   "pulls.settle_conflicts": { title: "Settle conflicts", about: "Decides what each file in conflict should have in it, and commits that to the pull request's branch, joined with the target branch.", query: false, destructive: false, needs: ["pull","head","onto","files"], fields: {"pull":"json","head":"text","onto":"text","files":"json"} },
   "pulls.stack": { title: "Stack", about: "The pull requests that build on each other around one of them, in the order in which they have to merge.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.suggest_reviewers": { title: "Suggest reviewers", about: "People who own or know the files a pull request changes and are not too busy with other reviews, with the reasons.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
@@ -17256,15 +17005,6 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "recurring.list": { title: "Repeating tickets", about: "The tickets a team creates on a schedule, by when the next one comes.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "recurring.remove": { title: "Stop repeating", about: "Removes a schedule. The tickets it created stay.", query: false, destructive: true, needs: ["schedule"], fields: {"schedule":"text"} },
   "recurring.save": { title: "Repeat a ticket", about: "Creates a ticket like this one again and again, on the days you say. Give the identifier of a schedule to change it.", query: false, destructive: false, needs: ["team","title","rhythm"], fields: {"schedule":"text","team":"text","title":"text","set":"json","rhythm":"json","from":"text","wait":"flag","paused":"flag"} },
-  "rules.agree": { title: "Agree to a proposed rule", about: "Makes a proposed rule count from now on, exactly as you read it. Refused if its text changed since, or the rule that it changes did.", query: false, destructive: false, needs: ["proposal","version"], fields: {"proposal":"text","version":"json"} },
-  "rules.amend": { title: "Change a proposed rule", about: "Changes the text of a proposal, or brings it up to date with the rule that it changes. Whoever looks at it has to look again.", query: false, destructive: false, needs: ["proposal","input","reason"], fields: {"proposal":"text","input":"json","reason":"text"} },
-  "rules.answer": { title: "Answer a question about a rule", about: "Answers someone who asked about a rule. To change the rule, do that where it is set.", query: false, destructive: false, needs: ["rule","question","text"], fields: {"rule":"text","question":"text","text":"text"} },
-  "rules.confirm": { title: "Confirm a rule", about: "Says that a rule should stay as it is, and that you stand behind it from now on. For rules whose person is gone, and those that were brought in without a reason.", query: false, destructive: false, needs: ["rule"], fields: {"rule":"text","reason":"text"} },
-  "rules.decline": { title: "Decline a proposed rule", about: "Closes a proposal without making it a rule, with a reason. Whoever proposed it can take it back in the same way.", query: false, destructive: false, needs: ["proposal","reason"], fields: {"proposal":"text","reason":"text"} },
-  "rules.get": { title: "One rule", about: "A rule or a proposed rule: what it says, why, who proposed it, which person agreed, and what was asked about it.", query: true, destructive: false, needs: ["rule"], fields: {"rule":"text"} },
-  "rules.list": { title: "Rules", about: "The rules that people set for organizations, teams and repositories, each in plain words with its reason, who proposed it and which person agreed. Also the rules that are proposed and bind nobody yet.", query: true, destructive: false, needs: [], fields: {"place":"text"} },
-  "rules.propose": { title: "Propose a rule", about: "Proposes a new rule, or a change to one, stricter or looser. It binds nobody until a person who may set that rule agrees to exactly this text. Until then the rule in force stays as it is.", query: false, destructive: false, needs: ["op","input","reason"], fields: {"op":"text","input":"json","reason":"text"} },
-  "rules.question": { title: "Question a rule", about: "Asks whoever can change a rule about it. The rule stays in force meanwhile.", query: false, destructive: false, needs: ["rule","text"], fields: {"rule":"text","text":"text"} },
   "runs.cancel": { title: "Cancel run", about: "Stops a run. Its cleanup steps still run.", query: false, destructive: false, needs: ["run"], fields: {"run":"text"} },
   "runs.explain": { title: "Why it failed", about: "The likely cause of each failed step, with the log lines, tests and changed files that support it. It is a suggestion and can be wrong.", query: true, destructive: false, needs: ["run"], fields: {"run":"text","base":"text"} },
   "runs.files": { title: "Files of a run", about: "The files that the steps of a run left behind, and until when each is kept.", query: true, destructive: false, needs: ["run"], fields: {"run":"text","after":"text"} },
@@ -17420,6 +17160,7 @@ export const events: Record<string, string> = {
   "claim.added": "A claim was added to a repository or a pull request.",
   "claim.disputed": "The author of a change disputes a claim, or no longer does.",
   "claim.edited": "The words of a claim, or where it applies, changed.",
+  "claim.evidence_settled": "Stronger evidence that someone asked for is there, or is not asked for any more.",
   "claim.evidence_wanted": "Someone asked for stronger evidence for a claim.",
   "claim.match_accepted": "A reviewer accepted that a check matches a claim.",
   "claim.match_proposed": "Someone says that a check is evidence for a claim.",
@@ -17570,10 +17311,6 @@ export const events: Record<string, string> = {
   "repository.vulnerabilities_found": "Packages that a repository uses turned out to have known vulnerabilities.",
   "repository.vulnerabilities_gone": "Known vulnerabilities are not in a repository any more, because its packages changed or an advisory did.",
   "repository.vulnerability_dismissed": "Someone said that a known vulnerability does no harm in a repository.",
-  "rule.changed": "A person set, changed, confirmed or ended a rule.",
-  "rule.proposal_closed": "A proposed rule was agreed to, declined or taken back.",
-  "rule.proposed": "Someone proposed a rule, or changed the text of a proposal. It binds nobody yet.",
-  "rule.questioned": "Someone asked about a rule, or was answered.",
   "run.changed": "A run was queued, started, or is waiting, paused or stopping.",
   "run.finished": "A run succeeded, failed, or was cancelled.",
   "search.answered": "Looking for the answer to a question came further, or ended.",

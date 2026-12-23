@@ -89,6 +89,7 @@ You can examine a claim yourself. That counts as a review, and not as more. Or y
 ```sh
 plumbline evidence review-claim pull:$PULL $CLAIM --holds --why "I ordered two teas and paid 22."
 plumbline evidence ask shop $CLAIM tested "Show it for more than one order." --assignee $ADA --on pull:$PULL
+plumbline evidence stop-asking shop $CLAIM
 plumbline evidence claim-history $CLAIM --repo shop
 ```
 
