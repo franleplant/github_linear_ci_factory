@@ -77,7 +77,7 @@ export function Memory(p: { agent: string; name: string; on: boolean }) {
       {nothing ? (
         <p className="muted">{search ? t("Nothing it remembers has these words.") : t("{name} remembers nothing yet that you can see.", { name: p.name })}</p>
       ) : (
-        <ul className="memory" aria-label={t("What it remembers")}>
+        <ul className="agents-memory" aria-label={t("What it remembers")}>
           {x.items.map((e) => (
             <One key={e.id} agent={p.agent} e={e} />
           ))}

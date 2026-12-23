@@ -19,7 +19,7 @@ export function Snippet(p: { text: string; label: string }) {
 export function ChangedLines(p: { lines: CodeLine[]; path: string }) {
   let last: CodeLine | undefined;
   return (
-    <div className="code" dir="ltr" tabIndex={0} role="group" aria-label={t("Changes in {path}", { path: p.path })}>
+    <div className="code" style={{ "--digits": 3 } as React.CSSProperties} dir="ltr" tabIndex={0} role="group" aria-label={t("Changes in {path}", { path: p.path })}>
       {p.lines.map((l, i) => {
         const gap = last ? (l.after != null && last.after != null ? l.after - last.after - 1 : 0) : 0;
         if (l.after != null || !last) last = l;

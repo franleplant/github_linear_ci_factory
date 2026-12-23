@@ -24,7 +24,7 @@ function Line(p: { line: ChannelLine }) {
       <bdi>{l.name}</bdi>
       {l.channel.over && <span className="muted small">{t("Ended")}</span>}
       {l.mentions > 0 ? (
-        <span className="badge tabular" aria-hidden="true">
+        <span className="chat-badge tabular" aria-hidden="true">
           {l.mentions}
         </span>
       ) : (

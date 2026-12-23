@@ -117,7 +117,7 @@ function Quiet() {
               }}
             >
               <CheckField name="use" label={t("Only during my working hours")} hint={t("What is sent at other times waits until you are back.")} defaultChecked={Boolean(s.hours)} />
-              <fieldset className="days">
+              <fieldset className="chat-days">
                 <legend>{t("Days")}</legend>
                 {days().map((name, i) => (
                   <label key={i}>
@@ -216,7 +216,7 @@ function GroupFields(p: { members: string[]; set: (m: string[]) => void; handle?
       <TextField name="name" label={t("Name")} required autoFocus={!p.handle} defaultValue={p.name ?? ""} />
       {!p.handle && <TextField name="handle" label={t("Written as @")} hint={t("Lower case, with dashes: on-call")} required mono />}
       <Picker label={t("Add a member")} options={[...all.values()].filter((m) => m.active && !p.members.includes(m.id)).map((m) => ({ value: m.id, name: m.name }))} onPick={(id) => p.set([...p.members, id])} />
-      <ul className="chosen">
+      <ul className="chat-chosen">
         {p.members.map((id) => (
           <li key={id}>
             <Avatar member={all.get(id)} />
