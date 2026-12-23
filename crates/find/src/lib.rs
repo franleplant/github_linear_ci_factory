@@ -8,6 +8,8 @@ pub mod ask;
 pub mod follow;
 pub mod index;
 pub mod ops;
+pub mod suggest;
+pub mod think;
 pub mod trace;
 pub mod words;
 
@@ -52,10 +54,18 @@ pub fn register(r: Registry) -> Registry {
         .command::<ask::Ask>()
         .query::<ask::Read>()
         .query::<ask::List>()
+        .command::<suggest::Suggest>()
+        .query::<suggest::Read>()
         .event::<ask::Asked>()
         .event::<ask::Went>()
+        .event::<suggest::Told>()
+        .event::<suggest::Suggested>()
+        .reaction(suggest::agreed)
         .effect(ask::ASK, |_, _, _| Ok(()))
+        .effect(suggest::SUGGEST, |_, _, _| Ok(()))
         .timer(ask::FORGET, ask::forget)
+        .timer(suggest::FORGET, suggest::forget)
         .worker("search", follow::work)
         .worker("answers", ask::work)
+        .worker("suggestions", suggest::work)
 }

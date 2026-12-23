@@ -335,7 +335,7 @@ async fn run(
     let key = text(&h, "idempotency-key");
     let org_shown = s.engine.registry().ops.get(op.as_str()).filter(|o| !o.personal).map(|_| org.as_str());
     let link = confirm_link(&s.address(&h), org_shown, &op, &input, key);
-    let (org, actor) = match who_runs(&s, &org, &h, &op, route).await {
+    let (org, mut actor) = match who_runs(&s, &org, &h, &op, route).await {
         Ok(a) => a,
         Err(f) => return fault(f),
     };
@@ -346,6 +346,17 @@ async fn run(
             Ok(None) => {}
             Ok(Some(Ok(a))) => return Json(a).into_response(),
             Ok(Some(Err(f))) | Err(f) => return fault(f),
+        }
+    }
+    if let Some(id) = text(&h, "suggestion").map(str::to_owned) {
+        let (s, org, who, op, input) = (s.clone(), org.clone(), actor.clone(), op.clone(), input.clone());
+        let same = {
+            let id = id.clone();
+            work(move || s.engine.look(&org, who, s.now(), |v| find::suggest::check(v, &id, &op, &input))).await
+        };
+        match same {
+            Ok(_) => actor.suggested = Some(id),
+            Err(f) => return fault(f),
         }
     }
     let request = Request {
