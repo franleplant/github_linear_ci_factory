@@ -261,7 +261,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                     .filter(|r| r.group == *id || from[id].iter().any(|n| rooms[*n].id == r.group))
                     .collect();
                 let fine: BTreeSet<&str> =
-                    all_of_it.iter().copied().filter(|r| may(&r)).map(|r| r.word.as_str()).collect();
+                    all_of_it.iter().copied().filter(|r| may(r)).map(|r| r.word.as_str()).collect();
                 let is_gone = |r: &Retold| r.from.iter().any(|m| said[*m].deleted);
                 tally.withheld += all_of_it.iter().filter(|r| !may(r) && !is_gone(r)).count();
                 tally.gone += all_of_it.iter().filter(|r| is_gone(r)).count();
