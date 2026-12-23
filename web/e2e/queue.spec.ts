@@ -1,7 +1,7 @@
 import type { APIRequestContext } from "@playwright/test";
 import { expect, look, say, test } from "./film";
 import { Code, type Files, Machine } from "./machine";
-import { Agent, open, signIn, goTo } from "./product";
+import { asSam, Agent, open, signIn, goTo } from "./product";
 
 /** A small shop. `check.sh` runs everything that adds up a price, for real. */
 const shop: Files = {
@@ -24,7 +24,7 @@ async function start(request: APIRequestContext, name: string, settings: object,
   const me = (await boss.use("access_me", {})).id;
   const code = await Code.create(boss, name, files);
   const rule = { pattern: "main", queue: true, checks: ["test"], bypass: [{ member: me }] };
-  await boss.use("code_set_rule", { repo: code.id, rule });
+  await asSam(request, "code_set_rule", { repo: code.id, rule, reason: "Changes used to break each other." });
   await boss.use("queue_set", { repo: code.id, ...settings });
   const { id } = await boss.use("workflows_save", { place: `repo:${code.id}`, text });
   await boss.use("workflows_turn_on", { workflow: id });
@@ -315,7 +315,7 @@ test("what a machine can show is shown again for what lands, and what a person r
   expect(await s.machine.work()).toBe(true);
   // The branch moves on meanwhile, and from now on it asks for evidence.
   const [old] = (await s.boss.use("code_rules", { repo: s.code.id })).rules;
-  const rule = (more: object) => s.boss.use("code_set_rule", { repo: s.code.id, id: old.id, rule: { pattern: "main", ...more } });
+  const rule = (more: object) => asSam(request, "code_set_rule", { repo: s.code.id, id: old.id, rule: { pattern: "main", ...more }, reason: "Prices have to be proved." });
   await rule({});
   s.code.push("main", { "about.txt": "We sell lamps\n" }, "Say what the shop sells");
   await rule({ queue: true, checks: ["test"], evidence: [{ paths: [], at_least: "tested" }] });

@@ -990,9 +990,11 @@ PLUMBLINE_TOKEN=$SECRET plumbline pulls remark $PULL $HEAD --text "Reads well."
 
 ## Remove policy for merging without a person
 
-Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record.
+Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.
 
 Has consequences that are hard to undo. Preview it first.
+
+A person has to confirm it with their own sign-in.
 
 Not settled yet: it can still change without notice.
 
@@ -1008,9 +1010,10 @@ It takes:
 |---|---|---|
 | `repo` | text |  |
 | `id` | text |  |
+| `reason` | text | Why it is not needed any more. |
 
 ```sh
-plumbline pulls remove-unattended shop $POLICY
+plumbline pulls remove-unattended shop $POLICY "Not needed"   # refused
 ```
 
 ## Reopen
@@ -1333,9 +1336,11 @@ plumbline pulls set-team-reviews core 1 --skip $LIN
 
 ## Set policy for merging without a person
 
-Lets changes merge with no person involved, within limits on what they touch, how large and risky they are, their evidence, and who made them. It takes away nothing that the branch asks for. Try it first: a preview says what it means. Only a person can turn it on.
+Lets changes merge with no person involved, within limits on what they touch, how large and risky they are, their evidence, and who made them. It takes away nothing that the branch asks for. Try it first: a preview says what it means. Only a person can set it. Anyone else can propose it with `rules.propose`.
 
 Has consequences that are hard to undo. Preview it first.
+
+A person has to confirm it with their own sign-in.
 
 Not settled yet: it can still change without notice.
 
@@ -1352,6 +1357,7 @@ It takes:
 | `repo` | text |  |
 | `id` | text | Optional. The policy to change. A new one, if left out. |
 | `policy` | {pattern, mode, paths, except, files, lines, risk, authors, evidence, allow_untrusted} |  |
+| `reason` | text | Why, for whoever wonders how a change got in. |
 
 It answers:
 
@@ -1361,7 +1367,7 @@ It answers:
 | `tried` | {consequences, past, would, reverted} |  |
 
 ```sh
-POLICY=$(plumbline pulls set-unattended shop --policy '{"pattern": "main", "paths": ["*.toml"], "files": 1, "lines": 5}' --only policy.id)
+plumbline pulls set-unattended shop --id $POLICY --policy '{"pattern": "main", "mode": "on"}' --reason "It works"   # refused
 ```
 
 ## Settle conflicts
@@ -1660,7 +1666,7 @@ It answers:
 | `can_manage` | yes or no |  |
 
 ```sh
-plumbline pulls unattended shop
+POLICY=$(plumbline pulls unattended shop --only items.0.id)
 ```
 
 ## Mark as draft

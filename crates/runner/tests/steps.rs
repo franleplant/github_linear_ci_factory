@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use server::doors::Doors;
 use server::front::Front;
 use server::mail::Post;
+use server::pictures::Camera;
 use sim::script::Script;
 use sim::world;
 use std::path::{Path, PathBuf};
@@ -73,7 +74,7 @@ impl Site {
         let app = server::http::router(engine.clone(), None).merge(server::git::routes(engine.clone(), Arc::new(host)));
         let app = app.layer(axum::middleware::from_fn_with_state(engine.clone(), server::doors::before));
         runtime.spawn(async { axum::serve(listener, app).await.unwrap() });
-        server::upkeep::start(&engine, Post::new(None, None, None).unwrap().into());
+        server::upkeep::start(&engine, Post::new(None, None, None).unwrap().into(), Camera::new(Some("off")));
         let machine = json!({ "place": "org", "name": "M", "hash": sha256_hex(KEY.as_bytes()) });
         let machine = world::ask(&engine, "acme", &boss, "machines.add", machine, None, server::now()).unwrap();
         let machine = machine.output["id"].as_str().unwrap().to_owned();
