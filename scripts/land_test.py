@@ -26,6 +26,10 @@ while args:
     if a == "-X": method = args.pop(0)
     elif a == "-f": k, v = args.pop(0).split("=", 1); fields[k] = v
     else: path = a
+if "/labels" in path or "/dispatches" in path:
+    open(W + "/asked", "a").write(f"{method} {path.split('/', 3)[3]}\\n")
+    print("[]")
+    sys.exit()
 def git(*c):
     return subprocess.run(["git", "-C", W + "/up/origin.git", *c], text=True, capture_output=True, check=True).stdout.strip()
 def view(p):
@@ -79,7 +83,7 @@ class Practice:
         who = {f"GIT_{a}_{b}": "practice@example.com" for a in ("AUTHOR", "COMMITTER") for b in ("NAME", "EMAIL")}
         self.env = os.environ | who | {
             "PATH": f"{self.dir}/bin:{os.environ['PATH']}", "LAND_LOOK": "0.3", "LAND_ASK": "1.2", "LAND_SETTLE": "6",
-            "LAND_FORGOTTEN": "20", "LAND_HERE": "1"}
+            "LAND_FORGOTTEN": "20"}
         (self.dir / "up").mkdir()
         self.git(self.dir, "init", "-q", "--bare", "-b", "main", "up/origin.git")
         self.git(self.dir, "clone", "-q", "up/origin.git", "seed")
@@ -109,7 +113,7 @@ class Practice:
     def pulls(self):
         return json.loads((self.dir / "pulls.json").read_text())
 
-    def pull(self, number, files, hold=False):
+    def pull(self, number, files, hold=False, here="1"):
         """Opens a pull request and starts landing it. Returns once it is in line, or has ended. Its
         test in line is held on request. For the first in line main moves, so that it has one."""
         first = not self.running
@@ -122,7 +126,7 @@ class Practice:
             f"p.append(dict(number={number}, ref='branch-{number}', body='About {number}', open=True));"
             "json.dump(p, open('pulls.new', 'w')); os.replace('pulls.new', 'pulls.json')")], cwd=self.dir, check=True)
         self.running[number] = subprocess.Popen(
-            ["scripts/land.sh", str(number)], cwd=where, env=self.env | {"HOLD": str(self.dir) if hold else ""},
+            ["scripts/land.sh", str(number)], cwd=where, env=self.env | {"HOLD": str(self.dir) if hold else "", "LAND_HERE": here},
             stdout=open(self.dir / f"log-{number}", "w"), stderr=subprocess.STDOUT)
         if hold:
             self.until(lambda: self.tested(number))
@@ -243,8 +247,18 @@ def the_line_moves_on_when_scripts_die_and_main_moves(p):
     assert p.tested(3)[-1] == {"moved", "direct", "a3"}, p.tested(3)
 
 
+def github_lands_it_unless_it_changes_workflows(p):
+    p.pull(1, {"areas/a1": ""}, here="")
+    assert p.running[1].returncode == 0 and "Labelled" in p.log(1), p.log(1)
+    assert (p.dir / "asked").read_text().split("\n")[:2] == ["POST issues/1/labels", "POST actions/workflows/land.yml/dispatches"]
+    p.pull(2, {".github/workflows/x.yml": ""}, here="")
+    assert p.outcome() == ["2"]
+    assert p.tested(1) == []
+
+
 def main():
-    tests = [a_group_lands_after_one_test_together, one_that_fails_by_itself_never_joins,
+    tests = [github_lands_it_unless_it_changes_workflows,
+             a_group_lands_after_one_test_together, one_that_fails_by_itself_never_joins,
              lines_added_to_a_list_go_together,
              the_one_that_does_not_go_together_steps_aside, one_that_steps_aside_lands_when_the_other_leaves,
              a_conflict_stops_only_the_later_one, a_conflict_with_main_is_told_at_once,

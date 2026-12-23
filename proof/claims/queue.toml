@@ -298,3 +298,12 @@ covers = "code"
 file = "crates/sim/tests/queue.rs"
 check = "another_with_the_same_contents_takes_over_what_failed"
 limits = "Three pull requests with one recorded case, written by hand. The executable spec has this rule, and the comparison with it never has two pull requests with the same contents."
+
+[[claim]]
+supports = ["ACC-11"]
+claim = "When a program pauses the queue, moves an entry or takes one out for a person, the queue names the program next to the person."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "the_program_behind_a_person_is_named"
+limits = "One history written by hand. Merging without what is missing still names only the person."
