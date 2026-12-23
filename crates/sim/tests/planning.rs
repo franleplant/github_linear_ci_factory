@@ -1,0 +1,342 @@
+//! Plans: views, the graph of work, cycles, projects, larger goals, progress and forecasts.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use files::store::Files;
+use kernel::store::MemStore;
+use kernel::*;
+use serde_json::{Value, json};
+use sim::world;
+use std::cell::Cell;
+use std::sync::Arc;
+
+const DAY: u64 = 86_400_000;
+
+struct Org {
+    engine: Engine,
+    owner: String,
+    now: Cell<u64>,
+}
+impl Org {
+    fn new() -> Self {
+        let engine = app::engine(Arc::new(MemStore::default()), Files::memory());
+        let owner = world::found(&engine, "r").owner;
+        Org { engine, owner, now: Cell::new(10) }
+    }
+    fn at(&self, who: &Actor, op: &str, input: Value) -> Result<Value, Refusal> {
+        world::ask(&self.engine, "r", who, op, input, None, self.now.get()).map(|r| r.output).map_err(|f| match f {
+            Fault::Refused(r) => r,
+            other => panic!("{op}: {other:?}"),
+        })
+    }
+    fn me(&self) -> Actor {
+        Actor::member(&self.owner, "web")
+    }
+    fn ok(&self, op: &str, input: Value) -> Value {
+        self.at(&self.me(), op, input).unwrap_or_else(|r| panic!("{op}: {}", r.message))
+    }
+    fn no(&self, op: &str, input: Value) -> String {
+        self.at(&self.me(), op, input).expect_err(op).message
+    }
+    fn person(&self, name: &str) -> Actor {
+        let id = text(&self.ok("access.add_member", json!({ "name": name, "kind": "person" }))["id"]);
+        Actor::member(&id, "web")
+    }
+    fn ticket(&self, title: &str, set: Value) -> String {
+        let mut input = json!({ "team": "core", "title": title, "unrelated": true });
+        input.as_object_mut().unwrap().extend(set.as_object().unwrap().clone());
+        text(&self.ok("tickets.create", input)["id"])
+    }
+    fn finish(&self, id: &str) {
+        self.ok("tickets.finish", json!({ "ticket": id, "anyway": "It is done" }));
+    }
+    fn waits(&self, a: &str, b: &str) {
+        self.ok("tickets.link", json!({ "ticket": a, "kind": "blocked_by", "other": b }));
+    }
+    fn project(&self, name: &str, set: Value) -> String {
+        let mut input = json!({ "name": name, "teams": ["core"] });
+        input.as_object_mut().unwrap().extend(set.as_object().unwrap().clone());
+        text(&self.ok("projects.create", input)["id"])
+    }
+    fn flow(&self, change: impl FnOnce(&mut Value)) {
+        let mut f = self.ok("teams.workflow", json!({ "team": "core" }));
+        change(&mut f);
+        self.ok("teams.set_workflow", f);
+    }
+    fn get(&self, id: &str) -> Value {
+        self.ok("tickets.get", json!({ "ticket": id }))["ticket"].clone()
+    }
+}
+fn text(v: &Value) -> String {
+    v.as_str().unwrap_or_else(|| panic!("a text, not {v}")).into()
+}
+fn list(v: &Value) -> &Vec<Value> {
+    v.as_array().unwrap_or_else(|| panic!("a list, not {v}"))
+}
+fn ids(v: &Value) -> Vec<String> {
+    list(v).iter().map(|t| text(&t["id"])).collect()
+}
+
+#[test]
+fn a_view_filters_groups_and_sorts_and_is_there_again_later() {
+    let o = Org::new();
+    let a = o.ticket("Later", json!({ "priority": 3, "labels": ["ui"] }));
+    let b = o.ticket("Now", json!({ "priority": 0, "labels": ["ui", "api"], "estimate": 5 }));
+    let c = o.ticket("Closed", json!({}));
+    o.finish(&c);
+
+    let look = json!({ "teams": ["core"], "group": "label" });
+    let shown = o.ok("views.show", json!({ "look": look }));
+    let groups: Vec<_> = list(&shown["groups"]).iter().map(|g| (g["key"].clone(), ids(&g["tickets"]))).collect();
+    assert_eq!(groups, [(json!("api"), vec![b.clone()]), (json!("ui"), vec![b.clone(), a.clone()])]);
+
+    // A board has a column for every open status, also an empty one, and for what was done lately.
+    let look = json!({ "teams": ["core"], "group": "status", "layout": "board", "closed_days": 7 });
+    let id = text(&o.ok("views.save", json!({ "name": "Board", "share_with": "core", "look": look }))["id"]);
+    let shown = o.ok("views.show", json!({ "view": id }));
+    let keys: Vec<_> = list(&shown["groups"]).iter().map(|g| text(&g["key"])).collect();
+    assert_eq!(keys, ["backlog", "not_started", "in_progress", "in_review", "done"]);
+    assert_eq!(ids(&shown["groups"][4]["tickets"]), [c]);
+
+    // A shared one is there for the team, a private one for nobody else.
+    let mine = text(&o.ok("views.save", json!({ "name": "Mine", "look": {} }))["id"]);
+    let bo = o.person("Bo");
+    let seen = o.at(&bo, "views.list", json!({})).unwrap();
+    assert_eq!(ids(&seen), std::slice::from_ref(&id));
+    assert!(o.at(&bo, "views.get", json!({ "view": mine })).is_err());
+    o.ok("views.pin", json!({ "view": mine, "pinned": true }));
+    assert_eq!(ids(&o.ok("views.list", json!({}))), [mine.clone(), id.clone()]);
+    o.ok("views.remove", json!({ "view": id }));
+    assert_eq!(ids(&o.ok("views.list", json!({}))), [mine]);
+}
+
+#[test]
+fn the_graph_shows_the_longest_chain_and_what_each_ticket_unblocks() {
+    let o = Org::new();
+    let [a, b, c, d, e] = ["A", "B", "C", "D", "E"].map(|t| o.ticket(t, json!({})));
+    o.waits(&b, &a);
+    o.waits(&c, &b);
+    o.waits(&d, &a);
+    o.waits(&d, &e);
+    let g = o.ok("views.graph", json!({ "look": { "teams": ["core"] } }));
+    assert_eq!((&g["chain"], &g["length"]), (&json!([a, b, c]), &json!(3)));
+    let node = |id: &str| list(&g["nodes"]).iter().find(|n| n["ticket"]["id"] == id).unwrap().clone();
+    // D waits on something else too, so finishing A alone does not make it ready.
+    assert_eq!(node(&a)["unblocks"], json!([b]));
+    assert_eq!(list(&node(&d)["waits_on"]).len(), 2);
+    // What is not shown still counts: E holds D up, so finishing A does not free it.
+    for t in [&a, &d] {
+        o.ok("tickets.update", json!({ "ticket": t, "labels": ["shown"] }));
+    }
+    let part = o.ok("views.graph", json!({ "look": { "teams": ["core"], "filter": { "labels": ["shown"] } } }));
+    let nodes = list(&part["nodes"]);
+    assert_eq!(nodes.len(), 2);
+    assert!(nodes.iter().all(|n| n["unblocks"] == json!([])), "{part}");
+    assert!(nodes.iter().any(|n| n["elsewhere"] == json!(1)));
+    // An estimate outweighs a longer row of small things.
+    o.ok("tickets.update", json!({ "ticket": e, "estimate": 8 }));
+    let g = o.ok("views.graph", json!({ "look": { "teams": ["core"] } }));
+    assert_eq!((&g["chain"], &g["length"]), (&json!([e, d]), &json!(9)));
+}
+
+#[test]
+fn unfinished_work_goes_on_to_the_next_cycle() {
+    let o = Org::new();
+    o.now.set(1000 * DAY); // 1972-09-27
+    let ring = || (0..).take_while(|_| o.engine.ring("r", "tickets.cycle", o.now.get()).unwrap()).count();
+    let plan = json!({ "first_day": "1972-09-25", "weeks": 1, "capacity": 5 });
+    o.flow(|f| f["cycles"] = plan.clone());
+    for capacity in [6, 7, 8] {
+        o.flow(|f| f["cycles"]["capacity"] = json!(capacity));
+    }
+    let cycles = o.ok("cycles.list", json!({ "team": "core" }));
+    let starts: Vec<_> = list(&cycles).iter().rev().map(|c| text(&c["start"])).collect();
+    assert_eq!(starts, ["1972-09-25", "1972-10-02", "1972-10-09", "1972-10-16"]);
+    assert_eq!(cycles[3]["is_current"], json!(true));
+
+    let (a, b) =
+        (o.ticket("Done in time", json!({ "cycle": "core-1" })), o.ticket("Not", json!({ "cycle": "core-1" })));
+    o.finish(&a);
+    let current = o.ok("views.show", json!({ "look": { "teams": ["core"], "filter": { "cycle": "current" } } }));
+    assert_eq!(ids(&current["groups"][0]["tickets"]), std::slice::from_ref(&b));
+
+    // On the last day nothing happens, and the day after it does, once.
+    o.now.set(1004 * DAY + 5);
+    ring();
+    assert_eq!(o.get(&b)["cycle"], json!("core-1"));
+    o.now.set(1005 * DAY);
+    // Each change of the plan had set a bell of its own. Only one of them sets the next.
+    assert_eq!(ring(), 4);
+    assert_eq!((o.get(&a)["cycle"].clone(), o.get(&b)["cycle"].clone()), (json!("core-1"), json!("core-2")));
+    assert_eq!(o.get(&b)["rolled_over"], json!(1));
+    let first = o.ok("cycles.get", json!({ "cycle": "core-1" }));
+    assert_eq!(first["ended"], json!({ "finished": 1, "rolled_over": 1 }));
+    assert!(o.no("tickets.update", json!({ "ticket": b, "cycle": "core-1" })).contains("over"));
+
+    // Nobody rang for three weeks. It ends up where today is, and there are still three to come.
+    o.now.set(1026 * DAY);
+    assert_eq!(ring(), 1);
+    let cycles = o.ok("cycles.list", json!({ "team": "core" }));
+    let now = list(&cycles).iter().find(|c| c["is_current"] == json!(true)).unwrap();
+    assert_eq!(o.get(&b)["cycle"], now["id"]);
+    assert_eq!(list(&cycles).iter().filter(|c| c["ended"].is_null()).count(), 4);
+    let mut days: Vec<_> = list(&cycles).iter().map(|c| (text(&c["start"]), text(&c["end"]))).collect();
+    days.sort();
+    assert!(days.windows(2).all(|w| w[0].1 < w[1].0), "{days:?}");
+
+    // Without cycles, what was planned ahead is free again.
+    let later = text(&cycles[0]["id"]);
+    o.ok("tickets.update", json!({ "ticket": b, "cycle": later }));
+    o.flow(|f| f["cycles"] = Value::Null);
+    assert_eq!(o.get(&b)["cycle"], Value::Null);
+}
+
+#[test]
+fn a_project_spans_teams_and_shows_everyone_only_what_they_may_see() {
+    let o = Org::new();
+    o.ok("access.create_team", json!({ "handle": "vault", "name": "Vault", "visibility": "private" }));
+    let p = o.project("Launch", json!({ "goal": "People can pay" }));
+    let bo = o.person("Bo");
+    assert_eq!(list(&o.at(&bo, "projects.list", json!({})).unwrap()["items"]).len(), 1);
+    o.ticket("Seen", json!({ "project": p }));
+    // A ticket of a team that does not work on it cannot be in it.
+    let secret = |project: &str| json!({ "team": "vault", "title": "Secret", "project": project, "unrelated": true });
+    assert!(o.no("tickets.create", secret(&p)).contains("does not work on Launch"));
+
+    // With a private team, the project is private too, also after the team is gone again.
+    o.ok("projects.edit", json!({ "project": p, "teams": ["core", "vault"] }));
+    let hidden = text(&o.ok("tickets.create", secret(&p))["id"]);
+    assert!(o.at(&bo, "projects.get", json!({ "project": p })).is_err());
+    o.ok("access.give", json!({ "place": format!("project:{p}"), "to": { "member": bo.member }, "level": "write" }));
+    let seen = o.at(&bo, "projects.get", json!({ "project": p })).unwrap();
+    assert_eq!((&seen["progress"]["tickets"], &seen["progress"]["hidden"]), (&json!(1), &json!(1)));
+    assert!(!seen.to_string().contains(&hidden) && !seen.to_string().contains("Secret"));
+    // Writing is not enough to let another team in.
+    assert!(o.at(&bo, "projects.edit", json!({ "project": p, "teams": ["core"] })).is_err());
+
+    o.ok("projects.edit", json!({ "project": p, "teams": ["core"] }));
+    assert_eq!(o.get(&hidden)["project"], Value::Null);
+    let cy = o.person("Cy");
+    assert!(o.at(&cy, "projects.get", json!({ "project": p })).is_err());
+}
+
+#[test]
+fn progress_counts_what_can_be_shown_before_what_was_said() {
+    let o = Org::new();
+    let p = o.project("Launch", json!({ "milestones": [{ "name": "Beta", "date": "1970-02-01" }] }));
+    let m = o.ok("projects.get", json!({ "project": p }))["project"]["milestones"][0]["id"].clone();
+    let both = json!({ "criteria": ["Works", "Fast"], "project": p, "milestone": m, "estimate": 3 });
+    let a = o.ticket("With criteria", both);
+    let b = o.ticket("Without", json!({ "project": p }));
+    let standing = || o.ok("projects.get", json!({ "project": p }));
+    assert_eq!(standing()["progress"]["percent"], json!(0));
+    o.finish(&b);
+    // One of four parts of the work, from a status alone, because there is nothing better to go by.
+    assert_eq!(standing()["progress"]["percent"], json!(25));
+
+    let c = text(&o.get(&a)["criteria"][0]["id"]);
+    let id = a.clone();
+    o.engine
+        .system("r", "evidence", o.now.get(), move |tx| {
+            tickets::outside::support_changed(tx, &id, &c, true, true).map(|()| Value::Null)
+        })
+        .unwrap();
+    // Half of the other three.
+    assert_eq!(standing()["progress"]["percent"], json!(62));
+    assert_eq!(standing()["milestones"][0]["progress"]["percent"], json!(50));
+    // Saying that it is done changes nothing about what is supported, and it is pointed out.
+    o.finish(&a);
+    let now = standing();
+    assert_eq!(now["progress"]["percent"], json!(62));
+    assert_eq!(ids(&now["progress"]["done_without_support"]), std::slice::from_ref(&a));
+
+    // Two pull requests close another one, and one of them merged. That is half of it, whatever its
+    // status says. One that was closed unmerged does not count.
+    let d = o.ticket("With changes", json!({ "project": p, "estimate": 4 }));
+    for (n, state) in [("2", "open"), ("3", "closed"), ("1", "merged")] {
+        let pull: tickets::model::Pull = serde_json::from_value(json!({
+            "id": n, "scope": "repo:web", "title": "", "branch": n, "state": state,
+            "needs_work": false, "counts": true, "closes": [d], "after": []
+        }))
+        .unwrap();
+        o.engine
+            .system("r", "pulls", o.now.get(), move |tx| {
+                tickets::outside::pull_changed(tx, pull, None).map(|()| Value::Null)
+            })
+            .unwrap();
+    }
+    let now = standing();
+    // (1 + 1.5 + 2) of 8.
+    assert_eq!((&now["progress"]["percent"], &now["progress"]["changes"]), (&json!(56), &json!(2)));
+
+    // A milestone that is gone leaves its tickets in the project.
+    o.ok("projects.edit", json!({ "project": p, "milestones": [] }));
+    assert_eq!((o.get(&a)["milestone"].clone(), o.get(&a)["project"].clone()), (Value::Null, json!(p)));
+}
+
+#[test]
+fn a_forecast_rests_on_past_weeks_and_says_what_delays_it() {
+    let o = Org::new();
+    let base = o.project("Base", json!({}));
+    let p = o.project("Launch", json!({ "after": [base], "target": "1970-05-01" }));
+    assert!(o.no("projects.edit", json!({ "project": base, "after": [p] })).contains("already waits on"));
+    // Nothing was finished yet, so nothing is claimed.
+    let first = o.ticket("First", json!({ "project": p }));
+    assert_eq!(o.ok("projects.get", json!({ "project": p }))["forecast"], Value::Null);
+
+    // Two a week, for ten weeks, in each.
+    for week in 0..10 {
+        o.now.set((week * 7 + 3) * DAY);
+        for project in [&p, &base] {
+            for _ in 0..2 {
+                let t = o.ticket("Part", json!({ "project": project }));
+                o.finish(&t);
+            }
+        }
+    }
+    o.now.set(70 * DAY + 10); // 1970-03-12
+    o.finish(&first);
+    let rest: Vec<String> = (0..8).map(|n| o.ticket(&format!("Rest {n}"), json!({ "project": p }))).collect();
+    o.waits(&rest[1], &rest[0]);
+    let out = o.ok("projects.get", json!({ "project": p }));
+    // Eight at two a week are four weeks, and Base has nothing left.
+    assert_eq!(out["forecast"]["early"], json!("1970-04-09"), "{}", out["forecast"]);
+    assert_eq!(out["likely_late"], json!(false));
+    let delays = out["delays"].to_string();
+    assert!(delays.contains("Rest 0") && delays.contains("wait on it"), "{delays}");
+
+    // Work in the project it waits on moves it, and it now misses its target.
+    for n in 0..10 {
+        o.ticket(&format!("Base {n}"), json!({ "project": base }));
+    }
+    let out = o.ok("projects.get", json!({ "project": p }));
+    assert_eq!(out["forecast"]["early"], json!("1970-05-14"));
+    assert_eq!((out["likely_late"].clone(), &out["delays"][0]["title"]), (json!(true), &json!("Base")));
+}
+
+#[test]
+fn the_roadmap_puts_projects_under_the_goals_they_serve() {
+    let o = Org::new();
+    let i = text(&o.ok("initiatives.create", json!({ "name": "Grow", "teams": ["core"] }))["id"]);
+    let p = o.project("Launch", json!({ "initiative": i }));
+    o.project("Other", json!({}));
+    let t = o.ticket("A", json!({ "project": p }));
+    o.ticket("B", json!({ "project": p }));
+    o.finish(&t);
+    let map = o.ok("initiatives.roadmap", json!({}));
+    assert_eq!((list(&map).len(), &map[0]["percent"]), (2, &json!(50)));
+    assert_eq!(map[0]["projects"][0]["project"]["id"], json!(p));
+    assert_eq!(map[1]["initiative"], Value::Null);
+
+    o.ok("projects.post_update", json!({ "project": p, "health": "at_risk", "text": "Waiting for the bank." }));
+    let out = o.ok("projects.get", json!({ "project": p }));
+    assert_eq!(
+        (&out["project"]["health"], &out["updates"][0]["text"]),
+        (&json!("at_risk"), &json!("Waiting for the bank."))
+    );
+    o.ok("projects.edit", json!({ "project": p, "state": "done" }));
+    assert!(
+        o.no("tickets.create", json!({ "team": "core", "title": "Late", "project": p, "unrelated": true }))
+            .contains("over")
+    );
+}

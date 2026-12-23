@@ -222,10 +222,18 @@ impl Command for Keep {
 pub struct WhichTemplate {
     pub template: String,
 }
-operation!(Get: WhichTemplate => Template, "templates.get", "Template", "A ticket template: what it asks for and what it creates.");
+/// A template, and the version to quote when changing it.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct TemplateNow {
+    #[serde(flatten)]
+    pub template: Template,
+    pub version: u64,
+}
+operation!(Get: WhichTemplate => TemplateNow, "templates.get", "Template", "A ticket template: what it asks for and what it creates.");
 impl Query for Get {
-    fn run(v: &View, i: WhichTemplate) -> Result<Template, Fault> {
-        load(v, &i.template)
+    fn run(v: &View, i: WhichTemplate) -> Result<TemplateNow, Fault> {
+        let template = load(v, &i.template)?;
+        Ok(TemplateNow { version: v.version(&subject(&template.id))?, template })
     }
 }
 

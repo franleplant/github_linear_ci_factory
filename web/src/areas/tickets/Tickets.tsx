@@ -7,6 +7,7 @@ import { t } from "../../text";
 import { Act, FormButton, Loaded, Menu, More, Notice, Page, Tabs } from "../../ui";
 import { Conflicts } from "./Conflicts";
 import { StartingContext } from "./Context";
+import { Looking, SavedLook } from "./Look";
 import { Memory, Remember } from "./Memory";
 import { AskForTickets, OneProposal, Proposals } from "./Proposals";
 import { NewTemplate, OneTemplate, Templates } from "./Templates";
@@ -52,6 +53,7 @@ function TeamPage(p: Showing & { actions?: ReactNode; children: ReactNode }) {
     ["ready", t("Ready")],
     ["open", t("Open")],
     ["closed", t("Closed")],
+    ["views", t("Views")],
     ["proposals", t("Proposals")],
     ["templates", t("Templates")],
     ["memory", t("Memory")],
@@ -60,6 +62,7 @@ function TeamPage(p: Showing & { actions?: ReactNode; children: ReactNode }) {
   return (
     <Page
       title={t("Tickets")}
+      wide={view === "views"}
       actions={
         <>
           {teams.length > 1 && (
@@ -138,6 +141,8 @@ function Team(p: { teams: Place[]; team?: string; view?: string }) {
       return page(<Memory team={team} />, <Remember team={team} />);
     case "conflicts":
       return page(<Conflicts team={team} />);
+    case "views":
+      return page(<Looking team={team} />);
     case "ready":
       return page(<Ready team={team} />);
     default:
@@ -165,6 +170,7 @@ export function Tickets() {
             <Route path="t/:id" element={<One />} />
             <Route path="t/:id/context" element={<StartingContext />} />
             <Route path="proposal/:id" element={<OneProposal />} />
+            <Route path="view/:id" element={<SavedLook />} />
             <Route path="template/:id" element={<OneTemplate />} />
             <Route path=":team/new-template" element={<NewTemplate />} />
             <Route path=":team/:view" element={<Team teams={page.items} />} />
