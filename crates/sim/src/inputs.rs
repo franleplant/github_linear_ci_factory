@@ -8,10 +8,15 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Text that has been seen in answers, by the name of the field it was in, so that inputs can
 /// name things that exist.
 #[derive(Clone, Default)]
-pub struct Seen(BTreeMap<String, BTreeSet<String>>);
+pub struct Seen {
+    seen: BTreeMap<String, BTreeSet<String>>,
+    /// What was there from the beginning. It stays likely however much is seen later, so that a
+    /// good part of what happens is about the same few things.
+    first: BTreeMap<String, BTreeSet<String>>,
+}
 
 /// A workflow that anyone can start and that uses most kinds of step.
-const WORKFLOW: &str = r#"
+pub const WORKFLOW: &str = r#"
 name = "Try"
 on = [{ by_hand = true }, { event = "ticket.created", place = "team:core" }]
 may = { write = ["team:core"], secrets = ["NPM_TOKEN"] }
@@ -35,24 +40,31 @@ impl Seen {
             ("budget", "org"),
             ("budget", "team:core"),
             ("text", WORKFLOW),
+            ("url", "https://example.com/plumbline"),
             ("name", "NPM_TOKEN"),
             ("value", "npm_0123456789"),
             ("hash", "2c70e12b7a0646f92279f427c7b38e7334d8e5389cff167a1dc30e73f826b683"),
             ("key", "key"),
         ];
         known.iter().for_each(|(field, text)| seen.add(field, text));
+        seen.first = seen.seen.clone();
         seen
     }
     /// The same as [`Seen::learn`], and that what an operation answers with, such as a `Run`, is
     /// what a field called `run` asks for.
-    pub fn learn_from(&mut self, output: &Value, answer: &Value) {
+    pub fn learn_from(&mut self, op: &str, output: &Value, answer: &Value) {
         self.learn(answer);
+        // `projects.create` answers with a project, whatever it calls it.
+        let area = op.split('.').next().unwrap_or_default();
+        if let (Some(one), Some(id)) = (area.strip_suffix('s'), answer["id"].as_str()) {
+            self.add(one, id);
+        }
         if let (Some(kind), Some(id)) = (output["title"].as_str(), answer["id"].as_str()) {
             self.add(&kind.to_lowercase(), id);
         }
     }
     pub fn add(&mut self, field: &str, text: &str) {
-        self.0.entry(field.into()).or_default().insert(text.into());
+        self.seen.entry(field.into()).or_default().insert(text.into());
     }
     /// Remembers every short text in an answer.
     pub fn learn(&mut self, answer: &Value) {
@@ -70,15 +82,16 @@ impl Seen {
         }
     }
     fn pick(&self, rng: &mut Rng, field: &str) -> Option<String> {
-        let of = self.0.get(field).filter(|s| !s.is_empty())?;
+        let first = self.first.get(field).filter(|_| rng.one_in(2));
+        let of = first.or_else(|| self.seen.get(field)).filter(|s| !s.is_empty())?;
         of.iter().nth(rng.below(of.len())).cloned()
     }
 }
 
 fn text(rng: &mut Rng, seen: &Seen, field: &str) -> String {
     let found = match rng.below(10) {
-        0..=3 => seen.pick(rng, field).or_else(|| seen.pick(rng, "id")),
-        4..=7 => seen.pick(rng, "id").or_else(|| seen.pick(rng, field)),
+        0..=5 => seen.pick(rng, field).or_else(|| seen.pick(rng, "id")),
+        6..=7 => seen.pick(rng, "id").or_else(|| seen.pick(rng, field)),
         _ => None,
     };
     found.unwrap_or_else(|| {
@@ -123,9 +136,11 @@ fn object(rng: &mut Rng, seen: &Seen, root: &Value, schema: &Value) -> Value {
     let mut out = Map::new();
     let required: BTreeSet<&str> =
         schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    // Half of the time only what has to be there, because one thing that does not fit refuses it all.
+    let plain = rng.one_in(2);
     for (name, s) in schema["properties"].as_object().into_iter().flatten() {
         // Now and then something required is missing, which has to be refused everywhere alike.
-        let given = if required.contains(name.as_str()) { !rng.one_in(40) } else { rng.one_in(3) };
+        let given = if required.contains(name.as_str()) { !rng.one_in(40) } else { !plain && rng.one_in(3) };
         if given {
             out.insert(name.clone(), make(rng, seen, root, s, name));
         }
@@ -218,6 +233,11 @@ pub fn whatever_the_route(answer: &Value) -> Value {
             Value::Object(kept.map(|(k, v)| (k.clone(), whatever_the_route(v))).collect())
         }
         Value::Array(a) => a.iter().map(whatever_the_route).collect(),
+        // What was sent to another service is shown as it was sent.
+        Value::String(s) if s.starts_with('{') => match serde_json::from_str(s) {
+            Ok(inside) => whatever_the_route(&inside),
+            Err(_) => answer.clone(),
+        },
         other => other.clone(),
     }
 }

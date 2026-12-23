@@ -70,6 +70,9 @@ async fn one_history(seed: u64) -> BTreeMap<String, (u32, u32)> {
     }
     let ops: Vec<_> = sides[0].1.engine.registry().ops.values().cloned().collect();
     let mut seen = Seen::first();
+    for (_, side) in &sides {
+        side.begin(&mut seen).await;
+    }
     let mut area = String::new();
     let mut met: BTreeMap<String, (u32, u32)> = BTreeMap::new();
     let mut keys: Vec<(String, String, Value)> = Vec::new();
@@ -127,7 +130,11 @@ async fn one_history(seed: u64) -> BTreeMap<String, (u32, u32)> {
             Ok(v) => {
                 m.0 += 1;
                 area = asked.split_inclusive('.').next().unwrap_or_default().to_owned();
-                seen.learn_from(&Value::from(sides[0].1.engine.registry().ops[asked.as_str()].output.clone()), &v);
+                seen.learn_from(
+                    &asked,
+                    &Value::from(sides[0].1.engine.registry().ops[asked.as_str()].output.clone()),
+                    &v,
+                );
             }
             Err(e) => {
                 m.1 += 1;
@@ -212,6 +219,7 @@ async fn a_preview_changes_nothing_and_a_repeat_changes_nothing_more() {
     let mut rng = Rng(7);
     let mut s = Side::new().await;
     let mut seen = Seen::first();
+    s.begin(&mut seen).await;
     let ops: Vec<_> = s.engine.registry().ops.values().filter(|o| !o.is_query()).cloned().collect();
     let mut done = BTreeMap::new();
     // As many tries for each, however many operations there are.
@@ -231,15 +239,17 @@ async fn a_preview_changes_nothing_and_a_repeat_changes_nothing_more() {
             // They revoked the access token they were using.
             if again.as_ref().is_err_and(|e| e["code"] == "sign_in") {
                 (s, seen) = (Side::new().await, Seen::first());
+                s.begin(&mut seen).await;
                 continue;
             }
             assert_eq!(first, again, "{}", op.name);
             assert_eq!(after, s.history(), "{}: a repeat changed something", op.name);
-            seen.learn_from(&Value::from(op.output.clone()), v);
+            seen.learn_from(op.name, &Value::from(op.output.clone()), v);
             *done.entry(op.name).or_insert(0) += 1;
         }
     }
-    println!("carried out: {done:?}");
+    let never: Vec<_> = ops.iter().map(|o| o.name).filter(|o| !done.contains_key(o)).collect();
+    println!("carried out: {done:?}\nalways refused: {never:?}");
     assert!(done.len() * 2 > ops.len());
 }
 

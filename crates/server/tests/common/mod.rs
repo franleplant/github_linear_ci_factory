@@ -86,6 +86,28 @@ impl Side {
         sim::accounts::account(&s.engine, "r", "Owner", 1000);
         s
     }
+    /// Makes a few things that others need before they can be done at all: most of what there is
+    /// to do about a run or an address cannot happen before there is one.
+    pub async fn begin(&self, seen: &mut sim::inputs::Seen) {
+        let flow = json!({ "place": "team:core", "text": sim::inputs::WORKFLOW });
+        let secret = json!({ "place": "team:core", "name": "NPM_TOKEN", "value": "npm_0123456789" });
+        let site = json!({ "name": "Site", "url": "https://example.com/plumbline" });
+        let mut made = Vec::new();
+        for (op, input) in [("secrets.set", secret), ("workflows.save", flow), ("outgoing.create", site)] {
+            made.push((op, self.must(op, input).await));
+        }
+        let flow = json!({ "workflow": made[1].1["id"] });
+        for op in ["workflows.turn_on", "workflows.start"] {
+            made.push((op, self.must(op, flow.clone()).await));
+        }
+        for title in ["One", "Two"] {
+            let ticket = json!({ "team": "core", "title": title });
+            made.push(("tickets.create", self.must("tickets.create", ticket).await));
+        }
+        for (op, answer) in made {
+            seen.learn_from(op, &Value::from(self.engine.registry().ops[op].output.clone()), &answer);
+        }
+    }
     async fn must(&self, op: &str, input: Value) -> Value {
         self.ask(Way::Api, "owner", op, &input, &How::default()).await.unwrap()
     }
