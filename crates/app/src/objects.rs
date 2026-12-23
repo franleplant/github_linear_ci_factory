@@ -2,6 +2,7 @@
 //! its kind here.
 
 use ::evidence::glance::{self, Glance};
+use ::pulls::model::Review;
 use ::pulls::{Pull, State};
 use access::model::MemberAdded;
 use chat::{Card, CardAction, Objects, Tone};
@@ -83,7 +84,22 @@ fn is_number(s: &str) -> bool {
 fn pull(v: &View, id: &str) -> Result<Option<Pull>, Fault> {
     if is_number(id) { v.get::<Pull>(&id.parse().unwrap_or_default()) } else { Ok(None) }
 }
-fn pull_card(p: Pull) -> Card {
+/// Whether to offer this reader to approve it from elsewhere: they may, none of the work is theirs,
+/// and they have not yet. What came from outside is approved only on its own page, because there
+/// approving also accepts it, and whoever does that has to see what it is.
+fn can_approve(v: &View, p: &Pull) -> Result<bool, Fault> {
+    let me = &v.actor().member;
+    if p.state != State::Open
+        || p.content.untrusted.is_some()
+        || p.is_author(me)
+        || p.contributors.iter().any(|c| c.member == *me)
+    {
+        return Ok(false);
+    }
+    let mine = |r: &Review| r.by.member == *me && r.head == p.head && r.set_aside.is_none();
+    Ok(v.level(&p.scope())? >= Level::Write && !v.list::<Review>(&(p.id,), None, usize::MAX)?.items.iter().any(mine))
+}
+fn pull_card(v: &View, p: Pull) -> Result<Card, Fault> {
     let (state, tone) = match p.state {
         State::Draft => ("Draft", Tone::Off),
         State::Open if p.needs_work => ("Needs work", Tone::Waiting),
@@ -92,15 +108,24 @@ fn pull_card(p: Pull) -> Card {
         State::Merged => ("Merged", Tone::Done),
         State::Closed => ("Closed", Tone::Off),
     };
-    Card {
+    let mut actions = Vec::new();
+    if can_approve(v, &p)? {
+        // Exactly the version that the card was about. If there is a newer one, it says nothing about that.
+        actions.push(CardAction {
+            op: "pulls.approve".into(),
+            label: "Approve".into(),
+            input: json!({ "pull": p.id, "head": p.head }),
+        });
+    }
+    Ok(Card {
         object: p.subject(),
         kind: "Pull request".into(),
         title: p.title,
         state: state.into(),
         tone,
         path: format!("/pulls/{}", p.id),
-        actions: vec![],
-    }
+        actions,
+    })
 }
 
 /// What evidence or a claim says. The web app plays it below its card.
@@ -142,7 +167,7 @@ impl Objects for Product {
             Some(("run", id)) => return run_card(v, id),
             Some(("proposal", id)) => return proposal_card(v, id),
             Some(("template", id)) => return template_card(v, id),
-            Some(("pull", id)) => return Ok(pull(v, id)?.map(pull_card)),
+            Some(("pull", id)) => return pull(v, id)?.map(|p| pull_card(v, p)).transpose(),
             Some(("evidence", id)) => {
                 let g = glance::result(v, id)?;
                 return Ok(g.map(|g| evidence_card(object, "Evidence", &format!("e/{id}"), g)));

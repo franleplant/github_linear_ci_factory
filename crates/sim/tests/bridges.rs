@@ -198,3 +198,70 @@ fn a_test_of_a_workflow_asks_nobody() {
     assert!(o.decisions(&ada, &format!("run:{run}")).is_empty());
     assert_eq!(o.alerts(&ada), before);
 }
+
+/// CHAT-6 for runs.
+#[test]
+fn the_discussion_of_a_run_is_followed_in_a_channel() {
+    let o = Org::new();
+    let (ada, ben) = (o.teammate("Ada"), o.teammate("Ben"));
+    let guest = json!({ "name": "Gus", "kind": "person", "role": "guest" });
+    let gus = id(&o.ask(&o.owner, "access.add_member", guest));
+    let about = format!("run:{}", o.start(&ada, &question(&[&ben])));
+    let channel = id(&o.ask(&ada, "chat.create_channel", json!({ "name": "releases", "members": [ben, gus] })));
+    let shown = id(&o.ask(&ada, "chat.show_discussion", json!({ "channel": channel, "object": about })));
+    let thread = format!("thread:{shown}");
+    o.ask(&ada, "chat.post", json!({ "conversation": about, "text": "From its page" }));
+    o.ask(&ben, "chat.post", json!({ "conversation": thread, "text": "From the channel" }));
+    // Both places have the question that the run asked, and both comments.
+    let read = |at: &str| {
+        let all = o.ask(&ben, "chat.read", json!({ "conversation": at }))["messages"].clone();
+        all.as_array().unwrap().iter().map(|m| (id(m), m["text"].clone())).collect::<Vec<_>>()
+    };
+    assert_eq!(read(&about), read(&thread));
+    assert_eq!(read(&about).len(), 3);
+    assert_eq!((&read(&about)[1].1, &read(&about)[2].1), (&json!("From its page"), &json!("From the channel")));
+    // A guest of the channel learns only that there is something private.
+    let seen = o.ask(&gus, "chat.read", json!({ "conversation": format!("channel:{channel}") }));
+    assert_eq!(seen["messages"][0]["private"], true);
+    assert!(!seen.to_string().contains(&about), "{seen}");
+    for at in [&about, &thread] {
+        assert!(o.try_as(&gus, "chat.read", json!({ "conversation": at })).is_err());
+    }
+}
+
+/// CHAT-14.
+#[test]
+fn what_a_workflow_posts_says_so_and_is_muted_without_muting_people() {
+    let o = Org::new();
+    let (ada, ben) = (o.teammate("Ada"), o.teammate("Ben"));
+    let channel = id(&o.ask(&ada, "chat.create_channel", json!({ "name": "releases", "members": [ben, o.owner] })));
+    let at = format!("channel:{channel}");
+    let tell =
+        json!([{ "id": "tell", "act": { "op": "chat.post", "input": { "conversation": at, "text": "Built" } } }]);
+    let line = || {
+        let all = o.ask(&ben, "chat.overview", json!({}));
+        all["channels"].as_array().unwrap().iter().find(|c| c["id"] == json!(channel)).unwrap()["unread"].clone()
+    };
+    let run = o.start_steps(&ada, &tell);
+    assert_eq!(o.run(&run)["run"]["state"], "succeeded", "{}", o.run(&run));
+    o.ask(&ada, "chat.post", json!({ "conversation": at, "text": "Thanks" }));
+    // Everyone can tell the workflow from a person, also when it works in that person's name.
+    let read = o.ask(&ben, "chat.read", json!({ "conversation": at }));
+    let marks: Vec<Value> =
+        read["messages"].as_array().unwrap().iter().map(|m| json!([m["text"], m["automatic"], m["run"]])).collect();
+    assert_eq!(marks, [json!(["Built", true, run]), json!(["Thanks", false, null])]);
+    assert_eq!(line(), 2);
+
+    // Without automation, only what people write counts.
+    o.ask(&ben, "chat.mark_read", json!({ "conversation": at }));
+    o.ask(&ben, "chat.mute_channel", json!({ "channel": channel, "muted": false, "bots_muted": true }));
+    o.start_steps(&ada, &tell);
+    assert_eq!(line(), 0);
+    o.ask(&ada, "chat.post", json!({ "conversation": at, "text": "Lunch?" }));
+    assert_eq!(line(), 1);
+    // Whoever did not ask for that still hears of both.
+    o.ask(&ben, "chat.mark_read", json!({ "conversation": at }));
+    o.ask(&ben, "chat.mute_channel", json!({ "channel": channel, "muted": false, "bots_muted": false }));
+    o.start_steps(&ada, &tell);
+    assert_eq!(line(), 1);
+}
