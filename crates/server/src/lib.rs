@@ -8,6 +8,7 @@ pub mod advisories;
 pub mod auth;
 pub mod backup;
 pub mod catalog;
+pub mod clear;
 pub mod files;
 pub mod follow;
 pub mod front;

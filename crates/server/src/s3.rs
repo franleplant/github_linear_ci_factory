@@ -34,6 +34,9 @@ pub struct Bucket {
 const BLOCK: u64 = 4 << 20;
 /// The name of the secret that servers share. No hash is like it.
 const SECRET: &str = "server-key";
+const FRESH: u64 = 12 * 3_600_000;
+/// How soon after looking at a file it has to be deleted.
+const SURE: Duration = Duration::from_secs(2);
 /// Larger files are sent in parts of this size.
 pub const PART: u64 = 256 << 20;
 
@@ -44,6 +47,9 @@ pub struct S3 {
     folder: PathBuf,
     /// How large a file is sent at once, and how large its parts are if it is larger.
     part: u64,
+    /// For how many milliseconds a file in the bucket counts as new. After that it is sent again if
+    /// someone keeps it again. Shorter than what clearing up waits for.
+    fresh: u64,
     /// How many bytes of blocks are kept at most.
     room: u64,
     next: AtomicU64,
@@ -105,7 +111,7 @@ fn failed(what: &str, status: u16) -> io::Error {
 }
 
 impl S3 {
-    pub fn new(bucket: Bucket, folder: &Path, room: u64, part: u64) -> io::Result<Self> {
+    pub fn new(bucket: Bucket, folder: &Path, room: u64, part: u64, fresh: u64) -> io::Result<Self> {
         let blocks = folder.join("blocks");
         fs::create_dir_all(&blocks)?;
         fs::create_dir_all(folder.join("new"))?;
@@ -122,6 +128,7 @@ impl S3 {
             agent: config.into(),
             folder: folder.to_owned(),
             part,
+            fresh,
             room,
             next: AtomicU64::new(0),
             open: Mutex::default(),
@@ -163,11 +170,19 @@ impl S3 {
     }
     /// How large it is, if it is there.
     fn size(&self, hash: &str) -> io::Result<Option<u64>> {
+        Ok(self.about(hash)?.map(|(size, _)| size))
+    }
+    /// How large it is and when it was last sent, in milliseconds since 1970, if it is there.
+    fn about(&self, hash: &str) -> io::Result<Option<(u64, u64)>> {
         let r = self.ask("HEAD", hash, "", None, None)?;
         match r.status().as_u16() {
             200 => {
-                let size = r.headers().get("content-length").and_then(|v| v.to_str().ok()?.parse().ok());
-                Ok(Some(size.ok_or_else(|| io::Error::other("the bucket did not say how large a file is"))?))
+                let says = |name: &str| r.headers().get(name).and_then(|v| v.to_str().ok());
+                let size = says("content-length").and_then(|v| v.parse().ok());
+                let at = says("last-modified").and_then(|v| jiff::fmt::rfc2822::parse(v).ok());
+                let at = at.and_then(|t| u64::try_from(t.timestamp().as_millisecond()).ok());
+                let known = size.zip(at);
+                Ok(Some(known.ok_or_else(|| io::Error::other("the bucket did not say how large and old a file is"))?))
             }
             404 => Ok(None),
             other => Err(failed("whether a file is there", other)),
@@ -289,8 +304,19 @@ impl Shelf for Shared {
         // It goes away by itself when it is closed.
         fs::remove_file(&path)?;
         let kept = files::store::measure(from, &mut file)?;
-        if s.size(&kept.hash)? != Some(kept.size) {
-            s.send(&mut file, &kept)?;
+        match s.about(&kept.hash)? {
+            // It says that it is new, so nobody clears it up before a record names it.
+            Some((size, at)) if size == kept.size && at + s.fresh > now() => {}
+            None => s.send(&mut file, &kept)?,
+            Some(_) => {
+                s.send(&mut file, &kept)?;
+                // Another server may have been about to delete the old one, which it does within
+                // `SURE` of looking at it, or not at all.
+                std::thread::sleep(2 * SURE);
+                if s.about(&kept.hash)?.is_none() {
+                    s.send(&mut file, &kept)?;
+                }
+            }
         }
         Ok(kept)
     }
@@ -312,6 +338,18 @@ impl Shelf for Shared {
         let f = Arc::new(Far::open(s, hash, size)?);
         open.insert(hash.to_owned(), Arc::downgrade(&f));
         Ok(Some(f))
+    }
+    fn remove_older(&self, hash: &str, than: u64) -> io::Result<bool> {
+        if !files::store::is_hash(hash) {
+            return Ok(false);
+        }
+        let looked = std::time::Instant::now();
+        let is_old = self.0.about(hash)?.is_some_and(|(_, at)| at < than.min(now().saturating_sub(self.0.fresh)));
+        if !is_old || looked.elapsed() >= SURE {
+            return Ok(false);
+        }
+        self.remove(hash)?;
+        Ok(true)
     }
     fn key(&self) -> io::Result<[u8; 32]> {
         let s = &self.0;
@@ -466,7 +504,8 @@ pub fn from_settings(get: impl Fn(&str) -> Option<String>, folder: &Path) -> Res
         None => 20,
         Some(n) => n.parse::<u64>().map_err(|_| "S3_CACHE_GB is a whole number.")?,
     };
-    let s = S3::new(bucket, folder, room << 30, PART).map_err(|e| format!("Cannot use {}: {e}", folder.display()))?;
+    let s = S3::new(bucket, folder, room << 30, PART, FRESH)
+        .map_err(|e| format!("Cannot use {}: {e}", folder.display()))?;
     // Better now than when someone needs a file.
     let s = Shared(Arc::new(s));
     s.0.size(&"0".repeat(64)).map_err(|e| format!("Cannot use the bucket {}: {e}", s.0.bucket.name))?;

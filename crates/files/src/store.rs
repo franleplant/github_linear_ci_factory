@@ -41,6 +41,12 @@ pub trait Shelf: Send + Sync {
     fn key(&self) -> io::Result<[u8; 32]>;
     /// Only for clearing up, once no record names it.
     fn remove(&self, hash: &str) -> io::Result<()>;
+    /// The same, but only if it was last kept before this time, in milliseconds since 1970, so that
+    /// nothing goes that someone has just kept again. Says whether it did. Never does in a store
+    /// that does not know when.
+    fn remove_older(&self, _hash: &str, _than: u64) -> io::Result<bool> {
+        Ok(false)
+    }
     /// Some of the hashes after this one, in order. None if there are no more.
     fn list(&self, after: &str) -> io::Result<Vec<String>>;
 }
@@ -82,6 +88,9 @@ impl Files {
     }
     pub fn remove(&self, hash: &str) -> Result<(), Fault> {
         self.0.remove(hash).map_err(|e| unavailable(&e))
+    }
+    pub fn remove_older(&self, hash: &str, than: u64) -> Result<bool, Fault> {
+        self.0.remove_older(hash, than).map_err(|e| unavailable(&e))
     }
 }
 
@@ -272,6 +281,32 @@ impl Shelf for Directory {
             Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
             _ => Ok(()),
         }
+    }
+    fn remove_older(&self, hash: &str, than: u64) -> io::Result<bool> {
+        let is_old = |f: &Path| -> io::Result<bool> {
+            let age = fs::metadata(f)?.modified()?.duration_since(std::time::UNIX_EPOCH);
+            Ok(age.is_ok_and(|d| d.as_millis() < u128::from(than)))
+        };
+        let gone = |e: io::Error| if e.kind() == io::ErrorKind::NotFound { Ok(false) } else { Err(e) };
+        if !is_hash(hash) {
+            return Ok(false);
+        }
+        let path = self.path(hash);
+        if !is_old(&path).or_else(gone)? {
+            return Ok(false);
+        }
+        // Someone may keep it again right now. So it is put aside first, and whatever was put
+        // aside is looked at once more.
+        let aside = self.at.join("new").join(format!("old-{}-{hash}", std::process::id()));
+        if let Err(e) = fs::rename(&path, &aside) {
+            return gone(e);
+        }
+        if is_old(&aside)? {
+            fs::remove_file(&aside)?;
+            return Ok(true);
+        }
+        fs::rename(&aside, &path)?;
+        Ok(false)
     }
     fn list(&self, after: &str) -> io::Result<Vec<String>> {
         // One folder at a time, beginning with the one that `after` is in.

@@ -1743,3 +1743,73 @@ fn git_follows_a_repository_to_another_organization() {
     l.commit("a", "three\n");
     assert!(l.try_git(&["push", "-q", "origin", "main"]).is_err());
 }
+
+/// Nothing in use is ever deleted, and what a deleted repository had is, once it cannot be restored.
+#[test]
+fn contents_go_once_nothing_needs_them() {
+    let s = Site::new();
+    let id = s.create("tides", "private")["id"].as_str().unwrap().to_owned();
+    s.create("other", "private");
+    let files = |v: &kernel::View| Ok(v.service::<Files>()?.clone());
+    let files = s.engine.look("acme", s.boss.clone(), server::now(), files).unwrap().0;
+    let clear = |than: u64| server::clear::clear(&s.engine, &files, than, || {}).unwrap();
+    let left = || server::clear::unused(&s.engine, &files).unwrap().len();
+    let kept = || {
+        let mut n = 0;
+        files
+            .each(|_| {
+                n += 1;
+                Ok(())
+            })
+            .unwrap();
+        n
+    };
+    let later = server::now() + 3_600_000;
+
+    // Many pushes, a file in a release, and a large file.
+    let a = s.local("a");
+    a.git(&["remote", "add", "origin", &s.url("boss", "tides")]);
+    a.git(&["lfs", "install", "--local"]);
+    a.git(&["lfs", "track", "*.bin"]);
+    for n in 0..60 {
+        a.commit(&format!("f{n}"), &format!("text {n}\n"));
+        a.git(&["push", "-q", "origin", "main"]);
+    }
+    a.commit("big.bin", &"0123".repeat(5000));
+    a.git(&["push", "-q", "origin", "main"]);
+    let up = json!({ "name": "tides.txt", "base64": "aGlnaA==" });
+    let up = s.ask("files.put", up).unwrap()["id"].clone();
+    s.ask("code.create_release", json!({ "repo": "tides", "tag": "v1", "at": "main", "files": [up] })).unwrap();
+    while s.engine.registry().workers.values().any(|w| w(&s.engine, "acme", server::now()).unwrap()) {}
+    while s.host.tidy("acme", server::now()).unwrap() {}
+
+    // The small packs were put together, so nothing needs them. But they were kept only now.
+    let (all, unused) = (kept(), left());
+    assert!(unused >= 50, "{unused} of {all}");
+    assert_eq!(clear(server::now() - 60_000), 0);
+    assert_eq!(clear(later), unused);
+    assert_eq!((kept(), left()), (all - unused, 0));
+    let again = |into: &str| {
+        // On a server that has no copy of its own yet.
+        let _ = std::fs::remove_dir_all(s.folder.join("copies"));
+        let host = Arc::new(Host::new(s.engine.clone(), &s.folder.join(format!("copies-{into}"))).unwrap());
+        let r = host.open("acme", "tides", s.boss.clone(), false, server::now());
+        assert!(r.is_ok());
+    };
+    again("new");
+    let b = s.clone("boss", "tides", "b", &[]).unwrap();
+    b.git(&["lfs", "install", "--local"]);
+    b.git(&["lfs", "pull"]);
+    b.git(&["fsck", "--full"]);
+    assert_eq!(std::fs::read_to_string(b.at.join("big.bin")).unwrap(), "0123".repeat(5000));
+
+    // Deleted, it can still be restored for 30 days. Then all of it goes.
+    s.ask("code.delete", json!({ "repo": "tides", "confirm": "tides" })).unwrap();
+    let ring = |now: u64| while s.engine.ring("acme", "code.purge", now).unwrap() {};
+    ring(server::now() + 29 * 86_400_000);
+    assert_eq!(clear(later), 0);
+    ring(server::now() + 31 * 86_400_000);
+    assert!(s.ask("code.restore", json!({ "repo": id })).is_err());
+    let had = kept();
+    assert_eq!((clear(later), kept()), (had, 0));
+}
