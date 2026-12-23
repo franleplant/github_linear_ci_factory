@@ -5,6 +5,7 @@ import type { WorkingHours } from "../../api/ops.gen";
 import { fullTime, language, plural, t } from "../../text";
 import { Act, Avatar, CheckField, Dialog, Emoji, Form, FormButton, Loaded, Notice, Page, Picker, RefusalText, Section, SelectField, TextField, toast, useMembers, useNames, useNow } from "../../ui";
 import { EmojiPicker } from "./Message";
+import { useMe } from "./talk";
 
 const HOUR = 3_600_000;
 const until = (choice: string): number | null => {
@@ -24,6 +25,7 @@ export function MyStatus() {
   const [open, setOpen] = useState(false);
   const [emoji, setEmoji] = useState<string | null>(null);
   const quiet = useAct("chat.set_quiet");
+  const me = useMe();
   const s = read.data;
   const over = Boolean(s?.until && s.until <= now);
   const held = (s?.do_not_disturb_until ?? 0) > now;
@@ -41,6 +43,7 @@ export function MyStatus() {
       <Dialog open={open} label={t("Your status")} onClose={close}>
         <Form
           op="chat.set_status"
+          editing={me && `member:${me}`}
           submit={t("Save status")}
           onCancel={close}
           onDone={close}
@@ -90,6 +93,7 @@ export function MyStatus() {
 }
 
 function Quiet() {
+  const me = useMe();
   const read = useRead("chat.status", {});
   return (
     <Section title={t("When messages reach you")}>
@@ -99,6 +103,7 @@ function Quiet() {
           return (
             <Form
               op="chat.set_quiet"
+              editing={me && `member:${me}`}
               submit={t("Save times")}
               onDone={() => toast({ text: t("Times saved") })}
               input={(f) => {
