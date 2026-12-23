@@ -1,7 +1,8 @@
 """Lands pull requests in small practice repositories, with a stand-in for GitHub.
 
 Run it as python3 scripts/land_test.py. The practice check fails when any area says "broken", or
-when x and y are both there, and takes as many seconds as a test asks for.
+when x and y are both there. A test can hold the checks of a pull request until it says go, so that
+nothing depends on how fast the machine is.
 """
 
 import json
@@ -18,7 +19,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 
 GH = '''#!/usr/bin/env python3
-import fcntl, json, re, subprocess, sys
+import fcntl, json, os, re, subprocess, sys
 W, args, method, fields, path = "@W", sys.argv[2:], "GET", {}, ""
 while args:
     a = args.pop(0)
@@ -45,8 +46,9 @@ with open(W + "/lock", "w") as lock:
         p["open"] = False
     elif "body" in fields:
         p["body"] = fields["body"]
-    with open(W + "/pulls.json", "w") as f:
+    with open(W + "/pulls.new", "w") as f:
         json.dump(pulls, f)
+    os.replace(W + "/pulls.new", W + "/pulls.json")
     print(json.dumps(view(p)))
 '''
 CARGO = """#!/usr/bin/env bash
@@ -54,7 +56,7 @@ if [ "$1 $2" = "xtask generate" ]; then mkdir -p docs/reference; ls areas | sort
 """
 CHECK = """#!/usr/bin/env bash
 ls areas | tr '\\n' ' ' >>../tested-$(basename "$PWD"); echo >>../tested-$(basename "$PWD")
-sleep "$TAKES"
+while [ -n "$HOLD" ] && [ -d "$HOLD" ] && [ ! -e "$HOLD/go-$(basename "$PWD")" ]; do sleep 0.2; done
 if grep -rqs broken areas; then echo "Failed: rust"; exit 1; fi
 if [ -e areas/x ] && [ -e areas/y ]; then echo "Failed: e2e"; exit 1; fi
 if [ "$(ls areas | sort)" != "$(cat docs/reference/index)" ]; then echo "Failed: web"; exit 1; fi
@@ -71,7 +73,8 @@ class Practice:
             (self.dir / "bin" / name).chmod(0o755)
         who = {f"GIT_{a}_{b}": "practice@example.com" for a in ("AUTHOR", "COMMITTER") for b in ("NAME", "EMAIL")}
         self.env = os.environ | who | {
-            "PATH": f"{self.dir}/bin:{os.environ['PATH']}", "LAND_LOOK": "0.3", "LAND_ASK": "1.2", "LAND_FORGOTTEN": "8"}
+            "PATH": f"{self.dir}/bin:{os.environ['PATH']}", "LAND_LOOK": "0.3", "LAND_ASK": "1.2", "LAND_SETTLE": "6",
+            "LAND_FORGOTTEN": "20"}
         (self.dir / "up").mkdir()
         self.git(self.dir, "init", "-q", "--bare", "-b", "main", "up/origin.git")
         self.git(self.dir, "clone", "-q", "up/origin.git", "seed")
@@ -100,21 +103,25 @@ class Practice:
     def pulls(self):
         return json.loads((self.dir / "pulls.json").read_text())
 
-    def pull(self, number, files, takes):
+    def pull(self, number, files, hold=False):
         """Opens a pull request and starts landing it. Returns once it is in line."""
         where = self.dir / str(number)
         self.git(self.dir, "clone", "-q", "up/origin.git", str(number))
         self.git(where, "checkout", "-q", "-b", f"branch-{number}")
         self.commit(where, files, "HEAD")
         subprocess.run([sys.executable, "-c", (
-            "import fcntl, json; l = open('lock', 'w'); fcntl.flock(l, fcntl.LOCK_EX); p = json.load(open('pulls.json'));"
+            "import fcntl, json, os; l = open('lock', 'w'); fcntl.flock(l, fcntl.LOCK_EX); p = json.load(open('pulls.json'));"
             f"p.append(dict(number={number}, ref='branch-{number}', body='About {number}', open=True));"
-            "json.dump(p, open('pulls.json', 'w'))")], cwd=self.dir, check=True)
+            "json.dump(p, open('pulls.new', 'w')); os.replace('pulls.new', 'pulls.json')")], cwd=self.dir, check=True)
         self.running[number] = subprocess.Popen(
-            ["scripts/land.sh", str(number)], cwd=where, env=self.env | {"TAKES": str(takes)},
+            ["scripts/land.sh", str(number)], cwd=where, env=self.env | {"HOLD": str(self.dir) if hold else ""},
             stdout=open(self.dir / f"log-{number}", "w"), stderr=subprocess.STDOUT)
         self.until(lambda: "In line behind" in self.log(number) or self.running[number].poll() is not None)
         time.sleep(1.1)  # places in line are told apart by the second
+
+    def go(self, *numbers):
+        for number in numbers:
+            (self.dir / f"go-{number}").touch()
 
     def log(self, number):
         return (self.dir / f"log-{number}").read_text()
@@ -123,7 +130,7 @@ class Practice:
         file = self.dir / f"tested-{number}"
         return [set(line.split()) - {"base"} for line in file.read_text().splitlines()] if file.exists() else []
 
-    def until(self, true, limit=90):
+    def until(self, true, limit=300):
         end = time.time() + limit
         while not true():
             assert time.time() < end, "\n".join(f"{n}:\n{self.log(n)}" for n in self.running)
@@ -143,48 +150,55 @@ class Practice:
 
 def a_group_lands_after_one_test_each(p):
     for n in (1, 2, 3):
-        p.pull(n, {f"areas/a{n}": ""}, 5)
+        p.pull(n, {f"areas/a{n}": ""}, hold=True)
+    p.go(1, 2, 3)
     assert p.outcome() == ["1", "2", "3"]
     assert p.tested(3) == [{"a1", "a2", "a3"}], p.tested(3)
 
 
 def only_the_one_at_fault_drops_out(p):
-    p.pull(1, {"areas/a1": ""}, 12)
-    p.pull(2, {"areas/a2": "broken"}, 1)
-    p.pull(3, {"areas/a3": ""}, 1)
+    p.pull(1, {"areas/a1": ""}, hold=True)
+    p.pull(2, {"areas/a2": "broken"})
+    p.pull(3, {"areas/a3": ""})
+    p.until(lambda: p.running[2].poll() is not None)
+    assert p.running[1].poll() is None and p.running[2].returncode == 1
+    p.go(1)
     assert p.outcome() == ["1", "3"]
-    assert p.running[2].returncode == 1
 
 
 def of_two_that_do_not_go_together_the_later_drops_out(p):
-    p.pull(1, {"areas/x": ""}, 6)
-    p.pull(2, {"areas/y": ""}, 1)
-    p.pull(3, {"areas/a3": ""}, 1)
+    p.pull(1, {"areas/x": ""}, hold=True)
+    p.pull(2, {"areas/y": ""})
+    p.pull(3, {"areas/a3": ""})
+    p.until(lambda: "They pass without the ones ahead" in p.log(2))
+    p.go(1)
     assert p.outcome() == ["1", "3"]
-    assert "They pass without the ones ahead" in p.log(2)
 
 
 def a_conflict_stops_only_the_later_one(p):
-    p.pull(1, {"shared": "1\nA\n3\n"}, 5)
-    p.pull(2, {"shared": "1\nB\n3\n"}, 1)
-    p.pull(3, {"areas/a3": ""}, 1)
+    p.pull(1, {"shared": "1\nA\n3\n"}, hold=True)
+    p.pull(2, {"shared": "1\nB\n3\n"})
+    p.pull(3, {"areas/a3": ""})
+    p.until(lambda: "conflicts with something ahead" in p.log(2))
+    p.go(1)
     assert p.outcome() == ["1", "3"]
     assert "conflicts with main" in p.log(2)
 
 
 def a_conflict_with_main_is_told_at_once(p):
-    p.pull(1, {"areas/a1": ""}, 12)
-    p.pull(2, {"shared": "1\nB\n3\n"}, 1)
+    p.pull(1, {"areas/a1": ""}, hold=True)
+    p.pull(2, {"shared": "1\nB\n3\n"})
     p.commit(p.dir / "seed", {"shared": "1\nA\n3\n"}, "HEAD:main")
-    p.until(lambda: p.running[2].poll() is not None, 12)
+    p.until(lambda: p.running[2].poll() is not None)
     assert p.running[1].poll() is None and "conflicts with main" in p.log(2)
+    p.go(1)
     assert p.outcome() == ["direct", "1"]
 
 
 def the_line_moves_on_when_scripts_die_and_main_moves(p):
-    p.pull(1, {"areas/a1": ""}, 60)
-    p.pull(2, {"areas/a2": ""}, 60)
-    p.pull(3, {"areas/a3": ""}, 1)
+    p.pull(1, {"areas/a1": ""}, hold=True)
+    p.pull(2, {"areas/a2": ""}, hold=True)
+    p.pull(3, {"areas/a3": ""})
     p.running[1].terminate()
     p.running[2].kill()
     p.commit(p.dir / "seed", {"areas/direct": ""}, "HEAD:main")

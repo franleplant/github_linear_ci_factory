@@ -37,7 +37,7 @@ FORGOTTEN = int(os.environ.get("LAND_FORGOTTEN", "300"))
 LOOK = float(os.environ.get("LAND_LOOK", "5"))  # seconds between looks at main
 ASK = float(os.environ.get("LAND_ASK", "30"))  # and at the line, which counts against GitHub's limit
 SEEN = FORGOTTEN * 0.3
-SETTLE = LOOK * 4  # GitHub shows a landing on main and in the list of pull requests at different moments
+SETTLE = float(os.environ.get("LAND_SETTLE", "20"))  # GitHub shows a landing on main and in the list of pull requests at different moments
 
 
 class Stop(Exception):
