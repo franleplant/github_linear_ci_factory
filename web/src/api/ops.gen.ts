@@ -4832,6 +4832,16 @@ export type Seen = {
   agent?: string | null;
   what: SeenWhat;
 };
+/** Something that happens in a recording, and what it looked like. */
+export type SeenStep = {
+  /** Milliseconds from the start. */
+  at: number;
+  /** What happens. */
+  text: string;
+  /** The part of the recording it belongs to. */
+  chapter?: string | null;
+  picture?: StillPicture | null;
+};
 export type SeenWhat = {
   refused: string;
 } | "blocked" | {
@@ -5146,6 +5156,15 @@ export type StepSplit = {
   files: string;
 };
 export type StepState = "pending" | "running" | "waiting" | "succeeded" | "failed" | "skipped" | "cancelled" | "unknown";
+/** A still picture. */
+export type StillPicture = {
+  file: string;
+  /** The moment it shows, at the end of the step. Milliseconds from the start. */
+  at: number;
+  media: string;
+  /** The picture itself, in base64. Left out over MCP, where it comes as a picture, and if it is over 2 MB. */
+  base64?: string | null;
+};
 /** How strong evidence has to be, strongest first (EV-4). */
 export type Strength = "proved" | "checked_within_limits" | "tested" | "demonstrated" | "reviewed" | "asserted";
 /** A run of text and what became of it. */
@@ -10392,6 +10411,22 @@ export interface Ops {
   name?: string | null;
   shown: boolean;
   said: SaidAbout;
+} };
+  /** What happens in a recording, step by step, with a still picture of each. For whoever cannot play a video. A screenshot is shown as it is. */
+  "evidence.pictures": { input: {
+  /** The recording or screenshot, such as `k3f9a.0`. */
+  evidence: string;
+  /** The step to begin with, counted from 0. */
+  from?: number;
+}; output: {
+  name: string;
+  /** All of it in words. */
+  account: string;
+  steps: (SeenStep)[];
+  /** The step to go on with. */
+  next?: number | null;
+  /** Why there are no pictures, if there are none. */
+  missing?: string | null;
 } };
   /** Whose reports a repository accepts, whether matches and weakened checks have to be accepted, and how long evidence is kept. */
   "evidence.policy": { input: {
@@ -17178,6 +17213,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "evidence.list": { title: "Evidence of a repository", about: "What tools said about a repository's versions, newest first.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","commit":"text","after":"text"} },
   "evidence.open_ticket": { title: "Open ticket for failing case", about: "Opens a ticket with the steps that lead to the failure and how to repeat it.", query: false, destructive: false, needs: ["evidence","team"], fields: {"evidence":"text","team":"text"} },
   "evidence.pick_code": { title: "Add or remove critical code", about: "Adds a piece of a change to the code most worth reading, or takes one away. Everyone sees who did it and why.", query: false, destructive: false, needs: ["on","path","shown"], fields: {"on":"text","path":"text","name":"text","shown":"flag","why":"text"} },
+  "evidence.pictures": { title: "Pictures of a recording", about: "What happens in a recording, step by step, with a still picture of each. For whoever cannot play a video. A screenshot is shown as it is.", query: true, destructive: false, needs: ["evidence"], fields: {"evidence":"text","from":"json"} },
   "evidence.policy": { title: "Evidence settings", about: "Whose reports a repository accepts, whether matches and weakened checks have to be accepted, and how long evidence is kept.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "evidence.properties": { title: "Property catalog", about: "What a repository says always holds, how strongly each is supported on the main branch, and what weakened or is no longer checked.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "evidence.repeat": { title: "Make evidence again", about: "Runs the step that made this evidence again, on the same contents. If it says something else, both are shown and the evidence counts as inconsistent.", query: false, destructive: false, needs: ["evidence"], fields: {"evidence":"text"} },

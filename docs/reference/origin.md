@@ -9,6 +9,8 @@ The signed statements about a file, by its SHA-256: the code, the step, the imag
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `origin_find` |
@@ -36,6 +38,8 @@ plumbline origin find $HASH
 The public keys that statements about files are signed with, to check them without Plumbline.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

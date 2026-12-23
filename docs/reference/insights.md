@@ -9,6 +9,8 @@ How a team's work went: pace, time in each state, age of open work, work by peop
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `insights_team` |
