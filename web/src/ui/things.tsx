@@ -80,6 +80,15 @@ export function useKind(subject: string): { kind: Kind | undefined; id: string }
   return { kind: kinds.find((k) => k.kind === subject.slice(0, at)), id: subject.slice(at + 1) };
 }
 
+/** The object whose own page is on screen, if there is one: `ticket:k3f9`. */
+export function useViewed(): string | undefined {
+  const { pathname } = useLocation();
+  const kinds = useKinds();
+  const id = pathname.split("/").pop();
+  const kind = id ? kinds.find((k) => k.to(id) === pathname) : undefined;
+  return kind && `${kind.kind}:${id}`;
+}
+
 export function useGlance(subject: string) {
   const { kind, id } = useKind(subject);
   return useQuery<Glance, Refused>({
