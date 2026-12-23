@@ -35,7 +35,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/browsers.spec.ts"
 check = "a person writes a ticket, sees an agent take it, and finds it again"
-limits = "Up to four pages of one kind. Playwright's builds of Firefox and WebKit on Linux, not the released browsers. No Android device."
+limits = "Up to four pages of one kind. Playwright's builds of Firefox and WebKit on Linux, not the released browsers. No Android device. The notice \"ResizeObserver loop completed with undelivered notifications\" is not counted as an error, on any view, so a part that keeps resizing itself would not be found here."
 
 [[claim]]
 supports = ["QUAL-8"]
