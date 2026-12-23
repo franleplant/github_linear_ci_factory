@@ -79,6 +79,7 @@ function OneCheck(p: { check: QueueCheckShown; test: QueueTestShown; tries?: boo
       </StatusMark>
       {unreliable && <Tag tone="wait">{t("Unreliable: failed, then passed")}</Tag>}
       {!unreliable && verdict === "testing" && tries.some((x) => !x.passed) && <Tag tone="wait">{t("Failed, being tried again")}</Tag>}
+      {p.tries && verdict === "testing" && full?.awaits && <Tag tone="wait">{t("Passed, and a test that failed before is still being tried")}</Tag>}
       {failed_before > 0 && <Tag>{plural(failed_before, { one: "Failed once before on the same contents", other: "Failed {n} times before on the same contents" })}</Tag>}
       {p.tries && full?.before && (
         <span className="queue-tries">
@@ -89,11 +90,11 @@ function OneCheck(p: { check: QueueCheckShown; test: QueueTestShown; tries?: boo
         <ol className="queue-tries">
           {tries.map((x, i) => (
             <li key={`${x.run} ${x.at}`}>
-              {x.silent ? t("Try {n} ended without a result", { n: i + 1 }) : x.passed ? t("Try {n} passed", { n: i + 1 }) : x.untried?.length ? t("Try {n} passed, but left tests out", { n: i + 1 }) : t("Try {n} failed", { n: i + 1 })} <Time at={x.at} />{" "}
+              {x.silent ? t("Try {n} ended without a result", { n: i + 1 }) : x.passed ? t("Try {n} passed", { n: i + 1 }) : x.untried?.length ? t("Try {n} passed, but left tests out", { n: i + 1 }) : x.failing?.length ? t("Try {n} passed, but a test that failed before failed again", { n: i + 1 }) : t("Try {n} failed", { n: i + 1 })} <Time at={x.at} />{" "}
               <Reference subject={`run:${x.run}`} />
-              {x.untried?.length ? (
-                <ul className="queue-untried" aria-label={t("Not tried again")}>
-                  {x.untried.map((name) => (
+              {x.untried?.length || x.failing?.length ? (
+                <ul className="queue-untried" aria-label={x.untried?.length ? t("Not tried again") : t("Failed again")}>
+                  {[...(x.untried ?? []), ...(x.failing ?? [])].map((name) => (
                     <li key={name}>
                       <bdi className="mono">{name}</bdi>
                     </li>

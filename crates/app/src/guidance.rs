@@ -1,56 +1,80 @@
-//! What a repository tells whoever works in it, such as its `CLAUDE.md`, as it is on its default
-//! branch. Tickets give it to agents.
+//! Gives whoever starts on a ticket what its repository tells them (TKT-15): the guidance files
+//! of the default branch, as they are there now.
 
-use code::model::{BranchMoved, Changed, HEADS, Repo, RepoState};
+use code::model::{BranchMoved, Changed, HEADS, Ref, Repo, RepoState};
 use kernel::{Event, EventType, Fault, Tx};
-use objects::diff;
+use objects::diff::{self, Change};
 use objects::object::Mode;
 use objects::{Oid, Source};
+use std::collections::BTreeSet;
 use tickets::context::Guidance;
 use tickets::outside::{guidance_changed, guidance_removed};
 
-/// Files with these names count in every folder.
-const NAMES: [&str; 2] = ["CLAUDE.md", "AGENTS.md"];
-/// Longer ones are cut off here.
-const LONGEST: usize = 256 << 10;
+/// Files with these names, in any folder, are written for whoever works there.
+const NAMES: [&str; 2] = ["AGENTS.md", "CLAUDE.md"];
+/// The most that is kept of one, in bytes.
+const LARGEST: usize = 256 << 10;
 
-pub fn follow(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+/// The default branch moved, or another branch became the default.
+pub fn on_code(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     let moved = e.kind == BranchMoved::KIND;
-    // Another branch may be the default one now.
-    let Some(id) = e.data["repo"].as_str().filter(|_| moved || e.kind == Changed::KIND) else { return Ok(()) };
-    tx.as_system("a repository's guidance follows its default branch", |tx| {
-        let Some(repo) = tx.get::<Repo>(&id.to_owned())?.filter(|r| r.state == RepoState::Active) else {
+    if !moved && e.kind != Changed::KIND {
+        return Ok(());
+    }
+    let Some(repo) = e.data["repo"].as_str() else { return Ok(()) };
+    tx.as_system("what is kept follows the code, whoever changed it", |tx| {
+        let Some(repo) = tx.get::<Repo>(&repo.to_owned())?.filter(|r| r.state == RepoState::Active) else {
             return Ok(());
         };
-        if moved && e.data["branch"].as_str() != Some(&repo.default_branch) {
+        if moved && e.data["branch"].as_str() != Some(repo.default_branch.as_str()) {
             return Ok(());
         }
-        let Some(head) = code::gate::current(tx, &repo, &format!("{HEADS}{}", repo.default_branch))? else {
+        let Some(at) = tx.get::<Ref>(&(repo.id.clone(), format!("{HEADS}{}", repo.default_branch)))? else {
             return Ok(());
         };
-        let s = repo.reader(tx)?;
-        let tree = |c: Oid| s.commit(c).map(|c| c.tree).map_err(code::packs::fault);
-        let before = e.data["from"].as_str().filter(|_| moved).and_then(|t| t.parse().ok());
-        if before.is_none() {
-            // What another branch had may be gone.
-            let old = tx.list::<Guidance>(&(&repo.scope().0,), None, usize::MAX)?.items;
-            old.iter().try_for_each(|g| guidance_removed(tx, &repo.id, &g.path))?;
-        }
-        let changes = diff::trees(&s, before.map(tree).transpose()?, Some(tree(head.target())?));
-        for c in changes.map_err(code::packs::fault)? {
-            if !NAMES.contains(&c.path.rsplit('/').next().unwrap_or_default()) {
-                continue;
-            }
-            match c.after {
-                Some((Mode::File | Mode::Executable, id)) => {
-                    let bytes = s.blob(id).map_err(code::packs::fault)?;
-                    let text = String::from_utf8_lossy(&bytes[..bytes.len().min(LONGEST)]).into_owned();
-                    let origin = head.origin().clone();
-                    guidance_changed(tx, &Guidance { place: repo.scope(), path: c.path, text, origin })?;
-                }
-                _ => guidance_removed(tx, &repo.id, &c.path)?,
-            }
-        }
-        Ok(())
+        let from = e.data["from"].as_str().and_then(|c| c.parse::<Oid>().ok()).filter(|_| moved);
+        follow(tx, &repo, from, &at)
     })
+}
+
+/// Without a commit to start from, every file is looked at, and what is not there is forgotten.
+fn follow(tx: &mut Tx, repo: &Repo, from: Option<Oid>, at: &Ref) -> Result<(), Fault> {
+    let damaged = code::packs::fault;
+    let code = repo.reader(tx)?;
+    let tree = |c: Oid| code.commit(c).map(|c| c.tree).map_err(damaged);
+    let old = from.map(tree).transpose()?;
+    let changes = diff::trees(&code, old, Some(tree(at.target())?)).map_err(damaged)?;
+    let changes: Vec<Change> = changes.into_iter().filter(|c| is_guidance(&c.path)).collect();
+
+    let kept = tx.list::<Guidance>(&(&repo.scope().0,), None, usize::MAX)?.items;
+    let trusted = tx.is_trusted(&repo.scope(), at.origin())?;
+    let touched: BTreeSet<&str> = changes.iter().map(|c| c.path.as_str()).collect();
+    for mut g in kept {
+        if touched.contains(g.path.as_str()) {
+            continue;
+        }
+        if from.is_none() {
+            guidance_removed(tx, &repo.id, &g.path)?;
+        } else if trusted && g.origin != *at.origin() {
+            // Who accepts a version of the code accepts all that is in it.
+            g.origin = at.origin().clone();
+            guidance_changed(tx, &g)?;
+        }
+    }
+    for c in changes {
+        // A link leads to a file that is found by itself, or out of the repository.
+        let file = c.after.filter(|(mode, _)| matches!(mode, Mode::File | Mode::Executable));
+        let Some((_, id)) = file else {
+            guidance_removed(tx, &repo.id, &c.path)?;
+            continue;
+        };
+        let bytes = code.blob(id).map_err(damaged)?;
+        let text = String::from_utf8_lossy(&bytes[..bytes.len().min(LARGEST)]).into_owned();
+        let place = repo.scope();
+        guidance_changed(tx, &Guidance { place, path: c.path, text, origin: at.origin().clone() })?;
+    }
+    Ok(())
+}
+fn is_guidance(path: &str) -> bool {
+    NAMES.contains(&path.rsplit('/').next().unwrap_or(path))
 }
