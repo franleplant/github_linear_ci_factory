@@ -581,7 +581,8 @@ pub struct Doing {
 }
 impl Doing {
     pub fn load(tx: &View, run: &str) -> Result<Self, Fault> {
-        let run = tx.get::<Run>(&run.to_owned())?.ok_or_else(|| broken("a run is missing"))?;
+        // A machine can name any run, so this is not a defect.
+        let run = tx.get::<Run>(&run.to_owned())?.ok_or_else(|| Fault::not_found("such run"))?;
         let workflow = tx.get::<Workflow>(&run.workflow)?.ok_or_else(|| broken("a workflow is missing"))?;
         let d = version(tx, &run.workflow, run.version)?.definition;
         let steps = tx.list::<StepRun>(&(&run.id,), None, usize::MAX)?.items;
