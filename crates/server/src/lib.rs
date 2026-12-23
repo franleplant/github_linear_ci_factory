@@ -8,6 +8,7 @@ pub mod catalog;
 pub mod files;
 pub mod git;
 pub mod http;
+pub mod machines;
 pub mod mcp;
 pub mod upkeep;
 
