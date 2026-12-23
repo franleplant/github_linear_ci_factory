@@ -23,7 +23,7 @@
 .listing [data-what="folder"] .lucide { fill: var(--line); }
 
 .sheet { padding: var(--s5); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: auto; }
-.sheet .said h3 { font-size: var(--title); font-stretch: 88%; line-height: 1.2; margin-block-start: var(--s3); }
+.sheet .said h3 { font-size: var(--title); line-height: 1.2; margin-block-start: var(--s3); }
 .sheet .said h4 { font-size: var(--large); margin-block-start: var(--s3); }
 .sheet .said > :first-child { margin-block-start: 0; }
 .sheet > pre { font: 450 var(--small)/20px var(--mono); }

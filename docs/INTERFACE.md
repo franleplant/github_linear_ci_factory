@@ -4,15 +4,19 @@ For everyone who builds a screen. The parts are in `web/src/ui`, and `web/src/ar
 
 ## What it should feel like
 
-A plumb line is the simplest instrument for checking that something is true: a weight, a string, and no opinion. The interface works the same way.
+Nacre is what a pearl is made of: still, smooth, and lit from inside. Plumbline is made of the same thing. It should feel like nothing else people work in, and never slow them down.
 
-**Quiet until something matters.** Plaster and graphite, hairlines, no boxes around boxes. A screen with nothing wrong on it has almost no color on it. So when something is wrong, you see it before you read it.
+**Things float.** Nothing is fastened to an edge or ruled off with lines. The menu is a sheet that floats beside the page, and on a phone a bar that floats above it. Space separates. A sheet (`--surface`) holds only what belongs together and beside something else.
 
-**The line.** The page of every object hangs on one vertical line, from its title to the end of its discussion. Sections are points on it. In a list the line snaps to the row you are on. Use the line for things that belong to one object in order: evidence, steps, history. Do not use it as decoration.
+**One material.** The film, the colors light makes on a shell, shows where you are and the one thing on a page that asks to be pressed. It is a material and not a color: it never carries text other than `--on-film`, never means a state, and never fills a page.
 
-**The mark swings when the product is not current.** The plumb bob in the corner hangs still while the page is live, swings while the connection is gone, and comes to rest when it is back.
+**Large and light, then small and clear.** A title leads by its size, not its weight. Everything under it is set for work: dense, plain, ink on a still ground.
 
-**Fast.** An action shows that it was received at once. Lists are dense, everything answers to a key, and nothing is animated that you would have to wait for.
+**Solid means sure.** Where the strength of something is drawn, stronger is more solid, from a hollow bubble to a full pearl. What is contradicted breaks. Strength is never color: green would say "good", and a strong proof that a claim is false is not good.
+
+**The pearl swings when the product is not current.** It hangs still in the corner while the page is live, swings while the connection is gone, and comes to rest when it is back.
+
+**Fast.** An action shows that it was received at once. Everything answers to a key, and nothing is animated that you would have to wait for.
 
 ## Language
 
@@ -20,17 +24,16 @@ All of it is in `web/src/ui/tokens.css`, by name. The check fails on raw colors 
 
 | | |
 |---|---|
-| **Color** | `--text`, `--muted`, `--line`, `--edge` on `--bg`, `--surface`, `--raised`, `--sunk`. One color of our own, `--chalk`, the blue of a snapped chalk line. It means *where you are* and *what is alive now*: focus, selection, the open tab, a run in progress. It is never decoration and never a button. |
+| **Color** | `--text`, `--muted`, `--line`, `--edge` on `--bg`, `--surface`, `--raised`, `--sunk`. `--film` with `--on-film`, as above, and `--pearl` for something round. Where the film has to be one color, in a focus ring or a word about what is alive now, it is `--chalk`. |
 | **States** | `--good`, `--warn`, `--bad`, each with a `-soft` background. They only ever mean a state, and always come with a shape and a word (`StatusMark`, `Tag`). |
-| **Main action** | Ink, not color: `primary`. One on a page. |
-| **Type** | Instrument Sans. Titles are set a little narrow (`font-stretch`), like lettering on a drawing. JetBrains Mono for what a machine named: identifiers, paths, commits, output. Sizes: `--tiny`, `--small`, `--body`, `--large`, `--title`. If you need a sixth, the page has too many levels. |
-| **Space** | `--s1` to `--s7`. Close together means belongs together. Separate with space first, then a hairline, and with a box only for something that can be picked up and moved. |
-| **Density** | Rows are 38 px and controls 30 px with a mouse, 52 and 44 with a finger. Use `--row` and `--control`, and that happens by itself. |
+| **Main action** | Ink with a rim of film: `primary`. One on a page. |
+| **Type** | Geologica. Titles are large and light. JetBrains Mono for what a machine named: identifiers, paths, commits, output. Sizes: `--tiny`, `--small`, `--body`, `--large`, `--title`. If you need a sixth, the page has too many levels. |
+| **Shape** | Round. Controls are `--round`, sheets `--radius-large`, and what is inside them `--radius`. |
+| **Space** | `--s1` to `--s7`. Close together means belongs together. Separate with space, and with a sheet only for something beside the page or that can be picked up. |
+| **Density** | Rows are 46 px and controls 34 px with a mouse, 52 and 44 with a finger. Use `--row` and `--control`, and that happens by itself. |
 | **Motion** | `--quick` for a change of color, `--settle` for something that arrives. Only to show where a thing came from or that it changed. Always inside `prefers-reduced-motion: no-preference`. |
 | **People and agents** | People are round and agents are square, everywhere (`Avatar`, `Who`). |
 | **Icons** | `lucide-react`, 16 px, beside a word. Alone only in an `icon-button` with a label. |
-
-**Strength is solidity, not color.** Where evidence strength is drawn, stronger is more solid: full, hatched, outlined, dashed. Green would say "good", and a strong proof that a claim is false is not good.
 
 ## Every view has five more states
 
