@@ -5,6 +5,8 @@
 //! - `POST /api/v1/{org}/{operation}`: any operation. The body is its input. `Idempotency-Key`,
 //!   `Expect-Version: subject@version` and `Preview: true` say how.
 
+use crate::live::Live;
+use crate::pages::{Asking, Pages};
 use crate::who::{who, who_runs};
 use crate::{Clock, auth, catalog, describe, follow, mcp, oauth, scim, sso};
 use axum::body::Body;
@@ -38,6 +40,8 @@ pub struct Shared {
     /// Where people reach this server, such as `https://plumbline.example.com`. Set with
     /// `PUBLIC_URL`. Without it, requests say.
     pub public: Option<String>,
+    pub(crate) live: Arc<Live>,
+    pub(crate) pages: Arc<Pages>,
 }
 impl std::ops::Deref for Shared {
     type Target = Engine;
@@ -223,7 +227,9 @@ pub fn router_at(engine: Arc<Engine>, clock: Clock, web: Option<&FilePath>) -> R
         }
     }
     // A route that takes more says so itself.
-    let r = r.layer(DefaultBodyLimit::max(4 << 20)).with_state(Shared { engine, clock, public });
+    let live = Live::new(Arc::clone(&engine), Arc::clone(&clock));
+    let pages = Pages::new(Arc::clone(&engine), Arc::clone(&clock));
+    let r = r.layer(DefaultBodyLimit::max(4 << 20)).with_state(Shared { engine, clock, public, live, pages });
     let r = match web {
         // Addresses inside the web app are its own to understand.
         Some(dir) => {
@@ -305,6 +311,12 @@ pub(crate) fn text<'a>(h: &'a HeaderMap, name: &str) -> Option<&'a str> {
     h.get(name).and_then(|v| v.to_str().ok())
 }
 
+/// What a page says about itself when it reads something. See [`crate::pages`].
+fn asking(h: &HeaderMap) -> Option<Asking> {
+    let shows = text(h, "shows").unwrap_or_default().split(',').filter_map(|n| n.parse().ok()).collect();
+    let turn = text(h, "turn")?.parse().ok()?;
+    Some(Asking { page: text(h, "page")?.to_owned(), number: text(h, "question")?.parse().ok()?, shows, turn })
+}
 async fn run(
     State(s): State<Shared>,
     Path((org, op)): Path<(String, String)>,
@@ -327,6 +339,15 @@ async fn run(
         Ok(a) => a,
         Err(f) => return fault(f),
     };
+    if let Some(asking) = asking(&h).filter(|_| s.registry().ops.get(op.as_str()).is_some_and(|o| o.is_query())) {
+        let (s, org, op, input, actor) = (s.clone(), org.clone(), op.clone(), input.clone(), actor.clone());
+        let answer = work(move || Ok(s.pages.answer(&org, &actor, &asking, &op, &input))).await;
+        match answer {
+            Ok(None) => {}
+            Ok(Some(Ok(a))) => return Json(a).into_response(),
+            Ok(Some(Err(f))) | Err(f) => return fault(f),
+        }
+    }
     let request = Request {
         actor,
         op,
