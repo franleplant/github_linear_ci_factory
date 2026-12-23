@@ -14,6 +14,8 @@ import "./search.css";
 const kinds = (): [string, string][] => [
   ["ticket", t("Tickets")],
   ["pull", t("Pull requests")],
+  ["message", t("Messages")],
+  ["decision", t("Decisions")],
   ["project", t("Projects")],
   ["initiative", t("Initiatives")],
   ["document", t("Documents")],
@@ -253,7 +255,7 @@ function Finding() {
       ) : (
         <>
         <Notice title={t("Look through everything you can read")} icon={SearchIcon}>
-          <p>{t("Tickets, pull requests, projects, runs, workflows, repositories and people, by any words in them.")}</p>
+          <p>{t("Tickets, pull requests, messages, decisions, projects, runs, workflows, repositories and people, by any words in them.")}</p>
         </Notice>
         <Before />
         </>

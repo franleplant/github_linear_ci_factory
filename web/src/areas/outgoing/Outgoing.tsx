@@ -86,7 +86,8 @@ function Addresses() {
 }
 
 function Stretch(p: { address: string; failed: boolean; after: string | undefined; onMore?: (next: string) => void }) {
-  const read = useRead("outgoing.deliveries", { address: p.address, failed: p.failed, ...(p.after ? { after: p.after } : {}) }, true, (r) => r.items.some(sending));
+  // A new request comes just after what it tells about, and nothing says so. Older ones only change while they are sent.
+  const read = useRead("outgoing.deliveries", { address: p.address, failed: p.failed, ...(p.after ? { after: p.after } : {}) }, true, (r) => !p.after || r.items.some(sending));
   const next = read.data?.next;
   return (
     <>

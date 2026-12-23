@@ -34,24 +34,32 @@ export async function keepOwner(page: Page): Promise<void> {
 export const signIn = (page: Page, path = "") => signInTo(page, org, path);
 export const signInToEmpty = (page: Page) => signInTo(page, EMPTY);
 
+/** The same on whatever page asked for it, which is there afterwards. Only for scripts that run by themselves. */
+export async function signInHere(page: Page): Promise<void> {
+  await bringPasskey(page);
+  await usePasskey(page);
+}
+
 async function signInTo(page: Page, name: string, path = ""): Promise<void> {
-  const sam = JSON.parse(readFileSync(ownerAt, "utf8")) as Owner;
   // A passkey counts how often it was used, so scripts that run at the same time cannot share one,
   // and only Chromium has pretend passkeys. The others get a browser where Sam is signed in already.
   const alone = test.info().project.name === "scripts";
-  if (alone) {
-    const keys = await Keys.on(page);
-    // It was used since by other scripts. This is more often than all of them together.
-    await keys.add({ ...sam.passkey, signCount: sam.passkey.signCount + Date.now() - sam.kept });
-  } else {
-    await page.context().addCookies(sam.cookies);
-  }
+  if (alone) await bringPasskey(page);
+  else await page.context().addCookies(sam().cookies);
   await page.goto(`/${name}/${path}`);
-  if (alone) {
-    await say(page, "Signing in with a passkey.");
-    await page.getByRole("button", { name: "Sign in with a passkey" }).click();
-  }
+  if (alone) await usePasskey(page);
   await expect(page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true })).toBeVisible();
+}
+const sam = () => JSON.parse(readFileSync(ownerAt, "utf8")) as Owner;
+async function bringPasskey(page: Page): Promise<void> {
+  const { passkey, kept } = sam();
+  const keys = await Keys.on(page);
+  // It was used since by other scripts. This is more often than all of them together.
+  await keys.add({ ...passkey, signCount: passkey.signCount + Date.now() - kept });
+}
+async function usePasskey(page: Page): Promise<void> {
+  await say(page, "Signing in with a passkey.");
+  await page.getByRole("button", { name: "Sign in with a passkey" }).click();
 }
 
 /** Does what only a person may do, as Sam in a window of their own, so that it is not in the recording. */
@@ -119,7 +127,7 @@ export class Agent {
         jsonrpc: "2.0",
         id: 1,
         method: "tools/call",
-        params: { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" }, name: tool, arguments: input },
+        params: { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} }, name: tool, arguments: input },
       },
     });
     const { result, error } = await response.json();
