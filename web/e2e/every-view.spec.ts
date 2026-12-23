@@ -90,36 +90,40 @@ const failures = [
   { name: "a defect", state: "error", answer: refusal("broken", 500) },
   { name: "offline", state: "offline", answer: null },
 ];
-test("every view says so when it is loading, offline, broken or closed to the reader", async ({ page }) => {
-  const defects: string[] = [];
-  page.on("pageerror", (e) => defects.push(`${page.url()}: ${e.message}`));
-  for (const { path, reads } of await views(page)) {
-    const failing = async (ops: string[], answer: (typeof failures)[number]["answer"] | "never") => {
-      await page.unrouteAll({ behavior: "ignoreErrors" });
-      await page.route(new RegExp(`/api/${org}/(${ops.join("|").replaceAll(".", "\\.")})$`), async (route) => {
-        if (answer === "never") return;
-        await (answer ? route.fulfill(answer) : route.abort());
-      });
-      await open(page, path);
-    };
-    if (reads.length === 0) continue;
-    await failing(reads, "never");
-    await expect.soft(page.locator('#main [data-state="loading"]').first(), `${path} loading`).toBeVisible();
-    for (const f of failures) {
-      await failing(reads, f.answer);
-      await expect.soft(page.locator(`#main [data-state="${f.state}"]`).first(), `${path}, ${f.name}`).toBeVisible();
-      await expect.soft(page.getByRole("button", { name: "Try again" }).first(), `${path}, ${f.name}`).toBeVisible();
+// It opens each view many times, so parts of them are checked side by side.
+const PARTS = 4;
+for (let part = 1; part <= PARTS; part++)
+  test(`every view says so when it is loading, offline, broken or closed to the reader, part ${part} of ${PARTS}`, async ({ page }) => {
+    const defects: string[] = [];
+    page.on("pageerror", (e) => defects.push(`${page.url()}: ${e.message}`));
+    const mine = (await views(page)).filter((_, i) => i % PARTS === part - 1);
+    for (const { path, reads } of mine) {
+      const failing = async (ops: string[], answer: (typeof failures)[number]["answer"] | "never") => {
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+        await page.route(new RegExp(`/api/${org}/(${ops.join("|").replaceAll(".", "\\.")})$`), async (route) => {
+          if (answer === "never") return;
+          await (answer ? route.fulfill(answer) : route.abort());
+        });
+        await open(page, path);
+      };
+      if (reads.length === 0) continue;
+      await failing(reads, "never");
+      await expect.soft(page.locator('#main [data-state="loading"]').first(), `${path} loading`).toBeVisible();
+      for (const f of failures) {
+        await failing(reads, f.answer);
+        await expect.soft(page.locator(`#main [data-state="${f.state}"]`).first(), `${path}, ${f.name}`).toBeVisible();
+        await expect.soft(page.getByRole("button", { name: "Try again" }).first(), `${path}, ${f.name}`).toBeVisible();
+      }
+      // One part failing alone leaves the rest standing.
+      for (const op of reads) {
+        await failing([op], failures[2]?.answer ?? null);
+        await expect(page.locator("#main")).not.toBeEmpty();
+        await page.waitForTimeout(100);
+      }
+      expect.soft(defects, path).toEqual([]);
     }
-    // One part failing alone leaves the rest standing.
-    for (const op of reads) {
-      await failing([op], failures[2]?.answer ?? null);
-      await expect(page.locator("#main")).not.toBeEmpty();
-      await page.waitForTimeout(100);
-    }
-    expect.soft(defects, path).toEqual([]);
-  }
-  await page.unrouteAll({ behavior: "ignoreErrors" });
-});
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
 
 test("a new organization is told what to do on every view", async ({ page }) => {
   await signInToEmpty(page);

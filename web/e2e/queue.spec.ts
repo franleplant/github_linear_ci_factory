@@ -259,7 +259,7 @@ test("a test that failed once has to pass, and leaving it out does not help", { 
   await open(page, s.queue);
   await page.getByRole("list", { name: "Just now" }).getByRole("link", { name: p.title }).first().click();
   await expect(page.locator(".queue-why")).toContainText("without trying again what failed before");
-  await expect(page.getByText("Try 1 passed without what failed before")).toBeVisible();
+  await expect(page.getByText("Try 1 passed, but left tests out")).toBeVisible();
   await say(page, "The check says it passed. The queue sees that the failed test never ran, so the pass does not count.");
   await page.screenshot({ path: "../evidence-out/queue-untried.png", fullPage: true });
   await page.getByRole("button", { name: "Accept lost tests" }).click();

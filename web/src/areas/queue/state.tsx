@@ -89,7 +89,7 @@ function OneCheck(p: { check: QueueCheckShown; test: QueueTestShown; tries?: boo
         <ol className="queue-tries">
           {tries.map((x, i) => (
             <li key={`${x.run} ${x.at}`}>
-              {x.silent ? t("Try {n} ended without a result", { n: i + 1 }) : x.passed ? t("Try {n} passed", { n: i + 1 }) : x.untried?.length ? t("Try {n} passed without what failed before", { n: i + 1 }) : t("Try {n} failed", { n: i + 1 })} <Time at={x.at} />{" "}
+              {x.silent ? t("Try {n} ended without a result", { n: i + 1 }) : x.passed ? t("Try {n} passed", { n: i + 1 }) : x.untried?.length ? t("Try {n} passed, but left tests out", { n: i + 1 }) : t("Try {n} failed", { n: i + 1 })} <Time at={x.at} />{" "}
               <Reference subject={`run:${x.run}`} />
               {x.untried?.length ? (
                 <ul className="queue-untried" aria-label={t("Not tried again")}>

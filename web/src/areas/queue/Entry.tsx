@@ -111,7 +111,7 @@ function Why(p: { row: Detail }) {
         <Facts
           facts={[
             ...(removal.about.length
-              ? [[removal.cause === "conflict" ? t("Files") : t("Failed"), <bdi key="a" className="mono">{removal.about.join(", ")}</bdi>] as [string, ReactNode]]
+              ? [[removal.cause === "conflict" ? t("Files") : removal.cause === "untried" ? t("Left out") : t("Failed"), <bdi key="a" className="mono">{removal.about.join(", ")}</bdi>] as [string, ReactNode]]
               : []),
             ...(removal.with.length
               ? [[t("Not with"), <span key="w" className="facts">{removal.with.map((id) => <Beside key={id} pull={id} />)}</span>] as [string, ReactNode]]
