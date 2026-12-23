@@ -5,13 +5,13 @@
 //!
 //! `crates/app` reads the files and calls [`settle`] and [`on_branch`].
 
-use crate::authors;
+use crate::authors::{self, Could};
 use crate::components;
 use crate::definition::{Definition, Step};
 use crate::engine::version;
 use crate::explain;
 use crate::model::*;
-use crate::ops::{listens, may_grant, operation, sound, workflow};
+use crate::ops::{listens, operation, sound, workflow};
 use crate::triggers;
 use kernel::op::RefusalCode;
 use kernel::record::index;
@@ -34,8 +34,11 @@ pub(crate) fn register(r: Registry) -> Registry {
 pub struct CodeFile {
     pub path: String,
     pub text: String,
-    /// The person who manages the repository and already accepted exactly this text for it.
-    pub accepted_by: Option<String>,
+    /// The people who manage the repository and already accepted exactly this text for it, in any order.
+    pub accepted_by: Vec<String>,
+    /// What the pull requests that brought it said, if that is not the same because it was put together
+    /// with something else.
+    pub written: Vec<String>,
 }
 
 /// What workflows need to know about code.
@@ -309,7 +312,7 @@ pub fn settle(tx: &mut Tx, repo: &str, files: &[CodeFile]) -> Result<(), Fault> 
                 continue;
             }
             let same = c.waits.as_ref().map(|q| version(tx, &w.id, q.version)).transpose()?;
-            if same.is_some_and(|v| v.text == f.text) && f.accepted_by.is_none() {
+            if same.is_some_and(|v| v.text == f.text) && f.accepted_by.is_empty() {
                 tx.put(&c)?;
                 continue;
             }
@@ -321,25 +324,32 @@ pub fn settle(tx: &mut Tx, repo: &str, files: &[CodeFile]) -> Result<(), Fault> 
                     let number = save(tx, &mut w, &f.text, &d)?;
                     let widens = widens(force.as_ref().map(|v| &v.definition), &d, &w.place);
                     let by = tx.actor().author();
-                    match &f.accepted_by {
-                        None if !widens.is_empty() => {
-                            c.waits = Some(Waits {
-                                version: number,
-                                widens,
-                                beyond: Vec::new(),
-                                outside: false,
-                                accepted: Vec::new(),
-                                by,
-                            });
+                    let new = version(tx, &w.id, number)?;
+                    let each = authors::landed(tx, &w, &new, &f.written)?;
+                    let needs = authors::needed(tx, &w, &d)?;
+                    let mut beyond: Vec<String> = each.iter().flat_map(|c| needs.beyond(c)).collect();
+                    beyond.sort();
+                    beyond.dedup();
+                    let outside = tx.in_untrusted_run();
+                    if widens.is_empty() && beyond.is_empty() && !outside {
+                        let owner = authors::owner(tx, &by.member)?;
+                        // Whoever is accountable stays so, unless there is nobody yet.
+                        put_in_force(tx, &mut w, number, force.is_none().then_some(owner.as_str()))?;
+                        authors::in_force(tx, &w)?;
+                        crate::ops::tell_owner(tx, &w, force.is_none())?;
+                    } else {
+                        let mut q = Some(Waits { version: number, widens, beyond, outside, accepted: Vec::new(), by });
+                        for person in &f.accepted_by {
+                            if let Some(waits) = q.take() {
+                                let could = authors::person(tx, person, &d)?;
+                                q = accept(tx, &mut w, waits, person, could)?.0;
+                            }
+                        }
+                        if q.is_some() {
                             let e = Waiting { workflow: w.id.clone(), version: number };
                             tx.emit(&w.place, &subject(&w.id), &e)?;
                         }
-                        // Whoever is accountable stays so, unless there is nobody yet.
-                        accepted => {
-                            let new = force.is_none().then_some(by.member);
-                            let owner = accepted.clone().filter(|_| !widens.is_empty()).or(new);
-                            put_in_force(tx, &mut w, number, owner.as_deref())?;
-                        }
+                        c.waits = q;
                     }
                 }
             }
@@ -384,6 +394,8 @@ pub fn on_branch(tx: &mut Tx, repo: &str, branch: &str, files: &[CodeFile]) -> R
             // Mistakes are for whoever looks at the branch, and the default branch's version runs.
             let Ok(d) = sound(tx, &f.text) else { continue };
             let number = save(tx, &mut w, &f.text, &d)?;
+            let base = old.map_or(w.version, |o| o.version);
+            authors::changed_on_branch(tx, &w, number, &d, base)?;
             let b = OnBranch {
                 repo: repo.into(),
                 branch: branch.into(),
@@ -425,14 +437,27 @@ pub(crate) fn agreed(tx: &mut Tx, repo: &str, commit: &str) -> Result<Vec<(Strin
             }
             let Ok(d) = sound(tx, &f.text) else { continue };
             let widens = widens(force.as_ref().map(|v| &v.definition), &d, &w.place);
-            if !widens.is_empty() && f.accepted_by.is_none() {
+            let mut people = Vec::new();
+            for person in &f.accepted_by {
+                people.push(authors::person(tx, person, &d)?);
+            }
+            let needs = authors::needed(tx, &w, &d)?;
+            let accepted = people.into_iter().reduce(|x, y| x.or(&y)).is_some_and(|all| needs.beyond(&all).is_empty());
+            if !widens.is_empty() && !accepted {
                 continue;
             }
             let saved = tx.list::<Version>(&(&w.id,), None, usize::MAX)?.items;
-            let number = match saved.iter().rev().find(|v| v.text == f.text) {
-                Some(v) => v.number,
-                None => save(tx, &mut w, &f.text, &d)?,
+            let (number, each) = match saved.iter().rev().find(|v| v.text == f.text) {
+                Some(v) => (v.number, authors::of(tx, &w.id, v.number)?.on_branch),
+                None => {
+                    let number = save(tx, &mut w, &f.text, &d)?;
+                    let new = version(tx, &w.id, number)?;
+                    (number, authors::landed(tx, &w, &new, &f.written)?)
+                }
             };
+            if !accepted && each.iter().any(|c| !needs.beyond(c).is_empty()) {
+                continue;
+            }
             all.push((w.id, number));
         }
         Ok(all)
@@ -452,7 +477,7 @@ impl Command for Accept {
         let mut w = workflow(tx, &i.workflow)?;
         tx.allow(Action::AcceptRuleChange, &w.place)?;
         let me = tx.actor().clone();
-        if let Some(mut q) = w.waits.take() {
+        if let Some(q) = w.waits.take() {
             if q.version != i.version {
                 return Err(Fault::conflict("Another version waits by now. Look at the workflow again."));
             }
@@ -461,31 +486,12 @@ impl Command for Accept {
                 return Err(Fault::refuse(RefusalCode::Forbidden, why));
             }
             let d = version(tx, &w.id, i.version)?.definition;
-            let mine = authors::who(tx, &[&d])?.could;
-            let needs = authors::needed(tx, &w, &d)?;
-            let mut a = authors::of(tx, &w.id, i.version)?;
-            a.accepted.retain(|(m, _)| *m != me.member);
-            let had = a.accepted.iter().map(|(_, c)| c.clone()).reduce(|x, y| x.or(&y));
-            let all = had.as_ref().map_or(mine.clone(), |h| h.or(&mine));
-            let missing = needs.beyond(&all);
-            if missing.is_empty() {
-                // Whoever lets it do more answers for it, if they can do all of it themselves.
-                let answers = !q.widens.is_empty() && needs.beyond(&mine).is_empty();
-                put_in_force(tx, &mut w, i.version, answers.then_some(me.member.as_str()))?;
-                authors::accepted_change(tx, &w, i.version, all)?;
-                tx.emit(&w.place, &subject(&w.id), &Accepted { workflow: w.id.clone(), version: i.version })?;
-                return Ok(w);
+            let could = authors::who(tx, &[&d])?.could;
+            let (left, helped) = accept(tx, &mut w, q, &me.member, could)?;
+            if !helped {
+                return Err(no_help());
             }
-            if had.is_some_and(|h| needs.beyond(&h).len() == missing.len()) || needs.is_beyond_all_of(&mine) {
-                may_grant(tx, &w.place, &d)?;
-                let why = "You may do nothing of what this change still waits for, so someone else has to accept it.";
-                return Err(Fault::refuse(RefusalCode::Forbidden, why));
-            }
-            a.accepted.push((me.member.clone(), mine));
-            q.accepted = a.accepted.iter().map(|(m, _)| m.clone()).collect();
-            q.beyond = missing;
-            authors::keep(tx, &a)?;
-            w.waits = Some(q);
+            w.waits = left;
             tx.put(&w)?;
             return Ok(w);
         }
@@ -504,16 +510,50 @@ impl Command for Accept {
             return Ok(w);
         };
         let d = version(tx, &w.id, i.version)?.definition;
-        may_grant(tx, &w.place, &d)?;
-        c.waits = None;
+        let could = authors::who(tx, &[&d])?.could;
+        if let Some(q) = c.waits.take() {
+            let (left, helped) = accept(tx, &mut w, q, &me.member, could)?;
+            if !helped {
+                return Err(no_help());
+            }
+            c.waits = left;
+        }
         tx.put(&c)?;
-        // Whoever lets it do more answers for it.
-        put_in_force(tx, &mut w, i.version, Some(&me.member))?;
-        let who = authors::who(tx, &[&d])?;
-        authors::accepted_change(tx, &w, i.version, who.could)?;
-        tx.emit(&w.place, &subject(&w.id), &Accepted { workflow: w.id.clone(), version: i.version })?;
         Ok(w)
     }
+}
+fn no_help() -> Fault {
+    let why = "You may do nothing yourself of what this change still waits for, so someone else has to accept it.";
+    Fault::refuse(RefusalCode::Forbidden, why)
+}
+/// Someone accepts a version that waits, for what they may do. Gives what it still waits for, if
+/// anything, and whether this brought it any further.
+fn accept(tx: &mut Tx, w: &mut Workflow, q: Waits, by: &str, mine: Could) -> Result<(Option<Waits>, bool), Fault> {
+    let d = version(tx, &w.id, q.version)?.definition;
+    let needs = authors::needed(tx, w, &d)?;
+    let mut a = authors::of(tx, &w.id, q.version)?;
+    let had = a.accepted.iter().filter(|(m, _)| m != by).map(|(_, c)| c.clone()).reduce(|x, y| x.or(&y));
+    let all = had.as_ref().map_or(mine.clone(), |h| h.or(&mine));
+    let missing = needs.beyond(&all);
+    if missing.is_empty() {
+        // Whoever lets it do more answers for it, if they can do all of it themselves.
+        let answers = !q.widens.is_empty() && needs.beyond(&mine).is_empty();
+        put_in_force(tx, w, q.version, answers.then_some(by))?;
+        authors::accepted_change(tx, w, q.version, all)?;
+        crate::ops::go_on(w);
+        tx.put(w)?;
+        tx.emit(&w.place, &subject(&w.id), &Accepted { workflow: w.id.clone(), version: q.version })?;
+        return Ok((None, true));
+    }
+    let helped = missing.len() < had.map_or_else(|| needs.beyond_nothing(), |h| needs.beyond(&h).len());
+    if !helped {
+        return Ok((Some(q), false));
+    }
+    a.accepted.retain(|(m, _)| m != by);
+    a.accepted.push((by.to_owned(), mine));
+    let accepted = a.accepted.iter().map(|(m, _)| m.clone()).collect();
+    authors::keep(tx, &a)?;
+    Ok((Some(Waits { accepted, beyond: missing, ..q }), true))
 }
 
 operation!(Decline: AcceptIn => Workflow, "workflows.decline", "Decline change", "Turns down a change to a workflow that waits. The version in force stays, and the text of the change can still be read among the versions.");

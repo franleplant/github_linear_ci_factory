@@ -81,6 +81,9 @@ pub struct Authors {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<Could>,
     pub agents: Vec<Counted>,
+    /// On a branch: what each of those who changed it there could do.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub on_branch: Vec<Could>,
     /// While it waits: who accepted their part of it so far, and what each could do.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub accepted: Vec<(String, Could)>,
@@ -100,7 +103,14 @@ impl Record for Authors {
 }
 impl Authors {
     pub(crate) fn none(workflow: &str, version: u64) -> Self {
-        Authors { workflow: workflow.into(), version, limit: None, agents: Vec::new(), accepted: Vec::new() }
+        Authors {
+            workflow: workflow.into(),
+            version,
+            limit: None,
+            agents: Vec::new(),
+            on_branch: Vec::new(),
+            accepted: Vec::new(),
+        }
     }
     /// Every limit at once, without what the agents may do now.
     fn could(&self) -> Could {
@@ -158,7 +168,12 @@ pub(crate) fn who(tx: &Tx, also: &[&Definition]) -> Result<Who, Fault> {
         Some(run) => Some(crate::engine::Doing::load(tx, run)?.reach()),
         None => None,
     };
-    Ok(Who { agents, could: Could { caps: tx.could(&places)?, reach }, outside: tx.in_untrusted_run() })
+    Ok(Who { agents, could: Could { caps: tx.could(me, &places)?, reach }, outside: tx.in_untrusted_run() })
+}
+/// What a person may do at this moment, who accepted something that takes effect now.
+pub(crate) fn person(v: &View, id: &str, d: &Definition) -> Result<Could, Fault> {
+    let places: Vec<Scope> = d.caps(&Scope::org()).places.into_keys().collect();
+    Ok(Could { caps: v.could(&Actor::member(id, "web"), &places)?, reach: None })
 }
 impl Who {
     /// A person did it, and no agent had a part in it.
@@ -218,12 +233,61 @@ pub(crate) fn changed(tx: &mut Tx, w: &Workflow, number: u64, d: &Definition, be
     tx.as_system("what follows for a workflow from who changed it", |tx| {
         let mut a = Authors { version: number, accepted: Vec::new(), ..of(tx, &w.id, before)? };
         by.change(&mut a);
-        for p in parts(tx, d)? {
-            a.take(&p);
-        }
-        keep(tx, &a)?;
+        with_parts(tx, &mut a, d)?;
         if w.status == Status::Draft { Ok(()) } else { hand_on(tx, &w.id, &a) }
     })
+}
+fn with_parts(tx: &mut Tx, a: &mut Authors, d: &Definition) -> Result<(), Fault> {
+    for p in parts(tx, d)? {
+        a.take(&p);
+    }
+    keep(tx, a)
+}
+/// The same for a version that only a branch has. `before` is the one that the branch had, if it had
+/// one of its own, and the one in force otherwise.
+pub(crate) fn changed_on_branch(
+    tx: &mut Tx,
+    w: &Workflow,
+    number: u64,
+    d: &Definition,
+    before: u64,
+) -> Result<(), Fault> {
+    let by = who(tx, &[d])?;
+    let mut a = Authors { version: number, accepted: Vec::new(), ..of(tx, &w.id, before)? };
+    if before == w.version {
+        a.on_branch.clear();
+    }
+    by.change(&mut a);
+    a.on_branch.push(by.could);
+    with_parts(tx, &mut a, d)
+}
+/// The default branch brings a version. Gives what each of those who had a part in it could do: whoever
+/// moved the branch, and those who wrote it on other branches.
+/// `written` is what the pull requests said that it was put together from.
+pub(crate) fn landed(tx: &mut Tx, w: &Workflow, new: &Version, written: &[String]) -> Result<Vec<Could>, Fault> {
+    let mut a = Authors { version: new.number, ..of(tx, &w.id, w.version)? };
+    a.on_branch.clear();
+    let newer = tx.list::<Version>(&(&w.id,), None, usize::MAX)?.items;
+    let newer = newer.iter().filter(|v| v.number > w.version && v.number != new.number);
+    let mut each = Vec::new();
+    for v in newer.filter(|v| v.text == new.text || written.contains(&v.text)) {
+        let there = of(tx, &w.id, v.number)?;
+        a.take(&there);
+        each.extend(there.on_branch);
+    }
+    // The merge queue moves a branch by itself. Then only those who wrote it and accepted it count.
+    if !tx.actor().member.is_empty() {
+        let by = who(tx, &[&new.definition])?;
+        by.change(&mut a);
+        each.push(by.could);
+    }
+    with_parts(tx, &mut a, &new.definition)?;
+    Ok(each)
+}
+/// A version that landed is in force.
+pub(crate) fn in_force(tx: &mut Tx, w: &Workflow) -> Result<(), Fault> {
+    let a = of(tx, &w.id, w.version)?;
+    hand_on(tx, &w.id, &a)
 }
 fn hand_on(tx: &mut Tx, id: &str, from: &Authors) -> Result<(), Fault> {
     for (u, _) in users(tx, id)?.into_iter().filter(|(u, _)| u.id != id) {
@@ -296,10 +360,9 @@ impl Needs {
         };
         self
     }
-    /// Whether a limit leaves out all of it that others would still have to allow.
-    pub fn is_beyond_all_of(&self, c: &Could) -> bool {
-        let nobody = Could { caps: Caps::only(Level::None), reach: Some(Vec::new()) };
-        self.beyond(c).len() >= self.beyond(&nobody).len()
+    /// How much of it there is, counted like [`Needs::beyond`].
+    pub fn beyond_nothing(&self) -> usize {
+        self.beyond(&Could { caps: Caps::only(Level::None), reach: Some(Vec::new()) }).len()
     }
     /// In words, what of it goes beyond a limit.
     pub fn beyond(&self, c: &Could) -> Vec<String> {
@@ -356,8 +419,12 @@ fn able(v: &View, w: &Workflow, d: &Definition) -> Result<Needs, Fault> {
 /// it can already do, and what whatever uses it can do.
 pub(crate) fn needed(v: &View, w: &Workflow, d: &Definition) -> Result<Needs, Fault> {
     v.as_system("what a workflow may do decides who can change it", |v| {
-        let before = version(v, &w.id, w.version)?.definition;
-        let (said, can) = (Needs::of(v, &w.place, &before)?, able(v, w, &before)?);
+        let (said, can) = if matches!(w.status, Status::On | Status::Paused) {
+            let before = version(v, &w.id, w.version)?.definition;
+            (Needs::of(v, &w.place, &before)?, able(v, w, &before)?)
+        } else {
+            Default::default()
+        };
         let mut all = Needs::of(v, &w.place, d)?;
         for (at, level) in &mut all.places {
             if said.places.get(at).is_some_and(|l| *l >= *level) {
@@ -415,6 +482,13 @@ impl Held {
     pub fn reach(&self, stated: &[String]) -> Vec<String> {
         self.reach.iter().fold(stated.to_vec(), |all, r| within(&all, r))
     }
+}
+/// Whoever answers for something new that a member brings: for an agent, whoever answers for that.
+pub(crate) fn owner(v: &View, by: &str) -> Result<String, Fault> {
+    Ok(match member(v, by)?.and_then(|m| m.sponsor) {
+        Some(Subject::Member(sponsor)) => sponsor,
+        _ => by.to_owned(),
+    })
 }
 /// Whoever a workflow reads as, outside a run.
 pub(crate) fn reader(v: &View, w: &Workflow, d: &Definition) -> Result<Actor, Fault> {
