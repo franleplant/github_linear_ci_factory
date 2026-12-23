@@ -107,7 +107,7 @@ plumbline workflows review $FLOW false
 Plumbline looks at the files and proposes a workflow that tests them. Nothing is saved until you save it.
 
 ```sh
-REPO=$(plumbline code create web --visibility private --only id)
+REPO=$(plumbline code create shop --visibility private --only id)
 plumbline workflows propose $REPO
 ```
 

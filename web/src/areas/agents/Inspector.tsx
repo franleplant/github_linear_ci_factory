@@ -409,7 +409,7 @@ function What(p: Props & { step: Step; kind: ReturnType<typeof kindOf>; problem:
           <Choose
             label={t("Target")}
             value={deploy.to}
-            options={targets.map((x) => ({ value: x.name, name: x.name }))}
+            options={targets.map((x) => ({ value: x.target.name, name: x.target.name }))}
             problem={problem("deploy.to")}
             onChange={(to) => onStep({ ...s, deploy: { ...deploy, to } })}
           />

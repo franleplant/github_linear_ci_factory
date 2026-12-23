@@ -226,6 +226,6 @@ It answers:
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
-FLOW=$(plumbline tests unreliable repo:$WEB --only items.0.workflow)
-plumbline tests unreliable repo:$WEB
+FLOW=$(plumbline tests unreliable --place repo:$WEB --only items.0.workflow)
+plumbline tests unreliable --place repo:$WEB
 ```
