@@ -102,7 +102,7 @@ export async function member(browser: Browser, name: string): Promise<{ id: stri
   await page.goto(link);
   await signUp(page, name, email);
   await page.getByRole("button", { name: `Join ${org}` }).click();
-  await expect(page.getByRole("navigation", { name: "Areas" }).first()).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
   const { output } = await (await page.request.post(`/api/v1/${org}/access.me`, { data: {} })).json();
   const cookies = await context.cookies();
   await context.close();

@@ -304,6 +304,37 @@ fn any_change_to_history_shows() {
     }
 }
 
+/// G12, CHAT-16: every device ends up with the same conversation, whatever it missed.
+#[test]
+fn chat_agrees_with_the_model_through_failures_and_lost_connections() {
+    let mut total = sim::chat::Tally::default();
+    let (done, enough) = histories(400, |seed| sim::chat::run(seed, 80));
+    for t in done {
+        total.accepted += t.accepted;
+        total.refused += t.refused;
+        total.caught_up += t.caught_up;
+        total.in_parts += t.in_parts;
+        total.expired += t.expired;
+        total.corrected += t.corrected;
+        total.scheduled += t.scheduled;
+        total.found += t.found;
+    }
+    println!("{total:?}");
+    if enough {
+        let least = [
+            total.accepted,
+            total.refused,
+            total.caught_up,
+            total.in_parts,
+            total.expired,
+            total.corrected,
+            total.scheduled,
+            total.found,
+        ];
+        assert!(least.iter().all(|n| *n > 500), "{total:?}");
+    }
+}
+
 /// How much happened in all is no secret, because every answer says its position in the log. This
 /// makes it the same in both.
 fn as_long(one: &kernel::Engine, other: &kernel::Engine, owner: &str) {

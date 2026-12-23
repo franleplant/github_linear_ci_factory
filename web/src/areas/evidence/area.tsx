@@ -19,6 +19,7 @@ export const evidence: Area = {
       name: t("Evidence"),
       icon: ShieldCheck,
       to: (id) => `/evidence/e/${id}`,
+      preview: lazy(() => import("./Shared").then((m) => ({ default: m.SharedResult }))),
       look: async (id) => {
         const { result } = await call("evidence.get", { evidence: id });
         const [mark, tone] = result.ended === "passed" ? (["done", "good"] as const) : result.ended === "failed" ? (["failed", "bad"] as const) : (["dashed", "wait"] as const);
@@ -37,6 +38,7 @@ export const evidence: Area = {
       name: t("Claim"),
       icon: BookCheck,
       to: (id) => `/evidence/c/${id}`,
+      preview: lazy(() => import("./Shared").then((m) => ({ default: m.SharedClaim }))),
       look: async (id) => ({ title: (await call("evidence.claim_history", { claim: id })).claim.text }),
     },
     {

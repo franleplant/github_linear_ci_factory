@@ -125,6 +125,15 @@ test("a rule keeps an unchecked change off the main branch, and other branches s
   await expect(page.getByText("These checks have to pass on exactly what goes in: test.")).toBeVisible();
   await look(page);
   await shot(page, "rules");
+  await page.getByRole("button", { name: "Add a rule" }).click();
+  await page.getByRole("textbox", { name: "Branches" }).fill("release/*");
+  await page.getByRole("combobox", { name: "Evidence", exact: true }).selectOption({ label: "Tested" });
+  await page.getByRole("checkbox", { name: "Critical code" }).check();
+  await page.getByRole("checkbox", { name: "Stored data" }).check();
+  await look(page);
+  await shot(page, "rule-evidence");
+  await page.getByRole("button", { name: "Save rule" }).click();
+  await expect(page.getByText("Changes that touch critical code and stored data need evidence of this strength or more: Tested.")).toBeVisible();
 
   const project = new Project("payments");
   project.git("fetch", "-q", "origin");

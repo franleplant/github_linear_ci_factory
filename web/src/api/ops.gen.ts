@@ -25,7 +25,7 @@ export type AcceptedBy = {
 };
 /** An independent reviewer accepted that a check matches a claim (EV-26). It holds for exactly what they saw. */
 export type AcceptedMatch = {
-  by: string;
+  by: Author;
   at: number;
   /** The change they accepted it on. */
   on?: string | null;
@@ -633,6 +633,8 @@ export type ChangeImpact = {
   /** Repositories, services and teams it is likely to affect. */
   affected: (AffectedPlace)[];
 };
+/** What a change does, as far as reading it tells (EV-21). */
+export type ChangeKind = "public_interface" | "stored_data" | "permissions" | "dependencies" | "configuration" | "cost" | "critical_code";
 export type ChangeSide = "before" | "after";
 /** A file that differs between two versions. */
 export type Changed = {
@@ -672,6 +674,8 @@ export type ChangedCode = {
   claims: (string)[];
   /** Nothing says whether anything runs it. */
   unknown: boolean;
+  /** The check that this piece itself is, if it ran. */
+  check?: string | null;
 };
 /** Lines of a file, in one version of the pull request. */
 export type ChangedLinesAt = {
@@ -804,7 +808,7 @@ export type CheckShown = {
   strength: EvidenceStrength;
   says?: CheckStatement | null;
   source: EvidenceSource;
-  by: string;
+  by: Author;
   at: number;
   commit: Oid;
   /** It was made from the exact version shown, or from inputs shown to be the same (G6). */
@@ -873,7 +877,7 @@ export type ClaimMatch = {
   model: boolean;
   /** Checks that run the code against the model. */
   tied_by?: (string)[];
-  by: string;
+  by: Author;
   at: number;
   origin: Origin;
   accepted?: AcceptedMatch | null;
@@ -954,7 +958,7 @@ export type ClaimText = {
   text: string;
   from: ClaimSource;
   /** Whoever added it. Absent for a ticket's. */
-  by?: string | null;
+  by?: Author | null;
 };
 /** What a pull request shows about the claims of one ticket. */
 export type ClaimsOfChange = {
@@ -1198,6 +1202,8 @@ export type CriticalPiece = {
   claims: (string)[];
   /** Nothing says whether anything runs it. */
   unknown: boolean;
+  /** The check that this piece itself is, if it ran. */
+  check?: string | null;
   /** The old and new lines, one stretch after the other. */
   lines: (CodeLine)[];
   /** It is longer than what is shown. */
@@ -1519,6 +1525,8 @@ export type EvidenceAsked = {
   rule: string;
   /** Only for changes to these paths. All changes, if empty. */
   paths: (string)[];
+  /** Only for changes that do one of these. All changes, if empty. */
+  kinds?: (KindOfChange)[];
   /** At least one claim supported at this level or a stronger one. */
   at_least: EvidenceStrength;
   /** Also a recording or picture of the same thing before and after. */
@@ -1549,7 +1557,7 @@ export type EvidenceBatch = {
   /** Neither passed nor failed. */
   undecided: number;
   /** The member it was made or sent in by. For a run, whoever it ran for. */
-  by: string;
+  by: Author;
   at: number;
   /** Orders results of one check on the same contents. */
   seq: number;
@@ -1561,6 +1569,8 @@ export type EvidenceBatch = {
 export type EvidenceDemand = {
   /** Changes to paths these patterns cover, such as `billing/**`. All changes, if empty. */
   paths?: (string)[];
+  /** Only changes that do one of these. All changes, if empty. */
+  kinds?: (ChangeKind)[];
   /** At least one claim supported at this level or a stronger one. */
   at_least: Strength;
   /** Also a recording or picture of the same steps before and after the change. */
@@ -1585,7 +1595,7 @@ export type EvidencePolicy = {
   warnings_accepted?: boolean;
   /** How long evidence that justified no merge is kept. For good, if left out. */
   keep_days?: number | null;
-  set_by: string;
+  set_by: Author;
   set_at: number;
 };
 /** Something recorded: a video, a picture, or text (EV-14, EV-15). */
@@ -2102,6 +2112,8 @@ export type JudgedClaim = {
   support: (ClaimSupport)[];
   reviews: (ClaimExamined)[];
 };
+/** What a change does, for rules that ask for evidence of some changes only. */
+export type KindOfChange = "public_interface" | "stored_data" | "permissions" | "dependencies" | "configuration" | "cost" | "critical_code";
 /** How a pull request merged, kept for good (PR-17). */
 export type Landed = {
   /** What the branch moved to. */
@@ -3953,7 +3965,7 @@ export type RunWithin = {
 };
 /** Something a member said about a claim, and when. */
 export type SaidAbout = {
-  by: string;
+  by: Author;
   at: number;
   why: string;
   origin: Origin;
@@ -4683,7 +4695,7 @@ export type WaitStep = {
 /** Stronger support that someone asked for (EV-22). */
 export type WantedEvidence = {
   at_least: EvidenceStrength;
-  by: string;
+  by: Author;
   at: number;
   why: string;
   origin: Origin;
@@ -8202,7 +8214,7 @@ export interface Ops {
   model: boolean;
   /** Checks that run the code against the model. */
   tied_by?: (string)[];
-  by: string;
+  by: Author;
   at: number;
   origin: Origin;
   accepted?: AcceptedMatch | null;
@@ -8244,7 +8256,7 @@ export interface Ops {
   repo: string;
   text: string;
   from: ClaimSource;
-  by: string;
+  by: Author;
   at: number;
   origin: Origin;
 } };
@@ -8319,7 +8331,7 @@ export interface Ops {
   repo: string;
   text: string;
   from: ClaimSource;
-  by: string;
+  by: Author;
   at: number;
   origin: Origin;
 } };
@@ -8359,7 +8371,7 @@ export interface Ops {
   model: boolean;
   /** Checks that run the code against the model. */
   tied_by?: (string)[];
-  by: string;
+  by: Author;
   at: number;
   origin: Origin;
   accepted?: AcceptedMatch | null;
@@ -8475,7 +8487,7 @@ export interface Ops {
   warnings_accepted?: boolean;
   /** How long evidence that justified no merge is kept. For good, if left out. */
   keep_days?: number | null;
-  set_by: string;
+  set_by: Author;
   set_at: number;
 } };
   /** Sends in what a tool printed about one version of the code. It is shown as reported, and only counts if the repository accepts reports from you. */
@@ -8508,7 +8520,7 @@ export interface Ops {
   /** Neither passed nor failed. */
   undecided: number;
   /** The member it was made or sent in by. For a run, whoever it ran for. */
-  by: string;
+  by: Author;
   at: number;
   /** Orders results of one check on the same contents. */
   seq: number;
@@ -8532,7 +8544,7 @@ export interface Ops {
   model: boolean;
   /** Checks that run the code against the model. */
   tied_by?: (string)[];
-  by: string;
+  by: Author;
   at: number;
   origin: Origin;
   accepted?: AcceptedMatch | null;
