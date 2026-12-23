@@ -3,6 +3,7 @@
 #![allow(clippy::disallowed_methods)]
 
 use runner::client::{Http, Server, call};
+use runner::folder;
 use runner::image::Images;
 use runner::job::{self, Here};
 use runner::limits::Limits;
@@ -116,7 +117,7 @@ fn start(args: &[&str]) -> Result<()> {
     let steps = dir.join("steps");
     // Left over from a runner that was ended in the middle.
     if steps.exists() {
-        std::fs::remove_dir_all(&steps).while_("Removing the folders of old steps")?;
+        folder::remove(&steps).while_("Removing the folders of old steps")?;
     }
     std::fs::create_dir(&steps).while_("Making a folder for steps")?;
     open_to(&steps)?;

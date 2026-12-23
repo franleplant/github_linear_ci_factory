@@ -107,7 +107,7 @@ fn hold(s: &dyn Server, w: &Work, stop: &AtomicBool, over: &AtomicBool) {
 struct Room(PathBuf);
 impl Drop for Room {
     fn drop(&mut self) {
-        if let Err(e) = fs::remove_dir_all(&self.0) {
+        if let Err(e) = folder::remove(&self.0) {
             eprintln!("Cannot remove {}: {e}", self.0.display());
         }
     }

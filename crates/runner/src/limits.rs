@@ -27,7 +27,11 @@ impl Limits {
     pub fn find() -> Limits {
         let root = Path::new("/sys/fs/cgroup");
         let made = if root.join("cgroup.controllers").exists() {
-            own(|l| l.strip_prefix("0::/").map(str::to_owned)).and_then(|at| one(&root.join(at)).ok().map(Limits::One))
+            {
+                // Its own part of the tree, if it is there alone, and otherwise next to everyone's.
+                let mine = own(|l| l.strip_prefix("0::/").map(str::to_owned)).map(|at| root.join(at));
+                mine.into_iter().chain([root.to_owned()]).find_map(|at| one(&at).ok()).map(Limits::One)
+            }
         } else {
             let tree = |kind: &str| {
                 let at = own(|l| {
@@ -40,7 +44,9 @@ impl Limits {
             };
             (|| Some(Limits::Three([tree("memory")?, tree("cpu")?, tree("pids")?])))()
         };
-        made.unwrap_or(Limits::None)
+        // Someone with more rights may have made them, so whether they can be used is tried.
+        let usable = |l: &Limits| l.group(&format!("try-{}", std::process::id()), Size::Small).is_ok();
+        made.filter(usable).unwrap_or(Limits::None)
     }
     pub fn group(&self, name: &str, size: Size) -> io::Result<Group> {
         let (processors, gigabytes) = size.holds();
@@ -74,7 +80,7 @@ impl Limits {
 }
 fn one(at: &Path) -> io::Result<PathBuf> {
     let give = |at: &Path| fs::write(at.join("cgroup.subtree_control"), "+cpu +memory +pids");
-    if give(at).is_err() {
+    if give(at).is_err() && at != Path::new("/sys/fs/cgroup") {
         // A group either has processes or divides what it has, so this one moves out of the way.
         let mine = at.join("runner");
         fs::create_dir_all(&mine)?;
@@ -83,6 +89,7 @@ fn one(at: &Path) -> io::Result<PathBuf> {
     }
     let steps = at.join("steps");
     fs::create_dir_all(&steps)?;
+    // Fails if the line above did.
     give(&steps)?;
     Ok(steps)
 }

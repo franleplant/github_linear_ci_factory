@@ -246,7 +246,7 @@ test -e /home/user && echo "sees home" || echo "sees no home"
 ps | wc -l
 (mount -t tmpfs none /mnt 2>/dev/null && echo mounted) || echo "cannot mount"
 echo 1 > /proc/sys/kernel/panic 2>/dev/null && echo "changed the system" || echo "cannot change the system"
-touch /usr/bin/planted && chown 1000:1000 /usr/bin/planted 2>/dev/null; echo "can change its own files"
+touch /usr/bin/planted && chown 1000:1000 /usr/bin/planted 2>/dev/null || true; echo "can change its own files"
 '''
 "#
     ));

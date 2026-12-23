@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Every check, or only the ones named: rust postgres kani web e2e spec evidence.
+# Every check, or only the ones named: rust postgres kani web e2e spec runner evidence.
 # CI and scripts/land.sh run this same file, so passing here is passing there.
 set -euo pipefail
 . "$(dirname "$0")/env.sh"
@@ -44,11 +44,19 @@ spec() {
   # The product answers the way the proved ticket rules do.
   ORACLE="$PWD/spec/lean/.lake/build/bin/oracle" cargo test -q -p sim --test oracle -- --ignored
 }
+# Real steps in real container images. Only root can give them all the users that images expect.
+runner() {
+  if [ "$(id -u)" != 0 ] && sudo -n true 2>/dev/null; then
+    # Cargo starts tests with this.
+    export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sudo -E env PATH=$PATH"
+  fi
+  cargo test -q -p runner --test steps -- --ignored --nocapture
+}
 evidence() { cargo xtask evidence; }
 
-[ $# -gt 0 ] || set -- rust web evidence postgres kani e2e spec
+[ $# -gt 0 ] || set -- rust web evidence postgres kani e2e spec runner
 for stage in "$@"; do
-  case "$stage" in rust | postgres | kani | web | e2e | spec | evidence) ;; *) echo "No check called $stage" >&2; exit 2 ;; esac
+  case "$stage" in rust | postgres | kani | web | e2e | spec | runner | evidence) ;; *) echo "No check called $stage" >&2; exit 2 ;; esac
   echo "== $stage"
   start=$SECONDS
   # A subshell with its own -e, because -e is ignored inside a condition.

@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::io;
-use std::os::unix::fs::{DirBuilderExt, chown};
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt, chown};
 use std::path::{Component, Path, PathBuf};
 use workflows::expr::matches;
 
@@ -46,6 +46,22 @@ pub fn make(root: &Path, path: &str, owner: Option<u32>) -> io::Result<PathBuf> 
 }
 pub fn own(at: &Path, owner: Option<u32>) -> io::Result<()> {
     owner.map_or(Ok(()), |o| chown(at, Some(o), Some(o)))
+}
+
+/// Removes a folder and all that is in it, also where it was closed to its owner.
+pub fn remove(at: &Path) -> io::Result<()> {
+    match fs::remove_dir_all(at) {
+        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {}
+        done => return done,
+    }
+    let mut closed = vec![at.to_owned()];
+    while let Some(d) = closed.pop() {
+        if fs::symlink_metadata(&d)?.is_dir() {
+            fs::set_permissions(&d, fs::Permissions::from_mode(0o700))?;
+            closed.extend(fs::read_dir(&d)?.flatten().map(|e| e.path()));
+        }
+    }
+    fs::remove_dir_all(at)
 }
 
 /// The files that a pattern names, in order. `*` is any part of a name and `**` any folders. A
