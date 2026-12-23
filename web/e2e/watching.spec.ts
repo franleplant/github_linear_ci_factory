@@ -8,7 +8,7 @@ test("a person watches agents work, with who did what and how, and never presses
   const mark = randomBytes(3).toString("hex");
   await signIn(page);
   await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Activity" }).click();
-  await page.getByRole("link", { name: "Agents" }).click();
+  await page.getByRole("navigation", { name: "Which activity" }).getByRole("link", { name: "Agents" }).click();
   await say(page, "Sam keeps this page open. It shows what agents do in the organization, as they do it.");
 
   const agent = await Agent.join(request, `Scout ${mark}`, "core");
