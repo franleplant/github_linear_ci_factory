@@ -126,6 +126,7 @@ impl Command for AddToken {
             created: tx.now(),
             last_used: None,
             made_by: me.client,
+            for_run: None,
         };
         let client = t.client();
         tx.as_system("decided above", |tx| {

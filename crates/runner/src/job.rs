@@ -1,0 +1,585 @@
+//! One step, from the moment this machine takes it until the server knows how it went.
+
+use crate::client::{Server, again, call};
+use crate::image::{Image, Images};
+use crate::limits::Limits;
+use crate::log::{self, Written};
+use crate::proxy::{HERE, Proxy, Reach, SOCKET, is_here};
+use crate::sandbox::{OURS, Pod, Program, Running, Users, WORK, confined, open_to, run, unprivileged, way_out};
+use crate::{Result, Trouble, While, folder};
+use base64::Engine as _;
+use serde_json::{Map, Value, json};
+use std::collections::{BTreeMap, VecDeque};
+use std::fs;
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::ExitStatus;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use workflows::definition::{CacheOf, Kind, Service};
+use workflows::engine::OUTPUT;
+use workflows::hide::Hider;
+use workflows::kept::Found;
+use workflows::runners::{Finished, HOLD, Renewed, ValuesOut, Work};
+
+/// What is the same for all steps on this machine.
+pub struct Here {
+    /// This program, to be started again inside a step's network.
+    pub program: PathBuf,
+    pub users: Users,
+    pub images: Images,
+    pub limits: Limits,
+    /// Where steps get their folders.
+    pub steps: PathBuf,
+    /// For steps that name no image.
+    pub image: String,
+    /// The certificates that steps should trust, if not those of their image.
+    pub ca: Option<PathBuf>,
+    /// The server's address, and its organization.
+    pub url: String,
+    pub org: String,
+    /// Everything but the hosts, which come from the workflow.
+    pub reach: Reach,
+}
+impl Here {
+    /// The server's address as steps reach it.
+    fn url_inside(&self) -> String {
+        let (host, port) = &self.reach.server;
+        if is_here(host) { format!("http://{HERE}:{port}") } else { self.url.clone() }
+    }
+}
+
+/// How often the server is told that the step is still worked on.
+const RENEW: Duration = Duration::from_secs(10);
+/// The step may be given to another machine after this long without an answer.
+const LAPSE: Duration = Duration::from_millis(HOLD - 10_000);
+/// How long the server may be away when a step has ended.
+const PATIENCE: Duration = Duration::from_secs(600);
+
+/// Does the work and reports it.
+pub fn work(here: &Here, s: &dyn Server, w: &Work, token: &str) {
+    let stop = AtomicBool::new(false);
+    let over = AtomicBool::new(false);
+    let result = std::thread::scope(|scope| {
+        let keeper = scope.spawn(|| hold(s, w, &stop, &over));
+        let result = attempt(here, s, w, token, &|| !stop.load(Ordering::Relaxed));
+        over.store(true, Ordering::Relaxed);
+        keeper.thread().unpark();
+        result
+    });
+    let (ok, output, note) = match result {
+        Ok(output) => (true, output, String::new()),
+        Err(Trouble::Failed(why)) => (false, Value::Null, why),
+        // It is no longer this machine's to report on.
+        Err(Trouble::Stopped) => return,
+    };
+    let input = json!({ "attempt": w.attempt, "ok": ok, "output": output, "note": shortened(&note) });
+    let until = Instant::now() + PATIENCE;
+    let told = call::<Finished>(s, "machines.finish", &input, || Instant::now() < until);
+    if let Err(Trouble::Failed(why)) = told {
+        eprintln!("The server did not take the result of {}: {why}", w.name);
+    }
+}
+fn shortened(text: &str) -> String {
+    if text.chars().count() <= 1000 { text.into() } else { text.chars().take(1000).chain(['…']).collect() }
+}
+
+/// Keeps the step for this machine, and notices when it has to stop.
+fn hold(s: &dyn Server, w: &Work, stop: &AtomicBool, over: &AtomicBool) {
+    let mut last = Instant::now();
+    loop {
+        std::thread::park_timeout(RENEW);
+        if over.load(Ordering::Relaxed) {
+            return;
+        }
+        let asked = Instant::now();
+        let go_on = || !over.load(Ordering::Relaxed) && last.elapsed() < LAPSE;
+        match call::<Renewed>(s, "machines.renew", &json!({ "attempt": w.attempt }), go_on) {
+            Ok(Renewed { go_on: true, .. }) => last = asked,
+            _ => return stop.store(true, Ordering::Relaxed),
+        }
+    }
+}
+
+/// A step's folder on this machine, gone when it has ended.
+struct Room(PathBuf);
+impl Drop for Room {
+    fn drop(&mut self) {
+        if let Err(e) = folder::remove(&self.0) {
+            eprintln!("Cannot remove {}: {e}", self.0.display());
+        }
+    }
+}
+
+fn attempt(here: &Here, s: &dyn Server, w: &Work, token: &str, go_on: &dyn Fn() -> bool) -> Result<Value> {
+    let secrets = if w.secrets.is_empty() {
+        BTreeMap::new()
+    } else {
+        call::<ValuesOut>(s, "machines.secrets", &json!({ "attempt": w.attempt }), go_on)?.values
+    };
+    let hider = Hider::new(secrets.values().map(String::as_str).chain([token]))?;
+    let hide: Vec<String> = secrets.values().cloned().chain([token.to_owned()]).collect();
+    let (to, from) = std::sync::mpsc::channel();
+    let result = std::thread::scope(|scope| {
+        // The end of a log is worth sending even if the step has to stop.
+        let until = Instant::now();
+        let patient = move || go_on_for(until);
+        scope.spawn(move || log::send(from, s, &w.attempt, hider, &patient));
+        let step = Step { here, s, w, token, go_on, log: to };
+        let result = step.run(&secrets);
+        if let Err(Trouble::Failed(why)) = &result {
+            step.note(why);
+        }
+        result
+    });
+    // What the server keeps must not depend on it alone to hide them.
+    match result {
+        Ok(v) => {
+            let text = Hider::text(&hide, &v.to_string())?;
+            Ok(serde_json::from_str(&text).unwrap_or(Value::String(text)))
+        }
+        Err(Trouble::Failed(why)) => Err(Trouble::Failed(Hider::text(&hide, &why)?)),
+        Err(e) => Err(e),
+    }
+}
+/// A log is only waited for as long as a result would be.
+fn go_on_for(since: Instant) -> bool {
+    since.elapsed() < Duration::from_secs(7 * 24 * 3600)
+}
+
+struct Step<'a> {
+    here: &'a Here,
+    s: &'a dyn Server,
+    w: &'a Work,
+    token: &'a str,
+    go_on: &'a dyn Fn() -> bool,
+    log: Sender<Written>,
+}
+
+/// A cache of the step: where its folders are while the step runs.
+struct Cached<'a> {
+    of: &'a CacheOf,
+    key: String,
+    /// Another run already saved exactly this.
+    exact: bool,
+}
+
+impl Step<'_> {
+    fn note(&self, text: &str) {
+        let _ = self.log.send(Written::Note(text.to_owned()));
+    }
+
+    fn run(&self, secrets: &BTreeMap<String, String>) -> Result<Value> {
+        let (here, w) = (self.here, self.w);
+        if w.kind != Kind::Command {
+            return Err(Trouble::Failed("This machine can only run commands. Update its runner program.".into()));
+        }
+        let command = w.command.as_deref().unwrap_or_default();
+        let doing = "Making a folder for the step";
+        let room = Room(here.steps.join(crate::random()?));
+        let root = here.users.root();
+        fs::create_dir(&room.0).while_(doing)?;
+        open_to(&room.0)?;
+        fs::create_dir(room.0.join("net")).while_(doing)?;
+        for d in ["work", "ours", "caches"] {
+            let at = folder::make(&room.0, d, root).while_(doing)?;
+            // Other people may use this machine.
+            fs::set_permissions(&at, std::os::unix::fs::PermissionsExt::from_mode(0o700)).while_(doing)?;
+        }
+
+        // Fetched first, because they take longest and nothing else depends on them.
+        let name = w.image.as_deref().unwrap_or(&here.image);
+        let image = here.images.get(name, self.go_on)?;
+        self.note(&format!("Image {name}, {}", image.digest));
+        let images: Vec<Image> =
+            w.services.iter().map(|v| here.images.get(&v.image, self.go_on)).collect::<Result<_>>()?;
+
+        self.check_out(&room.0)?;
+        for (name, id) in &w.take {
+            self.take(&room.0, name, id)?;
+        }
+        let caches: Vec<Cached> =
+            w.cache.iter().enumerate().map(|(n, c)| self.restore(&room.0, n, c, &image)).collect::<Result<_>>()?;
+
+        let group = here.limits.group(&room.0.file_name().unwrap_or_default().to_string_lossy()[..16], w.size);
+        let group = group.while_("Setting the step's limits")?;
+        let mut reach = here.reach.clone();
+        reach.hosts = w.reach.clone();
+        let log = self.log.clone();
+        let net = room.0.join("net");
+        let _proxy = Proxy::serve(&net, reach, move |host| {
+            let text = format!("Blocked a connection to {host}. Add it to may.reach in the workflow to allow it");
+            let _ = log.send(Written::Note(text));
+        })
+        .while_("Opening the way out")?;
+        folder::own(&net.join(SOCKET), root).while_("Opening the way out")?;
+        let mut pod = Pod::open(&here.program, here.users, &room.0, group)?;
+
+        let mut services: Vec<Running> = Vec::new();
+        for (n, (v, image)) in w.services.iter().zip(&images).enumerate() {
+            services.push(self.serve(&pod, n, v, image)?);
+        }
+        let status = self.command(&pod, &room.0, command, &image, &caches, secrets)?;
+        drop(services);
+        let ran_out = pod.group.ran_out();
+        let lost = !pod.alive();
+        drop(pod);
+
+        let result = if status.success() {
+            self.output(&room.0)
+        } else if ran_out {
+            let (_, memory) = w.size.holds();
+            Err(Trouble::Failed(format!("It used up the {memory} GB of memory of its machine size.")))
+        } else if lost {
+            Err(Trouble::Failed("The step's network was lost on this machine. Run it again.".into()))
+        } else {
+            Err(Trouble::Failed(match status.code() {
+                Some(n) => format!("The command ended with code {n}."),
+                None => "The command was ended from outside.".into(),
+            }))
+        };
+        // Also after a failure, when results and recordings are needed most.
+        self.keep(&room.0)?;
+        if result.is_ok() {
+            for (n, c) in caches.iter().enumerate().filter(|(_, c)| !c.exact) {
+                // The step did its work, so this only makes the next one slower.
+                match self.save(&room.0, n, c) {
+                    Err(Trouble::Failed(why)) => self.note(&format!("The cache {} was not saved: {why}", c.of.name)),
+                    done => done?,
+                }
+            }
+        }
+        result
+    }
+    /// Puts the commit that the run is about in the step's folder.
+    fn check_out(&self, room: &Path) -> Result<()> {
+        let Some(c) = &self.w.contents else { return Ok(()) };
+        let doing = format!("Fetching {}", c.repo);
+        let work = room.join("work");
+        // As the step's own user. Git takes its settings from here alone, and the key from its
+        // environment, where other programs do not see it.
+        let git = |args: &[&str]| {
+            let mut git = unprivileged(self.here.users);
+            git.arg("git").args(args).current_dir(&work);
+            for v in ["HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy", "GIT_SSL_CAINFO", "SSL_CERT_FILE"] {
+                git.envs(std::env::var_os(v).map(|is| (v, is)));
+            }
+            if let Some(ca) = &self.here.ca {
+                git.env("GIT_SSL_CAINFO", ca);
+            }
+            git.envs(self.git(&self.here.url));
+            git.env("HOME", "/nonexistent").env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_TERMINAL_PROMPT", "0");
+            run(&mut git, &doing, self.go_on)
+        };
+        let address = |url: &str| format!("{url}/git/{}/{}", self.here.org, c.repo);
+        git(&["init", "--quiet", "--initial-branch", "main"])?;
+        git(&["fetch", "--quiet", "--depth", "1", "--", &address(&self.here.url), &c.commit])?;
+        git(&["checkout", "--quiet", "--detach", "FETCH_HEAD"])?;
+        git(&["remote", "add", "origin", &address(&self.here.url_inside())])?;
+        self.note(&format!("Checked out {}", c.commit));
+        Ok(())
+    }
+    /// The settings with which Git signs in to the server as this run.
+    fn git(&self, url: &str) -> Vec<(String, String)> {
+        let key = base64::engine::general_purpose::STANDARD.encode(format!("run:{}", self.token));
+        vec![
+            ("GIT_CONFIG_COUNT".into(), "2".into()),
+            ("GIT_CONFIG_KEY_0".into(), format!("http.{url}/.extraHeader")),
+            ("GIT_CONFIG_VALUE_0".into(), format!("Authorization: Basic {key}")),
+            ("GIT_CONFIG_KEY_1".into(), "advice.detachedHead".into()),
+            ("GIT_CONFIG_VALUE_1".into(), "false".into()),
+        ]
+    }
+
+    fn fetch(&self, id: &str, to: &Path) -> Result<()> {
+        again(self.go_on, || self.s.fetch(&self.w.attempt, id, to))
+    }
+    /// Puts a file that an earlier step left behind where it was.
+    fn take(&self, room: &Path, name: &str, id: &str) -> Result<()> {
+        let doing = format!("Taking {name} from an earlier step");
+        let (work, root) = (room.join("work"), self.here.users.root());
+        if let Some((folder, _)) = name.rsplit_once('/') {
+            folder::make(&work, folder, root).while_(&doing)?;
+        }
+        let to = folder::inside(&work, name).while_(&doing)?;
+        self.fetch(id, &to)?;
+        folder::own(&to, root).while_(&doing)
+    }
+    /// Keeps what the step leaves behind.
+    fn keep(&self, room: &Path) -> Result<()> {
+        let work = room.join("work");
+        for (n, k) in self.w.keep.iter().enumerate() {
+            let doing = format!("Keeping {}", k.path);
+            let found = folder::find(&work, &k.path).while_(&doing)?;
+            if found.is_empty() {
+                self.note(&format!("There is no file {} to keep", k.path));
+            }
+            for name in &found {
+                let at = folder::inside(&work, name).while_(&doing)?;
+                let what = [("keep", n.to_string()), ("name", name.clone())];
+                let what = what.each_ref().map(|(k, v)| (*k, v.as_str()));
+                again(self.go_on, || self.s.send(&self.w.attempt, &what, &at)).map_err(|e| match e {
+                    Trouble::Failed(why) => Trouble::Failed(format!("{doing}: {why}")),
+                    e => e,
+                })?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Finds out what a cache depends on, and puts back what an earlier run saved.
+    fn restore<'c>(&self, room: &Path, n: usize, of: &'c CacheOf, image: &Image) -> Result<Cached<'c>> {
+        let doing = format!("Preparing the cache {}", of.name);
+        let work = room.join("work");
+        let mut about = vec![image.digest.clone(), of.paths.join("\n")];
+        for pattern in &of.key {
+            for name in folder::find(&work, pattern).while_(&doing)? {
+                let bytes = fs::read(folder::inside(&work, &name).while_(&doing)?).while_(&doing)?;
+                about.extend([name, kernel::log::sha256_hex(&bytes)]);
+            }
+        }
+        let key = kernel::log::sha256_hex(json!(about).to_string().as_bytes());
+        let ask = json!({ "attempt": self.w.attempt, "name": of.name, "wanted": key });
+        let found: Found = call(self.s, "machines.cache", &ask, self.go_on)?;
+        let root = self.here.users.root();
+        let caches = room.join("caches");
+        let mine = folder::make(&caches, &n.to_string(), root).while_(&doing)?;
+        if let Some(id) = &found.file {
+            let packed = caches.join(format!("{n}.tar.gz"));
+            self.fetch(id, &packed)?;
+            folder::own(&packed, root).while_(&doing)?;
+            let mut tar = confined(self.here.users, &caches);
+            tar.args(["tar", "--extract", "--gzip", "--file"]).arg(&packed).arg("--directory").arg(&mine);
+            run(&mut tar, &doing, self.go_on)?;
+            fs::remove_file(&packed).while_(&doing)?;
+        }
+        for (i, path) in of.paths.iter().enumerate() {
+            let name = i.to_string();
+            let there = folder::inside(&mine, &name).while_(&doing)?;
+            if path.starts_with('/') {
+                // The image may have something there, which would be hidden.
+                let own = folder::inside(&image.files, path).ok().filter(|p| p.is_dir());
+                if !there.exists() {
+                    folder::make(&mine, &name, root).while_(&doing)?;
+                    if let Some(own) = own {
+                        let mut copy = confined(self.here.users, &mine);
+                        copy.args(["cp", "--archive", "--"]).arg(own.join(".")).arg(&there);
+                        run(&mut copy, &doing, self.go_on)?;
+                    }
+                }
+            } else if there.exists() {
+                let above = path.trim_end_matches('/').rsplit_once('/').map_or("", |(a, _)| a);
+                folder::make(&work, above, root).while_(&doing)?;
+                let to = folder::inside(&work, path).while_(&doing)?;
+                if to.exists() {
+                    self.note(&format!("The cache {} was not used for {path}, which the code has too", of.name));
+                } else {
+                    fs::rename(&there, &to).while_(&doing)?;
+                }
+            }
+        }
+        let how = match (&found.file, found.exact) {
+            (None, _) => "is empty",
+            (_, true) => "is up to date",
+            (_, false) => "is from an earlier version",
+        };
+        self.note(&format!("The cache {} {how}", of.name));
+        Ok(Cached { of, key, exact: found.exact })
+    }
+    fn save(&self, room: &Path, n: usize, c: &Cached) -> Result<()> {
+        let doing = "packing it";
+        let (work, caches) = (room.join("work"), room.join("caches"));
+        let mine = folder::inside(&caches, &n.to_string()).while_(doing)?;
+        for (i, path) in c.of.paths.iter().enumerate().filter(|(_, p)| !p.starts_with('/')) {
+            let from = folder::inside(&work, path).while_(doing)?;
+            if from.exists() {
+                fs::rename(&from, mine.join(i.to_string())).while_(doing)?;
+            }
+        }
+        let packed = caches.join(format!("{n}.tar.gz"));
+        let mut tar = confined(self.here.users, &caches);
+        tar.args(["tar", "--create", "--use-compress-program", "gzip -1", "--file"]).arg(&packed);
+        run(tar.arg("--directory").arg(&mine).arg("."), doing, self.go_on)?;
+        let what = [("cache", c.of.name.as_str()), ("key", c.key.as_str())];
+        again(self.go_on, || self.s.send(&self.w.attempt, &what, &packed))
+    }
+
+    /// Starts another program that the step uses, and waits until it answers.
+    fn serve(&self, pod: &Pod, n: usize, v: &Service, image: &Image) -> Result<Running> {
+        let doing = format!("Starting the service {}", v.image);
+        let (said, output) = std::io::pipe().while_(&doing)?;
+        let mut env = image.env.clone();
+        env.extend(v.env.clone());
+        let command = match &v.run {
+            Some(run) => vec!["sh".into(), "-ec".into(), run.clone()],
+            None => image.command.clone(),
+        };
+        if command.is_empty() {
+            return Err(Trouble::Failed(format!("{doing}: the image runs nothing by itself. Give it a run.")));
+        }
+        let p = Program { command, at: image.at.clone(), env, folders: Vec::new(), output: &output };
+        let mut service = pod.start(&format!("service-{n}"), image, &p)?;
+        drop(output);
+        // The last it said explains why it does not start.
+        let last = Arc::new(Mutex::new(VecDeque::new()));
+        let kept = last.clone();
+        std::thread::spawn(move || {
+            for line in BufReader::new(said).split(b'\n').map_while(std::result::Result::ok) {
+                if let Ok(mut l) = kept.lock() {
+                    l.push_back(String::from_utf8_lossy(&line[..line.len().min(2000)]).into_owned());
+                    if l.len() > 20 {
+                        l.pop_front();
+                    }
+                }
+            }
+        });
+        let seconds = v.seconds.unwrap_or(60);
+        let until = Instant::now() + Duration::from_secs(seconds);
+        let mut answers = pod.answers(&self.here.program, v.port)?;
+        let why = loop {
+            if answers.ended() {
+                self.note(&format!("Service {} answers at port {}", v.image, v.port));
+                return Ok(service);
+            } else if service.ended() {
+                break "it ended by itself".to_owned();
+            } else if Instant::now() > until {
+                break format!("nothing answered at port {} after {seconds} seconds", v.port);
+            } else if !(self.go_on)() {
+                return Err(Trouble::Stopped);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        drop(service);
+        let last = last.lock().map(|l| Vec::from(l.clone()).join("\n")).unwrap_or_default();
+        let _ = self.log.send(Written::Bytes(format!("{last}\n").into_bytes()));
+        Err(Trouble::Failed(format!("{doing} failed: {why}.")))
+    }
+
+    /// Runs what the step is about.
+    fn command(
+        &self,
+        pod: &Pod,
+        room: &Path,
+        command: &str,
+        image: &Image,
+        caches: &[Cached],
+        secrets: &BTreeMap<String, String>,
+    ) -> Result<ExitStatus> {
+        let doing = "Preparing the command";
+        let (here, w) = (self.here, self.w);
+        let ours = room.join("ours");
+        fs::write(ours.join("script"), command).while_(doing)?;
+        fs::write(ours.join("output"), "").while_(doing)?;
+        folder::own(&ours.join("output"), here.users.root()).while_(doing)?;
+        if let Some(ca) = &here.ca {
+            fs::copy(ca, ours.join("ca.pem")).while_(doing)?;
+        }
+        let url = here.url_inside();
+        let mut env: Vec<(String, String)> = vec![
+            ("PATH".into(), "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".into()),
+            ("HOME".into(), "/root".into()),
+        ];
+        env.extend(image.env.clone());
+        env.extend(way_out(&url, here.ca.is_some()));
+        env.extend(self.git(&url));
+        let set = [
+            ("CI", "true"),
+            ("FORGE_ORG", &here.org),
+            ("FORGE_TOKEN", self.token),
+            ("RUN_ID", &w.attempt.run),
+            ("STEP_NAME", &w.name),
+            ("STEP_ATTEMPT", &w.attempt.attempt.to_string()),
+            ("OUTPUT", &format!("{OURS}/output")),
+        ]
+        .map(|(k, v)| (k.to_owned(), v.to_owned()));
+        env.extend(set);
+        env.extend(w.contents.iter().map(|c| ("COMMIT".into(), c.commit.clone())));
+        env.extend(w.env.clone());
+        env.extend(secrets.clone());
+
+        let mut folders = vec![(room.join("work"), WORK.to_owned()), (ours, OURS.to_owned())];
+        for (n, c) in caches.iter().enumerate() {
+            for (i, path) in c.of.paths.iter().enumerate().filter(|(_, p)| p.starts_with('/')) {
+                folders.push((room.join(format!("caches/{n}/{i}")), path.clone()));
+            }
+        }
+        // Stops at the first command that fails, also in the middle of a pipe where the shell can.
+        let start = format!(
+            "if command -v bash >/dev/null 2>&1; then exec bash -eo pipefail {OURS}/script; fi; exec sh -e {OURS}/script"
+        );
+        let (said, output) = std::io::pipe().while_(doing)?;
+        let command = vec!["sh".into(), "-c".into(), start];
+        let p = Program { command, at: WORK.into(), env, folders, output: &output };
+        let mut running = pod.start("command", image, &p)?;
+        drop(output);
+        let log = self.log.clone();
+        let reader = std::thread::spawn(move || log::read(said, &log));
+        let status = running.wait(self.go_on);
+        // Whatever it left running is ended with it.
+        drop(running);
+        let _ = reader.join();
+        status
+    }
+
+    /// What the step gives to later ones.
+    fn output(&self, room: &Path) -> Result<Value> {
+        let doing = "Reading the step's output";
+        let ours = room.join("ours");
+        let at = folder::inside(&ours, "output").while_(doing)?;
+        let size = fs::metadata(&at).while_(doing)?.len();
+        if size > OUTPUT as u64 {
+            return Err(Trouble::Failed("An output has at most 64 KB. Keep larger results as files.".into()));
+        }
+        parse(&fs::read_to_string(&at).while_(doing)?)
+    }
+}
+
+/// An output is a JSON object, or lines of `name=value`. A value of several lines is written as
+/// `name<<END`, its lines, and `END`.
+fn parse(text: &str) -> Result<Value> {
+    if text.trim_start().starts_with('{') {
+        return serde_json::from_str(text).while_("The step's output is not right");
+    }
+    let mut all = Map::new();
+    let mut lines = text.lines();
+    while let Some(line) = lines.next() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let (name, value) = match (line.split_once('='), line.split_once("<<")) {
+            (Some((n, v)), other) if other.is_none_or(|(o, _)| o.len() > n.len()) => (n, v.to_owned()),
+            (_, Some((n, end))) => {
+                let mut value = Vec::new();
+                loop {
+                    match lines.next() {
+                        Some(l) if l == end => break,
+                        Some(l) => value.push(l),
+                        None => return Err(Trouble::Failed(format!("The output {n} does not end with {end}."))),
+                    }
+                }
+                (n, value.join("\n"))
+            }
+            _ => return Err(Trouble::Failed(format!("Write each output as name=value, not as {line:?}."))),
+        };
+        all.insert(name.trim().to_owned(), Value::String(value));
+    }
+    Ok(if all.is_empty() { Value::Null } else { Value::Object(all) })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_output_is_read_in_each_way_it_can_be_written() {
+        assert_eq!(parse("").unwrap(), Value::Null);
+        assert_eq!(parse("a=1\n\nb=x=y<<z\n").unwrap(), json!({ "a": "1", "b": "x=y<<z" }));
+        assert_eq!(parse("t<<E\none\n\na=b\nE\nu=2").unwrap(), json!({ "t": "one\n\na=b", "u": "2" }));
+        assert_eq!(parse(" {\"n\": 3}").unwrap(), json!({ "n": 3 }));
+        for bad in ["word", "t<<E\none", "{"] {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
+    }
+}
