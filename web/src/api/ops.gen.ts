@@ -511,13 +511,6 @@ export type CheckResult = {
   run?: string | null;
 };
 export type CheckState = "running" | "passed" | "failed" | "none";
-export type Choice = {
-  /** Choosing it approves something. It then cannot be what happens when nobody answers. */
-  approves?: boolean;
-  /** What happens if it is chosen. */
-  consequence?: string;
-  label: string;
-};
 export type CommitView = {
   author: Person;
   /** The rest of its message. */
@@ -684,7 +677,7 @@ export type Decision = {
   /** Only a person can answer it, with their own sign-in. */
   needs_person: boolean;
   on_silence: Silence;
-  options: (Choice)[];
+  options: (PollChoice)[];
   place: Scope;
   question: string;
   /** The option that whoever asks would take, counted from 0. */
@@ -1785,6 +1778,13 @@ export type Place = {
   name: string;
   scope: Scope;
   visibility: VisibilityName;
+};
+export type PollChoice = {
+  /** Choosing it approves something. It then cannot be what happens when nobody answers. */
+  approves?: boolean;
+  /** What happens if it is chosen. */
+  consequence?: string;
+  label: string;
 };
 /** What others see about someone now. */
 export type PresenceNow = {
@@ -5159,7 +5159,7 @@ export interface Ops {
   /** Only a person can answer it, with their own sign-in. */
   needs_person: boolean;
   on_silence: Silence;
-  options: (Choice)[];
+  options: (PollChoice)[];
   place: Scope;
   question: string;
   /** The option that whoever asks would take, counted from 0. */
@@ -5190,7 +5190,7 @@ export interface Ops {
   /** What happens when nobody answers in time. */
   on_silence?: Silence;
   /** 2 to 9 options. */
-  options: (Choice)[];
+  options: (PollChoice)[];
   question: string;
   /** The option you would take, counted from 0. */
   recommended?: number | null;
@@ -5215,7 +5215,7 @@ export interface Ops {
   /** Only a person can answer it, with their own sign-in. */
   needs_person: boolean;
   on_silence: Silence;
-  options: (Choice)[];
+  options: (PollChoice)[];
   place: Scope;
   question: string;
   /** The option that whoever asks would take, counted from 0. */
@@ -5277,7 +5277,7 @@ export interface Ops {
   /** Only a person can answer it, with their own sign-in. */
   needs_person: boolean;
   on_silence: Silence;
-  options: (Choice)[];
+  options: (PollChoice)[];
   place: Scope;
   question: string;
   /** The option that whoever asks would take, counted from 0. */

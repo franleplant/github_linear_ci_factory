@@ -24,7 +24,7 @@ pub struct AskIn {
     pub conversation: String,
     pub question: String,
     /// 2 to 9 options.
-    pub options: Vec<Choice>,
+    pub options: Vec<PollChoice>,
     /// The option you would take, counted from 0.
     #[serde(default)]
     pub recommended: Option<usize>,
