@@ -367,7 +367,8 @@ fn someone_outside_sends_a_ticket_and_follows_it_with_a_secret_link() {
     let said: Vec<_> = list(&s["said"]).iter().map(|x| (x["from_team"].clone(), x["text"].clone())).collect();
     assert_eq!(said, [(json!(true), json!("Which browser?")), (json!(false), json!("Firefox"))]);
     // Nothing about who works on it or how.
-    let shown: Vec<&String> = s.as_object().unwrap().keys().collect();
+    let mut shown: Vec<&String> = s.as_object().unwrap().keys().collect();
+    shown.sort();
     assert_eq!(shown, ["progress", "said", "sent_at", "team", "title"]);
     // Still nobody: no other door opened.
     assert!(o.at(&nobody, "tickets.get", json!({ "ticket": id })).is_err());
