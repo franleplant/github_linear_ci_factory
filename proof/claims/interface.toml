@@ -200,10 +200,28 @@ check = "forms in every area keep what others change, also where only the server
 limits = "A team and a template. That every form says what it edits is checked by the names of operations (`web/check/text.ts`), so one with an unusual name could be missed. Agents have to send `expect` themselves."
 
 [[claim]]
-supports = ["NAV-1"]
+supports = ["NAV-1", "NAV-12"]
 claim = "On a phone 320 pixels wide, every page that the page More names shows the same few main screens in full."
 level = "tested"
 covers = "code"
 file = "web/e2e/your-screens.spec.ts"
 check = "the main screens are on every page, also on a narrow phone"
 limits = "The first page of each area, in one browser. Whether these are the right main screens needs a person."
+
+[[claim]]
+supports = ["NAV-12"]
+claim = "Four places lead to the pages they hold, and every page that no place holds is on one list, which can be searched."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-screens.spec.ts"
+check = "a few main screens lead to every page there is"
+limits = "One page of each kind, in one browser. That no deeper page is reached only by its address is not shown by this."
+
+[[claim]]
+supports = ["NAV-12"]
+claim = "Without a model, the box on a phone still finds pages, and says that it cannot answer a question and who can change that."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-screens.spec.ts"
+check = "without a model the box still finds pages, and says that it cannot answer"
+limits = "One browser, one question and one page. Starting work from someone's words is not part of the box yet."
