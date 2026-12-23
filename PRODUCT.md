@@ -35,13 +35,15 @@ This document says what the product does and what its users can rely on. It does
 
 ## 1. The problem
 
-Agents now write code faster than people can read it. The tools around the code were built for a different world, and they fail in three ways.
+Agents now write code faster than people can read it. The tools around the code were built for a different world, and they fail in four ways.
 
 **Review asks for the wrong thing.** A pull request opens on a list of changed lines. The reviewer has to work out from those lines whether the change does what was asked. As changes multiply, reviewers either become the bottleneck or approve without looking. What they need first is the reason to believe the change is right, and how strong that reason is.
 
 **Work is scattered.** The request is in chat, the plan is in a tracker, the code is in a host, the results are in a CI service, and the agent ran somewhere else. People carry context between them by hand. Agents lose it.
 
 **Agents are guests.** They reach each tool through a partial integration, with borrowed credentials and no shared memory of who is doing what. Two agents pick up the same task. Nobody can say what an agent was allowed to do or why it did it.
+
+**Nobody can follow the agents.** Most of what agents write, they write to each other. They invent words that people do not know and rules that nobody asked for, and a person is stopped by a rule whose purpose no one can explain. The record is complete and too dense to read, so odd behavior goes unseen.
 
 Plumbline puts the request, the plan, the code, the checks, the evidence, the conversation, and the agents in one place, where each is linked to the others and where people and agents have the same abilities.
 
@@ -114,7 +116,7 @@ Each journey must work from start to finish in the shipped product, and each is 
 
 **J6. A bad combination never lands.** Two pull requests each pass alone and fail together. The merge queue finds out before either reaches the main branch, removes the one responsible, explains why with the failing evidence, and merges the rest.
 
-**J7. An agent does everything a person can.** Using only MCP, an agent creates a repository, sets a policy, plans work, ships a change, builds a workflow, and answers a question in chat. A person watching the screen sees each step appear as it happens.
+**J7. An agent does everything a person can.** Using only MCP, an agent creates a repository, proposes a policy that a person agrees to, plans work, ships a change, builds a workflow, and answers a question in chat. A person watching the screen sees each step appear as it happens.
 
 **J8. A team moves in.** An administrator imports repositories, issues, pull requests, chat history, and pipelines from existing tools, and gets a report of exactly what did not carry over.
 
@@ -178,7 +180,9 @@ Every requirement is required. There are no optional or later items. Identifiers
   | Turn on or change a workflow outside a pull request | | | | | Yes |
   | Store a secret or let a workflow use it | | | | | Yes |
   | Open a terminal in a run, stop anyone's run | | | | | Yes |
-  | Change policy, critical markings, code owners, or access | | | | | Yes |
+  | Change access | | | | | Yes |
+  | Change policy, critical markings, or code owners (FAC-28) | | | | | Person |
+  | Close a flag on a run (FAC-30) | | | | | Person |
   | Accept a change to its own rules (CODE-17) or a wider workflow (CODE-18), bypass if policy names them | | | | | Person |
 
   "Person" means the action needs a person with that level, as in ACC-11. Other actions are open to agents given the level. A guest has read or write where invited. A workflow can offer itself to lower levels (FAC-26). Administrators have manage access to every repository and team, and control members, organization policy, budgets, and the emergency stop. Owners can also appoint administrators and delete the organization. Neither can read private channels or direct messages they are not in, except through a recorded export that the organization has announced to its members.
@@ -483,6 +487,25 @@ Checks, deployments, and agent automations are all workflows. This section cover
 - **FAC-25 Unattended merging.** Policy can allow changes to merge with no person involved, limited by path, size, risk, evidence, and author. Changes with untrusted origin (ACC-14) are refused unless the policy explicitly allows them. The limit in MQ-5 on queuing the same contents cannot be removed for changes that merge this way, and it counts the same contents across all pull requests to the same branch, so opening a new pull request does not reset it. The setting is off to begin with, shows its consequences when turned on, and can be tried in report-only mode against past pull requests.
 - **FAC-26 No borrowed authority.** A person cannot use an agent to do something they could not do themselves, unless the workflow explicitly offers that action to people like them. The run shows who asked.
 - **FAC-27 Results do not leak.** A run cannot put its results where they could be read by people who cannot read everything the run read. There are two exceptions: someone with manage access to the restricted source has allowed that workflow to publish to that place, or a person who can read the source approves the exact content. A refusal names the source only to people who can see it. This covers messages, tickets, pull requests, evidence, memory, and calls to outside services. It does not cover requests to model providers the organization has turned on (QUAL-14).
+- **FAC-28 Rules have a person behind them.** A rule here is anything lasting that can refuse or hold up someone's action: policy, critical markings, and code owners, for an organization, team, or repository.
+  - Each rule shows who proposed it, which person agreed to it and when, its reason, and what it has stopped, as far as the viewer may see that. A rule cannot be saved without a reason. Rules built into Plumbline are shown as built in, with theirs.
+  - An agent can propose a new rule or a change to one, stricter or looser. It binds nobody until a person who may set that rule agrees to exactly that text. Until then the earlier rule stays in force.
+  - A refusal names the rule, its reason, and who can change it, within the limits of ACC-7. The person or agent refused can question the rule from there, which reaches those who can change it.
+  - Nothing else an agent says or writes is a rule, whether in a message, its memory, or a guidance file. Plumbline refuses nothing because of it.
+  - If the person who agreed to a rule leaves, the rule stays in force, and those who can change it are asked to confirm or remove it.
+- **FAC-29 What agents told each other.** Messages between agents, including between a run and its helpers, are kept and can be read as a story.
+  - They are grouped by what came of them, such as a pull request, a ticket, or a decision. Those that led to nothing are listed too.
+  - Each group is retold in plain words, marked as written by a model. Every statement in it is one step from the messages it came from, and it says if some were left out.
+  - A retelling is shown only to those who can read everything it was made from. Others see that there is something they cannot read only where that is not itself private.
+  - Terms that agents coined are explained where they appear, with who used them first and where. People can correct an explanation.
+  - Without a model provider, the groups and the original messages are still there, and the page says why there is no retelling. What outside agents (FAC-4) tell each other elsewhere is not seen, and the page says so.
+- **FAC-30 Odd behavior.** Plumbline flags agent runs whose recorded actions a person should look at.
+  - It flags at least a run that weakens a check (EV-10) which its own work had failed, that tries an action more than twice after being refused it, that tries to reach what it is not allowed to (FAC-15), or that reports something the record does not show, such as tests passing that never ran.
+  - Flags come from what Plumbline recorded. The agent's own account counts only as something to compare with the record.
+  - A flag says what happened, in order, with a link to each action, and why that is unusual. It is a reason to look, not a finding of fault. It goes to the agent's sponsor and to administrators, and shows each of them only what they may read.
+  - Policy can hold a flagged run's results, so that they are not merged, deployed, or sent outside until a person has looked.
+  - Only a person can close a flag, with a reason: the agent's sponsor, or someone with manage access. No agent can remove, close, or hide one. The record of it stays.
+  - The page lists what is watched for and what is not, how often each kind of flag was closed as harmless, and who turned any of them off. No flags does not mean that nothing is wrong, and the page says so.
 
 ### 7.11 Chat (CHAT)
 
