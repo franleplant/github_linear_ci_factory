@@ -247,7 +247,7 @@ fn arrive(tx: &mut Tx, a: Arrival, from: &Repo, archived: bool, rest: Rest) -> R
             repo: a.repo.clone(),
             version: 1,
             rule: without_people(r.rule),
-            set_by: a.by.member.clone(),
+            set_by: a.by.clone(),
             set_at: tx.now(),
             removed: false,
         };
@@ -256,7 +256,7 @@ fn arrive(tx: &mut Tx, a: Arrival, from: &Repo, archived: bool, rest: Rest) -> R
     }
     let mut files = std::collections::BTreeMap::new();
     for f in rest.files {
-        let new = File { id: tx.new_id(), place: Scope::repo(&a.repo), by: a.by.member.clone(), ..f.clone() };
+        let new = File { id: tx.new_id(), place: Scope::repo(&a.repo), by: a.by.clone(), ..f.clone() };
         tx.put(&new)?;
         files.insert(f.id, new);
     }

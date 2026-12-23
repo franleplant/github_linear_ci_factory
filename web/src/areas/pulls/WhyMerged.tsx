@@ -6,8 +6,13 @@ import { plural, rich, t } from "../../text";
 import { By, Reference, Section, StatusMark, Tag, Time, Who } from "../../ui";
 import type { Detail } from "./types";
 
-function Condition(p: { what: MergeCondition }) {
+function Condition(p: { what: MergeCondition; waived: boolean }) {
   const { what } = p;
+  if (p.waived && typeof what === "object") {
+    if ("approvals" in what)
+      return <>{plural(what.approvals.asked, { one: "{n} approval was asked for, and was not there", other: "{n} approvals were asked for, and not all of them were there" })}</>;
+    if ("evidence" in what) return t("A rule asked for evidence that was not there");
+  }
   if (what === "queue") return t("The merge queue tested it together with what was ahead of it");
   if ("checks" in what)
     return (
@@ -33,6 +38,7 @@ function Condition(p: { what: MergeCondition }) {
     );
   if ("evidence" in what) return plural(what.evidence.shown.length, { one: "The evidence it needed was there: {n} item", other: "The evidence it needed was there: {n} items" });
   if ("rules_accepted" in what) return <>{rich("{who} accepted what it changes about how changes are judged", { who: <By of={what.rules_accepted.by} /> })}</>;
+  if ("unattended" in what) return <>{rich("The policy for merging without a person covered it. {who} turned that on", { who: <By of={what.unattended.set_by} /> })}</>;
   return <>{rich("{who} accepted its content, which came from outside", { who: <Who id={what.content_accepted.by} /> })}</>;
 }
 
@@ -43,7 +49,7 @@ export function WhyMerged(p: { detail: Detail }) {
   const by = <By of={landed.by} />;
   return (
     <Section title={t("Why it merged")}>
-      <p className="sentence">
+      <p className="pulls-sentence">
         {landed.automatic
           ? rich("It merged into {branch} by itself once nothing was missing, as {who} had asked", { branch: <span className="mono">{into}</span>, who: by })
           : rich("{who} merged it into {branch}", { branch: <span className="mono">{into}</span>, who: by })}{" "}
@@ -55,7 +61,7 @@ export function WhyMerged(p: { detail: Detail }) {
         )}
       </p>
       {landed.bypass && (
-        <p>
+        <p className="let-through">
           <StatusMark mark="warn" tone="wait">
             {rich("{who} let it through without everything that was asked for: {reason}", { who: <By of={landed.bypass.by} />, reason: <bdi key="r">{landed.bypass.reason}</bdi> })}
           </StatusMark>
@@ -66,7 +72,7 @@ export function WhyMerged(p: { detail: Detail }) {
           <li key={i}>
             <StatusMark mark={m.waived ? "warn" : "done"} tone={m.waived ? "wait" : "good"}>
               {m.waived && <strong>{t("Waived.")} </strong>}
-              <Condition what={m.what} />
+              <Condition what={m.what} waived={m.waived === true} />
             </StatusMark>
           </li>
         ))}

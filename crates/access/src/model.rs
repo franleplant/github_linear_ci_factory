@@ -127,7 +127,7 @@ pub struct Invitation {
     #[serde(with = "names::level")]
     #[schemars(with = "names::LevelName")]
     pub level: Level,
-    pub by: String,
+    pub by: kernel::Author,
     /// Milliseconds since 1970.
     pub expires: u64,
 }

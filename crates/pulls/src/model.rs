@@ -137,6 +137,12 @@ pub enum Condition {
     },
     /// It went through the merge queue.
     Queue,
+    /// No person asked for the merge. This policy allowed it, at this version.
+    Unattended {
+        policy: String,
+        version: u64,
+        set_by: kernel::Author,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Passed {
@@ -170,6 +176,10 @@ pub struct RuleUsed {
 pub struct Landed {
     /// What the branch moved to.
     pub commit: Oid,
+    /// What the merge queue tested, if it went through one: the last commit of its group. Its
+    /// evidence is about this version, apart from what carried over (MQ-2).
+    #[serde(default)]
+    pub tested: Option<Oid>,
     /// Where the branch was. Reverting goes back over exactly this.
     pub before: Oid,
     pub method: Method,
@@ -189,9 +199,19 @@ pub struct Landed {
 /// Someone asked for it to merge as soon as it is ready (PR-15).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Auto {
-    /// With all their limits, because it is still them who merges.
+    /// With all their limits, because it is still them who merges. For a policy, whoever set it.
     pub by: Actor,
     pub at: u64,
+    /// Nobody asked, and this policy covers it.
+    #[serde(default)]
+    pub under: Option<Under>,
+}
+/// A policy for merging without a person (FAC-25).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "UnderPolicy")]
+pub struct Under {
+    pub id: String,
+    pub version: u64,
 }
 
 /// It was taken out of the merge queue. This waits on the author until it has new commits or is
@@ -249,7 +269,14 @@ pub struct Pull {
     /// Pull requests that have to merge first.
     pub after: Vec<u64>,
     pub reviewers: Vec<Asked>,
+    /// Owners of changed files who were asked because of that. Each is asked once, so taking a
+    /// request back lasts.
+    #[serde(default)]
+    pub owners_asked: Vec<Subject>,
     pub auto: Option<Auto>,
+    /// Someone wants a person to merge it, so no policy does.
+    #[serde(default)]
+    pub by_hand: bool,
     /// Something it still needs waits on its author (TKT-24), as of the last look.
     pub needs_work: bool,
     pub rules_accepted: Option<RulesAccepted>,
@@ -278,6 +305,10 @@ impl Pull {
     }
     pub fn is_author(&self, member: &str) -> bool {
         !member.is_empty() && self.author.member == member
+    }
+    /// Whether they opened it or brought commits to it.
+    pub fn worked_on_by(&self, member: &str) -> bool {
+        self.is_author(member) || self.contributors.iter().any(|c| c.member == member)
     }
 }
 pub fn subject(id: u64) -> String {
@@ -505,6 +536,7 @@ events! {
     }
     Accepted "pull.accepted" "A person accepted content from outside, or a change to the rules for judging changes." { pull: u64, repo: String, head: Oid }
     AutoMerge "pull.auto_merge" "Someone asked for a pull request to merge once it is ready, or took that back." { pull: u64, repo: String, on: bool }
+    UnattendedChanged "unattended_policy.changed" "A policy for merging without a person was set, changed or removed." { repo: String, policy: String, version: u64, on: bool }
     Retargeted "pull.retargeted" "What a pull request built on has merged, so it goes into the same branch as that did." {
         pull: u64,
         repo: String,

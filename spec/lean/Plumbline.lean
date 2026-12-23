@@ -5,5 +5,8 @@ import Plumbline.Merge
 import Plumbline.Life
 import Plumbline.Evidence
 import Plumbline.Access
+import Plumbline.Oversight
+import Plumbline.Members
+import Plumbline.Authors
 import Plumbline.Runs
 import Plumbline.Log

@@ -58,7 +58,7 @@ test("a team brings its tickets, and goes on using both for a while", { tag: "@f
   await page.getByRole("listitem").filter({ hasText: "marta" }).getByRole("button", { name: "Match" }).click();
   await page.getByRole("dialog").getByLabel("Who is marta here?").selectOption({ label: "Marta Roth" });
   await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("link", { name: "Marta Roth" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "People" }).getByText("Marta Roth")).toBeVisible();
 
   await say(page, "Now they are written. Nobody is notified about old tickets.");
   await page.getByRole("button", { name: "Import", exact: true }).click();
@@ -69,7 +69,7 @@ test("a team brings its tickets, and goes on using both for a while", { tag: "@f
 
   const found = await owner.use("tickets_list", { team: "bakery" });
   const bread = found.items.find((x: { title: string }) => x.title === "Bake bread to order");
-  await page.goto(`/${org}/tickets/${bread.id}`);
+  await page.goto(`/${org}/at/ticket:${bread.id}`);
   await expect(page.getByRole("heading", { name: "Bake bread to order" })).toBeVisible();
   await say(page, "The ticket has its author, its date, and what it waits for. The mention of the other ticket is a link.");
   await page.screenshot({ path: "../evidence-out/imported-ticket.png", fullPage: true });

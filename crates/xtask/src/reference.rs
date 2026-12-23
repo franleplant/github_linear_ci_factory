@@ -154,6 +154,7 @@ pub fn pages(r: &Registry) -> Vec<(String, String)> {
             (op.is_query(), "Changes nothing."),
             (op.destructive, "Has consequences that are hard to undo. Preview it first."),
             (op.needs_person, "A person has to confirm it with their own sign-in."),
+            (!server::promise::is_promised(op.name), "Not settled yet: it can still change without notice."),
         ] {
             if is {
                 let _ = write!(page, "{says}\n\n");

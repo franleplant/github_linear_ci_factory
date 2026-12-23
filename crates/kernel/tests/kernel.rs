@@ -496,3 +496,71 @@ fn what_concerns_nobody_is_passed_over() {
     hear();
     assert_eq!(at() - before, 22, "a little that does not concern it is not worth noting");
 }
+
+/// Whatever a run is told about counts as read by it, and whoever follows without one leaves no trace.
+#[test]
+fn what_a_run_is_told_counts_as_read() {
+    let w = world();
+    w.write("a", "").unwrap();
+    let read = || w.engine.look("r", Actor::nobody("system"), 1, |v| v.read_by_run("run1")).unwrap();
+    let person = Actor::member("me", "session");
+    let run = Actor { run: Some("run1".into()), ..person.clone() };
+    let tell = |who: &Actor| w.engine.tell("r", &[(who.clone(), 0)], 10, 1).unwrap().shown[0].len();
+    assert!(tell(&person) > 0);
+    let (before, at) = read();
+    assert!(before.is_empty());
+    assert_eq!(tell(&run), tell(&person));
+    assert_eq!(read().0, [Scope::org()].into());
+    let after = read().1;
+    assert_eq!(after, at + 1);
+    tell(&run);
+    assert_eq!(read().1, after, "only the first time is noted");
+}
+
+/// A note as a later release has it, with one more index.
+#[derive(Clone, Serialize, Deserialize)]
+struct Indexed {
+    id: String,
+    text: String,
+}
+impl Record for Indexed {
+    const TABLE: &'static str = "note";
+    type Key = String;
+    fn key(&self) -> String {
+        self.id.clone()
+    }
+    fn scope(&self) -> Scope {
+        Scope::org()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        vec![record::index("length", self.id.len() as u64)]
+    }
+}
+
+/// What was stored before a type had an index is found in it once it was put again, whichever
+/// server does that, and nothing is lost meanwhile.
+#[test]
+fn what_is_put_again_is_found_in_a_new_index() {
+    let store = Arc::new(MemStore::default());
+    let old = Engine::new(Registry::default(), store.clone());
+    let all = |tx: &mut Tx| {
+        (0..250).try_for_each(|n| tx.put(&Note { id: format!("n{n}"), text: "old".into() })).map(|()| Value::Null)
+    };
+    old.system("r", "old", 1, all).unwrap();
+    let servers =
+        [(); 2].map(|()| Engine::new(Registry::default().put_again::<Indexed>("notes by length"), store.clone()));
+    let found = || {
+        let look = |v: &View| Ok(v.by::<Indexed>("length", &4_u64, None, 1000)?.items.len());
+        servers[0].look("r", Actor::nobody("system"), 1, |v| v.as_system("a test", look)).unwrap().0
+    };
+    assert_eq!(found(), 0);
+    let work = |n: usize| servers[n % 2].registry().workers["put_again"](&servers[n % 2], "r", 1).unwrap();
+    // Someone changes one of them in the middle.
+    assert!(work(0));
+    let change = |tx: &mut Tx| tx.put(&Indexed { id: "n249".into(), text: "new".into() }).map(|()| Value::Null);
+    servers[1].system("r", "change", 1, change).unwrap();
+    assert_eq!((1..10).take_while(|n| work(*n)).count(), 2);
+    assert_eq!(found(), 150, "n100 to n249");
+    let look = |v: &View| v.as_system("a test", |v| v.get::<Indexed>(&"n249".to_owned()));
+    assert_eq!(servers[0].look("r", Actor::nobody("system"), 1, look).unwrap().0.unwrap().text, "new");
+}

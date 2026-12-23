@@ -1,11 +1,13 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: connections
 
-Everything that can be done with connections.
+Everything that can be done with connections. [The guide](../guide/connections.md) explains how it fits together.
 
 ## Choose tools
 
 Says which tools of a connected service agents can use.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -31,15 +33,20 @@ It answers:
 | `tools` | list of {name, about, changes, allowed, differs, input} |  |
 | `has_key` | yes or no |  |
 | `inside` | yes or no | Only those who can read the connection can read what is in the service. Agents may then tell it what all of them can read. If not, a run that read something that is not public can tell it nothing. |
-| `connected_by` | text |  |
+| `connected_by` | {member, client, run} |  |
 | `at` | number |  |
 | `heard_at` | number | Optional. The last time it sent something, if it ever did. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it works again. |
 
+```sh
+plumbline connections allow sentry get_issue resolve_issue
+```
 
 ## Connect a service
 
 Connects an outside service with a key of yours, or changes one that is connected. The key is sealed and nobody can read it back. Agents can use the tools you allow, and workflows can start from what happens there.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -73,17 +80,24 @@ It answers:
 | `tools` | list of {name, about, changes, allowed, differs, input} |  |
 | `has_key` | yes or no |  |
 | `inside` | yes or no | Only those who can read the connection can read what is in the service. Agents may then tell it what all of them can read. If not, a run that read something that is not public can tell it nothing. |
-| `connected_by` | text |  |
+| `connected_by` | {member, client, run} |  |
 | `at` | number |  |
 | `heard_at` | number | Optional. The last time it sent something, if it ever did. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it works again. |
 
+```sh
+plumbline connections connect --service gitlab --key KEY-FROM-GITLAB --secret a-long-random-secret-of-yours
+plumbline connections connect --service mcp --id weather --name Weather --address https://weather.example.com/mcp
+plumbline connections connect --service sentry --key KEY-FROM-SENTRY
+```
 
 ## Disconnect a service
 
 Removes a connection with its key. Agents can no longer use its tools, and it starts no more workflows.
 
 Has consequences that are hard to undo. Preview it first.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -108,15 +122,20 @@ It answers:
 | `tools` | list of {name, about, changes, allowed, differs, input} |  |
 | `has_key` | yes or no |  |
 | `inside` | yes or no | Only those who can read the connection can read what is in the service. Agents may then tell it what all of them can read. If not, a run that read something that is not public can tell it nothing. |
-| `connected_by` | text |  |
+| `connected_by` | {member, client, run} |  |
 | `at` | number |  |
 | `heard_at` | number | Optional. The last time it sent something, if it ever did. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it works again. |
 
+```sh
+plumbline connections disconnect sentry
+```
 
 ## Look for tools again
 
 Asks a connected MCP server which tools it has now. New tools, and those it describes differently, have to be allowed before agents can use them.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -141,17 +160,22 @@ It answers:
 | `tools` | list of {name, about, changes, allowed, differs, input} |  |
 | `has_key` | yes or no |  |
 | `inside` | yes or no | Only those who can read the connection can read what is in the service. Agents may then tell it what all of them can read. If not, a run that read something that is not public can tell it nothing. |
-| `connected_by` | text |  |
+| `connected_by` | {member, client, run} |  |
 | `at` | number |  |
 | `heard_at` | number | Optional. The last time it sent something, if it ever did. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it works again. |
 
+```sh
+plumbline connections find-tools weather
+```
 
 ## Connection
 
 One connected service: its tools, which of them agents can use, and how it starts workflows.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -177,12 +201,17 @@ It answers:
 | `listens` | yes or no | Whether it has a secret, without which nothing it sends is accepted. |
 | `examples` | list of text |  |
 
+```sh
+plumbline connections get sentry
+```
 
 ## Connections
 
 The outside services that are connected and that you can use, with the tools each gives agents. Never their keys.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -196,10 +225,15 @@ It answers:
 |---|---|---|
 | `items` | list of {id, service, name, address, tools, has_key, inside, connected_by, at, heard_at, trouble} |  |
 
+```sh
+plumbline connections list
+```
 
 ## Receive from a service
 
 For connected services: says that something happened there, which can start workflows. It is let in by its signature and needs no account.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -222,12 +256,17 @@ It answers:
 | `received` | yes or no |  |
 | `challenge` | text | Optional. What Slack wants to have back, to see that the address is ours. |
 
+```sh
+plumbline connections receive gitlab '{"x-gitlab-token": "a-long-random-secret-of-yours", "x-gitlab-event": "Issue Hook"}' '{"object_kind": "issue"}'
+```
 
 ## Services to connect
 
 The outside services that can be connected, what each needs, and which tools agents then have.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -240,3 +279,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `items` | list of {id, name, about, address, own_address, key, key_optional, tools, setup, gives_secret, examples} |  |
+
+```sh
+plumbline connections services
+```

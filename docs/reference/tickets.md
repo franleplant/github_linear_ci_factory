@@ -511,6 +511,9 @@ It takes:
 |---|---|---|
 | `team` | text |  |
 
+```sh
+plumbline tickets flagged core
+```
 
 ## Ticket
 
@@ -1332,6 +1335,9 @@ It takes:
 |---|---|---|
 | `tickets` | list of text | 500 at most. |
 
+```sh
+plumbline tickets some $FIRST $SECOND
+```
 
 ## Suggestions
 
@@ -1361,6 +1367,9 @@ It answers:
 | `priority` | {value, speaks, of, because} | Optional. The priority that most similar tickets have, 0 to 4. |
 | `similar` | list of {ticket, percent, shared} | The tickets that owner, labels and priority were taken from. |
 
+```sh
+plumbline tickets suggest $FIRST
+```
 
 ## Summarize ticket
 

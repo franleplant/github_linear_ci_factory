@@ -172,6 +172,58 @@ fn no_one_gives_a_workflow_what_they_do_not_have() {
     }
 }
 
+/// ACC-12. Manage access is not enough for an agent to raise what limits it, whichever way in it takes.
+#[test]
+fn an_agent_never_raises_a_budget_that_holds_it() {
+    let o = Org::new();
+    let agent = |by: &str, name: &str| {
+        let id =
+            o.ok(1, by, "access.add_member", json!({ "name": name, "kind": "agent", "sponsor": { "member": o.boss } }))
+                ["id"]
+                .clone();
+        o.ok(1, &o.boss, "access.set_role", json!({ "member": id, "role": "admin" }));
+        id.as_str().unwrap().to_owned()
+    };
+    let (its, other) = (agent(&o.boss, "Iris"), agent(&o.boss, "Milo"));
+    let made = agent(&its, "Helper");
+    let below = agent(&made, "Helper of the helper");
+    let d = json!({ "name": "W", "on": [{ "by_hand": true }], "steps": [{ "id": "a", "wait": { "minutes": 1 } }] });
+    let text = workflows::definition::write(&serde_json::from_value(d).unwrap()).unwrap();
+    let flow = |by: &str| {
+        let w = o.ok(1, by, "workflows.save", json!({ "place": "team:core", "text": text }))["id"].clone();
+        format!("workflow:{}", w.as_str().unwrap())
+    };
+    let its_own = ["org".to_owned(), "team:core".into(), flow(&its), flow(&below)]
+        .into_iter()
+        .chain([&its, &made, &below].map(|a| format!("agent:{a}")));
+    let set = |who: &str, budget: &str, dollars: f64, days: u64| {
+        o.at(2, who, "budgets.set", json!({ "budget": budget, "dollars": dollars, "days": days }))
+    };
+    for b in its_own {
+        // The first limit there is takes something away, so an agent may set it.
+        assert!(set(&its, &b, 10.0, 30).is_ok(), "{b}");
+        let refused = set(&its, &b, 10.01, 30).expect_err(&b);
+        assert!(refused.message.contains("Ask a person"), "{}", refused.message);
+        assert!(set(&its, &b, 9.0, 29).is_err(), "{b}: starts again sooner");
+        assert!(set(&its, &b, 9.0, 31).is_ok(), "{b}: lower");
+        assert!(set(&its, &b, 10.0, 31).is_err(), "{b}: back to what it was");
+        assert!(set(&o.boss, &b, 20.0, 7).is_ok(), "{b}: a person");
+    }
+    // What does not hold it is like any other thing it manages.
+    for b in [format!("agent:{other}"), flow(&other)] {
+        assert!(set(&its, &b, 10.0, 30).is_ok() && set(&its, &b, 20.0, 30).is_ok(), "{b}");
+    }
+    // The other way to say what an agent may spend.
+    let say = |who: &str, agent: Option<&str>, dollars: f64| {
+        let d = json!({ "name": "Rita", "about": "Reads.", "instructions": "Read.", "limits": { "dollars_a_month": dollars } });
+        o.at(3, who, "agents.save", json!({ "agent": agent, "definition": d }))
+    };
+    let rita = say(&its, None, 1.0).unwrap()["agent"]["id"].as_str().unwrap().to_owned();
+    o.ok(3, &o.boss, "access.set_role", json!({ "member": rita, "role": "admin" }));
+    assert!(say(&its, Some(&rita), 2.0).is_err() && say(&rita, Some(&rita), 2.0).is_err());
+    assert!(say(&o.boss, Some(&rita), 2.0).is_ok());
+}
+
 /// ACC-5 and ACC-11. Everything written about work keeps the program and the run it came through,
 /// so that it can never be shown as written by the person.
 #[test]

@@ -201,7 +201,7 @@ fn an_explanation_names_the_rule_that_decides() {
     let expect = [
         (
             &boss,
-            "change_policy",
+            "change_access",
             true,
             "Owner can do this, because owners and administrators manage every place that is not a private channel.",
         ),
@@ -339,4 +339,220 @@ fn a_picture_is_a_picture() {
     set("").unwrap();
     assert_eq!(o.ok(&o.owner, "access.picture", json!({ "member": o.owner }))["picture"], Value::Null);
     assert_eq!(listed(), Value::Null);
+}
+
+#[test]
+fn only_a_person_changes_a_rule_and_an_agent_still_gives_access() {
+    let o = Org::new();
+    let agent = o.add("Ada", "agent", "admin");
+    o.ok(&o.owner, "access.set_sponsor", json!({ "agent": agent, "sponsor": { "member": o.owner } }));
+    let trust = json!({ "trusts_members": true });
+    // Not an agent that manages the organization, nor its owner through a program.
+    for who in [Actor::member(&agent, "mcp"), Actor::member(&o.owner, "api")] {
+        let r = o.at(10, &who, "access.change_organization", trust.clone()).unwrap_err();
+        assert_eq!(r.code, RefusalCode::NeedsPerson, "{}", r.message);
+    }
+    assert_eq!(o.ok(&o.owner, "access.organization", json!({}))["trusts_members"], false);
+    let person = Actor { in_person: true, ..Actor::member(&o.owner, "web") };
+    o.at(10, &person, "access.change_organization", trust.clone()).unwrap();
+    assert_eq!(o.ok(&o.owner, "access.organization", json!({}))["trusts_members"], true);
+
+    // What is no rule stays open to the agent, also in the same operation.
+    o.ok(&agent, "access.change_organization", json!({ "name": "Red", "trusts_members": true }));
+    let bo = o.add("Bo", "person", "member");
+    let give = json!({ "place": "team:core", "to": { "member": bo }, "level": "write" });
+    o.ok(&agent, "access.give", give);
+}
+
+fn because(mut input: Value) -> Value {
+    input["why"] = json!("Moved to another team");
+    input
+}
+
+#[test]
+fn an_agent_never_takes_manage_access_from_a_person() {
+    let o = Org::new();
+    let add_agent = |name: &str| {
+        let input = json!({ "name": name, "kind": "agent", "role": "owner", "sponsor": { "member": o.owner } });
+        o.ok(&o.owner, "access.add_member", input)["id"].as_str().unwrap().to_owned()
+    };
+    let (ada, kim) = (add_agent("Ada"), add_agent("Kim"));
+    let (ana, bo) = (o.add("Ana", "person", "member"), o.add("Bo", "person", "admin"));
+    let crew = json!({ "name": "Crew", "handle": "crew" });
+    o.ok(&o.owner, "access.create_team", crew);
+    let give = |to: Value, level: &str| json!({ "place": "team:core", "to": to, "level": level });
+    let in_crew = |who: &str| json!({ "team": "crew", "member": who });
+    o.ok(&ada, "access.give", give(json!({ "member": ana }), "manage"));
+    o.ok(&ada, "access.give", give(json!({ "team": "crew" }), "manage"));
+    let cleo = o.add("Cleo", "person", "member");
+    o.ok(&ada, "access.add_to_team", in_crew(&cleo));
+
+    // Directly, through the team, by role, and by removing them altogether.
+    for (op, input) in [
+        ("access.give", give(json!({ "member": ana }), "write")),
+        ("access.give", give(json!({ "member": ana }), "none")),
+        ("access.give", give(json!({ "team": "crew" }), "read")),
+        ("access.remove_from_team", in_crew(&cleo)),
+        ("access.set_role", json!({ "member": bo, "role": "member" })),
+        ("access.remove_member", json!({ "member": bo })),
+        ("access.remove_member", json!({ "member": ana })),
+        ("access.remove_member", json!({ "member": cleo })),
+    ] {
+        let why = o.no(&ada, op, because(input.clone()));
+        assert!(why.starts_with("An agent cannot take manage access away from a person."), "{op} {input}: {why}");
+    }
+    // Someone who has it in two ways keeps it when one ends.
+    o.ok(&ada, "access.give", give(json!({ "member": cleo }), "manage"));
+    o.ok(&ada, "access.give", because(give(json!({ "team": "crew" }), "read")));
+    // Less than manage access, another agent, and what a person does stay open.
+    let dan = o.add("Dan", "person", "member");
+    o.ok(&ada, "access.give", give(json!({ "member": dan }), "write"));
+    o.ok(&ada, "access.give", because(give(json!({ "member": dan }), "none")));
+    o.ok(&ada, "access.remove_member", because(json!({ "member": dan })));
+    o.ok(&ada, "access.set_role", because(json!({ "member": kim, "role": "member" })));
+    o.ok(&o.owner, "access.give", give(json!({ "member": ana }), "none"));
+    o.ok(&o.owner, "access.remove_member", json!({ "member": bo }));
+}
+
+#[test]
+fn whoever_loses_access_is_told_who_took_it_why_and_who_can_give_it_back() {
+    let o = Org::new();
+    let named = |who: &str| o.ok(who, "access.member", json!({ "member": who }))["member"]["name"].clone();
+    let owner = named(&o.owner).as_str().unwrap().to_owned();
+    let (ana, gus) = (o.add("Ana", "person", "member"), o.add("Gus", "person", "guest"));
+    for handle in ["crew", "vault"] {
+        let private = json!({ "name": handle, "handle": handle, "visibility": "private" });
+        o.ok(&o.owner, "access.create_team", private);
+    }
+    let give = |place: &str, to: &Value, level: &str| {
+        o.ok(&o.owner, "access.give", because(json!({ "place": place, "to": to, "level": level })));
+    };
+    // Every place asks for more than they have, so that this is what refuses.
+    let refused = |who: &str, team: &str| {
+        o.at(10, &Actor::member(who, "web"), "access.change_team", json!({ "team": team, "name": "x" })).unwrap_err()
+    };
+    let told = |who: &str, team: &str| refused(who, team).message;
+    let place =
+        |team: &str| o.ok(&o.owner, "access.place", json!({ "place": format!("team:{team}") }))["taken"].clone();
+    let (to_ana, crew) = (json!({ "member": ana }), json!({ "team": "crew" }));
+    let ends = format!(" {owner} can give it to you.");
+
+    // Nothing was taken: only what is missing, and who can give it.
+    assert_eq!(told(&ana, "core"), format!("This needs manage access to Core.{ends}"));
+
+    // From them.
+    give("team:core", &to_ana, "manage");
+    give("team:core", &to_ana, "write");
+    let why = "with this reason: \u{201c}Moved to another team\u{201d}.";
+    let direct = format!("This needs manage access to Core. {owner} took it away from you, {why}{ends}");
+    assert_eq!(told(&ana, "core"), direct);
+    assert_eq!(refused(&ana, "core").detail["taken"]["why"], "Moved to another team");
+    assert_eq!(place("core")[0]["from"], to_ana);
+    // Only whoever can give it back sees the list.
+    assert_eq!(o.ok(&ana, "access.place", json!({ "place": "team:core" }))["taken"], json!([]));
+    let asked = json!({ "member": ana, "object": "team:core", "action": "change_access" });
+    assert_eq!(o.ok(&o.owner, "access.explain", asked)["taken"]["had"], "manage");
+    // Something less than it had does not end it, and having it again does.
+    give("team:core", &to_ana, "read");
+    assert_eq!(told(&ana, "core"), direct);
+    give("team:core", &to_ana, "manage");
+    assert_eq!(place("core"), json!([]));
+    give("team:core", &to_ana, "none");
+
+    // From a team, and by taking them out of it.
+    let (member, out) = (json!({ "team": "crew", "member": ana }), "access.remove_from_team");
+    give("team:vault", &crew, "manage");
+    o.ok(&o.owner, "access.add_to_team", member.clone());
+    give("team:vault", &crew, "write");
+    assert!(told(&ana, "vault").contains(&format!("{owner} took it away from crew, {why}")), "{}", told(&ana, "vault"));
+    give("team:vault", &crew, "manage");
+    give("team:vault", &to_ana, "read");
+    o.ok(&o.owner, out, member.clone());
+    let left = told(&ana, "vault");
+    assert!(left.contains(&format!("{owner} took you out of crew, which has it, without giving a reason.")), "{left}");
+    o.ok(&o.owner, "access.add_to_team", member.clone());
+    assert_eq!(place("crew"), json!([]));
+    // What someone gives up themselves was not taken.
+    o.ok(&ana, out, member);
+    assert_eq!(place("crew"), json!([]));
+
+    // A place they cannot see any more stays unmentioned, exactly like one that never was.
+    let to_gus = json!({ "member": gus });
+    give("team:vault", &to_gus, "write");
+    give("team:vault", &to_gus, "none");
+    assert_eq!(told(&gus, "vault"), told(&gus, "nowhere"));
+    // A guest who still sees it learns the reason, and no names.
+    give("team:vault", &to_gus, "manage");
+    give("team:vault", &to_gus, "read");
+    let said = refused(&gus, "vault");
+    assert!(
+        said.message.contains("Someone who manages it took it away from you, with this reason"),
+        "{}",
+        said.message
+    );
+    assert!(!serde_json::to_string(&said).unwrap().contains(&owner));
+    assert_eq!(said.detail["taken"]["by"], Value::Null);
+
+    // By role, and out of the organization, until they are back.
+    let role = |role: &str| o.ok(&o.owner, "access.set_role", because(json!({ "member": ana, "role": role })));
+    role("admin");
+    role("member");
+    let fell = o.no(&ana, "access.create_team", json!({ "name": "New", "handle": "new" }));
+    assert!(fell.contains(&format!("{owner} took it away from you, {why}")), "{fell}");
+    role("admin");
+    let page = || o.ok(&o.owner, "access.member", json!({ "member": ana }))["taken"].clone();
+    assert_eq!(page(), Value::Null);
+    o.ok(&o.owner, "access.remove_member", because(json!({ "member": ana })));
+    assert_eq!(page()["why"], "Moved to another team");
+}
+
+#[test]
+fn an_agent_says_why_it_takes_access_away_and_untrusted_reasons_go_no_further() {
+    let o = Org::new();
+    let input = json!({ "name": "Ada", "kind": "agent", "role": "admin", "sponsor": { "member": o.owner } });
+    let ada = o.ok(&o.owner, "access.add_member", input)["id"].as_str().unwrap().to_owned();
+    let ana = o.add("Ana", "person", "member");
+    let level = |level: &str| json!({ "place": "team:core", "to": { "member": ana }, "level": level });
+    o.ok(&ada, "access.give", level("write"));
+    assert!(o.no(&ada, "access.give", level("read")).starts_with("Say in `why`"));
+    assert!(o.no(&ada, "access.remove_member", json!({ "member": ana })).starts_with("Say in `why`"));
+
+    // In a run that has read something untrusted, the reason may be somebody else's words.
+    let run = Actor { run: Some("r1".into()), ..Actor::member(&ada, "mcp") };
+    o.engine
+        .system("r", "test", 10, |tx| {
+            tx.mark_untrusted("r1");
+            Ok(Value::Null)
+        })
+        .unwrap();
+    o.at(11, &run, "access.give", because(level("read"))).unwrap();
+    let edit = json!({ "team": "core", "title": "T", "unrelated": true });
+    let ticket = o.ok(&o.owner, "tickets.create", edit)["id"].clone();
+    let said = o.no(&ana, "tickets.update", json!({ "ticket": ticket, "title": "Mine" }));
+    assert!(
+        said.contains("Ada took it away from you. The reason is left out here, because it is untrusted."),
+        "{said}"
+    );
+    assert!(!said.contains("Moved"), "{said}");
+}
+
+#[test]
+fn any_number_of_repositories_and_teams_leaves_every_team_to_be_found() {
+    let o = Org::new();
+    for i in 0..150 {
+        o.ok(&o.owner, "code.create", json!({ "name": format!("repo-{i}") }));
+        o.ok(&o.owner, "access.create_team", json!({ "name": format!("Team {i}"), "handle": format!("t{i}") }));
+    }
+    let first = o.ok(&o.owner, "access.teams", json!({}));
+    let second = o.ok(&o.owner, "access.teams", json!({ "after": first["next"] }));
+    assert_eq!(second["next"], json!(null));
+    let scopes = |page: &Value| {
+        page["items"].as_array().unwrap().iter().map(|t| t["scope"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    let (mut found, rest) = (scopes(&first), scopes(&second));
+    assert_eq!(found.len(), 100);
+    found.extend(rest);
+    let mut all: Vec<_> = (0..150).map(|i| format!("team:t{i}")).chain(["team:core".into()]).collect();
+    all.sort();
+    assert_eq!(found, all);
 }

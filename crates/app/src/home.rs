@@ -1,6 +1,9 @@
 //! What needs someone in each area. An area where something can wait for a person adds it here. See
 //! `inbox::home`.
 
+use ::chat::decisions::may_answer;
+use ::chat::model::{Decision, Outcome, Why};
+use ::chat::text::excerpt;
 use ::inbox::home::{Action, AgentWork, AllFinished, Desk, Finished, Need, NeedKind};
 use ::pulls::model::Review;
 use ::pulls::{Pull, State};
@@ -10,6 +13,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use tickets::dates;
 use tickets::model::{Block, Category, Ticket};
+use workflows::deploy;
 
 /// How many of each kind are looked at.
 const MOST: usize = 200;
@@ -17,15 +21,25 @@ const MOST: usize = 200;
 const MERGED: usize = 1000;
 
 pub fn desk() -> Desk {
-    Desk { needs, kinds: &["ticket", "pull"], doing, finished }
+    Desk {
+        needs,
+        kinds: &["ticket", "pull", "decision", "deployment", "flag", "rule", "rule_proposal"],
+        doing,
+        finished,
+    }
 }
 fn action(op: &str, input: Value) -> Action {
-    Action { label: None, op: op.into(), input }
+    Action { label: None, op: op.into(), input, then: None, recommended: false }
 }
 
 fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     let me = v.actor().member.clone();
     let mut all = reviews(v, &me, teams)?;
+    all.extend(decisions(v, &me)?);
+    all.extend(conversations(v)?);
+    all.extend(flags(v)?);
+    all.extend(rules(v, &me)?);
+    all.extend(deployments(v, &me)?);
     for p in v.by::<Pull>("author", &(&me, false), None, MOST)?.items {
         if p.needs_work && matches!(p.state, State::Open | State::Draft) {
             all.push(own(v, &me, p)?);
@@ -33,6 +47,193 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     }
     for t in v.by::<Ticket>("assignee", &(&me, false), None, MOST)?.items {
         all.extend(ticket(v, &me, t)?);
+    }
+    Ok(all)
+}
+
+/// How much of a question or a message is shown.
+const BEGINNING: usize = 200;
+
+/// Decisions that name them, with the options to choose from.
+fn decisions(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    let mut all = Vec::new();
+    for d in v.by::<Decision>("asked", &(me,), None, MOST)?.items {
+        let d = d.at(v.now());
+        if d.state != Outcome::Open || !may_answer(v, &d)? {
+            continue;
+        }
+        let mut actions: Vec<Action> = d
+            .options
+            .iter()
+            .enumerate()
+            .map(|(i, o)| Action {
+                label: Some(o.label.clone()),
+                op: "decisions.answer".into(),
+                input: json!({ "decision": d.id, "option": i }),
+                then: Some(o.consequence.clone()).filter(|c| !c.trim().is_empty()),
+                recommended: d.recommended == Some(i),
+            })
+            .collect();
+        actions.sort_by_key(|a| !a.recommended);
+        let what = match d.ask.len() {
+            1 => "Only you were asked to decide this.",
+            _ => "You and others were asked to decide this. The first answer counts.",
+        };
+        let tickets = d.about.iter().filter_map(|a| a.strip_prefix("ticket:").map(Into::into));
+        let day = d.deadline.map(dates::of);
+        all.push(Need {
+            about: d.subject(),
+            title: Some(excerpt(&d.question, BEGINNING)),
+            place: d.scope(),
+            kind: NeedKind::Decision,
+            what: what.into(),
+            said: None,
+            work: open(v, tickets)?.len() as u64,
+            holds_up: Some(d.asked_by.member).into_iter().filter(|m| m != me).collect(),
+            urgent: day.is_some_and(|day| day <= dates::of(v.now())),
+            due: day.map(dates::text),
+            since: d.asked_at,
+            actions,
+        });
+    }
+    Ok(all)
+}
+
+/// Flags on work of agents that they may decide about. They have to look at what happened first.
+fn flags(v: &View) -> Result<Vec<Need>, Fault> {
+    let open = <agents::flags::List as Query>::run(v, agents::flags::FlagsIn { run: None, decided: false })?.items;
+    let need = |f: agents::flags::FlagOut| Need {
+        about: format!("flag:{}", f.flag.id),
+        title: Some(f.flag.kind.title().into()),
+        place: f.flag.place,
+        kind: NeedKind::Request,
+        what: if f.holds {
+            "What came of this work waits until a person has looked."
+        } else {
+            "A person should look at what happened."
+        }
+        .into(),
+        said: None,
+        work: 0,
+        holds_up: if f.holds { f.flag.agents.into_iter().collect() } else { vec![] },
+        urgent: false,
+        due: None,
+        since: f.flag.at,
+        actions: vec![],
+    };
+    Ok(open.into_iter().filter(|f| f.can_decide).map(need).collect())
+}
+
+/// Proposed rules that they can agree to, and rules that nobody stands behind any more.
+fn rules(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    let all = <rulebook::List as Query>::run(v, rulebook::RulesIn { place: None })?;
+    let mut needs = Vec::new();
+    for p in all.proposed.into_iter().filter(|p| p.can_agree) {
+        let input = json!({ "proposal": p.proposal.id, "version": p.proposal.version });
+        let agree = Action { label: Some("Agree".into()), ..action("rules.agree", input) };
+        needs.push(Need {
+            about: p.proposal.subject(),
+            title: Some(p.reads.title),
+            place: p.proposal.place,
+            kind: NeedKind::Request,
+            what: "This rule was proposed. It counts only if you or someone else who can set it agrees.".into(),
+            // What it asks for, so that nobody agrees to a rule that they have not read.
+            said: Some(format!("{}\n\n{}", p.reads.says.join(" "), excerpt(&p.proposal.reason, BEGINNING))),
+            work: 0,
+            holds_up: Some(p.proposal.by.member).into_iter().filter(|m| m != me).collect(),
+            urgent: false,
+            due: None,
+            since: p.proposal.at,
+            actions: vec![agree],
+        });
+    }
+    for r in all.rules.into_iter().filter(|r| r.to_confirm && r.can_change) {
+        needs.push(Need {
+            about: r.rule.subject(),
+            title: Some(r.reads.title),
+            what: "Nobody stands behind this rule any more. Keep it, with a reason, or end it.".into(),
+            said: None,
+            kind: NeedKind::Request,
+            work: 0,
+            holds_up: vec![],
+            urgent: false,
+            due: None,
+            since: r.rule.last().map_or(0, |s| s.at),
+            place: r.rule.place,
+            actions: vec![],
+        });
+    }
+    Ok(needs)
+}
+
+/// Conversations where something was said to them that they have not read. What is unread but was
+/// not meant for them in particular can wait until they open Talk.
+fn conversations(v: &View) -> Result<Vec<Need>, Fault> {
+    let mut all = Vec::new();
+    for c in ::chat::reading::to_you::<crate::objects::Product>(v)? {
+        let ((Some((first, said)), Some((last, _))), whys) =
+            ((c.alerts.first(), c.alerts.last()), c.alerts.iter().map(|(a, _)| a.why).collect::<Vec<_>>())
+        else {
+            continue;
+        };
+        let what = match () {
+            () if whys.contains(&Why::Mention) => "You were mentioned here.",
+            () if whys.contains(&Why::Direct) => "Someone wrote to you.",
+            () if whys.contains(&Why::NotSent) => "A message you scheduled could not be sent.",
+            () if whys.contains(&Why::Group) => "A team or group you are in was mentioned here.",
+            () => "Everyone here was mentioned.",
+        };
+        // A person who says something to them by name waits for an answer. An agent or a program that
+        // cannot go on without one asks for a decision.
+        let waits = c.alerts.iter().filter(|(a, m)| matches!(a.why, Why::Mention | Why::Direct) && !m.automatic);
+        let holds_up: BTreeSet<String> = waits.map(|(a, _)| a.by.clone()).collect();
+        all.push(Need {
+            // A thread opens at what was said.
+            about: match c.conversation.starts_with("thread:") {
+                true => format!("message:{}", first.message),
+                false => c.conversation.clone(),
+            },
+            title: Some(c.name),
+            place: c.place,
+            kind: NeedKind::Conversation,
+            what: what.into(),
+            said: Some(excerpt(&said.text, BEGINNING)).filter(|s| !s.is_empty()),
+            holds_up: holds_up.into_iter().collect(),
+            work: 0,
+            urgent: c.alerts.iter().any(|(_, m)| m.urgent),
+            due: None,
+            since: first.at,
+            actions: vec![action("chat.mark_read", json!({ "conversation": c.conversation, "upto": last.n }))],
+        });
+    }
+    Ok(all)
+}
+
+/// Deployments that they can approve, with the pull requests they bring.
+fn deployments(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    let mut all = Vec::new();
+    for d in deploy::to_approve(v)? {
+        let mut brings = Vec::new();
+        for b in deploy::detail(v, d.clone())?.brings {
+            let id = b.pull.strip_prefix("pull:").and_then(|id| id.parse::<u64>().ok());
+            brings.extend(id.map(|id| v.get::<Pull>(&id)).transpose()?.flatten().map(|p| p.title));
+        }
+        let say = |yes: bool| json!({ "deployment": d.id, "commit": d.contents.commit, "approve": yes });
+        let option = |label: &str, yes| Action { label: Some(label.into()), ..action("deployments.approve", say(yes)) };
+        all.push(Need {
+            about: deploy::subject(&d.id),
+            title: Some(format!("{} to {}", d.name, d.target)),
+            place: d.place.clone(),
+            kind: NeedKind::Decision,
+            what: "This deployment waits for someone to approve it.".into(),
+            said: Some(excerpt(&brings.join(", "), BEGINNING)).filter(|s| !s.is_empty()),
+            work: 0,
+            holds_up: Some(d.asked_by.member.clone()).into_iter().filter(|m| !m.is_empty() && m != me).collect(),
+            urgent: d.urgent,
+            due: None,
+            since: d.began_at.unwrap_or(d.created_at),
+            actions: vec![option("Approve", true), option("Refuse", false)],
+        });
     }
     Ok(all)
 }
@@ -75,6 +276,7 @@ fn reviews(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
                 place: p.scope(),
                 kind: NeedKind::Review,
                 what: what.into(),
+                said: None,
                 holds_up: vec![p.author.member],
                 work,
                 urgent: false,
@@ -102,6 +304,7 @@ fn own(v: &View, me: &str, p: Pull) -> Result<Need, Fault> {
         place: p.scope(),
         kind: NeedKind::Change,
         what: what.into(),
+        said: None,
         work: open(v, p.closes)?.len() as u64,
         holds_up: p.asked_by.into_iter().filter(|m| m != me).collect(),
         urgent: false,
@@ -138,6 +341,7 @@ fn ticket(v: &View, me: &str, t: Ticket) -> Result<Option<Need>, Fault> {
         place: t.scope(),
         kind: NeedKind::Ticket,
         what: what.into(),
+        said: None,
         holds_up: waiting.into_iter().collect(),
         work: after.len() as u64,
         urgent: t.priority == 0 || is_due,

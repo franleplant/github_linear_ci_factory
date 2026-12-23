@@ -5,6 +5,7 @@
 use crate::objects::Product;
 use ::pulls::others::{Chat, Others, Wait};
 use ::pulls::{Pull, State};
+use agents::quality::Became;
 use chat::model::Message;
 use code::brought::{Included, Merged};
 use code::model::Repo;
@@ -12,14 +13,16 @@ use kernel::*;
 use std::collections::BTreeSet;
 use tickets::links::On;
 use tickets::model::{Pull as Known, PullState, Ticket};
+use workflows::model::{Cause, Run, StartedBy};
 
 pub fn others() -> Others {
     Others {
         waits,
+        flagged,
+        started_by,
         evidence: crate::evidence::lacks,
         enqueue: Some(::queue::enqueue),
         chat: Some(Chat { post, change }),
-        ..Others::default()
     }
 }
 
@@ -32,6 +35,15 @@ fn post(tx: &mut Tx, to: &str, text: &str, part: Option<String>) -> Result<::pul
 fn change(tx: &mut Tx, message: &str, text: &str) -> Result<(), Fault> {
     let i = chat::messages::EditIn { message: message.into(), text: Some(text.into()), progress: None, reaches: None };
     chat::messages::Edit::<Product>::run(tx, i).map(|_| ())
+}
+
+/// The run that started another on purpose. One that starts because of an event was not chosen by
+/// whoever caused the event, but by the people who turned its workflow on.
+fn started_by(v: &View, run: &str) -> Result<Option<String>, Fault> {
+    let cause = v.get::<Run>(&run.to_owned())?.map(|r| r.cause);
+    let chosen =
+        |c: &Cause| matches!(c.by, StartedBy::Hand | StartedBy::Workflow) || c.replays.is_some() || c.repeats.is_some();
+    Ok(cause.filter(chosen).and_then(|c| c.run))
 }
 
 fn waits(v: &View, p: &Pull) -> Result<Vec<Wait>, Fault> {
@@ -76,13 +88,67 @@ fn about(v: &View, subject: &str) -> Result<Option<Included>, Fault> {
     Ok(pull.map(|p| Included {
         subject: p.subject(),
         title: p.title,
-        by: p.author.member,
+        by: p.author,
         tickets: p.closes.iter().map(|t| format!("ticket:{t}")).collect(),
     }))
 }
 
 pub fn connect(r: Registry) -> Registry {
-    r.reaction(react)
+    r.reaction(react).reaction(count).reaction(flags)
+}
+
+/// The flags on the work behind a pull request that keep this version from merging (FAC-30).
+fn flagged(v: &View, p: &Pull) -> Result<Vec<String>, Fault> {
+    let known = p.author.run.iter().chain(p.contributors.iter().filter_map(|c| c.run.as_ref())).cloned();
+    let runs = agents::flags::runs_on(v, &p.subject(), known)?;
+    agents::flags::holding(v, &runs, &p.head.to_string())
+}
+/// A flag, or a decision about one, may stop a pull request or let it go on.
+fn flags(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let about = match e.kind.as_str() {
+        "flag.raised" | "flag.changed" => {
+            let id = e.data["flag"].as_str().unwrap_or_default().to_owned();
+            tx.get::<agents::flags::Flag>(&id)?.into_iter().collect()
+        }
+        "flag.watching" => agents::flags::unsettled(tx)?,
+        _ => return Ok(()),
+    };
+    let mut pulls = std::collections::BTreeSet::new();
+    for f in about {
+        let known = agents::flags::reaches(tx, &f.runs)?;
+        pulls.extend(known.iter().filter_map(|s| s.strip_prefix("pull:")?.parse::<u64>().ok()));
+    }
+    for id in pulls {
+        match tx.get::<Pull>(&id)? {
+            Some(p) if p.state == State::Queued => {
+                if let Some(e) = ::queue::line::entry_of(tx, id)? {
+                    ::queue::line::recheck(tx, &e)?;
+                }
+            }
+            Some(_) => ::pulls::life::touched(tx, id)?,
+            None => {}
+        }
+    }
+    Ok(())
+}
+
+/// Tells the agents' area what became of a change that a run made (FAC-22).
+fn count(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let id = e.data["pull"].as_u64().filter(|_| e.kind.starts_with("pull."));
+    let Some(p) = id.map(|id| tx.get::<Pull>(&id)).transpose()?.flatten() else { return Ok(()) };
+    let told = agents::quality::Told {
+        subject: p.subject(),
+        place: p.scope(),
+        became: match p.state {
+            State::Draft | State::Open | State::Queued => Became::Open,
+            State::Merged => Became::Merged,
+            State::Closed => Became::Abandoned,
+        },
+        taken_back: e.kind == "pull.reverted",
+        sent_back: e.kind == "pull.reviewed" && e.data["verdict"] == "request_changes",
+        author: p.author,
+    };
+    agents::quality::note(tx, told)
 }
 
 fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
@@ -92,7 +158,22 @@ fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             let Some(p) = tx.get::<Pull>(&pull())? else { return Ok(()) };
             let opened = e.kind == "pull.created" || (e.kind == "pull.moved" && e.data["from"] == "draft");
             let by = tx.actor().clone();
-            tell(tx, &p, (opened && p.state == State::Open).then_some(&by))
+            if p.state.is_finished() {
+                let why = if p.state == State::Merged {
+                    "Its pull request was merged."
+                } else {
+                    "Its pull request was closed."
+                };
+                workflows::doors::over(tx, &p.subject(), why)?;
+            }
+            tell(tx, &p, (opened && p.state == State::Open).then_some(&by))?;
+            // Those that go into its branch build on it from now on, and wait for it.
+            if e.kind == "pull.created" || (e.kind == "pull.moved" && e.data["from"] == "closed") {
+                for up in ::pulls::stack::above(tx, &p)? {
+                    tell(tx, &up, None)?;
+                }
+            }
+            Ok(())
         }
         "message.posted" => {
             let word = |k: &str| e.data[k].as_str().unwrap_or_default().to_owned();
@@ -100,7 +181,7 @@ fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             let (Some(to), Some(m)) = (to, tx.by::<Message>("id", &(word("message"),), None, 1)?.items.pop()) else {
                 return Ok(());
             };
-            let by = Author { member: m.by.clone(), client: m.client.clone(), run: m.run.clone() };
+            let by = m.author();
             ::pulls::comments::heard(tx, to, &m.id, by, !m.automatic, m.origin)
         }
         "message.deleted" => ::pulls::comments::gone(tx, e.data["message"].as_str().unwrap_or_default()),

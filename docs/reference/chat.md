@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: chat
 
-Everything that can be done with chat.
+Everything that can be done with chat. [The guide](../guide/chat.md) explains how it fits together.
 
 ## Add emoji
 
@@ -26,8 +26,11 @@ It answers:
 |---|---|---|
 | `name` | text | Written between colons, as in `:shipit:`. |
 | `image` | text | The picture as a data address: `data:image/png;base64,…`. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 
+```sh
+plumbline chat add-emoji shipit iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==
+```
 
 ## Add to channel
 
@@ -47,6 +50,9 @@ It takes:
 | `members` | list of text | Optional. |
 | `teams` | list of text | Optional. |
 
+```sh
+plumbline chat add-members $ROOM --members $KIM
+```
 
 ## Archive channel
 
@@ -74,7 +80,7 @@ It answers:
 | `name` | text | Empty for direct messages, which are called after who is in them. |
 | `purpose` | text | What it is for. |
 | `topic` | text | What is going on now. |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `archived` | yes or no | Nothing can be added while it is archived. |
 | `keep_days` | number | Optional. Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. |
@@ -83,6 +89,9 @@ It answers:
 | `sponsors` | list of {agent, sponsor} | Optional. For direct messages: who answers for the agents in it, and so reads it too. |
 | `over` | yes or no | Optional. An agent in it got another sponsor, so it goes on in a new conversation. This one can only be read, and not by the agent. |
 
+```sh
+plumbline chat archive-channel $OLD true
+```
 
 ## Catch up
 
@@ -116,6 +125,9 @@ It answers:
 | `highlights` | list of {why, message, excerpt} | The messages that matter most, in the order they were written. |
 | `not_looked_at` | number | Older messages that were not looked at, because there are too many. |
 
+```sh
+plumbline chat catch-up channel:$CHANNEL --since 0
+```
 
 ## Changes in a conversation
 
@@ -142,12 +154,16 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `about` | {id, name, channel, last, upto, follows, can_write, can_manage, keep_days, changed} |  |
-| `root` | {id, conversation, n, place, channel, by, at, text, automatic, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, author, attached, client_name, reactions, thread, private, original} | Optional. For a thread, the message it is under. |
-| `messages` | list of {id, conversation, n, place, channel, by, at, text, automatic, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, author, attached, client_name, reactions, thread, private, original} | Each message as it is now, once, in the order they last changed. |
+| `root` | {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, author, attached, client_name, reactions, thread, private, original} | Optional. For a thread, the message it is under. |
+| `messages` | list of {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, author, attached, client_name, reactions, thread, private, original} | Each message as it is now, once, in the order they last changed. |
 | `at` | number | Pass as `after` next time. |
 | `more` | yes or no | There is more now. Ask again at once. |
 | `first` | number | Messages with lower numbers than this are no longer kept. |
 
+```sh
+plumbline chat changes channel:$CHANNEL $AT
+AT=$(plumbline chat changes channel:$CHANNEL 0 --only at)
+```
 
 ## Channel details
 
@@ -184,6 +200,9 @@ It answers:
 | `can_manage` | yes or no |  |
 | `version` | number | Pass as `expect` when changing the channel, to be refused if it changed in between. |
 
+```sh
+plumbline chat channel $ROOM
+```
 
 ## Channels
 
@@ -211,6 +230,9 @@ It answers:
 | `items` | list of {id, kind, name, purpose, topic, created_by, created_at, archived, keep_days, partner_days, between, sponsors, over} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline chat channels
+```
 
 ## Connect a shared channel
 
@@ -242,6 +264,9 @@ It answers:
 | `members` | list of {id, name, kind} | Who of this organization is in it. |
 | `path` | text | Optional. Where it opens, if you are in it. |
 
+```sh
+plumbline chat connect-channel acme $SHARE $HASH   # refused
+```
 
 ## New channel
 
@@ -272,7 +297,7 @@ It answers:
 | `name` | text | Empty for direct messages, which are called after who is in them. |
 | `purpose` | text | What it is for. |
 | `topic` | text | What is going on now. |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `archived` | yes or no | Nothing can be added while it is archived. |
 | `keep_days` | number | Optional. Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. |
@@ -281,6 +306,11 @@ It answers:
 | `sponsors` | list of {agent, sponsor} | Optional. For direct messages: who answers for the agents in it, and so reads it too. |
 | `over` | yes or no | Optional. An agent in it got another sponsor, so it goes on in a new conversation. This one can only be read, and not by the agent. |
 
+```sh
+OLD=$(plumbline chat create-channel old-plans --only id)
+ROOM=$(plumbline chat create-channel prices --private --only id)
+CHANNEL=$(plumbline chat create-channel launch --purpose "Everything about the launch" --teams core --only id)
+```
 
 ## Delete message
 
@@ -300,6 +330,9 @@ It takes:
 |---|---|---|
 | `message` | text |  |
 
+```sh
+plumbline chat delete $TYPO
+```
 
 ## Delete group
 
@@ -319,6 +352,9 @@ It takes:
 |---|---|---|
 | `handle` | text |  |
 
+```sh
+plumbline chat delete-group designers
+```
 
 ## Leave a shared channel
 
@@ -338,6 +374,9 @@ It takes:
 |---|---|---|
 | `share` | text |  |
 
+```sh
+plumbline chat disconnect-channel $SHARE   # refused
+```
 
 ## Drafts
 
@@ -357,6 +396,9 @@ It answers:
 |---|---|---|
 | `drafts` | list of {member, conversation, text, at} |  |
 
+```sh
+plumbline chat drafts
+```
 
 ## Edit message
 
@@ -381,10 +423,14 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `message` | {id, conversation, n, place, channel, by, at, text, automatic, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned} |  |
+| `message` | {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned} |  |
 | `cannot_read` | list of text | Members that the text mentions but who cannot read this conversation. They were not told. |
 | `unclear` | list of text | Names in the text that several members have. Nobody was told. Write `@member:` and the identifier. |
 
+```sh
+plumbline chat edit $WORK --text "Every link works." --progress '{"state": "done", "note": ""}'
+plumbline chat edit $MESSAGE --text "We launch on **Friday**."
+```
 
 ## Edit channel
 
@@ -415,7 +461,7 @@ It answers:
 | `name` | text | Empty for direct messages, which are called after who is in them. |
 | `purpose` | text | What it is for. |
 | `topic` | text | What is going on now. |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `archived` | yes or no | Nothing can be added while it is archived. |
 | `keep_days` | number | Optional. Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. |
@@ -424,6 +470,9 @@ It answers:
 | `sponsors` | list of {agent, sponsor} | Optional. For direct messages: who answers for the agents in it, and so reads it too. |
 | `over` | yes or no | Optional. An agent in it got another sponsor, so it goes on in a new conversation. This one can only be read, and not by the agent. |
 
+```sh
+plumbline chat edit-channel $CHANNEL --topic "Friday, 10:00" --keep-days 365
+```
 
 ## Emoji
 
@@ -450,6 +499,9 @@ It answers:
 | `items` | list of {name, image, by} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline chat emoji
+```
 
 ## Follow
 
@@ -468,6 +520,9 @@ It takes:
 | `conversation` | text |  |
 | `follow` | yes or no |  |
 
+```sh
+plumbline chat follow thread:$MESSAGE true
+```
 
 ## Message
 
@@ -491,9 +546,12 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `message` | {id, conversation, n, place, channel, by, at, text, automatic, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, author, attached, client_name, reactions, thread, private, original} |  |
+| `message` | {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, author, attached, client_name, reactions, thread, private, original} |  |
 | `place_name` | text | What the conversation is called, for you. |
 
+```sh
+plumbline chat get $MESSAGE
+```
 
 ## Groups
 
@@ -520,6 +578,9 @@ It answers:
 | `items` | list of {handle, name, members, created_by} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline chat groups
+```
 
 ## Join channel
 
@@ -546,7 +607,7 @@ It answers:
 | `name` | text | Empty for direct messages, which are called after who is in them. |
 | `purpose` | text | What it is for. |
 | `topic` | text | What is going on now. |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `archived` | yes or no | Nothing can be added while it is archived. |
 | `keep_days` | number | Optional. Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. |
@@ -555,6 +616,9 @@ It answers:
 | `sponsors` | list of {agent, sponsor} | Optional. For direct messages: who answers for the agents in it, and so reads it too. |
 | `over` | yes or no | Optional. An agent in it got another sponsor, so it goes on in a new conversation. This one can only be read, and not by the agent. |
 
+```sh
+plumbline chat join-channel $OLD
+```
 
 ## Leave channel
 
@@ -572,6 +636,9 @@ It takes:
 |---|---|---|
 | `channel` | text |  |
 
+```sh
+plumbline chat leave-channel $OLD
+```
 
 ## Mentioned in
 
@@ -599,6 +666,9 @@ It answers:
 | `items` | list of {message, place_name} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline chat linked ticket:$TICKET
+```
 
 ## Make a document
 
@@ -632,6 +702,7 @@ It answers:
 | `at` | number |  |
 | `text` | text | Markdown. `@ada` mentions, and `ticket:k3f9` links. |
 | `automatic` | yes or no | It was written by an agent, a workflow or a connected program, not by a person on screen. |
+| `workflow` | yes or no | Optional. A step of a workflow posted it, in the name of whoever owns the workflow. |
 | `route` | text | Optional. How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`. |
 | `client` | text | Optional. The program that wrote it for them. It is shown as posted by that program. |
 | `run` | text | Optional. The run it came from. |
@@ -652,6 +723,9 @@ It answers:
 | `progress` | {state, note} | Optional. |
 | `pinned` | yes or no | Optional. |
 
+```sh
+plumbline chat make-document $MESSAGE core --title "How we launch"
+```
 
 ## Make a ticket
 
@@ -685,6 +759,7 @@ It answers:
 | `at` | number |  |
 | `text` | text | Markdown. `@ada` mentions, and `ticket:k3f9` links. |
 | `automatic` | yes or no | It was written by an agent, a workflow or a connected program, not by a person on screen. |
+| `workflow` | yes or no | Optional. A step of a workflow posted it, in the name of whoever owns the workflow. |
 | `route` | text | Optional. How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`. |
 | `client` | text | Optional. The program that wrote it for them. It is shown as posted by that program. |
 | `run` | text | Optional. The run it came from. |
@@ -705,6 +780,9 @@ It answers:
 | `progress` | {state, note} | Optional. |
 | `pinned` | yes or no | Optional. |
 
+```sh
+plumbline chat make-ticket $MESSAGE core --title "Move the launch to Friday" --with-thread
+```
 
 ## Mark as read
 
@@ -723,6 +801,9 @@ It takes:
 | `conversation` | text |  |
 | `upto` | number | Optional. The number of the message. The newest, if left out. |
 
+```sh
+plumbline chat mark-read channel:$CHANNEL
+```
 
 ## Mark as unread
 
@@ -740,6 +821,9 @@ It takes:
 |---|---|---|
 | `message` | text |  |
 
+```sh
+plumbline chat mark-unread $MESSAGE
+```
 
 ## Mentions
 
@@ -766,6 +850,9 @@ It answers:
 | `items` | list of {alert, found} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline chat mentions
+```
 
 ## Mute channel
 
@@ -785,6 +872,9 @@ It takes:
 | `muted` | yes or no | Everything. |
 | `bots_muted` | yes or no | What agents, workflows and connected programs post. |
 
+```sh
+plumbline chat mute-channel $CHANNEL --muted false --bots-muted
+```
 
 ## New direct message
 
@@ -811,7 +901,7 @@ It answers:
 | `name` | text | Empty for direct messages, which are called after who is in them. |
 | `purpose` | text | What it is for. |
 | `topic` | text | What is going on now. |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `archived` | yes or no | Nothing can be added while it is archived. |
 | `keep_days` | number | Optional. Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. |
@@ -820,6 +910,9 @@ It answers:
 | `sponsors` | list of {agent, sponsor} | Optional. For direct messages: who answers for the agents in it, and so reads it too. |
 | `over` | yes or no | Optional. An agent in it got another sponsor, so it goes on in a new conversation. This one can only be read, and not by the agent. |
 
+```sh
+plumbline chat open-direct $HELPER
+```
 
 ## Chat
 
@@ -842,6 +935,9 @@ It answers:
 | `threads` | list of text | Threads and discussions you follow that have replies you have not seen, newest first. |
 | `mentions` | number | Mentions and direct messages you have not read, leaving out those held back while you are off. |
 
+```sh
+plumbline chat overview
+```
 
 ## Pin
 
@@ -860,6 +956,9 @@ It takes:
 | `message` | text |  |
 | `pinned` | yes or no | Optional. |
 
+```sh
+plumbline chat pin $MESSAGE --pinned
+```
 
 ## Pinned
 
@@ -883,8 +982,11 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `messages` | list of {id, conversation, n, place, channel, by, at, text, automatic, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, author, attached, client_name, reactions, thread, private, original} |  |
+| `messages` | list of {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, author, attached, client_name, reactions, thread, private, original} |  |
 
+```sh
+plumbline chat pinned channel:$CHANNEL
+```
 
 ## Send
 
@@ -912,10 +1014,15 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `message` | {id, conversation, n, place, channel, by, at, text, automatic, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned} |  |
+| `message` | {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned} |  |
 | `cannot_read` | list of text | Members that the text mentions but who cannot read this conversation. They were not told. |
 | `unclear` | list of text | Names in the text that several members have. Nobody was told. Write `@member:` and the identifier. |
 
+```sh
+WORK=$(plumbline chat post channel:$CHANNEL --text "Checking every link on the page." --progress '{"state": "working", "note": "12 of 40"}' --only message.id)
+TYPO=$(plumbline chat post channel:$CHANNEL --text "Tset" --only message.id)
+plumbline chat post ticket:$TICKET --text "Two paragraphs are enough."
+```
 
 ## Previews
 
@@ -941,6 +1048,9 @@ It answers:
 |---|---|---|
 | `cards` | list of {object, kind, title, state, tone, path, actions} | One for each object asked for, in the same order. Nothing, where you do not have access or there is no such object. |
 
+```sh
+plumbline chat previews ticket:$TICKET
+```
 
 ## React
 
@@ -960,6 +1070,9 @@ It takes:
 | `emoji` | text | An emoji, or one of the organization's own as `:shipit:`. |
 | `on` | yes or no | Optional. False to take it back. |
 
+```sh
+plumbline chat react $MESSAGE 🎉
+```
 
 ## Conversation
 
@@ -986,10 +1099,14 @@ It answers:
 |---|---|---|
 | `about` | {id, name, channel, last, upto, follows, can_write, can_manage, keep_days, changed} |  |
 | `block` | number |  |
-| `messages` | list of {id, conversation, n, place, channel, by, at, text, automatic, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, author, attached, client_name, reactions, thread, private, original} |  |
+| `messages` | list of {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, author, attached, client_name, reactions, thread, private, original} |  |
 | `earlier` | yes or no | Whether there are earlier ones that are still kept. |
-| `root` | {id, conversation, n, place, channel, by, at, text, automatic, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, author, attached, client_name, reactions, thread, private, original} | Optional. For a thread, the message it is under. |
+| `root` | {id, conversation, n, place, channel, by, at, text, automatic, workflow, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, author, attached, client_name, reactions, thread, private, original} | Optional. For a thread, the message it is under. |
 
+```sh
+plumbline chat read thread:$MESSAGE
+plumbline chat read channel:$CHANNEL
+```
 
 ## Remove emoji
 
@@ -1009,6 +1126,9 @@ It takes:
 |---|---|---|
 | `name` | text |  |
 
+```sh
+plumbline chat remove-emoji shipit
+```
 
 ## Remove from channel
 
@@ -1027,6 +1147,9 @@ It takes:
 | `channel` | text |  |
 | `who` | {member}\|{team} |  |
 
+```sh
+plumbline chat remove-member $ROOM "{\"member\": \"$KIM\"}"
+```
 
 ## How long messages are kept
 
@@ -1048,6 +1171,9 @@ It answers:
 | `private` | number | Optional. |
 | `direct` | number | Optional. |
 
+```sh
+plumbline chat retention
+```
 
 ## Save draft
 
@@ -1066,6 +1192,9 @@ It takes:
 | `conversation` | text |  |
 | `text` | text | Empty to throw the draft away. |
 
+```sh
+plumbline chat save-draft channel:$CHANNEL "Thank you all for"
+```
 
 ## Save group
 
@@ -1092,8 +1221,11 @@ It answers:
 | `handle` | text | What to write after the @. |
 | `name` | text |  |
 | `members` | list of text |  |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 
+```sh
+plumbline chat save-group designers Designers $KIM
+```
 
 ## Send later
 
@@ -1125,6 +1257,9 @@ It answers:
 | `at` | number | Milliseconds since 1970. |
 | `refused` | text | Optional. Why it could not be sent at that time. Schedule it again or cancel it. |
 
+```sh
+LATER=$(plumbline chat schedule channel:$CHANNEL "One month since the launch." $AT --only id)
+```
 
 ## Scheduled
 
@@ -1144,6 +1279,9 @@ It answers:
 |---|---|---|
 | `messages` | list of {id, conversation, text, files, at, refused} |  |
 
+```sh
+plumbline chat scheduled
+```
 
 ## Search messages
 
@@ -1176,6 +1314,9 @@ It answers:
 | `items` | list of {message, place_name} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline chat search --text Friday --channel $CHANNEL
+```
 
 ## Set quiet times
 
@@ -1207,6 +1348,9 @@ It answers:
 | `do_not_disturb_until` | number | Optional. Hold everything back until then. |
 | `urgent_from` | people\|nobody\|anyone | Optional. Whose urgent messages reach them all the same. |
 
+```sh
+plumbline chat set-quiet --hours '{"days": [1, 2, 3, 4, 5], "from": 540, "to": 1020, "utc_offset": 0}' --urgent-from people
+```
 
 ## Set how long messages are kept
 
@@ -1236,6 +1380,9 @@ It answers:
 | `private` | number | Optional. |
 | `direct` | number | Optional. |
 
+```sh
+plumbline chat set-retention --direct 90
+```
 
 ## Choose who is in a shared channel
 
@@ -1265,6 +1412,9 @@ It answers:
 | `members` | list of {id, name, kind} | Who of this organization is in it. |
 | `path` | text | Optional. Where it opens, if you are in it. |
 
+```sh
+plumbline chat set-shared-members $SHARE $KIM   # refused
+```
 
 ## Set status
 
@@ -1296,6 +1446,9 @@ It answers:
 | `do_not_disturb_until` | number | Optional. Hold everything back until then. |
 | `urgent_from` | people\|nobody\|anyone | Optional. Whose urgent messages reach them all the same. |
 
+```sh
+plumbline chat set-status --emoji 🌴 --text "Back on Monday"
+```
 
 ## Share with another organization
 
@@ -1327,6 +1480,9 @@ It answers:
 | `keep_days` | number | Optional. How long messages are kept now. |
 | `by` | {id, name, kind} |  |
 
+```sh
+SHARE=$(plumbline chat share-channel $CHANNEL $HASH --only id)
+```
 
 ## Channels of other organizations
 
@@ -1340,6 +1496,9 @@ Changes nothing.
 | Command line | `plumbline chat shared` |
 | API | `POST /api/v1/ORGANIZATION/chat.shared` |
 
+```sh
+plumbline chat shared
+```
 
 ## Follow in channel
 
@@ -1371,6 +1530,7 @@ It answers:
 | `at` | number |  |
 | `text` | text | Markdown. `@ada` mentions, and `ticket:k3f9` links. |
 | `automatic` | yes or no | It was written by an agent, a workflow or a connected program, not by a person on screen. |
+| `workflow` | yes or no | Optional. A step of a workflow posted it, in the name of whoever owns the workflow. |
 | `route` | text | Optional. How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`. |
 | `client` | text | Optional. The program that wrote it for them. It is shown as posted by that program. |
 | `run` | text | Optional. The run it came from. |
@@ -1391,6 +1551,9 @@ It answers:
 | `progress` | {state, note} | Optional. |
 | `pinned` | yes or no | Optional. |
 
+```sh
+plumbline chat show-discussion $CHANNEL ticket:$TICKET
+```
 
 ## Your status
 
@@ -1416,6 +1579,9 @@ It answers:
 | `do_not_disturb_until` | number | Optional. Hold everything back until then. |
 | `urgent_from` | people\|nobody\|anyone | Optional. Whose urgent messages reach them all the same. |
 
+```sh
+plumbline chat status
+```
 
 ## Stop sharing
 
@@ -1435,6 +1601,9 @@ It takes:
 |---|---|---|
 | `share` | text |  |
 
+```sh
+plumbline chat stop-sharing $SHARE
+```
 
 ## Unread
 
@@ -1460,6 +1629,9 @@ It answers:
 |---|---|---|
 | `conversations` | list of {about, messages, count} |  |
 
+```sh
+plumbline chat unread
+```
 
 ## Do not send
 
@@ -1487,3 +1659,7 @@ It answers:
 | `files` | list of text |  |
 | `at` | number | Milliseconds since 1970. |
 | `refused` | text | Optional. Why it could not be sent at that time. Schedule it again or cancel it. |
+
+```sh
+plumbline chat unschedule $LATER
+```

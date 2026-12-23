@@ -2,6 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods, dead_code)]
 
+use agents::talk::Minds;
 use axum::response::IntoResponse;
 use files::store::Files;
 use kernel::log::{LogRecord, sha256_hex};
@@ -59,10 +60,17 @@ impl Server {
     /// The same at a chosen time. Git goes by the real one, so an organization that uses it has to.
     pub fn start_at(now: u64) -> Self {
         let (store, files) = (Arc::new(MemStore::default()), Files::memory());
+        let vault = Vault::new(vec![[7; 32]]).unwrap();
+        let mirroring = code::mirror::Mirroring { seals: Arc::new(server::mirror::Sealed(vault.clone())), local: true };
+        // A model that says it is done with whatever it is asked.
+        let script = sim::script::Script::default();
+        script.answers(|_| vec![("finish", json!({ "outcome": "done", "summary": "I looked at it." }))]);
         let engine = Arc::new(
             app::engine(store.clone(), files.clone())
-                .with(Vault::new(vec![[7; 32]]).unwrap())
-                .with(Outside(Arc::new(Silent))),
+                .with(vault)
+                .with(mirroring)
+                .with(Outside(Arc::new(Silent)))
+                .with(Minds(Arc::new(script))),
         );
         let clock = Arc::new(AtomicU64::new(now));
         let hash = sha256_hex(OWNER.as_bytes());
@@ -98,6 +106,19 @@ impl Server {
         Server { url, engine, clock, store, lose, folder, files, _runtime: runtime }
     }
 
+    /// Sam agrees on screen to the rule that was proposed last.
+    pub fn a_person_agrees(&self) {
+        let now = self.clock.load(Ordering::SeqCst);
+        let who = self.run(&["access", "me", "--only", "id"]).out.trim().to_owned();
+        let sam = kernel::Actor { in_person: true, ..kernel::Actor::member(&who, "web") };
+        let ask = |op: &str, input, key: &str| {
+            sim::world::insist(&self.engine, "acme", &sam, op, input, key, now).unwrap().output
+        };
+        let p = ask("rules.list", json!({}), "list")["proposed"][0].clone();
+        let input = json!({ "proposal": p["id"], "version": p["version"] });
+        ask("rules.agree", input.clone(), &input.to_string());
+    }
+
     /// Does what the server does in the background, with the rest of the internet switched off.
     pub fn nothing_answers(&self) {
         let now = self.clock.load(Ordering::SeqCst);
@@ -109,7 +130,7 @@ impl Server {
         // Work that takes a while is left, so that there is time to look at it.
         let r = self.engine.registry();
         let turn = || {
-            let mut kinds = r.timers.keys().filter(|k| k.starts_with("workflows."));
+            let mut kinds = r.timers.keys().filter(|k| k.starts_with("workflows.") || k.starts_with("agents."));
             let rang = kinds.any(|kind| self.engine.ring("acme", kind, now).unwrap());
             rang || r.workers.values().any(|work| work(&self.engine, "acme", now).unwrap())
         };
@@ -176,6 +197,14 @@ impl Server {
         }
         out
     }
+    /// What someone does on a page, signed in themselves.
+    pub fn in_person(&self, op: &str, input: Value) -> Result<Reply, kernel::Fault> {
+        let now = self.clock.load(Ordering::SeqCst);
+        let owner = self.engine.sign_in("acme", OWNER, "api", now)?.member;
+        let actor = kernel::Actor { in_person: true, ..kernel::Actor::member(&owner, "web") };
+        let r = kernel::Request { actor, op: op.into(), input, key: None, expect: None, preview: false };
+        self.engine.run("acme", r, now)
+    }
     /// The same request without going through the program.
     pub fn ask(&self, op: &str, input: Value, preview: bool) -> Result<Reply, kernel::Fault> {
         let now = self.clock.load(Ordering::SeqCst);
@@ -186,11 +215,30 @@ impl Server {
     }
 }
 
+/// Runs it in this process, or as the program that `PROGRAM` names, with spaces between its words.
+/// That is how these tests try the program for Windows, see `scripts/other_systems.sh`.
 pub fn run(args: &[String], input: &str, env: &BTreeMap<String, String>) -> Said {
+    if let Ok(program) = std::env::var("PROGRAM") {
+        return run_as(&program, args, input, env);
+    }
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = cli::run(
         args,
         &mut cli::Io { input: &mut input.as_bytes(), out: &mut out, err: &mut err, env: &|k| env.get(k).cloned() },
     );
     Said { code, out: String::from_utf8(out).unwrap(), err: String::from_utf8(err).unwrap() }
+}
+fn run_as(program: &str, args: &[String], input: &str, env: &BTreeMap<String, String>) -> Said {
+    use std::process::{Command, Stdio};
+    let mut words = program.split(' ');
+    let mut c = Command::new(words.next().unwrap());
+    c.args(words).args(args).envs(env);
+    let mut p = c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let (mut to, input) = (p.stdin.take().unwrap(), input.to_owned());
+    // It may end before it has read everything.
+    let writing = std::thread::spawn(move || _ = std::io::Write::write_all(&mut to, input.as_bytes()));
+    let said = p.wait_with_output().unwrap();
+    writing.join().unwrap();
+    let text = |b: Vec<u8>| String::from_utf8(b).unwrap();
+    Said { code: u8::try_from(said.status.code().unwrap()).unwrap(), out: text(said.stdout), err: text(said.stderr) }
 }

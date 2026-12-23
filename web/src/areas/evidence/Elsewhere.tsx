@@ -1,17 +1,24 @@
 // Evidence on the pages of other objects, with the same parts as on its own (EV-24).
 import { Link } from "react-router";
 import { useRead } from "../../api/client";
-import { t } from "../../text";
+import type { ClaimsOfChange } from "../../api/ops.gen";
+import { plural, t } from "../../text";
 import { Reference, Rows, Section } from "../../ui";
 import { BatchRow } from "./Batch";
 import { Headline, Weight } from "./strength";
+import { summary } from "./words";
 import "./evidence.css";
 
-/** What a run produced, or how what a ticket asks for stands on each pull request that addresses it. */
+const KNOWN = ["run:", "ticket:", "deployment:", "preview:", "release:"];
+/** With more pull requests than this, what each one claims is folded away under its sentence. */
+const FEW = 3;
+
+/** What a run produced, or how claims stand on each pull request that is behind an object. */
 export function EvidenceElsewhere(p: { subject: string }) {
-  const known = p.subject.startsWith("run:") || p.subject.startsWith("ticket:");
+  const known = KNOWN.some((k) => p.subject.startsWith(k));
   const { data } = useRead("evidence.about", { of: p.subject }, known);
-  const changes = data?.changes.filter((c) => c.claims.length > 0) ?? [];
+  // A ticket shows only where its criteria stand. Elsewhere, a change without claims says so.
+  const changes = data?.changes.filter((c) => c.claims.length > 0 || !p.subject.startsWith("ticket:")) ?? [];
   const reports = data?.reports ?? [];
   if (changes.length + reports.length === 0) return null;
   return (
@@ -26,19 +33,36 @@ export function EvidenceElsewhere(p: { subject: string }) {
       {changes.map((c) => (
         <div key={c.on} className="shown-by">
           <Reference subject={c.on} />
-          <ul>
-            {c.claims.map((x) => (
-              <li key={x.claim.id}>
-                <Weight strength={x.standing.strength} failing={x.standing.failing} />
-                <Link to={`/at/${c.on}#claim:${x.claim.id}`} dir="auto">
-                  {x.claim.text}
-                </Link>
-                <Headline standing={x.standing} plain />
-              </li>
-            ))}
-          </ul>
+          {changes.length <= FEW || c.claims.length === 0 ? (
+            <>
+              {!p.subject.startsWith("ticket:") && <p>{summary(c.claims, c.claims_not_shown)}</p>}
+              {c.claims.length > 0 && <Claims of={c} />}
+            </>
+          ) : (
+            <details className="more-evidence">
+              <summary>{summary(c.claims, c.claims_not_shown)}</summary>
+              <Claims of={c} />
+            </details>
+          )}
         </div>
       ))}
+      {(data?.changes_not_shown ?? 0) > 0 && <p className="muted">{plural(data?.changes_not_shown ?? 0, { one: "{n} more pull request is in it. Its evidence is on its own page.", other: "{n} more pull requests are in it. Their evidence is on their own pages." })}</p>}
     </Section>
+  );
+}
+
+function Claims(p: { of: ClaimsOfChange }) {
+  return (
+    <ul>
+      {p.of.claims.map((x) => (
+        <li key={x.claim.id}>
+          <Weight strength={x.standing.strength} failing={x.standing.failing} />
+          <Link to={`/at/${p.of.on}#claim:${x.claim.id}`} dir="auto">
+            {x.claim.text}
+          </Link>
+          <Headline standing={x.standing} plain />
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -2,7 +2,7 @@
 
 use crate::definition::{Definition, Kind, Limits, Size};
 use kernel::record::index;
-use kernel::{EventType, Record, Scope};
+use kernel::{Author, EventType, Record, Scope};
 use rules::budget;
 use rules::lease::Lease;
 use rules::runs;
@@ -30,6 +30,18 @@ macro_rules! states {
         }
     };
 }
+states! { DeploymentState = rules::deploy::Deployment {
+    /// For the target to be free.
+    Waiting,
+    /// People have to approve it.
+    Approval, InProgress, Paused, Live, RollingBack, RolledBack, Failed,
+    /// A later one is live.
+    Replaced,
+    /// Someone refused it.
+    Rejected,
+    /// A newer one took its place, or it was cancelled.
+    Withdrawn
+} }
 states! { RunState = runs::Run {
     /// In line for its turn, or for a free place.
     Queued,
@@ -85,6 +97,12 @@ pub struct Workflow {
     /// The number of the newest version. One that waits to be accepted does not run yet.
     #[serde(default)]
     pub latest: u64,
+    /// A change to it waits until someone else accepts it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reviewed: bool,
+    /// The version that waits, if it is not kept in a repository.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits: Option<crate::in_code::Waits>,
     /// The file in its repository that says what it is, if it is kept there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
@@ -94,10 +112,22 @@ pub struct Workflow {
     pub of_agent: Option<String>,
     /// The event kinds it listens to, and where.
     pub listens: Vec<(String, Scope)>,
+    /// The components that it uses, so that whoever changes one knows for whom.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uses: Vec<String>,
+    /// Other workflows can run it, or use its step.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shared: bool,
+    /// It is paused because an agent is that added or changed it, and goes on with that agent.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
+    /// Someone can start it with a run that failed, for an agent to look at (CI-9).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub repairs: bool,
     /// Events that matched while it was paused.
     pub missed: u64,
     pub created_at: u64,
-    pub created_by: String,
+    pub created_by: Author,
 }
 impl Record for Workflow {
     const TABLE: &'static str = "workflow";
@@ -116,6 +146,13 @@ impl Record for Workflow {
         if self.status != Status::Draft {
             // Once for each event and place, so that finding who listens reads only those.
             all.extend(self.listens.iter().map(|(kind, place)| index("listens", (kind, &place.0))));
+        }
+        all.extend(crate::components::indexes(&self.uses));
+        if self.repairs {
+            all.push(index("repairs", (&self.id,)));
+        }
+        if self.shared {
+            all.push(index("component", (&self.id,)));
         }
         all.sort();
         all.dedup();
@@ -136,7 +173,7 @@ pub struct Version {
     /// As it was written, with its comments.
     pub text: String,
     pub definition: Definition,
-    pub by: String,
+    pub by: Author,
     pub at: u64,
 }
 impl Record for Version {
@@ -181,7 +218,7 @@ pub struct Cause {
     pub event: Value,
     /// Who started it by hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub member: Option<String>,
+    pub author: Option<Author>,
     /// The run whose step or event started this one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
@@ -204,16 +241,21 @@ pub enum PauseCause {
     Owner,
     /// The run that started it was paused.
     Parent,
+    /// An agent that added or changed its workflow is paused or gone (CODE-18).
+    Author,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "RunPause")]
 pub struct Pause {
     pub cause: PauseCause,
-    pub by: Option<String>,
+    pub by: Option<Author>,
     pub at: u64,
     /// When it is cancelled if nobody resumes it. The clock stands still in an emergency stop.
     pub until: u64,
     pub was_cancelling: bool,
+    /// Other runs wait because of it, and the owner was told (WF-11).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub told: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -222,6 +264,15 @@ pub struct Run {
     /// Failures of earlier runs that this one has to try again (MQ-5).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cases: Vec<FailedCase>,
+    /// The part of a deployment that it carries out, if it was started for one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deploys: Option<crate::deploy::PartOf>,
+    /// For a run that keeps a preview or a terminal open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub behind: Option<crate::doors::Behind>,
+    /// For a test, which shows what the workflow would do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trial: Option<crate::trial::Trial>,
     pub workflow: String,
     pub version: u64,
     pub place: Scope,
@@ -232,6 +283,9 @@ pub struct Run {
     pub cause: Cause,
     /// Runs about the same subject take turns (WF-11).
     pub about: String,
+    /// The earlier run that has to end before this one starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ahead: Option<String>,
     /// The contents its checks speak about.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contents: Option<Contents>,
@@ -245,14 +299,24 @@ pub struct Run {
     /// lends its access.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_by: Option<String>,
+    /// Where its result will be read, if it sees only what everyone there may see (CHAT-8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audience: Option<Scope>,
     /// It is help for another run, and stays within what that could do (FAC-10).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub within: Option<Within>,
+    /// The workflows behind the run that started this one, each with its version. Whatever limits
+    /// those because of who made them limits this too (CODE-18).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub under: Vec<(String, u64)>,
     /// It has executed or read untrusted content (ACC-14).
     pub untrusted: bool,
     /// Its version is one that only a branch has, and not the one in force.
     #[serde(default, skip_serializing_if = "is_false")]
     pub edited: bool,
+    /// It only shows what would happen: no other workflow starts because of it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub rehearsal: bool,
     /// Any step was started, so stopping it cleans up.
     pub started: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -265,6 +329,9 @@ pub struct Run {
     pub ended_at: Option<u64>,
     /// Milliseconds spent running, up to `since`. Waiting and pauses do not count.
     pub worked: u64,
+    /// Milliseconds that its steps were ready and waited for a machine.
+    #[serde(default)]
+    pub waited: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<u64>,
     pub limits: Limits,
@@ -277,6 +344,16 @@ pub struct Run {
     /// When it next looks at its own time limits.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alarm: Option<u64>,
+}
+impl Run {
+    /// The position of its only step, if it carries out a step for something else.
+    pub fn only(&self) -> Option<u64> {
+        self.deploys.as_ref().map(|p| p.at).or(self.behind.as_ref().map(|b| b.at))
+    }
+    /// Whether it takes a place among the runs that a workflow may have at once.
+    fn takes_place(&self) -> bool {
+        self.only().is_none() && self.trial.is_none()
+    }
 }
 /// What the agent could do that asked for help.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -303,11 +380,16 @@ impl Record for Run {
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         // Newest first.
         let latest = u64::MAX - self.created_seq;
-        let mut all = vec![
-            index("workflow", (&self.workflow, latest, &self.id)),
-            index("place", (&self.place.0, latest, &self.id)),
-        ];
-        if let Some(c) = &self.contents {
+        let mut all = if self.trial.is_some() {
+            vec![index("tests", (&self.workflow, latest, &self.id))]
+        } else {
+            vec![
+                index("workflow", (&self.workflow, latest, &self.id)),
+                index("place", (&self.place.0, latest, &self.id)),
+                index("newest", (latest, &self.id)),
+            ]
+        };
+        if let Some(c) = self.contents.as_ref().filter(|_| self.trial.is_none()) {
             all.push(index("contents", (&c.repo, &c.commit)));
         }
         if let Some(r) = &self.cause.run {
@@ -318,11 +400,15 @@ impl Record for Run {
         }
         if !self.state.is_final() {
             all.push(index("unfinished", (&self.workflow, &self.about, self.created_seq)));
-            all.push(index("open", (&self.place.0, self.created_seq)));
+            if self.trial.is_none() {
+                all.push(index("open", (&self.place.0, self.created_seq)));
+                all.push(index("going", (self.created_seq,)));
+            }
         }
         match self.state {
-            RunState::Queued => all.push(index("queued", (&self.workflow, self.created_seq))),
-            RunState::Running | RunState::Waiting | RunState::Cancelling => {
+            RunState::Queued => all.push(index("queued", (&self.workflow, self.takes_place(), self.created_seq))),
+            // One for a deployment is part of the run that waits for it, which has a place already.
+            RunState::Running | RunState::Waiting | RunState::Cancelling if self.takes_place() => {
                 all.push(index("active", (&self.workflow,)));
             }
             _ => {}
@@ -377,6 +463,8 @@ pub struct StepRun {
     /// The log position at which it was offered to runners.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offered: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offered_at: Option<u64>,
     /// The machines it asks for, or empty for any.
     pub machines: String,
     /// How large its machine is, if its agent wanted a larger one than the step names.
@@ -406,6 +494,12 @@ pub struct StepRun {
     /// The run it started.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub child: Option<String>,
+    /// The deployment it waits for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deployment: Option<String>,
+    /// The preview it waits for, or started.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub door: Option<String>,
     /// It is an agent's, and waits until people or other agents are done.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rest: Option<Rest>,
@@ -419,6 +513,9 @@ pub struct StepRun {
     /// The run whose result this is, when a repeat kept what had succeeded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reused_from: Option<String>,
+    /// What it would have done, if it only said so in a test.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub would: Option<crate::trial::Would>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "StepRest")]
@@ -502,6 +599,9 @@ pub struct Considered {
     /// The event as conditions saw it.
     pub event: Value,
     pub outcome: Outcome,
+    /// The run that led to the event, if one did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
     /// The run started from it later, on purpose.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replayed: Option<String>,
@@ -568,6 +668,10 @@ impl Record for Money {
     fn scope(&self) -> Scope {
         self.place.clone()
     }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        // Every run has one, which its own page shows.
+        if self.id.starts_with("run:") { Vec::new() } else { vec![index("place", (&self.place.0, &self.id))] }
+    }
 }
 
 /// The emergency stop of a place (FAC-17).
@@ -575,7 +679,7 @@ impl Record for Money {
 #[schemars(rename = "AgentStop")]
 pub struct Stop {
     pub place: Scope,
-    pub by: String,
+    pub by: Author,
     pub at: u64,
 }
 impl Record for Stop {
@@ -624,12 +728,17 @@ pub struct Check {
     /// The outside service that reported it (CI-19). Shown as reported, always.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reported_by: Option<String>,
+    /// Where that service says more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
 }
 impl Record for Check {
     const TABLE: &'static str = "check";
     type Key = (String, String, String);
     fn key(&self) -> Self::Key {
-        (self.contents.repo.clone(), self.contents.commit.clone(), self.name.clone())
+        // What others report is next to ours and to each other's, and never in its place.
+        let name = self.reported_by.as_ref().map_or_else(|| self.name.clone(), |by| format!("{}\n{by}", self.name));
+        (self.contents.repo.clone(), self.contents.commit.clone(), name)
     }
     fn scope(&self) -> Scope {
         Scope::repo(&self.contents.repo)
@@ -665,22 +774,39 @@ macro_rules! events {
 events! {
     Saved "workflow.saved" "A workflow was created, or a new version of it was saved." { workflow: String, version: u64 }
     TurnedOn "workflow.turned_on" "A workflow was turned on, or resumed after a pause." { workflow: String, version: u64 }
+    PausedWith "workflow.paused_with_agent" "A workflow was paused because an agent that added or changed it is paused or gone. It goes on with the agent, or when a person accepts or takes over the workflow." { workflow: String, agent: String }
+    ByAgent "workflow.changed_by_agent" "An agent turned on a workflow, or changed one that is on. Whoever answers for the workflow is told." { workflow: String, agent: String, owner: String, new: bool }
     TurnedOff "workflow.paused" "A workflow was paused. It starts nothing until it is resumed." { workflow: String }
-    Waiting "workflow.waiting" "A workflow in a repository was changed to do more than before. Someone who manages the repository has to accept it." { workflow: String, version: u64 }
-    Accepted "workflow.accepted" "Someone accepted that a workflow can do more than before." { workflow: String, version: u64 }
+    Waiting "workflow.waiting" "A workflow was changed, and the change waits until someone who manages the place accepts it." { workflow: String, version: u64 }
+    Declined "workflow.declined" "A change to a workflow that waited was declined. The version before it stays in force." { workflow: String, version: u64 }
+    ReviewSet "workflow.review_set" "Whether changes to a workflow need a second person was changed." { workflow: String, reviewed: bool }
+    Accepted "workflow.accepted" "Someone accepted a change to a workflow that waited." { workflow: String, version: u64 }
     Removed "workflow.removed" "A workflow was removed. Its runs are kept." { workflow: String }
     TakenOver "workflow.taken_over" "Someone else became accountable for a workflow." { workflow: String, owner: String }
+    Broke "workflow.broke" "A step of a workflow failed that did not fail before. It is said once, and not again for each run until the step has succeeded." { workflow: String, step: String, run: String, owner: String }
+    WorksAgain "workflow.works_again" "A step of a workflow that had failed succeeded." { workflow: String, step: String, run: String }
+    HeldUp "workflow.held_up" "A paused run of a workflow keeps later ones waiting. It is said once for each pause." { workflow: String, run: String, waiting: String, owner: String }
+    Looped "workflow.looped" "Workflows started each other so many times in a row that the next one was not started." { workflow: String, run: String, owner: String }
     RunMoved "run.changed" "A run was queued, started, or is waiting, paused or stopping." { run: String, workflow: String, state: RunState }
     RunEnded "run.finished" "A run succeeded, failed, or was cancelled." { run: String, workflow: String, state: RunState }
     StepMoved "step.changed" "A step of a run started, ended, or is waiting." { run: String, step: String, item: u64, state: StepState }
     StepWorks "step.agent" "A run handed a step to an agent, or handed it back after a pause." { run: String, at: u64, item: u64, attempt: u64 }
     Errand "step.errand" "A machine did what an agent wanted done on it." { run: String, at: u64, item: u64, attempt: u64, number: u64 }
+    Blocked "step.blocked" "A machine blocked a connection to an address that the step may not reach." { run: String, at: u64, item: u64 }
     StepAsks "step.asks" "A run asked for a decision and waits for it." { run: String, at: u64, item: u64, attempt: u64 }
     CheckEnded "check.finished" "A check gave a result about an exact version." { repo: String, commit: String, name: String, passed: bool, run: Option<String> }
+    CheckReceived "check.received" "Another service reported how its check goes on an exact version. It does not say that a check that ran here passed." { repo: String, commit: String, name: String, by: String, passed: Option<bool> }
     TestUnreliable "test.unreliable" "A test passed and failed on the same contents for the first time." { workflow: String, step: String, run: String }
     TestAside "test.set_aside" "Someone decided that a test's failures do not count for a while." { workflow: String, step: String }
     TestBack "test.taken_back" "A test's failures count again." { workflow: String, step: String }
+    TargetSet "target.set" "Somewhere to deploy to was added, or its policy was changed." { target: String }
+    TargetRemoved "target.removed" "A target was removed." { target: String }
+    DeploymentMoved "deployment.moved" "A deployment changed state, such as awaiting approval, live, or rolled back." { deployment: String, target: String, repo: String, commit: String, state: DeploymentState }
+    DeploymentWentOn "deployment.went_on" "Something about a deployment changed, but not its state, such as how much of it is out." { deployment: String, target: String, parts: u64 }
+    DoorMoved "preview.changed" "A preview of a change, or a terminal in a step, was started, opened or closed." { door: String, kind: crate::doors::DoorKind, about: String, state: crate::doors::DoorState }
+    DoorEntered "preview.entered" "Someone went into a preview or a terminal." { door: String }
     BudgetSet "budget.set" "Someone changed how much may be spent." { budget: String }
+    PublishingSet "publishing.changed" "Someone allowed a workflow to publish what it reads in a place, or stopped that." { workflow: String, to: Scope, allowed: bool }
     StopSet "emergency.stopped" "All agent activity in a place was stopped at once." { place: Scope }
     StopLifted "emergency.lifted" "An emergency stop was lifted. Runs it paused can be continued." { place: Scope }
 }

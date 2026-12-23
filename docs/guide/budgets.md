@@ -10,6 +10,7 @@ The organization, a team, a repository, a workflow, or a single run can have one
 plumbline budgets set team:core 200
 plumbline budgets set org 1000 --days 7
 plumbline budgets get team:core
+plumbline budgets list
 ```
 
 Work has to fit in every budget it falls under. Before a step starts, the most it could cost is set aside, so several steps at once cannot spend more than there is.

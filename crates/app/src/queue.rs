@@ -12,7 +12,7 @@ use workflows::model::{Cause, Check, Contents, FailedCase, Money, Run, RunEnded,
 use workflows::results;
 
 pub fn others() -> Others {
-    Others { ended, again, stop, cost, covers, repeated, runs }
+    Others { ended, again, stop, cost, covers, repeated, runs, busy }
 }
 pub fn connect(r: Registry) -> Registry {
     r.reaction(remember)
@@ -35,10 +35,14 @@ fn ended(v: &View, run: &str) -> Result<Option<Ended>, Fault> {
     Ok(Some(Ended { repo: c.repo, commit: c.commit, silent }))
 }
 
+/// A workflow that only a change in the queue has is a draft until that lands.
+fn can_run(w: &Workflow, old: &Run) -> bool {
+    w.status == Status::On || (w.status == Status::Draft && old.version != w.version)
+}
 fn again(tx: &mut Tx, run: &str) -> Result<Result<String, String>, Fault> {
     let gone = || Ok(Err("Its workflow is not on any more.".into()));
     let Some(old) = tx.get::<Run>(&run.to_owned())? else { return gone() };
-    let Some(w) = tx.get::<Workflow>(&old.workflow)?.filter(|w| w.status == Status::On) else { return gone() };
+    let Some(w) = tx.get::<Workflow>(&old.workflow)?.filter(|w| can_run(w, &old)) else { return gone() };
     let mut cases = results::failed(tx, &old.id)?;
     cases.extend(old.cases.iter().cloned());
     let known = cases.clone();
@@ -84,6 +88,9 @@ fn cost(v: &View, repo: &str, commit: &str) -> Result<u64, Fault> {
 }
 fn runs(v: &View, repo: &str, commit: &str) -> Result<Vec<String>, Fault> {
     Ok(ours(v, repo, commit)?.into_iter().map(|r| r.id).collect())
+}
+fn busy(v: &View, repo: &str, commit: &str) -> Result<bool, Fault> {
+    Ok(ours(v, repo, commit)?.iter().any(|r| !r.state.is_final()))
 }
 
 /// The pull requests that a run was about.

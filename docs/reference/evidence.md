@@ -1,13 +1,15 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: evidence
 
-Everything that can be done with evidence.
+Everything that can be done with evidence. [The guide](../guide/evidence.md) explains how it fits together.
 
-## Evidence of a run or ticket
+## Evidence behind something
 
-What a run produced as evidence, or how the acceptance criteria of a ticket stand on the pull requests that address it.
+What a run produced as evidence, how the acceptance criteria of a ticket stand on the pull requests that address it, or what shows the claims of the pull requests in a deployment, preview or release.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -19,19 +21,25 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `of` | text | `run:ID` or `ticket:ID`. |
+| `of` | text | `run:ID`, `ticket:ID`, `deployment:ID`, `preview:ID` or `release:REPOSITORY/ID`. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
 | `reports` | list of {id, repo, commit, tree, tool, version, source, inputs, report, files, results, failed, undecided, by, at, seq, origin, kept_for} | What the tools of a run said, in order. |
-| `changes` | list of {on, repo, claims} | For a ticket, how its criteria stand on each pull request that addresses it. |
+| `changes` | list of {on, repo, summary, claims, claims_not_shown} | The pull requests behind it, each with what shows its claims. For a ticket, those that address it. |
+| `changes_not_shown` | number | How many more pull requests are in it. Open them for their evidence. |
 
+```sh
+plumbline evidence about ticket:$TICKET
+```
 
 ## Accept match
 
 Says, after comparing the two, that what a check states is what the claim means. Not for whoever made the change or proposed the link. Changing either asks for it again.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -63,10 +71,15 @@ It answers:
 | `origin` | {hash, untrusted} |  |
 | `accepted` | {by, at, on, of} | Optional. |
 
+```sh
+plumbline evidence accept-match pull:$PULL $CLAIM "$CHECK"
+```
 
 ## Accept report against claim
 
 Takes a failing result that was sent in as true. The claim is then shown as failing, whatever else supports it.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -82,10 +95,15 @@ It takes:
 | `claim` | text |  |
 | `evidence` | text | The evidence, as `batch.number` or the batch. |
 
+```sh
+plumbline evidence accept-report shop $CLAIM $REPORT.2
+```
 
 ## Accept weakened check
 
 Accepts that a change weakens one check, with a reason. A person who did not make the change has to do this. It covers exactly the old and new text shown.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -110,10 +128,15 @@ It answers:
 | `warning` | text | Identifies the warning with its old and new text. |
 | `said` | {by, at, why, origin} |  |
 
+```sh
+plumbline evidence accept-warning pull:$PULL k3f9a "The test moved to another file."   # refused
+```
 
 ## Add claim
 
 Says something that should hold, for a pull request or always in a repository, so that evidence can be linked to it.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -142,10 +165,16 @@ It answers:
 | `at` | number |  |
 | `origin` | {hash, untrusted} |  |
 
+```sh
+CLAIM=$(PLUMBLINE_TOKEN=$SECRET plumbline evidence add-claim --on pull:$PULL --text "Two teas cost 22" --only id)
+ALWAYS=$(plumbline evidence add-claim --repo shop --text "No price is below zero" --paths prices.toml --only id)
+```
 
 ## Ask for stronger evidence
 
 Asks for a claim to be supported more strongly, and can name a person or agent to supply it. It shows on the claim until the evidence is there.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -172,14 +201,19 @@ It answers:
 | `claim` | text |  |
 | `disputed` | {by, at, why, origin} | Optional. The author disagrees with it. It still counts. |
 | `withdrawn` | {by, at, why, origin} | Optional. It no longer counts. |
-| `wanted` | {at_least, by, at, why, origin, assignee} | Optional. |
+| `wanted` | {at_least, by, at, why, origin, assignee, on, run, not_started} | Optional. |
 
+```sh
+plumbline evidence ask shop $CLAIM tested "Show it for more than one order." --assignee $ADA --on pull:$PULL
+```
 
 ## Claim history
 
 How a claim stood on the main branch over time, and what people and agents did with it.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -204,12 +238,17 @@ It answers:
 | `points` | list of {repo, claim, seq, at, commit, standing, pull} | How it stood on the main branch, newest first. |
 | `events` | list of {seq, at, actor, event} | What happened to it, newest first. |
 
+```sh
+plumbline evidence claim-history $CLAIM --repo shop
+```
 
 ## Custom view of evidence
 
 The page that a repository itself has for this tool or kind of evidence, in .forge/views on its main branch. It is shown shut off from everything but the evidence.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -230,10 +269,15 @@ It answers:
 | `view` | {path, html} | Optional. |
 | `looked_for` | list of text | The files it could be in, first the one that wins. |
 
+```sh
+plumbline evidence custom-view $REPORT.0
+```
 
 ## Dispute claim
 
 Says that a claim is wrong or does not belong here. Everyone sees it, and the claim still counts until whoever it came from withdraws it.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -258,12 +302,18 @@ It answers:
 | `claim` | text |  |
 | `disputed` | {by, at, why, origin} | Optional. The author disagrees with it. It still counts. |
 | `withdrawn` | {by, at, why, origin} | Optional. It no longer counts. |
-| `wanted` | {at_least, by, at, why, origin, assignee} | Optional. |
+| `wanted` | {at_least, by, at, why, origin, assignee, on, run, not_started} | Optional. |
 
+```sh
+plumbline evidence dispute-claim shop $CLAIM "They do." --undo
+plumbline evidence dispute-claim shop $CLAIM "Nobody orders two teas."
+```
 
 ## Edit claim
 
 Changes the words of a claim, or which paths it is about. Matches that were accepted for the old words have to be accepted again.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -292,12 +342,17 @@ It answers:
 | `at` | number |  |
 | `origin` | {hash, untrusted} |  |
 
+```sh
+plumbline evidence edit-claim shop $ALWAYS --text "Every price is above zero"
+```
 
 ## Piece of evidence
 
 Everything about one result: what was checked, how it ended, its limits and assumptions, and how to make it again.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -315,16 +370,21 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `result` | {id, check, tool, version, name, kind, ended, why, statement, limits, cases, states, partial, generated, seed, assumes, counterexample, measured, findings, all_findings, recording, place, claims, strength, says, source, by, at, commit, current, same_inputs, together, after_retry, inconsistent, repeats, kept_for} |  |
+| `result` | {id, check, tool, version, name, kind, ended, why, statement, limits, cases, states, partial, generated, seed, assumes, counterexample, measured, findings, all_findings, recording, place, claims, strength, says, source, by, at, commit, current, same_inputs, together, carried, after_retry, inconsistent, repeats, kept_for} |  |
 | `repo` | text |  |
 | `files` | list of {id, place, name, media, size, hash, by, at} | The output it was read from and what came with it. |
 | `claims` | list of {claim, link} | The claims it is linked to in this repository. |
 | `kept_for` | text | Optional. |
 
+```sh
+plumbline evidence get $REPORT.0
+```
 
 ## Link check to claim
 
 Says that a check is evidence for a claim, with what it states in plain language. An independent reviewer then accepts that the two match.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -358,12 +418,18 @@ It answers:
 | `origin` | {hash, untrusted} |  |
 | `accepted` | {by, at, on, of} | Optional. |
 
+```sh
+plumbline evidence link shop $CLAIM "JUnit/cups are counted" "There are 40 cups after two teas."
+PLUMBLINE_TOKEN=$SECRET plumbline evidence link shop $CLAIM "$CHECK" "One order of two teas costs 22."
+```
 
 ## Evidence of a repository
 
 What tools said about a repository's versions, newest first.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -386,10 +452,15 @@ It answers:
 | `batches` | list of {id, repo, commit, tree, tool, version, source, inputs, report, files, results, failed, undecided, by, at, seq, origin, kept_for} |  |
 | `next` | text | Optional. Pass as `after` for the next page. |
 
+```sh
+plumbline evidence list shop --commit $NEXT
+```
 
 ## Open ticket for failing case
 
 Opens a ticket with the steps that lead to the failure and how to repeat it.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -410,10 +481,15 @@ It answers:
 |---|---|---|
 | `ticket` | text |  |
 
+```sh
+plumbline evidence open-ticket $REPORT.2 core
+```
 
 ## Add or remove critical code
 
 Adds a piece of a change to the code most worth reading, or takes one away. Everyone sees who did it and why.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -442,12 +518,52 @@ It answers:
 | `shown` | yes or no |  |
 | `said` | {by, at, why, origin} |  |
 
+```sh
+plumbline evidence pick-code pull:$PULL prices.toml --shown --why "The one number that changes."
+```
+
+## Pictures of a recording
+
+What happens in a recording, step by step, with a still picture of each. For whoever cannot play a video. A screenshot is shown as it is.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `evidence_pictures` |
+| Command line | `plumbline evidence pictures` |
+| API | `POST /api/v1/ORGANIZATION/evidence.pictures` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `evidence` | text | The recording or screenshot, such as `k3f9a.0`. |
+| `from` | number | Optional. The step to begin with, counted from 0. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `name` | text |  |
+| `account` | text | All of it in words. |
+| `steps` | list of {at, text, chapter, picture} |  |
+| `next` | number | Optional. The step to go on with. |
+| `missing` | text | Optional. Why there are no pictures, if there are none. |
+
+```sh
+plumbline evidence pictures $SEEN.0
+```
 
 ## Evidence settings
 
 Whose reports a repository accepts, whether matches and weakened checks have to be accepted, and how long evidence is kept.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -468,12 +584,17 @@ It answers:
 | `now` | {repo, version, trusted, retries_count, matches_accepted, warnings_accepted, keep_days, set_by, set_at} |  |
 | `before` | list of {repo, version, trusted, retries_count, matches_accepted, warnings_accepted, keep_days, set_by, set_at} | Earlier versions, newest first. |
 
+```sh
+plumbline evidence policy shop
+```
 
 ## Property catalog
 
 What a repository says always holds, how strongly each is supported on the main branch, and what weakened or is no longer checked.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -497,10 +618,15 @@ It answers:
 | `properties` | list of {claim, state, standing, support, reviews, history, weaker, stopped} |  |
 | `withdrawn` | list of {claim, said} |  |
 
+```sh
+plumbline evidence properties shop
+```
 
 ## Make evidence again
 
 Runs the step that made this evidence again, on the same contents. If it says something else, both are shown and the evidence counts as inconsistent.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -520,12 +646,17 @@ It answers:
 |---|---|---|
 | `run` | text |  |
 
+```sh
+plumbline evidence repeat $REPORT.2   # refused
+```
 
 ## Results of one report
 
 Each result in what a tool said, the failed ones first.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -548,10 +679,15 @@ It answers:
 | `results` | list of {id, check, kind, ended, strength, current, reported} | Failed ones first. |
 | `next` | number | Optional. |
 
+```sh
+plumbline evidence results $REPORT
+```
 
 ## Review claim
 
 Says that you examined this version and whether the claim holds. It counts as reviewed evidence, and not as more than that.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -581,10 +717,15 @@ It answers:
 | `said` | {by, at, why, origin} |  |
 | `of` | text | The claim's words they looked at, as a hash. |
 
+```sh
+plumbline evidence review-claim pull:$PULL $CLAIM --holds --why "I ordered two teas and paid 22."
+```
 
 ## Change evidence settings
 
-Sets whose reports count, what has to be accepted by a reviewer, and how long evidence is kept. Every version stays on record.
+Sets whose reports count, what has to be accepted by a reviewer, and how long evidence is kept. Every version stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -598,6 +739,7 @@ It takes:
 |---|---|---|
 | `repo` | text |  |
 | `settings` | {trusted, retries_count, matches_accepted, warnings_accepted, keep_days} |  |
+| `reason` | text | Why, for whoever it stops. |
 
 It answers:
 
@@ -613,10 +755,48 @@ It answers:
 | `set_by` | {member, client, run} |  |
 | `set_at` | number |  |
 
+```sh
+plumbline evidence set-policy shop "{\"trusted\": [{\"member\": \"$ADA\"}], \"retries_count\": true, \"matches_accepted\": true, \"warnings_accepted\": true}" "So that nobody has to read a passing test"   # refused
+```
+
+## Stop asking for stronger evidence
+
+Takes back that stronger evidence is asked for. For whoever asked, or someone who manages the repository. An agent that works on it already goes on until its run is stopped.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `evidence_stop_asking` |
+| Command line | `plumbline evidence stop-asking` |
+| API | `POST /api/v1/ORGANIZATION/evidence.stop_asking` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+| `disputed` | {by, at, why, origin} | Optional. The author disagrees with it. It still counts. |
+| `withdrawn` | {by, at, why, origin} | Optional. It no longer counts. |
+| `wanted` | {at_least, by, at, why, origin, assignee, on, run, not_started} | Optional. |
+
+```sh
+plumbline evidence stop-asking shop $CLAIM
+```
 
 ## Send evidence
 
 Sends in what a tool printed about one version of the code. It is shown as reported, and only counts if the repository accepts reports from you.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -658,10 +838,16 @@ It answers:
 | `origin` | {hash, untrusted} |  |
 | `kept_for` | text | Optional. It justified a merge, and so is kept as long as the repository exists. |
 
+```sh
+SEEN=$(PLUMBLINE_TOKEN=$SECRET plumbline evidence submit shop $NEXT evidence $STEPS --only id)
+REPORT=$(PLUMBLINE_TOKEN=$SECRET plumbline evidence submit shop $NEXT junit $FILE --from "Ada's machine" --only id)
+```
 
 ## Take back match
 
 Takes back that a check matches a claim, whoever accepted it. The check stays linked, and someone can compare the two again.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -692,10 +878,15 @@ It answers:
 | `origin` | {hash, untrusted} |  |
 | `accepted` | {by, at, on, of} | Optional. |
 
+```sh
+plumbline evidence take-back-match shop $CLAIM "$CHECK"
+```
 
 ## Unlink check from claim
 
 Says that a check is not evidence for a claim after all. The check and its results stay.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -711,12 +902,17 @@ It takes:
 | `claim` | text |  |
 | `check` | text |  |
 
+```sh
+plumbline evidence unlink shop $CLAIM "$CHECK"
+```
 
 ## Evidence
 
 What a change claims and what shows that it holds: warnings, claims with their evidence, before and after, the code most worth reading, and what else it may affect.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -734,7 +930,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `change` | {subject, repo, base, head, target, together, producers, open} |  |
+| `change` | {subject, repo, base, head, target, together, stage, producers, open} |  |
 | `summary` | text | One sentence about all of it, worked out from the evidence. |
 | `warnings` | list of {id, kind, path, line, about, before, after, accepted} |  |
 | `claims` | list of {claim, state, standing, support, reviews} |  |
@@ -750,10 +946,15 @@ It answers:
 | `added` | number |  |
 | `removed` | number |  |
 
+```sh
+plumbline evidence view pull:$PULL
+```
 
 ## Withdraw claim
 
 Stops counting a claim, with a reason that stays on record. For whoever it came from, or someone who manages the repository.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -778,4 +979,8 @@ It answers:
 | `claim` | text |  |
 | `disputed` | {by, at, why, origin} | Optional. The author disagrees with it. It still counts. |
 | `withdrawn` | {by, at, why, origin} | Optional. It no longer counts. |
-| `wanted` | {at_least, by, at, why, origin, assignee} | Optional. |
+| `wanted` | {at_least, by, at, why, origin, assignee, on, run, not_started} | Optional. |
+
+```sh
+PLUMBLINE_TOKEN=$SECRET plumbline evidence withdraw-claim shop $CLAIM "It is clear from the number."
+```

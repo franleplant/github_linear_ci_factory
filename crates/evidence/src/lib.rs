@@ -26,6 +26,7 @@ pub mod change;
 pub mod claims;
 pub mod critical;
 pub mod format;
+pub mod glance;
 pub mod impact;
 pub mod intake;
 pub mod links;
@@ -33,6 +34,7 @@ pub mod measure;
 pub mod model;
 pub mod ops;
 pub mod page;
+pub mod pictures;
 pub mod policy;
 pub mod source;
 pub mod standing;
@@ -51,6 +53,7 @@ pub fn register(r: Registry) -> Registry {
         .command::<claims::Withdraw>()
         .command::<claims::Dispute>()
         .command::<claims::Ask>()
+        .command::<claims::StopAsking>()
         .command::<claims::Link>()
         .command::<claims::Unlink>()
         .command::<claims::AcceptMatch>()
@@ -70,6 +73,8 @@ pub fn register(r: Registry) -> Registry {
         .query::<ops::Properties>()
         .query::<ops::ClaimHistory>()
         .query::<ops::About>()
+        .query::<pictures::Show>()
+        .effect(pictures::TAKE, pictures::taken)
         .timer(intake::EXPIRE, intake::expire);
     model::register_events(r)
 }

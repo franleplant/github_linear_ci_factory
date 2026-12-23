@@ -9,6 +9,7 @@
 //! area cannot forget to.
 
 pub mod access;
+mod again;
 pub mod engine;
 pub mod event;
 pub mod follow;
@@ -20,10 +21,15 @@ pub mod reads;
 pub mod record;
 pub mod service;
 pub mod store;
+#[cfg(feature = "stored")]
+mod stored;
 pub mod trust;
 pub mod tx;
+pub mod watch;
 
-pub use access::{Actor, Author, Caps, Client, Grant, Member, MemberKind, Organization, Place, Scope, Subject, Token};
+pub use access::{
+    Actor, Author, Caps, Client, Grant, Member, MemberKind, Organization, Place, Scope, Subject, Taken, Token,
+};
 pub use engine::{Engine, Reply, Request};
 pub use event::{Event, EventType};
 pub use op::{Command, Fault, Operation, Query, Refusal, Registry};

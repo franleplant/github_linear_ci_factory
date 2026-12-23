@@ -92,7 +92,7 @@ impl Mirrors {
         let (name, _) = crate::front::secret()?;
         lock(&self.ways).insert(name.clone(), way.clone());
         let url = format!("http://{}/{name}/x", self.at);
-        let actor = Actor::member(&m.set_by, "mirror");
+        let actor = Actor::member(&m.set_by.member, "mirror");
         let done = match m.direction {
             Direction::From => self.fetch(realm, job, actor, &url),
             Direction::To => self.push(realm, job, actor, &url),

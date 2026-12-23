@@ -1,4 +1,5 @@
 use crate::model::*;
+use crate::teams::{Managers, reason, remember};
 use kernel::access::{TeamMember, names};
 use kernel::tx::Page;
 use kernel::*;
@@ -37,6 +38,7 @@ pub fn found(tx: &mut Tx, organization: &str, owner: &str, how: Founder) -> Resu
                 last_used: None,
                 made_by: None,
                 for_run: None,
+                connection: None,
             };
             tx.put(&Client { id: t.client(), name: t.name.clone(), member: m.id.clone() })?;
             tx.put(&t)?;
@@ -148,6 +150,9 @@ pub struct MemberPage {
     pub teams: Vec<String>,
     /// What they were given, where you can see it.
     pub access: Vec<Grant>,
+    /// Who took away what their role gave them, and why, for themselves and those who manage members.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken: Option<Taken>,
     /// The agents they answer for.
     pub sponsors: Vec<Member>,
     /// What you can do here.
@@ -169,7 +174,10 @@ impl Query for Get {
         let about = view.as_system("the member is known to them", |v| v.get::<Profile>(&member.id))?;
         let mine = me(view)?;
         let actor = mine.as_ref();
+        let may_know = actor.is_some_and(|a| a.id == member.id) || view.level(&Scope::org())? >= Level::Manage;
+        let taken = if may_know { view.taken_from(&member.id, &Scope::org(), Level::Read)? } else { None };
         Ok(MemberPage {
+            taken,
             about: about.map(|p| p.about).unwrap_or_default(),
             paused: member.active && view.is_paused(&member)?,
             teams: teams.into_iter().map(|t| t.team).collect(),
@@ -352,23 +360,28 @@ fn keeps_an_owner(view: &View, without: &Member) -> Result<(), Fault> {
     Err(Fault::conflict("This is the only owner. Make another person an owner first."))
 }
 
-/// Whether leaving would strand others in an organization that nobody owns. The last person can go.
-pub(crate) fn is_needed_owner(view: &View, m: &Member) -> Result<bool, Fault> {
-    if keeps_an_owner(view, m).is_ok() {
-        return Ok(false);
-    }
-    let all = view.as_system("only whether there is another", |v| v.list::<Member>(&(), None, usize::MAX))?;
-    Ok(all.items.iter().any(|o| o.id != m.id && o.is_active_person() && o.role != Role::Outsider))
+/// Whether an organization would be left without a person who owns it, also when nobody else is in
+/// it: it is handed over first (ACC-13).
+pub(crate) fn is_needed_owner(view: &View, m: &Member) -> bool {
+    m.active && keeps_an_owner(view, m).is_err()
 }
 
 fn active(tx: &Tx, id: &str) -> Result<Member, Fault> {
     tx.get::<Member>(&id.to_owned())?.filter(|m| m.active).ok_or_else(|| Fault::not_found("such member"))
 }
 
+/// What a member can do in the organization itself, by their role.
+fn at_large(tx: &Tx, member: &str) -> Result<Level, Fault> {
+    tx.level_for(&Actor::member(member, "system"), &Scope::org())
+}
+
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct SetRoleIn {
     pub member: String,
     pub role: names::RoleName,
+    /// Why, if they can do less with it. They are shown it. An agent has to say.
+    #[serde(default)]
+    pub why: Option<String>,
 }
 operation!(SetRole: SetRoleIn => Member, "access.set_role", "Change role", "Changes a member's role in the organization. Only an owner can appoint or change owners and administrators.", DESTRUCTIVE);
 impl Command for SetRole {
@@ -382,8 +395,14 @@ impl Command for SetRole {
         if to != Role::Owner {
             keeps_an_owner(tx, &m)?;
         }
+        let why = reason(tx, i.why.as_deref(), rule::rank(to) < rule::rank(from))?;
+        let managers = Managers::of(tx, std::slice::from_ref(&m.id), None)?;
+        let before = at_large(tx, &m.id)?;
         m.role = to;
         tx.put(&m)?;
+        managers.still(tx)?;
+        let levels = (before, at_large(tx, &m.id)?);
+        remember(tx, (&Scope::org(), &Subject::Member(m.id.clone())), levels, false, why)?;
         let e = RoleChanged { member: m.id.clone(), from: from.into(), to: i.role };
         tx.emit(&Scope::org(), &subject(&m.id), &e)?;
         Ok(m)
@@ -395,20 +414,31 @@ pub struct Removed {
     /// The agents they answered for, which can do nothing until someone takes them over.
     pub paused: Vec<Member>,
 }
-operation!(RemoveMember: WhichMember => Removed, "access.remove_member", "Remove from organization", "Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause, and what they made stays.", DESTRUCTIVE);
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct RemoveMemberIn {
+    pub member: String,
+    /// Why. It stays on their page here. An agent has to say, unless it leaves itself.
+    #[serde(default)]
+    pub why: Option<String>,
+}
+operation!(RemoveMember: RemoveMemberIn => Removed, "access.remove_member", "Remove from organization", "Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause, and what they made stays.", DESTRUCTIVE);
 impl Command for RemoveMember {
-    fn run(tx: &mut Tx, i: WhichMember) -> Result<Removed, Fault> {
+    fn run(tx: &mut Tx, i: RemoveMemberIn) -> Result<Removed, Fault> {
         let m = known(tx, &i.member)?;
         if !m.active {
             return Err(Fault::conflict("They have already left."));
         }
+        let why = reason(tx, i.why.as_deref(), m.id != tx.actor().member)?;
         if m.id == tx.actor().member {
             // Leaving is always one's own to decide, but not for a program with a narrower token.
             tx.require(&Scope::member(&m.id), Level::Manage)?;
         } else {
             check_role(tx, me(tx)?.as_ref(), Some(&m), Role::Outsider)?;
         }
-        remove(tx, m)
+        let managers = Managers::of(tx, std::slice::from_ref(&m.id), None)?;
+        let removed = remove(tx, m, why)?;
+        managers.still(tx)?;
+        Ok(removed)
     }
 }
 /// Ends whatever membership is left of someone who deleted their account, and calls them `name`
@@ -417,9 +447,12 @@ pub fn leave_for_good(tx: &mut Tx, m: Member, name: &str) -> Result<(), Fault> {
     end(tx, m, Some(name)).map(|_| ())
 }
 /// Ends a membership.
-pub fn remove(tx: &mut Tx, m: Member) -> Result<Removed, Fault> {
+pub fn remove(tx: &mut Tx, m: Member, why: Option<String>) -> Result<Removed, Fault> {
     keeps_an_owner(tx, &m)?;
-    end(tx, m, None)
+    let (from, had) = (Subject::Member(m.id.clone()), at_large(tx, &m.id)?.max(Level::Read));
+    let removed = end(tx, m, None)?;
+    remember(tx, (&Scope::org(), &from), (had, Level::None), false, why)?;
+    Ok(removed)
 }
 fn end(tx: &mut Tx, mut m: Member, name: Option<&str>) -> Result<Removed, Fault> {
     tx.as_system("what comes with leaving, which was allowed", |tx| {
@@ -428,6 +461,10 @@ fn end(tx: &mut Tx, mut m: Member, name: Option<&str>) -> Result<Removed, Fault>
         }
         for g in tx.by::<Grant>("subject", &("member", &m.id), None, usize::MAX)?.items {
             tx.remove(&g)?;
+        }
+        // What was taken from them before says nothing once they are out. Leaving is kept after this.
+        for t in tx.by::<Taken>("from", &("member", &m.id), None, usize::MAX)?.items {
+            tx.remove(&t)?;
         }
         for t in tx.by::<Token>("member", &(&m.id,), None, usize::MAX)?.items {
             tx.remove(&t)?;
@@ -617,7 +654,7 @@ pub struct ChangeOrganizationIn {
     #[serde(default)]
     pub trusts_members: Option<bool>,
 }
-operation!(ChangeOrganization: ChangeOrganizationIn => Organization, "access.change_organization", "Change organization", "Changes the organization's name, or whether content by any member is trusted.", DESTRUCTIVE);
+operation!(ChangeOrganization: ChangeOrganizationIn => Organization, "access.change_organization", "Change organization", "Changes the organization's name, or whether content by any member is trusted, which only a person can.", DESTRUCTIVE);
 impl Command for ChangeOrganization {
     fn run(tx: &mut Tx, i: ChangeOrganizationIn) -> Result<Organization, Fault> {
         tx.require(&Scope::org(), Level::Manage)?;
@@ -625,7 +662,10 @@ impl Command for ChangeOrganization {
         if let Some(name) = &i.name {
             o.name = named(name)?;
         }
-        o.trusts_members = i.trusts_members.unwrap_or(o.trusts_members);
+        if let Some(trusts) = i.trusts_members.filter(|t| *t != o.trusts_members) {
+            tx.allow(Action::ChangeRules, &Scope::org())?;
+            o.trusts_members = trusts;
+        }
         tx.put(&o)?;
         tx.emit(&Scope::org(), "organization", &OrganizationChanged { trusts_members: o.trusts_members })?;
         Ok(o)

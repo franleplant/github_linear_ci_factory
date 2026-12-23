@@ -251,7 +251,7 @@ export function OneConnection() {
                 {c.tools.length === 0 ? (
                   <p className="muted">{c.trouble ? t("Its tools are not known, because it did not answer.") : t("It is being asked which tools it has.")}</p>
                 ) : (
-                  <ul className="memory">
+                  <ul className="agents-memory">
                     {c.tools.map((y) => (
                       <ToolLine key={y.name} c={c} x={y} can={x.can_manage} />
                     ))}

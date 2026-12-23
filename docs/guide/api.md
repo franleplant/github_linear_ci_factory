@@ -23,6 +23,7 @@ The answer has the `output`, the `events` the request caused, and `seq`, the pos
 | `Idempotency-Key: TEXT` | Repeating the request with the same key has no further effect, and gives the first answer. |
 | `Expect-Version: SUBJECT@VERSION` | Refuses if the object changed since that version, such as `ticket:k3f9@12`. |
 | `Preview: true` | Says what would happen, and changes nothing. |
+| `Suggestion: ID` | You agree to what `search.suggest` worked out. The record says that a model suggested it. Refused if this is not exactly what was suggested. |
 
 ## When it is refused
 
@@ -63,6 +64,8 @@ One request can hold up to 4 MB. Files can be larger, at [their own address](fil
 `GET /api/openapi.json` describes every operation in the OpenAPI format. Many tools turn that into a client for your language.
 
 ## What stays the same
+
+Plumbline is new, and some operations are not settled yet. They can still change without notice. Their [reference](../reference/parity.md) says so, and the description marks them with `x-may-change`. For all others this holds:
 
 The number in the address, `v1`, is the version. Within it, nothing that a program relies on is taken away without at least twelve months' notice:
 

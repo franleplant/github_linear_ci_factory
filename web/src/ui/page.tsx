@@ -1,7 +1,7 @@
 // How every page is laid out, so that the same thing is in the same place in all areas (NAV-1).
 import { useQueries } from "@tanstack/react-query";
 import { ChevronRight, Link2 } from "lucide-react";
-import { type ReactNode, Suspense, useEffect } from "react";
+import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { org } from "../api/client";
 import { t } from "../text";
@@ -85,6 +85,18 @@ function Connected(p: { subject: string }) {
   );
 }
 
+/** Whether the title has scrolled off the top, as it does on small screens. */
+function useGone() {
+  const [gone, setGone] = useState(false);
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const seen = new IntersectionObserver(([e]) => e && setGone(!e.isIntersecting && e.boundingClientRect.top < 0));
+    if (title.current) seen.observe(title.current);
+    return () => seen.disconnect();
+  }, []);
+  return { title, gone };
+}
+
 /**
  * The page of one object. Its state is under its title, what can be done with it is at the top
  * end, facts and connections are at the side, and its conversation is at the bottom.
@@ -114,13 +126,26 @@ export function ObjectPage(p: {
   const kind = p.subject.slice(0, p.subject.indexOf(":"));
   const Discussion = useAreas().find((a) => a.discusses?.includes(kind))?.discussion;
   const copy = () => void copyLink(p.subject);
+  const { title, gone } = useGone();
   useCommand({ id: "copy-link", name: t("Copy link"), keys: "y", icon: <Link2 aria-hidden="true" />, run: copy });
   return (
     <article className="page object" data-sticky={p.sticky} data-wide={p.wide}>
+      {p.sticky && gone && (
+        // Only seen on small screens, and says again what the header does.
+        <div className="slim" inert>
+          <div>
+            <p dir="auto">{p.title}</p>
+            <div className="facts">
+              {p.status}
+              {p.facts}
+            </div>
+          </div>
+        </div>
+      )}
       <header>
         <div>
           <Crumbs crumbs={p.crumbs} />
-          <h1>
+          <h1 ref={title}>
             <bdi>{p.title}</bdi>
           </h1>
           <div className="facts">
@@ -143,6 +168,7 @@ export function ObjectPage(p: {
           {p.children}
           {Discussion && !p.quiet && (
             <Section title={t("Discussion")}>
+              {/* The rest of the page does not wait for it. */}
               <Suspense fallback={<Waiting />}>
                 <Discussion subject={p.subject} />
               </Suspense>
@@ -183,13 +209,13 @@ export function Side(p: { title: string; children: ReactNode }) {
   );
 }
 
-/** Names and values, such as "Priority: High". */
-export function Facts(p: { facts: [string, ReactNode][] }) {
+/** Names and values, such as "Priority: High". `named` says that people chose the names, so they are not translated. */
+export function Facts(p: { facts: [string, ReactNode][]; named?: boolean }) {
   return (
     <dl className="fact-list">
       {p.facts.map(([name, value]) => (
         <div key={name}>
-          <dt>{name}</dt>
+          <dt>{p.named ? <bdi>{name}</bdi> : name}</dt>
           <dd>{value}</dd>
         </div>
       ))}
@@ -199,7 +225,7 @@ export function Facts(p: { facts: [string, ReactNode][] }) {
 
 /**
  * A part of an object with its own permanent address: a comment, an evidence item, a log line
- * (NAV-9). Opening the address scrolls to it and marks it.
+ * (NAV-9). Opening the address unfolds it, scrolls to it and marks it.
  */
 export function Anchored(p: { subject: string; part: string; label: string; children: ReactNode }) {
   const here = decodeURIComponent(useLocation().hash.slice(1)) === p.part;
@@ -211,6 +237,8 @@ export function Anchored(p: { subject: string; part: string; label: string; chil
       ref={(e) => {
         if (here && e && !e.dataset.shown) {
           e.dataset.shown = "yes";
+          // It may be folded away, such as what programs said, or what was settled.
+          for (let fold = e.closest("details"); fold; fold = fold.parentElement?.closest("details") ?? null) fold.open = true;
           e.scrollIntoView({ block: "center" });
         }
       }}

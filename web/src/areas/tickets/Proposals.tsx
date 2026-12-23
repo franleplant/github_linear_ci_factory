@@ -2,7 +2,7 @@
 import { Pencil, Split } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import type { Proposal } from "../../api/ops.gen";
 import { plural, t } from "../../text";
 import { Act, By, Facts, Form, FormButton, Loaded, Notice, ObjectPage, Reference, Row, Rows, Said, Section, SelectField, Side, TextField, Time, Who, useMembers } from "../../ui";
@@ -34,8 +34,8 @@ export function AskForTickets(p: { team: string; ticket?: { id: string; title: s
 }
 
 export function Proposals(p: { team: string }) {
-  const open = useRead("proposals.list", { team: p.team });
-  const over = useRead("proposals.list", { team: p.team, over: true });
+  const open = useAll("proposals.list", { team: p.team });
+  const over = useAll("proposals.list", { team: p.team, over: true });
   const rows = (all: Proposal[], label: string) => (
     <Rows label={label}>
       {all.map((x) => (

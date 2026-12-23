@@ -1,0 +1,457 @@
+// The live page of one run (WF-14). Checks, deployments and agents all look like this.
+import { Bot, ChevronRight, Download, FileText, Lightbulb } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { fileUrl, useAll, useRead } from "../../api/client";
+import type { Artifact, LikelyCause, Ops, Run, RunPauseCause, StepRun } from "../../api/ops.gen";
+import { fromServer, number, plural, rich, shortDate, t } from "../../text";
+import { Act, By, EvidenceOf, Facts, Loaded, More, ObjectPage, Reference, Section, Side, StatusMark, Tag, Time, Who, useNow } from "../../ui";
+import { Cause, Commit, Lasted, PlaceName, PlainLink, Told, Took, Untrusted, dollars, eventOf, itemName, inPlace, size } from "./common";
+import { Log, lineAddress } from "./Log";
+import { RunMark, StepMark } from "./marks";
+import { OpenTerminal } from "./Previews";
+import { TestResults } from "./Tests";
+import { Conditions, WouldDo, expected } from "./Try";
+
+type Detail = Ops["runs.get"]["output"];
+const over = (s: Run["state"]): boolean => ["succeeded", "failed", "cancelled"].includes(s);
+
+const pauses: Record<RunPauseCause, string> = {
+  person: t("Paused by hand"),
+  budget: t("Paused, because a budget cannot cover the next step"),
+  emergency: t("Paused by an emergency stop"),
+  owner: t("Paused, because nobody is accountable for its workflow"),
+  parent: t("Paused with the run that started it"),
+  author: t("Paused, because an agent that added or changed the workflow is paused or gone"),
+};
+
+const causes: Record<LikelyCause["kind"], string> = {
+  change: t("Something in this version"),
+  before: t("It failed before this version too"),
+  unreliable: t("A test that cannot be relied on"),
+  settings: t("How the step is set up"),
+  // The signs are shown, without saying more than they do.
+  unclear: "",
+};
+
+/** The likely cause, with what it goes by (CI-9). */
+function Why(p: { run: Run }) {
+  const why = useRead("runs.explain", { run: p.run.id }).data;
+  if (!why || why.causes.length === 0) return null;
+  return (
+    <Section title={t("Why it probably failed")} actions={<Tag>{t("A suggestion")}</Tag>}>
+      <ul className="workflows-causes">
+        {why.causes.map((c) => (
+          <li key={`${c.at}-${c.item}`}>
+            <strong>
+              <Lightbulb aria-hidden="true" />
+              {causes[c.kind]}
+              {causes[c.kind] ? (
+                <span className="muted">
+                  <bdi>{c.step}</bdi>
+                </span>
+              ) : (
+                <bdi>{c.step}</bdi>
+              )}
+            </strong>
+            <p>{fromServer(c.text)}</p>
+            {c.lines.length > 0 && (
+              <pre className="workflows-quoted">
+                {c.lines.map((l) => (
+                  <a key={l.n} href={`#${lineAddress(c, l.n)}`}>
+                    <span className="log-number">{l.n}</span>
+                    {l.text}
+                  </a>
+                ))}
+              </pre>
+            )}
+            {(c.tests.length > 0 || c.files.length > 0) && (
+              <ul className="signs mono small">
+                {c.tests.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+                {c.files.map((f) => (
+                  <li key={f.path}>
+                    {f.path}
+                    {f.line ? `:${f.line}` : ""} {f.changed && <Tag tone="active">{t("Changed here")}</Tag>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+const repairer = (agent: string, place: string) => `name = "Fix what failed"
+about = "An agent finds the cause of a failed run and says how to repair it"
+on = [{ by_hand = true }]
+inputs = [{ name = "run", about = "The run that failed" }]
+may = { write = ["${place}"] }
+
+[[steps]]
+id = "fix"
+agent = { agent = "${agent}", task = "Find out why the run {{ inputs.run }} failed. If the code is at fault, propose a change on a branch of its own. If not, say what has to change instead." }
+`;
+/** Hands the failure to an agent, through a workflow, so that its limits and access are known (CI-9). */
+function AskAgent(p: { run: Run }) {
+  const go = useNavigate();
+  const helpers = useRead("runs.helpers", { run: p.run.id }).data?.items;
+  const agents = useRead("agents.list", {}, helpers?.length === 0).data;
+  if (!helpers) return null;
+  const first = agents?.items.find((a) => !a.outside && !a.paused);
+  return (
+    <div className="actions">
+      {helpers.slice(0, 3).map((w) => (
+        <Act key={w.id} op="workflows.start" icon={Bot} label={t("Ask an agent: {name}", { name: w.name })} input={{ workflow: w.id, inputs: { run: p.run.id as never } }} onDone={(r) => void go(`/workflows/run/${r.id}`)} />
+      ))}
+      {helpers.length === 0 && first && (
+        <Link className="button" to={inPlace("/workflows/new", p.run.place)} state={{ text: repairer(first.member.id, p.run.place) }}>
+          <Bot aria-hidden="true" />
+          {t("Let an agent fix failures like this")}
+        </Link>
+      )}
+    </div>
+  );
+}
+
+const VIEWED = /^(image|video|audio)\//;
+function Files(p: { files: Artifact[] }) {
+  return (
+    <ul className="workflows-files">
+      {p.files.map((f) => (
+        <li key={`${f.step}/${f.item}/${f.attempt}/${f.name}`}>
+          <a href={fileUrl(f.file)} target="_blank" rel="noreferrer">
+            {VIEWED.test(f.media) || /^text\//.test(f.media) || f.media === "application/pdf" ? <FileText aria-hidden="true" /> : <Download aria-hidden="true" />}
+            <span className="mono">{f.name}</span>
+          </a>
+          {f.format && <Tag><bdi>{f.format}</bdi></Tag>}
+          <span className="muted small">{t("{size}, kept until {day}", { size: size(f.size), day: shortDate(f.until) })}</span>
+          <Link className="small" to={`/workflows/origin?hash=${f.hash}`}>
+            {t("Where it came from")}
+          </Link>
+          {f.media.startsWith("image/") && <img src={fileUrl(f.file)} alt={f.name} loading="lazy" />}
+          {/* biome-ignore lint/a11y/useMediaCaption: it was recorded by a machine, without sound. */}
+          {f.media.startsWith("video/") && <video src={fileUrl(f.file)} controls preload="metadata" />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Output(p: { value: unknown }) {
+  const v = p.value;
+  if (v === null || v === undefined || v === "" || (typeof v === "object" && Object.keys(v).length === 0)) return null;
+  return (
+    <div>
+      <h3>{t("Output")}</h3>
+      <pre className="output">{typeof v === "string" ? v : JSON.stringify(v, null, 2)}</pre>
+    </div>
+  );
+}
+
+function Inside(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[] }) {
+  const s = p.step;
+  const [attempt, setAttempt] = useState<number>();
+  const live = s.state === "running";
+  const shown = attempt ?? s.attempt;
+  const says = p.detail.definition.steps?.[s.at];
+  const logs = !s.items && !s.would && (s.kind === "command" || s.kind === "agent") && s.attempt > 0;
+  return (
+    <div className="step-inside">
+      {s.note && (
+        <p>
+          <Told text={s.note} />
+        </p>
+      )}
+      {s.reused_from && (
+        <p>
+          {p.run.trial
+            ? rich("It took the result that it had in {run}.", { run: <Reference subject={`run:${s.reused_from}`} plain /> })
+            : rich("The result of {run} was used again, because nothing that it depends on had changed.", { run: <Reference subject={`run:${s.reused_from}`} plain /> })}
+        </p>
+      )}
+      <WouldDo step={s} />
+      {s.state === "waiting" && says?.ask && (
+        <p>
+          <bdi>{says.ask.question}</bdi>
+        </p>
+      )}
+      {s.decision && <Reference subject={`decision:${s.decision}`} />}
+      {s.child && <Reference subject={`run:${s.child}`} />}
+      {s.deployment && <Reference subject={`deployment:${s.deployment}`} />}
+      {s.door && <Reference subject={`preview:${s.door}`} />}
+      {s.kind === "command" && !s.items && !s.would && s.attempt > 0 && over(p.run.state) && !p.run.deploys && !p.run.behind && <OpenTerminal step={s} />}
+      {s.state === "unknown" && (
+        <div className="workflows-fact-actions">
+          <Act op="runs.record_step" input={{ run: s.run, at: s.at, item: s.item, done: true }} label={t("It was done")} />
+          <Act op="runs.record_step" input={{ run: s.run, at: s.at, item: s.item, done: false }} label={t("It was not done")} />
+        </div>
+      )}
+      {logs && s.attempt > 1 && (
+        <fieldset className="workflows-choice">
+          <legend className="unseen">{t("Attempt")}</legend>
+          {Array.from({ length: s.attempt }, (_, i) => i + 1).map((n) => (
+            <button key={n} type="button" aria-pressed={n === shown} onClick={() => setAttempt(n)}>
+              {t("Attempt {n}", { n })}
+            </button>
+          ))}
+        </fieldset>
+      )}
+      {logs && <Log key={shown} run={s.run} at={s.at} item={s.item} attempt={shown} live={live && shown === s.attempt} failed={s.state === "failed"} label={t("Log of {step}", { step: s.name })} />}
+      {p.files.length > 0 && <Files files={p.files} />}
+      {!s.items && <Output value={s.output} />}
+    </div>
+  );
+}
+
+/** Where a step was in the time of the whole run, so that what it waited for can be seen. */
+function Bar(p: { step: StepRun; from: number; until: number }) {
+  const { started_at, ended_at, state } = p.step;
+  if (!started_at) return <span className="length" aria-hidden="true" />;
+  const all = Math.max(1, p.until - p.from);
+  const start = Math.max(0, (started_at - p.from) / all);
+  const span = Math.max(0.004, ((ended_at ?? p.until) - started_at) / all);
+  return (
+    <span className="length" aria-hidden="true">
+      <i data-state={state} style={{ marginInlineStart: `${Math.min(99.5, start * 100)}%`, inlineSize: `${Math.min(1 - start, span) * 100}%` }} />
+    </span>
+  );
+}
+
+function Step(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[]; from: number; until: number; open: boolean; onToggle: () => void; children?: ReactNode }) {
+  const s = p.step;
+  const id = `step-${s.at}-${s.item}`;
+  const item = s.item > 0;
+  return (
+    <li className="workflows-step" id={id} data-state={s.state} data-item={item}>
+      <button type="button" className="step-line" aria-expanded={p.open} aria-controls={`${id}-inside`} onClick={p.onToggle}>
+        <ChevronRight aria-hidden="true" className="flip chevron" />
+        <span className="step-name" dir="auto">
+          {item ? itemName(s.each) || t("Part {n}", { n: s.item }) : s.name}
+        </span>
+        {s.reused_from && <Tag>{t("Reused")}</Tag>}
+        {s.items ? <span className="muted small">{plural(s.items, { one: "{n} time", other: "{n} times" })}</span> : null}
+        <Bar {...p} />
+        <span className="step-time small">{s.started_at && <Took from={s.started_at} to={s.ended_at} />}</span>
+        {s.would && s.state === "succeeded" ? <StatusMark mark="dashed">{t("Not done")}</StatusMark> : <StepMark state={s.state} />}
+      </button>
+      <div id={`${id}-inside`} hidden={!p.open}>
+        {p.open && <Inside run={p.run} step={s} detail={p.detail} files={p.files} />}
+        {p.children}
+      </div>
+    </li>
+  );
+}
+
+const named = (hash: string): string | undefined => /^#(?:step|log)-(\d+-\d+)/.exec(hash)?.[1];
+
+function Steps(p: { detail: Detail; files: Artifact[] }) {
+  const { run, steps } = p.detail;
+  const now = useNow();
+  const { hash } = useLocation();
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const from = run.started_at ?? run.created_at;
+  const until = run.ended_at ?? Math.max(now, Date.now());
+  const key = (s: StepRun) => `${s.at}-${s.item}`;
+  const leaves = steps.filter((s) => !s.items);
+  // One opens by itself: the one in the address, the first that failed, or the one being done.
+  const main = named(hash) ?? key(leaves.find((s) => s.state === "failed") ?? leaves.find((s) => s.state === "unknown" || s.state === "running" || s.state === "waiting") ?? ({ at: -1, item: 0 } as StepRun));
+  const isOpen = (s: StepRun) => toggled[key(s)] ?? (Boolean(s.would) || key(s) === main || (s.item === 0 && Boolean(s.items) && main.startsWith(`${s.at}-`)));
+  const one = (s: StepRun, children?: ReactNode) => (
+    <Step
+      key={key(s)}
+      run={run}
+      step={s}
+      detail={p.detail}
+      files={p.files.filter((f) => f.step === s.id && f.item === s.item)}
+      from={from}
+      until={until}
+      open={isOpen(s)}
+      onToggle={() => setToggled({ ...toggled, [key(s)]: !isOpen(s) })}
+    >
+      {children}
+    </Step>
+  );
+  return (
+    <Section title={t("Steps")}>
+      <ol className="workflows-steps">
+        {steps
+          .filter((s) => s.item === 0)
+          .sort((a, b) => a.at - b.at)
+          .map((s) => {
+            const items = steps.filter((x) => x.at === s.at && x.item > 0).sort((a, b) => a.item - b.item);
+            return one(s, items.length > 0 && <ol className="workflows-steps">{items.map((x) => one(x))}</ol>);
+          })}
+      </ol>
+    </Section>
+  );
+}
+
+function Actions(p: { detail: Detail }) {
+  const { run, at } = p.detail;
+  const go = useNavigate();
+  const expect = { subject: `run:${run.id}`, version: at };
+  const open = (r: Run) => void go(`/workflows/run/${r.id}`);
+  if (!over(run.state))
+    return (
+      <>
+        {run.state === "paused" ? <Act op="runs.resume" input={{ run: run.id }} primary /> : run.state !== "cancelling" && <Act op="runs.pause" input={{ run: run.id }} expect={expect} />}
+        {run.state !== "cancelling" && <Act op="runs.cancel" input={{ run: run.id }} />}
+      </>
+    );
+  if (run.deploys || run.behind) return null;
+  if (run.trial)
+    return (
+      <Link className="button primary" to={`/workflows/w/${run.workflow}/test`}>
+        {t("Test again")}
+      </Link>
+    );
+  return (
+    <>
+      {run.state !== "succeeded" && <Act op="runs.rerun" input={{ run: run.id, from_failed: true }} label={t("Run again from the failure")} primary onDone={open} />}
+      <Act op="runs.rerun" input={{ run: run.id }} {...(run.state === "succeeded" ? { primary: true } : { label: t("Run all again") })} onDone={open} />
+    </>
+  );
+}
+
+export function OneRun() {
+  const { id = "" } = useParams();
+  const read = useRead("runs.get", { run: id });
+  const files = useAll("runs.files", { run: id });
+  return (
+    <Loaded read={read}>
+      {(d) => {
+        const { run, money, definition } = d;
+        const event = eventOf(run);
+        const inputs = Object.entries(run.inputs as Record<string, unknown>);
+        const facts: [string, ReactNode][] = [
+          [t("Workflow"), <Reference key="w" subject={`workflow:${run.workflow}`} plain />],
+          [t("Version"), run.trial?.changed ? t("Text that is not saved") : run.edited ? t("{n}, from its branch", { n: run.version }) : number(run.version)],
+          [t("Where"), <PlaceName key="p" scope={run.place} />],
+          ...(run.contents ? [[t("Commit"), <Link key="c" to={`/workflows/checks/${run.contents.repo}/${run.contents.commit}`} title={t("All checks on this version")}><Commit id={run.contents.commit} /></Link>] as [string, ReactNode]] : []),
+          ...(event?.subject && !event.subject.startsWith("repo:") && event.subject !== `workflow:${run.workflow}` ? [[t("About"), <Reference key="e" subject={event.subject} />] as [string, ReactNode]] : []),
+          ...(event?.actor ? [[t("Caused by"), <Who key="a" id={event.actor} />] as [string, ReactNode]] : []),
+          [t("Started"), <Time key="t" at={run.started_at ?? run.created_at} />],
+          [t("Worked for"), run.since ? <Took from={run.since - run.worked} /> : <Lasted ms={run.worked} />],
+        ];
+        return (
+          <ObjectPage
+            key={run.id}
+            subject={`run:${run.id}`}
+            title={run.name}
+            crumbs={[
+              { name: t("Workflows"), to: "/workflows/runs" },
+              { name: definition.name, to: `/workflows/w/${run.workflow}` },
+            ]}
+            status={<RunMark run={run} />}
+            facts={
+              <>
+                <span>
+                  <Cause run={run} />
+                </span>
+                {run.untrusted && <Untrusted />}
+                {run.started_at && <Took from={run.started_at} to={run.ended_at} />}
+                {run.trial ? <span className="tabular">{t("Would cost about {amount}", { amount: dollars(expected(d.steps)) })}</span> : money && <span className="tabular">{dollars(money.spent)}</span>}
+              </>
+            }
+            actions={<Actions detail={d} />}
+            side={
+              <>
+                <Side title={t("About this run")}>
+                  <Facts facts={facts} />
+                </Side>
+                {inputs.length > 0 && (
+                  <Side title={t("Given")}>
+                    <Facts named facts={inputs.map(([k, v]) => [k, <bdi key={k}>{typeof v === "string" ? v : JSON.stringify(v)}</bdi>])} />
+                  </Side>
+                )}
+                {money && (
+                  <Side title={t("Cost")}>
+                    <Money money={money} />
+                  </Side>
+                )}
+              </>
+            }
+          >
+            {run.pause && !over(run.state) && (
+              <p className="notice boxed">
+                <span>{pauses[run.pause.cause]}</span>
+                {run.pause.by && <By of={run.pause.by} />}
+                {run.pause.cause !== "emergency" && (
+                  <span className="muted">
+                    {rich("If nobody resumes it, it is cancelled {when}", { when: <Time at={run.pause.until} /> })}
+                  </span>
+                )}
+              </p>
+            )}
+            {run.note && !run.pause && (
+              <p className="run-note" data-state={run.state}>
+                <Told text={run.note} /> {run.ahead && <PlainLink to={`/workflows/run/${run.ahead}`}>{t("Open that run")}</PlainLink>}
+              </p>
+            )}
+            {d.led_by.length > 1 && (
+              <nav aria-label={t("What led here")}>
+                <ol className="workflows-chain">
+                  {d.led_by.map((r) => (
+                    <li key={r.run}>
+                      <PlainLink to={`/workflows/run/${r.run}`}>
+                        <bdi>{r.name}</bdi>
+                      </PlainLink>
+                    </li>
+                  ))}
+                  <li aria-current="page">
+                    <bdi>{run.name}</bdi>
+                  </li>
+                </ol>
+              </nav>
+            )}
+            <Conditions run={run} definition={definition} />
+            {run.state === "failed" && !run.trial && (
+              <>
+                <Why run={run} />
+                <AskAgent run={run} />
+              </>
+            )}
+            <Steps detail={d} files={files.data?.items ?? []} />
+            <TestResults run={run.id} workflow={run.workflow} parts={d.steps} />
+            <EvidenceOf subject={`run:${run.id}`} />
+            <AllFiles run={run.id} />
+          </ObjectPage>
+        );
+      }}
+    </Loaded>
+  );
+}
+
+/** How much of what may be spent is spent, and set aside for work in progress. */
+export function Money(p: { money: NonNullable<Detail["money"]> }) {
+  const { limit, spent, aside } = p.money;
+  const share = (n: number) => ({ inlineSize: `${limit > 0 ? Math.min(100, (100 * n) / limit) : 0}%` });
+  return (
+    <div className="money">
+      <span className="workflows-share" aria-hidden="true">
+        <i data-tone={spent + aside >= limit ? "bad" : "text"} style={share(spent)} />
+        <i style={share(aside)} />
+      </span>
+      <span className="tabular">{t("{spent} of {limit}", { spent: dollars(spent), limit: dollars(limit) })}</span>
+      {aside > 0 && <span className="muted tabular">{t("{amount} set aside for what is being done", { amount: dollars(aside) })}</span>}
+    </div>
+  );
+}
+
+function AllFiles(p: { run: string }) {
+  const [more, setMore] = useState(false);
+  const read = useAll("runs.files", { run: p.run });
+  const all = read.data?.items ?? [];
+  if (all.length === 0) return null;
+  const shown = more ? all : all.slice(0, 8);
+  return (
+    <Section title={t("Files")}>
+      <Files files={shown} />
+      <More next={shown.length < all.length ? "more" : null} onMore={() => setMore(true)} />
+    </Section>
+  );
+}

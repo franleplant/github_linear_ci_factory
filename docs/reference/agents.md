@@ -9,6 +9,8 @@ Says that something an agent learned from outside can be relied on. Until a pers
 
 A person has to confirm it with their own sign-in.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `agents_accept_memory` |
@@ -33,14 +35,19 @@ It answers:
 | `untrusted` | yes or no | Written after reading something from outside that nobody had accepted. |
 | `accepted` | {member, at} | Optional. |
 | `run` | text | The run it was learned in. |
-| `corrected_by` | text | Optional. The person who last changed what it says, if one did. |
+| `corrected_by` | {member, client, run} | Optional. The person who last changed what it says, if one did. |
 | `at` | number |  |
 | `seq` | number |  |
 
+```sh
+plumbline agents accept-memory $TRIAGE k3f9a   # refused
+```
 
 ## Add ready-made workflow
 
 Creates a workflow that comes with the product, and the agents that work in it. You answer for both. It starts nothing until it is turned on.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -63,14 +70,19 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `workflow` | {id, place, owner, name, about, status, version, latest, path, of_agent, listens, missed, created_at, created_by} |  |
+| `workflow` | {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, uses, shared, held, repairs, missed, created_at, created_by} |  |
 | `agents` | list of {id, version, definition} | The agents that work in it. Those there already that could do the work are used again. |
 | `waits_for` | list of text | Places its agents cannot reach yet, because you do not manage them. Someone who does can give them access. |
 
+```sh
+plumbline agents add-ready-made goal-to-tickets --team team:core
+```
 
 ## Assign a task to an agent
 
 Starts an agent on a task of its own. It can do no more for you than you could, and tells how it went when it is done.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -94,29 +106,37 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `cases` | list of {step, test, seed} | Optional. Failures of earlier runs that this one has to try again. |
+| `deploys` | {deployment, target, phase, percent, from, at} | Optional. The part of a deployment that it carries out, if it was started for one. |
+| `behind` | {door, kind, at} | Optional. For a run that keeps a preview or a terminal open. |
+| `trial` | {by, changed, would_not, conditions, steps} | Optional. For a test, which shows what the workflow would do. |
 | `workflow` | text |  |
 | `version` | number |  |
 | `place` | text |  |
 | `name` | text |  |
 | `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
 | `note` | text | In words, why it is where it is: what it waits for, or how it ended. |
-| `cause` | {by, event, member, run, repeats, replays} |  |
+| `cause` | {by, event, author, run, repeats, replays} |  |
 | `about` | text | Runs about the same subject take turns. |
+| `ahead` | text | Optional. The earlier run that has to end before this one starts. |
 | `contents` | {repo, commit} | Optional. The contents its checks speak about. |
 | `inputs` | JSON |  |
 | `output` | JSON | Optional. What it gives back to a run that started it. |
 | `depth` | number | How many runs led to this one. |
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
+| `audience` | text | Optional. Where its result will be read, if it sees only what everyone there may see. |
 | `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
+| `under` | list of list | Optional. The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too. |
 | `untrusted` | yes or no | It has executed or read untrusted content. |
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
+| `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
-| `pause` | {cause, by, at, until, was_cancelling} | Optional. |
+| `pause` | {cause, by, at, until, was_cancelling, told} | Optional. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
 | `started_at` | number | Optional. |
 | `ended_at` | number | Optional. |
 | `worked` | number | Milliseconds spent running, up to `since`. Waiting and pauses do not count. |
+| `waited` | number | Optional. Milliseconds that its steps were ready and waited for a machine. |
 | `since` | number | Optional. |
 | `limits` | {minutes, dollars, at_once, per_hour, overlap, paused_hours} |  |
 | `draws` | list of text | The budgets it draws on, its own first. |
@@ -124,12 +144,17 @@ It answers:
 | `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
 | `alarm` | number | Optional. When it next looks at its own time limits. |
 
+```sh
+RUN=$(plumbline agents assign $TRIAGE "Find tickets about the same thing" --place team:core --dollars 0.2 --only id)
+```
 
 ## Check an agent
 
 Finds the mistakes in the description of an agent without saving it, and turns its text into a form or a form into text.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -156,9 +181,123 @@ It answers:
 plumbline agents check --text - < triage.toml
 ```
 
+## Compare versions of an agent
+
+Has two versions of an agent do the same past tasks again, to compare how they went, what they cost and how long they took. They only rehearse: nothing they do is kept. It costs what the models cost, for each version and task.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_compare` |
+| Command line | `plumbline agents compare` |
+| API | `POST /api/v1/ORGANIZATION/agents.compare` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text | Its identifier or its name. |
+| `first` | number | The versions to compare. |
+| `second` | number |  |
+| `tasks` | list of text | Optional. Runs whose tasks they do again. The agent's latest ones, if left out. |
+| `most` | number | Optional. How many of the latest tasks, up to 100. 20 if left out. |
+| `dollars` | number | Optional. The most that one version may spend on one task. What the agent may spend, if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `agent` | text |  |
+| `first` | number | The versions that are compared. |
+| `second` | number |  |
+| `by` | {member, client, run} |  |
+| `at` | number |  |
+| `tasks` | list of {past, first, second, judged} |  |
+
+```sh
+COMPARISON=$(plumbline agents compare $TRIAGE 1 2 --most 10 --only id)
+```
+
+## Comparison of two versions
+
+How two versions of an agent did on the same past tasks: how each task went, what it cost and how long it took. It says how many tasks count, and names a better version only if there were enough.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_comparison` |
+| Command line | `plumbline agents comparison` |
+| API | `POST /api/v1/ORGANIZATION/agents.comparison` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `comparison` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `agent` | text |  |
+| `first` | number |  |
+| `second` | number |  |
+| `by` | {member, client, run} |  |
+| `at` | number |  |
+| `counted` | number | How many tasks both versions finished. Only these count. |
+| `open` | number | Tasks that are still being done. |
+| `hidden` | number | Tasks left out because you cannot read all that was read for them. |
+| `totals` | list of {done, partly, failed, cost, time} |  |
+| `outcome` | {first, second, same, verdict} | By how each went, as the agent says or as a person judged it. |
+| `cost` | {first, second, same, verdict} | Only tasks that neither version failed. |
+| `time` | {first, second, same, verdict} |  |
+| `tasks` | list of {past, task, first, second, judged} |  |
+
+```sh
+plumbline agents comparison $COMPARISON
+```
+
+## Comparisons of an agent
+
+Which versions of an agent were compared with each other, the latest first.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_comparisons` |
+| Command line | `plumbline agents comparisons` |
+| API | `POST /api/v1/ORGANIZATION/agents.comparisons` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text | Its identifier. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {id, first, second, tasks, by, at} | The latest first. |
+
+```sh
+plumbline agents comparisons $TRIAGE
+```
+
 ## Correct what an agent remembers
 
 Changes one thing that an agent remembers. It works by your words from its next task on.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -185,16 +324,58 @@ It answers:
 | `untrusted` | yes or no | Written after reading something from outside that nobody had accepted. |
 | `accepted` | {member, at} | Optional. |
 | `run` | text | The run it was learned in. |
-| `corrected_by` | text | Optional. The person who last changed what it says, if one did. |
+| `corrected_by` | {member, client, run} | Optional. The person who last changed what it says, if one did. |
 | `at` | number |  |
 | `seq` | number |  |
 
+```sh
+plumbline agents correct-memory $TRIAGE k3f9a "Payments are in the repository shop"   # refused
+```
+
+## Write from a description
+
+Has a model write a workflow or an agent from what you want in your own words, or change one you have. It takes a moment: read it with agents.get_draft. Nothing is saved until you save the text.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_draft` |
+| Command line | `plumbline agents draft` |
+| API | `POST /api/v1/ORGANIZATION/agents.draft` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `what` | workflow\|agent |  |
+| `wish` | text | What it should do, or what should change, in your words. |
+| `text` | text | Optional. The text to change. Leave out for something new. |
+| `place` | text | Optional. Where a workflow belongs, such as `team:core`. Not for an agent. |
+| `model` | text | Optional. The model that writes it, such as `claude-opus-5-6`. The organization's first one if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `state` | writing\|ready\|unclear\|failed |  |
+| `text` | text | What it wrote, once it is ready. It is not saved. |
+| `said` | text | What the model says about it, or why there is no text. |
+| `model` | text | The model that writes it. |
+| `cost` | number | What it cost so far, in millionths of a dollar. |
+
+```sh
+DRAFT=$(plumbline agents draft agent "Answer questions about our refund rules" --only id)
+```
 
 ## Flow of work
 
 All work of all workflows at once: what is waiting, running, blocked on a person and done, with how much ended, what failed and what it cost.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -218,12 +399,17 @@ It answers:
 | `stops` | list of {place, by, at} | Emergency stops in force. |
 | `cut` | yes or no | There was more than could be counted, so the numbers are too low. |
 
+```sh
+plumbline agents flow --days 14
+```
 
 ## Make an agent forget
 
 Removes one thing that an agent remembers, or everything that you can see of it. It cannot be brought back.
 
 Has consequences that are hard to undo. Preview it first.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -244,12 +430,17 @@ It answers:
 |---|---|---|
 | `removed` | number |  |
 
+```sh
+plumbline agents forget $TRIAGE
+```
 
 ## Agent
 
 One agent: how it should work, its model, what it may use and where, its limits, and who answers for it.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -268,7 +459,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `member` | {id, name, kind, role, sponsor, created_by, account, active} |  |
+| `member` | {id, name, kind, role, sponsor, created_by, changed_by, account, active} |  |
 | `agent` | {id, version, definition} | Optional. Absent for an agent that works outside Plumbline. |
 | `text` | text | Optional. Its text. Absent if it names places you cannot see. |
 | `paused` | yes or no |  |
@@ -279,9 +470,84 @@ It answers:
 plumbline agents get $TRIAGE --version 1
 ```
 
+## Read a draft
+
+What became of a workflow or an agent that you had written from a description.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_get_draft` |
+| Command line | `plumbline agents get-draft` |
+| API | `POST /api/v1/ORGANIZATION/agents.get_draft` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `draft` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `state` | writing\|ready\|unclear\|failed |  |
+| `text` | text | What it wrote, once it is ready. It is not saved. |
+| `said` | text | What the model says about it, or why there is no text. |
+| `model` | text | The model that writes it. |
+| `cost` | number | What it cost so far, in millionths of a dollar. |
+
+```sh
+plumbline agents get-draft $DRAFT
+```
+
+## Judge a task
+
+Says which version did a task better, after reading what both did. That counts instead of how the agents say it went.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_judge` |
+| Command line | `plumbline agents judge` |
+| API | `POST /api/v1/ORGANIZATION/agents.judge` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `comparison` | text |  |
+| `task` | text | The run that did the task in the past. |
+| `better` | first\|second\|same | Optional. Which did it better. Leave it out to go by what the agents say again. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `agent` | text |  |
+| `first` | number | The versions that are compared. |
+| `second` | number |  |
+| `by` | {member, client, run} |  |
+| `at` | number |  |
+| `tasks` | list of {past, first, second, judged} |  |
+
+```sh
+plumbline agents judge $COMPARISON $RUN --better second   # refused
+```
+
 ## Lift emergency stop
 
 Lets agents work again. Runs that were paused stay paused unless you choose to continue them all.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -312,6 +578,8 @@ The agents of the organization: what each is for, the model it thinks with, and 
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `agents_list` |
@@ -335,6 +603,8 @@ What an agent keeps from one task to the next, and where each thing came from. Y
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `agents_memory` |
@@ -356,12 +626,54 @@ It answers:
 | `items` | list of {id, agent, text, sources, untrusted, accepted, run, corrected_by, at, seq, held_back, from, can_change} | Latest first. |
 | `next` | number | Optional. Give this as `after` for more. |
 
+```sh
+plumbline agents memory $TRIAGE
+```
+
+## Quality of work
+
+What became of the changes that a workflow or an agent made: how many were merged, taken back, sent back by a reviewer or abandoned, about how much time people spent on them, and what a merged change cost. Only work in places you can read is counted.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_quality` |
+| Command line | `plumbline agents quality` |
+| API | `POST /api/v1/ORGANIZATION/agents.quality` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text | Optional. Either a workflow, or an agent. |
+| `agent` | text | Optional. |
+| `weeks` | number | Optional. How far to look back, up to 52. 12 if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `total` | {runs, cost, open, merged, reverted, abandoned, sent_back, human} |  |
+| `cost_of_merged` | number | Optional. What everything cost for each change that was merged and stayed, in millionths of a dollar. Absent if there is none. |
+| `weeks` | list of {until, quality} | Oldest first. Work counts in the week in which it began. |
+| `versions` | list of {version, quality} | Latest first. |
+| `changes` | list of {subject, place, run, workflow, version, agent, agent_version, became, sent_back, human, seen, at} | The latest changes. |
+| `cut` | yes or no | There was more than could be counted. |
+
+```sh
+plumbline agents quality --agent $TRIAGE
+```
 
 ## Ready-made workflows
 
 Workflows that you can add as they are, with the agents that work in them. Once added, they are yours to change.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -375,10 +687,15 @@ It answers:
 |---|---|---|
 | `items` | list of {id, name, about, group, asks, starts, agents} |  |
 
+```sh
+plumbline agents ready-made
+```
 
 ## Save agent
 
 Creates an agent from its text or its form, or saves a new version of one. You answer for an agent you create, and it can never do more than you can. Where you manage a place it asks for, it is given access there.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -411,6 +728,8 @@ TRIAGE=$(plumbline agents save --text - --only agent.id < triage.toml)
 
 Changes the most a working agent may cost in this step. The budgets of its run, workflow, team and organization still hold.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `agents_set_limit` |
@@ -426,12 +745,17 @@ It takes:
 | `item` | number | Optional. For a step with `each`, which item, from 1. |
 | `dollars` | number | The most this step may cost in all, what it cost already included. |
 
+```sh
+plumbline agents set-limit $RUN 0 1   # refused
+```
 
 ## Stop all agents
 
 Stops all agent activity in a place at once. Every agent run there pauses, nothing is cleaned up, and no new one starts until it is lifted.
 
 Has consequences that are hard to undo. Preview it first.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -450,7 +774,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `place` | text |  |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number |  |
 
 ```sh
@@ -460,6 +784,8 @@ plumbline agents stop-all team:core
 ## Tell a working agent
 
 Sends a message to an agent while it works. It reads it before it goes on thinking, and treats it as part of its task.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -476,12 +802,17 @@ It takes:
 | `item` | number | Optional. For a step with `each`, which item, from 1. |
 | `text` | text |  |
 
+```sh
+plumbline agents tell $RUN 0 "Only look at open tickets."   # refused
+```
 
 ## Record of an agent
 
 Everything an agent was told, said, did and got back in a step of a run, in order. It can be searched.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -506,12 +837,18 @@ It answers:
 | `items` | list of {run, at, item, number, time, part} |  |
 | `next` | number | Optional. Where to go on, if there is more. |
 
+```sh
+plumbline agents transcript $RUN 0 --search tickets
+plumbline agents transcript $RUN 0
+```
 
 ## Versions of an agent
 
 Every version of an agent, newest first, with who saved it and when.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -542,6 +879,8 @@ How far an agent is with its step of a run: its plan, what it does now, and what
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `agents_work` |
@@ -561,3 +900,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `work` | {agent, agent_version, model, phase, plan, guidance, helpers, now, cost, limit, used, requests, entries, started_at, ended_at, can_steer, outcome} | Optional. Absent if the agent has not begun. |
+
+```sh
+plumbline agents work $RUN 0
+```

@@ -47,6 +47,12 @@ pub struct Action {
     /// The operation that does it, and what to give it.
     pub op: String,
     pub input: Value,
+    /// What happens then, where whoever asks said so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub then: Option<String>,
+    /// Whoever asks would take this one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub recommended: bool,
 }
 /// Something that needs you.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -58,6 +64,9 @@ pub struct Need {
     pub kind: NeedKind,
     /// What it needs from you, in one sentence.
     pub what: String,
+    /// The beginning of what someone wrote to you, where that is what needs you.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said: Option<String>,
     /// The members who cannot go on until you did it.
     pub holds_up: Vec<String>,
     /// How many tickets and other pieces of work wait for it.
@@ -135,6 +144,9 @@ pub struct Home {
     pub more: usize,
     /// What your agents are doing, those that are stuck first.
     pub agents: Vec<AgentNow>,
+    /// How many more agents you answer for. Those shown are the ones that do something, as far as
+    /// there are any.
+    pub more_agents: usize,
     /// What landed since your last visit and concerns you, the latest first: your work, your
     /// agents' work, and what you follow.
     pub landed: Vec<LandedThing>,
@@ -148,7 +160,7 @@ pub struct Home {
 pub struct Desk {
     /// What needs whoever asks, who is in these teams.
     pub needs: fn(&View, &[String]) -> Result<Vec<Need>, Fault>,
-    /// The kinds of objects that `needs` says everything about, apart from decisions.
+    /// The kinds of objects that `needs` says everything about.
     pub kinds: &'static [&'static str],
     /// What an agent is doing, as far as whoever asks can see it.
     pub doing: fn(&View, &str) -> Result<Vec<AgentWork>, Fault>,
@@ -156,7 +168,7 @@ pub struct Desk {
     pub finished: fn(&View, u64) -> Result<AllFinished, Fault>,
 }
 
-operation!(Show: Nothing => Home, "home.show", "Now", "What needs you now: decisions, reviews, your tickets and changes, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit.");
+operation!(Show: Nothing => Home, "home.show", "Now", "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit.");
 impl Query for Show {
     fn run(v: &View, _: Nothing) -> Result<Home, Fault> {
         let me = me(v)?;
@@ -177,7 +189,7 @@ impl Query for Show {
 
         let mut agents = Vec::new();
         for (kind, id) in [("member", &me)].into_iter().chain(teams.iter().map(|t| ("team", t))) {
-            for a in v.by::<Member>("sponsor", &(kind, id), None, MOST)?.items {
+            for a in v.by::<Member>("sponsor", &(kind, id), None, usize::MAX)?.items {
                 if a.active && a.is_agent() {
                     agents.push(AgentNow { work: (desk.doing)(v, &a.id)?, agent: a.id });
                 }
@@ -205,7 +217,10 @@ impl Query for Show {
             }
             landed.push(LandedThing { about: f.about, title: f.title, by: f.by, why, at: f.at });
         }
-        Ok(Home { needs, more, agents, landed, more_landed, last_visit })
+        // Only now, because what landed can be the work of an agent that is not shown.
+        let more_agents = agents.len().saturating_sub(MOST);
+        agents.truncate(MOST);
+        Ok(Home { needs, more, agents, more_agents, landed, more_landed, last_visit })
     }
 }
 
@@ -262,10 +277,13 @@ fn asked(v: &View, me: &str, said: &[&str], needs: &mut Vec<Need>) -> Result<(),
                 continue;
             }
             let is_said = item.about.split_once(':').is_some_and(|(kind, _)| said.contains(&kind));
+            if is_said {
+                continue;
+            }
             for l in item.lines.into_iter().rev().filter(|l| l.open) {
                 let kind = match l.kind {
                     Kind::Decision => NeedKind::Decision,
-                    Kind::Request if l.waits_for.is_some() && !is_said => NeedKind::Request,
+                    Kind::Request if l.waits_for.is_some() => NeedKind::Request,
                     _ => continue,
                 };
                 if v.level(&l.place)? < Level::Read {
@@ -277,6 +295,7 @@ fn asked(v: &View, me: &str, said: &[&str], needs: &mut Vec<Need>) -> Result<(),
                     place: l.place,
                     kind,
                     what: l.what,
+                    said: None,
                     holds_up: l.by.map(|b| b.member).into_iter().filter(|m| m != me).collect(),
                     work: 0,
                     urgent: false,

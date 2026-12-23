@@ -45,6 +45,19 @@ pub fn headers_agree<'a>(message: &Value, header: impl Fn(&str) -> Option<&'a st
         return Err(error(id, -32022, "Unsupported protocol version", data));
     }
     let newer = said == Some(NEWER) || header("mcp-protocol-version") == Some(NEWER);
+    // A notification has no answer, so nothing depends on what its sender can do.
+    if newer && !id.is_null() {
+        for (field, there) in [(VERSION, said.is_some()), (ABILITIES, params["_meta"][ABILITIES].is_object())] {
+            if !there {
+                return Err(error(
+                    id,
+                    -32602,
+                    &format!("Every request of this version has {field} in _meta."),
+                    Value::Null,
+                ));
+            }
+        }
+    }
     for (name, said, needed) in [
         ("mcp-protocol-version", said, newer),
         ("mcp-method", message["method"].as_str(), newer),
@@ -75,8 +88,33 @@ fn area(op: &str) -> &str {
     op.split('.').next().unwrap_or_default()
 }
 
+/// The older version can only promise and give objects. A client that checks would drop every tool
+/// because of one that gives a list, so there such an answer is only text.
+fn is_object(o: &OpInfo) -> bool {
+    o.output.get("type").is_some_and(|t| t == "object")
+}
+
+/// Says it in the words that clients know. Leaves out how Rust stores a number, which some warn
+/// about for each, and writes a field that can hold anything as `{}`, because a client for the
+/// older version would drop every tool for a field that is described with `true`.
+fn usual(schema: &mut Value) {
+    match schema {
+        Value::Object(o) => {
+            if o.get("format").and_then(Value::as_str).is_some_and(|f| f.starts_with("uint") || f.starts_with("int")) {
+                o.remove("format");
+            }
+            if let Some(Value::Object(fields)) = o.get_mut("properties") {
+                fields.values_mut().filter(|f| **f == true).for_each(|f| *f = json!({}));
+            }
+            o.values_mut().for_each(usual);
+        }
+        Value::Array(a) => a.iter_mut().for_each(usual),
+        _ => {}
+    }
+}
+
 /// One operation as a tool.
-fn tool(o: &OpInfo) -> Value {
+fn tool(o: &OpInfo, newer: bool) -> Value {
     let mut input = Value::from(o.input.clone());
     let mut output = Value::from(o.output.clone());
     if input["type"].is_null() {
@@ -123,10 +161,16 @@ fn tool(o: &OpInfo) -> Value {
     } else {
         o.about.into()
     };
-    json!({
+    usual(&mut input);
+    usual(&mut output);
+    let mut tool = json!({
         "name": tool_name(o.name), "title": o.title, "description": about,
-        "inputSchema": input, "outputSchema": output, "annotations": annotations
-    })
+        "inputSchema": input, "annotations": annotations
+    });
+    if newer || is_object(o) {
+        tool["outputSchema"] = output;
+    }
+    tool
 }
 
 pub struct Caller<'a> {
@@ -213,7 +257,7 @@ pub fn answer(c: &Caller, message: &Value) -> Option<Value> {
             cached(v, "public", HOUR)
         }
         "tools/list" => {
-            let tools: Vec<Value> = r.ops.values().filter(|o| chosen(o.name)).map(tool).collect();
+            let tools: Vec<Value> = r.ops.values().filter(|o| chosen(o.name)).map(|o| tool(o, newer)).collect();
             cached(json!({ "tools": tools }), "public", HOUR)
         }
         "resources/list" => cached(json!({ "resources": resources::list(r, &chosen) }), "public", HOUR),
@@ -273,6 +317,26 @@ pub fn look(c: &Caller, uri: &str) -> Result<Value, Fault> {
     Ok(c.run(request)?.output)
 }
 
+/// Takes the pictures out of an answer, in order: `base64` beside a `media` that says it is one, or
+/// beside a `file` that does (MCP-13). `keep` leaves the letters in, for a program that asks for all.
+fn lift(v: &mut Value, keep: bool, found: &mut Vec<Value>) {
+    const SEEN: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+    match v {
+        Value::Object(o) => {
+            let media = o.get("media").or_else(|| o.get("file")?.get("media")).and_then(Value::as_str);
+            if let (Some(media), Some(Value::String(data))) = (media.filter(|m| SEEN.contains(m)), o.get("base64")) {
+                found.push(json!({ "type": "image", "data": data, "mimeType": media }));
+                if !keep {
+                    o.insert("base64".into(), Value::Null);
+                }
+            }
+            o.values_mut().for_each(|v| lift(v, keep, found));
+        }
+        Value::Array(a) => a.iter_mut().for_each(|v| lift(v, keep, found)),
+        _ => {}
+    }
+}
+
 fn call(c: &Caller, op: &'static str, params: &Value, newer: bool) -> Result<Value, Fault> {
     let mut input = params["arguments"].clone();
     let how = input.as_object_mut().and_then(|o| o.remove("_request")).unwrap_or_default();
@@ -316,11 +380,23 @@ fn call(c: &Caller, op: &'static str, params: &Value, newer: bool) -> Result<Val
         }
         Err(f) => return Err(f),
     };
+    let mut output = output;
+    // A model cannot see a picture that is spelled out in letters.
+    let mut pictures = Vec::new();
+    lift(&mut output, how["full"] == true, &mut pictures);
+    let content = |v: &Value| {
+        let mut all = vec![json!({ "type": "text", "text": v.to_string() })];
+        all.extend(pictures.iter().cloned());
+        Value::from(all)
+    };
     let output = if is_query && how["full"] != true {
         let from = serde_json::from_value(how["from"].clone()).unwrap_or_default();
         compact::compact(&output, &from, compact::LIMIT)
     } else {
         output
     };
-    Ok(json!({ "content": text(&compact::brief(&output)), "structuredContent": output, "isError": false }))
+    if !newer && !output.is_object() {
+        return Ok(json!({ "content": content(&output), "isError": false }));
+    }
+    Ok(json!({ "content": content(&compact::brief(&output)), "structuredContent": output, "isError": false }))
 }

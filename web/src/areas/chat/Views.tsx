@@ -1,10 +1,10 @@
 import { CheckCheck, Hash, Search } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { call, useGathered, useRead } from "../../api/client";
+import { call, useAll, useGathered, useRead } from "../../api/client";
 import type { About, Card, MessageFound, Has, MessageShown, Unread as Pile, Worth } from "../../api/ops.gen";
 import { fullTime, list, plural, rich, t } from "../../text";
-import { Act, Loaded, Notice, Page, Row, Rows, Tabs, Tag, Time, useNames, Reference } from "../../ui";
+import { Act, Loaded, Notice, Page, Row, Rows, Tabs, Tag, Time, useGlance, useNames, Reference } from "../../ui";
 import { DecisionRow } from "./Decision";
 import { Cards, Excerpt, useDo } from "./Message";
 import { excerpt } from "./parts";
@@ -24,7 +24,13 @@ export const conversationPath = (a: Pick<About, "id"> & { channel?: About["chann
   if (kind === "thread") return a.channel ? `/chat/c/${a.channel.id}/t/${id}` : `/chat/t/${id}`;
   return `/at/${a.id}`;
 };
-const placeName = (a: About): string => (a.channel && a.id.startsWith("channel:") && a.channel.kind !== "direct" ? `#${a.name}` : a.name);
+/** What a conversation is called. One about an object, such as a ticket, is called what that object is. */
+function PlaceName(p: { about: About }) {
+  const { id, channel, name } = p.about;
+  const chat = id.startsWith("channel:") || id.startsWith("thread:");
+  const object = useGlance(chat ? "" : id).data;
+  return chat && channel && id.startsWith("channel:") && channel.kind !== "direct" ? `#${name}` : (object?.title ?? name);
+}
 
 /** All pages of a list, one after another, as they are asked for. */
 function useMore<T>(op: "chat.mentions" | "chat.search" | "decisions.list" | "chat.channels", input: object, items: (after: string | null) => Promise<{ items: T[]; next?: string | null }>, enabled = true) {
@@ -62,7 +68,7 @@ function Piles(p: { piles: Pile[] }) {
           <header>
             <h2>
               <Link to={conversationPath(x.about)} dir="auto">
-                {placeName(x.about)}
+                <PlaceName about={x.about} />
               </Link>{" "}
               <span className="count">{plural(x.count, { one: "{n} new", other: "{n} new" })}</span>
             </h2>
@@ -152,6 +158,7 @@ const why = {
   everyone: t("To everyone"),
   direct: t("To you"),
   decision: t("Asks you to decide"),
+  answer: t("Answers you"),
   not_sent: t("Could not be sent"),
 };
 export function Mentions() {
@@ -193,13 +200,14 @@ const has: [Has, string][] = [
 export function SearchMessages() {
   const [params, setParams] = useSearchParams();
   const get = (k: string) => params.get(k) ?? "";
-  const set = (k: string, v: string) =>
-    setParams((p) => {
-      if (v) p.set(k, v);
-      else p.delete(k);
-      return p;
-    }, { replace: true });
-  const members = useRead("access.members", {});
+  const set = (k: string, v: string) => {
+    // From the address itself. What is drawn can be older, and a choice made right after typing would undo the typing.
+    const p = new URLSearchParams(location.search);
+    if (v) p.set(k, v);
+    else p.delete(k);
+    setParams(p, { replace: true });
+  };
+  const members = useAll("access.members", {});
   const channels = useRead("chat.overview", {});
   const day = (k: string, end: boolean) => (get(k) ? new Date(`${get(k)}T${end ? "23:59:59.999" : "00:00:00"}`).getTime() : null);
   const input = { text: get("q"), by: get("by") || null, channel: get("in") || null, has: (get("has") || null) as Has | null, from: day("from", false), to: day("to", true) };
@@ -208,8 +216,8 @@ export function SearchMessages() {
   const places = [...(channels.data?.channels ?? []).map((c) => ({ id: c.channel.id, name: `#${c.name}` })), ...(channels.data?.direct ?? []).map((c) => ({ id: c.channel.id, name: c.name }))];
   return (
     <Page title={t("Search messages")}>
-      <search className="search">
-        <div className="field with-icon">
+      <search className="chat-search">
+        <div className="field chat-with-icon">
           <Search aria-hidden="true" />
           <input type="search" autoFocus aria-label={t("Words")} placeholder={t("Words, in any order")} defaultValue={get("q")} dir="auto" onChange={(e) => set("q", e.target.value)} />
         </div>
@@ -309,7 +317,7 @@ export function Decisions() {
       }
     >
       {view !== "" && (
-        <div className="field with-icon">
+        <div className="field chat-with-icon">
           <Search aria-hidden="true" />
           <input
             type="search"
@@ -553,6 +561,7 @@ export function CatchUp(p: { conversation: string }) {
                     <span className="byline small">
                       <Tag {...(h.why === "mentions_you" || h.why === "open_decision" ? { tone: "active" as const } : {})}>{worth[h.why]}</Tag>
                       <bdi>{h.message.author.name || name(h.message.by)}</bdi>
+                      {h.message.author.kind === "agent" && <Tag>{t("Agent")}</Tag>}
                       <Time at={h.message.at} />
                     </span>
                     <span dir="auto">{h.excerpt}</span>

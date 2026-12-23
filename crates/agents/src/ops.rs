@@ -45,7 +45,7 @@ pub struct AgentVersion {
     pub number: u64,
     /// As it was written, with its comments.
     pub text: String,
-    pub by: String,
+    pub by: kernel::Author,
     pub at: u64,
 }
 impl Record for AgentVersion {
@@ -73,7 +73,7 @@ pub(crate) fn is_op(v: &View, name: &str) -> bool {
         None => ops.contains_key(name),
     }
 }
-fn problems(v: &View, d: &Definition) -> Result<Vec<Problem>, Fault> {
+pub(crate) fn problems(v: &View, d: &Definition) -> Result<Vec<Problem>, Fault> {
     let mut known = Vec::new();
     for m in [&d.model, &d.fallback].into_iter().flatten() {
         // Without any provider, an agent can be described already.
@@ -117,7 +117,10 @@ impl Query for Check {
 
 /// An agent is given as text or as a form. This is both. With both, the form says what the agent
 /// becomes, and the text what it was written as, so that comments stay.
-fn either(text: Option<String>, form: Option<Definition>) -> Result<(String, Result<Definition, Problem>), Fault> {
+pub(crate) fn either(
+    text: Option<String>,
+    form: Option<Definition>,
+) -> Result<(String, Result<Definition, Problem>), Fault> {
     match (text, form) {
         (Some(t), None) => Ok((t.clone(), definition::read(&t))),
         (None, Some(d)) => Ok((definition::write(&d).map_err(Fault::invalid)?, Ok(d))),
@@ -126,6 +129,13 @@ fn either(text: Option<String>, form: Option<Definition>) -> Result<(String, Res
     }
 }
 
+/// The agent as it was in one of its versions. Absent if there is no such version.
+pub(crate) fn at_version(v: &View, agent: &str, number: u64) -> Result<Option<Agent>, Fault> {
+    let saved = v.get::<AgentVersion>(&(agent.to_owned(), number))?;
+    let read = saved.map(|s| definition::read(&s.text)).transpose();
+    let read = read.map_err(|p| Fault::Broken(format!("agents: a saved version cannot be read: {}", p.message)))?;
+    Ok(read.map(|definition| Agent { id: agent.to_owned(), version: number, definition }))
+}
 fn member(v: &View, id: &str) -> Result<Member, Fault> {
     let found = v.get::<Member>(&id.to_owned())?;
     found.filter(|m| m.is_agent()).ok_or_else(|| Fault::not_found("such agent"))
@@ -143,6 +153,10 @@ pub(crate) fn answers_for(v: &View, agent: &Member) -> Result<bool, Fault> {
 }
 /// Whether the actor may change what an agent is. Never an agent for itself or one it made
 /// (ACC-12), and never a run that read something from outside.
+/// What an agent is limited to by what it is now, for the workflows that it had a part in (CODE-18).
+pub fn limits(v: &View, agent: &str) -> Result<Option<Caps>, Fault> {
+    Ok(v.get::<Agent>(&agent.to_owned())?.map(|a| a.definition.caps()))
+}
 fn may_change(v: &View, agent: &Member) -> Result<bool, Fault> {
     let actor = v.actor();
     let Some(me) = v.get::<Member>(&actor.member)?.filter(|m| m.active) else { return Ok(false) };
@@ -222,14 +236,17 @@ impl Command for Save {
             }
             None => (create(tx, &me, &d, i.sponsor)?, None),
         };
-        if m.name != d.name.trim() || i.agent.is_none() {
-            let m = Member { name: d.name.trim().to_owned(), ..m.clone() };
-            tx.as_system("whether they may was decided above", |tx| tx.put(&m))?;
+        let mut now = Member { name: d.name.trim().to_owned(), ..m.clone() };
+        if me.is_agent() && i.agent.is_some() {
+            now.changed_by.insert(me.id.clone());
+        }
+        if now != m || i.agent.is_none() {
+            tx.as_system("whether they may was decided above", |tx| tx.put(&now))?;
         }
         let waits_for = give(tx, &m, old.as_ref().map(|a| &a.definition), &d)?;
         budget(tx, &m.id, old.as_ref().map(|a| &a.definition), &d)?;
         let a = Agent { id: m.id.clone(), version: old.map_or(1, |a| a.version + 1), definition: d };
-        let v = AgentVersion { agent: a.id.clone(), number: a.version, text, by: me.id, at: tx.now() };
+        let v = AgentVersion { agent: a.id.clone(), number: a.version, text, by: tx.actor().author(), at: tx.now() };
         tx.as_system("whether they may was decided above", |tx| {
             tx.put(&v)?;
             tx.put(&a)
@@ -291,7 +308,8 @@ fn give(tx: &mut Tx, m: &Member, old: Option<&Definition>, new: &Definition) -> 
             continue;
         }
         if tx.level(&place)? >= Level::Manage {
-            let i = ::access::teams::GiveAccessIn { place, to: grant, level: level.into() };
+            let why = Some("Its definition asks for less now.".to_owned());
+            let i = ::access::teams::GiveAccessIn { place, to: grant, level: level.into(), why };
             ::access::teams::GiveAccess::run(tx, i)?;
         } else if level > Level::None && tx.level_for(&Actor::member(&m.id, "run"), &place)? < level {
             waits_for.push(place);
@@ -420,7 +438,7 @@ impl Query for Get {
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct AgentVersionLine {
     pub number: u64,
-    pub by: String,
+    pub by: kernel::Author,
     pub at: u64,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]

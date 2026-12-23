@@ -1,0 +1,11 @@
+name = "Ask to go on"
+about = "Waits until someone says yes or no"
+help = """
+The steps after it can read the answer, for example with when = "steps.NAME.output.answer == 'Go on'".
+"""
+on = [{ called = true }]
+inputs = [{ name = "question", about = "What to ask" }]
+
+[[steps]]
+id = "ask"
+ask = { question = "{{ inputs.question }}", options = ["Go on", "Stop"], hours = 72 }

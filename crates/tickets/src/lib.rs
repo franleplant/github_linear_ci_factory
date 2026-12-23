@@ -116,6 +116,7 @@ pub fn register(r: Registry) -> Registry {
         .query::<targets::ListFlagged>()
         .query::<triage::Suggest>()
         .command::<recurring::Save>()
+        .query::<recurring::Get>()
         .query::<recurring::List>()
         .command::<recurring::Remove>()
         .query::<insights::Report>()

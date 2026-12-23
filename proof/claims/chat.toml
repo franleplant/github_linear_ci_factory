@@ -97,7 +97,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/chat.rs"
 check = "only_the_first_answer_counts_and_silence_approves_nothing"
-limits = "One example of each. The screens and runs that wait for an answer are not covered."
+limits = "One example of each. The screens and runs that wait for an answer are covered by other claims."
 
 [[claim]]
 supports = ["CHAT-1"]
@@ -133,7 +133,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/chat.rs"
 check = "an_agent_in_a_direct_conversation_brings_its_sponsor"
-limits = "One example through the operations. The screens are not covered."
+limits = "One direct conversation, and one private channel that the sponsor joins and leaves. The screens are not covered."
 
 [[claim]]
 supports = ["CHAT-2", "CHAT-15"]
@@ -260,6 +260,7 @@ covers = "code"
 file = "crates/sim/tests/chat.rs"
 check = "messages_go_when_their_time_is_over_and_not_before"
 limits = "One example through the operations. The screens are not covered."
+completes = true
 
 [[claim]]
 supports = ["CHAT-2", "G8"]
@@ -313,7 +314,8 @@ level = "demonstrated"
 covers = "code"
 file = "web/e2e/work-chat.spec.ts"
 check = "a team talks, turns talk into work, and decides, with an agent beside them"
-limits = "One story with one person and agents. The agent is a script that uses MCP, not a model."
+limits = "One story with one person and agents. The agent is a script that uses MCP, not a model. An object without an action of its own, such as a repository, shows only its title and state."
+completes = true
 
 [[claim]]
 supports = ["G12", "CHAT-16"]
@@ -323,6 +325,7 @@ covers = "code"
 file = "web/e2e/work-chat.spec.ts"
 check = "nothing is lost, repeated or out of order when the connection drops"
 limits = "One story in Chromium, with the network cut by the browser."
+completes = true
 
 [[claim]]
 supports = ["CHAT-10", "CHAT-11", "CHAT-12"]
@@ -332,6 +335,7 @@ covers = "code"
 file = "web/e2e/work-chat.spec.ts"
 check = "someone who was away sees what matters first, and is not disturbed while off"
 limits = "One story. Being away is a visit that ended, not hours that passed."
+completes = true
 
 [[claim]]
 supports = ["CHAT-6"]
@@ -340,7 +344,7 @@ level = "demonstrated"
 covers = "code"
 file = "web/e2e/work-chat.spec.ts"
 check = "a ticket's discussion is one conversation, on its page and in a channel"
-limits = "One ticket and one channel. Pull requests and runs are not connected yet."
+limits = "One ticket and one channel. Pull requests and runs are covered by other claims."
 
 [[claim]]
 supports = ["CHAT-13", "G8"]
@@ -368,6 +372,15 @@ covers = "code"
 file = "crates/sim/tests/sharing.rs"
 check = "a_shared_channel_keeps_messages_for_the_shorter_time_of_the_two"
 limits = "One example with changes on both sides. The other organization is shown a change when a worker has carried it over, usually within a second."
+
+[[claim]]
+supports = ["CHAT-8", "G9"]
+claim = "An agent that answers in a place sees only what everyone who reads the answer may see."
+level = "tested"
+covers = "code"
+file = "crates/kernel/tests/access.rs"
+check = "an_answer_holds_nothing_that_someone_who_reads_it_may_not_see"
+limits = "Every pair of 11 places, for 10 members. Holds for work that says where its answer goes. Another claim covers the agents that are mentioned. An agent that connects from outside with a token is not held to it."
 
 [[claim]]
 supports = ["ACC-14", "CHAT-7"]
@@ -422,6 +435,7 @@ covers = "code"
 file = "web/e2e/work-chat.spec.ts"
 check = "everyone sees who can read a conversation with an agent, and a new sponsor starts a new one"
 limits = "One story, seen by one of the members."
+completes = true
 
 [[claim]]
 supports = ["CHAT-13"]
@@ -431,3 +445,214 @@ covers = "code"
 file = "web/e2e/work-chat.spec.ts"
 check = "two companies talk in one channel, and each decides who of its own is there"
 limits = "One story with one person of the other organization, seen on that person's screen, on one server."
+completes = true
+
+[[claim]]
+supports = ["CHAT-11", "NAV-4"]
+claim = "In someone's quiet time, what is said to them goes to their inbox, and no email or browser notification calls them to it before that time is over. Other notices are not held back with it."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/notice_mail.rs"
+check = "an_email_about_a_message_waits_until_its_reader_wants_to_be_disturbed"
+limits = "One story. The daily summary comes at the time that its reader chose, quiet or not. What is not said in Talk, such as a request for a review, does not wait."
+
+[[claim]]
+supports = ["WF-3", "FAC-8", "LIFE-6"]
+claim = "A step of a run asks people in the run's own discussion, waits, and goes on with their answer."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/bridges.rs"
+check = "a_run_asks_in_its_own_discussion_and_goes_on_with_the_answer"
+limits = "One step with two options. The browser is covered by another claim."
+
+[[claim]]
+supports = ["FAC-8", "LIFE-6"]
+claim = "A question of a run that nobody answers in time fails the step, and can no longer be answered."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/bridges.rs"
+check = "no_answer_in_time_fails_the_step_and_approves_nothing"
+limits = "One example. The timers run on a simulated clock."
+
+[[claim]]
+supports = ["LIFE-6"]
+claim = "When a run is stopped, the question it asked is withdrawn."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/bridges.rs"
+check = "a_stopped_run_withdraws_its_question"
+limits = "One run that is cancelled by a person."
+
+[[claim]]
+supports = ["FAC-8", "CHAT-9"]
+claim = "In the browser, a person answers what a run asks, and the run goes on."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-chat.spec.ts"
+check = "a run asks a person, and goes on with the answer"
+limits = "One question, answered from the list of decisions."
+
+[[claim]]
+supports = ["CHAT-8"]
+claim = "Mentioning an agent starts its work, and it answers in the thread with one message that says how far it is and then becomes the answer."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/mentions.rs"
+check = "a_mentioned_agent_answers_in_the_thread_with_one_message_that_changes"
+limits = "One example through the operations, with a stand-in for the model. What a real model makes of a conversation is not covered."
+
+[[claim]]
+supports = ["CHAT-8", "FAC-7", "FAC-26"]
+claim = "Whoever asked an agent can tell it more while it works. Others who mention it start work of their own, with their own access."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/mentions.rs"
+check = "who_asks_again_while_it_works_is_heard_and_others_start_work_of_their_own"
+limits = "One example through the operations, with a stand-in for the model."
+
+[[claim]]
+supports = ["CHAT-8", "G9"]
+claim = "An agent that answers in a conversation sees only what everyone who reads it may see."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/mentions.rs"
+check = "it_sees_only_what_everyone_who_reads_its_answer_may_see"
+limits = "One private channel, with and without someone who may not see a ticket. All combinations of places are covered by the check of the kernel."
+
+[[claim]]
+supports = ["CHAT-8", "FAC-26"]
+claim = "Nobody gets more out of an agent by mentioning it than they could see or start themselves."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/mentions.rs"
+check = "nobody_gets_more_out_of_it_than_they_could_do_themselves"
+limits = "One member without access to a ticket, and one who may only comment."
+
+[[claim]]
+supports = ["CHAT-8", "CHAT-17"]
+claim = "An agent answers a direct message without being named, and its answer is new to whoever asked although its progress was read. Where several people talk, it waits to be named."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/mentions.rs"
+check = "a_direct_message_needs_no_mention_and_its_answer_is_new_once_it_is_there"
+limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
+supports = ["CHAT-8"]
+claim = "In the web app an agent that is mentioned does the work, shows how far it is, and answers in the thread."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-chat.spec.ts"
+check = "an agent that is mentioned does the work, and answers in the thread"
+limits = "One story in Chromium, with a stand-in for the model."
+
+[[claim]]
+supports = ["WF-7", "FAC-8"]
+claim = "Trying a workflow says what it would ask, and asks nobody."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/bridges.rs"
+check = "a_test_of_a_workflow_asks_nobody"
+limits = "One workflow with one question. Whoever tests can let the step act, and then people are asked."
+
+[[claim]]
+supports = ["CHAT-5", "PR-6", "ACC-14"]
+claim = "A pull request is approved from its preview in a conversation, by those who may and took no part in it, for exactly the version that they saw."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "a_pull_request_is_approved_and_talked_about_from_a_channel"
+limits = "One example through the operations. That the button of a preview does what it says is shown in the browser for tickets and decisions."
+
+[[claim]]
+supports = ["CHAT-5", "ACC-14"]
+claim = "A pull request that comes from outside is not offered for approval in a conversation, because there nobody sees what they would accept."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "what_comes_from_outside_is_not_approved_from_a_channel"
+limits = "One example, from a fork."
+
+[[claim]]
+supports = ["CHAT-6"]
+claim = "What is said about a pull request on its page and in a channel is one conversation, and private to those who may read the pull request."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "a_pull_request_is_approved_and_talked_about_from_a_channel"
+limits = "One example, with one guest of the channel. The screens are not covered."
+
+[[claim]]
+supports = ["CHAT-6"]
+claim = "What is said about a run on its page and in a channel is one conversation, with what the run asked, and private to those who may see the run."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/bridges.rs"
+check = "the_discussion_of_a_run_is_followed_in_a_channel"
+limits = "One example, with one guest of the channel. The screens are not covered."
+completes = true
+
+[[claim]]
+supports = ["CHAT-14"]
+claim = "What a workflow posts says so, also when it works in a person's name, and can be muted without muting people."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/bridges.rs"
+check = "what_a_workflow_posts_says_so_and_is_muted_without_muting_people"
+limits = "One workflow and one channel, through the operations."
+
+[[claim]]
+supports = ["CHAT-14"]
+claim = "In the browser, posts by a workflow are marked, the earlier ones fold into one line once they were read, and whoever mutes automation still sees that a person wrote."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-chat.spec.ts"
+check = "posts by a workflow are marked, grouped, and muted without muting people"
+limits = "One story in Chromium. Posts fold when more than three of one author follow each other, so two workflows of the same person fold together."
+completes = true
+
+[[claim]]
+supports = ["CHAT-1"]
+claim = "A channel has a purpose, a topic and pinned messages, and several people have one direct conversation as a group."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "a_channel_says_what_it_is_for_and_keeps_messages_at_hand"
+limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
+supports = ["CHAT-7", "CHAT-9"]
+claim = "A message becomes a decision, links to it, and shows what was decided."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "a_message_becomes_a_decision_that_links_back"
+limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
+supports = ["CHAT-10"]
+claim = "Someone who comes back to a thread is told how much is new in it and is led to what is for them."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "a_thread_can_be_caught_up_on"
+limits = "One example. The summary is made of the messages themselves. No model writes one."
+
+[[claim]]
+supports = ["CHAT-2"]
+claim = "In the browser, a message holds formatted text, colored code, a picture, a video that plays, a file and an emoji of the organization, says when it was edited, can wait until a later time, and what is half written is there on another device."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-messages.spec.ts"
+check = "a message holds pictures, videos, files and the organization's own emoji, and can wait"
+limits = "One story in Chromium, with a video in WebM. Which other videos play depends on the browser."
+completes = true
+
+[[claim]]
+supports = ["LIFE-6", "CHAT-9"]
+claim = "In the browser, whoever thinks better of a decision asks again. The new one leads to the old one, whose answer stays as it was given."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-messages.spec.ts"
+check = "whoever thinks better of a decision asks again, and the old answer stays"
+limits = "One story. The old decision does not say that it was asked again."

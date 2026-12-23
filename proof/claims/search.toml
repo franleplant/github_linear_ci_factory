@@ -8,6 +8,15 @@ check = "everyone_finds_all_they_can_read_and_nothing_else_through_failures"
 limits = "150 seeds of 60 steps with 2 members, 2 teams and up to 12 tickets. Other kinds of things are not in it. The index is the one in memory."
 
 [[claim]]
+supports = ["NAV-5", "CHAT-9", "CHAT-12", "G8"]
+claim = "What was said and what was decided is found with everything else, as it is now, only by those who can read the conversation, and not past the time that messages are kept."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/find.rs"
+check = "what_was_said_and_decided_is_found_by_those_who_were_there"
+limits = "One story in one private channel. The names of attached files are not looked through here, only in the search of Talk."
+
+[[claim]]
 supports = ["NAV-5"]
 claim = "The index in Postgres finds the same things in the same order as the one in memory that the simulation uses."
 level = "tested"
@@ -32,7 +41,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/your-search.spec.ts"
 check = "one search finds everything someone can read, and nothing else"
-limits = "One story, with tickets, in one browser. Code, messages and evidence are not in this search yet."
+limits = "One story, with tickets, in one browser. Code is not in this search yet."
 
 [[claim]]
 supports = ["NAV-5"]
@@ -50,7 +59,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/inbox.rs"
 check = "a_trace_leads_from_who_asked_to_the_merge_and_back_and_to_nothing_else"
-limits = "One story. Evidence, releases and deployments are not in a trace yet, and neither is a request made in a conversation."
+limits = "One story. Deployments are not in a trace yet."
 
 [[claim]]
 supports = ["NAV-8"]
@@ -60,6 +69,7 @@ covers = "code"
 file = "web/e2e/your-trace.spec.ts"
 check = "a ticket shows who asked for it and what came of it"
 limits = "One story, in one browser."
+completes = true
 
 [[claim]]
 supports = ["NAV-6", "G8"]
@@ -78,6 +88,7 @@ covers = "code"
 file = "crates/sim/tests/ask.rs"
 check = "an_answer_says_only_what_its_sources_back"
 limits = "The model is played by the test, so this says nothing about how good real answers are."
+completes = true
 
 [[claim]]
 supports = ["NAV-5", "G8"]
@@ -107,10 +118,83 @@ check = "an_answer_rests_only_on_what_its_reader_can_read"
 limits = "One story, with one ticket."
 
 [[claim]]
-supports = ["NAV-6"]
+supports = ["NAV-6", "NAV-12"]
 claim = "On screen, each statement of an answer leads to its sources, one without a source is left out, and a question that nothing answers gets that as its answer. A question can also be asked from the box that finds things, and is then about the ticket on screen."
 level = "tested"
 covers = "code"
 file = "web/e2e/work-questions.spec.ts"
 check = "a question is answered from what someone can read, with its sources, or not at all"
+limits = "One story in one browser, with a stand-in that plays the model."
+
+[[claim]]
+supports = ["NAV-8", "CHAT-7", "CODE-12", "G8"]
+claim = "A trace begins at the message that a ticket was made from, has what each tool said last about the pull request, and goes on to the release it is in. It is the same from either end, and leaves out a private conversation and a draft for those who cannot read them."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "a_trace_begins_where_it_was_asked_for_and_goes_on_to_evidence_and_release"
+limits = "One story with one tool. A trace goes through 200 things at most, so a large release is cut, and says so."
+
+[[claim]]
+supports = ["NAV-5", "CODE-12", "G8"]
+claim = "Claims are found by their words and by the checks that are evidence for them, and releases by their notes. A draft is found only by those who can write there."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/find.rs"
+check = "claims_with_their_checks_and_releases_are_found"
+limits = "One example of each. What a single run of a check said is not found, and neither is evidence that no claim names."
+
+[[claim]]
+supports = ["NAV-12", "FAC-14"]
+claim = "What a model works out from someone's words changes nothing until they carry it out themselves. They are shown Plumbline's own description, the exact input and what it touches, only exactly that can be recorded as suggested, only by them, and the record then says so."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/suggest.rs"
+check = "a_suggestion_changes_nothing_until_the_person_agrees_and_the_record_says_so"
+limits = "The model is played by the test, so this says nothing about how well a real one chooses. One story, with one ticket that is cancelled. A program that leaves out the header is not found out."
+
+[[claim]]
+supports = ["NAV-12", "G8"]
+claim = "A suggestion is tried as whoever asked, so it can do nothing that they could not, and the model is not told of what they cannot read."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/suggest.rs"
+check = "a_suggestion_can_do_nothing_that_the_person_could_not"
+limits = "The model is played by the test. One hidden ticket and one operation that is refused."
+
+[[claim]]
+supports = ["NAV-12", "ACC-11"]
+claim = "An action that needs a person can be suggested, says so, and is still refused until that person confirms it with their own sign-in."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/suggest.rs"
+check = "what_needs_a_person_is_suggested_but_still_asks_for_them"
+limits = "One operation. That it asks on screen is not tested here."
+
+[[claim]]
+supports = ["NAV-12"]
+claim = "A suggestion that Plumbline refuses is put right with the reason, and if there is no action, the answer says why in Plumbline's own words after at most six requests."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/suggest.rs"
+check = "what_is_wrong_is_put_right_and_what_cannot_be_done_is_said_plainly"
+limits = "The model is played by the test."
+
+[[claim]]
+supports = ["NAV-5"]
+claim = "One search on screen finds a ticket and a file with the same word, and code can be looked through by itself."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-search.spec.ts"
+check = "code is found beside everything else"
+limits = "One story in one browser, with one small repository. Agents look through code with an operation of its own. Filters for state, person and time leave code out."
+completes = true
+
+[[claim]]
+supports = ["NAV-12"]
+claim = "On screen, someone says what they want done, sees the exact action and what it touches, and it happens only when they press it. They can say it on the search page, or in the box that is on every screen. The history then says that a model suggested it. If there is no such action, they are told so."
+level = "tested"
+covers = "code"
+file = "web/e2e/work-suggestions.spec.ts"
+check = "someone says what they want done, sees the exact action, and only then is it done"
 limits = "One story in one browser, with a stand-in that plays the model."

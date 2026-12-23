@@ -54,12 +54,15 @@ pub struct Secret {
     pub id: String,
     pub place: Scope,
     pub name: String,
+    /// The target it belongs to. Only deployments to it are given it, once its policy allows them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
     /// Only runs for these branches are given it, such as `main` or `release/*`. Any, if empty.
     pub branches: Vec<String>,
     /// For a secret of the organization: the only teams and repositories whose workflows are given
     /// it. All of them, if empty.
     pub only_for: Vec<Scope>,
-    pub set_by: String,
+    pub set_by: Author,
     pub set_at: u64,
     pub used_at: Option<u64>,
 }
@@ -68,7 +71,7 @@ impl Record for Secret {
     const WRITE: Level = Level::Manage;
     type Key = (String, String);
     fn key(&self) -> Self::Key {
-        (self.place.0.clone(), self.name.clone())
+        key(&self.place, self.target.as_deref(), &self.name)
     }
     fn scope(&self) -> Scope {
         self.place.clone()
@@ -76,6 +79,38 @@ impl Record for Secret {
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         vec![index("place", (&self.place.0, &self.name))]
     }
+}
+/// Names have no `/`, so a target's secret is never taken for one of its place.
+fn key(place: &Scope, target: Option<&str>, name: &str) -> (String, String) {
+    (place.0.clone(), target.map_or_else(|| name.to_owned(), |t| format!("{t}/{name}")))
+}
+/// Whether one of these targets has a secret of this name, as far as that can be told. A target can
+/// also belong to the repository that a run turns out to be about.
+pub(crate) fn may_be_of_target(v: &View, place: &Scope, targets: &[String], name: &str) -> Result<bool, Fault> {
+    for t in targets {
+        let mut known = false;
+        for at in [place.clone(), Scope::org()] {
+            if v.get::<crate::deploy::Target>(&(at.0.clone(), t.clone()))?.is_some() {
+                known = true;
+                if v.get::<Secret>(&key(&at, Some(t), name))?.is_some() {
+                    return Ok(true);
+                }
+            }
+        }
+        if !known {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+/// Removes the secrets of a target together with it.
+pub(crate) fn remove_of(tx: &mut Tx, place: &Scope, target: &str) -> Result<(), Fault> {
+    for s in tx.list::<Secret>(&(&place.0,), None, usize::MAX)?.items {
+        if s.target.as_deref() == Some(target) {
+            remove(tx, &s)?;
+        }
+    }
+    Ok(())
 }
 /// Kept apart, where nobody can read, and sealed.
 #[derive(Clone, Serialize, Deserialize)]
@@ -113,6 +148,9 @@ pub struct SetIn {
     pub branches: Vec<String>,
     #[serde(default)]
     pub only_for: Vec<Scope>,
+    /// A target of this place, such as `production`, whose deployments alone are given it.
+    #[serde(default)]
+    pub target: Option<String>,
 }
 impl Command for Set {
     fn run(tx: &mut Tx, i: SetIn) -> Result<Secret, Fault> {
@@ -124,7 +162,12 @@ impl Command for Set {
         if !i.only_for.is_empty() && i.place != Scope::org() {
             return Err(Fault::invalid("Only a secret of the organization can be limited to teams and repositories."));
         }
-        let old = tx.get::<Secret>(&(i.place.0.clone(), i.name.clone()))?;
+        if let Some(t) = &i.target
+            && tx.get::<crate::deploy::Target>(&(i.place.0.clone(), t.clone()))?.is_none()
+        {
+            return Err(Fault::invalid(format!("There is no target called {t} here. Add it first.")));
+        }
+        let old = tx.get::<Secret>(&key(&i.place, i.target.as_deref(), &i.name))?;
         if old.is_none() && i.value.is_none() {
             return Err(Fault::invalid("Give the value of the new secret."));
         }
@@ -132,12 +175,16 @@ impl Command for Set {
             id: old.as_ref().map_or_else(|| tx.new_id(), |s| s.id.clone()),
             place: i.place,
             name: i.name,
+            target: i.target,
             branches: i.branches,
             only_for: i.only_for,
-            set_by: tx.actor().member.clone(),
+            set_by: tx.actor().author(),
             set_at: tx.now(),
-            used_at: old.and_then(|s| s.used_at),
+            used_at: old.as_ref().and_then(|s| s.used_at),
         };
+        if let Some(old) = &old {
+            crate::person::may_open(tx, old, &s)?;
+        }
         if let Some(v) = &i.value {
             // Hiding something shorter would hide ordinary text too.
             if v.trim().len() < SHORTEST || v.len() > 64 * 1024 {
@@ -152,18 +199,18 @@ impl Command for Set {
     }
 }
 
-operation!(List: ListIn => Page<Secret>, "secrets.list", "Secrets", "The secrets of a place, with their limits and when each was last used. Never their values.");
+operation!(List: ListIn => Page<Secret>, "secrets.list", "Secrets", "The secrets of a place, with their limits and when each was last used. Never their values. Of every place you can see, if you name none.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "SecretListIn")]
 pub struct ListIn {
-    pub place: Scope,
+    #[serde(default)]
+    pub place: Option<Scope>,
     #[serde(default)]
     pub after: Option<String>,
 }
 impl Query for List {
     fn run(v: &View, i: ListIn) -> Result<Page<Secret>, Fault> {
-        v.require(&i.place, Level::Read)?;
-        v.by("place", &(&i.place.0,), i.after.as_deref(), 100)
+        crate::ops::in_places(v, i.place.as_ref(), i.after.as_deref())
     }
 }
 
@@ -173,18 +220,27 @@ operation!(Remove: Which => Done, "secrets.remove", "Remove secret", "Removes a 
 pub struct Which {
     pub place: Scope,
     pub name: String,
+    #[serde(default)]
+    pub target: Option<String>,
 }
 impl Command for Remove {
     fn run(tx: &mut Tx, i: Which) -> Result<Done, Fault> {
-        let s = tx.get::<Secret>(&(i.place.0, i.name))?.ok_or_else(|| Fault::not_found("such secret"))?;
-        tx.remove(&s)?;
-        tx.as_system("the value goes with its secret", |tx| match tx.get::<Sealed>(&s.id)? {
-            Some(v) => tx.remove(&v),
-            None => Ok(()),
-        })?;
-        tx.emit(&s.place, &subject(&s), &SecretRemoved { secret: s.id.clone() })?;
+        let s = tx
+            .get::<Secret>(&key(&i.place, i.target.as_deref(), &i.name))?
+            .ok_or_else(|| Fault::not_found("such secret"))?;
+        remove(tx, &s)?;
         Ok(Done {})
     }
+}
+
+fn remove(tx: &mut Tx, s: &Secret) -> Result<(), Fault> {
+    tx.remove(s)?;
+    tx.as_system("the value goes with its secret", |tx| match tx.get::<Sealed>(&s.id)? {
+        Some(v) => tx.remove(&v),
+        None => Ok(()),
+    })?;
+    tx.emit(&s.place, &subject(s), &SecretRemoved { secret: s.id.clone() })?;
+    Ok(())
 }
 
 /// The secret of this name for workflows of a place: its own, or else the organization's.
@@ -215,9 +271,16 @@ pub fn allowed(v: &View, doing: &Doing, i: usize) -> Result<Result<Vec<Secret>, 
                  accepted. Someone with write access can accept that content and run it again."
             )));
         }
+        if let Some(t) = crate::deploy::may_use(v, run)?
+            && let Some(s) = v.get::<Secret>(&key(&t.place, Some(&t.name), name))?
+        {
+            all.push(s);
+            continue;
+        }
         let Some(s) = find(v, &run.place, name)? else {
             return Ok(Err(format!(
-                "There is no secret called {name} here. Someone who manages {} can add it.",
+                "There is no secret called {name} here. Someone who manages {} can add it. One that belongs to a \
+                 target is only given to deployments to it.",
                 run.place.0
             )));
         };
@@ -265,8 +328,10 @@ fn open(v: &View, s: &Secret) -> Result<String, Fault> {
 /// Hides in some text the secrets that a step names, whether or not it was given them.
 pub fn hidden(v: &View, doing: &Doing, i: usize, text: &str) -> Result<String, Fault> {
     let mut all = Vec::new();
+    let target = crate::deploy::may_use(v, &doing.run)?;
     for name in &doing.step(i)?.secrets {
-        if let Some(s) = find(v, &doing.run.place, name)? {
+        let own = target.as_ref().map(|t| v.get::<Secret>(&key(&t.place, Some(&t.name), name))).transpose()?.flatten();
+        for s in own.into_iter().chain(find(v, &doing.run.place, name)?) {
             all.push(open(v, &s)?);
         }
     }
