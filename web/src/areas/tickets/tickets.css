@@ -1,6 +1,6 @@
 .reasons, .criteria, .plain, .history { list-style: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
 .roots { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); align-items: center; }
-.criteria > li { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s4); padding-block: var(--s1); border-block-end: 1px solid var(--line); }
+.criteria > li { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s4); padding-block: var(--s1); }
 .criteria > li > span:first-child { overflow-wrap: anywhere; min-inline-size: 0; }
 .handover { display: grid; gap: var(--s3); }
 .handover h3 { font-size: var(--small); color: var(--muted); font-weight: 560; }
@@ -23,7 +23,7 @@
 .with-icon > svg { position: absolute; inset-inline-start: 9px; color: var(--muted); pointer-events: none; }
 .field.with-icon > input { padding-inline-start: 32px; }
 .memory { list-style: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
-.memory > li { display: grid; gap: var(--s2); padding-block: var(--s4); border-block-end: 1px solid var(--line); min-inline-size: 0; }
+.memory > li { display: grid; gap: var(--s2); padding-block: var(--s4); min-inline-size: 0; }
 .fact-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .held-back { padding-inline-start: var(--s4); border-inline-start: 2px solid var(--line); }
 .given { display: grid; gap: var(--s2); }
@@ -35,7 +35,7 @@
 .segments button { min-block-size: var(--control); padding-inline: var(--s3); border: 0; background: none; cursor: pointer; outline-offset: -2px; }
 .segments button + button { border-inline-start: 1px solid var(--line); }
 .segments button[aria-pressed="true"] { background: var(--text); color: var(--on-text); }
-.narrow-by { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s3); padding-block-end: var(--s4); border-block-end: 1px solid var(--line); }
+.narrow-by { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s3); padding-block-end: var(--s4); }
 .board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(256px, 1fr); gap: var(--s4); overflow-x: auto; padding-block-end: var(--s3); outline-offset: -2px; }
 .column { display: grid; align-content: start; gap: var(--s3); padding: var(--s2); border-radius: var(--radius-large); background: var(--sunk); min-block-size: 40vh; min-inline-size: 0; }
 .column[data-over] { box-shadow: inset 0 0 0 2px var(--chalk); }
@@ -70,7 +70,7 @@
 .suggested > li > .muted:first-child { inline-size: 64px; flex: none; }
 .because > summary { color: var(--muted); font-size: var(--small); cursor: pointer; min-block-size: 24px; }
 @media (pointer: coarse) { .because > summary { min-block-size: 44px; align-content: center; } }
-.flagged { padding-block-end: var(--s4); border-block-end: 1px solid var(--line); }
+.flagged { padding-block-end: var(--s4); }
 .choose { position: relative; z-index: 1; display: inline-grid; place-items: center; flex: none; min-inline-size: 24px; min-block-size: 24px; margin-inline-start: -4px; cursor: pointer; }
 .choose input { inline-size: 16px; block-size: 16px; margin: 0; accent-color: var(--chalk); }
 @media (pointer: coarse) { .choose { min-inline-size: 44px; min-block-size: 44px; margin-inline: -12px; } }
@@ -82,7 +82,7 @@
 .settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); }
 .lines { display: grid; gap: var(--s4); justify-items: start; min-inline-size: 0; }
 .updates { list-style: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
-.updates > li { display: grid; gap: var(--s2); padding-block: var(--s3); border-block-end: 1px solid var(--line); min-inline-size: 0; }
+.updates > li { display: grid; gap: var(--s2); padding-block: var(--s3); min-inline-size: 0; }
 .updates header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); font-size: var(--small); }
 .outside { display: grid; align-content: start; grid-template-columns: minmax(0, 1fr); gap: var(--s4); inline-size: min(560px, 100%); min-block-size: 100dvh; margin-inline: auto; padding-inline: var(--s4); padding-block: var(--s7); }
 .settings .fact-list > div { grid-template-columns: minmax(0, 260px) minmax(0, 1fr); }
