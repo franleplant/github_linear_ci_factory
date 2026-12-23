@@ -123,7 +123,7 @@ function SignedIn(p: { me: Member }) {
         </header>
         <button type="button" className="button find-button" onClick={() => setOpen("find")}>
           <Search aria-hidden="true" />
-          {t("Find")}
+          {t("Find or ask")}
           <Keys keys="mod+k" />
         </button>
         <nav aria-label={t("Main screens")}>

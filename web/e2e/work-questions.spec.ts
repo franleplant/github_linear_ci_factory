@@ -52,9 +52,17 @@ test("a question is answered from what someone can read, with its sources, or no
     await expect(page.getByRole("heading", { name: "The ferry leaves late" })).toBeVisible();
     await say(page, "A source is one click away.");
 
-    await open(page, "search");
-    await page.getByRole("textbox", { name: "Search everything" }).fill("Who feeds the parrot?");
-    await page.getByRole("button", { name: "Ask this as a question" }).click();
+    await say(page, "The next question comes up while reading. The box to find things takes it too.");
+    await page.keyboard.press("ControlOrMeta+k");
+    const box = page.getByRole("combobox", { name: "Find, do or ask" });
+    await box.fill("parrot");
+    await expect(page.getByRole("option", { name: /^Search everything/ })).toBeVisible();
+    // One word is looked for, and is no question.
+    await expect(page.getByRole("option", { name: /^Ask/ })).toHaveCount(0);
+    await box.fill("Who feeds the parrot?");
+    await expect(page.getByRole("option", { name: /^Ask/ })).toHaveAttribute("aria-selected", "true");
+    await page.screenshot({ path: "../evidence-out/ask-box.png" });
+    await box.press("Enter");
     await expect(page.getByText("What you can read does not answer this")).toBeVisible();
     await say(page, "When nothing Sam can read has the answer, it says so and guesses nothing.");
     await page.screenshot({ path: "../evidence-out/answer-none.png" });
