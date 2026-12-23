@@ -1,0 +1,129 @@
+# Architecture
+
+[PRODUCT.md](PRODUCT.md) says what Plumbline does. This says how it is built so that as much of it as possible can be proved, and [docs/PROOF.md](docs/PROOF.md) says how it is proved. [docs/BUILD.md](docs/BUILD.md) splits the work.
+
+## The idea
+
+**An organization is one ordered log, changed by one deterministic program.** A command runs alone against the state at log position *n*, and either commits its events, its changes, and its repeat key together as position *n + 1*, or leaves no trace.
+
+So the guarantees in PRODUCT.md are invariants of a sequential machine:
+
+```text
+step(state, now, actor, command) -> refused, or (new state, events)
+```
+
+There are no locks, no partial writes, and no races for a proof about a rule to consider. What is left for concurrency is only what crosses commits: work outside the log, lost replies, and time. That part is small and always done the same way.
+
+What this costs: one organization's changes are not parallel. Reads are. Commands that arrive together share one commit to make up for it.
+
+## Parts
+
+```text
+ browser     MCP client     command line     git client        runner
+    \            |               |              |                |
+     +-----------+-------+-------+              |                |
+                         |                      |                |
+                   crates/server           git endpoint     takes work, returns results
+                         |                      |                |
+                  +------+----------------------+----------------+------+
+                  | crates/kernel   one log, access, repeat keys, outbox|
+                  +------+-----------------------------------------------+
+                         |                      ^
+      areas: access, tickets, code, pulls,      |  pure rules
+      evidence, queue, workflows, agents,   crates/rules
+      chat, inbox, admin                        ^
+                         |                      |  proved, checked, compared
+                  crates/store-pg             spec/
+                         |
+               Postgres      file store (git objects, artifacts, recordings)
+```
+
+| Part | What it is | May depend on |
+|---|---|---|
+| `crates/rules` | The decisions behind guarantees, as total functions with no input, output, or other crates. | nothing |
+| `crates/kernel` | The log, access checks, repeat keys, versions, previews, reactions, outbox, operation registry. | rules |
+| `crates/<area>` | Records, events, and operations of one area. | kernel, rules |
+| `crates/app` | The list of areas, and reactions that connect them. | areas |
+| `crates/store-pg` | Postgres behind the kernel's `Store` trait. | kernel |
+| `crates/server` | HTTP, MCP, live updates. Generated from the registry. | app, store-pg |
+| `crates/sim` | Simulated failures and time, and the models areas are compared with. | app |
+| `web` | React and TypeScript. Its client is generated from the registry. | nothing in `crates` |
+| `spec` | Lean and TLA+ models and proofs. | nothing |
+
+**Areas do not depend on each other.** When a merge finishes a ticket, `crates/app` connects the two with a reaction: a function that runs inside the same commit. "Merged" and "done" therefore cannot disagree, even after a crash. An area that needs to read another's records does it through a small trait that `crates/app` fills in.
+
+## Rules the structure enforces
+
+1. **Access cannot be forgotten.** Areas have no way to reach storage except `View` and `Tx`, and both check the actor's level on every record. Something the actor cannot see looks the same as something that does not exist. `as_system` is the only way round, takes a written reason, and is for consequences the actor did not choose.
+2. **Everything has one place.** Each record belongs to an organization, team, repository, channel, or member, and access is set only there. A place that nobody described is sealed.
+3. **Authority only narrows.** An actor carries every limit it passed through: token, workflow, run, sponsor, and who asked. The result is the least of them, looked up at each command (G9, ACC-12).
+4. **Every action and view is a registered operation.** The API, MCP tools, web client, and command line come from the registry. The web app has no other way to talk to the server, and a check enforces that, so parity (G15) holds by construction.
+5. **Time and randomness are inputs.** `tx.now()` and `tx.new_id()` are the only sources, and lints refuse the others in product crates. Any run can be repeated exactly from its seed.
+6. **Work outside the log goes through the outbox** (below).
+7. **The log holds no text people wrote and no secrets**, only references. Deleting a message then does not rewrite history.
+8. **Expiry is computed, not swept.** A lease that ran out counts as over at that moment, whether or not anything noticed. A timer only announces it.
+
+## Work outside the log
+
+Running a container, calling a model, sending an email, and fetching a mirror cannot be part of a commit. They follow one protocol, in `kernel::outbox`:
+
+1. A command records the wish, in the same commit as its other changes.
+2. A worker takes it for a limited time.
+3. The worker does it, passing the wish's identifier to services that recognise repeats.
+4. The worker returns the result, which is accepted once. A second result is ignored.
+
+If a worker dies, its hold ends and another starts. So the work happens at least once and its effect inside Plumbline exactly once (G11). An outside call that is not safe to repeat is marked so, and after an unclear failure becomes "unknown" and not a retry (WF-12).
+
+Large bytes go to the file store first, under the hash of their contents, and the commit then refers to them. A crash in between leaves an unused file, never a missing one.
+
+## Storage
+
+Postgres holds two tables: key and value pairs, and the log. The meaning of keys belongs to the kernel, which also keeps every index in step with its record.
+
+`transact` locks the organization's row before reading. Any server can serve any organization, no server is a leader, and a server that dies loses its lock with its connection. Durability, replicas, and backup are Postgres's own (QUAL-5, ADM-10).
+
+The file store is a directory or any S3-compatible service. Search indexes, usage reports, and similar are built from the log by followers and can be rebuilt from it at any time.
+
+## How each area fits
+
+These are the decisions other parts rely on. Details belong to whoever builds the area.
+
+**Accounts.** People, sign-in, and which organizations they belong to live in a realm of their own, `accounts`, with the same kernel. Passkeys through WebAuthn, single sign-on through OIDC and SAML, provisioning through SCIM. `actor.in_person` is set only by a person confirming with their own sign-in (ACC-11). `actor.untrusted` follows a run that executed or read untrusted content, and marks everything it produces (ACC-14).
+
+**Code.** The unmodified `git` program serves packs. Objects go to the file store first. Branches and tags are records in the log, not files, so moving a branch is a command like any other, checked by the same policy whether it came from a push, the web, or the queue. The on-disk copy of the refs only follows.
+
+**Merge queue.** The queue builds the exact commit that would land, tests it, and moves the branch to that commit and no other. The one function in `rules` that allows a protected branch to move takes the commit, the policy, and the passed checks for that commit. "Branch moved" and "pull request merged" are one commit in the log, so G1 and G2 are invariants of a single step.
+
+**Evidence.** Adapters turn a tool's output into one format with a strength decided by the kind of check and its result, never by the author (EV-8). Strength, headline, freshness, and support are functions in `rules`. Evidence names the commit and inputs it was produced from.
+
+**Workflows, CI, and agents.** One engine. A run is a state machine in the log that follows LIFE-4 and LIFE-5, and each step is a wish in the outbox. Matching events to workflows happens inside the commit that produced the event, so each match gives one run or one recorded reason (G10). Before a model request or command starts, its largest cost is set aside in the log (G16).
+
+**Runners.** A separate program that connects outwards, takes steps, and runs each in its own container with only its allowed network addresses. Hosted and self-hosted runners are the same program (CI-15). The agent loop runs in the runner and uses Plumbline only through MCP, so an agent has no private route. Secrets are encrypted at rest and handed only to the step that names them.
+
+**Chat.** Messages are records, and their order is log order, so every reader sees the same one (G12). A client reconnects by asking for what came after its last position. A ticket's, pull request's, or run's discussion is a conversation record that chat and the object both show (CHAT-6). Documents that several people edit at once use a CRDT, with updates ordered by the log.
+
+**Search.** A follower keeps full-text and trigram indexes in Postgres. Every hit is read again through `View` before it is shown, so an old index cannot leak anything.
+
+**Between organizations.** A shared channel belongs to one organization, and the other's members take part as guests of it. No commit spans two organizations.
+
+## Choices
+
+| Choice | Why | Instead of |
+|---|---|---|
+| Rust for the product | One language from rules to runner, checked by Kani on the shipped code. | |
+| Lean for rules, TLA+ for protocols | Lean proves rules for any size. TLA+ finds what goes wrong between commits. | One tool for both |
+| Comparing Rust with an executable Lean model | The method [Cedar](https://arxiv.org/abs/2407.01688) uses. It keeps ordinary Rust in the product and still ties it to the proof. | Generating Rust from Lean, or proving all of it in Verus, which would limit what the code can use |
+| Key and value pairs in Postgres | The simulated store is 60 lines and passes the same contract, so simulation tells us about production. | SQL per area, which simulation could not run |
+| React and TypeScript for the screen | Best accessibility and browser tooling. It holds no rules, so little is lost for proof. | Rust in the browser |
+| Hand-written MCP over the registry | The [2026-07-28 version](https://modelcontextprotocol.io/specification/2026-07-28/changelog) is stateless, which leaves about 150 lines, called directly in tests. | An SDK |
+
+## What is not proved, and what we trust
+
+Postgres, the operating system, browsers, Git, the Rust and Lean compilers, and container isolation are trusted. The Lean and TLA+ models are models: the link to the shipped code is testing, and evidence always says so (EV-6).
+
+## Known limits today
+
+- 1,000 simultaneous claims against four servers and one Postgres, all sharing 4 cores, are answered in about 1 second at the median and 2 at worst. QUAL-3 asks for 1.
+- Live updates ask the log four times a second for each open page. They should wait for a Postgres notification.
+- Readiness is worked out by reading a ticket's links each time. At a million tickets, the number of unfinished waits should be kept on the ticket.
+- Connections to Postgres are not encrypted yet, and the server expects a TLS proxy in front.

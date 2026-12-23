@@ -1,0 +1,59 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fbfaf8, #131416);
+  --surface: light-dark(#ffffff, #1b1c1f);
+  --raised: light-dark(#ffffff, #232529);
+  --line: light-dark(#e4e1db, #303238);
+  --text: light-dark(#1d1c1a, #ececea);
+  --muted: light-dark(#66625a, #a09f9b);
+  --accent: light-dark(#0b6b5d, #5cc9b5);
+  --on-accent: light-dark(#ffffff, #06231e);
+  --accent-soft: light-dark(#e1f0ed, #17332f);
+  --danger: light-dark(#a8321f, #f08e7b);
+  --warn: light-dark(#8a5a00, #e6b455);
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 40px;
+  --radius: 7px;
+  --small: 12.5px; --body: 14px; --large: 17px; --title: 22px;
+  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+[data-theme="light"] { color-scheme: light; }
+[data-theme="dark"] { color-scheme: dark; }
+
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--bg); color: var(--text); font: var(--body)/1.5 var(--font); }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a { color: inherit; }
+h1 { font-size: var(--title); line-height: 1.25; font-weight: 620; letter-spacing: -0.012em; text-wrap: balance; }
+h2 { font-size: var(--body); font-weight: 620; }
+.muted { color: var(--muted); }
+.small { font-size: var(--small); }
+.mono { font-family: var(--mono); font-size: var(--small); }
+
+.button { display: inline-flex; align-items: center; gap: var(--s2); padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); cursor: pointer; font-weight: 530; white-space: nowrap; }
+.button:hover { border-color: var(--muted); }
+.button:disabled { opacity: 0.55; cursor: default; }
+.button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.button.quiet { background: none; border-color: transparent; color: var(--muted); }
+.button.quiet:hover { color: var(--text); background: var(--accent-soft); }
+
+.field { display: grid; gap: var(--s1); }
+.field > span { font-size: var(--small); color: var(--muted); }
+.field input, .field textarea, .field select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.notice { display: grid; gap: var(--s2); justify-items: start; padding: var(--s5); color: var(--muted); }
+.notice strong { color: var(--text); font-size: var(--large); font-weight: 600; }
+.refusal { color: var(--danger); }
+.status { display: inline-flex; align-items: center; gap: 6px; font-size: var(--small); color: var(--muted); white-space: nowrap; }
+.status svg { width: 14px; height: 14px; flex: none; }
+.status[data-tone="active"] { color: var(--accent); }
+.status[data-tone="wait"] { color: var(--warn); }
+
+dialog { margin: 12vh auto auto; width: min(560px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); color: var(--text); box-shadow: 0 24px 60px rgb(0 0 0 / 0.28); }
+dialog::backdrop { background: rgb(10 12 14 / 0.4); }
+dialog form { display: grid; gap: var(--s4); padding: var(--s5); }
+.end { display: flex; justify-content: flex-end; gap: var(--s2); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .button, .row { transition: background 90ms, border-color 90ms; }
+}

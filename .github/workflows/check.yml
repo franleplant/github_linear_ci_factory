@@ -1,0 +1,48 @@
+name: check
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        stage: [rust web evidence, postgres, kani, e2e, spec]
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.97.0 --profile minimal -c rustfmt,clippy && rustup default 1.97.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/bin
+            ~/.kani
+            target
+          key: ${{ matrix.stage }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ matrix.stage }}-
+      - if: matrix.stage == 'e2e'
+        run: cd web && npm ci --silent && npx playwright install --with-deps chromium
+      - run: scripts/check.sh ${{ matrix.stage }}
+      - if: always() && matrix.stage == 'e2e'
+        uses: actions/upload-artifact@v4
+        with:
+          name: recordings
+          path: evidence-out
+  # The one name a branch rule needs to require.
+  checked:
+    if: always()
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.check.result }}" = success

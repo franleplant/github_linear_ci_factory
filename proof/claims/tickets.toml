@@ -1,0 +1,53 @@
+[[claim]]
+supports = ["G3"]
+claim = "A claim never displaces a valid hold."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/lease.rs"
+check = "a_claim_never_displaces_a_valid_hold"
+limits = "All inputs, for one step. That steps happen one at a time comes from the kernel."
+
+[[claim]]
+supports = ["G3"]
+claim = "After a later claim, the earlier holder is refused at every time, even if it is the same member."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/lease.rs"
+check = "a_later_claim_shuts_out_the_earlier_one"
+limits = "All inputs, for one step, until a ticket was claimed 2^64 times."
+
+[[claim]]
+supports = ["G3", "G4", "TKT-11"]
+claim = "Agents on two servers get the answers a separately written model gives, through crashes, lost replies and jumps in time."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "tickets_agree_with_the_model_through_failures"
+limits = "400 seeds of 60 steps, up to 9 tickets and 3 agents. Pull requests, dates, runs and decisions are not in the first slice."
+
+[[claim]]
+supports = ["G3", "QUAL-3"]
+claim = "1,000 agents asking four servers at once each get a different ticket."
+level = "tested"
+covers = "code"
+file = "crates/store-pg/tests/postgres.rs"
+check = "a_thousand_agents_claim_at_once_and_none_collide"
+limits = "Real threads and Postgres on one machine. The slowest answer took about 2 seconds, which does not yet meet QUAL-3."
+
+[[claim]]
+supports = ["G4", "G5", "TKT-7"]
+claim = "A link is refused exactly when it would leave work that can never be started."
+level = "tested"
+covers = "code"
+file = "crates/rules/tests/graph.rs"
+check = "a_link_is_refused_exactly_when_it_would_make_work_impossible"
+limits = "4,000 random graphs of 7 tickets. Waits through pull requests are not in the first slice."
+
+[[claim]]
+supports = ["G15", "MCP-5"]
+claim = "A person sees an agent claim and finish work over MCP without touching the page."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/tickets.spec.ts"
+check = "a person plans work, and an agent claims and finishes it over MCP while they watch"
+limits = "A script plays the agent. No model is involved."

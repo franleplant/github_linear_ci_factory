@@ -1,0 +1,105 @@
+//! What the kernel needs from storage, small enough that a simulated one and Postgres can be held
+//! to the same contract (`sim::contract`).
+
+use crate::log::LogRecord;
+use std::collections::BTreeMap;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StoreError {
+    /// Nothing was committed.
+    Unavailable(String),
+    /// The connection was lost while committing, so it may or may not have happened. Repeating
+    /// the request with the same key is safe and settles it.
+    Unknown(String),
+}
+
+pub type Pairs = Vec<(Vec<u8>, Vec<u8>)>;
+
+/// The state at one position of the log.
+pub trait Snapshot {
+    fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>, StoreError>;
+    /// Up to `limit` pairs whose keys start with `prefix` and sort after `after`, in key order.
+    fn scan(&self, prefix: &[u8], after: Option<&[u8]>, limit: usize) -> Result<Pairs, StoreError>;
+    /// Up to `limit` log records after position `after`, in order.
+    fn log(&self, after: u64, limit: usize) -> Result<Vec<LogRecord>, StoreError>;
+}
+
+/// Changes to apply together with the log records that explain them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Commit {
+    pub records: Vec<LogRecord>,
+    /// `None` removes the key.
+    pub writes: BTreeMap<Vec<u8>, Option<Vec<u8>>>,
+}
+
+pub type Decide<'a> = dyn FnMut(&dyn Snapshot) -> Result<Option<Commit>, StoreError> + 'a;
+pub type Look<'a> = dyn FnMut(&dyn Snapshot) -> Result<(), StoreError> + 'a;
+
+pub trait Store: Send + Sync {
+    /// Runs `decide` with no other `transact` on the same realm in between, and commits what it
+    /// returns all together or not at all. Returning `Ok` means the commit is durable.
+    fn transact(&self, realm: &str, decide: &mut Decide) -> Result<(), StoreError>;
+    /// Runs `look` against one unchanging state.
+    fn read(&self, realm: &str, look: &mut Look) -> Result<(), StoreError>;
+}
+
+#[derive(Default)]
+struct Realm {
+    pairs: BTreeMap<Vec<u8>, Vec<u8>>,
+    log: Vec<LogRecord>,
+}
+
+/// A store in memory, for tests and simulation.
+#[derive(Default)]
+pub struct MemStore {
+    realms: Mutex<BTreeMap<String, Realm>>,
+}
+
+impl MemStore {
+    fn lock(&self) -> MutexGuard<'_, BTreeMap<String, Realm>> {
+        self.realms.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Snapshot for Realm {
+    fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>, StoreError> {
+        Ok(self.pairs.get(key).cloned())
+    }
+    fn scan(&self, prefix: &[u8], after: Option<&[u8]>, limit: usize) -> Result<Pairs, StoreError> {
+        Ok(self
+            .pairs
+            .range(after.filter(|a| *a > prefix).unwrap_or(prefix).to_vec()..)
+            .filter(|(k, _)| after.is_none_or(|a| k.as_slice() > a))
+            .take_while(|(k, _)| k.starts_with(prefix))
+            .take(limit)
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect())
+    }
+    fn log(&self, after: u64, limit: usize) -> Result<Vec<LogRecord>, StoreError> {
+        Ok(self.log.iter().filter(|r| r.seq > after).take(limit).cloned().collect())
+    }
+}
+
+impl Store for MemStore {
+    fn transact(&self, realm: &str, decide: &mut Decide) -> Result<(), StoreError> {
+        let mut realms = self.lock();
+        let state = realms.entry(realm.to_owned()).or_default();
+        if let Some(commit) = decide(state)? {
+            for (k, v) in commit.writes {
+                match v {
+                    Some(v) => state.pairs.insert(k, v),
+                    None => state.pairs.remove(&k),
+                };
+            }
+            state.log.extend(commit.records);
+        }
+        Ok(())
+    }
+    fn read(&self, realm: &str, look: &mut Look) -> Result<(), StoreError> {
+        match self.lock().get(realm) {
+            Some(state) => look(state),
+            None => look(&Realm::default()),
+        }
+    }
+}

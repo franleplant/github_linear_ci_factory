@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Every check, or only the ones named: rust postgres kani web e2e spec evidence.
+# CI and scripts/land.sh run this same file, so passing here is passing there.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+rust() {
+  cargo fmt --all --check
+  cargo clippy -q --workspace --all-targets -- -D warnings
+  cargo test -q --workspace --exclude store-pg
+}
+postgres() { scripts/with-postgres.sh cargo test -q --release -p store-pg -- --nocapture; }
+kani() {
+  local version=0.69.0
+  if [ "$(cargo kani --version 2>/dev/null)" != "cargo-kani $version" ]; then
+    cargo install -q --locked "kani-verifier@$version"
+    cargo kani setup
+  fi
+  (cd crates/rules && CARGO_TARGET_DIR=../../target/kani cargo kani --output-format terse)
+}
+packages() { [ -d web/node_modules ] || (cd web && npm ci --silent); }
+web() {
+  packages
+  cargo xtask generate --check
+  # Anything the screen does has to be an operation, so only one file may talk to the server.
+  if grep -rnE '\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\b *\(' web/src --include='*.ts' --include='*.tsx' | grep -v '^web/src/api/client.ts:'; then
+    echo "Only web/src/api/client.ts may talk to the server." >&2
+    return 1
+  fi
+  (cd web && npm run -s build)
+}
+e2e() { packages; scripts/e2e.sh; }
+spec() { if [ -x spec/check.sh ]; then spec/check.sh; else echo "spec/check.sh is not here yet"; fi; }
+evidence() { cargo xtask evidence; }
+
+[ $# -gt 0 ] || set -- rust web evidence postgres kani e2e spec
+for stage in "$@"; do
+  case "$stage" in rust | postgres | kani | web | e2e | spec | evidence) ;; *) echo "No check called $stage" >&2; exit 2 ;; esac
+  echo "== $stage"
+  start=$SECONDS
+  # A subshell with its own -e, because -e is ignored inside a condition.
+  (set -e; "$stage")
+  echo "== $stage passed in $((SECONDS - start)) s"
+done

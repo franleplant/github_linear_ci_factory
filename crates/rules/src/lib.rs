@@ -1,0 +1,9 @@
+//! The rules behind Plumbline's guarantees, and nothing else.
+//!
+//! Every function here is total, does no input or output, and depends on no other crate. That is
+//! what lets one rule be proved in Lean, checked here by Kani, and called by the product without
+//! a second copy. If a rule matters to a guarantee, it belongs here, not in an area crate.
+
+pub mod access;
+pub mod graph;
+pub mod lease;
