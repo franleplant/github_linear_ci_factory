@@ -219,6 +219,8 @@ Every requirement is required. There are no optional or later items. Identifiers
   - An agent can start a workflow that may do more than itself only where that workflow offers it (FAC-26).
   - Everything spent by the workflows and agents that an agent added, directly or through others, counts together against that agent's own budget.
   - When an agent that still counts for a workflow or agent is paused, stopped, or removed, that workflow or agent pauses too. It continues when the agent does, or when such a person takes it over. The agent's page lists what it added and changed.
+  - A person gains nothing by changing one either, wherever it is kept. When someone changes a workflow, agent, or component, and anything that uses it may do what they may not, the change waits until a person who may do all of it accepts it. Until then the earlier version stays in force (G8).
+  - Accepting a change accepts the workflow or agent as it then stands, so the agents before that no longer count. Accepting a component does this for the component, not for what already uses it.
   - A person is always needed to let a workflow use a secret, to change a step that receives one, and to change, pause, or remove a workflow that a policy requires (FAC-28).
 
 ### 7.3 Pull requests (PR)
