@@ -296,6 +296,9 @@ pub struct Hold {
     pub runner: String,
     /// When another runner may take the step if this one says nothing.
     pub until: u64,
+    /// The access token the step works with. It ends with the hold.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
 }
 
 /// A step of a run, or one item of a step with `each`.

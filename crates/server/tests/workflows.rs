@@ -134,6 +134,29 @@ fn a_secret_goes_to_the_step_that_names_it_while_it_runs_and_nowhere_else() {
 }
 
 #[test]
+fn a_step_acts_as_its_run_until_it_ends_and_not_longer() {
+    let s = Site::new();
+    let id = s.workflow(
+        "name = 'W'\non = [{ by_hand = true }]\nmay = { write = ['team:core'] }\n[[steps]]\nid = 'a'\nrun = 'true'\n",
+    );
+    let run = s.must("workflows.start", json!({ "workflow": id }))["id"].clone();
+    s.tick();
+    let work = s.machine("machines.take", json!({ "token_hash": sha256_hex(b"token") })).unwrap()["work"].clone();
+    let me = s.engine.sign_in("r", "token", "api", 6).unwrap();
+    assert_eq!(me.run.as_deref(), run.as_str());
+    let ticket = s.ask(&me, "tickets.create", json!({ "team": "core", "title": "From the step" }));
+    assert!(ticket.is_ok(), "{ticket:?}");
+    // It can do no more than the workflow, though its owner owns everything.
+    assert!(s.ask(&me, "access.create_team", json!({ "name": "X", "handle": "x" })).is_err());
+    let hash = sha256_hex(b"another");
+    assert!(s.ask(&me, "access.add_token", json!({ "name": "Longer", "hash": hash })).is_err());
+    // No other machine can take the token over.
+    assert!(s.machine("machines.take", json!({ "token_hash": sha256_hex(b"token") })).is_err());
+    s.machine("machines.finish", json!({ "attempt": work["attempt"], "ok": true })).unwrap();
+    assert!(s.engine.sign_in("r", "token", "api", 7).is_err());
+}
+
+#[test]
 fn a_secret_for_some_branches_or_places_is_given_to_no_other() {
     let s = Site::new();
     let id = s.workflow(

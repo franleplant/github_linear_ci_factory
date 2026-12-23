@@ -255,6 +255,15 @@ pub struct Token {
     /// The program that made this one, if it was not a person. Revoking that revokes this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub made_by: Option<String>,
+    /// The run it was made for. Whoever holds it is that run, and not the member themselves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub for_run: Option<ForRun>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ForRun {
+    pub run: String,
+    /// Who asked for the run, whose access also limits it.
+    pub asked_by: Option<String>,
 }
 impl Token {
     /// Names the token without helping anyone to use it.
@@ -304,7 +313,11 @@ impl Record for Token {
         Scope::member(&self.member)
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
-        let mut all = vec![index("member", (&self.member,)), index("client", (self.client(),))];
+        let mut all = vec![index("client", (self.client(),))];
+        // Those of runs come and go by themselves, so their member is not shown them.
+        if self.for_run.is_none() {
+            all.push(index("member", (&self.member,)));
+        }
         if let Some(p) = &self.made_by {
             all.push(index("made_by", (p,)));
         }

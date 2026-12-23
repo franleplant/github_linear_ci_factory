@@ -28,6 +28,11 @@ pub(crate) fn register(r: Registry) -> Registry {
         .event::<MachineRemoved>()
 }
 
+const NOT_HASH: &str = "The hash is not a SHA-256 in lower-case hexadecimal.";
+fn is_hash(h: &str) -> bool {
+    h.len() == 64 && h.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+}
+
 /// How long a machine may say nothing before its step is given to another.
 pub const HOLD: u64 = 60_000;
 
@@ -115,8 +120,8 @@ impl Command for Add {
         if name.is_empty() || name.chars().count() > 100 || i.group.chars().count() > 100 {
             return Err(Fault::invalid("A name has 1 to 100 characters, and a group at most 100."));
         }
-        if i.hash.len() != 64 || !i.hash.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)) {
-            return Err(Fault::invalid("The hash is not a SHA-256 in lower-case hexadecimal."));
+        if !is_hash(&i.hash) {
+            return Err(Fault::invalid(NOT_HASH));
         }
         let m = Machine {
             id: tx.new_id(),
@@ -272,6 +277,10 @@ pub struct TakeIn {
     /// because the answer that gave it was lost.
     #[serde(default)]
     pub doing: Vec<Attempt>,
+    /// SHA-256, in lower-case hexadecimal, of a new random token. With it the step can fetch code
+    /// and use Plumbline as its run, until it ends.
+    #[serde(default)]
+    pub token_hash: Option<String>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "MachineTaken")]
@@ -282,15 +291,28 @@ impl Command for Take {
     fn run(tx: &mut Tx, i: TakeIn) -> Result<TakeOut, Fault> {
         tx.as_system(WHY, |tx| {
             let mut m = who(tx, &i.machine)?;
+            if i.token_hash.as_ref().is_some_and(|h| !is_hash(h)) {
+                return Err(Fault::invalid(NOT_HASH));
+            }
+            // Someone else's token would be taken over by this one.
+            if let Some(h) = &i.token_hash
+                && tx.get::<kernel::access::Token>(h)?.is_some()
+            {
+                return Err(Fault::conflict("This token is already in use. Make a new one."));
+            }
             m.seen_at = tx.now();
             tx.put(&m)?;
             for s in tx.by::<StepRun>("held", &(&m.id,), None, usize::MAX)?.items {
                 let a = Attempt { run: s.run.clone(), at: s.at, item: s.item, attempt: s.attempt };
                 if !i.doing.contains(&a) && s.hold.as_ref().is_some_and(|h| h.until > tx.now()) {
-                    let doing = Doing::load(tx, &s.run)?;
+                    let mut doing = Doing::load(tx, &s.run)?;
                     if let Some(at) = doing.live(&a)
                         && let Ok(work) = work(&doing, at)?
                     {
+                        if let Some(h) = i.token_hash {
+                            doing.let_in(tx, at, h)?;
+                            doing.save(tx)?;
+                        }
                         return Ok(TakeOut { work: Some(work) });
                     }
                 }
@@ -305,8 +327,10 @@ impl Command for Take {
                     Ok(()) => work(&doing, at)?,
                     Err(why) => Err(why),
                 };
-                if let Err(why) = &found {
-                    doing.end(tx, at, false, Value::Null, why)?;
+                match (&found, &i.token_hash) {
+                    (Err(why), _) => doing.end(tx, at, false, Value::Null, why)?,
+                    (Ok(_), Some(h)) => doing.let_in(tx, at, h.clone())?,
+                    (Ok(_), None) => {}
                 }
                 doing.go(tx)?;
                 doing.save(tx)?;
@@ -415,7 +439,8 @@ impl Command for Renew {
             match rules::lease::renew(&s.lease(), &m.id, a.attempt, tx.now(), HOLD) {
                 Err(_) => Ok(gone),
                 Ok(l) => {
-                    s.hold = Some(Hold { runner: l.holder, until: l.until });
+                    let client = s.hold.take().and_then(|h| h.client);
+                    s.hold = Some(Hold { runner: l.holder, until: l.until, client });
                     tx.put(&s)?;
                     Ok(Renewed { go_on: true, hold_until: l.until })
                 }

@@ -5,6 +5,7 @@
 use crate::definition::{After, Definition, IfUnknown, Kind, Step};
 use crate::expr;
 use crate::model::*;
+use kernel::access::{ForRun, Token};
 use kernel::{Actor, Fault, Level, Member, Scope, Tx, View};
 use rules::budget;
 use rules::runs::{self, Admit, RunFacts, RunMove, StepFacts, StepMove};
@@ -1095,8 +1096,29 @@ impl Doing {
     pub fn take(&mut self, tx: &mut Tx, i: usize, runner: &str, until: u64) -> Result<(), Fault> {
         self.launch(tx, i)?;
         self.steps[i].offered = None;
-        self.steps[i].hold = Some(Hold { runner: runner.into(), until });
+        self.steps[i].hold = Some(Hold { runner: runner.into(), until, client: None });
         Ok(())
+    }
+
+    /// Lets whoever has the step act as the run until the step ends. Only the hash of the token
+    /// is known here.
+    pub fn let_in(&mut self, tx: &mut Tx, i: usize, hash: String) -> Result<(), Fault> {
+        let me = self.actor();
+        let s = &mut self.steps[i];
+        let Some(hold) = s.hold.as_mut() else { return Err(broken("a token for a step that nobody has")) };
+        let t = Token {
+            hash,
+            member: me.member,
+            name: format!("{}: {}", self.run.name, s.name),
+            caps: me.caps,
+            expires: s.until,
+            created: tx.now(),
+            last_used: None,
+            made_by: None,
+            for_run: Some(ForRun { run: self.run.id.clone(), asked_by: me.asked_by }),
+        };
+        hold.client = Some(t.client());
+        tx.put(&t)
     }
 
     fn expand(&mut self, i: usize, step: &Step, about: &Value) -> Result<(), String> {
@@ -1248,6 +1270,12 @@ impl Doing {
                 continue;
             }
             tx.put(s)?;
+            let client = |s: &StepRun| s.hold.as_ref().and_then(|h| h.client.clone());
+            if let Some(ended) = before.and_then(|b| client(b)).filter(|c| client(s).as_ref() != Some(c)) {
+                for t in tx.by::<Token>("client", &(ended,), None, usize::MAX)?.items {
+                    tx.remove(&t)?;
+                }
+            }
             if before.is_none_or(|b| b.state != s.state || b.offered.is_some() != s.offered.is_some()) {
                 let e = StepMoved { run: s.run.clone(), step: s.id.clone(), item: s.item, state: s.state };
                 tx.emit(&self.run.place, &run_subject(&self.run.id), &e)?;
