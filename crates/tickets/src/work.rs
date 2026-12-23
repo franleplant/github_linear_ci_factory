@@ -149,7 +149,11 @@ impl Query for Why {
         let total = waits_on.len() + hidden;
         if total > 0 {
             // Two whole sentences, because other languages change more than the last word.
-            reasons.push(if total == 1 { "It waits on 1 unfinished thing.".into() } else { format!("It waits on {total} unfinished things.") });
+            reasons.push(if total == 1 {
+                "It waits on 1 unfinished thing.".into()
+            } else {
+                format!("It waits on {total} unfinished things.")
+            });
         }
         if t.category == Category::NotStarted && t.assignee.as_ref().is_some_and(|a| *a != v.actor().member) {
             reasons.push("It is assigned to someone else, so it is ready only for them.".into());
