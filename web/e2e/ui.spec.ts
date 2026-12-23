@@ -222,6 +222,22 @@ test("a change the page had not heard of is not overwritten by saving", async ({
   expect((await now()).description).toBe("Mine");
 });
 
+test("what someone selected in a text stays selected while others change the page", async ({ page, request }) => {
+  const { boss } = await team(request);
+  const ticket = await boss.use("tickets_create", { team: "core", title: "Read me slowly", description: "Copy this sentence, for #none-such and [a page](https://example.com)." });
+  await signIn(page);
+  await open(page, `tickets/t/${ticket.id}`);
+  const text = page.locator(".said p").first();
+  await expect(text).toContainText("Copy this sentence");
+  await expect(page.locator('#main [data-state="loading"]')).toHaveCount(0);
+  await text.selectText();
+  const selected = () => page.evaluate(() => getSelection()?.toString());
+  expect(await selected()).toContain("Copy this sentence");
+  await boss.use("tickets_update", { ticket: ticket.id, title: "Read me quickly" });
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Read me quickly");
+  expect(await selected()).toContain("Copy this sentence");
+});
+
 test("what cannot be undone says so, and what it does, before it is confirmed", async ({ page, request }) => {
   const { boss } = await team(request);
   const made = await boss.use("tickets_create", { team: "core", title: "Release checks" });
