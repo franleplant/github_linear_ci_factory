@@ -79,8 +79,6 @@ pub fn registry() -> Registry {
         .reaction(checks::on_reported)
         .reaction(unreliable::on_unreliable);
     let r = evidence::connect(::evidence::register(r));
-    let r = r.reaction(checks::on_branch).reaction(checks::on_repository).reaction(checks::on_check);
-    let r = r.reaction(checks::on_reported).reaction(unreliable::on_unreliable);
     // Before the queue hears that a run ended and starts it again.
     let r = queue::connect(r);
     let r = ::queue::register(r);
