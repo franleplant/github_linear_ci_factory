@@ -235,6 +235,11 @@ ul.stacked { padding: 0; list-style: none; }
 .grouped { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
 .grouped > header { display: flex; align-items: baseline; gap: var(--s3); }
 
+.saved-views, .look-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.lines > .milestone-row { padding-block-end: var(--s3); border-block-end: 1px solid var(--line); }
+.milestone-row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s2) var(--s3); inline-size: 100%; }
+.milestone-row > .field { flex: 1 1 130px; min-inline-size: 0; }
+
 /* Things move only to show where they came from or that they changed. */
 @media (prefers-reduced-motion: no-preference) {
   .button, .icon-button, .row, .tabs a { transition: background var(--quick), border-color var(--quick), color var(--quick); }

@@ -3490,6 +3490,7 @@ dependencies = [
  "signatures",
  "sim",
  "store-pg",
+ "tickets",
  "tokio",
  "tokio-stream",
  "tokio-util",
@@ -3952,6 +3953,7 @@ name = "tickets"
 version = "0.1.0"
 dependencies = [
  "kernel",
+ "proptest",
  "rules",
  "schemars",
  "serde",

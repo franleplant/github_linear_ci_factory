@@ -3,6 +3,7 @@ import type { Brief, Category, ProposalState, Ticket } from "../../api/ops.gen";
 import { useRead } from "../../api/client";
 import { plural, shortDate, t } from "../../text";
 import { type Mark, Reference, Row, Rows, StatusMark, Tag, type Tone, Who, useNames } from "../../ui";
+import { Choose } from "./Choose";
 import type { Flow } from "./types";
 
 export const priorities = [t("Urgent"), t("High"), t("Normal"), t("Low"), t("Lowest")];
@@ -126,7 +127,7 @@ export function TicketRows(p: { label: string; tickets: Brief[]; fields?: string
   return (
     <Rows label={p.label}>
       {p.tickets.map((x) => (
-        <Row key={x.id} id={x.id} title={x.title} to={`/tickets/t/${x.id}`} meta={hasMeta(x, p.fields) && <Meta ticket={x} {...(p.fields ? { fields: p.fields } : {})} />} status={<State ticket={x} />} />
+        <Row key={x.id} lead={<><Choose ticket={x} /><span className="mono muted">{x.id}</span></>} title={x.title} to={`/tickets/t/${x.id}`} meta={hasMeta(x, p.fields) && <Meta ticket={x} {...(p.fields ? { fields: p.fields } : {})} />} status={<State ticket={x} />} />
       ))}
     </Rows>
   );

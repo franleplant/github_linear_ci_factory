@@ -4,6 +4,7 @@ import Markdown, { type Components } from "react-markdown";
 import { Link } from "react-router";
 import remarkGfm from "remark-gfm";
 import { org } from "../api/client";
+import { t } from "../text";
 import { CodeSnippet, Diagram } from "./code";
 import { type Kind, Reference, useKinds } from "./things";
 import { WhoByName } from "./who";
@@ -13,13 +14,13 @@ type Node = { type: string; value?: string; url?: string; children?: Node[] };
 const NAMED = /\b([a-z]+):([A-Za-z0-9_./-]*[A-Za-z0-9])/;
 const PERSON = /(?<![\w@./])@([\p{L}\p{N}][\p{L}\p{N}_-]*)/u;
 
-/** Splits text into plain parts and references. */
-export function references(text: string, kinds: Pick<Kind, "kind" | "written">[]): ({ text: string } | { subject: string } | { name: string })[] {
+/** Splits text into plain parts and references, each with how long it is as written. */
+export function references(text: string, kinds: Pick<Kind, "kind" | "written">[]): (({ text: string } | { subject: string } | { name: string }) & { length: number })[] {
   const out: ReturnType<typeof references> = [];
   let rest = text;
   while (rest) {
-    let best: { at: number; length: number; part: (typeof out)[number] } | undefined;
-    const offer = (m: RegExpExecArray | null, part: (typeof out)[number]) => {
+    let best: { at: number; length: number; part: { subject: string } | { name: string } } | undefined;
+    const offer = (m: RegExpExecArray | null, part: { subject: string } | { name: string }) => {
       if (m && (!best || m.index < best.at)) best = { at: m.index, length: m[0].length, part };
     };
     for (const k of kinds) {
@@ -31,11 +32,11 @@ export function references(text: string, kinds: Pick<Kind, "kind" | "written">[]
     const person = PERSON.exec(rest);
     offer(person, { name: person?.[1] ?? "" });
     if (!best) break;
-    if (best.at) out.push({ text: rest.slice(0, best.at) });
-    out.push(best.part);
+    if (best.at) out.push({ text: rest.slice(0, best.at), length: best.at });
+    out.push({ ...best.part, length: best.length });
     rest = rest.slice(best.at + best.length);
   }
-  if (rest) out.push({ text: rest });
+  if (rest) out.push({ text: rest, length: rest.length });
   return out;
 }
 
@@ -113,10 +114,12 @@ function Picture(p: { src: string | undefined; alt: string }) {
  */
 const components: Components = {
   a: ({ href, children }) => <Address written={href ?? ""}>{children}</Address>,
+  input: ({ checked }) => <input type="checkbox" checked={checked === true} disabled aria-label={t("Done")} />,
   p: ({ children }) => <p dir="auto">{children}</p>,
   li: ({ children }) => <li dir="auto">{children}</li>,
   blockquote: ({ children }) => <blockquote dir="auto">{children}</blockquote>,
   td: ({ children }) => <td dir="auto">{children}</td>,
+  th: ({ children }) => <th dir="auto">{children}</th>,
   img: ({ src, alt }) => <Picture src={typeof src === "string" ? src : undefined} alt={alt ?? ""} />,
   pre: ({ node }) => {
     const code = node?.children[0];
