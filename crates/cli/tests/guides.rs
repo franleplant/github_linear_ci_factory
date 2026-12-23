@@ -261,7 +261,7 @@ fn every_example_in_the_guides_works() {
             let xml = || first.strip_prefix("<!-- ")?.strip_suffix(" -->");
             first.strip_prefix("# ").or_else(xml).map(str::to_owned)
         };
-        let shows = blocks(text, "toml").chain(blocks(text, "xml"));
+        let shows = ["toml", "xml", "yaml"].into_iter().flat_map(|kind| blocks(text, kind));
         let files = shows.filter_map(|b| Some((name(b)?, b.to_owned()))).chain(beside(text)).collect();
         let names = [("TOKEN".to_owned(), OWNER.to_owned()), ("SERVER".to_owned(), server.url.clone())].into();
         let mut shell = Shell { env, names, files, made: 0, folder: folder.clone(), inside: PathBuf::new(), now };

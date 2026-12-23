@@ -195,6 +195,9 @@ impl Code for Trust {
             return Ok(Vec::new());
         };
         let code = r.reader(v)?;
+        if code.kind(id)? != Some(objects::object::Kind::Commit) {
+            return Err(Fault::not_found("such commit"));
+        }
         let mut open =
             std::collections::VecDeque::from([(String::new(), code.commit(id).map_err(code::packs::fault)?.tree)]);
         let mut found = Vec::new();
