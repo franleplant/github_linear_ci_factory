@@ -82,6 +82,11 @@ impl Shell {
         let mut env = self.env.clone();
         let mut words = self.words(line);
         while let Some((name, value)) = words[0].split_once('=') {
+            // With no program after it, it is for the lines that follow.
+            if words.len() == 1 {
+                self.names.insert(name.into(), value.into());
+                return (Said { code: 0, out: String::new(), err: String::new() }, String::new());
+            }
             env.insert(name.into(), value.into());
             words.remove(0);
         }
@@ -179,6 +184,13 @@ const NOT_YET: &[(&str, &str)] = &[
     ("queue.allow_try", "needs a change that failed too often, and nothing fails here"),
     ("queue.let_cases_go", "needs a test that failed and is gone, and nothing fails here"),
     ("programs.remove", "needs a connected program, and guides connect none"),
+    ("evidence.accept_warning", "needs a check that became weaker, and none did"),
+    ("evidence.repeat", "needs evidence from a run, and this was handed in"),
+    ("code.allow_secret", "needs a password in the history"),
+    ("code.dismiss_vulnerability", "needs a package with a known vulnerability"),
+    ("code.undismiss_vulnerability", "needs one that was dismissed"),
+    ("machines.errand", "needs an agent at work on a machine"),
+    ("machines.errand_done", "needs an agent at work on a machine"),
     ("search.ask", "needs a model, and guides connect none"),
     ("search.answer", "needs a question that was asked"),
     ("tickets.guidance", "needs a repository with files in it, and guides push nothing"),
@@ -195,64 +207,12 @@ const OWED: &[&str] = &[
     "agents.transcript",
     "agents.work",
     "chat.",
-    "connections.",
     "decisions.",
     "deployments.",
-    "evidence.",
     "targets.",
     "usage.",
     "budgets.list",
-    "code.about_path",
-    "code.accept",
-    "code.add_key",
-    "code.allow_secret",
-    "code.archive",
-    "code.arrivals",
-    "code.cancel_transfer",
-    "code.compare_fork",
-    "code.create_release",
-    "code.critical",
-    "code.delete",
-    "code.delete_release",
-    "code.deleted",
-    "code.dependencies",
-    "code.dismiss_vulnerability",
-    "code.draft_notes",
-    "code.edit",
-    "code.edit_release",
-    "code.edit_repository",
-    "code.file_locks",
-    "code.fork",
-    "code.forks",
-    "code.get_release",
-    "code.if_visibility",
-    "code.keys",
-    "code.lock_file",
-    "code.look_up",
-    "code.mirror_now",
-    "code.mirrors",
-    "code.offer_transfer",
-    "code.offered_transfer",
-    "code.owners",
-    "code.releases",
-    "code.remove_key",
-    "code.restore",
-    "code.search",
-    "code.secrets",
-    "code.set_mirror",
-    "code.set_visibility",
-    "code.ssh",
-    "code.stop_mirror",
-    "code.sync_fork",
-    "code.take_over",
-    "code.unarchive",
-    "code.undismiss_vulnerability",
-    "code.unlock_file",
-    "code.vulnerabilities",
-    "machines.errand",
-    "machines.errand_done",
     "workflows.language",
-    "workflows.rewrite",
 ];
 
 fn owed(op: &str) -> bool {
@@ -265,7 +225,10 @@ fn every_example_in_the_guides_works() {
     let mut shown = BTreeSet::new();
     let mut ran = 0;
     let mut wrong = Vec::new();
-    for (page, text) in docs::PAGES.iter().filter(|(p, _)| p.starts_with("guide/")) {
+    for (page, text) in docs::PAGES
+        .iter()
+        .filter(|(p, _)| p.starts_with("guide/") && std::env::var("GUIDE").map_or(true, |g| p.ends_with(&g)))
+    {
         // Each guide starts in an organization with one team and nothing in it.
         let now = server::now();
         let server = Server::start_at(now);
@@ -274,12 +237,17 @@ fn every_example_in_the_guides_works() {
         std::fs::create_dir_all(&folder).unwrap();
         let mut env = server.env();
         env.insert("PLUMBLINE_FOLDER".into(), folder.display().to_string());
-        let named = |b: &str| Some((b.lines().next()?.strip_prefix("# ")?.to_owned(), b.to_owned()));
-        let files = blocks(text, "toml").filter_map(named).collect();
+        let name = |b: &str| {
+            let first = b.lines().next()?;
+            let xml = || first.strip_prefix("<!-- ")?.strip_suffix(" -->");
+            first.strip_prefix("# ").or_else(xml).map(str::to_owned)
+        };
+        let shows = blocks(text, "toml").chain(blocks(text, "xml"));
+        let files = shows.filter_map(|b| Some((name(b)?, b.to_owned()))).collect();
         let names = [("TOKEN".to_owned(), OWNER.to_owned()), ("SERVER".to_owned(), server.url.clone())].into();
         let mut shell = Shell { env, names, files, made: 0, folder: folder.clone(), inside: PathBuf::new(), now };
         // What the tests say, one run after another, for guides that show it.
-        let mut reports: Vec<&str> = blocks(text, "xml").collect();
+        let mut reports: Vec<&str> = blocks(text, "xml").filter(|b| name(b).is_none()).collect();
         let machine = (!reports.is_empty()).then(|| server.attach());
         for line in examples(text).filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
             let (said, op) = shell.line(line);
@@ -304,6 +272,10 @@ fn every_example_in_the_guides_works() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     println!("{ran} examples");
+    // While writing a guide: GUIDE=chat cargo test -p cli --test guides
+    if std::env::var("GUIDE").is_ok() {
+        return;
+    }
     let missing: Vec<&&str> = registry.ops.keys().filter(|o| !shown.contains(**o) && !owed(o)).collect();
     assert!(
         missing.is_empty(),

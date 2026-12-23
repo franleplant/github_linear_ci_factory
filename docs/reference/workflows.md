@@ -374,6 +374,9 @@ It answers:
 |---|---|---|
 | `text` | text |  |
 
+```sh
+plumbline workflows rewrite team:core - --definition '{"name": "Tell everyone", "on": [{"by_hand": true}], "steps": [{"id": "tell", "act": {"op": "tickets.create", "input": {"team": "core", "title": "Look here"}}}]}' < note.toml
+```
 
 ## Save workflow
 

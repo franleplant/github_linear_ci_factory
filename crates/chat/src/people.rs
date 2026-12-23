@@ -400,6 +400,7 @@ pub struct AddEmojiIn {
     /// Written between colons: `shipit` for `:shipit:`.
     pub name: String,
     /// A PNG, GIF, JPEG or WebP picture of up to 64 KB, in base64.
+    #[schemars(extend("contentEncoding" = "base64"))]
     pub base64: String,
 }
 plain!(AddEmoji: AddEmojiIn => Emoji, "chat.add_emoji", "Add emoji", "Adds a picture that everyone in the organization can use as an emoji.");

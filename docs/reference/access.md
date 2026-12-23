@@ -39,7 +39,7 @@ It answers:
 ```sh
 GRACE=$(plumbline access add-member "Grace" person --only id)
 ADA=$(plumbline access add-member "Ada" agent --about "Fixes what users report" --only id)
-SCOUT=$(plumbline access add-member "Scout" agent --only id)
+ADA=$(plumbline access add-member "Ada" agent --only id)
 ```
 
 ## Add to team
@@ -106,8 +106,8 @@ It answers:
 
 ```sh
 TOKEN=$(plumbline access add-token "Ada's laptop" $HASH --member $ADA --only client)
+plumbline access add-token "Ada's work" $HASH --member $ADA
 plumbline access add-token "Scout's token" $HASH --member $SCOUT
-plumbline access add-token "Lin's work" $HASH --member $LIN
 ```
 
 ## Audit log
@@ -307,7 +307,7 @@ It answers:
 ```sh
 plumbline access give team:payments "{\"member\": \"$ADA\"}" write
 plumbline access give team:payments "{\"member\": \"$ADA\"}" write --preview
-plumbline access give team:core "{\"member\": \"$SCOUT\"}" write
+plumbline access give repo:$WEB "{\"member\": \"$ADA\"}" write
 ```
 
 ## What is held up
