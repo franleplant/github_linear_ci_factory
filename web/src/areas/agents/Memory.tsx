@@ -39,7 +39,7 @@ function One(p: { agent: string; e: Entry }) {
       <div className="actions">
         {e.held_back && e.can_change && <Act op="agents.accept_memory" input={which} label={t("Accept")} icon={Check} />}
         {e.can_change && (
-          <FormButton op="agents.correct_memory" label={t("Correct")} submit={t("Save")} input={(form) => ({ ...which, text: String(form.get("text")) })}>
+          <FormButton op="agents.correct_memory" editing={`member:${which.agent}`} label={t("Correct")} submit={t("Save")} input={(form) => ({ ...which, text: String(form.get("text")) })}>
             <TextField name="text" label={t("What it should remember")} rows={4} defaultValue={e.text} required autoFocus />
           </FormButton>
         )}
