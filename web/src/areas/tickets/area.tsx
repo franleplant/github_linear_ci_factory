@@ -2,7 +2,8 @@ import { CircleDot } from "lucide-react";
 import { call } from "../../api/client";
 import { t } from "../../text";
 import type { Area } from "../../ui";
-import { State, Tickets } from "./Tickets";
+import { Tickets } from "./Tickets";
+import { State } from "./state";
 
 export const tickets: Area = {
   path: "tickets",
@@ -23,7 +24,7 @@ export const tickets: Area = {
       },
       find: async (text) => {
         const teams = await call("access.teams", {});
-        const pages = await Promise.all(teams.items.slice(0, 5).map((x) => call("tickets.list", { team: x.scope.slice("team:".length) })));
+        const pages = await Promise.all(teams.items.slice(0, 5).map((x) => call("tickets.list", { team: x.scope.slice("team:".length), limit: 500 })));
         const words = text.toLowerCase().split(/\s+/);
         return pages
           .flatMap((p) => p.items)

@@ -32,7 +32,9 @@ test("a person works from the keyboard, text links itself to the work it names, 
   await look(page);
 
   await say(page, "Now a mistake: this ticket is cancelled.");
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Cancel ticket" }).click();
+  await page.getByRole("textbox", { name: "Why it is not needed" }).fill("Opened the wrong one.");
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel ticket" }).click();
   await expect(page.locator(".facts")).toContainText("Cancelled");
   await expect(page.getByRole("status", { name: "Messages" })).toContainText("Ticket cancelled");
   await say(page, "There are 30 seconds to take it back. Z does that.");
