@@ -163,3 +163,4 @@
 .describe { display: grid; gap: var(--s3); padding: var(--s4); border: 1px solid var(--edge); border-radius: var(--radius); background: var(--raised); }
 .describe-writing { display: flex; align-items: center; gap: var(--s2); }
 .describe-said { display: grid; gap: var(--s2); justify-items: start; }
+.describe .form { padding: 0; }

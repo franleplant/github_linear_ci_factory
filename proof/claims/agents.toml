@@ -285,3 +285,21 @@ covers = "code"
 file = "web/e2e/working-agents.spec.ts"
 check = "a manager lets one workflow publish from a private team, takes it back, and stops agents in that team alone"
 limits = "In Chrome, with no agent at work while they are stopped. What a stop does to runs is checked by the simulation of runs."
+
+[[claim]]
+supports = ["FAC-1", "WF-4"]
+claim = "What a model writes from a person's description is checked like anything being saved, and goes back to the model with its mistakes. Nothing is saved by itself, only the person can read it, comments in a text it changes stay, and it asks no model for what the budget cannot pay."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_workflow_or_an_agent_is_written_from_what_someone_wants"
+limits = "A stand-in model that says what the test wants. How well a real model writes is not measured, and no server dies while it is asked."
+
+[[claim]]
+supports = ["FAC-1", "WF-4"]
+claim = "A person says what they want, sees an agent in the form and a workflow in the drawing before anything is saved, has one changed, and puts back what was there."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/written-agents.spec.ts"
+check = "a person says what they want, and gets an agent and a workflow to look at before saving"
+limits = "A stand-in model that says what the script wants, in Chrome."
