@@ -247,6 +247,18 @@ fn close(tx: &mut Tx, d: &Decision) -> Result<(), Fault> {
     }
 }
 
+/// The questions of a run that nobody answered yet.
+pub fn open_of_run(tx: &mut Tx, run: &str) -> Result<Vec<String>, Fault> {
+    let all = tx.as_system("only to find them", |tx| tx.by::<Decision>("run", &(run,), None, usize::MAX))?.items;
+    Ok(all.into_iter().map(|d| d.at(tx.now())).filter(|d| d.state == Outcome::Open).map(|d| d.id).collect())
+}
+/// Withdraws one for the system: whatever asked goes on without it.
+pub fn no_longer_needed(tx: &mut Tx, id: &str) -> Result<(), Fault> {
+    match tx.get::<Decision>(&id.to_owned())?.map(|d| d.at(tx.now())) {
+        Some(d) if d.state == Outcome::Open => withdraw(tx, d, None).map(|_| ()),
+        _ => Ok(()),
+    }
+}
 /// Withdraws a decision for the system: the run that asked has ended (LIFE-6), or only the step.
 pub fn withdraw_for_run(tx: &mut Tx, run: &str, step: Option<&str>) -> Result<(), Fault> {
     let open = tx.as_system("the run has ended", |tx| tx.by::<Decision>("run", &(run,), None, usize::MAX))?;
