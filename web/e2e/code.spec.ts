@@ -299,7 +299,8 @@ test("commits signed with a key that someone added are theirs", async ({ page })
   await expect(page.getByText("Signed by")).toContainText("Sam");
 });
 
-test("a rule says who can go past it and how reviews count, and changing one part keeps the rest", async ({ page }) => {
+test("a rule says who can go past it and how reviews count, and changing one part keeps the rest", async ({ page, request }) => {
+  await Agent.owner(request).use("access_add_member", { name: "Harbour scanner", kind: "agent" });
   await signIn(page);
   await open(page, "code");
   await page.getByRole("button", { name: "New repository" }).click();
@@ -313,6 +314,9 @@ test("a rule says who can go past it and how reviews count, and changing one par
   await page.getByRole("option", { name: "Sam" }).click();
   await page.getByRole("combobox", { name: "Approvals by agents" }).selectOption({ label: "Count for some files" });
   await page.getByRole("textbox", { name: "Files that agents can approve" }).fill("docs/**");
+  await page.getByRole("combobox", { name: "Checks that another service reports" }).fill("Harbour scanner");
+  await page.getByRole("option", { name: "Harbour scanner" }).click();
+  await page.getByRole("textbox", { name: "Check that Harbour scanner reports" }).fill("licenses");
   await page.getByRole("checkbox", { name: "Conversations that people started have to be resolved" }).check();
   await page.getByRole("combobox", { name: "How pull requests go in" }).selectOption({ label: "One commit with everything" });
   await page.getByRole("combobox", { name: "Can merge without approvals or evidence" }).fill("Sam");
@@ -321,6 +325,7 @@ test("a rule says who can go past it and how reviews count, and changing one par
   await page.getByRole("button", { name: "Save rule" }).click();
   const parts = [
     "Only Sam can push directly.",
+    "licenses has to pass as Harbour scanner reports it, on exactly what goes in. Nobody can skip it.",
     "Approvals by agents count for changes that touch nothing but docs/**.",
     "Conversations that people started have to be resolved.",
     "How pull requests go in: One commit with everything.",
@@ -352,7 +357,7 @@ test("critical code is marked with the reason, and a rule asks more of changes t
   await page.getByRole("button", { name: "Create repository" }).click();
   await expect(page.getByText("Nothing has been pushed yet")).toBeVisible();
   const wallet = new Project("wallet");
-  wallet.commit("Start the wallet", { "README.md": "# Wallet\n", "src/pay.rs": pay(3) });
+  wallet.commit("Start the wallet", { "README.md": "# Wallet\n", "src/pay.rs": pay(3), ".forge/owners": "* @sam\n" });
   wallet.git("push", "-q", "origin", "main");
 
   await say(page, "Some code matters more than the rest. The team says which, and why, in a file.");
@@ -366,9 +371,6 @@ test("critical code is marked with the reason, and a rule asks more of changes t
   await look(page);
   await page.getByRole("button", { name: "Save as a commit" }).click();
   await expect(page.locator("#L1")).toContainText("moves money");
-  wallet.git("pull", "-q", "origin", "main");
-  wallet.commit("Say who owns the code", { ".forge/owners": "* @sam\n" });
-  wallet.git("push", "-q", "origin", "main");
 
   await say(page, "Whoever opens the file sees who owns it, and which parts to be careful with.");
   await open(page, "code/wallet/files/src/pay.rs");
@@ -397,6 +399,7 @@ test("critical code is marked with the reason, and a rule asks more of changes t
   await page.getByRole("button", { name: "Save rule" }).click();
   await expect(page.getByText("2 approvals are needed for changes to critical code.")).toBeVisible();
   await look(page);
+  wallet.git("pull", "-q", "origin", "main");
   wallet.commit("Say what it is for", { "README.md": "# Wallet\n\nPays.\n" });
   wallet.git("push", "-q", "origin", "main");
   wallet.commit("Try only once", { "src/pay.rs": pay(1) });

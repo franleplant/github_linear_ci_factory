@@ -136,6 +136,8 @@ struct Facts {
     changed_rules: Vec<String>,
     /// It touches code marked critical, and a rule asks for more because of that.
     critical: bool,
+    /// There was nothing before, neither on this branch nor on the default one.
+    first: bool,
 }
 
 /// The critical code that a change touches, as the version it is compared with marks it. A change
@@ -185,6 +187,7 @@ fn facts(
             tree: None,
             changed_rules: vec![],
             critical: false,
+            first: false,
         });
     };
     let kind = match from {
@@ -224,7 +227,7 @@ fn facts(
         Some(before) => !critical_touched(s, before, to)?.is_empty(),
         None => false,
     };
-    Ok(Facts { kind, merge_commit, unsigned, tree: Some(tree), changed_rules, critical })
+    Ok(Facts { kind, merge_commit, unsigned, tree: Some(tree), changed_rules, critical, first: start.is_none() })
 }
 
 /// What one rule, or none, finds missing.
@@ -232,13 +235,14 @@ fn against(v: &View, repo: &Repo, kept: Option<&Rule>, f: &Facts, through: &Thro
     let rule = kept.map(|k| &k.rule);
     let member = &v.actor().member;
     let manages = || Ok::<_, Fault>(v.level(&repo.scope())? >= Level::Manage);
-    let open = match (rule, f.tree) {
-        (Some(r), Some(tree)) => checks::not_passed(v, repo, tree, r)?,
-        _ => vec![],
-    };
     let merge = match through {
         Through::Push | Through::Outside => None,
         Through::Merge(m) => Some(m),
+    };
+    let redefined = f.changed_rules.iter().any(|p| p == WORKFLOWS) && merge.is_some_and(|m| m.rules_accepted);
+    let open = match (rule, f.tree) {
+        (Some(r), Some(tree)) => checks::not_passed(v, repo, tree, r, redefined)?,
+        _ => vec![],
     };
     let waived = match (rule, merge.and_then(|m| m.waived_by.as_ref())) {
         (Some(r), Some(who)) => includes(v, &r.bypass, who)?,
@@ -269,7 +273,15 @@ fn against(v: &View, repo: &Repo, kept: Option<&Rule>, f: &Facts, through: &Thro
         changes_rules,
         rules_accepted: match merge {
             Some(m) => m.rules_accepted,
-            None => !changes_rules || manages()?,
+            None if !changes_rules => true,
+            // The first commits of a repository bring its rules with them. After that a person
+            // decides, and a push does not show that one is there (ACC-13).
+            None if f.first => manages()?,
+            None => match v.allow(Action::ChangeRules, &repo.scope()) {
+                Ok(()) => true,
+                Err(Fault::Refused(_)) => false,
+                Err(broken) => return Err(broken),
+            },
         },
     };
     let missing = branch::missing(rule.map(|r| demands(r, f.critical)).unwrap_or_default(), m);
@@ -380,7 +392,7 @@ fn say(n: &Need, branch: &str) -> String {
         }
         Need::PermissionToDelete => format!("A rule keeps {branch} from being deleted."),
         Need::AcceptedRules(files) => format!(
-            "This changes how changes to {branch} are judged ({}). Someone who manages the repository has to push it or accept it in a pull request.",
+            "This changes how changes to {branch} are judged ({}). A person who manages the repository has to accept that. Open a pull request for it, or make this change on screen.",
             if files.is_empty() { "a required check".into() } else { files.join(", ") }
         ),
     }

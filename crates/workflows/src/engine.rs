@@ -1160,7 +1160,7 @@ impl Doing {
             return Ok(());
         };
         // Shown next to the result of the version in force, and never in its place (CODE-17).
-        let name = &if self.run.edited { format!("{name} (as changed)") } else { name.clone() };
+        let name = &if self.run.edited { format!("{name}{}", rules::branch::AS_CHANGED) } else { name.clone() };
         let key = (contents.repo.clone(), contents.commit.clone(), name.clone());
         let mut c = tx.get::<Check>(&key)?.unwrap_or_else(|| Check {
             contents: contents.clone(),

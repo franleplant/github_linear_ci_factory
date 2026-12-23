@@ -117,6 +117,12 @@ export function OneCommit(p: { repo: RepoView }) {
                   ]),
                   ...(c.committer && c.signed.state !== "by_plumbline" ? [[t("Added by"), <bdi key="by">{c.committer.name}</bdi>] as [string, ReactNode]] : []),
                   [t("Signature"), <SignedBy key="signed" signed={c.signed} />],
+                  [
+                    t("Checks"),
+                    <Link key="checks" to={links.checks(repo.id, c.id)}>
+                      {t("What ran on this version")}
+                    </Link>,
+                  ],
                   ...(c.brought ? [[t("Came with"), <Behind key="why" why={c.brought} />] as [string, ReactNode]] : []),
                   ...c.branches.map((b): [string, ReactNode] => [
                     t("Branch"),

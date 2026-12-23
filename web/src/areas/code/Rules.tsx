@@ -1,6 +1,6 @@
 import { Plus } from "lucide-react";
-import { useState } from "react";
-import type { AgentApprovals, BranchRule, ChangeKind, MayPush, Method, RepoView, Rule, Strength, Subject } from "../../api/ops.gen";
+import { useRef, useState } from "react";
+import type { AgentApprovals, BranchRule, ChangeKind, MayPush, Method, OutsideCheck, RepoView, Rule, Strength, Subject } from "../../api/ops.gen";
 import { useRead } from "../../api/client";
 import { list, plural, t } from "../../text";
 import { CheckField, FormButton, Loaded, Notice, Picker, SelectField, StatusMark, Tag, TextField, keyOf, SubjectName, subjectFrom, useNames, useSubjects, useTeams } from "../../ui";
@@ -49,6 +49,7 @@ function useSentences(): (r: BranchRule) => string[] {
     else if (r.push === "managers") out.push(t("Only those who manage the repository can push directly."));
     else if (named(r.push)) out.push(t("Only {who} can push directly.", { who: who(r.push.only) }));
     if (r.checks?.length) out.push(t("These checks have to pass on exactly what goes in: {checks}. Nobody can skip them.", { checks: list(r.checks) }));
+    for (const c of r.reported ?? []) out.push(t("{check} has to pass as {who} reports it, on exactly what goes in. Nobody can skip it.", { check: c.check, who: name(c.by) }));
     if (r.queue) out.push(t("Everything goes in through the merge queue."));
     if (r.approvals) out.push(plural(r.approvals, { one: "{n} approval is needed.", other: "{n} approvals are needed." }));
     for (const e of r.evidence ?? []) {
@@ -114,6 +115,44 @@ function SubjectsField(p: { into: string; label: string; hint: string; now: Subj
 }
 const chosenIn = (form: FormData, into: string): Subject[] => form.getAll(into).map((x) => subjectFrom(String(x)));
 
+/** Checks that another service runs: who it signs in as, and what it calls each. */
+function ReportedField(p: { now: OutsideCheck[] }) {
+  // Each has a number of its own, so that taking one out leaves what was typed for the others.
+  const [chosen, setChosen] = useState(p.now.map((c, id) => ({ ...c, id })));
+  const next = useRef(p.now.length);
+  const name = useNames();
+  const options = useSubjects().filter((o) => o.value.startsWith("member:"));
+  const add = (key: string) => {
+    const who = subjectFrom(key);
+    if (isMember(who)) setChosen([...chosen, { check: "", by: who.member, id: next.current++ }]);
+  };
+  return (
+    <div className="subjects" data-own-state>
+      <Picker label={t("Checks that another service reports")} options={options} onPick={add} />
+      <p className="hint">{t("Choose the member that the service signs in as. What anyone else reports under the same name does not count.")}</p>
+      {chosen.length > 0 && (
+        <ul>
+          {chosen.map((c) => (
+            <li key={c.id}>
+              <input type="hidden" name="reported_by" value={c.by} />
+              <SubjectName subject={{ member: c.by }} />
+              <input name="reported" className="mono" defaultValue={c.check} required maxLength={200} autoFocus={c.check === ""} autoComplete="off" spellCheck={false} aria-label={t("Check that {name} reports", { name: name(c.by) })} placeholder={t("Name of the check")} />
+              <button type="button" className="button quiet" onClick={() => setChosen(chosen.filter((x) => x.id !== c.id))}>
+                {t("Take out")}
+                <span className="unseen">{name(c.by)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+function reportedIn(form: FormData): OutsideCheck[] {
+  const by = form.getAll("reported_by").map(String);
+  return form.getAll("reported").map((check, i) => ({ check: String(check).trim(), by: by[i] ?? "" }));
+}
+
 /** All that a rule asks, without who set it and when. What the form does not show stays as it is. */
 function asked(r: Rule): BranchRule {
   const { id: _id, repo: _repo, version: _version, set_by: _by, set_at: _at, removed: _removed, ...rule } = r;
@@ -146,6 +185,7 @@ function RuleForm(p: { repo: RepoView; rule?: Rule }) {
             report_only: form.get("report_only") === "on",
             push: push === "named" ? { only: chosenIn(form, "pushers") } : (push as "nobody"),
             checks: words(form.get("checks")),
+            reported: reportedIn(form),
             queue: form.get("queue") === "on",
             approvals: Number(form.get("approvals")) || 0,
             evidence: strength ? [{ ...evidence, at_least: strength as Strength, paths: words(form.get("paths")), kinds: kinds.map(([k]) => k).filter((k) => form.get(`kind-${k}`) === "on"), before_and_after: form.get("before_and_after") === "on" }, ...(r?.evidence?.slice(1) ?? [])] : [],
@@ -173,6 +213,7 @@ function RuleForm(p: { repo: RepoView; rule?: Rule }) {
       <SelectField name="push" label={t("Who can push directly")} defaultValue={push} onChange={setPush} options={[...pushes, ["named", t("Only those chosen here")] as [string, string]].map(([value, name]) => ({ value, name }))} />
       {push === "named" && <SubjectsField into="pushers" label={t("Can push directly")} hint={t("They also need write access.")} now={named(r?.push) ? r.push.only : []} />}
       <TextField name="checks" label={t("Checks that have to pass")} hint={t("One on each line. They run on exactly what would be on the branch, and nobody can skip them.")} rows={2} defaultValue={r?.checks?.join("\n") ?? ""} mono />
+      <ReportedField now={r?.reported ?? []} />
       <TextField name="approvals" label={t("Approvals")} type="number" defaultValue={String(r?.approvals ?? 0)} />
       <SelectField
         name="agents"

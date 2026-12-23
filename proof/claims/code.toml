@@ -32,7 +32,7 @@ level = "checked_within_limits"
 covers = "code"
 file = "crates/rules/src/branch.rs"
 check = "changing_the_rules_always_needs_acceptance"
-limits = "All cases of the rule. Which files count is a list in the code. Accepting one on screen is not built yet."
+limits = "All cases of the rule. Which files count is a list in the code. That a person accepts one has claims of its own."
 
 [[claim]]
 supports = ["G1", "G2", "CODE-8", "CODE-17", "CODE-6", "CODE-11"]
@@ -491,7 +491,7 @@ limits = "One pull request merged with a merge commit. Beyond 5,000 commits in o
 completes = true
 
 [[claim]]
-supports = ["CODE-10", "CODE-17"]
+supports = ["CODE-10"]
 claim = "Where a branch rule asks for more approvals for critical code, a pull request that touches such code waits for them, and one beside it that does not touch any merges with the usual number."
 level = "tested"
 covers = "code"
@@ -641,3 +641,39 @@ file = "crates/sim/tests/pulls.rs"
 check = "whatever_a_merge_makes_is_signed"
 limits = "Each way of merging once. The commit that checks run on before a merge is not signed, as it never reaches a branch."
 completes = true
+
+[[claim]]
+supports = ["G1", "CODE-17"]
+claim = "What a change's own version of a required check found counts only once someone who may accept that did."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/branch.rs"
+check = "a_redefined_check_counts_only_once_accepted"
+limits = "All cases of the rule. Who may accept it, and that it is exactly this version, is only tested."
+
+[[claim]]
+supports = ["CODE-17"]
+claim = "Where a pull request defines a required check anew, a failure of the version in force keeps it out until a person who manages the repository accepted exactly that version of the pull request. Accepting a change of another kind makes no difference to checks."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "a_check_that_the_change_defines_anew_counts_once_a_person_accepted_that"
+limits = "Two pull requests that merge directly, with results given by the test. The merge queue still asks for the version in force."
+
+[[claim]]
+supports = ["CODE-17"]
+claim = "A pull request that edits a required check runs both versions on the files it would leave, shows both results, and merges on its own version only after a person accepted it."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "an_edited_check_is_enough_for_its_pull_request_once_a_person_accepts_it"
+limits = "One workflow, pushed with the real git program. The test plays the machine that runs it. The merge queue still asks for the version in force."
+
+[[claim]]
+supports = ["ACC-13", "CODE-8", "CODE-17", "FAC-28"]
+claim = "Branch rules, owners and critical markings change only when a person does it. A program with the access of someone who manages the repository is refused, by a push, an edit or a request, and told what to do instead. The first push into an empty repository brings its own."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "only_a_person_changes_the_rules_of_a_repository_that_has_code"
+limits = "One repository with one owner, with the real git program. Whether a person is there is told by how they signed in, which has claims of its own."

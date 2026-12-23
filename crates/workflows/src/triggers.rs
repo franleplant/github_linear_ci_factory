@@ -79,7 +79,8 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     let listening = tx.by::<Workflow>("listens", &(&e.kind, &e.scope.0), None, usize::MAX)?.items;
     let waiting = tx.by::<StepRun>("awaits", &(&e.kind,), None, usize::MAX)?.items;
     // What the branch says that the event is about, if it differs from the default branch.
-    let (repo, branch) = (e.data["repo"].as_str(), e.data["branch"].as_str());
+    let branch = e.data["branch"].as_str().or_else(|| e.data["source_branch"].as_str());
+    let (repo, branch) = (e.data["repo"].as_str(), branch);
     let own = match (repo, branch) {
         (Some(r), Some(b)) => in_code::of_branch(tx, r, b)?,
         _ => Vec::new(),
