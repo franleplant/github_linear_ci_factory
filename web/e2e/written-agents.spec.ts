@@ -37,6 +37,7 @@ test("a person says what they want, and gets an agent and a workflow to look at 
   const mind = new Mind(
     (turn, messages) => {
       const all = JSON.stringify(messages);
+      if (all.includes("Mondays instead")) return propose(workflow("Release writer").replace("* * 5", "* * 1"), "It starts on Mondays now.");
       if (all.includes("every Friday")) return propose(workflow("Release writer"), "Every Friday at nine, Release writer sums up the week.");
       if (all.includes("Thank whoever")) return propose(agent("Thank whoever helped.\n"), "It now thanks people too.");
       return propose(turn === 0 ? agent("").replace("tickets.list", "tickets.lost") : agent(""), "It reads finished tickets in Words and writes down what changed. It can change nothing.");
@@ -93,6 +94,19 @@ test("a person says what they want, and gets an agent and a workflow to look at 
     await page.getByRole("button", { name: "Create workflow" }).click();
     await expect(page.getByRole("button", { name: "Turn on" })).toBeVisible();
     await say(page, "And it does nothing until Sam turns it on.");
+
+    await page.getByRole("link", { name: "Steps", exact: true }).click();
+    await page.getByText("Say it in your own words").click();
+    await describe.getByLabel("Say what should change").fill("Start on Mondays instead.");
+    await pick();
+    await describe.getByRole("button", { name: "Change it" }).click();
+    await expect(describe.getByText("It starts on Mondays now.")).toBeVisible({ timeout: filming ? 60_000 : 15_000 });
+    await page.getByRole("button", { name: "Text", exact: true }).click();
+    await expect(page.getByRole("textbox", { name: "The workflow as text" })).toContainText("0 9 * * 1");
+    await page.screenshot({ path: "../evidence-out/described-change.png", fullPage: true });
+    await say(page, "Its page takes changes the same three ways: drawn, written, or said.");
+    await page.getByRole("button", { name: "Save workflow" }).click();
+    await expect(page.getByText("Saved as version 2")).toBeVisible();
   } finally {
     mind.stop();
   }

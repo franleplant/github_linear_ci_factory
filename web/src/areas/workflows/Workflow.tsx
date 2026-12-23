@@ -3,11 +3,12 @@ import { FlaskConical, Play, Save } from "lucide-react";
 import { type ReactNode, useDeferredValue, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useAct, useRead } from "../../api/client";
-import { type ConsideredEvent, type NotStartedReason, type Ops, type WorkflowDefinition, type WorkflowProblem, events } from "../../api/ops.gen";
+import { type ConsideredEvent, type NotStartedReason, type Ops, type Scope, type WorkflowDefinition, type WorkflowProblem, events } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, t } from "../../text";
 import { Act, By, Facts, FormButton, Loaded, More, Notice, ObjectPage, Page, Reference, RefusalText, Side, StatusMark, Tabs, Tag, TextField, Time, Who, toast } from "../../ui";
 import "../agents/agents.css";
 import { Canvas } from "../agents/Canvas";
+import { Describe } from "../agents/Describe";
 import { Editor } from "./Editor";
 import { RunPages } from "./rows";
 import { NewerParts } from "./Components";
@@ -159,6 +160,10 @@ function Write(p: { place: string; text: string; onText: (text: string) => void;
     <div className="write" data-by={by}>
       <div className="write-main">
         <ShownAs by={next ?? by} onChange={setNext} />
+        <details className="workflows-describe">
+          <summary>{t("Say it in your own words")}</summary>
+          <Describe what="workflow" place={p.place as Scope} isNew={false} text={p.text} onText={p.onText} />
+        </details>
         {by === "text" ? (
           <Editor text={p.text} place={p.place} label={t("The workflow as text")} onChange={p.onText} onSave={p.onSave} problems={problems} />
         ) : checked?.definition ? (
