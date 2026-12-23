@@ -10,7 +10,7 @@ const numberOf = (given: string, title: string) => Number(new RegExp(`number="(\
 /** A stand-in for a model. It searches first, and says only what is in what it was given. */
 const answer = (given: string): Line => {
   if (given.includes("Nothing was searched for yet.")) return { uses: [["search", { searches: given.includes("ferry") ? ["ferry"] : ["parrot"] }]] };
-  if (!given.includes("The ferry leaves late")) return { uses: [["answer", { statements: [] }]] };
+  if (given.includes("parrot") || !given.includes("The ferry leaves late")) return { uses: [["answer", { statements: [] }]] };
   const late = numberOf(given, "The ferry leaves late");
   const plan = numberOf(given, "How the ferry runs");
   const statements = [
@@ -63,6 +63,8 @@ test("a question is answered from what someone can read, with its sources, or no
     await expect(page.getByRole("option", { name: /^Ask/ })).toHaveAttribute("aria-selected", "true");
     await page.screenshot({ path: "../evidence-out/ask-box.png" });
     await box.press("Enter");
+    // The question was asked on the page of a ticket, so that is what it is about.
+    await expect(page.getByText("Asked about")).toContainText("The ferry leaves late");
     await expect(page.getByText("What you can read does not answer this")).toBeVisible();
     await say(page, "When nothing Sam can read has the answer, it says so and guesses nothing.");
     await page.screenshot({ path: "../evidence-out/answer-none.png" });
