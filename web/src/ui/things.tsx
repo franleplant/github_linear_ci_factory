@@ -53,6 +53,8 @@ export type Area = {
   evidence?: ComponentType<{ subject: string }>;
   /** The conversation about an object. Chat gives this for all of them (CHAT-6). */
   discussion?: ComponentType<{ subject: string }>;
+  /** The kinds that have a conversation. A page of any other kind shows none. */
+  discusses?: string[];
 };
 
 /** The evidence of an object, on its own page. */
@@ -136,14 +138,14 @@ export function Commit(p: { repo: string; id: string }) {
 /** The page of a permanent address. */
 export function At() {
   const { "*": rest = "" } = useParams();
-  const { hash } = useLocation();
+  const { search, hash } = useLocation();
   const { kind, id } = useKind(rest);
   // The page it goes to may have to be fetched, and until then this one is what is seen.
   if (kind)
     return (
       <>
         <Waiting />
-        <Navigate to={kind.to(id) + hash} replace />
+        <Navigate to={kind.to(id) + search + hash} replace />
       </>
     );
   return <Notice title={t("Not here")}>{t("This address does not name anything Plumbline knows. Check that it was copied whole.")}</Notice>;

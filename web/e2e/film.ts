@@ -93,6 +93,9 @@ async function drawNow(page: Page, drawing: Drawing): Promise<void> {
         return option;
       }),
     );
+    // Above, while someone writes where the caption would be.
+    const writing = document.activeElement?.matches("input, textarea") ? document.activeElement.getBoundingClientRect().bottom : 0;
+    if (writing > innerHeight - 190) part("caption").style.cssText = "top:72px;bottom:auto";
     if (d.menu) menu.style.cssText = `left:${d.menu.x}px;top:${d.menu.y}px;width:${d.menu.width}px`;
   }, drawing);
 }

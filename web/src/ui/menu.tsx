@@ -10,14 +10,14 @@ export type Choice = { name: string; icon?: ReactNode; note?: string; chosen?: b
  * Further choices behind one button. Put the main action beside it and not inside. With `keys` it
  * opens from the keyboard, and it is in the command menu under its label.
  */
-export function Menu(p: { label?: string; button?: ReactNode; className?: string; keys?: string; choices: Choice[] }) {
+export function Menu(p: { label?: string; button?: ReactNode; className?: string; keys?: string; /** Reached in another way than with Tab. */ offTab?: boolean; choices: Choice[] }) {
   const name = p.label ?? t("More");
   const id = useId();
   const [open, setOpen] = useState(false);
   useCommand(p.label && p.keys ? { id: `menu:${p.label}`, name, keys: p.keys, run: () => setOpen(true) } : null);
   return (
     <MenuTrigger isOpen={open} onOpenChange={setOpen}>
-      <Button className={p.className ?? (p.button ? "button" : "icon-button")} {...(p.keys ? { "aria-keyshortcuts": p.keys } : {})} {...(p.button ? {} : { "aria-label": name })} {...(p.button && p.label ? { "aria-describedby": `${id}-what` } : {})}>
+      <Button excludeFromTabOrder={p.offTab ?? false} className={p.className ?? (p.button ? "button" : "icon-button")} {...(p.keys ? { "aria-keyshortcuts": p.keys } : {})} {...(p.button ? {} : { "aria-label": name })} {...(p.button && p.label ? { "aria-describedby": `${id}-what` } : {})}>
         {p.button ?? <Ellipsis aria-hidden="true" />}
       </Button>
       {p.button && p.label && (

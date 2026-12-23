@@ -1,0 +1,570 @@
+import { CheckCheck, Hash, Search } from "lucide-react";
+import { type ReactNode, useMemo, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { call, useGathered, useRead } from "../../api/client";
+import type { About, Card, MessageFound, Has, MessageShown, Unread as Pile, Worth } from "../../api/ops.gen";
+import { fullTime, list, plural, rich, t } from "../../text";
+import { Act, Loaded, Notice, Page, Row, Rows, Tabs, Tag, Time, useNames, Reference } from "../../ui";
+import { DecisionRow } from "./Decision";
+import { Cards, Excerpt, useDo } from "./Message";
+import { excerpt } from "./parts";
+import { visits } from "./talk";
+
+/** Gives messages away from their conversation the previews of what they link to. */
+function WithCards(p: { messages: MessageShown[]; children: ReactNode }) {
+  const objects = [...new Set(p.messages.flatMap((m) => (m.shows ? [m.shows] : (m.objects ?? []))))].slice(0, 100);
+  const read = useRead("chat.previews", { objects }, objects.length > 0);
+  const cards = useMemo(() => new Map<string, Card | null>(objects.flatMap((o, i) => (read.data ? [[o, read.data.cards[i] ?? null] as const] : []))), [read.data, objects.join()]);
+  return <Cards.Provider value={cards}>{p.children}</Cards.Provider>;
+}
+
+export const conversationPath = (a: Pick<About, "id"> & { channel?: About["channel"] }): string => {
+  const [kind, id = ""] = a.id.split(":");
+  if (kind === "channel") return `/chat/c/${id}`;
+  if (kind === "thread") return a.channel ? `/chat/c/${a.channel.id}/t/${id}` : `/chat/t/${id}`;
+  return `/at/${a.id}`;
+};
+const placeName = (a: About): string => (a.channel && a.id.startsWith("channel:") && a.channel.kind !== "direct" ? `#${a.name}` : a.name);
+
+/** All pages of a list, one after another, as they are asked for. */
+function useMore<T>(op: "chat.mentions" | "chat.search" | "decisions.list" | "chat.channels", input: object, items: (after: string | null) => Promise<{ items: T[]; next?: string | null }>, enabled = true) {
+  const [pages, setPages] = useState(1);
+  const read = useGathered(
+    op,
+    { ...input, pages } as never,
+    async () => {
+      const all: T[] = [];
+      let after: string | null = null;
+      for (let n = 0; n < pages; n++) {
+        const page: { items: T[]; next?: string | null } = await items(after);
+        all.push(...page.items);
+        after = page.next ?? null;
+        if (!after) break;
+      }
+      return { items: all, next: after };
+    },
+    enabled,
+  );
+  return { read, more: () => setPages(pages + 1) };
+}
+const MoreButton = (p: { next: string | null; onMore: () => void }) =>
+  p.next ? (
+    <button type="button" className="button quiet" onClick={p.onMore}>
+      {t("Show more")}
+    </button>
+  ) : null;
+
+function Piles(p: { piles: Pile[] }) {
+  return (
+    <WithCards messages={p.piles.flatMap((x) => x.messages)}>
+      {p.piles.map((x) => (
+        <section key={x.about.id} className="pile">
+          <header>
+            <h2>
+              <Link to={conversationPath(x.about)} dir="auto">
+                {placeName(x.about)}
+              </Link>{" "}
+              <span className="count">{plural(x.count, { one: "{n} new", other: "{n} new" })}</span>
+            </h2>
+            <Act op="chat.mark_read" input={{ conversation: x.about.id, upto: x.about.last }} />
+          </header>
+          <ul className="excerpts">
+            {x.messages.map((m) => (
+              <Excerpt key={m.id} m={m} />
+            ))}
+          </ul>
+          {x.count > x.messages.length && (
+            <Link className="small" to={conversationPath(x.about)}>
+              {plural(x.count - x.messages.length, { one: "{n} more in the conversation", other: "{n} more in the conversation" })}
+            </Link>
+          )}
+        </section>
+      ))}
+    </WithCards>
+  );
+}
+
+/** Everything not read, in one place (CHAT-10). */
+export function Unread() {
+  const read = useRead("chat.unread", {});
+  const overview = useRead("chat.overview", {});
+  const act = useDo();
+  const none = overview.data && overview.data.channels.length + overview.data.direct.length === 0;
+  return (
+    <Page
+      title={t("Unread")}
+      actions={
+        (read.data?.conversations.length ?? 0) > 1 && (
+          <button type="button" className="button" onClick={() => read.data?.conversations.forEach((c) => act("chat.mark_read", { conversation: c.about.id, upto: c.about.last }))}>
+            <CheckCheck aria-hidden="true" />
+            {t("Mark all as read")}
+          </button>
+        )
+      }
+    >
+      <Loaded
+        read={read}
+        empty={(r) =>
+          r.conversations.length === 0 &&
+          (none ? (
+            <Notice title={t("Nobody has said anything yet")}>
+              <p>{t("Channels are for work that several people follow. Start one, or look at those there are.")}</p>
+              <Link className="button" to="/chat/browse">
+                {t("All channels")}
+              </Link>
+            </Notice>
+          ) : (
+            <Notice title={t("You have read everything")}>
+              <p>{t("New messages in your channels, direct messages and threads you follow come here.")}</p>
+            </Notice>
+          ))
+        }
+      >
+        {(r) => <Piles piles={r.conversations} />}
+      </Loaded>
+    </Page>
+  );
+}
+
+export function Threads() {
+  const read = useRead("chat.unread", { threads_only: true });
+  return (
+    <Page title={t("Threads")}>
+      <Loaded
+        read={read}
+        empty={(r) =>
+          r.conversations.length === 0 && (
+            <Notice title={t("No new replies")}>
+              <p>{t("Threads you wrote in or follow come here when someone replies.")}</p>
+            </Notice>
+          )
+        }
+      >
+        {(r) => <Piles piles={r.conversations} />}
+      </Loaded>
+    </Page>
+  );
+}
+
+const why = {
+  mention: t("Mentions you"),
+  group: t("Mentions your group"),
+  everyone: t("To everyone"),
+  direct: t("To you"),
+  decision: t("Asks you to decide"),
+  not_sent: t("Could not be sent"),
+};
+export function Mentions() {
+  const { read, more } = useMore("chat.mentions", {}, (after) => call("chat.mentions", { after }));
+  return (
+    <Page title={t("Mentions")}>
+      <Loaded
+        read={read}
+        empty={(r) =>
+          r.items.length === 0 && (
+            <Notice title={t("Nobody mentioned you yet")}>
+              <p>{t("Messages with your name, to a group you are in, or sent to you directly come here.")}</p>
+            </Notice>
+          )
+        }
+      >
+        {(r) => (
+          <WithCards messages={r.items.map((x) => x.found.message)}>
+            <ul className="excerpts">
+              {r.items.map(({ alert, found }) => (
+                <Excerpt key={found.message.id} m={found.message} place={found.place_name} note={<Tag {...(alert.why === "mention" || alert.why === "decision" ? { tone: "active" as const } : {})}>{why[alert.why]}</Tag>} />
+              ))}
+            </ul>
+            <MoreButton next={r.next} onMore={more} />
+          </WithCards>
+        )}
+      </Loaded>
+    </Page>
+  );
+}
+
+const has: [Has, string][] = [
+  ["file", t("a file")],
+  ["link", t("a link to something here")],
+  ["decision", t("a decision")],
+  ["reaction", t("a reaction")],
+];
+/** Every filter is in the address, so a search can be kept and shared. */
+export function SearchMessages() {
+  const [params, setParams] = useSearchParams();
+  const get = (k: string) => params.get(k) ?? "";
+  const set = (k: string, v: string) =>
+    setParams((p) => {
+      if (v) p.set(k, v);
+      else p.delete(k);
+      return p;
+    }, { replace: true });
+  const members = useRead("access.members", {});
+  const channels = useRead("chat.overview", {});
+  const day = (k: string, end: boolean) => (get(k) ? new Date(`${get(k)}T${end ? "23:59:59.999" : "00:00:00"}`).getTime() : null);
+  const input = { text: get("q"), by: get("by") || null, channel: get("in") || null, has: (get("has") || null) as Has | null, from: day("from", false), to: day("to", true) };
+  const asked = [...params.values()].some(Boolean);
+  const { read, more } = useMore<MessageFound>("chat.search", input, (after) => call("chat.search", { ...input, after }), asked);
+  const places = [...(channels.data?.channels ?? []).map((c) => ({ id: c.channel.id, name: `#${c.name}` })), ...(channels.data?.direct ?? []).map((c) => ({ id: c.channel.id, name: c.name }))];
+  return (
+    <Page title={t("Search messages")}>
+      <search className="search">
+        <div className="field chat-with-icon">
+          <Search aria-hidden="true" />
+          <input type="search" autoFocus aria-label={t("Words")} placeholder={t("Words, in any order")} defaultValue={get("q")} dir="auto" onChange={(e) => set("q", e.target.value)} />
+        </div>
+        <label>
+          {t("From")}
+          <select aria-label={t("From")} value={get("by")} onChange={(e) => set("by", e.target.value)}>
+            <option value="">{t("Anyone")}</option>
+            {members.data?.items.map((m) => (
+              <option key={m.id} value={m.id} dir="auto">
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t("In")}
+          <select aria-label={t("In")} value={get("in")} onChange={(e) => set("in", e.target.value)}>
+            <option value="">{t("Anywhere")}</option>
+            {places.map((c) => (
+              <option key={c.id} value={c.id} dir="auto">
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t("With")}
+          <select aria-label={t("With")} value={get("has")} onChange={(e) => set("has", e.target.value)}>
+            <option value="">{t("Anything")}</option>
+            {has.map(([k, name]) => (
+              <option key={k} value={k}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t("After")}
+          <input type="date" value={get("from")} onChange={(e) => set("from", e.target.value)} />
+        </label>
+        <label>
+          {t("Before")}
+          <input type="date" value={get("to")} onChange={(e) => set("to", e.target.value)} />
+        </label>
+      </search>
+      {asked ? (
+        <Loaded
+          read={read}
+          empty={(r) =>
+            r.items.length === 0 &&
+            !r.next && (
+              <Notice title={t("No message fits")}>
+                <p>{t("Only messages you can read are searched, and each has to have all of the words. Try fewer.")}</p>
+              </Notice>
+            )
+          }
+        >
+          {(r) => (
+            <WithCards messages={r.items.map((x) => x.message)}>
+              <ul className="excerpts">
+                {r.items.map((f) => (
+                  <Excerpt key={f.message.id} m={f.message} place={f.place_name} />
+                ))}
+              </ul>
+              <MoreButton next={r.next} onMore={more} />
+            </WithCards>
+          )}
+        </Loaded>
+      ) : (
+        <Notice title={t("Find what was said")}>
+          <p>{t("Type a word, or choose who wrote it, where, or what it has.")}</p>
+        </Notice>
+      )}
+    </Page>
+  );
+}
+
+export function Decisions() {
+  const [params, setParams] = useSearchParams();
+  const view = params.get("view") ?? "";
+  const text = params.get("q") ?? "";
+  const input = { closed: view === "closed", mine: view === "", ...(text ? { text } : {}) };
+  const { read, more } = useMore("decisions.list", input, (after) => call("decisions.list", { ...input, after }));
+  return (
+    <Page
+      title={t("Decisions")}
+      tabs={
+        <Tabs
+          label={t("Which decisions")}
+          at={view ? `/chat/decisions?view=${view}` : "/chat/decisions"}
+          tabs={[
+            { to: "/chat/decisions", name: t("Waiting on you") },
+            { to: "/chat/decisions?view=open", name: t("Open") },
+            { to: "/chat/decisions?view=closed", name: t("Closed") },
+          ]}
+        />
+      }
+    >
+      {view !== "" && (
+        <div className="field chat-with-icon">
+          <Search aria-hidden="true" />
+          <input
+            type="search"
+            aria-label={t("Find a decision")}
+            placeholder={t("Find a decision")}
+            defaultValue={text}
+            dir="auto"
+            onChange={(e) => {
+              const q = e.target.value;
+              setParams((p) => {
+                if (q) p.set("q", q);
+                else p.delete("q");
+                return p;
+              }, { replace: true });
+            }}
+          />
+        </div>
+      )}
+      <Loaded
+        read={read}
+        empty={(r) =>
+          r.items.length === 0 && (
+            <Notice title={view === "" ? t("Nothing waits on you") : t("No decisions here")}>
+              <p>{t("Ask for one from any conversation. The question, the answer and who gave it stay here.")}</p>
+            </Notice>
+          )
+        }
+      >
+        {(r) => (
+          <>
+            <ul className="excerpts">
+              {r.items.map((d) => (
+                <DecisionRow key={d.decision.id} out={d} />
+              ))}
+            </ul>
+            <MoreButton next={r.next} onMore={more} />
+          </>
+        )}
+      </Loaded>
+    </Page>
+  );
+}
+
+export function DecisionPage() {
+  const { id = "" } = useParams();
+  const read = useRead("decisions.get", { decision: id });
+  return (
+    <Page title={t("Decision")} crumbs={[{ name: t("Decisions"), to: "/chat/decisions" }]}>
+      <Loaded read={read}>
+        {(out) => (
+          <ul className="excerpts">
+            <DecisionRow out={out} />
+            <li>
+              <Link to={`/chat/m/${out.decision.message}`}>{t("Where it was asked")}</Link>
+            </li>
+          </ul>
+        )}
+      </Loaded>
+    </Page>
+  );
+}
+
+export function Browse() {
+  const [params] = useSearchParams();
+  const archived = params.get("view") === "archived";
+  const { read, more } = useMore("chat.channels", { archived }, (after) => call("chat.channels", { archived, after }));
+  const overview = useRead("chat.overview", {});
+  const mine = new Set(overview.data?.channels.map((c) => c.channel.id));
+  return (
+    <Page
+      title={t("All channels")}
+      tabs={
+        <Tabs
+          label={t("Which channels")}
+          at={archived ? "/chat/browse?view=archived" : "/chat/browse"}
+          tabs={[
+            { to: "/chat/browse", name: t("Open") },
+            { to: "/chat/browse?view=archived", name: t("Archived") },
+          ]}
+        />
+      }
+    >
+      <Loaded
+        read={read}
+        empty={(r) =>
+          r.items.length === 0 && (
+            <Notice title={archived ? t("No archived channels") : t("No channels yet")}>
+              <p>{archived ? t("A channel that is no longer needed can be archived in its details. Everything in it can still be found.") : t("Create the first one with New channel, at the side.")}</p>
+            </Notice>
+          )
+        }
+      >
+        {(r) => (
+          <>
+            <Rows label={t("Channels")}>
+              {r.items.map((c) => (
+                <Row
+                  key={c.id}
+                  lead={<Hash className="muted" aria-hidden="true" />}
+                  title={c.name}
+                  to={`/chat/c/${c.id}`}
+                  meta={<bdi>{excerpt(c.purpose, 60)}</bdi>}
+                  actions={!archived && (mine.has(c.id) ? <Tag>{t("Joined")}</Tag> : <Act op="chat.join_channel" input={{ channel: c.id }} />)}
+                />
+              ))}
+            </Rows>
+            <MoreButton next={r.next} onMore={more} />
+          </>
+        )}
+      </Loaded>
+    </Page>
+  );
+}
+
+export function Scheduled() {
+  const read = useRead("chat.scheduled", {});
+  return (
+    <Page title={t("Scheduled")}>
+      <Loaded
+        read={read}
+        empty={(r) =>
+          r.messages.length === 0 && (
+            <Notice title={t("Nothing waits to be sent")}>
+              <p>{t("Beside Send there is a clock, for messages that should arrive later.")}</p>
+            </Notice>
+          )
+        }
+      >
+        {(r) => (
+          <ul className="excerpts">
+            {r.messages.map((m) => (
+              <li key={m.id} className="later">
+                <p className="byline small">
+                  <strong>{m.refused ? t("Was not sent") : fullTime(m.at)}</strong>
+                  <Reference subject={m.conversation.replace(/^thread:/, "message:")} />
+                </p>
+                {m.refused && <p className="refusal">{m.refused}</p>}
+                <p dir="auto">{m.text}</p>
+                <Act op="chat.unschedule" input={{ id: m.id }} done={t("It will not be sent. Its text is in your drafts.")} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </Loaded>
+    </Page>
+  );
+}
+
+export function Pinned(p: { conversation: string }) {
+  const read = useRead("chat.pinned", { conversation: p.conversation });
+  return (
+    <Loaded
+      read={read}
+      empty={(r) =>
+        r.messages.length === 0 && (
+          <Notice title={t("Nothing is pinned")}>
+            <p>{t("Pin a message from its menu to keep it at hand for everyone here.")}</p>
+          </Notice>
+        )
+      }
+    >
+      {(r) => (
+        <WithCards messages={r.messages}>
+          <ul className="excerpts">
+            {r.messages.map((m) => (
+              <Excerpt key={m.id} m={m} actions={<Act op="chat.pin" input={{ message: m.id, pinned: false }} label={t("Unpin")} />} />
+            ))}
+          </ul>
+        </WithCards>
+      )}
+    </Loaded>
+  );
+}
+
+const worth: Record<Worth, string> = {
+  mentions_you: t("Mentions you"),
+  open_decision: t("Waits for a decision"),
+  decided: t("Decided"),
+  became_work: t("Became work"),
+  urgent: t("Urgent"),
+  pinned: t("Pinned"),
+  discussed: t("Much discussed"),
+  question: t("A question"),
+};
+const SINCE: [string, number][] = [
+  [t("Your last visit"), 0],
+  [t("A day"), 1],
+  [t("A week"), 7],
+  [t("A month"), 30],
+];
+/** What happened since someone was last here. Only links to what people really wrote (CHAT-10). */
+export function CatchUp(p: { conversation: string }) {
+  const [days, setDays] = useState(0);
+  // Looking at the conversation makes it read, so "your last visit" is what was new when it was
+  // opened. The moment is fixed when it is chosen, so that the same question is not asked anew.
+  const since = useMemo(() => (days ? { from: Date.now() - days * 86_400_000 } : { since: visits.get(p.conversation) ?? null }), [days, p.conversation]);
+  const go = useNavigate();
+  const name = useNames();
+  const read = useRead("chat.catch_up", { conversation: p.conversation, ...since });
+  return (
+    <div className="catch-up">
+      <label className="small">
+        {t("Since")}{" "}
+        <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
+          {SINCE.map(([label, d]) => (
+            <option key={d} value={d}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Loaded
+        read={read}
+        empty={(c) =>
+          c.messages === 0 && (
+            <Notice title={t("Nothing new")}>
+              <p>{t("You have seen everything here. To look back further, choose a longer time above.")}</p>
+            </Notice>
+          )
+        }
+      >
+        {(c) => (
+          <>
+            <p>
+              {plural(c.messages, { one: "{n} message", other: "{n} messages" })}
+              {c.by.length > 0 && <> {rich("from {names}", { names: <bdi key="n">{list(c.by.map((b) => b.name))}</bdi> })}</>}
+              {c.messages > c.from_people && <span className="muted"> {plural(c.messages - c.from_people, { one: "({n} by agents and workflows)", other: "({n} by agents and workflows)" })}</span>}
+            </p>
+            {c.objects.length > 0 && (
+              <div className="about-what">
+                <span className="muted small">{t("Talked about")}</span>
+                {c.objects.map((o) => (
+                  <Reference key={o} subject={o} />
+                ))}
+              </div>
+            )}
+            <ol className="highlights">
+              {c.highlights.map((h) => (
+                <li key={h.message.id}>
+                  <button type="button" onClick={() => void go(`/chat/m/${h.message.id}`)}>
+                    <span className="byline small">
+                      <Tag {...(h.why === "mentions_you" || h.why === "open_decision" ? { tone: "active" as const } : {})}>{worth[h.why]}</Tag>
+                      <bdi>{h.message.author.name || name(h.message.by)}</bdi>
+                      <Time at={h.message.at} />
+                    </span>
+                    <span dir="auto">{h.excerpt}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+            {c.not_looked_at > 0 && <p className="muted small">{plural(c.not_looked_at, { one: "{n} earlier message was not looked at for this.", other: "{n} earlier messages were not looked at for this." })}</p>}
+            <p className="muted small">{t("Every line is something a person or agent wrote. Nothing here is written by a model.")}</p>
+          </>
+        )}
+      </Loaded>
+    </div>
+  );
+}

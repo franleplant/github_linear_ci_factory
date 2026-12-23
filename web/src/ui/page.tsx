@@ -103,7 +103,8 @@ export function ObjectPage(p: {
   children?: ReactNode;
 }) {
   useTitle(p.title);
-  const Discussion = useAreas().find((a) => a.discussion)?.discussion;
+  const kind = p.subject.slice(0, p.subject.indexOf(":"));
+  const Discussion = useAreas().find((a) => a.discusses?.includes(kind))?.discussion;
   const copy = () => void copyLink(p.subject);
   useCommand({ id: "copy-link", name: t("Copy link"), keys: "y", icon: <Link2 aria-hidden="true" />, run: copy });
   return (

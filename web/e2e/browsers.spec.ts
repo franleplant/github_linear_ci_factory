@@ -10,7 +10,7 @@ test("every view opens, fits, and reports no error", async ({ page }) => {
   const wrong: string[] = [];
   page.on("pageerror", (e) => {
     // WebKit says this about requests that end because the page is left.
-    if (!e.message.endsWith("due to access control checks.")) wrong.push(`${page.url()}: ${e.message}`);
+    if (!/due to access control checks\.$/.test(e.message)) wrong.push(`${page.url()}: ${e.message}`);
   });
   for (const { path } of await views(page)) {
     await open(page, path);
