@@ -39,6 +39,7 @@ test("every form of a plural is given to translators", () => {
 test("words we do not use are found", () => {
   for (const text of ["Close issue", "Open a PR", "Pipeline failed", "Saved successfully", "Oops, try again", "Invalid title", "Saving…"]) assert.equal(wordsIn(text).length, 1, text);
   assert.deepEqual(wordsIn("Open a pull request for this ticket."), []);
+  assert.deepEqual(wordsIn("A branch is written refs/heads/… in full."), []);
 });
 
 test("styles that break from right to left, or leave the visual language, are found", () => {

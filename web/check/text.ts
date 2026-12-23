@@ -32,7 +32,7 @@ const WORDS: [RegExp, string][] = [
   [/\binvalid\b/i, "say what is not right about it"],
   [/\b(leverage|utili[sz]e|seamless(ly)?)\b/i, "plain words"],
   [/!$/, "a full stop"],
-  [/\.\.\.|…/, "no dots: say what is happening"],
+  [/(\.\.\.|…)$/, "no dots: say what is happening"],
 ];
 export function wordsIn(text: string): string[] {
   return WORDS.filter(([w]) => w.test(text)).map(([w, use]) => `"${text}" has "${w.exec(text)?.[0]}". Use: ${use}.`);
