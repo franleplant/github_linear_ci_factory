@@ -375,3 +375,39 @@ covers = "code"
 file = "web/e2e/working-results.spec.ts"
 check = "a person sees what came of an agent's changes, and what a merged one cost"
 limits = "A stand-in model with made-up prices, in Chrome, in one week. The page of a workflow does not show it yet."
+
+[[claim]]
+supports = ["FAC-23"]
+claim = "A better version is named only if at least 10 tasks count and it won clearly more of those on which the two differ, and the order in which they are given makes no difference."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/compare.rs"
+check = "no_winner_is_named_without_enough_tasks"
+limits = "That equally good versions are told apart less than once in 20 times is worked out for every number of tasks by the test next to it, not proved. It holds for each measure by itself, so with three measures one of them is misleading more often."
+
+[[claim]]
+supports = ["FAC-23"]
+claim = "Two versions of an agent do the same past tasks again as rehearsals. Nothing they do is kept or counted as work, no workflow starts because of it, and a person's judgement counts instead of what the agents say."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "two_versions_are_compared_on_past_tasks_without_changing_anything"
+limits = "A stand-in model. They read what is there now and not what was there when the task was new. Helpers do not take part, and programs on a machine can only read in Plumbline but reach the network as always. Versions of a workflow cannot be compared yet."
+
+[[claim]]
+supports = ["FAC-23", "FAC-19"]
+claim = "In a rehearsal nothing goes to a connected service that would change something there, and a tool that the version may not use is refused."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_rehearsal_only_looks_at_connected_services"
+limits = "Whether a tool changes something is what its maker says of it."
+
+[[claim]]
+supports = ["FAC-23"]
+claim = "A person has two versions compared, sees which is better and on how many tasks, disagrees on some, and sees the answer change to unclear."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-versions.spec.ts"
+check = "a person has two versions of an agent do the same past tasks, and learns which is better"
+limits = "A stand-in model, 12 tasks, in Chrome."

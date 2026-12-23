@@ -8,6 +8,7 @@ pub mod access;
 pub mod agents;
 pub mod branch;
 pub mod budget;
+pub mod compare;
 pub mod evidence;
 pub mod graph;
 pub mod inbox;

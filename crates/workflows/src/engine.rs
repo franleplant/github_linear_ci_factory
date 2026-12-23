@@ -168,6 +168,8 @@ pub struct Start {
     pub untrusted: bool,
     /// Of a version that only a branch has. See [`crate::in_code`].
     pub edited: bool,
+    /// Nothing else starts because of it. Whoever starts it keeps its steps from changing anything.
+    pub rehearsal: bool,
     /// It is help for this agent.
     pub within: Option<Within>,
     /// The run that led to this one.
@@ -188,6 +190,7 @@ impl Start {
             asked_by: None,
             untrusted: false,
             edited: false,
+            rehearsal: false,
             within: None,
             parent: None,
             draws: Vec::new(),
@@ -297,6 +300,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         within: s.within,
         untrusted,
         edited: s.edited,
+        rehearsal: s.rehearsal,
         cases,
         started: false,
         pause: None,

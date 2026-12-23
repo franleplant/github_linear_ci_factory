@@ -78,6 +78,16 @@ A passkey, password or email address was removed from an account.
 | `what` | text |  |
 
 
+## agent.compared
+
+Two versions of an agent began to do the same past tasks, to compare them.
+
+| Field | Value | |
+|---|---|---|
+| `comparison` | text |  |
+| `agent` | text |  |
+
+
 ## agent.draft_moved
 
 A workflow or an agent that is being written from a description got further.
@@ -85,6 +95,16 @@ A workflow or an agent that is being written from a description got further.
 | Field | Value | |
 |---|---|---|
 | `draft` | text |  |
+
+
+## agent.judged
+
+A person said which version did a task better.
+
+| Field | Value | |
+|---|---|---|
+| `comparison` | text |  |
+| `agent` | text |  |
 
 
 ## agent.memory_changed

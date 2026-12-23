@@ -253,6 +253,9 @@ pub struct Run {
     /// Its version is one that only a branch has, and not the one in force.
     #[serde(default, skip_serializing_if = "is_false")]
     pub edited: bool,
+    /// It only shows what would happen: no other workflow starts because of it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub rehearsal: bool,
     /// Any step was started, so stopping it cleans up.
     pub started: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

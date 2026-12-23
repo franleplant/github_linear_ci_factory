@@ -110,6 +110,7 @@ It answers:
 | `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
 | `untrusted` | yes or no | It has executed or read untrusted content. |
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
+| `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
 | `pause` | {cause, by, at, until, was_cancelling} | Optional. |
 | `created_at` | number |  |
@@ -151,6 +152,103 @@ It answers:
 | `text` | text |  |
 | `definition` | {name, about, model, fallback, effort, tools, may, memory, helpers, hands, machine, limits, instructions} | Optional. Absent if the text cannot be read. |
 | `problems` | list of {line, field, message} |  |
+
+
+## Compare versions of an agent
+
+Has two versions of an agent do the same past tasks again, to compare how they went, what they cost and how long they took. They only rehearse: nothing they do is kept. It costs what the models cost, for each version and task.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_compare` |
+| Command line | `plumbline agents compare` |
+| API | `POST /api/v1/ORGANIZATION/agents.compare` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text | Its identifier or its name. |
+| `first` | number | The versions to compare. |
+| `second` | number |  |
+| `tasks` | list of text | Optional. Runs whose tasks they do again. The agent's latest ones, if left out. |
+| `most` | number | Optional. How many of the latest tasks, up to 100. 20 if left out. |
+| `dollars` | number | Optional. The most that one version may spend on one task. What the agent may spend, if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `agent` | text |  |
+| `first` | number | The versions that are compared. |
+| `second` | number |  |
+| `by` | text |  |
+| `at` | number |  |
+| `tasks` | list of {past, first, second, judged} |  |
+
+
+## Comparison of two versions
+
+How two versions of an agent did on the same past tasks: how each task went, what it cost and how long it took. It says how many tasks count, and names a better version only if there were enough.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_comparison` |
+| Command line | `plumbline agents comparison` |
+| API | `POST /api/v1/ORGANIZATION/agents.comparison` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `comparison` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `agent` | text |  |
+| `first` | number |  |
+| `second` | number |  |
+| `by` | text |  |
+| `at` | number |  |
+| `counted` | number | How many tasks both versions finished. Only these count. |
+| `open` | number | Tasks that are still being done. |
+| `hidden` | number | Tasks left out because you cannot read all that was read for them. |
+| `totals` | list of {done, partly, failed, cost, time} |  |
+| `outcome` | {first, second, same, verdict} | By how each went, as the agent says or as a person judged it. |
+| `cost` | {first, second, same, verdict} | Only tasks that neither version failed. |
+| `time` | {first, second, same, verdict} |  |
+| `tasks` | list of {past, task, first, second, judged} |  |
+
+
+## Comparisons of an agent
+
+Which versions of an agent were compared with each other, the latest first.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_comparisons` |
+| Command line | `plumbline agents comparisons` |
+| API | `POST /api/v1/ORGANIZATION/agents.comparisons` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text | Its identifier. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {id, first, second, tasks, by, at} | The latest first. |
 
 
 ## Correct what an agent remembers
@@ -333,6 +431,39 @@ It answers:
 | `said` | text | What the model says about it, or why there is no text. |
 | `model` | text | The model that writes it. |
 | `cost` | number | What it cost so far, in millionths of a dollar. |
+
+
+## Judge a task
+
+Says which version did a task better, after reading what both did. That counts instead of how the agents say it went.
+
+A person has to confirm it with their own sign-in.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_judge` |
+| Command line | `plumbline agents judge` |
+| API | `POST /api/v1/ORGANIZATION/agents.judge` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `comparison` | text |  |
+| `task` | text | The run that did the task in the past. |
+| `better` | first\|second\|same | Optional. Which did it better. Leave it out to go by what the agents say again. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `agent` | text |  |
+| `first` | number | The versions that are compared. |
+| `second` | number |  |
+| `by` | text |  |
+| `at` | number |  |
+| `tasks` | list of {past, first, second, judged} |  |
 
 
 ## Lift emergency stop

@@ -374,6 +374,7 @@ It answers:
 | `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
 | `untrusted` | yes or no | It has executed or read untrusted content. |
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
+| `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
 | `pause` | {cause, by, at, until, was_cancelling} | Optional. |
 | `created_at` | number |  |
@@ -502,6 +503,7 @@ It answers:
 | `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
 | `untrusted` | yes or no | It has executed or read untrusted content. |
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
+| `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
 | `pause` | {cause, by, at, until, was_cancelling} | Optional. |
 | `created_at` | number |  |

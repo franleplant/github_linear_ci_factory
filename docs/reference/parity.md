@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-336 views and actions. 240 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+340 views and actions. 244 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -74,12 +74,16 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Add ready-made workflow | agents | `agents_add_ready_made` | `plumbline agents add-ready-made` |
 | Assign a task to an agent | agents | `agents_assign` | `plumbline agents assign` |
 | Check an agent | agents | `agents_check` | `plumbline agents check` |
+| Compare versions of an agent | agents | `agents_compare` | `plumbline agents compare` |
+| Comparison of two versions | agents | `agents_comparison` | `plumbline agents comparison` |
+| Comparisons of an agent | agents | `agents_comparisons` | `plumbline agents comparisons` |
 | Correct what an agent remembers | agents | `agents_correct_memory` | `plumbline agents correct-memory` |
 | Write from a description | agents | `agents_draft` | `plumbline agents draft` |
 | Flow of work | agents | `agents_flow` | `plumbline agents flow` |
 | Make an agent forget | agents | `agents_forget` | `plumbline agents forget` |
 | Agent | agents | `agents_get` | `plumbline agents get` |
 | Read a draft | agents | `agents_get_draft` | `plumbline agents get-draft` |
+| Judge a task | agents | `agents_judge` | `plumbline agents judge` |
 | Lift emergency stop | agents | `agents_lift_stop` | `plumbline agents lift-stop` |
 | Agents | agents | `agents_list` | `plumbline agents list` |
 | What an agent remembers | agents | `agents_memory` | `plumbline agents memory` |
@@ -525,6 +529,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Remove password. Stops your password from signing you in.
 - Get a new recovery code. Replaces the code that gives you your account back if you lose every other way in.
 - Accept what an agent remembers. Says that something an agent learned from outside can be relied on. Until a person does this, trusted runs do not use it.
+- Judge a task. Says which version did a task better, after reading what both did. That counts instead of how the agents say it went.
 - Accept commits from outside. Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.
 - Accept change to rules. Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.
 - Confirm what a policy reserves for a person.

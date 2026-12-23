@@ -5,11 +5,12 @@
 //! What was said is only ever added to, never changed, because providers check that, and because
 //! it is the record of what happened (FAC-13).
 
+use crate::compare;
 use crate::definition::{Definition, Hand, millionths};
 use crate::event;
 use crate::hands::{self, Guide};
 use crate::memory;
-use crate::ops::Agent;
+use crate::ops::{self, Agent};
 use crate::own;
 use crate::providers::{self, Model, Provider};
 use crate::reach;
@@ -142,6 +143,9 @@ pub struct Session {
     /// It keeps what it learns.
     #[serde(default)]
     pub memory: bool,
+    /// It changes nothing, and is only told what would come of it (FAC-23).
+    #[serde(default)]
+    pub rehearses: bool,
     pub used: Used,
     pub requests: u64,
     /// How many entries its record has.
@@ -190,6 +194,13 @@ pub struct Told {
     pub text: String,
 }
 impl Session {
+    /// What the agent is while it does this: the version in force, or the one that is rehearsed.
+    pub(crate) fn definition(&self, v: &View) -> Result<Option<Definition>, Fault> {
+        if self.rehearses {
+            return Ok(ops::at_version(v, &self.agent, self.version)?.map(|a| a.definition));
+        }
+        Ok(v.get::<Agent>(&self.agent)?.map(|a| a.definition))
+    }
     fn key_of(a: &Attempt) -> At {
         (a.run.clone(), a.at, a.item)
     }
@@ -435,13 +446,17 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
     let Some(i) = doing.live(a) else { return Ok(()) };
     let step = doing.step(i)?;
     let Some(wants) = &step.agent else { return Err(Fault::Broken("agents: a step without an agent".into())) };
+    let rehearsed = compare::rehearsed(tx, &a.run)?;
     let found = match agent(tx, &wants.agent)? {
         None => Err(format!("There is no agent called {} that Plumbline runs.", wants.agent)),
         Some((m, _)) if !m.active => Err(format!("{} was removed.", m.name)),
         Some((m, _)) if tx.is_paused(&m)? => {
             Err(format!("{} is paused, because nobody answers for it. Someone can become its sponsor.", m.name))
         }
-        Some((m, g)) => choose(tx, &g.definition)?.map(|c| (m, g, c)),
+        Some((m, g)) => {
+            let g = rehearsed.clone().unwrap_or(g);
+            choose(tx, &g.definition)?.map(|c| (m, g, c))
+        }
     };
     let about = doing.about(Some(i));
     // Given to it directly, so it is its task, and not something to be careful with.
@@ -485,6 +500,7 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
         lent: 0,
         helped: !g.definition.helpers.is_empty(),
         memory: g.definition.memory,
+        rehearses: rehearsed.is_some(),
         used: Used::default(),
         requests: 0,
         entries: old.as_ref().map_or(0, |o| o.entries),
@@ -516,7 +532,10 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
         engine::spend(tx, &o.attempt(), &o.draws, o.aside, o.aside)?;
     }
     s.from = s.entries;
-    let system = system(&m, &g.definition, &doing) + &guides + &memory;
+    let mut system = system(&m, &g.definition, &doing) + &guides + &memory;
+    if s.rehearses {
+        system += compare::ABOUT;
+    }
     add(tx, &mut s, Part::Began { system, task })?;
     ask(tx, s, 0)
 }
@@ -691,7 +710,7 @@ fn ask(tx: &mut Tx, mut s: Session, delay: u64) -> Result<(), Fault> {
         // Its run was stopped or paused. If it goes on, this is asked again.
         return save(tx, &s);
     }
-    let Some(d) = tx.get::<Agent>(&s.agent)?.map(|a| a.definition) else {
+    let Some(d) = s.definition(tx)? else {
         return fail(tx, s, "The agent was removed.");
     };
     if tx.get::<Provider>(&s.provider)?.is_none() {
@@ -912,7 +931,7 @@ fn folded(tx: &mut Tx, mut s: Session, summary: &str, wanted: &[Use]) -> Result<
 const WENT_BEFORE: &str = "\n\nYou have been working on this already. Your own notes so far:\n";
 
 fn fall_back(tx: &mut Tx, s: &mut Session, why: &str) -> Result<bool, Fault> {
-    let d = tx.get::<Agent>(&s.agent)?.map(|a| a.definition);
+    let d = s.definition(tx)?;
     let Some(name) = d.and_then(|d| d.fallback).filter(|_| !s.fell_back) else { return Ok(false) };
     let Some((p, m)) = providers::find(tx, Some(&name))? else { return Ok(false) };
     add(tx, s, Part::Note(format!("{why} It goes on with {}.", m.title())))?;
@@ -972,6 +991,8 @@ fn act(tx: &mut Tx, mut s: Session) -> Result<(), Fault> {
                 }
                 Err(e) => done(format!("This is not a report: {e}."), true),
             },
+            "remember" | "forget" if s.rehearses && s.memory => done(compare::NOT_KEPT.into(), false),
+            "helper" if s.rehearses && s.helped => done(compare::NO_HELP.into(), true),
             "use" if what.input["operation"].as_str().is_some_and(|o| o.starts_with('@')) => {
                 let wish = Wish { at: s.key(), request: s.request, most: 0, wanted: n };
                 reach::wished(tx, &wish, &s.run)?;
@@ -1105,7 +1126,7 @@ pub(crate) fn did(tx: &mut Tx, w: &Wish, text: &str, failed: bool) -> Result<(),
 
 /// Who the agent acts as in this step.
 pub(crate) fn actor(v: &View, s: &Session) -> Result<Option<Actor>, Fault> {
-    let caps = v.get::<Agent>(&s.agent)?.map(|a| a.definition.caps());
+    let caps = s.definition(v)?.map(|d| d.caps());
     caps.map(|c| Doing::load(v, &s.run).map(|d| d.agent(&s.agent, c))).transpose()
 }
 

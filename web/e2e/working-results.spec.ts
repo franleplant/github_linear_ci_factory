@@ -37,6 +37,7 @@ test("a person sees what came of an agent's changes, and what a merged one cost"
     await Keys.on(page);
     await owner.use("access_invite", { email: "ida@example.com", role: "admin", place: `repo:${code.id}`, level: "manage" });
     await page.goto(/http\S+\/join\/\S+/.exec((await mail("ida@example.com", /invited you/)).body)?.[0] ?? "");
+    await say(page, "Ida decides what goes into the handbook. She joins with an account of her own.");
     await signUp(page, "Ida", "ida@example.com");
     await page.getByRole("button", { name: `Join ${org}` }).click();
     await expect(page.getByRole("navigation", { name: "Areas" }).first()).toBeVisible();

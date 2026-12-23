@@ -115,7 +115,7 @@ function SoFar(p: { repo: RepoView; policy: UnattendedPolicy; manages: boolean }
               <li key={c}>{fromServer(c)}</li>
             ))}
           </ul>
-          {p.manages && !on && <Act op="pulls.set_unattended" input={{ repo: p.repo.id, id: p.policy.id, policy: { ...rule, mode: "on" } }} label={t("Turn on")} />}
+          {p.manages && !on && <Act op="pulls.set_unattended" input={{ repo: p.repo.id, id: p.policy.id, policy: { ...rule, mode: "on" } }} label={t("Turn on")} asks={t("Open pull requests that it covers merge at once, and what merged stays. You can go back to only reporting at any time.")} />}
         </div>
       )}
     </Loaded>
@@ -142,9 +142,9 @@ export function Unattended(p: { repo: RepoView }) {
                   </h3>
                   {x.can_manage && (
                     <span className="actions">
-                      {one.mode === "on" && <Act op="pulls.set_unattended" input={{ repo: p.repo.id, id: one.id, policy: { ...limitsOf(one), mode: "report" } }} label={t("Only report")} />}
+                      {one.mode === "on" && <Act op="pulls.set_unattended" input={{ repo: p.repo.id, id: one.id, policy: { ...limitsOf(one), mode: "report" } }} label={t("Only report")} undo={() => ({ op: "pulls.set_unattended", input: { repo: p.repo.id, id: one.id, policy: limitsOf(one) } })} />}
                       <PolicyForm repo={p.repo} policy={one} />
-                      <Act op="pulls.remove_unattended" input={{ repo: p.repo.id, id: one.id }} label={t("Remove")} />
+                      <Act op="pulls.remove_unattended" input={{ repo: p.repo.id, id: one.id }} label={t("Remove")} undo={() => ({ op: "pulls.set_unattended", input: { repo: p.repo.id, policy: limitsOf(one) } })} />
                     </span>
                   )}
                 </header>

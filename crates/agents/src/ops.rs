@@ -129,6 +129,13 @@ pub(crate) fn either(
     }
 }
 
+/// The agent as it was in one of its versions. Absent if there is no such version.
+pub(crate) fn at_version(v: &View, agent: &str, number: u64) -> Result<Option<Agent>, Fault> {
+    let saved = v.get::<AgentVersion>(&(agent.to_owned(), number))?;
+    let read = saved.map(|s| definition::read(&s.text)).transpose();
+    let read = read.map_err(|p| Fault::Broken(format!("agents: a saved version cannot be read: {}", p.message)))?;
+    Ok(read.map(|definition| Agent { id: agent.to_owned(), version: number, definition }))
+}
 fn member(v: &View, id: &str) -> Result<Member, Fault> {
     let found = v.get::<Member>(&id.to_owned())?;
     found.filter(|m| m.is_agent()).ok_or_else(|| Fault::not_found("such agent"))

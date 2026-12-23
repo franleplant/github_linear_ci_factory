@@ -7,6 +7,7 @@ import type { AgentDefinition, Member, Scope } from "../../api/ops.gen";
 import { t } from "../../text";
 import { Avatar, SelectField, Facts, FormButton, Loaded, Notice, ObjectPage, Row, Rows, Said, Section, Side, StatusMark, Tag, TextField, Time, Who, useNames, usePlaces } from "../../ui";
 import { AreaPage } from "./Agents";
+import { Comparisons } from "./Compare";
 import { effortNames, levelNames } from "./Editor";
 import { Memory } from "./Memory";
 import { Quality } from "./Quality";
@@ -209,6 +210,7 @@ export function OneAgent() {
                 </Section>
                 <May d={d} />
                 <Quality agent={id} />
+                <Comparisons agent={id} versions={versions.map((v) => v.number)} />
                 <Memory agent={id} name={x.member.name} on={d.memory ?? false} />
                 {x.text && (
                   <details>

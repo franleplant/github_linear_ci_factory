@@ -277,7 +277,7 @@ fn tasks(v: &View, agent: &str, from: u64) -> Result<Began, Fault> {
     let mut out = Vec::new();
     let mut last = u64::MAX;
     for s in all.items {
-        if let Some(r) = v.get::<Run>(&s.run)? {
+        if let Some(r) = v.get::<Run>(&s.run)?.filter(|r| !r.rehearsal) {
             last = r.created_at;
             if r.created_at >= from {
                 out.push((r.created_at, s.version, s.cost));

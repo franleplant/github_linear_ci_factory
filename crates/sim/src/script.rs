@@ -6,12 +6,15 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::Mutex;
 
 type Lines = VecDeque<Vec<(&'static str, Value)>>;
+type Answers = dyn Fn(&Ask) -> Vec<(&'static str, Value)> + Send + Sync;
 
 #[derive(Default)]
 pub struct Script {
     lines: Mutex<Lines>,
     /// For agents that work side by side: what each says, by its name.
     of: Mutex<BTreeMap<String, Lines>>,
+    /// Works out every answer from what is asked, if it is set.
+    answers: Mutex<Option<Box<Answers>>>,
     /// Every request, in order.
     pub heard: Mutex<Vec<Ask>>,
 }
@@ -23,13 +26,19 @@ impl Script {
     pub fn says_as(&self, agent: &str, lines: Vec<Vec<(&'static str, Value)>>) {
         self.of.lock().unwrap().entry(agent.into()).or_default().extend(lines);
     }
+    /// From now on, answers with what this makes of each request.
+    pub fn answers(&self, f: impl Fn(&Ask) -> Vec<(&'static str, Value)> + Send + Sync + 'static) {
+        *self.answers.lock().unwrap() = Some(Box::new(f));
+    }
 }
 impl Models for Script {
     fn answer(&self, ask: &Ask) -> Result<Answer, Failure> {
         self.heard.lock().unwrap().push(ask.clone());
         let mut of = self.of.lock().unwrap();
         let own = of.iter_mut().find(|(name, _)| ask.system.starts_with(&format!("You are {name}, ")));
+        let made = self.answers.lock().unwrap().as_ref().map(|f| f(ask));
         let next = match own {
+            _ if made.is_some() => made,
             Some((_, lines)) => lines.pop_front(),
             None => self.lines.lock().unwrap().pop_front(),
         };

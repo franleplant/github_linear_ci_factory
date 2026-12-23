@@ -26,6 +26,7 @@ test("a person tries a policy on what merged before, turns it on, and only what 
   await Keys.on(page);
   await owner.use("access_invite", { email: "noor@example.com", role: "admin", place: "team:handbook", level: "manage" });
   await page.goto(/http\S+\/join\/\S+/.exec((await mail("noor@example.com", /invited you/)).body)?.[0] ?? "");
+  await say(page, "Noor looks after the handbook. She joins with an account of her own.");
   await signUp(page, "Noor", "noor@example.com");
   await page.getByRole("button", { name: `Join ${org}` }).click();
   await expect(page.getByRole("navigation", { name: "Areas" }).first()).toBeVisible();
@@ -63,6 +64,5 @@ test("a person tries a policy on what merged before, turns it on, and only what 
   expect((await state(other.id)).state).toBe("open");
   await look(page);
   await part.getByRole("button", { name: "Only report" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Only report" }).click();
   await expect(part.getByText("Only reports")).toBeVisible();
 });

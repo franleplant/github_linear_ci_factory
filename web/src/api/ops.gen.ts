@@ -305,6 +305,16 @@ export type Attempt = {
   /** How long the answer took. */
   milliseconds: number;
 };
+/** How one version did one task. */
+export type Attempted = {
+  run: string;
+  /** Absent while it is at work. */
+  outcome?: AgentOutcome | null;
+  /** In millionths of a dollar. */
+  cost: number;
+  /** In milliseconds. */
+  time: number;
+};
 /** One command, with what it did. */
 export type AuditEntry = {
   /** Its position in the organization's log. */
@@ -339,6 +349,7 @@ export type Auto = {
   under?: UnderPolicy | null;
 };
 export type Became = "merged" | "open" | "reverted" | "abandoned";
+export type Better = "first" | "second" | "same";
 export type Branch = {
   name: string;
   commit: Oid;
@@ -565,6 +576,51 @@ export type CommitView = {
   committer?: Person | null;
   parents: (Oid)[];
 };
+export type ComparedTask = {
+  /** The run that did this task in the past. */
+  past: string;
+  /** How the task begins. */
+  task: string;
+  first: Attempted;
+  second: Attempted;
+  judged?: Judgement | null;
+};
+/** Everything that one version did. */
+export type ComparedTotal = {
+  done: number;
+  partly: number;
+  failed: number;
+  /** In millionths of a dollar. */
+  cost: number;
+  /** In milliseconds. */
+  time: number;
+};
+export type ComparisonLine = {
+  id: string;
+  first: number;
+  second: number;
+  tasks: number;
+  by: string;
+  at: number;
+};
+/** How the versions compare at one thing, task by task. */
+export type ComparisonMeasure = {
+  /** On how many tasks the first version was better, the second, and neither. */
+  first: number;
+  second: number;
+  same: number;
+  verdict: ComparisonVerdict;
+};
+export type ComparisonPair = {
+  /** The run that did this task in the past. */
+  past: string;
+  /** The rehearsals by the first and by the second version. */
+  first: string;
+  second: string;
+  /** What a person said about it, which counts instead of how the agents say it went. */
+  judged?: Judgement | null;
+};
+export type ComparisonVerdict = "second" | "too_few" | "not_clear" | "first";
 /** An edit that could not be combined with what others did meanwhile. Neither is lost. */
 export type Conflict = {
   id: string;
@@ -1295,6 +1351,10 @@ export type Item = {
   id: Oid;
   /** The commit that last changed it. Absent if that was too long ago to look for. */
   changed?: Oid | null;
+};
+export type Judgement = {
+  better: Better;
+  by: string;
 };
 /** How a pull request merged, kept for good (PR-17). */
 export type Landed = {
@@ -2703,6 +2763,8 @@ export type Run = {
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
+  /** It only shows what would happen: no other workflow starts because of it. */
+  rehearsal?: boolean;
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
@@ -4271,6 +4333,8 @@ export interface Ops {
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
+  /** It only shows what would happen: no other workflow starts because of it. */
+  rehearsal?: boolean;
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
@@ -4301,6 +4365,61 @@ export interface Ops {
   /** Absent if the text cannot be read. */
   definition?: AgentDefinition | null;
   problems: (AgentProblem)[];
+} };
+  /** Has two versions of an agent do the same past tasks again, to compare how they went, what they cost and how long they took. They only rehearse: nothing they do is kept. It costs what the models cost, for each version and task. */
+  "agents.compare": { input: {
+  /** Its identifier or its name. */
+  agent: string;
+  /** The versions to compare. */
+  first: number;
+  second: number;
+  /** Runs whose tasks they do again. The agent's latest ones, if left out. */
+  tasks?: (string)[] | null;
+  /** How many of the latest tasks, up to 100. 20 if left out. */
+  most?: number | null;
+  /** The most that one version may spend on one task. What the agent may spend, if left out. */
+  dollars?: number | null;
+}; output: {
+  id: string;
+  agent: string;
+  /** The versions that are compared. */
+  first: number;
+  second: number;
+  by: string;
+  at: number;
+  tasks: (ComparisonPair)[];
+} };
+  /** How two versions of an agent did on the same past tasks: how each task went, what it cost and how long it took. It says how many tasks count, and names a better version only if there were enough. */
+  "agents.comparison": { input: {
+  comparison: string;
+}; output: {
+  id: string;
+  agent: string;
+  first: number;
+  second: number;
+  by: string;
+  at: number;
+  /** How many tasks both versions finished. Only these count. */
+  counted: number;
+  /** Tasks that are still being done. */
+  open: number;
+  /** Tasks left out because you cannot read all that was read for them. */
+  hidden: number;
+  totals: (ComparedTotal)[];
+  /** By how each went, as the agent says or as a person judged it. */
+  outcome: ComparisonMeasure;
+  /** Only tasks that neither version failed. */
+  cost: ComparisonMeasure;
+  time: ComparisonMeasure;
+  tasks: (ComparedTask)[];
+} };
+  /** Which versions of an agent were compared with each other, the latest first. */
+  "agents.comparisons": { input: {
+  /** Its identifier. */
+  agent: string;
+}; output: {
+  /** The latest first. */
+  items: (ComparisonLine)[];
 } };
   /** Changes one thing that an agent remembers. It works by your words from its next task on. */
   "agents.correct_memory": { input: {
@@ -4398,6 +4517,23 @@ export interface Ops {
   model: string;
   /** What it cost so far, in millionths of a dollar. */
   cost: number;
+} };
+  /** Says which version did a task better, after reading what both did. That counts instead of how the agents say it went. */
+  "agents.judge": { input: {
+  comparison: string;
+  /** The run that did the task in the past. */
+  task: string;
+  /** Which did it better. Leave it out to go by what the agents say again. */
+  better?: Better | null;
+}; output: {
+  id: string;
+  agent: string;
+  /** The versions that are compared. */
+  first: number;
+  second: number;
+  by: string;
+  at: number;
+  tasks: (ComparisonPair)[];
 } };
   /** Lets agents work again. Runs that were paused stay paused unless you choose to continue them all. */
   "agents.lift_stop": { input: {
@@ -7609,6 +7745,8 @@ export interface Ops {
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
+  /** It only shows what would happen: no other workflow starts because of it. */
+  rehearsal?: boolean;
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
@@ -7731,6 +7869,8 @@ export interface Ops {
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
+  /** It only shows what would happen: no other workflow starts because of it. */
+  rehearsal?: boolean;
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
@@ -7787,6 +7927,8 @@ export interface Ops {
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
+  /** It only shows what would happen: no other workflow starts because of it. */
+  rehearsal?: boolean;
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
@@ -7841,6 +7983,8 @@ export interface Ops {
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
+  /** It only shows what would happen: no other workflow starts because of it. */
+  rehearsal?: boolean;
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
@@ -7893,6 +8037,8 @@ export interface Ops {
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
+  /** It only shows what would happen: no other workflow starts because of it. */
+  rehearsal?: boolean;
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
@@ -9955,6 +10101,8 @@ export interface Ops {
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
+  /** It only shows what would happen: no other workflow starts because of it. */
+  rehearsal?: boolean;
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
@@ -10052,6 +10200,8 @@ export interface Ops {
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
+  /** It only shows what would happen: no other workflow starts because of it. */
+  rehearsal?: boolean;
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
@@ -10195,12 +10345,16 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agents.add_ready_made": { title: "Add ready-made workflow", about: "Creates a workflow that comes with the product, and the agents that work in it. You answer for both. It starts nothing until it is turned on.", query: false, destructive: false, needs: ["ready_made"], fields: {"ready_made":"text","team":"text","repo":"text","channel":"text","zone":"text","turn_on":"flag"} },
   "agents.assign": { title: "Assign a task to an agent", about: "Starts an agent on a task of its own. It can do no more for you than you could, and tells how it went when it is done.", query: false, destructive: false, needs: ["agent","task"], fields: {"agent":"text","task":"text","about":"text","place":"text","dollars":"json"} },
   "agents.check": { title: "Check an agent", about: "Finds the mistakes in the description of an agent without saving it, and turns its text into a form or a form into text.", query: true, destructive: false, needs: [], fields: {"text":"text","definition":"json"} },
+  "agents.compare": { title: "Compare versions of an agent", about: "Has two versions of an agent do the same past tasks again, to compare how they went, what they cost and how long they took. They only rehearse: nothing they do is kept. It costs what the models cost, for each version and task.", query: false, destructive: false, needs: ["agent","first","second"], fields: {"agent":"text","first":"json","second":"json","tasks":"texts","most":"json","dollars":"json"} },
+  "agents.comparison": { title: "Comparison of two versions", about: "How two versions of an agent did on the same past tasks: how each task went, what it cost and how long it took. It says how many tasks count, and names a better version only if there were enough.", query: true, destructive: false, needs: ["comparison"], fields: {"comparison":"text"} },
+  "agents.comparisons": { title: "Comparisons of an agent", about: "Which versions of an agent were compared with each other, the latest first.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text"} },
   "agents.correct_memory": { title: "Correct what an agent remembers", about: "Changes one thing that an agent remembers. It works by your words from its next task on.", query: false, destructive: false, needs: ["agent","memory","text"], fields: {"agent":"text","memory":"text","text":"text"} },
   "agents.draft": { title: "Write from a description", about: "Has a model write a workflow or an agent from what you want in your own words, or change one you have. It takes a moment: read it with agents.get_draft. Nothing is saved until you save the text.", query: false, destructive: false, needs: ["what","wish"], fields: {"what":"text","wish":"text","text":"text","place":"text","model":"text"} },
   "agents.flow": { title: "Flow of work", about: "All work of all workflows at once: what is waiting, running, blocked on a person and done, with how much ended, what failed and what it cost.", query: true, destructive: false, needs: [], fields: {"place":"text","days":"json"} },
   "agents.forget": { title: "Make an agent forget", about: "Removes one thing that an agent remembers, or everything that you can see of it. It cannot be brought back.", query: false, destructive: true, needs: ["agent"], fields: {"agent":"text","memory":"text"} },
   "agents.get": { title: "Agent", about: "One agent: how it should work, its model, what it may use and where, its limits, and who answers for it.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text","version":"json"} },
   "agents.get_draft": { title: "Read a draft", about: "What became of a workflow or an agent that you had written from a description.", query: true, destructive: false, needs: ["draft"], fields: {"draft":"text"} },
+  "agents.judge": { title: "Judge a task", about: "Says which version did a task better, after reading what both did. That counts instead of how the agents say it went.", query: false, destructive: false, needs: ["comparison","task"], fields: {"comparison":"text","task":"text","better":"text"} },
   "agents.lift_stop": { title: "Lift emergency stop", about: "Lets agents work again. Runs that were paused stay paused unless you choose to continue them all.", query: false, destructive: false, needs: ["place"], fields: {"place":"text","resume":"flag"} },
   "agents.list": { title: "Agents", about: "The agents of the organization: what each is for, the model it thinks with, and who answers for it.", query: true, destructive: false, needs: [], fields: {} },
   "agents.memory": { title: "What an agent remembers", about: "What an agent keeps from one task to the next, and where each thing came from. You see what came only from places that you can read.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text","search":"text","after":"json"} },
@@ -10495,7 +10649,9 @@ export const events: Record<string, string> = {
   "account.signed_out": "A device was signed out.",
   "account.way_in_added": "A passkey, password or email address was added to an account.",
   "account.way_in_removed": "A passkey, password or email address was removed from an account.",
+  "agent.compared": "Two versions of an agent began to do the same past tasks, to compare them.",
   "agent.draft_moved": "A workflow or an agent that is being written from a description got further.",
+  "agent.judged": "A person said which version did a task better.",
   "agent.memory_changed": "Something that an agent remembers was added, changed or removed.",
   "agent.saved": "An agent was described, or its description was changed.",
   "agent.sponsor_changed": "Someone else became accountable for an agent.",

@@ -617,6 +617,127 @@ fn a_workflow_or_an_agent_is_written_from_what_someone_wants() {
 }
 
 /// FAC-20: each one is added and turned on as it is, and what it adds can be changed like any other.
+/// FAC-23: two versions do the same past tasks again. Nothing they do is kept, and a better one is
+/// named only after enough tasks.
+#[test]
+fn two_versions_are_compared_on_past_tasks_without_changing_anything() {
+    let o = Org::new().with_a_model();
+    let text = |how: &str| format!("name = 'Helper'\ninstructions = '{how}'\n{TOOLS}");
+    let saved = o.ok(&o.owner, "agents.save", json!({ "text": text("Be slow.") }));
+    let agent = saved["agent"]["id"].as_str().unwrap().to_owned();
+    o.workflow("", "");
+    for n in 0..12 {
+        o.says(vec![vec![create(&format!("Follow {n}"))], finish()]);
+        o.run();
+    }
+    let input = json!({ "agent": agent, "text": text("Be quick.") });
+    o.ok(&o.owner, "agents.save", input);
+    // Another workflow would start whenever a run ends.
+    let text = "name = 'After'\n[[on]]\nevent = 'run.finished'\n[[steps]]\nid = 'a'\nrun = 'true'\n";
+    let after = o.ok(&o.owner, "workflows.save", json!({ "place": "team:core", "text": text }));
+    o.ok(&o.owner, "workflows.turn_on", json!({ "workflow": after["id"] }));
+    let titles = o.titles();
+    let quality = o.ok(&o.owner, "agents.quality", json!({ "agent": agent }));
+    let compare = |more: Value| {
+        let mut input = json!({ "agent": agent, "first": 1, "second": 2 });
+        input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        input
+    };
+    let of = |c: &Value| o.ok(&o.owner, "agents.comparison", json!({ "comparison": c["id"] }));
+
+    // The first version gives up, the second does it. Which one asks is told by its instructions.
+    o.script.answers(|ask| {
+        let quick = ask.system.contains("Be quick.");
+        assert!(ask.system.contains("This is a rehearsal"), "{}", ask.system);
+        match (ask.turns.iter().filter(|t| matches!(t, Turn::Model { .. })).count(), quick) {
+            (0, _) => vec![create("Never made")],
+            (_, true) => finish(),
+            (_, false) => vec![("finish", json!({ "outcome": "partly", "summary": "Not all.", "not_done": ["Half"] }))],
+        }
+    });
+    let few = o.ok(&o.owner, "agents.compare", compare(json!({ "most": 9 })));
+    o.settle();
+    let few = of(&few);
+    assert_eq!((&few["counted"], &few["open"]), (&json!(9), &json!(0)), "{few}");
+    assert_eq!((&few["outcome"]["second"], &few["outcome"]["verdict"]), (&json!(9), &json!("too_few")), "{few}");
+    let c = o.ok(&o.owner, "agents.compare", compare(json!({})));
+    o.settle();
+    let all = of(&c);
+    assert_eq!(all["counted"], 12);
+    assert_eq!(all["outcome"], json!({ "first": 0, "second": 12, "same": 0, "verdict": "second" }));
+    // They asked the same, so they cost the same.
+    assert_eq!(all["cost"], json!({ "first": 0, "second": 0, "same": 12, "verdict": "not_clear" }));
+    assert_eq!((&all["totals"][0]["partly"], &all["totals"][1]["done"]), (&json!(12), &json!(12)));
+
+    // Nothing of it was kept, counted as work, or noticed by another workflow.
+    assert_eq!(o.titles(), titles);
+    assert_eq!(o.ok(&o.owner, "agents.quality", json!({ "agent": agent }))["total"], quality["total"]);
+    assert_eq!(o.ok(&o.owner, "runs.list", json!({ "workflow": after["id"] }))["items"], json!([]));
+    let one = all["tasks"][0]["second"]["run"].clone();
+    let record = o.ok(&o.owner, "agents.transcript", json!({ "run": one, "at": 0 })).to_string();
+    assert!(record.contains("Rehearsed, so nothing was changed") && record.contains("Never made"), "{record}");
+
+    // A person decides otherwise, and an agent cannot.
+    let task =
+        |n: usize, better: &str| json!({ "comparison": c["id"], "task": all["tasks"][n]["past"], "better": better });
+    let person = |who: &str, n| {
+        let who = Actor { in_person: true, ..Actor::member(who, "web") };
+        world::ask(&o.engine, "r", &who, "agents.judge", task(n, "first"), None, 10)
+    };
+    let bot = Actor { in_person: false, ..Actor::member(&agent, "mcp") };
+    assert!(world::ask(&o.engine, "r", &bot, "agents.judge", task(0, "first"), None, 10).is_err());
+    assert!(person(&o.person("Rae", Some("read")), 0).is_err());
+    for n in 0..4 {
+        person(&o.owner, n).unwrap();
+    }
+    let judged = of(&c)["outcome"].clone();
+    assert_eq!(judged, json!({ "first": 4, "second": 8, "same": 0, "verdict": "not_clear" }));
+
+    // Someone who can only read there could not have had it done.
+    let why = o.no(&o.person("Reader", Some("read")), "agents.compare", compare(json!({})));
+    assert!(why.contains("no finished task"), "{why}");
+    let why = o.no(&o.owner, "agents.compare", compare(json!({ "tasks": [one] })));
+    assert!(why.contains("cannot be done again"), "{why}");
+}
+
+/// FAC-23: in a rehearsal, nothing goes to a service that would change something there, and what the
+/// agent may not use is refused as always.
+#[test]
+fn a_rehearsal_only_looks_at_connected_services() {
+    let net = Arc::new(Services::default());
+    let o = Org::reaching(net.clone()).with_a_model();
+    let connect = json!({ "service": "mcp", "id": "wiki", "name": "Wiki", "address": "https://wiki.example/mcp" });
+    o.ok(&o.owner, "connections.connect", connect);
+    o.settle();
+    o.ok(&o.owner, "connections.allow", json!({ "connection": "wiki", "tools": ["look", "wipe"] }));
+    let text = |tools: &str| {
+        format!("name = 'Helper'\ninstructions = 'Help.'\ntools = [{tools}]\nmay = {{ write = ['team:core'] }}")
+    };
+    let saved = o.ok(&o.owner, "agents.save", json!({ "text": text("'@wiki.look', '@wiki.wipe'") }));
+    let agent = &saved["agent"]["id"];
+    o.ok(&o.owner, "agents.save", json!({ "agent": agent, "text": text("'@wiki.look'") }));
+    o.says(vec![finish()]);
+    o.ok(&o.owner, "agents.assign", json!({ "agent": agent, "task": "Go.", "place": "team:core" }));
+    o.settle();
+    net.asked.lock().unwrap().clear();
+    let both = || vec![outside("@wiki.wipe", json!({})), outside("@wiki.look", json!({}))];
+    o.script.answers(move |ask| if ask.turns.len() == 1 { both() } else { finish() });
+    o.ok(&o.owner, "agents.compare", json!({ "agent": agent, "first": 1, "second": 2 }));
+    o.settle();
+    let sent: Vec<String> = net.asked.lock().unwrap().iter().map(|a| a.body.clone().unwrap()).collect();
+    assert!(!sent.iter().any(|b| b.contains("wipe")), "{sent:?}");
+    assert_eq!(sent.iter().filter(|b| b.contains("tools/call") && b.contains("look")).count(), 2, "{sent:?}");
+    // Only the first version may use it.
+    let heard = o.script.heard.lock().unwrap();
+    let told = heard.iter().filter_map(|a| match a.turns.last() {
+        Some(Turn::Results(all)) if all.len() == 2 => Some((all[0].failed, all[0].text.clone())),
+        _ => None,
+    });
+    let mut told: Vec<(bool, String)> = told.collect();
+    told.sort();
+    assert!(told.len() == 2 && told[0].1.contains("nothing was sent") && told[1].0, "{told:?}");
+}
+
 #[test]
 fn ready_made_workflows_work_as_they_are() {
     let o = Org::new().with_a_model();
