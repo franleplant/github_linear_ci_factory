@@ -7,6 +7,7 @@ export type Verb = keyof typeof verbs;
 export const verbs = {
   create: { key: "c", starts: "New" },
   edit: { key: "e", starts: "Edit" },
+  update: { key: "e", starts: "Edit" },
   comment: { key: "r", starts: "Comment" },
   reply: { key: "r", starts: "Reply" },
   assign: { key: "a", starts: "Assign" },
