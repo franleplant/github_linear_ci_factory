@@ -49,3 +49,61 @@ file = "web/e2e/journeys/j7.spec.ts"
 check = "J7: an agent does everything a person can, through MCP"
 limits = "A script decides what the agent does, not a model. Files are changed with an operation and not with Git. For opening the workflow's page and the pull request the person goes there first. One agent and one person."
 completes = true
+
+[[claim]]
+supports = ["J4"]
+claim = "Someone writes a goal, an agent proposes forty tickets with what waits on what, and nothing exists until the person agrees. Ten agents take ready tickets at the same moment and no two get the same one. One stops without a word, its hold runs out, and another goes on with its note. Two tickets found on the way are linked to where they were found. All 42 end as merged pull requests."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/journeys/j4.spec.ts"
+check = "J4: a swarm works through a plan"
+limits = "A script stands in for the model that breaks the goal down, and another decides what the ten agents do. They write short pages of text. That claims never collide is also proved and simulated, see TKT-6 and G3."
+completes = true
+
+[[claim]]
+supports = ["J9", "ACC-13", "CODE-2"]
+claim = "Someone who belongs to no organization reads public code in the browser, copies the repository, and proposes a change. It is tested without the repository's secrets, and the run says so. Another proposal carries orders for the agent that reviews: the agent obeys, and approving, merging, giving access and posting are all refused. The owner reads the first change, accepts exactly those commits, its checks run again with the secret, and it merges."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/journeys/j9.spec.ts"
+check = "J9: an outsider contributes safely"
+limits = "A script stands in for the model, and obeys on purpose, which is the worst case. Four forbidden actions are tried. The agent is not given secrets at all, so that it could leak one that a trusted run has is not tried."
+completes = true
+
+[[claim]]
+supports = ["ACC-14", "G14"]
+claim = "Once a person accepted commits from outside, all of a run about exactly those can run again and be trusted. Before that, for newer commits, and for a run that keeps results from before, it stays untrusted."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "checks_run_again_as_trusted_once_the_commits_were_accepted"
+limits = "One pull request. A run with inputs, or started by another run, stays untrusted when repeated, whatever was accepted since."
+
+[[claim]]
+supports = ["WF-9", "J10"]
+claim = "A run that opens a channel can write in it, though its workflow could not name it. No other run can, and a workflow that does not ask for the organization cannot open one."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workflows.rs"
+check = "a_run_can_use_the_channel_that_it_opened_and_no_other_run_can"
+limits = "One workflow with two steps. Repositories and teams that a run makes go through the same line of code and are not tried."
+
+[[claim]]
+supports = ["J10"]
+claim = "PagerDuty says that something is wrong. A workflow opens a ticket and a channel, an agent says there that it is looking, finds the merged pull request that did it, makes the problem happen in a test, and proposes to take the change back, with that test as evidence. A person approves and makes it urgent, and it goes ahead of everything in the queue and merges."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/journeys/j10.spec.ts"
+check = "J10: an incident is investigated"
+limits = "Scripts stand in for PagerDuty and for the model, so it does not show that a model finds the cause. One incident with one cause."
+completes = true
+
+[[claim]]
+supports = ["J6"]
+claim = "Three pull requests each pass their tests, and two of them break together. The queue tests all three as they would land, finds the two that do not go together, merges the two that do, and removes the third. Its page names the test that failed and the change it conflicts with. The main branch passes its tests all along."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/journeys/j6.spec.ts"
+check = "J6: a bad combination never lands"
+limits = "One group of three, with one conflict between two of them. Scripts propose the changes. That no combination ever lands untested is proved and simulated, see G1."
+completes = true

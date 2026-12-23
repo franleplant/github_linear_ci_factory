@@ -262,6 +262,44 @@ fn what_happens_to_commits_from_outside_is_from_outside_until_they_are_accepted(
     assert_eq!(tried(), [true, true, true, false]);
 }
 
+/// ACC-14, G14, J9: a run about commits from outside gets no secrets. Once a person accepted exactly
+/// those, all of it can run again as what it is now. What it keeps from before stays as it was.
+#[test]
+fn checks_run_again_as_trusted_once_the_commits_were_accepted() {
+    let o = Org::new();
+    let text = "name = 'Look'\non = [{ event = 'pull.tried' }]\n[[steps]]\nid = 'a'\n\
+                act = { op = 'code.repositories', input = {} }\n";
+    let place = format!("repo:{}", o.repo);
+    let w = o.ok(&o.boss, "workflows.save", json!({ "place": place, "text": text }))["id"].clone();
+    o.ok(&o.boss, "workflows.turn_on", json!({ "workflow": w }));
+    let settle = || {
+        o.settle();
+        let e = &o.engine;
+        while e.registry().timers.keys().any(|kind| e.ring("r", kind, 10).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", 10).unwrap())
+        {}
+    };
+    let eve = o.add("Eve", "person", None);
+    let own = o.ok(&eve, "code.create", json!({ "name": "fork" }))["id"].as_str().unwrap().to_owned();
+    o.push_to(&own, &eve, "main", None, &[], &[("a", "1")]);
+    let head = o.push_to(&own, &eve, "gift", None, &[o.main], &[("a", "1"), ("gift", "new")]);
+    let input = json!({ "repo": o.repo, "from_repo": own, "branch": "gift", "title": "A gift", "description": "D" });
+    let p = o.ok(&eve, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
+    settle();
+    let first = o.ok(&o.boss, "runs.list", json!({ "workflow": w }))["items"][0].clone();
+    let again = |from_failed: bool| {
+        settle();
+        let r = o.ok(&o.boss, "runs.rerun", json!({ "run": first["id"], "from_failed": from_failed }));
+        r["untrusted"].clone()
+    };
+    assert_eq!((&first["untrusted"], again(false)), (&json!(true), json!(true)));
+    o.ok(&o.boss, "pulls.accept_content", json!({ "pull": p, "head": head }));
+    assert_eq!((again(true), again(false)), (json!(true), json!(false)));
+    // Other commits were not accepted, and the old run was not about those either.
+    o.push_to(&own, &eve, "gift", Some(head), &[head], &[("a", "1"), ("gift", "worse")]);
+    assert_eq!(again(false), true);
+}
+
 #[test]
 fn a_change_to_the_rules_waits_for_someone_who_manages_them() {
     let o = Org::new();
