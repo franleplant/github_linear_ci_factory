@@ -1,0 +1,94 @@
+ Downloading crates ...
+  Downloaded quickcheck v1.1.0
+  Downloaded env_filter v2.1.0
+  Downloaded env_logger v0.11.13
+  Downloaded regex v1.13.2
+  Downloaded aho-corasick v1.1.5
+  Downloaded regex-automata v0.4.19
+   
+   Compiling rand_core v0.10.1
+   
+   Compiling cfg-if v1.0.5
+   
+   Compiling regex-syntax v0.8.12
+   
+   Compiling rustix v1.1.7
+   
+   Compiling regex-automata v0.4.19
+   
+   Compiling bitflags v2.13.2
+   
+   Compiling num-traits v0.2.19
+   
+   Compiling log v0.4.35
+   
+   Compiling rand v0.10.5
+   
+   Compiling fnv v1.0.7
+   
+   Compiling bit-vec v0.10.2
+   
+   Compiling chacha20 v0.10.2
+   
+   Compiling env_filter v2.1.0
+   
+   Compiling rand_xorshift v0.5.0
+   
+   Compiling core_detect v1.0.0
+   
+   Compiling tempfile v3.27.0
+   
+   Compiling shop v0.1.0 (/tmp/real/rust)
+warning: unexpected `cfg` condition name: `kani`
+  --> src/lib.rs:19:7
+   |
+19 | #[cfg(kani)]
+   |       ^^^^
+   |
+   = help: expected names are: `docsrs`, `feature`, and `test` and 32 more
+   = help: consider using a Cargo feature instead
+   = help: or consider adding in `Cargo.toml` the `check-cfg` lint config for the lint:
+            [lints.rust]
+            unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+   = help: or consider adding `println!("cargo::rustc-check-cfg=cfg(kani)");` to the top of the `build.rs`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: `#[warn(unexpected_cfgs)]` on by default
+
+warning: `shop` (lib) generated 1 warning
+   
+warning: `shop` (lib test) generated 1 warning (1 duplicate)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 23.05s
+     Running unittests src/lib.rs (/tmp/real/target/debug/deps/shop-daf73990b9f22d0c)
+
+running 5 tests
+test tests::adds ... ok
+test tests::a_total_is_never_negative ... FAILED
+test tests::slow ... ignored, slow
+test tests::quick ... FAILED
+test tests::a_cap_holds ... ok
+
+failures:
+
+---- tests::a_total_is_never_negative stdout ----
+
+thread 'tests::a_total_is_never_negative' (18956) panicked at src/lib.rs:8:5:
+Test failed: assertion failed: total(&p, d) >= 0 at src/lib.rs:11.
+minimal failing input: p = [], d = 1
+	successes: 9
+	local rejects: 0
+	global rejects: 0
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::quick stdout ----
+
+thread 'tests::quick' (18958) panicked at /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/quickcheck-1.1.0/src/tester.rs:182:28:
+[quickcheck] TEST FAILED. Arguments: ([0, 0, 0])
+
+failures:
+    tests::a_total_is_never_negative
+    tests::quick
+
+test result: FAILED. 2 passed; 2 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `--lib`

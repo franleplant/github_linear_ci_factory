@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+	<testcase name="a total is never negative" time="0.002572" classname="test" failure="Property failed after 1 tests{ seed: 42, path: &amp;quot;0:1:0:0:0:0:0&amp;quot;, endOnFailure: true }Counterexample: [[],1]Shrunk 6 time(s)Hint: Increase the verbosity level to see more details about the run">
+		<failure type="testCodeFailure" message="Property failed after 1 tests{ seed: 42, path: &amp;quot;0:1:0:0:0:0:0&amp;quot;, endOnFailure: true }Counterexample: [[],1]Shrunk 6 time(s)Hint: Increase the verbosity level to see more details about the run">
+[Error [ERR_TEST_FAILURE]: Property failed after 1 tests
+{ seed: 42, path: "0:1:0:0:0:0:0", endOnFailure: true }
+Counterexample: [[],1]
+Shrunk 6 time(s)
+
+Hint: Increase the verbosity level to see more details about the run] {
+  code: 'ERR_TEST_FAILURE',
+  failureType: 'testCodeFailure',
+  cause: Error: Property failed after 1 tests
+  { seed: 42, path: "0:1:0:0:0:0:0", endOnFailure: true }
+  Counterexample: [[],1]
+  Shrunk 6 time(s)
+  
+  Hint: Increase the verbosity level to see more details about the run
+      at throwError (file:///tmp/real/js/node_modules/fast-check/lib/fast-check.js:1055:9)
+      at reportRunDetails (file:///tmp/real/js/node_modules/fast-check/lib/fast-check.js:1057:44)
+      at Object.onAllRunsComplete (file:///tmp/real/js/node_modules/fast-check/lib/fast-check.js:1060:53)
+      at file:///tmp/real/js/node_modules/fast-check/lib/fast-check.js:1143:115
+      at runAllCallbacksAndReturn (file:///tmp/real/js/node_modules/fast-check/lib/fast-check.js:1093:15)
+      at runPluginCompletionCallbacks (file:///tmp/real/js/node_modules/fast-check/lib/fast-check.js:1143:9)
+      at runPropertyAndComplete (file:///tmp/real/js/node_modules/fast-check/lib/fast-check.js:1169:56)
+      at Module.assert (file:///tmp/real/js/node_modules/fast-check/lib/fast-check.js:1178:43)
+      at TestContext.&lt;anonymous> (file:///tmp/real/js/shop.test.mjs:5:13)
+      at Test.runInAsyncScope (node:async_hooks:214:14) {
+    [cause]: Error: Property failed by returning false
+        at outputToPropertyAnswer (file:///tmp/real/js/node_modules/fast-check/lib/fast-check.js:333:80)
+        at PropertyImplem.run (file:///tmp/real/js/node_modules/fast-check/lib/fast-check.js:357:47)
+        at run (file:///tmp/real/js/node_modules/fast-check/lib/fast-check.js:1132:46)
+        at propertyRunner (file:///tmp/real/js/node_modules/fast-check/lib/fast-check.js:488:15)
+        at runPropertyAndComplete (file:///tmp/real/js/node_modules/fast-check/lib/fast-check.js:1168:28)
+        at Module.assert (file:///tmp/real/js/node_modules/fast-check/lib/fast-check.js:1178:43)
+        at TestContext.&lt;anonymous> (file:///tmp/real/js/shop.test.mjs:5:13)
+        at Test.runInAsyncScope (node:async_hooks:214:14)
+        at Test.run (node:internal/test_runner/test:1047:25)
+        at Test.start (node:internal/test_runner/test:944:17)
+  }
+}
+		</failure>
+	</testcase>
+	<testcase name="reversing twice changes nothing" time="0.010126" classname="test"/>
+	<testcase name="later" time="0.000067" classname="test">
+		<skipped type="skipped" message="not ready"/>
+	</testcase>
+	<!-- tests 3 -->
+	<!-- suites 0 -->
+	<!-- pass 1 -->
+	<!-- fail 1 -->
+	<!-- cancelled 0 -->
+	<!-- skipped 1 -->
+	<!-- todo 0 -->
+	<!-- duration_ms 107.115488 -->
+</testsuites>

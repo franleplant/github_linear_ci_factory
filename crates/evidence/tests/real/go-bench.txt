@@ -1,0 +1,12 @@
+goos: linux
+goarch: amd64
+pkg: shop
+cpu: Intel(R) Xeon(R) Processor @ 2.10GHz
+BenchmarkTotal-4   	     100	       299.5 ns/op
+BenchmarkTotal-4   	     100	       331.8 ns/op
+BenchmarkTotal-4   	     100	       398.5 ns/op
+BenchmarkTotal-4   	     100	       314.5 ns/op
+BenchmarkTotal-4   	     100	       239.5 ns/op
+BenchmarkTotal-4   	     100	       428.7 ns/op
+PASS
+ok  	shop	0.010s

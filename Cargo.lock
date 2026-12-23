@@ -672,6 +672,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "evidence"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "files",
+ "kernel",
+ "objects",
+ "roxmltree",
+ "rules",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "fallible-iterator"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

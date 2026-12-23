@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="1" tests="5" time="1.743" timestamp="2026-12-23T01:11:57.079911+00:00" hostname="vm"><properties><property name="hypothesis-statistics-test_shop.py::test_total_is_never_negative" value="dGVzdF9zaG9wLnB5Ojp0ZXN0X3RvdGFsX2lzX25ldmVyX25lZ2F0aXZlOgoKICAtIGR1cmluZyBnZW5lcmF0ZSBwaGFzZSAoMC4wMyBzZWNvbmRzKToKICAgIC0gVHlwaWNhbCBydW50aW1lczogfiAwLTcgbXMsIG9mIHdoaWNoIDwgMW1zIGluIGRhdGEgZ2VuZXJhdGlvbgogICAgLSAxOCBwYXNzaW5nLCAxIGZhaWxpbmcsIGFuZCAxIGludmFsaWQgdGVzdCBjYXNlcwogICAgLSBGb3VuZCAxIGRpc3RpbmN0IGVycm9yIGluIHRoaXMgcGhhc2UKCiAgLSBkdXJpbmcgc2hyaW5rIHBoYXNlICgwLjAxIHNlY29uZHMpOgogICAgLSBUeXBpY2FsIHJ1bnRpbWVzOiB+IDAtMSBtcywgb2Ygd2hpY2ggPCAxbXMgaW4gZGF0YSBnZW5lcmF0aW9uCiAgICAtIDAgcGFzc2luZywgMiBmYWlsaW5nLCBhbmQgMCBpbnZhbGlkIHRlc3QgY2FzZXMKICAgIC0gVHJpZWQgMiBzaHJpbmtzIG9mIHdoaWNoIDEgd2VyZSBzdWNjZXNzZnVsCgogIC0gU3RvcHBlZCBiZWNhdXNlIG5vdGhpbmcgbGVmdCB0byBkbw==" /><property name="hypothesis-statistics-test_shop.py::test_reverse_twice" value="dGVzdF9zaG9wLnB5Ojp0ZXN0X3JldmVyc2VfdHdpY2U6CgogIC0gZHVyaW5nIGdlbmVyYXRlIHBoYXNlICgwLjEwIHNlY29uZHMpOgogICAgLSBUeXBpY2FsIHJ1bnRpbWVzOiB+IDAtMSBtcywgb2Ygd2hpY2ggPCAxbXMgaW4gZGF0YSBnZW5lcmF0aW9uCiAgICAtIDEwMCBwYXNzaW5nLCAwIGZhaWxpbmcsIGFuZCAxNyBpbnZhbGlkIHRlc3QgY2FzZXMKCiAgLSBTdG9wcGVkIGJlY2F1c2Ugc2V0dGluZ3MubWF4X2V4YW1wbGVzPTEwMA==" /></properties><testcase classname="test_shop" name="test_total_is_never_negative" time="0.052"><failure message="assert -1 &gt;= 0&#10; +  where -1 = total([], 1)&#10;Failing test case: test_total_is_never_negative(&#10;    prices=[],&#10;    discount=1,&#10;)">@settings(max_examples=200)
+&gt;   @given(st.lists(st.integers(0, 100)), st.integers(0, 50))
+                   ^^^
+
+test_shop.py:8: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+prices = [], discount = 1
+
+    @settings(max_examples=200)
+    @given(st.lists(st.integers(0, 100)), st.integers(0, 50))
+    def test_total_is_never_negative(prices, discount):
+&gt;       assert total(prices, discount) &gt;= 0
+E       assert -1 &gt;= 0
+E        +  where -1 = total([], 1)
+E       Failing test case: test_total_is_never_negative(
+E           prices=[],
+E           discount=1,
+E       )
+
+test_shop.py:10: AssertionError</failure></testcase><testcase classname="test_shop" name="test_reverse_twice" time="0.107" /><testcase classname="test_shop" name="test_simple" time="0.001" /><testcase classname="test_shop" name="test_skipped" time="0.001"><skipped type="pytest.skip" message="flaky &lt;since&gt; March &amp; later">/tmp/real/py/test_shop.py:19: flaky &lt;since&gt; March &amp; later</skipped></testcase><testcase classname="test_shop" name="test_bench" time="0.130" /></testsuite></testsuites>
