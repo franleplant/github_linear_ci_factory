@@ -118,7 +118,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/queue.rs"
 check = "tests_run_at_the_same_time_on_top_of_each_other"
-limits = "One history written by hand. Evidence other than checks is not repeated on the combined version yet."
+limits = "One history written by hand."
 
 [[claim]]
 supports = ["MQ-4"]
@@ -344,3 +344,58 @@ covers = "code"
 file = "crates/sim/tests/queue.rs"
 check = "what_an_agent_pauses_goes_on_by_itself"
 limits = "One history written by hand. The simulation has no pauses with an end."
+
+[[claim]]
+supports = ["MQ-2"]
+claim = "Evidence that the branch asks for and that a run can repeat is made again on what lands. Nothing lands before it is there, and an entry whose evidence fails or never comes leaves with the reason."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "evidence_that_a_run_can_repeat_is_made_again_on_what_lands"
+limits = "Histories written by hand, with one workflow and one claim. The simulation of random histories asks for no evidence, and the executable spec has only the rule for one piece of evidence."
+completes = true
+
+[[claim]]
+supports = ["MQ-2", "EV-21"]
+claim = "Evidence that nothing makes again for the merge queue, and that is no review or recording, keeps a pull request out, with the names of the checks. A review of its own version carries over and says which version it describes."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "evidence_that_can_be_neither_repeated_nor_carried_keeps_it_out"
+limits = "One history written by hand. Conditions on a workflow or a step are not looked at on entering, so evidence that such a condition leaves out is found missing only once the queue has tested it."
+
+[[claim]]
+supports = ["MQ-2", "EV-9"]
+claim = "A recording of the pull request's own version counts in the merge queue without being made again, and is labelled with that version."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "a_recording_carries_over_and_says_what_it_describes"
+limits = "One recording made of text, before and after."
+
+[[claim]]
+supports = ["MQ-2", "MQ-4"]
+claim = "Of several tested together, only the one whose evidence does not hold leaves."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "missing_evidence_takes_out_only_the_one_it_is_missing_for"
+limits = "Two pull requests, one of which needs evidence."
+
+[[claim]]
+supports = ["MQ-2", "EV-9"]
+claim = "Choosing for each piece of evidence which version it has to describe in the merge queue gives exactly what the rule about both versions says."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/evidence.rs"
+check = "evidence_in_the_queue_describes_the_version_it_has_to"
+limits = "All cases for one piece of evidence. Which evidence a run can repeat is worked out elsewhere."
+
+[[claim]]
+supports = ["MQ-2"]
+claim = "Someone sees why a pull request cannot enter, that the queue waits for evidence to be made again, and which evidence was carried over."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/queue.spec.ts"
+check = "what a machine can show is shown again for what lands, and what a person read carries over"
+limits = "One path through the screens in one browser. The commands are real, and the script plays the machine that runs them."

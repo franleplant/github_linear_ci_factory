@@ -4,6 +4,7 @@
 use crate::model::Pull;
 use code::model::Rule;
 use kernel::*;
+use objects::Oid;
 use std::collections::BTreeMap;
 
 /// What the evidence on a pull request comes to.
@@ -33,11 +34,23 @@ pub struct Wait {
     pub scope: Scope,
 }
 
+/// Which version of a pull request its evidence has to be about (MQ-2).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum About {
+    /// Its own version, or that merged with the branch as it is now.
+    #[default]
+    Merge,
+    /// The same, and it also has to last through the merge queue.
+    Queue,
+    /// What the merge queue tested, apart from what carries over.
+    Tested(Oid),
+}
+
 type Enqueue = fn(&mut Tx, &Pull, &Actor) -> Result<(), Fault>;
 #[derive(Clone, Copy)]
 pub struct Others {
     /// The rules it gets ask for something on top for critical code only if this touches some.
-    pub evidence: fn(&View, &Pull, &[Rule]) -> Result<Evidence, Fault>,
+    pub evidence: fn(&View, &Pull, &[Rule], About) -> Result<Evidence, Fault>,
     /// What it waits on through the tickets it closes (TKT-7).
     pub waits: fn(&View, &Pull) -> Result<Vec<Wait>, Fault>,
     /// The run that started a run, if one did.
@@ -51,7 +64,7 @@ impl Default for Others {
         Others { evidence: none_yet, waits: |_, _| Ok(vec![]), started_by: |_, _| Ok(None), enqueue: None }
     }
 }
-fn none_yet(_: &View, _: &Pull, rules: &[Rule]) -> Result<Evidence, Fault> {
+fn none_yet(_: &View, _: &Pull, rules: &[Rule], _: About) -> Result<Evidence, Fault> {
     let asks = rules.iter().filter(|r| r.rule.asks_evidence(true));
     let text = "This branch asks for evidence, and there is none yet.".to_owned();
     let unmet = asks.map(|r| (r.id.clone(), vec![Unmet { text: text.clone(), resolve: None, needs_person: false }]));

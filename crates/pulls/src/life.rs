@@ -220,6 +220,7 @@ pub(crate) fn merge(tx: &mut Tx, p: &mut Pull, asking: &Asking, bypass: Option<B
     })?;
     let landed = Landed {
         commit: l.commit,
+        tested: None,
         before: t.onto,
         method: l.method,
         by: p.auto.as_ref().filter(|_| automatic).map_or_else(|| tx.actor().author(), |a| a.by.author()),

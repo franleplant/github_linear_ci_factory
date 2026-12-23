@@ -170,6 +170,10 @@ pub struct RuleUsed {
 pub struct Landed {
     /// What the branch moved to.
     pub commit: Oid,
+    /// What the merge queue tested, if it went through one: the last commit of its group. Its
+    /// evidence is about this version, apart from what carried over (MQ-2).
+    #[serde(default)]
+    pub tested: Option<Oid>,
     /// Where the branch was. Reverting goes back over exactly this.
     pub before: Oid,
     pub method: Method,

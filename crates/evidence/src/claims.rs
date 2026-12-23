@@ -98,6 +98,7 @@ pub fn change(v: &View, on: &str) -> Result<Change, Fault> {
             head,
             target: Some(from),
             together: None,
+            stage: crate::links::Stage::Proposed,
             producers: vec![],
             open: false,
         });

@@ -14,6 +14,21 @@ pub struct Repository {
     pub head: Option<Oid>,
 }
 
+/// Where a change is on its way to being merged, which decides what its evidence has to describe.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "JudgedStage")]
+pub enum Stage {
+    /// Its own version, or that merged with the branch as it is now.
+    #[default]
+    Proposed,
+    /// It is about to wait in the merge queue. What supports it also has to last until it lands.
+    Entering,
+    /// The merge queue tests it as `together`. What a run can repeat has to be about that. Reviews
+    /// and recordings carry over from its own version (MQ-2).
+    Tested,
+}
+
 /// Two versions of a repository to compare, usually those of a pull request.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "JudgedChange")]
@@ -30,6 +45,8 @@ pub struct Change {
     /// what they say about it counts for this version of the change as well.
     #[serde(default)]
     pub together: Option<Oid>,
+    #[serde(default)]
+    pub stage: Stage,
     /// Everyone who contributed to it, who therefore cannot review it (PR-6).
     pub producers: Vec<String>,
     /// It has not been merged or closed.
@@ -107,4 +124,6 @@ pub struct Links {
     pub ticket: fn(&mut Tx, &str, &str, &str, &str) -> Answer<String>,
     /// Runs one step of a run again on the same contents. Returns the new run.
     pub repeat: fn(&mut Tx, &str, &str) -> Answer<String>,
+    /// Whether the merge queue has this step of a run done again on what it tests.
+    pub repeats_in_queue: fn(&View, &str, &str) -> Answer<bool>,
 }

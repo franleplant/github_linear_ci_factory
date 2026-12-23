@@ -1,6 +1,6 @@
 import { ArrowUpDown, LogOut, RotateCcw, Unlink } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Ops, QueueNote, QueuePriority, QueueRow, QueueTestShown } from "../../api/ops.gen";
 import { fromServer, plural, rich, t } from "../../text";
@@ -167,9 +167,10 @@ function Tested(p: { test: QueueTestShown; branch: string }) {
                 ? t("Its commits cannot be put on the branch one by one.")
                 : "conflict" in trouble
                   ? t("These files conflict: {files}", { files: trouble.conflict.files.join(", ") })
-                  : fromServer(trouble.refused.why)}
+                  : fromServer("evidence" in trouble ? trouble.evidence.why : trouble.refused.why)}
         </p>
       )}
+      {test.proving && <p>{t("Evidence that the branch asks for is being made again on this version. What people read and what was recorded counts from before.")}</p>}
       <Checks test={p.test} tries />
     </Anchored>
   );
@@ -253,6 +254,9 @@ function Shown(p: { detail: Detail }) {
               <span className="queue-meta small">
                 <By of={x.author} />
                 <Commit repo={entry.repo} id={x.head} />
+                <Link to={`/evidence/pull/${x.id}`} aria-label={t("Evidence for #{n}", { n: x.id })}>
+                  {t("Evidence")}
+                </Link>
               </span>
             </li>
           ))}

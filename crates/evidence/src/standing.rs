@@ -4,7 +4,7 @@
 use crate::claims::{self, Known};
 use crate::format::{Item, Kind, Report};
 use crate::intake::{check_name, damaged, inputs_hash, links, load, sha};
-use crate::links::Change;
+use crate::links::{Change, Stage};
 use crate::model::*;
 use crate::statement::{self, Statement};
 use kernel::*;
@@ -40,6 +40,10 @@ pub struct Shot {
     pub same_inputs: bool,
     /// It was made from the files as they would be once this change is merged.
     pub together: bool,
+    /// It describes the change's own version, and counts for the one the merge queue tested,
+    /// because a run does not repeat it (MQ-2).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub carried: bool,
     /// It failed on these contents, and a retry within the limit passed.
     pub after_retry: bool,
     /// The same contents gave different results.
@@ -113,6 +117,9 @@ pub struct Examined {
     #[serde(flatten)]
     pub vouch: Vouch,
     pub counts: bool,
+    /// It describes the change's own version, and counts for the one the merge queue tested (MQ-2).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub carried: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why_not: Option<WhyNot>,
 }
@@ -143,11 +150,20 @@ pub struct Pool<'a> {
     pub policy: Policy,
     pub batches: Vec<Loaded>,
     by_check: BTreeMap<String, Vec<(usize, usize)>>,
+    /// Checks that the merge queue has done again. Only looked up for a change about to enter it.
+    lasting: BTreeSet<String>,
+    /// Only what lasts until the merge queue lands it counts.
+    pub(crate) only_lasting: bool,
 }
 pub struct Loaded {
     pub batch: Batch,
     pub report: Report,
+    /// It describes the version shown in some way. [`Pool::is_current`] says it for each result.
     pub current: bool,
+    /// It is about the change's own version.
+    own: bool,
+    /// It is about what the merge queue tests, or about inputs that are the same there.
+    combined: bool,
 }
 
 /// How many earlier commits of a change are searched for evidence that is now out of date.
@@ -188,27 +204,49 @@ impl<'a> Pool<'a> {
                 }
             }
         }
-        let mut pool = Pool { change, tree, together, code, policy, batches: vec![], by_check: BTreeMap::new() };
-        let mut hashes: BTreeMap<Vec<String>, String> = BTreeMap::new();
+        let mut pool = Pool {
+            change,
+            tree,
+            together,
+            code,
+            policy,
+            batches: vec![],
+            by_check: BTreeMap::new(),
+            lasting: BTreeSet::new(),
+            only_lasting: false,
+        };
+        let mut hashes: BTreeMap<(Oid, Vec<String>), String> = BTreeMap::new();
         for batch in found.into_values() {
-            let same = batch.tree == tree || Some(batch.tree) == together;
-            let now = match &batch.inputs {
-                Some(i) if !same => Some(match hashes.get(&i.paths) {
-                    Some(h) => h.clone(),
-                    None => {
-                        let h = inputs_hash(&&*pool.code, tree, &i.paths).map_err(damaged)?;
-                        hashes.insert(i.paths.clone(), h.clone());
-                        h
+            let mut about = |tree: Oid| -> Result<bool, Fault> {
+                let same = batch.tree == tree;
+                let now = match &batch.inputs {
+                    Some(i) if !same => {
+                        let of = (tree, i.paths.clone());
+                        Some(match hashes.get(&of) {
+                            Some(h) => h.clone(),
+                            None => {
+                                let h = inputs_hash(&&*pool.code, tree, &i.paths).map_err(damaged)?;
+                                hashes.insert(of, h.clone());
+                                h
+                            }
+                        })
                     }
-                }),
-                _ => None,
+                    _ => None,
+                };
+                let number = |h: &str| u64::from_str_radix(h.get(..16).unwrap_or(h), 16).ok();
+                // The rule compares 64 bits, and all of them have to be the same besides.
+                let then =
+                    batch.inputs.as_ref().filter(|i| Some(&i.hash) == now.as_ref()).and_then(|i| number(&i.hash));
+                Ok(rule::is_current(same, then, now.as_deref().and_then(number)))
             };
-            let number = |h: &str| u64::from_str_radix(h.get(..16).unwrap_or(h), 16).ok();
-            // The rule compares 64 bits, and all of them have to be the same besides.
-            let then = batch.inputs.as_ref().filter(|i| Some(&i.hash) == now.as_ref()).and_then(|i| number(&i.hash));
-            let current = rule::is_current(same, then, now.as_deref().and_then(number));
+            let own = about(tree)?;
+            // While it is proposed, only what ran on the merged files says something about them.
+            let combined = match (change.stage, together) {
+                (Stage::Tested, Some(t)) => about(t)?,
+                (_, t) => own || Some(batch.tree) == t,
+            };
             let report = load(v, &batch)?;
-            pool.batches.push(Loaded { batch, report, current });
+            pool.batches.push(Loaded { batch, report, current: own || combined, own, combined });
         }
         pool.batches.sort_by_key(|l| l.batch.seq);
         for (b, l) in pool.batches.iter().enumerate() {
@@ -216,7 +254,53 @@ impl<'a> Pool<'a> {
                 pool.by_check.entry(check_name(&l.report, &i.name)).or_default().push((b, n));
             }
         }
+        if change.stage == Stage::Entering {
+            // A check lasts if any step known to give it is one that the queue has done.
+            let mut known: BTreeMap<(&str, &str), bool> = BTreeMap::new();
+            for l in &pool.batches {
+                let Provenance::Run(m) = &l.batch.source else { continue };
+                let lasts = match known.get(&(m.run.as_str(), m.step.as_str())) {
+                    Some(k) => *k,
+                    None => {
+                        let k = (links(v)?.repeats_in_queue)(v, &m.run, &m.step)?;
+                        known.insert((&m.run, &m.step), k);
+                        k
+                    }
+                };
+                if lasts {
+                    pool.lasting.extend(l.report.items.iter().map(|i| check_name(&l.report, &i.name)));
+                }
+            }
+        }
         Ok(pool)
+    }
+    /// A recording, or a picture, of the change's own version. It carries over into the merge queue.
+    fn carries(&self, b: usize, n: usize) -> bool {
+        let l = &self.batches[b];
+        l.own && l.report.items[n].recording.is_some()
+    }
+    /// Whether one result describes what is being judged (G6, EV-9, MQ-2).
+    pub fn is_current(&self, b: usize, n: usize) -> bool {
+        let l = &self.batches[b];
+        match self.change.stage {
+            Stage::Tested => rule::current_in_queue(!self.carries(b, n), l.own, l.combined),
+            _ if self.only_lasting && !self.carries(b, n) => {
+                l.current && self.lasting.contains(&check_name(&l.report, &l.report.items[n].name))
+            }
+            _ => l.current,
+        }
+    }
+    /// Checks of these claims that support them now and will not once the merge queue tests the
+    /// change.
+    pub(crate) fn passing(&self, claims: &[Judged]) -> BTreeSet<String> {
+        let all = claims.iter().flat_map(|c| &c.support).filter(|s| s.counts).filter_map(|s| s.result.as_ref());
+        all.filter(|r| r.item.recording.is_none() && !self.lasting.contains(&r.check))
+            .map(|r| r.check.clone())
+            .collect()
+    }
+    /// What is judged is a version that the merge queue tested, with other files than the change has.
+    fn is_combined(&self) -> bool {
+        self.change.stage == Stage::Tested && self.together.is_some()
     }
     pub fn checks(&self) -> impl Iterator<Item = &String> {
         self.by_check.keys()
@@ -235,7 +319,7 @@ impl<'a> Pool<'a> {
         }
         let mut out = Vec::new();
         for all in groups.into_values() {
-            let current: Vec<_> = all.iter().copied().filter(|(b, _)| self.batches[*b].current).collect();
+            let current: Vec<_> = all.iter().copied().filter(|(b, n)| self.is_current(*b, *n)).collect();
             // With nothing current, the last one is shown for what it is.
             let same = if current.is_empty() {
                 let last = all.last().map(|(b, _)| self.batches[*b].batch.tree);
@@ -290,6 +374,8 @@ impl<'a> Pool<'a> {
         let Some(((b, n), level, _)) = shown else { return Ok(None) };
         let l = &self.batches[b];
         let item = &l.report.items[n];
+        let current = self.is_current(b, n);
+        let elsewhere = Some(l.batch.tree) != self.together;
         if repeats.len() < 2 {
             repeats.clear();
         }
@@ -305,9 +391,10 @@ impl<'a> Pool<'a> {
             by: l.batch.by.clone(),
             at: l.batch.at,
             commit: l.batch.commit,
-            current: l.current,
-            same_inputs: l.current && l.batch.tree != self.tree && Some(l.batch.tree) != self.together,
-            together: Some(l.batch.tree) == self.together,
+            current,
+            same_inputs: current && l.batch.tree != self.tree && elsewhere,
+            together: !elsewhere,
+            carried: self.is_combined() && current && l.batch.tree == self.tree,
             after_retry: settled == Settled::PassedAfterRetry,
             inconsistent: settled == Settled::Inconsistent,
             repeats,
@@ -386,9 +473,13 @@ pub fn judge(v: &View, pool: &Pool, claim: Known) -> Result<Judged, Fault> {
         }
         let mut one = |r: Option<Result1>| {
             let now = accepts(&claim.text, &m, r.as_ref().map(|r| (&r.shot, r.tree)));
+            // Whoever accepted a match did so on the change's own version, and that is a review.
+            let own = pool.is_combined().then(|| accepts(&claim.text, &m, r.as_ref().map(|r| (&r.shot, pool.tree))));
             let same_change = |a: &Accepted| a.on.as_deref() == Some(pool.change.subject.as_str());
             // Whoever joins in after accepting is no longer independent of this change.
-            let holds = |a: &&Accepted| a.of == now && !(same_change(a) && producers.contains(&a.by));
+            let holds = |a: &&Accepted| {
+                (a.of == now || Some(&a.of) == own.as_ref()) && !(same_change(a) && producers.contains(&a.by))
+            };
             let accepted = m.accepted.as_ref().filter(holds);
             let model = r.as_ref().map_or(m.model, |r| is_about_a_model(&m, &r.shot, accepted.is_some()));
             // Naming a source as accepted accepts what it says against a claim as well (EV-5). Otherwise
@@ -456,7 +547,8 @@ pub fn judge(v: &View, pool: &Pool, claim: Known) -> Result<Judged, Fault> {
         };
         all = all.and(e);
         let why_not = if by_producer { Some(WhyNot::ByProducer) } else { why_not(Some(e), Settled::Open) };
-        reviews.push(Examined { counts: e.supports(), why_not, vouch });
+        let carried = pool.is_combined() && e.current;
+        reviews.push(Examined { counts: e.supports(), carried, why_not, vouch });
     }
     // The strongest that counts first, then what speaks against it, then the rest.
     support.sort_by_key(|s| {
@@ -609,6 +701,7 @@ pub fn main(v: &View, repo: &str) -> Result<Option<Change>, Fault> {
         head,
         target: Some(head),
         together: None,
+        stage: crate::links::Stage::Proposed,
         producers: vec![],
         open: false,
     }))
