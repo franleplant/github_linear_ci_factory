@@ -4,8 +4,9 @@ use access::members::Founder;
 use code::packs::Packs;
 use files::store::Files;
 use kernel::{Actor, Engine, Fault, Reply, Request};
-use objects::{Commit, Entry, Mode, Object, Oid, Person};
+use objects::{Commit, Mode, Object, Oid, Person};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 pub struct World {
     pub owner: String,
@@ -75,11 +76,13 @@ pub struct Pushing<'a> {
 pub fn push(e: &Engine, kept: &Files, realm: &str, who: &Actor, p: &Pushing, now: u64) -> Result<Oid, Fault> {
     let blobs: Vec<Object> =
         p.files.iter().map(|f| Object::new(objects::Kind::Blob, f.1.as_bytes().to_vec())).collect();
-    let entry = |(f, o): (&(&str, &str), &Object)| Entry { mode: Mode::File, name: f.0.into(), id: o.id() };
-    let tree = Object::from_tree(p.files.iter().zip(&blobs).map(entry).collect());
+    let edits = p.files.iter().zip(&blobs).map(|(f, o)| (f.0.to_owned(), Some((Mode::File, o.id())))).collect();
+    let none = Object::from_tree(vec![]);
+    let empty = BTreeMap::from([(none.id(), none.clone())]);
+    let (tree, trees) = objects::edit::tree(&empty, none.id(), &edits).map_err(code::packs::fault)?;
     let me = Person { name: "Someone".into(), email: "a@x".into(), at: now as i64, zone: 0 };
     let commit = Object::from_commit(&Commit {
-        tree: tree.id(),
+        tree,
         parents: p.parents.to_vec(),
         author: me.clone(),
         committer: me,
@@ -87,7 +90,7 @@ pub fn push(e: &Engine, kept: &Files, realm: &str, who: &Actor, p: &Pushing, now
         message: format!("Change at {now}"),
     });
     let id = commit.id();
-    let pack = Packs::new(kept.clone()).keep(p.repo, &[blobs, vec![tree, commit]].concat())?;
+    let pack = Packs::new(kept.clone()).keep(p.repo, &[blobs, trees, vec![commit]].concat())?;
     let receive = move |tx: &mut kernel::Tx| Ok(code::ops::push::received(tx, pack, vec![])?.id.into());
     let received = e.act(realm, "code.receive", who.clone(), now, receive)?.output;
     let moves = json!([{ "name": format!("refs/heads/{}", p.branch), "from": p.from, "to": id }]);

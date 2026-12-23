@@ -34,12 +34,13 @@ function AreaKey(p: { area: Area }) {
 
 function PlaceLink(p: { place: Place; here: boolean }) {
   const { place } = p;
+  const { badge: Badge } = place.leads;
   return (
     <Link to={`/${place.leads.path}`} className={p.here ? "active" : undefined} aria-current={p.here ? "true" : undefined}>
       <place.icon aria-hidden="true" />
       <span>{place.name}</span>
-      {/* Seen from anywhere. In the place itself it is beside the page it is about. */}
-      {!p.here && [place.leads, ...place.holds].map((a) => a.badge && <a.badge key={a.path} />)}
+      {/* Only what it opens on: what is deeper would be a second number that means something else. */}
+      {Badge && !(p.here && place.holds.length) && <Badge />}
     </Link>
   );
 }
@@ -123,7 +124,7 @@ function SignedIn(p: { me: Member }) {
         </header>
         <button type="button" className="button find-button" onClick={() => setOpen("find")}>
           <Search aria-hidden="true" />
-          {t("Find")}
+          {t("Find or ask")}
           <Keys keys="mod+k" />
         </button>
         <nav aria-label={t("Main screens")}>

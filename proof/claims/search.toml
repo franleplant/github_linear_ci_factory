@@ -80,6 +80,24 @@ check = "an_answer_says_only_what_its_sources_back"
 limits = "The model is played by the test, so this says nothing about how good real answers are."
 
 [[claim]]
+supports = ["NAV-5", "G8"]
+claim = "What is directly connected to the object someone looks at comes first if it fits, everything else that fits is still found, each thing once, and looking at something hidden changes nothing."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/find.rs"
+check = "what_is_connected_to_what_someone_looks_at_comes_first_and_everything_once"
+limits = "One story with tickets. If a connection changes between one page and the next, something can be there twice or be missing."
+
+[[claim]]
+supports = ["NAV-6", "G8"]
+claim = "What someone looks at is the first source of an answer, and a model is not told of it if they cannot read it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ask.rs"
+check = "what_someone_looks_at_is_the_first_source_if_they_can_read_it"
+limits = "The model is played by the test. One story, with tickets."
+
+[[claim]]
 supports = ["NAV-6", "G8"]
 claim = "A model is not given what whoever asked cannot read, and an answer says nothing more once its reader lost access to its source."
 level = "tested"
@@ -90,7 +108,7 @@ limits = "One story, with one ticket."
 
 [[claim]]
 supports = ["NAV-6"]
-claim = "On screen, each statement of an answer leads to its sources, one without a source is left out, and a question that nothing answers gets that as its answer."
+claim = "On screen, each statement of an answer leads to its sources, one without a source is left out, and a question that nothing answers gets that as its answer. A question can also be asked from the box that finds things, and is then about the ticket on screen."
 level = "tested"
 covers = "code"
 file = "web/e2e/work-questions.spec.ts"

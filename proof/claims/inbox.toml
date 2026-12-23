@@ -135,7 +135,25 @@ limits = "One story. Unread conversations are not there yet. More than 200 of on
 
 [[claim]]
 supports = ["NAV-2"]
-claim = "On screen, what someone waits for comes first, leaves by itself when it is done, and the agents a person answers for are shown with what they are doing."
+claim = "Whatever Home offers to do about a ticket is an operation that does it, with exactly the input that is given, until nothing is left to do."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "everything_home_offers_to_do_can_be_done_as_it_says"
+limits = "One ticket, from claiming to finishing. Putting a pull request back into the merge queue is offered too and not tried here. Decisions are not there yet."
+
+[[claim]]
+supports = ["NAV-2", "NAV-11", "G8"]
+claim = "What merged since someone's last visit is shown to them if it is theirs, their agents', or something they follow, for as long as that visit lasts, and only while they can read it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "what_landed_since_the_last_visit_is_shown_until_the_next"
+limits = "One story with four pull requests. Only the last 1,000 that merged are looked through."
+
+[[claim]]
+supports = ["NAV-2"]
+claim = "On screen, what someone waits for comes first, a ticket is claimed and finished without leaving the page, it leaves by itself when it is done, and the agents a person answers for are shown with what they are doing and what they landed. The number beside it in the menu counts what needs the person, and goes down when something does not any more."
 level = "tested"
 covers = "code"
 file = "web/e2e/your-home.spec.ts"

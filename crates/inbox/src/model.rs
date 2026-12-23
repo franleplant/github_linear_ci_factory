@@ -204,6 +204,25 @@ impl Follow {
     }
 }
 
+/// When someone last looked at what needs them, so that they are shown what landed since.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Visit {
+    pub member: String,
+    /// When they last looked before this visit.
+    pub since: u64,
+    pub last: u64,
+}
+impl Record for Visit {
+    const TABLE: &'static str = "visit";
+    type Key = String;
+    fn key(&self) -> String {
+        self.member.clone()
+    }
+    fn scope(&self) -> Scope {
+        Scope::member(&self.member)
+    }
+}
+
 /// How far the log has been read. There is one.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Sorted {

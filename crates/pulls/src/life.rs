@@ -420,6 +420,9 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         | "pull.reviewed"
         | "pull.review_set_aside"
         | "pull.accepted"
+        | "pull.commented"
+        | "pull.comment_changed"
+        | "pull.thread_settled"
         | "pull.review_asked"
         | "pull.auto_merge" => {
             if let Some(id) = e.data["pull"].as_u64() {

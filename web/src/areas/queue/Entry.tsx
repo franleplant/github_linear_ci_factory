@@ -254,7 +254,7 @@ function Shown(p: { detail: Detail }) {
               <span className="queue-meta small">
                 <By of={x.author} />
                 <Commit repo={entry.repo} id={x.head} />
-                <Link to={`/evidence/pull/${x.id}`} aria-label={t("Evidence for #{n}", { n: x.id })}>
+                <Link to={`/pulls/${x.id}`} aria-label={t("Evidence for #{n}", { n: x.id })}>
                   {t("Evidence")}
                 </Link>
               </span>
