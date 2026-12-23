@@ -272,6 +272,29 @@ async function download(asked: Asked): Promise<void> {
   toast({ text: plural(lines.length, { one: "{n} entry downloaded", other: "{n} entries downloaded" }) });
 }
 
+/** Only there while something is held up, which is a defect or a full disk and nothing a person did. */
+function HeldUp() {
+  const read = useRead("access.held_up", {});
+  const [first] = read.data?.items ?? [];
+  if (!read.data || !first) return null;
+  const n = read.data.items.length;
+  return (
+    <Notice
+      title={read.data.more ? t("More than {n} things are held up", { n }) : plural(n, { one: "{n} thing is held up", other: "{n} things are held up" })}
+      state="error"
+    >
+      <p>{t("They should have followed from something that happened, and failed. Everything else goes on. Each is tried again every minute. If they stay, the server prints why.")}</p>
+      <ul className="held-up">
+        {read.data.items.slice(0, 5).map((x) => (
+          <li key={`${x.part} ${x.event} ${x.object ?? ""} ${x.at}`}>
+            <Tag>{x.part}</Tag> {t(events[x.event] ?? x.event)} {x.object && <Reference subject={x.object} />} <Time at={x.at} />
+          </li>
+        ))}
+      </ul>
+    </Notice>
+  );
+}
+
 function Audit() {
   const [asked, setAsked] = useState<Asked>({});
   const [limit, setLimit] = useState(50);
@@ -288,6 +311,7 @@ function Audit() {
   };
   return (
     <>
+      <HeldUp />
       <form className="filters" aria-label={t("Which entries")} onChange={change} onSubmit={(e) => e.preventDefault()}>
         <SelectField
           name="event"

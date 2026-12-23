@@ -328,7 +328,7 @@ fn a_branch_can_demand_evidence() {
 fn a_branch_can_demand_evidence_of_some_changes_only() {
     let mut l = Lab::new(Arc::new(MemStore::default()));
     let (boss, ada, repo) = (l.boss.clone(), l.ada.clone(), l.repo.clone());
-    let before = [("README.md", "Shop\n"), (".forge/critical", "src/cap.rs  Customers pay by it\n")];
+    let before = [("README.md", "Shop\n"), (".forge/critical", "src/cap.rs -- Customers pay by it\n")];
     let main = l.push(&boss, "main", &[], &before);
     l.push(&boss, "release/1", &[main], &[before[0], before[1], ("VERSION", "1\n")]);
     let ask = |l: &mut Lab, branch: &str, kind: &str| {

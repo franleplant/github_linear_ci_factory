@@ -143,6 +143,10 @@ impl Query for Start {
             description.push_str("\n(cut short)");
             bag.leave("The rest of the description".into(), long - room, "tickets.get", me());
         }
+        if !description.is_empty() {
+            description.push_str("\n\n");
+        }
+        description += &format!("Name its branch {}-… and only whoever holds the ticket can push to it.", t.id);
         bag.out.size = head.chars().count() + description.chars().count();
         bag.out.sections.push(Section { title: head, text: description, from: here(&t.id) });
         if !t.criteria.is_empty() {

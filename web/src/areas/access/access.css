@@ -17,3 +17,4 @@
   .ask-why, .ask-one, .audit-entry { grid-template-columns: minmax(0, 1fr); }
   .audit-entry { gap: 0; }
 }
+.held-up { list-style: none; padding: 0; display: grid; gap: var(--s1); }

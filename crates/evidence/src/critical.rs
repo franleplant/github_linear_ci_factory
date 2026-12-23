@@ -28,7 +28,7 @@ pub enum Reason {
 }
 
 /// A line of the file that says what is critical: a path or pattern, then `#name` for one function
-/// or `:10-20` for lines, then the reason.
+/// or `:10-20` for lines, then ` -- ` and the reason.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Mark {
     pub pattern: String,
@@ -39,7 +39,8 @@ pub struct Mark {
 pub fn marks(text: &str) -> Vec<Mark> {
     let mut out = Vec::new();
     for l in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("# ") && *l != "#") {
-        let (place, why) = l.split_once([' ', '\t']).unwrap_or((l, ""));
+        let (place, why) = l.split_once(" -- ").unwrap_or((l, ""));
+        let place = place.trim();
         let (place, symbol) = place.split_once('#').map_or((place, None), |(p, s)| (p, Some(s.to_owned())));
         let lines = place.rsplit_once(':').and_then(|(p, r)| {
             let (a, b) = r.split_once('-').unwrap_or((r, r));
@@ -47,7 +48,7 @@ pub fn marks(text: &str) -> Vec<Mark> {
         });
         let (place, lines) = lines.map_or((place, None), |(p, l)| (p, Some(l)));
         let pattern = place.trim_start_matches('/').to_owned();
-        out.push(Mark { pattern, symbol, lines, why: why.trim().trim_start_matches("# ").to_owned() });
+        out.push(Mark { pattern, symbol, lines, why: why.trim().to_owned() });
     }
     out
 }
@@ -292,7 +293,7 @@ mod tests {
     #[test]
     fn marks_name_a_path_a_function_or_lines() {
         let m = marks(
-            "# What is critical\nbilling/   Money moves here\nsrc/a.rs#pay  Charged once\nsrc/b.rs:10-20 # Order matters\n",
+            "# What is critical\nbilling/ -- Money moves here\nsrc/a.rs#pay  -- Charged once\nsrc/b.rs:10-20 -- Order matters\n",
         );
         assert_eq!(m.len(), 3);
         assert!(m[0].covers_path("billing/deep/x.rs") && !m[0].covers_path("billings/x.rs"));

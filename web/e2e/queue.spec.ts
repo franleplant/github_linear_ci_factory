@@ -203,6 +203,11 @@ test("a stack lands in one move, and an unreliable check is tried again and show
   await page.screenshot({ path: "../evidence-out/queue-stack.png", fullPage: true });
   for (const p of [beds, roses]) expect((await s.boss.use("pulls_get", { pull: p.id })).pull.state).toBe("merged");
   expect(s.code.read("main", "pages/roses.sh")).toContain("beds");
+  // What landed is one step from where it was tested (NAV-1).
+  await page.getByRole("complementary", { name: "Details" }).getByRole("link").last().click();
+  await expect(page).toHaveURL(/\/code\/[^/]+\/commit\//);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(roses.title);
+  await look(page);
   s.code.remove();
 });
 
