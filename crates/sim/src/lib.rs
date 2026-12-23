@@ -26,3 +26,5 @@ pub mod script;
 pub mod tickets;
 pub mod trust;
 pub mod world;
+
+pub mod chat;
