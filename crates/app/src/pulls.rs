@@ -21,7 +21,6 @@ pub fn others() -> Others {
         evidence: crate::evidence::lacks,
         enqueue: Some(::queue::enqueue),
         chat: Some(Chat { post, change }),
-        ..Others::default()
     }
 }
 

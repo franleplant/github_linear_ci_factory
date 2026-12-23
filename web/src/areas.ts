@@ -24,9 +24,8 @@ export const start = home;
 export const areas: Area[] = [
   tickets, //
   pulls,
-  home, //
+  home,
   inbox,
-  tickets,
   code,
   plans,
   agents,
