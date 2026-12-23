@@ -490,7 +490,7 @@ fn message_of<O: Objects>(tx: &Tx, who: &Actor, id: &str) -> Result<(Message, Sp
 #[derive(Default)]
 pub struct Change {
     pub text: Option<String>,
-    pub progress: Option<Progress>,
+    pub progress: Option<MessageProgress>,
     pub reaches: Option<usize>,
     /// The member who waited for this. It is new to them again.
     pub answers: Option<String>,

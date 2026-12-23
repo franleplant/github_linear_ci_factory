@@ -115,7 +115,7 @@ pub fn under_way(v: &View, conversation: &str, agent: &str, by: &str) -> Result<
 }
 
 /// Says that the work began. `who` acts for the run, if one was started.
-pub fn begin<O: Objects>(tx: &mut Tx, who: &Actor, a: &Asked, text: String, p: Progress) -> Result<(), Fault> {
+pub fn begin<O: Objects>(tx: &mut Tx, who: &Actor, a: &Asked, text: String, p: MessageProgress) -> Result<(), Fault> {
     let new = New { text, progress: Some(p), quietly: who.run.is_some(), ..New::default() };
     let m = messages::post::<O>(tx, who, &a.conversation, new)?.message;
     if let Some(run) = who.run.clone() {
@@ -138,7 +138,7 @@ pub fn go_on<O: Objects>(
     who: &Actor,
     a: &Answering,
     text: Option<String>,
-    p: Progress,
+    p: MessageProgress,
 ) -> Result<(), Fault> {
     let over = text.is_some();
     if over {

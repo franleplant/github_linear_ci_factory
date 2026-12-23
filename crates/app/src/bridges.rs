@@ -28,9 +28,7 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             decisions::withdraw_for_run(tx, &text("run"), None)?;
             mentions::worked(tx, &text("run"))
         }
-        "decision.answered" | "decision.expired" | "decision.withdrawn" => {
-            decision_moved(tx, &text("decision"))
-        }
+        "decision.answered" | "decision.expired" | "decision.withdrawn" => decision_moved(tx, &text("decision")),
         _ => Ok(()),
     }
 }

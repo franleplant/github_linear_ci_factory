@@ -7,7 +7,7 @@ use agents::ops::Agent;
 use agents::own::{self, Task};
 use agents::work::{Outcome, Session};
 use chat::answers::{self, Asked};
-use chat::model::{Progress, TaskState};
+use chat::model::{MessageProgress, TaskState};
 use kernel::{Actor, Event, Fault, Level, Member, Tx, View};
 use serde_json::{Value, json};
 use workflows::definition::Kind;
@@ -40,8 +40,8 @@ fn is_taken_care_of(v: &View, e: &Event, agent: &str) -> Result<bool, Fault> {
     Ok(false)
 }
 
-fn progress(state: TaskState, note: &str) -> Progress {
-    Progress { state, note: cut(note, 200) }
+fn progress(state: TaskState, note: &str) -> MessageProgress {
+    MessageProgress { state, note: cut(note, 200) }
 }
 
 pub fn begin(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
