@@ -30,6 +30,8 @@ run = "./publish --key-from-env SHOP_KEY"
 secrets = ["SHOP_KEY"]
 ```
 
+A person who manages the place has to turn on a workflow that uses a secret, or let one that is on use another, signed in to Plumbline. An access token or an agent cannot, and neither can they change a step that is given a secret, or open a secret to more branches or teams than before.
+
 If the value shows up in a log or a result, it is replaced there. A run that has read something from outside, such as code from someone without access, is given no secrets.
 
 Everyone who can change the code that a step runs could make it send the secret somewhere. Limit secrets that matter to protected branches.

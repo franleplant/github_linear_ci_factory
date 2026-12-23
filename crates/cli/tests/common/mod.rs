@@ -197,6 +197,14 @@ impl Server {
         }
         out
     }
+    /// What someone does on a page, signed in themselves.
+    pub fn in_person(&self, op: &str, input: Value) -> Result<Reply, kernel::Fault> {
+        let now = self.clock.load(Ordering::SeqCst);
+        let owner = self.engine.sign_in("acme", OWNER, "api", now)?.member;
+        let actor = kernel::Actor { in_person: true, ..kernel::Actor::member(&owner, "web") };
+        let r = kernel::Request { actor, op: op.into(), input, key: None, expect: None, preview: false };
+        self.engine.run("acme", r, now)
+    }
     /// The same request without going through the program.
     pub fn ask(&self, op: &str, input: Value, preview: bool) -> Result<Reply, kernel::Fault> {
         let now = self.clock.load(Ordering::SeqCst);

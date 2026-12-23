@@ -80,7 +80,7 @@ export function spot(before: string): Spot {
     const rest = outer ? (outer[2] ?? "") : line;
     if (outer || rest.includes("{")) {
       const last = /(?:^|[{,])\s*(?:([\w-]+)\s*=\s*)?([^{},]*)$/.exec(rest);
-      const path = inner(table, name);
+      const path = [name, ...opened(rest)].reduce(inner, table);
       return last?.[1] ? value(path, last[1], last[2] ?? "") : { table: path, typed: (last?.[2] ?? "").trimStart(), inText: false };
     }
     return value(table, name, rest);
@@ -94,6 +94,15 @@ function value(table: string, key: string, text: string): Spot {
   const typed = quotes % 2 ? text.slice(text.lastIndexOf('"') + 1) : (/[\w.@-]*$/.exec(text)?.[0] ?? "");
   return { table, key, typed, inText: quotes % 2 === 1 };
 }
+/** The keys of the tables in `text` that are still open below the first, such as `input` in `{ op = "…", input = { `. */
+const opened = (text: string): string[] => {
+  const keys: string[] = [];
+  for (const m of text.replace(/"(?:[^"\\]|\\.)*"?/g, "").matchAll(/(?:([\w-]+)\s*=\s*)?\{|\}/g)) {
+    if (m[0] === "}") keys.pop();
+    else keys.push(m[1] ?? "");
+  }
+  return keys.filter(Boolean);
+};
 const depth = (text: string): number => {
   let n = 0;
   for (const c of text.replace(/"(?:[^"\\]|\\.)*"?/g, "")) n += c === "{" ? 1 : c === "}" ? -1 : 0;

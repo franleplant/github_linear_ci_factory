@@ -35,6 +35,7 @@ It answers:
 | `role` | owner\|admin\|member\|guest\|outsider |  |
 | `sponsor` | {member}\|{team} | Optional. The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing. |
 | `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
+| `changed_by` | list of text | Optional. Other agents that changed what this agent is. They stay here when someone changes it again. |
 | `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
 | `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
 
@@ -451,6 +452,7 @@ It answers:
 | `role` | owner\|admin\|member\|guest\|outsider |  |
 | `sponsor` | {member}\|{team} | Optional. The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing. |
 | `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
+| `changed_by` | list of text | Optional. Other agents that changed what this agent is. They stay here when someone changes it again. |
 | `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
 | `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
 
@@ -484,13 +486,13 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `member` | {id, name, kind, role, sponsor, created_by, account, active} |  |
+| `member` | {id, name, kind, role, sponsor, created_by, changed_by, account, active} |  |
 | `about` | text |  |
 | `paused` | yes or no | The agent can do nothing until someone becomes its sponsor. |
 | `teams` | list of text | The teams they are in that you can see. |
 | `access` | list of {scope, subject, level} | What they were given, where you can see it. |
 | `taken` | {scope, from, had, out_of_team, by, at, why, origin} | Optional. Who took away what their role gave them, and why, for themselves and those who manage members. |
-| `sponsors` | list of {id, name, kind, role, sponsor, created_by, account, active} | The agents they answer for. |
+| `sponsors` | list of {id, name, kind, role, sponsor, created_by, changed_by, account, active} | The agents they answer for. |
 | `can` | {edit, change_role, remove, sponsor} | What you can do here. |
 
 ```sh
@@ -522,7 +524,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, name, kind, role, sponsor, created_by, account, active} |  |
+| `items` | list of {id, name, kind, role, sponsor, created_by, changed_by, account, active} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -692,7 +694,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `paused` | list of {id, name, kind, role, sponsor, created_by, account, active} | The agents they answered for, which can do nothing until someone takes them over. |
+| `paused` | list of {id, name, kind, role, sponsor, created_by, changed_by, account, active} | The agents they answered for, which can do nothing until someone takes them over. |
 
 ```sh
 plumbline access remove-member $GRACE
@@ -754,6 +756,7 @@ It answers:
 | `role` | owner\|admin\|member\|guest\|outsider |  |
 | `sponsor` | {member}\|{team} | Optional. The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing. |
 | `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
+| `changed_by` | list of text | Optional. Other agents that changed what this agent is. They stay here when someone changes it again. |
 | `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
 | `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
 
@@ -819,6 +822,7 @@ It answers:
 | `role` | owner\|admin\|member\|guest\|outsider |  |
 | `sponsor` | {member}\|{team} | Optional. The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing. |
 | `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
+| `changed_by` | list of text | Optional. Other agents that changed what this agent is. They stay here when someone changes it again. |
 | `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
 | `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
 
@@ -895,6 +899,7 @@ It answers:
 | `role` | owner\|admin\|member\|guest\|outsider |  |
 | `sponsor` | {member}\|{team} | Optional. The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing. |
 | `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
+| `changed_by` | list of text | Optional. Other agents that changed what this agent is. They stay here when someone changes it again. |
 | `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
 | `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
 

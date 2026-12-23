@@ -458,7 +458,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `member` | {id, name, kind, role, sponsor, created_by, account, active} |  |
+| `member` | {id, name, kind, role, sponsor, created_by, changed_by, account, active} |  |
 | `agent` | {id, version, definition} | Optional. Absent for an agent that works outside Plumbline. |
 | `text` | text | Optional. Its text. Absent if it names places you cannot see. |
 | `paused` | yes or no |  |

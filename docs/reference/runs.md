@@ -7,8 +7,6 @@ Everything that can be done with runs. [The guide](../guide/runs.md) explains ho
 
 Stops a run. Its cleanup steps still run.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `runs_cancel` |
@@ -74,8 +72,6 @@ The likely cause of each failed step, with the log lines, tests and changed file
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `runs_explain` |
@@ -106,8 +102,6 @@ The files that the steps of a run left behind, and until when each is kept.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `runs_files` |
@@ -137,8 +131,6 @@ plumbline runs files $RUN
 One run: what started it, every step with its state and output, what it cost, and the runs it led to.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -177,8 +169,6 @@ The workflows that let an agent look at a run that failed. Start one with workfl
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `runs_helpers` |
@@ -207,8 +197,6 @@ plumbline runs helpers $RUN
 Runs of a workflow or of a place, newest first. All that you can see, if you name neither.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -242,8 +230,6 @@ RUN=$(plumbline runs list --place repo:$WEB --only items.0.id)
 What a step wrote, by line. Starts at its first error if asked, and can search.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -282,8 +268,6 @@ plumbline runs log $RUN 0 --at-error
 ## Open terminal
 
 Opens a terminal in the environment of a step that has ended: the same image, code, files and services, but none of its secrets. Who opens it, and when, is recorded.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -340,8 +324,6 @@ TERMINAL=$(plumbline runs open-terminal $RUN 0 --minutes 20 --only id)
 ## Pause run
 
 Stops a run for now. What was being done starts again when it is resumed.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -406,7 +388,7 @@ plumbline runs pause $RUN
 
 For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.
 
-Not settled yet: it can still change without notice.
+A person has to confirm it with their own sign-in.
 
 | Through | Call |
 |---|---|
@@ -467,14 +449,12 @@ It answers:
 | `alarm` | number | Optional. When it next looks at its own time limits. |
 
 ```sh
-plumbline runs record-step $DOUBT 0 true
+plumbline runs record-step $DOUBT 0 true   # refused, so do it on its page
 ```
 
 ## Run again
 
 Makes a new run like a finished one, from the start or only from what did not succeed. The first run's record does not change.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -540,8 +520,6 @@ plumbline runs rerun $RUN
 ## Resume run
 
 Lets a paused run go on from where it was.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

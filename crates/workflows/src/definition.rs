@@ -449,7 +449,8 @@ pub struct Step {
     /// Runs when everything else has ended, also after a failure or when the run is cancelled.
     #[serde(default, skip_serializing_if = "is_default")]
     pub cleanup: bool,
-    /// Reports its result as a check with this name, for the version the run is about.
+    /// Reports its result as a check with this name, for the version the run is about. The workflow
+    /// of a repository reports only about that repository.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check: Option<String>,
 }

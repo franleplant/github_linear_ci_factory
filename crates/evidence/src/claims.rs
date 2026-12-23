@@ -120,8 +120,21 @@ fn said(tx: &Tx, repo: &str, why: &str, needed: &str) -> Result<Said, Fault> {
 fn subject(claim: &str) -> String {
     format!("claim:{claim}")
 }
-/// Whoever made a change, or an agent of the same sponsor, cannot be the one to accept something
-/// about it (PR-6).
+/// Whether an agent and one of the others were added or changed by each other, or by the same agent,
+/// directly or through others. Then they are never independent (PR-6).
+pub(crate) fn related(v: &View, who: &str, others: &[String]) -> Result<bool, Fault> {
+    v.as_system("who made an agent decides who is independent, and is not shown", |v| {
+        let makers = kernel::access::makers(v, who)?;
+        for o in others {
+            if !makers.is_disjoint(&kernel::access::makers(v, o)?) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    })
+}
+/// Whoever made a change, an agent of the same sponsor, or one that an agent among them added or
+/// changed, cannot be the one to accept something about it (PR-6).
 pub fn independent(v: &View, others: &[String]) -> Result<bool, Fault> {
     let me = &v.actor().member;
     if others.contains(me) {
@@ -132,6 +145,9 @@ pub fn independent(v: &View, others: &[String]) -> Result<bool, Fault> {
             Ok(v.get::<Member>(id)?.filter(Member::is_agent).and_then(|m| m.sponsor))
         })
     };
+    if related(v, me, others)? {
+        return Ok(false);
+    }
     let Some(mine) = sponsor(me)? else { return Ok(true) };
     for o in others {
         let is_mine = match &mine {

@@ -408,7 +408,7 @@ It answers:
 ```sh
 LAST=$(plumbline code commits web --only items.0.id)
 plumbline code commits web --at cakes --path shop/menu.toml
-NOW=$(plumbline code commits shop --only items.0.id)
+COMMIT=$(plumbline code commits web --only items.0.id)
 ```
 
 ## Compare
