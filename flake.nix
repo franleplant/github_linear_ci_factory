@@ -20,6 +20,8 @@
             pkgs.nodejs_22
             pkgs.postgresql_16
             pkgs.jdk21_headless
+            # What serves repositories. The server runs it, so installations need it as well.
+            pkgs.git
             pkgs.ffmpeg-headless
             pkgs.python3
             # spec/check.sh unpacks its own pinned Lean, which is newer than the one in nixpkgs.

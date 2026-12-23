@@ -43,6 +43,8 @@ What this costs: one organization's changes are not parallel. Reads are. Command
 | `crates/rules` | The decisions behind guarantees, as total functions with no input, output, or other crates. | nothing |
 | `crates/kernel` | The log, access checks, repeat keys, versions, previews, reactions, outbox, operation registry. | rules |
 | `crates/<area>` | Records, events, and operations of one area. | kernel, rules |
+| `crates/objects` | Git's objects, packs, history, comparison, and authorship, as functions. | nothing |
+| `crates/githost` | Serves Git clients. Runs the `git` program. | code, files |
 | `crates/app` | The list of areas, and reactions that connect them. | areas |
 | `crates/store-pg` | Postgres behind the kernel's `Store` trait. | kernel |
 | `crates/server` | HTTP, MCP, live updates. Generated from the registry. | app, store-pg |
@@ -94,7 +96,9 @@ These are the decisions other parts rely on. Details belong to whoever builds th
 
 **Accounts.** People, sign-in, and which organizations they belong to live in a realm of their own, `accounts`, with the same kernel. Passkeys through WebAuthn, single sign-on through OIDC and SAML, provisioning through SCIM. `actor.in_person` is set only by a person confirming with their own sign-in (ACC-11). `actor.untrusted` follows a run that executed or read untrusted content, and marks everything it produces (ACC-14).
 
-**Code.** The unmodified `git` program serves packs. Objects go to the file store first. Branches and tags are records in the log, not files, so moving a branch is a command like any other, checked by the same policy whether it came from a push, the web, or the queue. The on-disk copy of the refs only follows.
+**Code.** Branches and tags are records in the log, not files, so moving a branch is a command like any other. `code::gate::move_ref` is the only way one moves, whether by a push, an edit on screen, a direct merge, or the queue, and `rules::branch` decides. Objects are in packs in the file store, named by their hash and listed in the log. `crates/objects` reads them without side effects, so an operation can browse, compare, and blame, and stays repeatable. `crates/githost` serves unmodified Git clients. The `git` program works on a copy of the repository that each server keeps for itself and can lose at any time: it only follows the log. What is pushed is checked and packed again before it is kept, so a repository never contains an object that refers to something missing.
+
+Files that decide how changes are judged are read from the branch being changed: `.forge/owners` or `CODEOWNERS`, `.forge/critical`, and `.forge/workflows/`. The folder's name carries no product name on purpose.
 
 **Merge queue.** The queue builds the exact commit that would land, tests it, and moves the branch to that commit and no other. The one function in `rules` that allows a protected branch to move takes the commit, the policy, and the passed checks for that commit. "Branch moved" and "pull request merged" are one commit in the log, so G1 and G2 are invariants of a single step.
 

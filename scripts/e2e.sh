@@ -11,7 +11,7 @@ export E2E_ORG=acme E2E_URL="http://127.0.0.1:$((40000 + RANDOM % 9000))"
 files=$(mktemp -d)
 E2E_TOKEN=$(target/release/server init --org "$E2E_ORG" --owner "Sam" --files "$files")
 export E2E_TOKEN
-target/release/server serve --listen "${E2E_URL#http://}" --web web/dist --files "$files" &
+target/release/server serve --listen "${E2E_URL#http://}" --web web/dist --files "$files" --copies "$files/copies" &
 server=$!
 trap 'kill $server; rm -rf "$files"' EXIT
 for _ in $(seq 50); do curl -sf "$E2E_URL/api/catalog" >/dev/null && break; sleep 0.1; done

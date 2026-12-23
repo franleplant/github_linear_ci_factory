@@ -5,5 +5,6 @@
 //! a second copy. If a rule matters to a guarantee, it belongs here, not in an area crate.
 
 pub mod access;
+pub mod branch;
 pub mod graph;
 pub mod lease;

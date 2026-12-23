@@ -8,47 +8,71 @@ use kernel::store::MemStore;
 use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
-use sim::{tickets, world};
+use sim::{code, tickets, world};
 use std::sync::Arc;
 
-/// Set SIM_SEED to replay one history, or SIM_SEEDS to try more.
-#[test]
-fn tickets_agree_with_the_model_through_failures() {
+/// Set SIM_SEED to replay one history, or SIM_SEEDS to try more. Each history has one thread and
+/// one seed. Different histories can run side by side.
+fn histories<T: Send>(count: u64, one: impl Fn(u64) -> T + Sync) -> (bool, Vec<T>) {
     let number = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<u64>().ok());
     let (from, to) = match number("SIM_SEED") {
         Some(s) => (s, s + 1),
-        None => (0, number("SIM_SEEDS").unwrap_or(400)),
+        None => (0, number("SIM_SEEDS").unwrap_or(count)),
     };
-    let mut total = tickets::Tally::default();
-    // Each history has one thread and one seed. Different histories can run side by side.
     let next = std::sync::atomic::AtomicU64::new(from);
-    let histories = || {
+    let work = || {
         let mut done = Vec::new();
         loop {
             let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             if seed >= to {
                 return done;
             }
-            done.push(tickets::run(seed, 60));
+            done.push(one(seed));
         }
     };
-    let done: Vec<tickets::Tally> = std::thread::scope(|s| {
-        let threads: Vec<_> = (0..4).map(|_| s.spawn(histories)).collect();
+    let done = std::thread::scope(|s| {
+        let threads: Vec<_> = (0..4).map(|_| s.spawn(work)).collect();
         threads.into_iter().flat_map(|t| t.join().unwrap()).collect()
     });
+    (to - from >= 100, done)
+}
+
+#[test]
+fn tickets_agree_with_the_model_through_failures() {
+    let (many, done) = histories(400, |seed| tickets::run(seed, 60));
+    let mut total = tickets::Tally::default();
     for t in done {
         total.accepted += t.accepted;
         total.refused += t.refused;
         total.repeated += t.repeated;
         total.expired += t.expired;
     }
-    println!("seeds {from}..{to}: {total:?}");
+    println!("{total:?}");
     // A simulation that never reaches the interesting cases proves nothing.
-    if to - from >= 100 {
+    if many {
         assert!(
             total.accepted > 1000 && total.refused > 1000 && total.repeated > 1000 && total.expired > 50,
             "{total:?}"
         );
+    }
+}
+
+#[test]
+fn branches_move_only_as_their_rules_allow_through_failures() {
+    let (many, done) = histories(600, |seed| code::run(seed, 80));
+    let mut total = code::Tally::default();
+    for t in done {
+        total.moved += t.moved;
+        total.refused += t.refused;
+        total.checked += t.checked;
+        total.unchecked += t.unchecked;
+        total.queued += t.queued;
+        total.waived += t.waived;
+    }
+    println!("{total:?}");
+    if many {
+        let enough = total.moved > 3000 && total.refused > 3000 && total.checked > 300 && total.unchecked > 300;
+        assert!(enough && total.queued > 200 && total.waived > 100, "{total:?}");
     }
 }
 
@@ -94,6 +118,8 @@ fn an_outsider_cannot_tell_what_is_there() {
             .to_owned();
         let team = if secret { "hidden" } else { "elsewhere" };
         ask("access.create_team", json!({ "name": "H", "handle": team, "visibility": "private" }), 1);
+        let repo = if secret { "secret-code" } else { "other-code" };
+        ask("code.create", json!({ "name": repo, "visibility": "private" }), 1);
         let t = ask("tickets.create", json!({ "team": team, "title": "Secret" }), 1)["id"].as_str().unwrap().to_owned();
         (engine, guest, t)
     };
@@ -107,6 +133,7 @@ fn an_outsider_cannot_tell_what_is_there() {
                 json!({
                     "ticket": t, "other": t, "team": "hidden", "place": "team:hidden", "kind": "blocked_by", "epoch": 1,
                     "title": "T", "name": "N", "handle": "new", "hash": "a".repeat(64), "to": { "member": guest }, "level": "read",
+                    "repo": "secret-code", "rule": { "pattern": "main" }, "id": "none", "moves": [{ "name": "refs/heads/x" }],
                 })
             };
             let a = world::ask(&with, "r", &actor, op.name, input(&ticket), None, 5);

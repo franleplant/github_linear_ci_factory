@@ -1,10 +1,50 @@
 // Written by `cargo xtask generate` from the operation registry. Do not edit.
 
+export type Branch = {
+  commit: Oid;
+  /** It is where people start, and where pull requests go if nobody says otherwise. */
+  default: boolean;
+  /** Milliseconds since 1970. */
+  moved_at: number;
+  moved_by: string;
+  name: string;
+  /** Rules decide what can go into it. */
+  protected: boolean;
+};
+/** What a rule asks of the branches it covers. Several rules can cover one branch, and then all of them hold. */
+export type BranchRule = {
+  allow_delete?: boolean;
+  /** Let a push take commits off the branch. */
+  allow_rewrite?: boolean;
+  /** How many approvals a pull request needs. */
+  approvals?: number;
+  /** Who may merge without the approvals or evidence, or ahead of others in the queue, giving a reason. Nobody can merge without the checks. */
+  bypass?: (Subject)[];
+  /** Checks that have to pass on exactly the contents the branch would have. */
+  checks?: (string)[];
+  evidence?: (EvidenceDemand)[];
+  /** No merge commits. */
+  linear?: boolean;
+  /** The branches it covers: a name, or a pattern such as `release/*`. */
+  pattern: string;
+  push?: MayPush;
+  /** The merge queue is the only way in. */
+  queue?: boolean;
+  /** Say what it would have refused, and refuse nothing. */
+  report_only?: boolean;
+};
 /** A limit on what a token or a run may do, whoever is behind it. */
 export type Caps = {
   /** The limit for places not listed in `places`. */
   elsewhere: LevelName;
   places: Record<string, LevelName>;
+};
+/** Evidence a change has to come with (EV-21). */
+export type EvidenceDemand = {
+  /** At least one claim supported at this level or a stronger one. */
+  at_least: Strength;
+  /** Changes to paths these patterns cover, such as `billing/**`. All changes, if empty. */
+  paths?: (string)[];
 };
 export type File = {
   at: number;
@@ -29,6 +69,10 @@ export type Hold = {
 };
 export type LevelName = "none" | "read" | "write" | "manage";
 export type LinkKind = "blocked_by" | "child_of";
+/** Who may push to a branch directly. Merging a pull request is not a push. */
+export type MayPush = "managers" | "writers" | {
+  only: (Subject)[];
+} | "nobody";
 export type Member = {
   active: boolean;
   id: string;
@@ -39,20 +83,104 @@ export type Member = {
   sponsor?: string | null;
 };
 export type MemberKind = "person" | "agent";
+/** One move, as asked for. */
+export type Move = {
+  /** Where it is now, as far as you know. Absent if it does not exist. The move is refused if it has moved since. */
+  from?: Oid | null;
+  /** In full, such as `refs/heads/main` or `refs/tags/v1`. */
+  name: string;
+  /** Where it should be. Absent to delete it. */
+  to?: Oid | null;
+};
+export type Moved = {
+  name: string;
+  /** Why it was not moved, and what to do. Absent if it was. */
+  refused?: Refusal | null;
+};
+/** A Git object identifier: 40 hexadecimal digits. */
+export type Oid = string;
 /** A place and its visibility. */
 export type Place = {
   name: string;
   scope: Scope;
   visibility: VisibilityName;
 };
+/** Why something was not done, in words the person or agent asking can act on (MCP-8). */
+export type Refusal = {
+  code: RefusalCode;
+  /** Facts behind the message, such as who holds the ticket. */
+  detail?: unknown;
+  /** What is wrong and what to do instead. */
+  message: string;
+};
+export type RefusalCode = "forbidden" | "invalid" | "not_found" | "conflict" | "stale" | "key_reused" | "sign_in" | "needs_person";
+export type RepoState = "active" | "archived" | "deleted";
+/** A repository, and what you can do in it. */
+export type RepoView = {
+  /** Your own level: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Milliseconds since 1970. */
+  created_at: number;
+  created_by: string;
+  default_branch: string;
+  description: string;
+  /** Whether anything has been pushed yet. */
+  empty: boolean;
+  /** Never changes, unlike the name. */
+  id: string;
+  name: string;
+  state: RepoState;
+  visibility: VisibilityName;
+};
 export type RoleName = "owner" | "admin" | "member" | "guest" | "outsider";
+/** A rule as it is kept. Every version stays, so that a merge can always show what it was judged by (PR-17). */
+export type Rule = {
+  allow_delete?: boolean;
+  /** Let a push take commits off the branch. */
+  allow_rewrite?: boolean;
+  /** How many approvals a pull request needs. */
+  approvals?: number;
+  /** Who may merge without the approvals or evidence, or ahead of others in the queue, giving a reason. Nobody can merge without the checks. */
+  bypass?: (Subject)[];
+  /** Checks that have to pass on exactly the contents the branch would have. */
+  checks?: (string)[];
+  evidence?: (EvidenceDemand)[];
+  id: string;
+  /** No merge commits. */
+  linear?: boolean;
+  /** The branches it covers: a name, or a pattern such as `release/*`. */
+  pattern: string;
+  push?: MayPush;
+  /** The merge queue is the only way in. */
+  queue?: boolean;
+  /** This version ended the rule. */
+  removed?: boolean;
+  repo: string;
+  /** Say what it would have refused, and refuse nothing. */
+  report_only?: boolean;
+  /** Milliseconds since 1970. */
+  set_at: number;
+  set_by: string;
+  /** Goes up by one with each change. */
+  version: number;
+};
 /** A place with its own access: `org`, `team:…`, `repo:…`, `channel:…`, `member:…`. Everything stored is in exactly one, and access is never set on anything smaller. */
 export type Scope = string;
 export type Status = "backlog" | "not_started" | "in_progress" | "done" | "cancelled";
+/** How strong evidence has to be, strongest first (EV-4). */
+export type Strength = "proved" | "checked_within_limits" | "tested" | "demonstrated" | "reviewed" | "asserted";
 export type Subject = {
   member: string;
 } | {
   team: string;
+};
+export type TagView = {
+  /** Milliseconds since 1970. */
+  moved_at: number;
+  moved_by: string;
+  name: string;
+  /** A commit, or a tag object that says more about one. */
+  target: Oid;
 };
 export type Ticket = {
   /** How many times it has been claimed. */
@@ -162,6 +290,149 @@ export interface Ops {
   after?: string | null;
 }; output: {
   items: (Place)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** A repository's branches, by name, with the commit each is at. */
+  "code.branches": { input: {
+  after?: string | null;
+  repo: string;
+  /** Only names that start with this. */
+  starting?: string;
+}; output: {
+  items: (Branch)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Creates an empty repository, with you managing it. Push to it with Git, or add files here. */
+  "code.create": { input: {
+  /** `main` if left out. */
+  default_branch?: string | null;
+  description?: string;
+  /** Such as `payments`. Used in its address. */
+  name: string;
+  /** Who can read it without being invited. `organization` if left out. */
+  visibility?: VisibilityName | null;
+}; output: {
+  /** Your own level: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Milliseconds since 1970. */
+  created_at: number;
+  created_by: string;
+  default_branch: string;
+  description: string;
+  /** Whether anything has been pushed yet. */
+  empty: boolean;
+  /** Never changes, unlike the name. */
+  id: string;
+  name: string;
+  state: RepoState;
+  visibility: VisibilityName;
+} };
+  /** Creates, moves or deletes branches and tags, to commits that are already in the repository. The rules for each branch apply, as with git push. */
+  "code.push": { input: {
+  /** Make all of the moves or none. Otherwise each one is made or refused by itself. */
+  all_or_nothing?: boolean;
+  /** At most 1,000. */
+  moves: (Move)[];
+  /** New commits that a `git push` just brought. Leave it out. */
+  received?: string | null;
+  repo: string;
+}; output: {
+  moves: (Moved)[];
+} };
+  /** Ends a rule. The branches it covered can then change without it. What it said stays on record. */
+  "code.remove_rule": { input: {
+  id: string;
+  repo: string;
+}; output: Record<string, never> };
+  /** The repositories you can read, by name. */
+  "code.repositories": { input: {
+  after?: string | null;
+}; output: {
+  items: (RepoView)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** One repository: its settings, who can see it, and what you can do in it. */
+  "code.repository": { input: {
+  /** Its name or identifier. */
+  repo: string;
+}; output: {
+  /** Your own level: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Milliseconds since 1970. */
+  created_at: number;
+  created_by: string;
+  default_branch: string;
+  description: string;
+  /** Whether anything has been pushed yet. */
+  empty: boolean;
+  /** Never changes, unlike the name. */
+  id: string;
+  name: string;
+  state: RepoState;
+  visibility: VisibilityName;
+} };
+  /** Every version of a branch rule, oldest first, with who set it and when. */
+  "code.rule_history": { input: {
+  id: string;
+  repo: string;
+}; output: {
+  rules: (Rule)[];
+} };
+  /** What has to be true before branches change: who can push, checks, approvals, evidence, and the merge queue. */
+  "code.rules": { input: {
+  /** Only the rules that cover this branch. */
+  branch?: string | null;
+  repo: string;
+}; output: {
+  rules: (Rule)[];
+} };
+  /** Adds a rule for branches, or changes one. All rules that cover a branch apply together. Every change is recorded. */
+  "code.set_rule": { input: {
+  /** The rule to change. A new one, if left out. */
+  id?: string | null;
+  repo: string;
+  rule: BranchRule;
+}; output: {
+  allow_delete?: boolean;
+  /** Let a push take commits off the branch. */
+  allow_rewrite?: boolean;
+  /** How many approvals a pull request needs. */
+  approvals?: number;
+  /** Who may merge without the approvals or evidence, or ahead of others in the queue, giving a reason. Nobody can merge without the checks. */
+  bypass?: (Subject)[];
+  /** Checks that have to pass on exactly the contents the branch would have. */
+  checks?: (string)[];
+  evidence?: (EvidenceDemand)[];
+  id: string;
+  /** No merge commits. */
+  linear?: boolean;
+  /** The branches it covers: a name, or a pattern such as `release/*`. */
+  pattern: string;
+  push?: MayPush;
+  /** The merge queue is the only way in. */
+  queue?: boolean;
+  /** This version ended the rule. */
+  removed?: boolean;
+  repo: string;
+  /** Say what it would have refused, and refuse nothing. */
+  report_only?: boolean;
+  /** Milliseconds since 1970. */
+  set_at: number;
+  set_by: string;
+  /** Goes up by one with each change. */
+  version: number;
+} };
+  /** A repository's tags, by name. */
+  "code.tags": { input: {
+  after?: string | null;
+  repo: string;
+  /** Only names that start with this. */
+  starting?: string;
+}; output: {
+  items: (TagView)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
@@ -412,6 +683,16 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.members": { title: "Members", about: "Everyone in the organization, people and agents.", query: true, destructive: false },
   "access.revoke_token": { title: "Revoke access token", about: "Stops an access token from working, at once.", query: false, destructive: true },
   "access.teams": { title: "Teams", about: "The teams you can see.", query: true, destructive: false },
+  "code.branches": { title: "Branches", about: "A repository's branches, by name, with the commit each is at.", query: true, destructive: false },
+  "code.create": { title: "New repository", about: "Creates an empty repository, with you managing it. Push to it with Git, or add files here.", query: false, destructive: false },
+  "code.push": { title: "Move branches", about: "Creates, moves or deletes branches and tags, to commits that are already in the repository. The rules for each branch apply, as with git push.", query: false, destructive: true },
+  "code.remove_rule": { title: "Remove branch rule", about: "Ends a rule. The branches it covered can then change without it. What it said stays on record.", query: false, destructive: true },
+  "code.repositories": { title: "Repositories", about: "The repositories you can read, by name.", query: true, destructive: false },
+  "code.repository": { title: "Repository", about: "One repository: its settings, who can see it, and what you can do in it.", query: true, destructive: false },
+  "code.rule_history": { title: "Rule history", about: "Every version of a branch rule, oldest first, with who set it and when.", query: true, destructive: false },
+  "code.rules": { title: "Branch rules", about: "What has to be true before branches change: who can push, checks, approvals, evidence, and the merge queue.", query: true, destructive: false },
+  "code.set_rule": { title: "Set branch rule", about: "Adds a rule for branches, or changes one. All rules that cover a branch apply together. Every change is recorded.", query: false, destructive: true },
+  "code.tags": { title: "Tags", about: "A repository's tags, by name.", query: true, destructive: false },
   "files.discard": { title: "Discard upload", about: "Removes a file you uploaded and have not used anywhere.", query: false, destructive: false },
   "files.get": { title: "File", about: "What a file is, and its contents if it is small. Larger files have an address to download from.", query: true, destructive: false },
   "files.put": { title: "Upload file", about: "Uploads a small file that only you can see, to then use in a message, comment or release. Larger files go to the upload address.", query: false, destructive: false },
@@ -433,7 +714,16 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
 /** What each kind of event says happened. */
 export const events: Record<string, string> = {
   "access.given": "A member or team was given a new access level to a place, higher or lower.",
+  "branch.deleted": "A branch was deleted.",
+  "branch.moved": "Commits were pushed or merged to a branch, or a branch was created.",
+  "branch_rule.changed": "A rule for branches was added, changed or removed.",
+  "branch_rule.would_refuse": "A rule that only reports would have refused a change to a branch.",
+  "check.reported": "A check passed or failed on an exact version of the code.",
   "member.added": "Someone joined the organization, or an agent was created.",
+  "repository.changed": "A repository was renamed, or its settings changed.",
+  "repository.created": "A repository was created.",
+  "tag.deleted": "A tag was deleted.",
+  "tag.moved": "A tag was created or moved.",
   "team.created": "A team was created.",
   "ticket.claimed": "Someone claimed a ticket and holds it.",
   "ticket.closed": "A ticket was finished or cancelled.",
