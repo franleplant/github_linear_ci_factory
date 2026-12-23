@@ -14,6 +14,7 @@ use ::inbox::{Notice, Sources, news, over, settled, tell};
 use ::pulls::hand::{Handoff, Progress};
 use ::pulls::{Pull, State, change};
 use agents::flags::Flag;
+use evidence::model::Claim;
 use kernel::tx::Happened;
 use kernel::*;
 use objects::{Source, diff};
@@ -41,6 +42,7 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
         "project" => v.get::<Project>(&id)?.map(|p| p.name),
         "document" => v.get::<Doc>(&id)?.map(|d| d.title),
         "pull" => id.parse().ok().map(|id| v.get::<Pull>(&id)).transpose()?.flatten().map(|p| p.title),
+        "claim" => v.by::<Claim>("id", &(&id,), None, 1)?.items.pop().map(|c| excerpt(&c.text, 120)),
         "workflow" => v.get::<Workflow>(&id)?.map(|w| w.name),
         "run" => v.get::<Run>(&id)?.map(|r| r.name),
         "flag" => v.get::<Flag>(&id)?.map(|f| f.kind.title().into()),
@@ -90,6 +92,32 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "decision" => decision(tx, h),
         "run" | "workflow" | "test" | "queue" | "agent" | "flag" => automation(tx, h),
         "deployment" => deployment(tx, h),
+        "claim" => evidence_wanted(tx, h),
+        _ => Ok(()),
+    }
+}
+
+/// Whoever is asked for stronger evidence, until it is there (EV-22). An agent starts to work instead.
+fn evidence_wanted(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let claim = text(h, "claim");
+    // Where it can be seen and supplied. A criterion of a ticket has no page of its own.
+    let about = match h.event.data["on"].as_str() {
+        Some(on) if on.starts_with("pull:") => on.to_owned(),
+        _ if tx.by::<Claim>("id", &(&claim,), None, 1)?.items.is_empty() => {
+            format!("ticket:{}", claim.rsplit_once('-').map_or(claim.as_str(), |(t, _)| t))
+        }
+        _ => format!("claim:{claim}"),
+    };
+    let waits = format!("evidence:{claim}");
+    match h.event.kind.as_str() {
+        "claim.evidence_wanted" => {
+            let n = asks(h, Kind::Request, "You were asked for stronger evidence for a claim.", &waits);
+            match h.event.data["assignee"].as_str() {
+                Some(to) => tell(tx, h, to, Why::Asked, &Notice { about, ..n }),
+                None => Ok(()),
+            }
+        }
+        "claim.evidence_settled" => settled(tx, &about, None, |w| w == waits),
         _ => Ok(()),
     }
 }
