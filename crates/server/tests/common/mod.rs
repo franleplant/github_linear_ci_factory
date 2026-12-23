@@ -47,11 +47,13 @@ pub struct Side {
 /// it was done with. A person in a browser acts themselves, and a token is a program acting
 /// for them (ACC-5).
 pub fn whoever_carried_it(answer: &Value) -> Value {
+    // The last two are how many or whether people wrote it, and a program is none.
+    const BY_WHOM: [&str; 7] = ["client", "client_name", "automatic", "device", "this", "by_person", "from_people"];
     fn without(v: Value) -> Value {
         match v {
             Value::Object(o) => o
                 .into_iter()
-                .filter(|(k, _)| !["client", "client_name", "automatic", "device", "this"].contains(&k.as_str()))
+                .filter(|(k, _)| !BY_WHOM.contains(&k.as_str()))
                 .map(|(k, v)| (k, without(v)))
                 .collect(),
             Value::Array(a) => a.into_iter().map(without).collect(),
