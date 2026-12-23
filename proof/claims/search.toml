@@ -8,6 +8,15 @@ check = "everyone_finds_all_they_can_read_and_nothing_else_through_failures"
 limits = "150 seeds of 60 steps with 2 members, 2 teams and up to 12 tickets. Other kinds of things are not in it. The index is the one in memory."
 
 [[claim]]
+supports = ["NAV-5", "CHAT-9", "CHAT-12", "G8"]
+claim = "What was said and what was decided is found with everything else, as it is now, only by those who can read the conversation, and not past the time that messages are kept."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/find.rs"
+check = "what_was_said_and_decided_is_found_by_those_who_were_there"
+limits = "One story in one private channel. The names of attached files are not looked through here, only in the search of Talk."
+
+[[claim]]
 supports = ["NAV-5"]
 claim = "The index in Postgres finds the same things in the same order as the one in memory that the simulation uses."
 level = "tested"
@@ -32,7 +41,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/your-search.spec.ts"
 check = "one search finds everything someone can read, and nothing else"
-limits = "One story, with tickets, in one browser. Code, messages and evidence are not in this search yet."
+limits = "One story, with tickets, in one browser. Code and evidence are not in this search yet."
 
 [[claim]]
 supports = ["NAV-5"]
@@ -108,7 +117,7 @@ limits = "One story, with one ticket."
 
 [[claim]]
 supports = ["NAV-6"]
-claim = "On screen, each statement of an answer leads to its sources, one without a source is left out, and a question that nothing answers gets that as its answer. A question can also be asked from the box that finds things."
+claim = "On screen, each statement of an answer leads to its sources, one without a source is left out, and a question that nothing answers gets that as its answer. A question can also be asked from the box that finds things, and is then about the ticket on screen."
 level = "tested"
 covers = "code"
 file = "web/e2e/work-questions.spec.ts"
