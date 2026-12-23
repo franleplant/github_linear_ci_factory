@@ -979,7 +979,7 @@ impl Command for Thaw {
         })
     }
 }
-operation!(Set: SetIn => Queue, "queue.set", "Change queue settings", "Sets how many entries are tested together, how long they wait for company, how often a failed check is tried again, and the other limits. Leave out what stays.");
+operation!(Set: SetIn => Queue, "queue.set", "Change queue settings", "Sets how many entries are tested together, how long they wait for company, how often a failed check is tried again, and the other limits. Leave out what stays. These are rules, so a person who manages the repository has to change them.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "QueueSetIn")]
 pub struct SetIn {
@@ -1016,6 +1016,8 @@ pub struct SetIn {
 impl Command for Set {
     fn run(tx: &mut Tx, i: SetIn) -> Result<Queue, Fault> {
         manage(tx, &i.repo, i.branch.clone(), |tx, w| {
+            // How often a failed check may be tried again decides what counts as passed (FAC-28).
+            tx.allow(Action::ChangeRules, &w.line.scope())?;
             let s = &mut w.line.settings;
             let mut wrong = None;
             let mut set = |to: &mut u32, new: Option<u32>, least: u32, most: u32, what: &str| {

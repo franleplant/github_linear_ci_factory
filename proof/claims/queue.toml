@@ -399,3 +399,12 @@ covers = "code"
 file = "web/e2e/queue.spec.ts"
 check = "what a machine can show is shown again for what lands, and what a person read carries over"
 limits = "One path through the screens in one browser. The commands are real, and the script plays the machine that runs them."
+
+[[claim]]
+supports = ["FAC-28", "ACC-13"]
+claim = "Only a person who manages the repository changes the settings of its merge queue. An agent with the same access, and a program with that person's token, are refused, and can still pause it and let it go on."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "only_a_person_who_manages_the_repository_changes_the_settings"
+limits = "One history written by hand, with one setting. Who counts as there in person is decided by the server, and is shown with accounts."

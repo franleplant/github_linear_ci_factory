@@ -482,6 +482,29 @@ fn what_an_agent_pauses_goes_on_by_itself() {
     o.ok(&o.boss, "queue.pause", pause(Value::Null));
 }
 
+/// ACC-13 and FAC-28: how often a failed check is tried again decides what counts as passed.
+#[test]
+fn only_a_person_who_manages_the_repository_changes_the_settings() {
+    let o = Org::new(json!({ "retries": 1 }));
+    let bot = o.ok(&o.boss, "access.add_member", json!({ "name": "Bot", "kind": "agent" }))["id"].clone();
+    let bot = Actor::member(bot.as_str().unwrap(), "mcp");
+    o.give(&bot, "manage");
+    let program = Actor { in_person: false, ..o.boss.clone() };
+    let ada = o.add("Ada", Some("write"));
+    let more = json!({ "repo": o.repo, "retries": 9 });
+    for who in [&bot, &program] {
+        assert_eq!(o.at(who, "queue.set", more.clone()).unwrap_err().code, kernel::op::RefusalCode::NeedsPerson);
+    }
+    assert_eq!(o.at(&ada, "queue.set", more.clone()).unwrap_err().code, kernel::op::RefusalCode::Forbidden);
+    assert_eq!(o.view()["settings"]["retries"], 1);
+    o.ok(&o.boss, "queue.set", more);
+    assert_eq!(o.view()["settings"]["retries"], 9);
+    // What only holds the queue up for a while stays open to them.
+    let until = o.now.get() + MINUTE;
+    o.ok(&bot, "queue.pause", json!({ "repo": o.repo, "until": until, "reason": "The tests look wrong." }));
+    o.ok(&bot, "queue.resume", json!({ "repo": o.repo }));
+}
+
 /// MQ-10.
 #[test]
 fn a_paused_queue_does_nothing_and_a_frozen_one_only_tests() {

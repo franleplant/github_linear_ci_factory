@@ -497,7 +497,7 @@ plumbline queue resume web
 
 ## Change queue settings
 
-Sets how many entries are tested together, how long they wait for company, how often a failed check is tried again, and the other limits. Leave out what stays.
+Sets how many entries are tested together, how long they wait for company, how often a failed check is tried again, and the other limits. Leave out what stays. These are rules, so a person who manages the repository has to change them.
 
 | Through | Call |
 |---|---|

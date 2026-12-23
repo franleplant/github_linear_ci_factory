@@ -1,7 +1,7 @@
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, look, say, test } from "./film";
 import { Code, type Files, Machine } from "./machine";
-import { Agent, open, signIn, goTo } from "./product";
+import { Agent, inPerson, open, signIn, goTo } from "./product";
 
 /** A small shop. `check.sh` runs everything that adds up a price, for real. */
 const shop: Files = {
@@ -19,13 +19,13 @@ run = "sh check.sh"
 check = "test"
 `;
 
-async function start(request: APIRequestContext, name: string, settings: object, files = shop, text = workflow) {
+async function start(page: Page, request: APIRequestContext, name: string, settings: object, files = shop, text = workflow) {
   const boss = Agent.owner(request);
   const me = (await boss.use("access_me", {})).id;
   const code = await Code.create(boss, name, files);
   const rule = { pattern: "main", queue: true, checks: ["test"], bypass: [{ member: me }] };
   await boss.use("code_set_rule", { repo: code.id, rule });
-  await boss.use("queue_set", { repo: code.id, ...settings });
+  await inPerson(page, "queue_set", { repo: code.id, ...settings });
   const { id } = await boss.use("workflows_save", { place: `repo:${code.id}`, text });
   await boss.use("workflows_turn_on", { workflow: id });
   const machine = await Machine.attach(boss, code);
@@ -38,7 +38,7 @@ async function start(request: APIRequestContext, name: string, settings: object,
 }
 
 test("a bad combination never lands, and only the one responsible leaves the queue", { tag: "@film" }, async ({ page, request }) => {
-  const s = await start(request, "shop", { most: 3, least: 3, wait_minutes: 30, retries: 1 });
+  const s = await start(page, request, "shop", { most: 3, least: 3, wait_minutes: 30, retries: 1 });
   const rename = await s.propose("rename", "Call it sum, not total", {
     "price.sh": "sum() { echo $(($1 + $2)); }\n",
     "pages/cart.sh": ". ./price.sh\n[ \"$(sum 2 3)\" = 5 ]\n",
@@ -99,7 +99,7 @@ test("a bad combination never lands, and only the one responsible leaves the que
 
   await say(page, "Its author now uses the new name and pushes.");
   const head = s.code.push("receipt", { "pages/receipt.sh": ". ./price.sh\n[ \"$(sum 4 5)\" = 9 ]\n" }, "Use sum", "origin/main");
-  await s.boss.use("queue_set", { repo: s.code.id, least: 1 });
+  await inPerson(page, "queue_set", { repo: s.code.id, least: 1 });
   await expect.poll(async () => (await s.boss.use("pulls_get", { pull: receipt.id })).pull.head).toBe(head);
   await page.reload();
   await page.getByRole("button", { name: "Queue again" }).click();
@@ -114,7 +114,7 @@ test("a bad combination never lands, and only the one responsible leaves the que
 });
 
 test("an urgent fix goes ahead, and the queue can be paused and frozen for all to see", { tag: "@film" }, async ({ page, request }) => {
-  const s = await start(request, "office", { most: 1, at_once: 1 });
+  const s = await start(page, request, "office", { most: 1, at_once: 1 });
   const all = [];
   for (const [branch, title] of [["one", "Tidy the lobby"], ["two", "Paint the door"], ["three", "Fix the lock"]] as const)
     all.push(await s.propose(branch, title, { [`pages/${branch}.sh`]: `echo ${branch}\n` }));
@@ -183,7 +183,7 @@ test("an urgent fix goes ahead, and the queue can be paused and frozen for all t
 });
 
 test("a stack lands in one move, and an unreliable check is tried again and shown", { tag: "@film" }, async ({ page, request }) => {
-  const s = await start(request, "garden", { most: 2, retries: 1 });
+  const s = await start(page, request, "garden", { most: 2, retries: 1 });
   const beds = await s.propose("beds", "Dig the beds", { "pages/beds.sh": "echo beds\n" });
   const roses = await s.propose("roses", "Plant roses in the beds", { "pages/roses.sh": "sh pages/beds.sh | grep -q beds\n" }, "beds", "beds");
   await signIn(page);
@@ -240,7 +240,7 @@ keep = [{ path = "results.xml", format = "junit" }]
 `;
 
 test("a test that failed once has to pass, and leaving it out does not help", { tag: "@film" }, async ({ page, request }) => {
-  const s = await start(request, "prices", { retries: 1 }, prices, adding);
+  const s = await start(page, request, "prices", { retries: 1 }, prices, adding);
   // Three and three are nine with this change.
   const p = await s.propose("square", "Work out totals faster", { "total.sh": "echo $(($1 * $1))\n" });
   await s.boss.use("queue_add", { pull: p.id, head: p.head });
@@ -301,7 +301,7 @@ keep = [{ path = "results.xml", format = "junit" }]
 `;
 
 test("what a machine can show is shown again for what lands, and what a person read carries over", { tag: "@film" }, async ({ page, request }) => {
-  const s = await start(request, "lamp-till", { retries: 1 }, { ...prices, "total.sh": "echo $(($1 * 2))\n" });
+  const s = await start(page, request, "lamp-till", { retries: 1 }, { ...prices, "total.sh": "echo $(($1 * 2))\n" });
   const { id: workflow } = await s.boss.use("workflows_save", { place: `repo:${s.code.id}`, text: trying("") });
   await s.boss.use("workflows_turn_on", { workflow });
   const p = await s.propose("add", "Add prices instead of doubling", { "total.sh": "echo $(($1 + $1))\n" });
@@ -357,7 +357,7 @@ test("what a machine can show is shown again for what lands, and what a person r
 });
 
 test("the page of a pull request says that the queue took it out, and why", async ({ page, request }) => {
-  const s = await start(request, "newsstand", { most: 1, least: 1, wait_minutes: 0, retries: 0 });
+  const s = await start(page, request, "newsstand", { most: 1, least: 1, wait_minutes: 0, retries: 0 });
   const p = await s.propose("broken", "Show the stock", { "pages/stock.sh": "exit 1\n" });
   await signIn(page);
   await open(page, `pulls/${p.id}`);
