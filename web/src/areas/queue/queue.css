@@ -1,4 +1,5 @@
 /* The queue hangs on the line: the branch at the top, and everything that will land on it below. */
+.queue-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
 .rows.queue-line { position: relative; border-block-start: 0; padding-inline-start: var(--s5); }
 .queue-line::before { content: ""; position: absolute; inset-block: 10px 0; inset-inline-start: 4px; inline-size: 1px; background: var(--line); }
 .queue-line > .row { flex-wrap: wrap; row-gap: 2px; padding-block: var(--s2); }

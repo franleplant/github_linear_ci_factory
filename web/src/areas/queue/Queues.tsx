@@ -150,7 +150,7 @@ function InLine(p: { row: QueueRow }) {
       lead={<span className="queue-place">{row.place}</span>}
       status={<EntryState row={row} />}
       meta={
-        <span className="ticket-meta">
+        <span className="queue-meta">
           <span className="mono">{numbersOf(row)}</span>
           <Place row={row} />
           <span dir="auto">{fromServer(row.why)}</span>
@@ -244,7 +244,7 @@ const Ended = (p: { rows: QueueRow[]; label: string }) => (
         title={titleOfEntry(row)}
         to={`/queue/entry/${row.entry.id}`}
         meta={
-          <span className="ticket-meta">
+          <span className="queue-meta">
             <span className="mono">{numbersOf(row)}</span>
             {row.entry.state === "removed" && <span dir="auto">{fromServer(row.why)}</span>}
             {row.entry.ended && <Time at={row.entry.ended} />}
