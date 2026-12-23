@@ -742,12 +742,14 @@ fn a_rehearsal_only_looks_at_connected_services() {
 fn ready_made_workflows_work_as_they_are() {
     let o = Org::new().with_a_model();
     let repo = o.ok(&o.owner, "code.create", json!({ "name": "site" }))["id"].as_str().unwrap().to_owned();
+    let channel = o.ok(&o.owner, "chat.create_channel", json!({ "name": "reports" }));
+    let channel = format!("channel:{}", channel["id"].as_str().unwrap());
     let all = o.ok(&o.owner, "agents.ready_made", json!({}));
     let all = all["items"].as_array().unwrap();
     println!("{} of 15", all.len());
     for r in all {
         let id = &r["id"];
-        let input = json!({ "ready_made": id, "team": "team:core", "repo": format!("repo:{repo}"), "zone": "America/Argentina/Buenos_Aires", "turn_on": true });
+        let input = json!({ "ready_made": id, "team": "team:core", "repo": format!("repo:{repo}"), "channel": channel, "zone": "America/Argentina/Buenos_Aires", "turn_on": true });
         let added = o.ok(&o.owner, "agents.add_ready_made", input);
         assert_eq!((&added["workflow"]["status"], &added["waits_for"]), (&json!("on"), &json!([])), "{id}");
         let got = o.ok(&o.owner, "workflows.get", json!({ "workflow": added["workflow"]["id"] }));

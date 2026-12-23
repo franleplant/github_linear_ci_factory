@@ -729,6 +729,8 @@ It answers:
 
 Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record.
 
+Has consequences that are hard to undo. Preview it first.
+
 | Through | Call |
 |---|---|
 | MCP | `pulls_remove_unattended` |
