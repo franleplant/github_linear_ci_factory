@@ -55,7 +55,7 @@ fn main() -> ExitCode {
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,
-        Err(Trouble::Failed(why)) => {
+        Err(Trouble::Failed(why) | Trouble::Command(why)) => {
             eprintln!("{why}");
             ExitCode::FAILURE
         }

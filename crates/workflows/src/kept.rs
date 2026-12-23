@@ -166,6 +166,9 @@ pub fn keep(
         tx.put(&artifact)?;
         let what = json!({ "run": artifact.run, "at": artifact.at, "item": artifact.item, "name": artifact.name });
         tx.at(EXPIRE, &artifact.place, json!({ "artifact": what }), artifact.until)?;
+        if artifact.format.as_deref() == Some("junit") {
+            crate::results::kept(tx, &doing, a, &artifact.step, name, &kept.hash)?;
+        }
         Ok(serde_json::to_value(&artifact)?)
     })
 }

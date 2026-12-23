@@ -613,6 +613,9 @@ events! {
     StepMoved "step.changed" "A step of a run started, ended, or is waiting." { run: String, step: String, item: u64, state: StepState }
     StepAsks "step.asks" "A run asked for a decision and waits for it." { run: String, at: u64, item: u64, attempt: u64 }
     CheckEnded "check.finished" "A check gave a result about an exact version." { repo: String, commit: String, name: String, passed: bool, run: Option<String> }
+    TestUnreliable "test.unreliable" "A test passed and failed on the same contents for the first time." { workflow: String, step: String, run: String }
+    TestAside "test.set_aside" "Someone decided that a test's failures do not count for a while." { workflow: String, step: String }
+    TestBack "test.taken_back" "A test's failures count again." { workflow: String, step: String }
     BudgetSet "budget.set" "Someone changed how much may be spent." { budget: String }
     StopSet "emergency.stopped" "All agent activity in a place was stopped at once." { place: Scope }
     StopLifted "emergency.lifted" "An emergency stop was lifted. Runs it paused can be continued." { place: Scope }

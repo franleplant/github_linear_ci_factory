@@ -14,6 +14,7 @@ pub mod logs;
 pub mod model;
 pub mod ops;
 pub mod outside;
+pub mod results;
 pub mod runners;
 pub mod schedule;
 pub mod secrets;
@@ -32,6 +33,7 @@ pub fn register(r: Registry) -> Registry {
     let r = logs::register(r);
     let r = kept::register(r);
     let r = in_code::register(r);
+    let r = results::register(r);
     runners::register(r)
         .command::<triggers::Receive>()
         .reaction(triggers::on_event)

@@ -238,6 +238,14 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     tx.at(QUEUE, &w.place, json!({ "workflow": w.id }), tx.now())?;
     Ok(Ok(run))
 }
+/// What one of several is called: `node 22, os alpine`.
+fn label(each: &Value) -> String {
+    let plain = |v: &Value| v.as_str().map_or_else(|| v.to_string(), str::to_owned);
+    match each {
+        Value::Object(m) => m.iter().map(|(k, v)| format!("{k} {}", plain(v))).collect::<Vec<_>>().join(", "),
+        v => plain(v),
+    }
+}
 fn named(about: &str) -> &str {
     if about.is_empty() { "the same thing" } else { about }
 }
@@ -607,7 +615,7 @@ impl Doing {
         self.steps.iter().filter_map(|s| s.child.clone()).collect()
     }
     fn is_group(&self, i: usize) -> Result<bool, Fault> {
-        Ok(self.steps[i].item == 0 && self.step(i)?.each.is_some())
+        Ok(self.steps[i].item == 0 && self.step(i)?.is_many())
     }
     /// Nothing will move it any more by itself, and a person will not be asked.
     fn is_settled(&self, i: usize) -> bool {
@@ -1058,18 +1066,23 @@ impl Doing {
         }
         let about = self.about(Some(i));
         // With `each`, the condition is about each item.
-        if let Some(when) = step.when.as_ref().filter(|_| item > 0 || step.each.is_none()) {
+        if let Some(when) = step.when.as_ref().filter(|_| item > 0 || !step.is_many()) {
             let why = expr::parse(when).map_or_else(Some, |e| expr::why_not(&e, &about));
             if let Some(why) = why {
                 self.skip(tx, i, &why)?;
                 return Ok(true);
             }
         }
-        if step.needs_runner() && !(item == 0 && step.each.is_some()) {
+        if step.needs_runner() && !(item == 0 && step.is_many()) {
             return self.offer(tx, i, &step, short);
         }
         self.launch(tx, i)?;
-        let started = if item == 0 && step.each.is_some() {
+        let started = if item == 0 && step.is_many() {
+            if step.split.is_some() {
+                let files = crate::results::took(tx, &self.run.workflow, &step.id)?;
+                let (run, at, place) = (self.run.id.clone(), self.steps[i].at, self.run.place.clone());
+                tx.put(&crate::results::Took { run, at, place, files })?;
+            }
             self.expand(i, &step, &about)
         } else {
             self.perform(tx, i, &step, &about)?
@@ -1149,7 +1162,10 @@ impl Doing {
     }
 
     fn expand(&mut self, i: usize, step: &Step, about: &Value) -> Result<(), String> {
-        let list = expr::fill(step.each.as_ref().unwrap_or(&Value::Null), about)?;
+        let list = match &step.each {
+            Some(each) => expr::fill(each, about)?,
+            None => step.combinations().into(),
+        };
         let Value::Array(list) = list else { return Err("What each goes through is not a list.".into()) };
         if list.len() > crate::definition::MOST || self.steps.len() + list.len() > MOST_STEPS {
             return Err(format!("There are too many items: {}.", list.len()));
@@ -1157,7 +1173,7 @@ impl Doing {
         let at = self.steps[i].at;
         self.steps[i].items = Some(list.len() as u64);
         for (item, each) in (1..).zip(list) {
-            let label = each.as_str().map_or_else(|| each.to_string(), str::to_owned);
+            let label = label(&each);
             let mut s = fresh(&self.run, at, item, step, Some(each));
             s.name = format!("{} ({})", step.title(), expr::cut(&label, 60));
             self.steps.push(s);
