@@ -88,6 +88,7 @@ covers = "code"
 file = "crates/sim/tests/ask.rs"
 check = "an_answer_says_only_what_its_sources_back"
 limits = "The model is played by the test, so this says nothing about how good real answers are."
+completes = true
 
 [[claim]]
 supports = ["NAV-5", "G8"]
@@ -124,7 +125,6 @@ covers = "code"
 file = "web/e2e/work-questions.spec.ts"
 check = "a question is answered from what someone can read, with its sources, or not at all"
 limits = "One story in one browser, with a stand-in that plays the model."
-completes = true
 
 [[claim]]
 supports = ["NAV-8", "CHAT-7", "CODE-12", "G8"]
