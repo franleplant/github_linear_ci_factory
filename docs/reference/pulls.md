@@ -226,6 +226,9 @@ It answers:
 |---|---|---|
 | `head` | text | The last commit of the pull request now. |
 
+```sh
+plumbline pulls catch-up $SUNDAYS
+```
 
 ## Changed files
 
@@ -257,6 +260,10 @@ It answers:
 | `moved` | list of {from, from_line, to, to_line, lines} |  |
 | `mixed` | list of text | With `since`: what came from the target branch meanwhile could not be told apart in these files, so some of it may be shown too. |
 
+```sh
+FILE=$(plumbline pulls changes $PULL --only files.0.id_after)
+plumbline pulls changes $PULL
+```
 
 ## Checks
 
@@ -284,6 +291,9 @@ It answers:
 | `onto` | text | Optional. Where the target branch was for that. |
 | `checks` | list of {check, state, required, run, at} |  |
 
+```sh
+plumbline pulls checks $PULL
+```
 
 ## Close
 
@@ -376,6 +386,11 @@ It answers:
 | `onto` | text | Optional. |
 | `conflicts` | list of {path, why, parts, causes, simple} |  |
 
+```sh
+THERE=$(plumbline pulls conflicts $EARLY --only onto)
+HERE=$(plumbline pulls conflicts $EARLY --only head)
+plumbline pulls conflicts $EARLY
+```
 
 ## New pull request
 
@@ -419,9 +434,9 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
+EARLY=$(plumbline pulls create web early "Open at seven" --description "The bakery opens at seven." --only pull.id)
 SUNDAYS=$(plumbline pulls create web later "Open on Sundays" --description "The shop also opens on Sundays." --draft --only pull.id)
 PULL=$(plumbline pulls create web hours "Open at eight" --description "The shop opens at eight from May." --closes $TICKET --only pull.id)
-PULL=$(plumbline pulls create web hours "Open at eight" --description "The shop opens at eight from May." --only pull.id)
 ```
 
 ## Changed lines
@@ -455,6 +470,9 @@ It answers:
 | `parts` | list of list of {before, after, text} | Optional. Groups of lines that changed, each with some around it. Absent if the file is not text or too large. |
 | `cut` | yes or no | Not all changed lines are here. |
 
+```sh
+plumbline pulls diff $PULL hours.toml
+```
 
 ## Edit pull request
 
@@ -575,6 +593,9 @@ It answers:
 | `state` | asked\|taken_back\|answered\|over |  |
 | `version` | number | Optional. The version that answered it. |
 
+```sh
+plumbline pulls hand-over $PULL $ADA '"everything"' --note "The closing time is on the door."
+```
 
 ## History
 
@@ -595,6 +616,9 @@ It takes:
 | `pull` | number |  |
 | `before` | number | Optional. Continue before this log position, from the last one you saw. |
 
+```sh
+plumbline pulls history $PULL
+```
 
 ## Pull requests
 
@@ -654,6 +678,9 @@ It answers:
 |---|---|---|
 | `files` | list of {path, id} |  |
 
+```sh
+plumbline pulls mark-viewed $PULL hours.toml true --id $FILE
+```
 
 ## Merge
 
@@ -872,6 +899,9 @@ It answers:
 |---|---|---|
 | `requests` | list of {pull, repo, id, about, to, by, note, origin, head, at, state, version} | Oldest first. |
 
+```sh
+REQUEST=$(plumbline pulls requests $PULL --only requests.0.id)
+```
 
 ## Revert
 
@@ -907,6 +937,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls revert $PULL "The shop opens at nine after all."
+```
 
 ## Set review aside
 
@@ -973,6 +1006,9 @@ It answers:
 | `each` | number | How many members review each pull request. `0` leaves it to the team as a whole. |
 | `skip` | list of text | Members who are not chosen for now. |
 
+```sh
+plumbline pulls set-team-reviews core 1 --input '{"skip": []}'
+```
 
 ## Settle conflicts
 
@@ -999,6 +1035,9 @@ It answers:
 |---|---|---|
 | `head` | text | The last commit of the pull request now. |
 
+```sh
+plumbline pulls settle-conflicts $EARLY $HERE $THERE '[{"path": "hours.toml", "choice": "here"}]'
+```
 
 ## Stack
 
@@ -1024,6 +1063,9 @@ It answers:
 |---|---|---|
 | `layers` | list of {pull, title, state, into, on, needs_work, conflicts, behind} | From the lowest up. One layer if nothing is stacked. |
 
+```sh
+plumbline pulls stack $PULL
+```
 
 ## Suggest reviewers
 
@@ -1049,6 +1091,9 @@ It answers:
 |---|---|---|
 | `reviewers` | list of {member, knows, files, waiting} | Best first, 5 at most. |
 
+```sh
+plumbline pulls suggest-reviewers $PULL
+```
 
 ## Take request back
 
@@ -1084,6 +1129,9 @@ It answers:
 | `state` | asked\|taken_back\|answered\|over |  |
 | `version` | number | Optional. The version that answered it. |
 
+```sh
+plumbline pulls take-back $PULL $REQUEST
+```
 
 ## How a team shares reviews
 
@@ -1111,6 +1159,9 @@ It answers:
 | `each` | number | How many members review each pull request. `0` leaves it to the team as a whole. |
 | `skip` | list of text | Members who are not chosen for now. |
 
+```sh
+plumbline pulls team-reviews core
+```
 
 ## Test with the latest version
 
@@ -1237,3 +1288,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `files` | list of {path, id} |  |
+
+```sh
+plumbline pulls viewed $PULL
+```

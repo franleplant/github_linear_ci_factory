@@ -196,7 +196,6 @@ const OWED: &[&str] = &[
     "decisions.",
     "deployments.",
     "evidence.",
-    "inbox.",
     "targets.",
     "usage.",
     "budgets.list",

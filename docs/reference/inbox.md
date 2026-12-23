@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: inbox
 
-Everything that can be done with inbox.
+Everything that can be done with inbox. [The guide](../guide/inbox.md) explains how it fits together.
 
 ## Bring back
 
@@ -25,6 +25,9 @@ It answers:
 |---|---|---|
 | `changed` | list of text | The items that changed, by the objects they are about. |
 
+```sh
+plumbline inbox bring-back ticket:$TICKET
+```
 
 ## Clear
 
@@ -49,6 +52,9 @@ It answers:
 |---|---|---|
 | `changed` | list of text | The items that changed, by the objects they are about. |
 
+```sh
+plumbline inbox clear $SEEN --about ticket:$TICKET
+```
 
 ## Count your inbox
 
@@ -69,6 +75,9 @@ It answers:
 | `open` | number |  |
 | `waiting` | number | Those with something that waits for you to do it. |
 
+```sh
+plumbline inbox count
+```
 
 ## Follow or mute
 
@@ -98,6 +107,10 @@ It answers:
 | `chosen` | yes or no | You chose it. Otherwise it came from taking part. |
 | `at` | number | Optional. Milliseconds since 1970. |
 
+```sh
+plumbline inbox follow ticket:$TICKET automatic
+plumbline inbox follow ticket:$TICKET follow
+```
 
 ## What you follow
 
@@ -125,6 +138,9 @@ It answers:
 | `items` | list of {subject, title, following, through, chosen, at} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline inbox following
+```
 
 ## Whether you follow it
 
@@ -155,6 +171,9 @@ It answers:
 | `chosen` | yes or no | You chose it. Otherwise it came from taking part. |
 | `at` | number | Optional. Milliseconds since 1970. |
 
+```sh
+plumbline inbox follows ticket:$TICKET
+```
 
 ## Inbox
 
@@ -185,6 +204,11 @@ It answers:
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 | `seen` | number | Pass it on when clearing, so that what arrives after you read this is not cleared with it. |
 
+```sh
+plumbline inbox list --part later
+SEEN=$(plumbline inbox list --only seen)
+plumbline inbox list --kind request
+```
 
 ## Put off
 
@@ -208,3 +232,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `changed` | list of text | The items that changed, by the objects they are about. |
+
+```sh
+plumbline inbox put-off --about ticket:$TICKET --until $UNTIL
+```
