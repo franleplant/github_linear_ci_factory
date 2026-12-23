@@ -27,7 +27,7 @@ async function start(request: APIRequestContext, name: string, settings: object,
   await asSam(request, "code_set_rule", { repo: code.id, rule, reason: "Changes used to break each other." });
   await boss.use("queue_set", { repo: code.id, ...settings });
   const { id } = await boss.use("workflows_save", { place: `repo:${code.id}`, text });
-  await boss.use("workflows_turn_on", { workflow: id });
+  await asSam(request, "workflows_turn_on", { workflow: id });
   const machine = await Machine.attach(boss, code);
   const propose = async (branch: string, title: string, change: Files, from?: string, into = "main") => {
     const head = code.push(branch, change, title, from);

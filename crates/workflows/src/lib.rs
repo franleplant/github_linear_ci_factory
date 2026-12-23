@@ -20,6 +20,7 @@ pub mod model;
 pub mod ops;
 pub mod origin;
 pub mod outside;
+pub mod person;
 mod publishing;
 pub mod quick;
 pub mod reported;

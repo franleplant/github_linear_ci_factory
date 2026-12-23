@@ -338,12 +338,13 @@ test("a change is proposed from a copy of the repository", async ({ page, reques
   await expect(page.getByRole("button", { name: "Open pull request" })).toHaveCount(0);
 });
 
-test("critical code comes first with its reason, and its owners are suggested", { tag: "@film" }, async ({ page, request }) => {
+test("critical code comes first with its reason, and its owners are asked", { tag: "@film" }, async ({ page, request }) => {
   const { boss, main, repo } = await shop(request, "fruit-stand", {
     ".forge/critical": "src/cart.ts#total -- It decides what people pay.\n",
     ".forge/owners": "src/cart.ts @core\n",
   });
   await boss.use("access_add_to_team", { team: "core", member: priya.id });
+  await boss.use("pulls_set_team_reviews", { team: "core", each: 1, skip: [ana.id] });
   await boss.use("access_give", { place: `repo:${repo}`, to: { member: priya.id }, level: "write" });
   main.git("checkout", "-q", "-b", "discount");
   const more = Array.from({ length: 40 }, (_, i) => `export const step${i} = ${i};`).join("\n");
@@ -352,9 +353,9 @@ test("critical code comes first with its reason, and its owners are suggested", 
   const { pull } = await boss.use("pulls_create", { repo: "fruit-stand", branch: "discount", title: "Take a tenth off", description: "For the opening week." });
 
   await open(page, `pulls/${pull.id}`);
-  await say(page, "This change touches the total that people pay. Priya owns that code, so Priya is suggested as a reviewer.");
+  await say(page, "This change touches the total that people pay. The team Core owns that code, so it was asked by itself, and gave the review to Priya.");
   const priyas = page.getByRole("listitem").filter({ hasText: "Priya Nair" });
-  await expect(priyas.getByText("Owns 1 of them.")).toBeVisible();
+  await expect(priyas.getByText("owns some of these files")).toBeVisible();
   await tab(page, "Code").click();
   await expect(page.getByRole("heading", { name: "Critical code" })).toBeVisible();
   await say(page, "The critical lines come first, before a much larger file, with the reason why they are critical.");
@@ -426,7 +427,7 @@ test("a failed check, missing evidence and conflicts are handed to an agent", as
   const kim = await Agent.at(request, "Kim", place);
   await boss.use("access_give", { place, to: { member: ana.id }, level: "manage" });
   await asSam(request, "code_set_rule", { repo: code.id, rule: { pattern: "main", checks: ["test"], evidence: [{ paths: ["*.txt"], at_least: "tested" }], bypass: [{ member: ana.id }] }, reason: "Prices have to be proved." });
-  await boss.use("workflows_turn_on", { workflow: (await boss.use("workflows_save", { place, text: checks })).id });
+  await asSam(request, "workflows_turn_on", { workflow: (await boss.use("workflows_save", { place, text: checks })).id });
   const machine = await Machine.attach(boss, code);
   const own = new Project("cash-drawer", "Kim", kim.token);
   own.git("fetch", "-q", "origin");

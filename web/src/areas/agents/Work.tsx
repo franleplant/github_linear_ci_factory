@@ -6,7 +6,7 @@ import { type ReactNode, Suspense, useState } from "react";
 import { titleOf, useRead } from "../../api/client";
 import { type AgentOutcome, type AgentWork, type OpName, type StepRun, type ToolResult, type TranscriptEntry, ops } from "../../api/ops.gen";
 import { duration, fromServer, number, plural, t } from "../../text";
-import { Act, Facts, Form, FormButton, Loaded, Reference, Said, StatusMark, Tag, TextField, Time, Who, useAreas, useNow } from "../../ui";
+import { Act, By, Facts, Form, FormButton, Loaded, Reference, Said, StatusMark, Tag, TextField, Time, Who, useAreas, useNow } from "../../ui";
 import { RunMark, StepMark, dollars } from "./parts";
 
 type Which = { run: string; at: number; item: number };
@@ -172,7 +172,7 @@ function Line(p: { entry: TranscriptEntry }) {
   if ("told" in part)
     return (
       <>
-        {part.told.by ? <Who id={part.told.by} /> : <strong>{t("Plumbline told it")}</strong>}
+        {part.told.by ? <By of={part.told.by} /> : <strong>{t("Plumbline told it")}</strong>}
         <Said text={part.told.text} />
       </>
     );

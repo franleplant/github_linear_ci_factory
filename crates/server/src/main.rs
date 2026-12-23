@@ -13,6 +13,7 @@ use server::front::Front;
 use server::health::Health;
 use server::mail::Post;
 use server::mirror::{Mirrors, Sealed};
+use server::pictures::Camera;
 use server::ssh::{self, HostKey};
 use server::stop::{self, Stop};
 use server::{auth, backup, doors, git, http, lfs, now, s3, signing, upkeep};
@@ -90,7 +91,10 @@ AWS_REGION says where it is, and S3_ENDPOINT is its address if it is not at AWS.
 ADVISORIES says where published vulnerabilities come from: the public place for them, run by the OSV
 project, if it is not set. All of them are fetched, so nobody learns which packages are used here. It can be
 another address, or a directory, with the same files. Licenses that lock files leave out are asked for at the
-public registry of each kind of package, unless this is a directory. With off, neither is looked for.";
+public registry of each kind of package, unless this is a directory. With off, neither is looked for.
+
+FFMPEG is where the program ffmpeg is, which takes still pictures from recordings for agents. It is looked
+for as usual if left out. With off, none are taken.";
 
 fn setting(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.is_empty())
@@ -289,7 +293,7 @@ fn serve(s: Serve) -> Result<(), String> {
     let advisories = Advisories::new(Place::setting(setting("ADVISORIES").as_deref()), copy, Reading::new(local));
     let advisories = advisories.map_err(|e| format!("Cannot use {copies} for working copies: {e}"))?;
     health.watch(&engine, kept);
-    upkeep::start(&engine, post);
+    upkeep::start(&engine, post, Camera::new(setting("FFMPEG").as_deref()));
     upkeep::start_code(&engine, Arc::clone(&host), mirrors, Arc::new(advisories));
     let app = http::router(Arc::clone(&engine), web.as_deref())
         .merge(git::routes(Arc::clone(&engine), host.clone()))

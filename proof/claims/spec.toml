@@ -480,7 +480,7 @@ limits = "The rule only, for what is kept in the organization. Each version that
 
 [[claim]]
 supports = ["CODE-18", "ACC-12"]
-claim = "After a person accepts a workflow, it can do no more than that person could at that moment, until someone else accepts it."
+claim = "After people accept a workflow, it can do only what at least one of them could at that moment, until others accept it."
 level = "proved"
 covers = "model"
 file = "spec/lean/Plumbline/Authors.lean"
@@ -495,3 +495,21 @@ covers = "model"
 file = "spec/lean/Plumbline/Authors.lean"
 check = "nothing_new"
 limits = "The rule only, for what is kept in the organization. Holds while nobody's access changes otherwise. An agent that has more access and chooses to follow another agent's text is left out."
+
+[[claim]]
+supports = ["CODE-18", "ACC-12"]
+claim = "After a person changes a workflow, or a component it uses, the workflow can do no more than that person could at that moment, whatever others change later, until people accept it."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Authors.lean"
+check = "within_editor"
+limits = "The rule only. That a change which has to wait does wait is left out, and so are scripts that a workflow uses. Assumes that the list of what uses a component is complete."
+
+[[claim]]
+supports = ["CODE-18", "ACC-12"]
+claim = "What limits a component also limits whatever a person makes use it later."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Authors.lean"
+check = "within_used"
+limits = "The rule only. Each version that something stays on is a component of its own."

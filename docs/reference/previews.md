@@ -7,6 +7,8 @@ Everything that can be done with previews. [The guide](../guide/previews.md) exp
 
 Ends a preview or terminal now, and gives its machine back.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `previews_close` |
@@ -40,7 +42,7 @@ It answers:
 | `contents` | {repo, commit} | Optional. |
 | `run` | text | The run that keeps it open. |
 | `port` | number | Where the step serves, for a preview. |
-| `opened_by` | text |  |
+| `opened_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number |  |
 | `started_seq` | number | When it was last started. Of the same, the one that was started last stays. |
@@ -59,6 +61,8 @@ plumbline previews close $PREVIEW
 ## Enter preview
 
 Lets you into an open preview or terminal, and records that you were there. Its page does this for you.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -93,7 +97,7 @@ It answers:
 | `contents` | {repo, commit} | Optional. |
 | `run` | text | The run that keeps it open. |
 | `port` | number | Where the step serves, for a preview. |
-| `opened_by` | text |  |
+| `opened_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number |  |
 | `started_seq` | number | When it was last started. Of the same, the one that was started last stays. |
@@ -113,6 +117,8 @@ plumbline previews enter $PREVIEW
 One preview or terminal: whether it is open, what it was made from, and until when it lasts.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -147,7 +153,7 @@ It answers:
 | `contents` | {repo, commit} | Optional. |
 | `run` | text | The run that keeps it open. |
 | `port` | number | Where the step serves, for a preview. |
-| `opened_by` | text |  |
+| `opened_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number |  |
 | `started_seq` | number | When it was last started. Of the same, the one that was started last stays. |
@@ -167,6 +173,8 @@ plumbline previews get $PREVIEW
 Running copies of changes that people can try, and terminals in the environment of a step. The newest first. Of every place you can see, if you name none.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -197,6 +205,8 @@ plumbline previews list --place team:core
 ## Start preview again
 
 Starts a closed preview again, from the same version of the code.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -231,7 +241,7 @@ It answers:
 | `contents` | {repo, commit} | Optional. |
 | `run` | text | The run that keeps it open. |
 | `port` | number | Where the step serves, for a preview. |
-| `opened_by` | text |  |
+| `opened_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number |  |
 | `started_seq` | number | When it was last started. Of the same, the one that was started last stays. |

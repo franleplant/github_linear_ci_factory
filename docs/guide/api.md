@@ -65,6 +65,8 @@ One request can hold up to 4 MB. Files can be larger, at [their own address](fil
 
 ## What stays the same
 
+Plumbline is new, and some operations are not settled yet. They can still change without notice. Their [reference](../reference/parity.md) says so, and the description marks them with `x-may-change`. For all others this holds:
+
 The number in the address, `v1`, is the version. Within it, nothing that a program relies on is taken away without at least twelve months' notice:
 
 - What a request can say today, it can say tomorrow.

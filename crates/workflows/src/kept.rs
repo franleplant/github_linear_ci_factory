@@ -105,7 +105,11 @@ pub fn may_send(v: &View, machine: &SignedIn, a: &Attempt) -> Result<(), Fault> 
     v.as_system(WHY, |v| held(v, machine, a).map(|_| ()))
 }
 
-fn file(tx: &mut Tx, place: &Scope, name: &str, kept: &Kept, by: &str) -> Result<String, Fault> {
+/// What a run keeps belongs to who answers for its workflow, and says which run it was.
+fn by_run(doing: &Doing) -> Author {
+    Author { member: doing.workflow.owner.clone(), client: None, run: Some(doing.run.id.clone()) }
+}
+fn file(tx: &mut Tx, place: &Scope, name: &str, kept: &Kept, by: Author) -> Result<String, Fault> {
     let id = tx.new_id();
     let name = name.rsplit('/').next().unwrap_or(name).to_owned();
     tx.put(&File {
@@ -115,7 +119,7 @@ fn file(tx: &mut Tx, place: &Scope, name: &str, kept: &Kept, by: &str) -> Result
         media: kept.media.clone(),
         size: kept.size,
         hash: kept.hash.clone(),
-        by: by.to_owned(),
+        by,
         at: tx.now(),
     })?;
     Ok(id)
@@ -142,9 +146,9 @@ pub fn keep(
         if tx.list::<Artifact>(&(&a.run, a.at, a.item), None, MOST)?.items.len() >= MOST {
             return Err(Fault::invalid(format!("A step can keep {MOST} files. Pack them into one.")));
         }
-        let owner = doing.workflow.owner.clone();
+        let by = by_run(&doing);
         let artifact = Artifact {
-            file: file(tx, &doing.run.place, name, kept, &owner)?,
+            file: file(tx, &doing.run.place, name, kept, by)?,
             run: a.run.clone(),
             at: a.at,
             item: a.item,
@@ -184,7 +188,7 @@ pub fn save(tx: &mut Tx, machine: &SignedIn, a: &Attempt, name: &str, key: &str,
         let place = doing.run.place.clone();
         if tx.get::<Cache>(&(place.0.clone(), name.to_owned(), untrusted, key.to_owned()))?.is_none() {
             let c = Cache {
-                file: file(tx, &place, &format!("{name}.tar"), kept, &doing.workflow.owner)?,
+                file: file(tx, &place, &format!("{name}.tar"), kept, by_run(&doing))?,
                 place: place.clone(),
                 name: name.to_owned(),
                 key: key.to_owned(),

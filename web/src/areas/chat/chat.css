@@ -77,7 +77,8 @@
 
 .chat-tools { position: absolute; inset-block-start: -12px; inset-inline-end: var(--s4); display: none; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); box-shadow: var(--shadow); }
 .chat-tools .icon-button { min-block-size: 26px; inline-size: 28px; }
-.message:hover > .chat-tools, .message:focus > .chat-tools, .message:has(> .chat-tools :focus) > .chat-tools, .message:has([aria-expanded="true"]) > .chat-tools { display: flex; }
+/* Any focus inside, because the buttons have to stay while it moves from the message to them. */
+.message:hover > .chat-tools, .message:focus-within:not(:has(.chat-editing)) > .chat-tools, .message:has([aria-expanded="true"]) > .chat-tools { display: flex; }
 .reactions { display: flex; flex-wrap: wrap; gap: var(--s1); }
 .reactions button { display: inline-flex; align-items: center; gap: 5px; min-block-size: 24px; padding: 0 7px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: var(--small); cursor: pointer; }
 .reactions button:hover { border-color: var(--edge); }
@@ -196,7 +197,8 @@ div.choice { border-color: transparent; padding-inline: 0; min-block-size: 0; pa
   .chat { grid-template-columns: minmax(0, 1fr); }
   .chat-side { border: 0; padding: var(--s4); }
   .chat-side nav a { min-block-size: 44px; }
-  .chat-side > footer { inset-block-end: calc(-1 * var(--s4)); }
+  /* At the end of the list, where it covers no channel. */
+  .chat-side > footer { position: static; }
   .pane-head { padding-inline: var(--s2); flex-wrap: wrap; gap: 0 var(--s2); }
   .pane-tools { flex-basis: 100%; }
   .message { padding-inline: var(--s3); }

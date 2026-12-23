@@ -18,12 +18,12 @@ limits = "All cases of the rule. That the list of what is missing is right is sh
 
 [[claim]]
 supports = ["PR-6"]
-claim = "Whatever a branch's rules say, an approval by someone who contributed, took part, or cannot write never counts."
+claim = "Whatever a branch's rules say, an approval by someone who contributed, took part, or cannot write never counts, nor one by an agent related to one that contributed."
 level = "checked_within_limits"
 covers = "code"
 file = "crates/rules/src/pulls.rs"
 check = "nobody_approves_their_own_work"
-limits = "All cases of the rule. Who contributed is known from pushes to Plumbline. Commits made elsewhere count as those of whoever pushed them."
+limits = "All cases of the rule. Who contributed is known from pushes to Plumbline. Commits made elsewhere count as those of whoever pushed them. Which agents are related is worked out outside this rule and tested by example."
 
 [[claim]]
 supports = ["PR-5", "PR-6"]
@@ -337,20 +337,20 @@ check = "who_worked_on_it_cannot_set_a_review_aside"
 limits = "All cases of the rule. That the facts it goes by are right is shown by simulation. Those who manage the repository can set any review aside."
 [[claim]]
 supports = ["PR-10"]
-claim = "The page of a pull request shows critical lines first with the reason, before a larger file, and suggests the person who owns that code."
+claim = "The page of a pull request shows critical lines first with the reason, before a larger file, and asks the owners of that code for a review."
 level = "demonstrated"
 covers = "code"
 file = "web/e2e/work-pulls.spec.ts"
-check = "critical code comes first with its reason, and its owners are suggested"
+check = "critical code comes first with its reason, and its owners are asked"
 limits = "One mark on one function, and one team that owns one file."
 
 [[claim]]
 supports = ["PR-7"]
-claim = "The page of a pull request shows critical lines first with the reason, before a larger file, and suggests the person who owns that code."
+claim = "The page of a pull request shows critical lines first with the reason, before a larger file, and asks the owners of that code for a review."
 level = "demonstrated"
 covers = "code"
 file = "web/e2e/work-pulls.spec.ts"
-check = "critical code comes first with its reason, and its owners are suggested"
+check = "critical code comes first with its reason, and its owners are asked"
 limits = "One mark on one function, and one team that owns one file."
 completes = true
 
@@ -448,3 +448,22 @@ covers = "code"
 file = "crates/sim/tests/evidence.rs"
 check = "a_policy_for_merging_without_a_person_waits_for_its_evidence"
 limits = "One policy, one claim, and a branch without rules of its own."
+
+[[claim]]
+supports = ["PR-6"]
+claim = "An approval by an agent does not count if one agent added or changed it and one that made the change, or one of the two did so to the other, directly or through others, even where the branch lets agents with the same sponsor approve. Two such agents do not count as two reviewers either."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "an_agent_does_not_review_what_made_it_or_what_it_made"
+limits = "One story with nine agents. What is remembered is who added an agent or saved its definition, not who changed its access, its instructions kept elsewhere, or its memory. A person who saves it again does not undo it."
+completes = true
+
+[[claim]]
+supports = ["PR-6", "EV-26"]
+claim = "An agent cannot accept that evidence fits its claim if an agent that made the change or proposed the link added it, even with another sponsor. What it accepted stops counting when such an agent joins in later."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "an_agent_does_not_accept_matches_of_one_it_added_or_changed"
+limits = "One story with three agents, one added directly by another. That changed definitions and longer chains are treated the same rests on the rule being shared with approvals."

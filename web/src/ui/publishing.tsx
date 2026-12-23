@@ -9,7 +9,7 @@ import { Row, Rows } from "./list";
 import { Section } from "./page";
 import { Loaded } from "./states";
 import { Time } from "./time";
-import { Who } from "./who";
+import { By } from "./who";
 
 const OUTSIDE = "outside";
 
@@ -67,7 +67,7 @@ export function PlacePublishing(p: { place: Scope; restricted: boolean; canManag
                       title={workflow}
                       meta={
                         <>
-                          {t("may publish to {place}", { place: to })} · <Who id={x.by} />{" "}
+                          {t("may publish to {place}", { place: to })} · <By of={x.by} />{" "}
                           <Time at={x.at} />
                         </>
                       }

@@ -55,6 +55,15 @@
           # Without these, the engine of Safari stops at any page with a video.
           GST_PLUGIN_SYSTEM_PATH_1_0 = pkgs.lib.makeSearchPathOutput "lib" "lib/gstreamer-1.0" (with pkgs.gst_all_1; [ gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav ]);
         });
+      } // nixpkgs.lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
+        # For scripts/other_systems.sh. Only places, because these packages would take over the compiler.
+        other-systems = pkgs.mkShell {
+          packages = [ pkgs.rustup ];
+          MINGW = pkgs.pkgsCross.mingwW64.stdenv.cc;
+          PTHREADS = pkgs.pkgsCross.mingwW64.windows.pthreads;
+          WINE = pkgs.wineWow64Packages.minimal;
+          ZIG = pkgs.zig;
+        };
       });
     };
 }
