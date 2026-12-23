@@ -468,3 +468,42 @@ fn a_document_tells_of_comments_and_of_changes_without_telling_every_keystroke()
     assert_eq!(told(&bo), ["Someone answered a comment you took part in."]);
     assert_eq!(told(&ana), ["Someone commented on your document.", "Someone wrote in this document."]);
 }
+
+/// What an agent is asked to settle about a pull request waits in its inbox until it pushed, or
+/// until it does not have to any more. Whoever asked hears that it pushed.
+#[test]
+fn what_an_agent_is_asked_to_settle_waits_in_its_inbox_until_it_pushed() {
+    let o = Org::new();
+    let (repo, main) = o.repo();
+    let (ada, bot) = (o.add("Ada", "person"), o.add("Bot", "agent"));
+    for a in [&ada, &bot] {
+        o.give(&format!("repo:{repo}"), a, "write");
+    }
+    let head = o.push(&repo, &ada, "fix", Some(main), &[("a", "2")]);
+    let input = json!({ "repo": repo, "branch": "fix", "title": "A fix", "description": "Why." });
+    let p = o.ok(&ada, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
+    let about = format!("pull:{p}");
+    let ask = |what: Value| {
+        o.ok(&ada, "pulls.hand_over", json!({ "pull": p, "to": bot.member, "about": what }))["id"].clone()
+    };
+    let asked = "You were asked to settle something about this pull request.";
+    let waits = |who: &Actor| {
+        let open = o.part(who, "open");
+        let lines = open.iter().find(|i| i["about"] == about.as_str()).map(|i| i["notifications"].clone());
+        let is_asked = |l: &&Value| l["what"] == asked && l["waits"] == true;
+        lines.map_or(0, |l| l.as_array().unwrap().iter().filter(is_asked).count())
+    };
+
+    let first = ask(json!("conflicts"));
+    assert_eq!(waits(&bot), 1);
+    o.ok(&ada, "pulls.take_back", json!({ "pull": p, "request": first }));
+    assert_eq!(waits(&bot), 0, "it does not have to any more");
+
+    ask(json!("everything"));
+    assert_eq!(waits(&bot), 1);
+    let onto = Pushing { repo: &repo, branch: "fix", from: Some(head), parents: &[head], files: &[("a", "3")] };
+    world::push(&o.engine, &o.files, "r", &bot, &onto, o.now.get()).unwrap();
+    assert_eq!(waits(&bot), 0, "it pushed");
+    let said = o.inbox(&ada).into_iter().find(|(a, _)| *a == about).map_or(vec![], |(_, said)| said);
+    assert!(said.iter().any(|s| s == "The agent you asked pushed new commits."), "{said:?}");
+}

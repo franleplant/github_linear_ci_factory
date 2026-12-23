@@ -8,6 +8,7 @@ use ::code::packs::fault;
 use ::inbox::model::{Kind, Why};
 use ::inbox::tell::{managers, team};
 use ::inbox::{Notice, Sources, news, over, settled, tell};
+use ::pulls::hand::{Handoff, Progress};
 use ::pulls::{Pull, State, change};
 use kernel::tx::Happened;
 use kernel::*;
@@ -273,6 +274,7 @@ fn pull(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
                 _ => return Ok(()),
             }
         }
+        "pull.handed_over" | "pull.request_ended" => return handed_over(tx, h, p.id),
         "pull.merged" => {
             over(tx, &e.subject)?;
             let n = notice(h, Kind::Outcome, "This pull request was merged.");
@@ -288,6 +290,26 @@ fn pull(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     };
     news(tx, h, &e.subject, &e.scope, what)
 }
+/// An agent was asked to settle something, or that is over.
+fn handed_over(tx: &mut Tx, h: &Happened, pull: u64) -> Result<(), Fault> {
+    let id = h.event.data["request"].as_u64().unwrap_or_default();
+    let Some(asked) = tx.get::<Handoff>(&(pull, id))? else { return Ok(()) };
+    let waits = format!("settle:{id}");
+    if h.event.kind == "pull.handed_over" {
+        if asked.state != Progress::Asked {
+            return Ok(());
+        }
+        let n = asks(h, Kind::Request, "You were asked to settle something about this pull request.", &waits);
+        return tell(tx, h, &asked.to, Why::Asked, &n);
+    }
+    settled(tx, &h.event.subject, None, |w| w == waits)?;
+    if asked.state == Progress::Answered {
+        let n = notice(h, Kind::Outcome, "The agent you asked pushed new commits.");
+        tell(tx, h, &asked.by.member, Why::Yours, &n)?;
+    }
+    Ok(())
+}
+
 /// What a request for a review waits for.
 fn review(who: &Subject) -> String {
     let (kind, id) = who.parts();
