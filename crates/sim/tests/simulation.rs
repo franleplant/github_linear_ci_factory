@@ -82,7 +82,8 @@ fn access_agrees_with_the_model_through_failures() {
             total.changed,
             total.refused,
             total.agent_stopped_from_raising,
-            total.agent_stopped_from_taking,
+            // Rare, because an agent has to manage everyone, and a person something.
+            total.agent_stopped_from_taking * 2,
             total.paused,
             // Rare, because someone has to have left first.
             total.taken_over * 4,

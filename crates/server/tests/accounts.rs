@@ -49,7 +49,7 @@ impl Site {
     fn settle(&self) {
         let post = Post::new(None, None, Some(self.folder.join("mail").to_str().unwrap())).unwrap();
         // What was asked for a moment from now is due then.
-        for later in [0, 1500] {
+        for later in [0, 1500, 3000] {
             loop {
                 let mut did = false;
                 for realm in self.engine.realms().unwrap() {

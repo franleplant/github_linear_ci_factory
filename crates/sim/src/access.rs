@@ -177,6 +177,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
             && let Some((person, _)) = m.managers().iter().nth(rng.below(4))
         {
             (by, who) = (agent.clone(), person.clone());
+            what = [0, 7][rng.below(2)];
         }
         let team = TEAMS[rng.below(3)].0.to_owned();
         let place = TEAMS[rng.below(3)].0.to_owned();
