@@ -276,7 +276,10 @@ fn work_goes_on_while_mail_and_models_do_not_answer_and_files_cannot_be_kept() {
     must("access.invite", json!({ "email": "bo@example.com" }));
     let model_ = json!({ "name": "big", "context": 100_000, "output": 4000, "costs": { "input": 1, "output": 5 } });
     let at = format!("http://127.0.0.1:{model}/v1");
-    must("providers.connect", json!({ "kind": "compatible", "address": at, "key": "a-secret-key", "models": [model_] }));
+    must(
+        "providers.connect",
+        json!({ "kind": "compatible", "address": at, "key": "a-secret-key", "models": [model_] }),
+    );
     must("agents.save", json!({ "text": "name = 'Helper'\ninstructions = 'Help.'" }));
     let text = "name = 'Look'\non = [{ by_hand = true }]\n[[steps]]\nid = 'look'\n[steps.agent]\nagent = 'Helper'\ntask = 'Look.'";
     must("access.create_team", json!({ "name": "Core", "handle": "core" }));

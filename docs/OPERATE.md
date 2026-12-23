@@ -39,8 +39,10 @@ docker run --detach --restart unless-stopped --privileged --env RUNNER_KEY \
 On one machine, losing it means going back to the last backup. In this form, nothing that was shown as saved is lost with any one machine:
 
 - **Postgres on three machines**, where a commit counts once a second machine has it: `synchronous_standby_names = 'ANY 1 (one, two)'`. Something has to notice when the first one is gone and promote another, such as Patroni, or the service you rent it from. Give all of them in `DATABASE_URL`: `postgres://plumbline:PASSWORD@one,two,three/plumbline?target_session_attrs=read-write`.
-- **Files in storage that keeps copies on several machines**, through the protocol of S3: `S3_BUCKET` and the settings after it. Garage with `replication_factor = 3` is one you can run yourself.
+- **Files in storage that keeps copies on several machines**, through the protocol of S3: `S3_BUCKET` and the settings after it. Garage with `replication_factor = 3` is one you can run yourself. Give each server the node on its own machine as `S3_ENDPOINT`, so that a server never depends on another machine for its files.
 - **Two or more servers** behind something that spreads requests over them, with the same settings, the same `SECRETS_KEY`, and the same `signing-key` and `ssh-host-key` in their directory for files. None of them is special, and they keep nothing that others need. Send each client to the same server while it is there, as `deploy/Caddyfile` does. Pages work without that, but ask more often.
+
+`scripts/try_loss.py` sets this up with containers, and shows each step. It removes a machine with the leading database, a node for files and a server while people work, promotes the next database, and looks for everything that was answered.
 
 ## Is it healthy?
 

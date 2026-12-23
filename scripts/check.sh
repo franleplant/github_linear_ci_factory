@@ -22,7 +22,10 @@ postgres() {
   # The program itself, started and stopped the way an operator does.
   scripts/with-postgres.sh cargo test -q --release -p server --test operate -- --ignored
 }
-install() { python3 scripts/try_install.py; }
+install() {
+  python3 scripts/try_install.py
+  python3 scripts/try_loss.py
+}
 speed() { scripts/with-postgres.sh cargo test -q --release -p store-pg -- --ignored --nocapture; }
 kani() {
   local version=0.69.0

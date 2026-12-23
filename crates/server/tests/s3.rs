@@ -150,7 +150,11 @@ fn files_are_kept_in_a_bucket_and_read_in_parts() {
 
     // Everything can be listed, a part at a time, whatever else is in the bucket.
     let mut listed = Vec::new();
-    small.each(|h| Ok(listed.push(h.to_owned()))).unwrap();
+    let mut note = |h: &str| {
+        listed.push(h.to_owned());
+        Ok(())
+    };
+    small.each(&mut note).unwrap();
     let mut there: Vec<String> = all[..3].iter().map(|(_, h)| h.clone()).chain(new).collect();
     there.sort();
     assert_eq!(listed, there);
