@@ -3,8 +3,11 @@
 //! Every server does this for every organization. Two servers doing it at once is safe, because
 //! what is due is taken in the log.
 
+use crate::advisories::Advisories;
 use crate::mail::{self, Post};
+use crate::mirror::Mirrors;
 use crate::now;
+use githost::Host;
 use kernel::{Engine, Fault};
 use std::collections::BTreeSet;
 use std::sync::mpsc::channel;
@@ -66,6 +69,16 @@ pub(crate) fn keep(engine: &Engine, name: &str, one: &dyn Fn(&str) -> Result<boo
             }
         }
     }
+}
+
+/// The same for repositories: mirrors, putting small packs together, and what is published about
+/// the packages they use.
+pub fn start_code(engine: &Arc<Engine>, host: Arc<Host>, mirrors: Mirrors, advisories: Arc<Advisories>) {
+    crate::advisories::start(engine, advisories);
+    let e = Arc::clone(engine);
+    std::thread::spawn(move || keep(&e, "tidying", &|realm| host.tidy(realm, now())));
+    let e = Arc::clone(engine);
+    std::thread::spawn(move || keep(&e, "mirrors", &|realm| mirrors.work(realm)));
 }
 
 /// Starts it in the background, for as long as the server runs. Each worker has a thread of its

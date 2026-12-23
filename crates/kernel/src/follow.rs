@@ -75,6 +75,8 @@ impl Record for Behind {
 const AT_ONCE: usize = 100;
 /// How many commands that do not concern a follower may pile up before it is noted that it heard them.
 const IDLE: u64 = 50;
+/// How many commands to look through at most before it is noted.
+const FAR: u64 = 10_000;
 /// How long to wait before trying again what failed.
 const AGAIN_AFTER: u64 = 60_000;
 /// The timer that tries again.
@@ -101,45 +103,66 @@ fn reached(v: &View, name: &str) -> Result<u64, Fault> {
     Ok(v.get::<Reached>(&name.to_owned())?.map_or(0, |r| r.seq))
 }
 
+/// A stretch of the log, from after one position to another.
+#[derive(Clone, Copy)]
+struct Stretch {
+    after: u64,
+    to: u64,
+}
+
 fn one(engine: &Engine, realm: &str, name: &'static str, now: u64) -> Result<bool, Fault> {
-    let ((from, concerns, to), _) = engine.look(realm, Actor::nobody("system"), now, |v| {
+    // Passes over what does not concern it without a commit.
+    let ((from, next, concerned), _) = engine.look(realm, Actor::nobody("system"), now, |v| {
         v.as_system("finding work shows nobody anything", |v| {
             let from = reached(v, name)?;
-            let (found, to) = v.events(from, AT_ONCE)?;
-            let f = v.registry().followers.get(name);
-            Ok((from, f.is_some_and(|&f| found.iter().any(|h| concerns(v, f, &h.event))), to))
+            let Some(&f) = v.registry().followers.get(name) else {
+                return Ok((from, Stretch { after: from, to: from }, false));
+            };
+            let mut after = from;
+            loop {
+                let (found, to) = v.events(after, AT_ONCE)?;
+                if found.iter().any(|h| concerns(v, f, &h.event)) {
+                    return Ok((from, Stretch { after, to }, true));
+                }
+                if to == after || to - from >= FAR {
+                    return Ok((from, Stretch { after: to, to }, false));
+                }
+                after = to;
+            }
         })
     })?;
-    if !concerns && to - from < IDLE {
+    if !concerned && next.to - from < IDLE {
         return Ok(false);
     }
     // Usually all at once. If something in it fails, one command at a time, to find which.
-    if step(engine, realm, name, from, AT_ONCE, false, now)? {
+    if step(engine, realm, name, from, next, false, now)? {
         return Ok(true);
     }
-    for at in from..to {
-        if !step(engine, realm, name, at, 1, false, now)? {
-            step(engine, realm, name, at, 1, true, now)?;
+    let mut from = from;
+    for after in next.after..next.to {
+        let next = Stretch { after, to: after + 1 };
+        if !step(engine, realm, name, from, next, false, now)? {
+            step(engine, realm, name, from, next, true, now)?;
         }
+        from = next.to;
     }
     Ok(true)
 }
 
-/// Hears up to `limit` commands after `from` in one commit, or only keeps them for later. Answers
-/// whether it could.
+/// Hears a stretch in one commit, or only keeps it for later. Answers whether it could.
 fn step(
     engine: &Engine,
     realm: &str,
     name: &'static str,
     from: u64,
-    limit: usize,
+    next: Stretch,
     keep: bool,
     now: u64,
 ) -> Result<bool, Fault> {
     let done = engine.system(realm, "follow.hear", now, move |tx| {
         // Otherwise another server was faster.
         if reached(tx, name)? == from {
-            hear(tx, name, from, limit, keep)?;
+            hear(tx, name, next, keep)?;
         }
         Ok(Value::Null)
     });
@@ -152,10 +175,10 @@ fn step(
     }
 }
 
-fn hear(tx: &mut Tx, name: &str, from: u64, limit: usize, keep: bool) -> Result<(), Fault> {
+fn hear(tx: &mut Tx, name: &str, next: Stretch, keep: bool) -> Result<(), Fault> {
     let Some(&f) = tx.registry().followers.get(name) else { return Ok(()) };
     let any_behind = !tx.list::<Behind>(&(name,), None, 1)?.items.is_empty();
-    let (all, to) = tx.events(from, limit)?;
+    let (all, _) = tx.events(next.after, usize::try_from(next.to - next.after).unwrap_or(0))?;
     let mut last = (0, 0);
     for happened in all {
         last = if last.0 == happened.seq { (last.0, last.1 + 1) } else { (happened.seq, 0) };
@@ -177,7 +200,7 @@ fn hear(tx: &mut Tx, name: &str, from: u64, limit: usize, keep: bool) -> Result<
             again_at(tx, name, &subject, tx.now() + AGAIN_AFTER)?;
         }
     }
-    tx.put(&Reached { follower: name.into(), seq: to })
+    tx.put(&Reached { follower: name.into(), seq: next.to })
 }
 
 /// What follows from something untrusted is untrusted too (ACC-14).

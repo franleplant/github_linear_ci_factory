@@ -13,9 +13,11 @@ mod copy;
 mod fetch;
 mod git;
 pub mod lines;
+mod outside;
 mod receive;
 
 pub use copy::Repository;
+pub use outside::{Sent, Theirs};
 pub use receive::LARGEST;
 
 use code::Repo;
@@ -31,6 +33,8 @@ use std::sync::{Arc, Mutex};
 pub enum Trouble {
     /// The product said no, or could not answer.
     Fault(Fault),
+    /// Another organization has the repository now: the organization, and its name there.
+    Moved(String, String),
     /// The connection, the disk, or the `git` program.
     Broken(String),
 }
@@ -74,9 +78,13 @@ impl Host {
         let look = |v: &kernel::View| {
             let r: Repo = code::ops::find(v, &name)?;
             v.require(&r.scope(), if push { Level::Write } else { Level::Read })?;
-            Ok(r)
+            let moved = code::transfer::moved(v, &r)?;
+            Ok((r, moved))
         };
-        let (repo, _) = self.engine.look(realm, actor.clone(), now, look)?;
+        let ((repo, moved), _) = self.engine.look(realm, actor.clone(), now, look)?;
+        if let Some(m) = moved {
+            return Err(Trouble::Moved(m.org, m.name));
+        }
         self.follow(realm, repo, actor, now)
     }
 }
