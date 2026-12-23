@@ -1,0 +1,11 @@
+A.lean:3:8: warning: declaration uses `sorry`
+add_swap (a b : Nat) : a + b = b + a
+big : ∀ (a b c d e : Nat), a = b → c = d → b = c → e = a + b + c + d → a = d ∧ e = d + d + d + d
+'add_swap' does not depend on any axioms
+'later' depends on axioms: [sorryAx]
+'small' depends on axioms: [trust_me]
+'big' does not depend on any axioms
+'em'' depends on axioms: [propext, Classical.choice, Quot.sound]
+'fast' depends on axioms: [fast._native.native_decide.ax_1_1]
+A.lean:18:7: error(lean.unknownIdentifier): Unknown identifier `no_such`
+A.lean:19:14: error(lean.unknownIdentifier): Unknown constant `no_such`
