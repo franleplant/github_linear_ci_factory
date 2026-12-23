@@ -2,7 +2,7 @@
 import { FlaskConical, Play, Save } from "lucide-react";
 import { type ReactNode, useDeferredValue, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { useAct, useRead } from "../../api/client";
+import { useAct, useAll, useRead } from "../../api/client";
 import { type ConsideredEvent, type NotStartedReason, type Ops, type Scope, type WorkflowDefinition, type WorkflowProblem, events } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, t } from "../../text";
 import { Act, By, Facts, FormButton, Loaded, More, Notice, ObjectPage, Page, Reference, RefusalText, Side, StatusMark, Tabs, Tag, TextField, Time, Who, toast } from "../../ui";
@@ -317,7 +317,7 @@ function Text(p: { detail: Detail }) {
 
 function Versions(p: { detail: Detail }) {
   const { workflow: w } = p.detail;
-  const lines = useRead("workflows.versions", { workflow: w.id });
+  const lines = useAll("workflows.versions", { workflow: w.id });
   const [chosen, setChosen] = useState<number>();
   const all = [...(lines.data?.items ?? [])].reverse();
   const shown = chosen ?? all[0]?.number ?? w.version;

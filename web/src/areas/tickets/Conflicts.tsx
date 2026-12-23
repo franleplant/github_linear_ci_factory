@@ -1,6 +1,6 @@
 // Edits made without a connection that did not fit what others did meanwhile (TKT-21).
 import type { ReactNode } from "react";
-import { useRead } from "../../api/client";
+import { useAll } from "../../api/client";
 import type { Conflict } from "../../api/ops.gen";
 import { list, rich, t } from "../../text";
 import { Act, By, Loaded, Notice, Reference, Said, Section, Time } from "../../ui";
@@ -47,7 +47,7 @@ const All = (p: { conflicts: Conflict[]; withTicket: boolean }) => (
 
 /** On the ticket's own page. */
 export function ConflictsOf(p: { ticket: string }) {
-  const all = useRead("tickets.conflicts", { ticket: p.ticket }).data?.items ?? [];
+  const all = useAll("tickets.conflicts", { ticket: p.ticket }).data?.items ?? [];
   if (all.length === 0) return null;
   return (
     <Section title={t("Edits to decide on")}>
@@ -56,7 +56,7 @@ export function ConflictsOf(p: { ticket: string }) {
   );
 }
 export function Conflicts(p: { team: string }) {
-  const read = useRead("tickets.conflicts", { team: p.team });
+  const read = useAll("tickets.conflicts", { team: p.team });
   return (
     <Loaded read={read}>
       {(r) =>
