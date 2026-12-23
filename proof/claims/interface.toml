@@ -33,7 +33,7 @@ supports = ["QUAL-7"]
 claim = "On a phone and with a finger, a person can accept, put off and decline what came in."
 level = "tested"
 covers = "code"
-file = "web/e2e/phone.spec.ts"
+file = "web/e2e/work-phone.spec.ts"
 check = "a person sorts what came in from a phone"
 limits = "Only triage, in Chrome's imitation of a phone. Suggestions and duplicates are tried only on a wide screen."
 
