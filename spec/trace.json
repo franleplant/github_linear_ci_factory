@@ -118,5 +118,11 @@
     "tla": [],
     "requirements": ["ACC-1", "ACC-12"],
     "stated": "The access table itself, which is under G8. Teams, repositories, guests, and access that is taken away by changing a team or a default. That a person can still sign in."
+  },
+  "CODE-18": {
+    "lean": ["Authors.within_author", "Authors.within_component", "Authors.within_accepter", "Authors.nothing_new", "Authors.checked_once_gains"],
+    "tla": [],
+    "requirements": ["ACC-12", "FAC-10", "WF-5", "WF-18"],
+    "stated": "Workflows kept in a repository, and what counts as widening. That the list of what uses a component is complete. Budgets, secrets, untrusted content, and pausing what an agent added when the agent stops. That the product asks at each action. An agent that reads another agent's text and acts on it with its own access."
   }
 }
