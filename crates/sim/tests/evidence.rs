@@ -7,7 +7,8 @@ use kernel::store::MemStore;
 use kernel::{Actor, Fault};
 use objects::Oid;
 use serde_json::{Value, json};
-use sim::lab::{Lab, Ran};
+use sim::lab::{Lab, Ran, engine};
+use sim::world;
 use std::sync::Arc;
 
 const PASS: &str = "Kani Rust Verifier 0.69.0 (cargo plugin)\nChecking harness proofs::a_cap_holds...\n\nSUMMARY:\n ** 0 of 4 failed\n\nVERIFICATION:- SUCCESSFUL\nVerification Time: 0.1s\n\nManual Harness Summary:\nComplete - 1 successfully verified harnesses, 0 failures, 1 total.\n";
@@ -310,6 +311,92 @@ fn authors_cannot_remove_what_others_ask() {
     assert_eq!(standing(&mut l, &c)["state"]["wanted"]["at_least"], "tested");
     l.ask(&boss, "evidence.withdraw_claim", why).unwrap();
     assert!(l.view(&ben, "pull:1")["claims"].as_array().unwrap().is_empty());
+}
+
+fn waits(l: &mut Lab, who: &Actor) -> Vec<Value> {
+    while world::follow(&l.engine, sim::lab::REALM, l.now).unwrap() {}
+    let all = l.ask(who, "inbox.list", json!({})).unwrap();
+    let all = all["items"].as_array().unwrap().iter();
+    all.filter(|i| i.to_string().contains("stronger evidence")).cloned().collect()
+}
+
+/// EV-22: whoever is asked is told, until the evidence is there or nobody asks for it any more.
+#[test]
+fn a_person_asked_for_evidence_is_told_until_it_is_there() {
+    let (mut l, _, head) = lab();
+    let (ada, ben, repo) = (l.ada.clone(), l.ben.clone(), l.repo.clone());
+    let c = claim(&mut l, &ada, "A cap never lets more than 100 through");
+    let ask = |level: &str| json!({ "repo": repo, "claim": c, "at_least": level, "why": "Prove it", "assignee": ada.member, "on": "pull:1" });
+    let elsewhere = json!({ "repo": repo, "claim": c, "at_least": "tested", "why": "Prove it", "on": "pull:7" });
+    refused(l.ask(&ben, "evidence.ask", elsewhere));
+    l.ask(&ben, "evidence.ask", ask("checked_within_limits")).unwrap();
+    let [item] = waits(&mut l, &ada).try_into().unwrap();
+    assert_eq!(item["about"], "pull:1");
+    assert!(waits(&mut l, &ben).is_empty());
+
+    // Whoever asked can stop, and others cannot do it for them.
+    let stop = json!({ "repo": repo, "claim": c });
+    assert!(refused(l.ask(&ada, "evidence.stop_asking", stop.clone())).contains("manage"));
+    l.ask(&ben, "evidence.stop_asking", stop.clone()).unwrap();
+    assert!(waits(&mut l, &ada).is_empty());
+    assert!(refused(l.ask(&ben, "evidence.stop_asking", stop)).contains("Nobody asks"));
+
+    // Something weaker than what was asked for does not settle it.
+    l.ask(&ben, "evidence.ask", ask("proved")).unwrap();
+    link(&mut l, &ada, &c, CHECK);
+    l.ran(&Ran::new(head, Format::Kani, PASS));
+    assert_eq!(says(&mut l, &c).1, "checked_within_limits");
+    assert_eq!(waits(&mut l, &ada).len(), 1);
+    assert_eq!(standing(&mut l, &c)["state"]["wanted"]["at_least"], "proved");
+    // Asked again for less, a check that failed does not settle it, and one that passes does.
+    l.ask(&ben, "evidence.ask", ask("checked_within_limits")).unwrap();
+    l.ran(&Ran { retry: true, ..Ran::new(head, Format::Kani, FAIL) });
+    assert_eq!(waits(&mut l, &ada).len(), 1);
+    let next =
+        l.push(&ada, "pr-1", &[head], &[("README.md", "Shop 2\n"), ("src/cap.rs", CODE), ("src/proofs.rs", PROOF)]);
+    assert_eq!(waits(&mut l, &ada).len(), 1);
+    l.ran(&Ran::new(next, Format::Kani, PASS));
+    assert!(waits(&mut l, &ada).is_empty());
+    assert!(standing(&mut l, &c)["state"]["wanted"].is_null());
+}
+
+/// EV-22, FAC-6: an agent that is asked starts to work, for whoever asked, and the claim says so.
+#[test]
+fn an_agent_asked_for_evidence_starts_to_work() {
+    let (mut l, ..) = lab();
+    let (boss, ben, repo) = (l.boss.clone(), l.ben.clone(), l.repo.clone());
+    l.engine = engine(&l.store, &l.files)
+        .with(workflows::vault::Vault::new(vec![[7; 32]]).unwrap())
+        .with(agents::talk::Minds(Arc::new(sim::script::Script::default())));
+    let c = claim(&mut l, &ben, "A cap never lets more than 100 through");
+    let text =
+        format!("name = 'Prover'\ninstructions = 'Help.'\ntools = ['evidence.*']\nmay = {{ write = ['repo:{repo}'] }}");
+    let agent = l.ask(&boss, "agents.save", json!({ "text": text })).unwrap()["agent"]["id"].clone();
+    let ask = json!({ "repo": repo, "claim": c, "at_least": "tested", "why": "Try the edges", "assignee": agent, "on": "pull:1" });
+    // Commenting is enough to ask a person, but work costs money.
+    let eve = l.member("Eve", "person", "read");
+    assert!(refused(l.ask(&eve, "evidence.ask", ask.clone())).contains("write access"));
+
+    // It cannot work without a model, and the claim says so.
+    l.ask(&ben, "evidence.ask", ask.clone()).unwrap();
+    l.ring();
+    let wanted = |l: &mut Lab| standing(l, &c)["state"]["wanted"].clone();
+    let w = wanted(&mut l);
+    assert!(w["run"].is_string() || w["not_started"].is_string(), "{w}");
+
+    let model = json!({ "name": "big", "context": 100_000, "output": 4000, "costs": { "input": 1, "output": 5 } });
+    let input = json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "a-secret-key", "models": [model] });
+    l.ask(&boss, "providers.connect", input).unwrap();
+    l.ask(&ben, "evidence.ask", ask).unwrap();
+    l.ring();
+    let w = wanted(&mut l);
+    let run = l.ask(&ben, "runs.get", json!({ "run": w["run"] })).unwrap();
+    let told = run.to_string();
+    assert!(told.contains("Try the edges") && told.contains("branch, pr-1"), "{told}");
+    assert!(told.contains("tested or stronger") && told.contains(ben.member.as_str()), "{told}");
+    // An alarm that rings twice does not start it twice.
+    l.ring();
+    assert_eq!(wanted(&mut l)["run"], w["run"]);
 }
 
 /// ACC-5, ACC-11: what a program does for someone, or a run, says so.

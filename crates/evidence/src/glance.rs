@@ -1,7 +1,7 @@
 //! Evidence and claims in one line, for where people talk about them (EV-24).
 
 use crate::format::Ended;
-use crate::model::{Batch, Claim, Point, Strength};
+use crate::model::{Batch, Claim, Point};
 use kernel::{Fault, Record, Scope, View};
 
 pub struct Glance {
@@ -35,17 +35,7 @@ pub fn claim(v: &View, id: &str) -> Result<Option<Glance>, Fault> {
     let last = v.list::<Point>(&(&c.repo, &c.id), None, 1)?.items.into_iter().next().map(|p| p.standing);
     let (state, good) = match last {
         Some(s) if s.failing => ("Failing", Some(false)),
-        Some(s) if s.supported => (
-            match s.strength {
-                Strength::Proved => "Proved",
-                Strength::CheckedWithinLimits => "Checked within limits",
-                Strength::Tested => "Tested",
-                Strength::Demonstrated => "Demonstrated",
-                Strength::Reviewed => "Reviewed",
-                Strength::Asserted => "Asserted",
-            },
-            Some(true),
-        ),
+        Some(s) if s.supported => (s.strength.word(), Some(true)),
         Some(_) => ("Asserted", None),
         // It was made for a change, which says how it stands there.
         None => ("Not on the main branch yet", None),
