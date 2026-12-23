@@ -160,7 +160,11 @@ fn object(rng: &mut Rng, seen: &Seen, root: &Value, schema: &Value) -> Value {
     let one = (plain && !optional.is_empty() && rng.one_in(2)).then(|| optional[rng.below(optional.len())]);
     for (name, s) in fields.into_iter().flatten() {
         // Now and then something required is missing, which has to be refused everywhere alike.
-        let given = if required.contains(name.as_str()) { !rng.one_in(40) } else { one == Some(name) || !plain && rng.one_in(3) };
+        let given = if required.contains(name.as_str()) {
+            !rng.one_in(40)
+        } else {
+            one == Some(name) || !plain && rng.one_in(3)
+        };
         if given {
             out.insert(name.clone(), make(rng, seen, root, s, name));
         }
