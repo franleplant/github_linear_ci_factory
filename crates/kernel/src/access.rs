@@ -1,7 +1,7 @@
 //! Members, places, and who may do what where (G8, G9, ACC-3 to ACC-6).
 
 use crate::op::{Fault, RefusalCode};
-use crate::record::{Record, index};
+use crate::record::{Record, index, primary};
 use crate::tx::{State, untrusted_run};
 use rules::access as rule;
 use rules::access::{Level, Standing};
@@ -516,6 +516,9 @@ fn from_grants(
     let visibility = visibility_of(state, scope)?;
     let mut granted = Level::None;
     let mut through = None;
+    // Someone can be in many teams, and all of them count.
+    let keys: Vec<Vec<u8>> = subjects.iter().map(|s| primary::<Grant>(&grant_key(scope, s))).collect();
+    state.read_ahead(&mut keys.iter())?;
     for s in subjects {
         if let Some(g) = state.get::<Grant>(&grant_key(scope, s))?
             && g.level > granted
