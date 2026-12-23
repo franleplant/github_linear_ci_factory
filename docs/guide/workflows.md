@@ -134,6 +134,8 @@ A workflow never becomes a way to do more than you may. Each change to one that 
 - A component brings its agents and limits to every workflow that uses it.
 - What a run changes after it read something from outside always waits for a person.
 
+The same holds for a workflow kept in a repository, by who pushed what is in it. Whoever wrote it on a branch counts, also when someone else merges it. Approving the pull request does not accept it: a person does that on the page of the workflow, which shows what they allow.
+
 `workflows get` shows who that is, and what the text allows and does not happen, under `authors`. A person ends it by accepting the workflow as it stands, on its page. From then on, what that person may do at that moment is the limit. Someone who gets more access later has to accept again for the workflow to use it.
 
 ## Start from the files of a repository

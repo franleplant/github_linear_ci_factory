@@ -380,12 +380,8 @@ impl Command for TurnOn {
             )));
         }
         if w.status == Status::Draft {
-            let me = authors::member(tx, &tx.actor().member)?;
             // An agent answers for nothing, so whoever answers for the agent does (ACC-12).
-            w.owner = match me.and_then(|m| m.sponsor) {
-                Some(Subject::Member(sponsor)) => sponsor,
-                _ => tx.actor().member.clone(),
-            };
+            w.owner = authors::owner(tx, &tx.actor().member)?;
             let number = w.version;
             if accepts {
                 authors::accepted(tx, &w, number, who.could)?;
@@ -407,7 +403,7 @@ impl Command for TurnOn {
 }
 
 /// Whoever answers for a workflow hears what an agent did to it (CODE-18).
-fn tell_owner(tx: &mut Tx, w: &Workflow, new: bool) -> Result<(), Fault> {
+pub(crate) fn tell_owner(tx: &mut Tx, w: &Workflow, new: bool) -> Result<(), Fault> {
     let agent = tx.actor().member.clone();
     if authors::member(tx, &agent)?.is_some_and(|m| m.is_agent()) {
         let e = ByAgent { workflow: w.id.clone(), agent, owner: w.owner.clone(), new };
