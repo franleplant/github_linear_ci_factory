@@ -5002,6 +5002,22 @@ export type TagView = {
   /** Milliseconds since 1970. */
   moved_at: number;
 };
+/** Access that someone took away from a member or a team, kept until they have it again (FAC-28). */
+export type Taken = {
+  /** Where. `org` if it was their role. */
+  scope: Scope;
+  from: Subject;
+  /** What they had. */
+  had: LevelName;
+  /** They were taken out of this team, and so lost what it can reach. */
+  out_of_team: boolean;
+  /** Without a member if no member did it, such as when the identity provider takes someone out. */
+  by: Author;
+  at: number;
+  /** In the words of whoever did it. */
+  why?: string | null;
+  origin: Origin;
+};
 /** How soon some tickets must be answered or resolved (PLAN-12). */
 export type Target = {
   name: string;
@@ -5208,7 +5224,7 @@ export type Told = {
   text: string;
 };
 /** How a state is shown, next to its word. */
-export type Tone = "waiting" | "active" | "done" | "off";
+export type Tone = "waiting" | "active" | "done" | "off" | "failed";
 /** What came of something the model wanted done. */
 export type ToolResult = {
   id: string;
@@ -6059,6 +6075,8 @@ export interface Ops {
   because: string;
   place: Scope;
   level: LevelName;
+  /** Who took it away and why, if someone did and it was not given back. */
+  taken?: Taken | null;
   /** What gives them access, and then everything that limits it. */
   steps: (Step)[];
 } };
@@ -6068,6 +6086,8 @@ export interface Ops {
   to: Subject;
   /** `none` takes access away. */
   level: LevelName;
+  /** Why, if they get less than they had. They are shown it. An agent has to say. */
+  why?: string | null;
 }; output: {
   scope: Scope;
   subject: Subject;
@@ -6142,6 +6162,8 @@ export interface Ops {
   teams: (string)[];
   /** What they were given, where you can see it. */
   access: (Grant)[];
+  /** Who took away what their role gave them, and why, for themselves and those who manage members. */
+  taken?: Taken | null;
   /** The agents they answer for. */
   sponsors: (Member)[];
   /** What you can do here. */
@@ -6183,16 +6205,22 @@ export interface Ops {
 }; output: {
   place: Place;
   given: (Grant)[];
+  /** Access that was taken away and not given back, for those who can give it. */
+  taken: (Taken)[];
   can_manage: boolean;
 } };
   /** Takes a member out of a team, or lets you leave it. What they were given directly stays. */
   "access.remove_from_team": { input: {
   team: string;
   member: string;
+  /** Why. They are shown it. An agent has to say, unless it leaves itself. */
+  why?: string | null;
 }; output: Record<string, never> };
   /** Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause, and what they made stays. */
   "access.remove_member": { input: {
   member: string;
+  /** Why. It stays on their page here. An agent has to say, unless it leaves itself. */
+  why?: string | null;
 }; output: {
   /** The agents they answered for, which can do nothing until someone takes them over. */
   paused: (Member)[];
@@ -6231,6 +6259,8 @@ export interface Ops {
   "access.set_role": { input: {
   member: string;
   role: RoleName;
+  /** Why, if they can do less with it. They are shown it. An agent has to say. */
+  why?: string | null;
 }; output: {
   id: string;
   name: string;
@@ -16241,7 +16271,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.change_team": { title: "Change team", about: "Renames a team or changes who can read it without being invited.", query: false, destructive: true, needs: ["team"], fields: {"team":"text","name":"text","visibility":"text"} },
   "access.create_team": { title: "New team", about: "Creates a team, with you in it and managing it. Everyone in a team can write to it.", query: false, destructive: false, needs: ["name","handle"], fields: {"name":"text","handle":"text","visibility":"text"} },
   "access.explain": { title: "Why can they do this?", about: "Says whether a member can do something to an object, and which rule decides it. For yourself, or for anyone where you have manage access.", query: true, destructive: false, needs: ["member","object"], fields: {"member":"text","object":"text","action":"text"} },
-  "access.give": { title: "Give access", about: "Sets what a member or team can do in a team, repository or channel.", query: false, destructive: true, needs: ["place","to","level"], fields: {"place":"text","to":"json","level":"text"} },
+  "access.give": { title: "Give access", about: "Sets what a member or team can do in a team, repository or channel.", query: false, destructive: true, needs: ["place","to","level"], fields: {"place":"text","to":"json","level":"text","why":"text"} },
   "access.held_up": { title: "What is held up", about: "What should have followed from something that happened and failed, such as telling another service. Each is tried again every minute. For administrators. If something stays here, its cause is in what the server prints.", query: true, destructive: false, needs: [], fields: {} },
   "access.invitations": { title: "Invitations", about: "Open invitations you can withdraw.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "access.invite": { title: "Invite", about: "Invites a person to the organization by email, by a link, or both. Whoever manages a place can invite guests to it.", query: false, destructive: false, needs: [], fields: {"email":"text","hash":"text","role":"text","place":"text","level":"text","days":"json"} },
@@ -16252,12 +16282,12 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.picture": { title: "Picture", about: "A member's picture.", query: true, destructive: false, needs: ["member"], fields: {"member":"text"} },
   "access.pictures": { title: "Pictures", about: "Which members have a picture. Get one with access.picture.", query: true, destructive: false, needs: [], fields: {} },
   "access.place": { title: "Who has access", about: "Who was given access to a team, repository or channel, and who can read it without that. Owners and administrators manage every place except private channels.", query: true, destructive: false, needs: ["place"], fields: {"place":"text"} },
-  "access.remove_from_team": { title: "Remove from team", about: "Takes a member out of a team, or lets you leave it. What they were given directly stays.", query: false, destructive: true, needs: ["team","member"], fields: {"team":"text","member":"text"} },
-  "access.remove_member": { title: "Remove from organization", about: "Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause, and what they made stays.", query: false, destructive: true, needs: ["member"], fields: {"member":"text"} },
+  "access.remove_from_team": { title: "Remove from team", about: "Takes a member out of a team, or lets you leave it. What they were given directly stays.", query: false, destructive: true, needs: ["team","member"], fields: {"team":"text","member":"text","why":"text"} },
+  "access.remove_member": { title: "Remove from organization", about: "Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause, and what they made stays.", query: false, destructive: true, needs: ["member"], fields: {"member":"text","why":"text"} },
   "access.revoke_token": { title: "Revoke access token", about: "Stops an access token, and any made with it, from working at once. Administrators can revoke anyone's.", query: false, destructive: true, needs: ["client"], fields: {"client":"text"} },
   "access.set_profile": { title: "Edit profile", about: "Changes the name, description or picture of you, or of an agent you answer for.", query: false, destructive: false, needs: ["member"], fields: {"member":"text","name":"text","about":"text","picture":"text"} },
   "access.set_provisioning": { title: "Let the provider manage members", about: "Lets the identity provider add and remove members by itself, with SCIM, using a secret you give it.", query: false, destructive: true, needs: [], fields: {"hash":"text"} },
-  "access.set_role": { title: "Change role", about: "Changes a member's role in the organization. Only an owner can appoint or change owners and administrators.", query: false, destructive: true, needs: ["member","role"], fields: {"member":"text","role":"text"} },
+  "access.set_role": { title: "Change role", about: "Changes a member's role in the organization. Only an owner can appoint or change owners and administrators.", query: false, destructive: true, needs: ["member","role"], fields: {"member":"text","role":"text","why":"text"} },
   "access.set_single_sign_on": { title: "Set up single sign-on", about: "Lets members sign in through an identity provider, with OpenID Connect or SAML, and can require it.", query: false, destructive: true, needs: [], fields: {"provider":"json","required":"flag","joins":"flag"} },
   "access.set_sponsor": { title: "Become sponsor", about: "Makes you, another person or a team accountable for an agent. A paused agent continues with whatever its new sponsor can do.", query: false, destructive: true, needs: ["agent"], fields: {"agent":"text","sponsor":"json"} },
   "access.single_sign_on": { title: "Single sign-on", about: "How members sign in through the organization's identity provider.", query: true, destructive: false, needs: [], fields: {} },

@@ -119,6 +119,8 @@ pub struct Tally {
 }
 
 const REALM: &str = "access";
+/// Agents have to give a reason when they take access away.
+const WHY: &str = "Moved to another team";
 
 pub fn run(seed: u64, steps: usize) -> Tally {
     let mut rng = Rng(seed);
@@ -210,7 +212,11 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                     m.given.insert(key, level);
                 }
                 let to = if to_team { json!({ "team": place }) } else { json!({ "member": who }) };
-                ("access.give", json!({ "place": format!("team:{team}"), "to": to, "level": LEVELS[level] }), fits)
+                (
+                    "access.give",
+                    json!({ "place": format!("team:{team}"), "to": to, "level": LEVELS[level], "why": WHY }),
+                    fits,
+                )
             }
             4 | 5 => {
                 raising = by_agent && own && manages && there;
@@ -225,7 +231,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 if fits {
                     m.within.remove(&(team.clone(), who.clone()));
                 }
-                ("access.remove_from_team", json!({ "team": team, "member": who }), fits)
+                ("access.remove_from_team", json!({ "team": team, "member": who, "why": WHY }), fits)
             }
             7 | 8 => {
                 let to = 1 + rng.below(4);
@@ -236,7 +242,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 if fits {
                     m.members.get_mut(&who).unwrap().role = to;
                 }
-                ("access.set_role", json!({ "member": who, "role": ROLES[to] }), fits)
+                ("access.set_role", json!({ "member": who, "role": ROLES[to], "why": WHY }), fits)
             }
             9 | 10 => {
                 let agent = m.members[&who].agent;
@@ -280,7 +286,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                     m.within.retain(|(_, x)| *x != who);
                     m.given.retain(|(_, s), _| *s != format!("m{who}"));
                 }
-                ("access.remove_member", json!({ "member": who }), fits)
+                ("access.remove_member", json!({ "member": who, "why": WHY }), fits)
             }
             _ => continue,
         };

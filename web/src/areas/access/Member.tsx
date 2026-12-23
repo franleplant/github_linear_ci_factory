@@ -21,6 +21,7 @@ import {
   Side,
   StatusMark,
   SubjectName,
+  TakenAway,
   Tag,
   TextField,
   levels,
@@ -100,7 +101,7 @@ export function OneMember() {
   const teams = useTeams();
   return (
     <Loaded read={read}>
-      {({ member: m, about, paused, teams: inside, access, sponsors, can }) => {
+      {({ member: m, about, taken, paused, teams: inside, access, sponsors, can }) => {
         const mine = me.data?.id === m.id;
         const agent = m.kind === "agent";
         return (
@@ -130,11 +131,12 @@ export function OneMember() {
             actions={
               <>
                 {can.remove && (
-                  <Act op="access.remove_member" input={{ member: m.id }} label={mine ? t("Leave organization") : t("Remove from organization")} onDone={() => (mine ? location.reload() : void go("/members"))} />
+                  <Act op="access.remove_member" input={{ member: m.id }} {...(mine ? {} : { why: (why: string) => ({ member: m.id, why }) })} label={mine ? t("Leave organization") : t("Remove from organization")} onDone={() => (mine ? location.reload() : void go("/members"))} />
                 )}
                 {can.change_role && !agent && (
-                  <FormButton op="access.set_role" editing={`member:${m.id}`} input={(form) => ({ member: m.id, role: String(form.get("role")) as RoleName })}>
+                  <FormButton op="access.set_role" editing={`member:${m.id}`} input={(form) => ({ member: m.id, role: String(form.get("role")) as RoleName, why: String(form.get("why")) })}>
                     <SelectField name="role" label={t("Role")} options={roleOptions} defaultValue={m.role} />
+                    <TextField name="why" label={t("Why")} hint={t("If they can do less with it, they are shown this and your name.")} maxLength={500} />
                   </FormButton>
                 )}
                 {can.sponsor && !paused && <ChangeSponsor agent={m.id} />}
@@ -158,6 +160,7 @@ export function OneMember() {
               </Side>
             }
           >
+            {taken && <TakenAway taken={taken} />}
             {paused && (
               <div className="notice boxed">
                 <strong>{t("This agent is paused")}</strong>
