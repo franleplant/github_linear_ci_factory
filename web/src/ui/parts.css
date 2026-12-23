@@ -161,7 +161,7 @@ a.row-main:focus-visible { outline: none; }
 .page section > header { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); }
 .side-block { font-size: var(--small); }
 .side-block h2 { font-size: var(--small); color: var(--muted); font-weight: 560; }
-.connected { display: grid; gap: var(--s1); }
+.connected { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--s1); }
 .fact-list { display: grid; gap: var(--s2); }
 .fact-list > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--s2); align-items: center; }
 .fact-list dt { color: var(--muted); }
@@ -204,6 +204,13 @@ a.code-number:hover, button.code-number:hover { color: var(--text); }
 .said pre { padding: var(--s3) var(--s4); overflow: auto; border-radius: var(--radius); background: var(--sunk); }
 .said pre { font-variant-ligatures: none; }
 .said pre code { padding: 0; background: none; }
+.hljs-keyword, .hljs-built_in, .hljs-type, .hljs-tag, .hljs-name, .hljs-selector-tag { color: var(--code-word); }
+.hljs-string, .hljs-regexp, .hljs-attr, .hljs-addition, .hljs-symbol { color: var(--code-text); }
+.hljs-number, .hljs-literal, .hljs-variable, .hljs-deletion { color: var(--code-number); }
+.hljs-title, .hljs-section { font-weight: 640; }
+.hljs-comment, .hljs-meta { color: var(--muted); font-style: italic; }
+.emoji { font-size: 1.15em; line-height: 1; }
+img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit: contain; vertical-align: -0.3em; }
 .said blockquote { padding-inline-start: var(--s3); border-inline-start: 2px solid var(--line); color: var(--muted); }
 .said table { display: block; overflow: auto; border-collapse: collapse; }
 .said th, .said td { padding: 5px var(--s3); border: 1px solid var(--line); text-align: start; }

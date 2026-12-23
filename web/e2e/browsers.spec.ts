@@ -9,8 +9,9 @@ test.use({ video: "off" });
 test("every view opens, fits, and reports no error", async ({ page }) => {
   const wrong: string[] = [];
   page.on("pageerror", (e) => {
-    // WebKit says this about requests that end because the page is left.
-    if (!e.message.endsWith("due to access control checks.")) wrong.push(`${page.url()}: ${e.message}`);
+    // WebKit says the first about requests that end because the page is left. The second is a notice
+    // and no fault: a size changed again while sizes were being told, and is told in the next frame.
+    if (!/due to access control checks\.$|^ResizeObserver loop completed with undelivered notifications\.$/.test(e.message)) wrong.push(`${page.url()}: ${e.message}`);
   });
   for (const { path } of await views(page)) {
     await open(page, path);

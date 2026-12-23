@@ -46,7 +46,7 @@ impl Command for Submit {
         for f in &i.files {
             files.push(files::place(tx, f, &scope)?);
         }
-        let by = tx.actor().member.clone();
+        let by = tx.actor().author();
         tx.from_outside(|tx| {
             let hashes: Vec<&str> = files.iter().map(|f| f.hash.as_str()).collect();
             let origin = tx.origin(&scope, &hashes, None)?;

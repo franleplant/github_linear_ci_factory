@@ -62,6 +62,7 @@ pub fn registry() -> Registry {
     let r = work::register(r);
     let r = outgoing::register(r);
     let r = access::register(r);
+    let r = chat::register::<objects::Product>(r);
     let r = files::register(r);
     let r = tickets::register(r);
     let r = code::register(r);
@@ -79,6 +80,8 @@ pub fn registry() -> Registry {
     let r = agents::register(r);
     r
 }
+
+mod objects;
 
 #[cfg(test)]
 mod tests {

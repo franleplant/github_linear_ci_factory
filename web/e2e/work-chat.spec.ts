@@ -1,0 +1,258 @@
+import type { APIRequestContext, Page } from "@playwright/test";
+import { expect, look, say, test } from "./film";
+import { Agent, open, signIn } from "./product";
+
+/** The team these scripts use, whether or not another script made it before. */
+async function core(request: APIRequestContext): Promise<Agent> {
+  const sam = Agent.owner(request);
+  const teams = await sam.use("access_teams", {});
+  if (!teams.items.some((x: { scope: string }) => x.scope === "team:core")) await sam.use("access_create_team", { name: "Core", handle: "core" });
+  return sam;
+}
+const composer = (page: Page, name: string) => page.getByRole("textbox", { name });
+/** A message in the conversation itself, and not in a thread beside it. */
+const says = (page: Page, text: string) => page.locator(".message:not(.beside *)", { hasText: text });
+/** Writes and sends as a person does. */
+async function write(page: Page, where: string, text: string): Promise<void> {
+  await composer(page, where).fill(text);
+  await page.keyboard.press("Enter");
+}
+const channelOf = (page: Page) => /\/chat\/c\/([^/?]+)/.exec(page.url())?.[1] ?? "";
+async function newChannel(page: Page, name: string, purpose: string): Promise<string> {
+  await page.getByRole("button", { name: "New channel" }).click();
+  await page.getByRole("textbox", { name: "Name" }).fill(name);
+  await page.getByRole("textbox", { name: "What it is for" }).fill(purpose);
+  await page.getByRole("button", { name: "Create channel" }).click();
+  await expect(page.getByRole("heading", { name })).toBeVisible();
+  return channelOf(page);
+}
+
+test("a team talks, turns talk into work, and decides, with an agent beside them", { tag: "@film" }, async ({ page, request }) => {
+  const sam = await core(request);
+  const ada = await Agent.join(request, "Ida", "core");
+  await signIn(page);
+  await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Talk" }).click();
+  await say(page, "Sam opens a channel for the work on payments.");
+  const channel = await newChannel(page, "payments", "Everything about charging customers");
+  await sam.use("chat_add_members", { channel, members: [ada.id] });
+
+  await write(page, "Write to payments", "Two customers were charged twice last night, both after a timeout.");
+  await expect(says(page, "charged twice")).toBeVisible();
+  await say(page, "Ida, an agent, reads along over MCP and answers. Sam does not reload anything.");
+  const found = await ada.use("chat_post", {
+    conversation: `channel:${channel}`,
+    text: "Found it. The second attempt has no key, so the bank takes it for a new payment:\n\n```ts\n// Same key, same payment\nawait bank.charge({ amount, key: order.id });\n```",
+  });
+  await expect(says(page, "Found it.")).toBeVisible();
+  await look(page);
+
+  await say(page, "Sam reacts, and asks a question in a thread.");
+  await says(page, "Found it.").hover();
+  await says(page, "Found it.").getByRole("button", { name: "React with 👍" }).click();
+  await expect(page.getByRole("button", { name: "👍 1, Sam" })).toHaveAttribute("aria-pressed", "true");
+  await says(page, "Found it.").hover();
+  await says(page, "Found it.").getByRole("link", { name: "Reply in thread" }).click();
+  await write(page, "Reply", "@ida does this happen anywhere else?");
+  await ada.use("chat_post", { conversation: `thread:${found.message.id}`, text: "Only here. I read every call to the bank." });
+  await expect(page.getByLabel("Thread", { exact: true }).getByText("Only here.")).toBeVisible();
+  await look(page);
+  await page.getByRole("link", { name: "Close" }).click();
+  await expect(page.getByRole("link", { name: "2 replies" })).toBeVisible();
+
+  await say(page, "This has to be fixed, so the message becomes a ticket, with its thread.");
+  await says(page, "Found it.").hover();
+  await says(page, "Found it.").getByRole("button", { name: "More for this message" }).click();
+  await page.getByRole("menuitem", { name: "Make a ticket" }).click();
+  await page.getByRole("textbox", { name: "Title" }).fill("Give every payment a key");
+  await page.getByRole("button", { name: "Make ticket" }).click();
+  await expect(says(page, "Found it.").getByRole("link", { name: /Give every payment a key/ })).toBeVisible();
+  await expect(says(page, "Found it.")).toContainText("Not started");
+
+  await say(page, "Ida claims it. The message shows how the ticket is doing.");
+  const { items } = await ada.use("tickets_list", { team: "core" });
+  const ticket = items.find((x: { title: string }) => x.title === "Give every payment a key").id;
+  const held = await ada.use("tickets_claim", { ticket });
+  await expect(says(page, "Found it.")).toContainText("In progress, Ida");
+  await look(page);
+
+  await say(page, "Ida cannot decide everything alone, and asks.");
+  await ada.use("decisions_ask", {
+    conversation: `channel:${channel}`,
+    question: "What do we do about the two double charges?",
+    options: [
+      { label: "Refund both today", consequence: "Two refunds, and a short note to each customer" },
+      { label: "Wait for the bank", consequence: "It may take a week" },
+    ],
+    recommended: 0,
+    about: [`ticket:${ticket}`],
+  });
+  const decision = page.getByRole("group", { name: "Decision" });
+  await expect(decision).toContainText("Waits for an answer");
+  await look(page);
+  await decision.getByRole("textbox", { name: "Why, if it helps" }).fill("They should not have to ask us");
+  await decision.getByRole("button", { name: /Refund both today/ }).click();
+  await expect(decision).toContainText("Decided: Refund both today");
+  await say(page, "The answer stays with the question. It can be found later, and from the ticket.");
+  await ada.use("tickets_finish", { ticket, epoch: (held.ticket ?? held).hold.epoch });
+  await expect(says(page, "Found it.")).toContainText("Done");
+  await says(page, "Found it.").getByRole("link", { name: /Give every payment a key/ }).first().click();
+  await expect(page.getByText("Made from")).toBeVisible();
+  await expect(page.getByRole("link", { name: /What do we do about the two double charges/ })).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/chat-ticket.png" });
+  await say(page, "Talk, ticket and decision are one record, whichever end you start from.");
+});
+
+test("nothing is lost, repeated or out of order when the connection drops", { tag: "@film" }, async ({ page, request, context }) => {
+  const sam = await core(request);
+  const ada = await Agent.join(request, "Kit", "core");
+  await signIn(page);
+  await open(page, "chat");
+  await say(page, "Sam opens a channel, and is about to lose the connection.");
+  const channel = await newChannel(page, "on-the-train", "Work from bad connections");
+  await sam.use("chat_add_members", { channel, members: [ada.id] });
+  await write(page, "Write to on-the-train", "I am on the train, so I may drop out.");
+  await expect(says(page, "I may drop out")).toBeVisible();
+  await expect(page.locator(".leaving")).toHaveCount(0);
+  await say(page, "Now the connection goes.");
+  await context.setOffline(true);
+  await expect(page.getByText("Not connected.")).toBeVisible();
+  await write(page, "Write to on-the-train", "First thought from the tunnel.");
+  await write(page, "Write to on-the-train", "And a second one.");
+  await expect(page.getByText("Not sent yet.")).toHaveCount(2);
+  await say(page, "Sam keeps writing. Both messages say that they are not sent yet.");
+  for (const text of ["Meanwhile, the tests are through.", "I also merged the small fix."]) await ada.use("chat_post", { conversation: `channel:${channel}`, text });
+  const [first] = (await sam.use("chat_read", { conversation: `channel:${channel}` })).messages;
+  await ada.use("chat_react", { message: first.id, emoji: "👋" });
+  await say(page, "Kit writes two messages and reacts to one. Sam cannot see that now.");
+  await page.screenshot({ path: "../evidence-out/chat-offline.png" });
+  await context.setOffline(false);
+  await expect(says(page, "the small fix")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Not sent yet.")).toHaveCount(0, { timeout: 15_000 });
+  await say(page, "Back online. What Sam missed has arrived, and both messages were sent.");
+  const texts = await page.locator(".message .said").allInnerTexts();
+  const kept = (await ada.use("chat_read", { conversation: `channel:${channel}` })).messages.map((m: { text: string }) => m.text);
+  expect(texts).toEqual(kept);
+  expect(kept).toEqual(["I am on the train, so I may drop out.", "Meanwhile, the tests are through.", "I also merged the small fix.", "First thought from the tunnel.", "And a second one."]);
+  await expect(page.getByRole("button", { name: "👋 1, Kit" })).toBeVisible();
+
+  // The page closes while offline. The message is still there afterwards, and is sent once.
+  await context.setOffline(true);
+  await write(page, "Write to on-the-train", "Written just before the battery died.");
+  await expect(page.getByText("Not sent yet.")).toBeVisible();
+  await say(page, "This time the browser closes before anything is sent.");
+  await page.route("**/chat.post", (r) => r.abort());
+  await context.setOffline(false);
+  await page.reload();
+  await expect(page.locator(".leaving")).toContainText("battery died");
+  await page.unroute("**/chat.post");
+  await expect(page.locator(".leaving")).toHaveCount(0, { timeout: 15_000 });
+  await expect(says(page, "battery died")).toHaveCount(1);
+  await say(page, "Opened again, the message was still waiting. It is sent once, and every device sees the same.");
+  const after = (await ada.use("chat_read", { conversation: `channel:${channel}` })).messages;
+  expect(after.filter((m: { text: string }) => m.text.includes("battery"))).toHaveLength(1);
+
+  // One that is refused stays, with the reason, until Sam decides.
+  await context.setOffline(true);
+  await write(page, "Write to on-the-train", "Too late for this one.");
+  await sam.use("chat_archive_channel", { channel, archived: true });
+  await say(page, "The last case: while Sam is away, someone archives the channel.");
+  await context.setOffline(false);
+  await expect(page.locator(".not-sent")).toContainText("archived", { timeout: 15_000 });
+  await page.screenshot({ path: "../evidence-out/chat-not-sent.png" });
+  await say(page, "The message cannot be sent. It is kept, with the reason and what can be done.");
+  await sam.use("chat_archive_channel", { channel, archived: false });
+  await page.getByRole("button", { name: "Send again" }).click();
+  await expect(page.locator(".leaving")).toHaveCount(0);
+  await expect(says(page, "Too late for this one.")).toHaveCount(1);
+});
+
+test("someone who was away sees what matters first, and is not disturbed while off", { tag: "@film" }, async ({ page, request }) => {
+  const sam = await core(request);
+  const lin = await Agent.join(request, "Linnea", "core");
+  const ada = await Agent.join(request, "Rui", "core");
+  const { id: channel } = await sam.use("chat_create_channel", { name: "release-9", purpose: "Getting version 9 out", members: [lin.id, ada.id] });
+  const at = `channel:${channel}`;
+  await sam.use("chat_post", { conversation: at, text: "I am away until tomorrow. Please go on without me." });
+  await signIn(page);
+  await say(page, "Sam was away. Meanwhile the others went on.");
+  const post = async (who: Agent, text: string) => (await who.use("chat_post", { conversation: at, text })).message;
+  await post(lin, "Morning. Version 9 is branched.");
+  for (const n of [1, 2, 3, 4, 5]) await post(ada, `Test round ${n} of 5 passed.`);
+  const question = await post(lin, "Should the old address keep working after the release?");
+  await ada.use("chat_post", { conversation: `thread:${question.id}`, text: "For a month, I would say." });
+  await post(lin, "@sam the release note still needs your name for the new price list.");
+  await lin.use("decisions_ask", {
+    conversation: at,
+    question: "Release on Thursday or on Monday?",
+    options: [{ label: "Thursday", consequence: "Support is fully there" }, { label: "Monday", consequence: "Two more days of testing" }],
+    ask: [(await sam.use("access_me", {})).id],
+  });
+  await open(page, "chat");
+  await expect(page.getByRole("heading", { name: "Unread" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /release-9 \d+ new messages/ })).toBeVisible();
+  await say(page, "Everything unread is in one place, by conversation.");
+  await page.screenshot({ path: "../evidence-out/chat-unread.png" });
+  await page.getByRole("link", { name: /release-9 \d+ new messages/ }).click();
+  await expect(page.locator(".new")).toBeVisible();
+  await say(page, "In the channel, a line marks where Sam stopped reading.");
+  await page.getByRole("link", { name: "Catch up" }).click();
+  const list = page.locator(".highlights li");
+  await expect(list.first()).toBeVisible();
+  await expect(page.locator(".highlights")).toContainText("Mentions you");
+  await say(page, "Catch up lists what matters: what Sam was asked, and the decision that waits. Each line is a real message.");
+  await list.filter({ hasText: "price list" }).getByRole("button").click();
+  await expect(page.locator('.message[data-here="true"]')).toContainText("price list");
+  await look(page);
+  await say(page, "Rui's five reports in a row can be folded, and muted apart from people.");
+  await page.getByRole("link", { name: /3 members/ }).click();
+  await page.getByRole("checkbox", { name: "Mute only automation" }).check();
+  await expect(page.getByRole("checkbox", { name: "Mute only automation" })).toBeChecked();
+
+  await say(page, "Sam needs an hour without interruptions.");
+  await page.getByRole("button", { name: "Set status" }).click();
+  await page.getByRole("button", { name: "1 hour" }).click();
+  await expect(page.getByText(/On until/)).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).first().click();
+  const before = (await sam.use("chat_overview", {})).mentions;
+  await post(lin, "@sam no hurry with this one.");
+  await expect(says(page, "no hurry")).toBeVisible();
+  expect((await sam.use("chat_overview", {})).mentions).toBe(before);
+  await say(page, "A mention now waits until the hour is over. It is in the channel, and does not call.");
+  await page.getByRole("button", { name: "Not disturbed" }).click();
+  await page.getByRole("button", { name: "Turn off" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).first().click();
+
+  await page.getByRole("link", { name: "Search", exact: true }).click();
+  await say(page, "Finding what someone said about the old address.");
+  await page.getByRole("searchbox", { name: "Words" }).fill("old address");
+  await page.getByLabel("From", { exact: true }).selectOption({ label: "Linnea" });
+  await expect(page.locator(".excerpt")).toHaveCount(1);
+  await page.screenshot({ path: "../evidence-out/chat-search.png" });
+  await say(page, "By words, person, place, date, and what is attached.");
+});
+
+test("a ticket's discussion is one conversation, on its page and in a channel", { tag: "@film" }, async ({ page, request }) => {
+  const sam = await core(request);
+  const ada = await Agent.join(request, "Ola", "core");
+  const ticket = await sam.use("tickets_create", { team: "core", title: "Receipts in the customer's language", description: "Not only in English.", priority: 1 });
+  const { id: channel } = await sam.use("chat_create_channel", { name: "receipts", purpose: "", members: [ada.id] });
+  await signIn(page);
+  await say(page, "A ticket has its own discussion, on its own page.");
+  await open(page, `tickets/t/${ticket.id}`);
+  await write(page, "Write a comment", "Which languages do we need first?");
+  await expect(says(page, "Which languages")).toBeVisible();
+  await say(page, "The team would rather follow it in a channel.");
+  await open(page, `chat/c/${channel}?show=details`);
+  await page.getByRole("button", { name: "Follow in channel" }).click();
+  await page.getByRole("textbox", { name: "Ticket, pull request or run" }).fill(`ticket:${ticket.id}`);
+  await page.getByRole("button", { name: "Follow here" }).click();
+  const shown = page.locator(".message").first();
+  await expect(shown).toContainText("Receipts in the customer's language");
+  await expect(shown.getByRole("link", { name: "1 reply" })).toBeVisible();
+  await ada.use("chat_post", { conversation: `ticket:${ticket.id}`, text: "Spanish and Portuguese. That is four out of five customers." });
+  await expect(shown.getByRole("link", { name: "2 replies" })).toBeVisible();
+  await say(page, "Ola answered on the ticket, and the channel knows. It is the same conversation.");
+  await shown.getByRole("link", { name: "2 replies" }).click();
+  await expect(says(page, "Spanish and Portuguese")).toBeVisible();
+  await say(page, "And it is all on the ticket, where the next person will look.");
+});
