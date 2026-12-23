@@ -10,6 +10,9 @@ checks run on the last of them, and main moves to it in a single step.
              which is written down with the label "land-next". One that fails alone is out, and is told.
 
 A pull request is ready when it is labelled and GitHub's own checks passed on its newest commit.
+
+One that lost to a conflict with main gets the label "land-first" too. Once it is solved and labelled
+again, those that would conflict with it wait while its checks run, so that it does not lose twice.
 """
 
 import json
@@ -20,7 +23,7 @@ import sys
 import land
 from land import git, names, run
 
-READY, NEXT = "land", "land-next"
+READY, NEXT, FIRST = "land", "land-next", "land-first"
 REPO = os.environ.get("GITHUB_REPOSITORY", "")
 WORKFLOWS = ".github/workflows"
 
@@ -60,22 +63,32 @@ def out(number, why):
 
 
 def passed(sha):
+    """Whether its own checks passed. None while they run."""
     runs = [r for r in pages(f"commits/{sha}/check-runs?check_name=checked", "check_runs") if r["app"]["slug"] == "github-actions"]
-    return bool(runs) and max(runs, key=lambda r: r["id"])["conclusion"] == "success"
+    newest = max(runs, key=lambda r: r["id"])["conclusion"] if runs else None
+    return newest and newest == "success"
 
 
 def ready():
-    """Who goes together now, the oldest first."""
+    """Who goes together now, in order, and who is only waiting for its checks but goes first."""
     pulls = [p for p in pages("pulls?state=open&base=main") if READY in labels(p)
              # Only branches of this repository: a fork must not get its code onto main this way.
              and p["head"]["repo"] and p["head"]["repo"]["full_name"] == REPO and not p["draft"]]
-    pulls = sorted((p for p in pulls if passed(p["head"]["sha"])), key=lambda p: p["number"])
-    return [p for p in pulls if NEXT in labels(p)] or pulls
+    pulls.sort(key=lambda p: (FIRST not in labels(p), p["number"]))
+    how = {p["number"]: passed(p["head"]["sha"]) for p in pulls}
+    done = [p for p in pulls if how[p["number"]]]
+    first = [p for p in pulls if how[p["number"]] is None and FIRST in labels(p)]
+    return [p for p in done if NEXT in labels(p)] or done, first
 
 
-def stack(main, pulls):
+def stack(main, pulls, first=()):
     """One commit for each on top of main. Returns the last, who is in it, and who conflicts with main."""
     top, together, conflicts = main, [], []
+    kept = main  # main with those that go first
+    for p in first:
+        git("checkout", "-q", "--detach", kept)
+        if land.bring_in(p["head"]["sha"]):
+            kept = git("rev-parse", "HEAD")
     for p in pulls:
         number, sha = p["number"], p["head"]["sha"]
         land.have(sha)
@@ -83,7 +96,12 @@ def stack(main, pulls):
             continue  # GitHub lets no workflow change these, so land.sh lands them from where it runs
         git("checkout", "-q", "--detach", top)
         if land.bring_in(sha):
-            top = git("commit-tree", land.tree("HEAD"), "-p", top, "-p", sha, "-m", f"{p['title']} (#{number})")
+            made = land.tree("HEAD")
+            git("checkout", "-q", "--detach", kept)
+            if kept != main and not land.bring_in(sha):
+                print(f"#{number} waits, because it conflicts with one that goes first.")
+                continue
+            top = git("commit-tree", made, "-p", top, "-p", sha, "-m", f"{p['title']} (#{number})")
             together.append(p)
             continue
         git("checkout", "-q", "--detach", main)
@@ -105,12 +123,14 @@ def tell(**values):
 
 
 def pick():
-    pulls = ready()
+    pulls, first = ready()
     print("Ready:", names(p["number"] for p in pulls))
+    if first:
+        print("Going first once checked:", names(p["number"] for p in first))
     if not pulls:
         return tell(numbers="", conflicts="")
     main = git("rev-parse", "origin/main")
-    top, together, conflicts = stack(main, pulls)
+    top, together, conflicts = stack(main, pulls, first)
     print("Together:", names(p["number"] for p in together))
     if together:
         git("branch", "-f", "landing", top)
@@ -123,7 +143,8 @@ def tell_conflicts():
         pull = api(f"pulls/{number}")
         # It may have been told already, or solved meanwhile.
         if READY in labels(pull) and pull["head"]["sha"] == sha:
-            out(int(number), "The branch conflicts with main. Merge main into it and resolve that.")
+            out(int(number), "The branch conflicts with main. Merge main into it and resolve that. It then goes before those it conflicts with.")
+            api(f"issues/{number}/labels", "-X", "POST", "-f", f"labels[]={FIRST}")
 
 
 def finish():
@@ -135,8 +156,8 @@ def finish():
     main, top, result, link = (os.environ[x] for x in ("MAIN", "TOP", "RESULT", "LINK"))
     if result == "cancelled":
         return
+    git("fetch", "-q", "landing.bundle", "landing")
     if result == "success":
-        git("fetch", "-q", "landing.bundle", "landing")
         git("merge-base", "--is-ancestor", main, top)
         moved = run("git", "push", "origin", f"{top}:refs/heads/main", f"--force-with-lease=refs/heads/main:{main}", ok=True)
         if moved.returncode == 0:
@@ -150,7 +171,9 @@ def finish():
                 raise SystemExit("GitHub refused to move main.")
             print("main moved meanwhile. Testing again.")
     elif len(numbers) == 1:
-        out(numbers[0], f"These checks fail on main with only this pull request: {link}. Fix them.")
+        # What was pushed meanwhile was not tested, and stays in line.
+        if api(f"pulls/{numbers[0]}")["head"]["sha"] == git("rev-parse", f"{top}^2"):
+            out(numbers[0], f"These checks fail on main with only this pull request: {link}. Fix them.")
     else:
         half = numbers[: len(numbers) // 2]
         print("They fail together. Next:", names(half))

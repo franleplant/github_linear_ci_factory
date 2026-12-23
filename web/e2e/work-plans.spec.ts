@@ -142,3 +142,51 @@ test("a team plans its work into cycles", { tag: "@film" }, async ({ page }) => 
   await expect(page.getByRole("link", { name: /Build the cart/ })).toBeVisible();
   await say(page, "What is not finished when it ends goes on to the next one, and the ticket shows how often that happened.");
 });
+
+test("everything common on a ticket is done from the keyboard, or found in the command menu", async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  await boss.use("projects_create", { name: "Autumn sale", teams: ["shop"] });
+  const one = await boss.use("tickets_create", { team: "shop", title: "Paint the window", unrelated: true });
+  await boss.use("tickets_create", { team: "shop", title: "Buy the paint", unrelated: true });
+  await signIn(page);
+  await open(page, `tickets/t/${one.id}`);
+  await expect(page.getByRole("heading", { name: "Paint the window" })).toBeVisible();
+  const pick = async (keys: string[], menu: string, choice: string) => {
+    for (const k of keys) await page.keyboard.press(k);
+    await expect(page.getByRole("menu", { name: menu })).toBeVisible();
+    // Typing in a menu goes to the choice that starts with it.
+    await page.keyboard.type(choice);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+  };
+  await pick(["p"], "Change priority", "Urgent");
+  await pick(["a"], "Change assignee", "Sam");
+  await pick(["s"], "Change status", "In progress");
+  await pick(["t", "p"], "Change project", "Autumn");
+  const facts = page.locator("dl", { hasText: "Assignee" }).first();
+  for (const now of ["Urgent", "Sam", "In progress", "Autumn sale"]) await expect(facts).toContainText(now);
+  await expect.poll(async () => (await boss.use("tickets_get", { ticket: one.id })).ticket).toMatchObject({ priority: 0, category: "in_progress" });
+
+  await page.keyboard.press("l");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("Buy");
+  await page.getByRole("option", { name: /Buy the paint/ }).waitFor();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("region", { name: "Waits on" }).or(page.locator("section", { hasText: "Waits on" })).first()).toContainText("Buy the paint");
+
+  const menu = async (words: string) => {
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox", { name: "Find a page, action or object" }).fill(words);
+    await page.keyboard.press("Enter");
+  };
+  await menu("change priority");
+  await expect(page.getByRole("menu", { name: "Change priority" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await menu("cancel ticket");
+  await expect(page.getByRole("dialog", { name: "Cancel ticket" })).toContainText("Why it is not needed");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.keyboard.press("?");
+  for (const what of ["Edit", "Change status", "Change priority", "Change project", "Add a link", "Copy link"]) await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" }).getByText(what, { exact: true })).toBeVisible();
+});
