@@ -98,7 +98,7 @@ impl Server {
         let mut c = self.connect().ok()?;
         write!(
             c,
-            "POST /api/acme/{op} HTTP/1.1\r\nhost: localhost\r\nauthorization: Bearer {token}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+            "POST /api/v1/acme/{op} HTTP/1.1\r\nhost: localhost\r\nauthorization: Bearer {token}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
             body.len()
         )
         .ok()?;
@@ -131,7 +131,8 @@ fn a_server_told_to_stop_finishes_what_was_begun_and_lets_listeners_go() {
     let mut s = place.serve();
 
     let mut news = s.connect().unwrap();
-    write!(news, "GET /api/acme/follow HTTP/1.1\r\nhost: localhost\r\nauthorization: Bearer {token}\r\n\r\n").unwrap();
+    write!(news, "GET /api/v1/acme/follow HTTP/1.1\r\nhost: localhost\r\nauthorization: Bearer {token}\r\n\r\n")
+        .unwrap();
     let mut news = BufReader::new(news);
     let mut line = String::new();
     news.read_line(&mut line).unwrap();

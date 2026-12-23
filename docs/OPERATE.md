@@ -64,22 +64,22 @@ docker compose exec server plumbline backup --to /backups --keep 14
 
 People go on working meanwhile. A backup holds the database as it was at one moment and every file it refers to. Files are shared between the backups in one directory, so a later one adds only what is new. Do this every day, for example with cron, and copy the directory to another place.
 
-**Keep the keys apart from the backups.** They are not in them, because together they open every secret. Keep a copy of `.env`, and of `signing-key` and `ssh-host-key`:
+**Keep the keys apart from the backups.** They are not in them, because together they open every secret. Keep a copy of `.env`, and of `signing-key`, `ssh-host-key` and `server-key`:
 
 ```sh
-docker compose cp server:/var/lib/plumbline/plumbline-files/signing-key .
-docker compose cp server:/var/lib/plumbline/plumbline-files/ssh-host-key .
+docker compose exec -T server tar c -C plumbline-files --ignore-failed-read signing-key ssh-host-key server-key > keys.tar
 ```
 
-Without `SECRETS_KEY`, the secrets of workflows have to be entered again. Without the others, commits are signed with a new key from then on, and people who use SSH are warned that the server changed.
+Without `SECRETS_KEY`, the secrets of workflows have to be entered again. Without the others, commits are signed with a new key from then on, people who use SSH are warned that the server changed, and whoever gets web requests from Plumbline needs the new key to check them. With S3, `server-key` is in the bucket.
 
 ## Restoring
 
-Into an empty installation, with the `.env` you kept:
+Into an empty installation, with the `.env` and `keys.tar` you kept:
 
 ```sh
 docker compose up --detach --wait database
 docker compose run --rm --no-deps server restore --from /backups/2026-12-23T094100Z
+docker compose run --rm --no-deps -T --entrypoint tar server x -C plumbline-files < keys.tar
 docker compose up --detach --wait
 ```
 

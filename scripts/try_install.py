@@ -42,10 +42,17 @@ class Install:
         (folder / "backups").chmod(0o777)
         (folder / ".env").write_text("".join(f"{k}={v}\n" for k, v in settings.items()))
 
-    def compose(self, *args: str, quiet: bool = True) -> str:
+    def command(self, *args: str) -> list[str]:
         command = ["docker", "compose", "-p", "plumbline-try", "-f", str(TOP / "deploy/compose.yaml")]
         # The second server of one machine can not have the same port for SSH.
         command += ["-f", str(self.folder / "more.yaml"), "--env-file", str(self.folder / ".env"), *args]
+        return command
+
+    def pipe(self, args: list[str], give: bytes | None = None) -> bytes:
+        return subprocess.run(self.command(*args), input=give, stdout=subprocess.PIPE, check=True).stdout
+
+    def compose(self, *args: str, quiet: bool = True) -> str:
+        command = self.command(*args)
         done = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE if quiet else None, text=True)
         if done.returncode:
             sys.exit(f"{' '.join(args)} failed:\n{done.stdout}\n{done.stderr or ''}")
@@ -59,7 +66,7 @@ def ask(token: str, op: str, give: dict, key: str | None = None) -> dict:
     headers = {"authorization": f"Bearer {token}", "content-type": "application/json"}
     if key:
         headers["idempotency-key"] = key
-    request = urllib.request.Request(f"{URL}/api/try/{op}", json.dumps(give).encode(), headers)
+    request = urllib.request.Request(f"{URL}/api/v1/try/{op}", json.dumps(give).encode(), headers)
     with urllib.request.urlopen(request, timeout=90) as answer:
         return json.load(answer)["output"]
 
@@ -215,13 +222,21 @@ def main() -> None:
         print("== Backing up, losing everything, and restoring")
         i.compose("up", "--detach", "--wait", "--no-build", "--scale", "server=1", "server")
         print("  " + i.compose("exec", "server", "plumbline", "backup", "--to", "/backups", "--keep", "7"))
+        names = ("signing-key", "ssh-host-key", "server-key")
+        kept = ["-C", "plumbline-files", "--ignore-failed-read"]
+        (folder / "keys.tar").write_bytes(i.pipe(["exec", "-T", "server", "tar", "c", *kept, *names]))
+        prints = ["exec", "-T", "server", "sh", "-c", "cd plumbline-files && sha256sum *-key"]
+        keys = i.compose(*prints)
         before = titles(token)
         i.compose("down", "--volumes")
         i.compose("up", "--detach", "--wait", "database")
         backup = sorted(p.name for p in (folder / "backups").iterdir() if p.name != "files")[-1]
         restore = ["run", "--rm", "--no-deps", "server", "restore", "--from", f"/backups/{backup}"]
         print("  " + i.compose(*restore).splitlines()[0])
+        put = ["run", "--rm", "--no-deps", "-T", "--entrypoint", "tar", "server", "x", "-C", "plumbline-files"]
+        i.pipe(put, (folder / "keys.tar").read_bytes())
         i.compose("up", "--detach", "--wait", "--no-build")
+        check("the keys are the same as before", "signing-key" in keys and i.compose(*prints) == keys)
         check("every ticket is back, and the same access token works", titles(token) == before)
         check("nothing is damaged", "is whole" in i.compose("exec", "server", "plumbline", "check"))
     finally:
