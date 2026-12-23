@@ -176,6 +176,9 @@ fn examples(text: &str) -> impl Iterator<Item = &str> {
     blocks(text, "sh").flat_map(str::lines)
 }
 
+/// Stands in examples where a person has to agree to a proposed rule. Someone does then.
+const AGREES: &str = "# A person agrees to it in Plumbline, under Agents, Rules.";
+
 /// Shown only as refused, until what they need is there. Take them out then, and show them working.
 const NOT_YET: &[(&str, &str)] = &[
     ("chat.connect_channel", "needs a second organization, and guides have one"),
@@ -237,7 +240,14 @@ fn every_example_in_the_guides_works() {
         // What the tests say, one run after another, for guides that show it.
         let mut reports: Vec<&str> = blocks(text, "xml").filter(|b| name(b).is_none()).collect();
         let machine = (!reports.is_empty()).then(|| server.attach());
-        for line in examples(text).filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
+        for line in examples(text).filter(|l| !l.trim().is_empty()) {
+            if line.starts_with(AGREES) {
+                server.a_person_agrees();
+                continue;
+            }
+            if line.starts_with('#') {
+                continue;
+            }
             let (said, op) = shell.line(line);
             server.nothing_answers();
             if let Some(m) = &machine {

@@ -106,6 +106,19 @@ impl Server {
         Server { url, engine, clock, store, lose, folder, files, _runtime: runtime }
     }
 
+    /// Sam agrees on screen to the rule that was proposed last.
+    pub fn a_person_agrees(&self) {
+        let now = self.clock.load(Ordering::SeqCst);
+        let who = self.run(&["access", "me", "--only", "id"]).out.trim().to_owned();
+        let sam = kernel::Actor { in_person: true, ..kernel::Actor::member(&who, "web") };
+        let ask = |op: &str, input, key: &str| {
+            sim::world::insist(&self.engine, "acme", &sam, op, input, key, now).unwrap().output
+        };
+        let p = ask("rules.list", json!({}), "list")["proposed"][0].clone();
+        let input = json!({ "proposal": p["id"], "version": p["version"] });
+        ask("rules.agree", input.clone(), &input.to_string());
+    }
+
     /// Does what the server does in the background, with the rest of the internet switched off.
     pub fn nothing_answers(&self) {
         let now = self.clock.load(Ordering::SeqCst);
