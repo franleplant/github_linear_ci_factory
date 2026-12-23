@@ -110,6 +110,11 @@ pub struct Finished {
     pub by: String,
     pub at: u64,
 }
+pub struct AllFinished {
+    pub items: Vec<Finished>,
+    /// There was more than was looked at.
+    pub more: bool,
+}
 /// Something that landed since you last looked.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct LandedThing {
@@ -147,9 +152,8 @@ pub struct Desk {
     pub kinds: &'static [&'static str],
     /// What an agent is doing, as far as whoever asks can see it.
     pub doing: fn(&View, &str) -> Result<Vec<AgentWork>, Fault>,
-    /// What was finished after a time, as far as whoever asks can see it, the latest first,
-    /// and whether there was more than was looked at.
-    pub finished: fn(&View, u64) -> Result<(Vec<Finished>, bool), Fault>,
+    /// What was finished after a time, as far as whoever asks can see it, the latest first.
+    pub finished: fn(&View, u64) -> Result<AllFinished, Fault>,
 }
 
 operation!(Show: Nothing => Home, "home.show", "Now", "What needs you now: decisions, reviews, your tickets and changes, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit.");
@@ -182,9 +186,10 @@ impl Query for Show {
         agents.sort_by_key(|a| (!a.work.iter().any(|w| w.stuck), a.work.is_empty(), a.agent.clone()));
         let last_visit = v.get::<Visit>(&me)?.map_or(v.now().saturating_sub(DAY), |s| s.since);
         let theirs: BTreeSet<&str> = agents.iter().map(|a| a.agent.as_str()).collect();
-        let (finished, mut more_landed) = (desk.finished)(v, last_visit)?;
+        let finished = (desk.finished)(v, last_visit)?;
+        let mut more_landed = finished.more;
         let mut landed = Vec::new();
-        for f in finished {
+        for f in finished.items {
             let why = if f.by == me {
                 LandedWhy::Yours
             } else if theirs.contains(f.by.as_str()) {

@@ -1,7 +1,7 @@
 //! What needs someone in each area. An area where something can wait for a person adds it here. See
 //! `inbox::home`.
 
-use ::inbox::home::{Action, AgentWork, Desk, Finished, Need, NeedKind};
+use ::inbox::home::{Action, AgentWork, AllFinished, Desk, Finished, Need, NeedKind};
 use ::pulls::model::Review;
 use ::pulls::{Pull, State};
 use kernel::access::TeamMember;
@@ -177,18 +177,20 @@ fn doing(v: &View, agent: &str) -> Result<Vec<AgentWork>, Fault> {
 }
 
 /// Pull requests that merged.
-fn finished(v: &View, after: u64) -> Result<(Vec<Finished>, bool), Fault> {
+fn finished(v: &View, after: u64) -> Result<AllFinished, Fault> {
     let (mut all, mut next) = (Vec::new(), None);
     while all.len() < MERGED {
         let page = v.by::<Pull>("merged", &(), next.as_deref(), MOST)?;
         for p in page.items {
-            let Some(at) = p.landed.as_ref().map(|l| l.at).filter(|at| *at > after) else { return Ok((all, false)) };
+            let Some(at) = p.landed.as_ref().map(|l| l.at).filter(|at| *at > after) else {
+                return Ok(AllFinished { items: all, more: false });
+            };
             all.push(Finished { about: p.subject(), place: p.scope(), by: p.author.member, at, title: p.title });
         }
         next = page.next;
         if next.is_none() {
-            return Ok((all, false));
+            return Ok(AllFinished { items: all, more: false });
         }
     }
-    Ok((all, true))
+    Ok(AllFinished { items: all, more: true })
 }
