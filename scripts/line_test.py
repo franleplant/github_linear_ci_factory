@@ -38,7 +38,7 @@ class Hub:
     """What line.py asks of GitHub, and what it told it."""
 
     def __init__(self):
-        self.pulls, self.comments, self.asked, self.red = {}, {}, [], set()
+        self.pulls, self.comments, self.asked, self.red, self.running = {}, {}, [], set(), set()
 
     def open(self, number, files, labels=("land",), fork=False, red=False, base="origin/main"):
         author = work / "author"
@@ -63,7 +63,7 @@ class Hub:
         if m := re.fullmatch(r"pulls/(\d+)", path):
             return self.pulls[int(m[1])]
         if m := re.match(r"commits/(\w+)/check-runs", path):
-            return {"check_runs": [{"id": 1, "app": {"slug": "github-actions"}, "conclusion": "failure" if m[1] in self.red else "success"}]}
+            return {"check_runs": [{"id": 1, "app": {"slug": "github-actions"}, "conclusion": "failure" if m[1] in self.red else None if m[1] in self.running else "success"}]}
         if path.startswith("actions/"):
             self.asked.append(path.split("/")[2])
             return None
@@ -167,8 +167,23 @@ def a_conflict_waits_for_the_one_before_and_is_told_later(hub):
         hub.open(33, {"shared": "A\nC\n"})
 
     hub.open(33, {"shared": "C\n"}, base="origin/main~1")
-    assert turn(hub, solve) == [] and "conflicts with main" in hub.comments[32] and not hub.labels(32)
+    assert turn(hub, solve) == [] and "conflicts with main" in hub.comments[32] and hub.labels(32) == {"land-first"}
     assert 33 not in hub.comments and turn(hub) == [33]
+
+
+def who_lost_to_a_conflict_goes_before_those_it_conflicts_with(hub):
+    hub.open(51, {"other": "A\n"})
+    hub.open(52, {"areas/d1": ""})
+    hub.open(53, {"other": "B\n"}, labels=("land", "land-first"))
+    sha = hub.pulls[53]["head"]["sha"]
+    hub.running.add(sha)
+    assert turn(hub) == [52] and not hub.comments
+    hub.running.clear()
+    assert turn(hub) == [53] and turn(hub) == [] and 51 in hub.comments
+    # One whose checks fail holds up nobody.
+    hub.open(54, {"other": "C\n"})
+    hub.open(55, {"other": "D\n"}, labels=("land", "land-first"), red=True)
+    assert turn(hub) == [54]
 
 
 def nothing_lands_when_main_moved_meanwhile(hub):
@@ -188,7 +203,8 @@ write(work / "author", {"areas/base": "", "shared": "1\n"})
 sh("git", "push", "-q", "origin", "HEAD:main", at=work / "author")
 sh("git", "fetch", "-q", "origin", at=work / "author")
 for test in (those_ready_land_in_one_step, the_one_at_fault_is_found_and_the_others_land, two_that_clash_land_one,
-             a_conflict_waits_for_the_one_before_and_is_told_later, nothing_lands_when_main_moved_meanwhile):
+             a_conflict_waits_for_the_one_before_and_is_told_later,
+             who_lost_to_a_conflict_goes_before_those_it_conflicts_with, nothing_lands_when_main_moved_meanwhile):
     sh("git", "fetch", "-q", "origin", at=work / "author")
     test(Hub())
     print("PASS ", test.__name__)
