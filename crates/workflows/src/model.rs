@@ -12,6 +12,9 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[allow(clippy::trivially_copy_pass_by_ref)]
+fn yes() -> bool {
+    true
+}
 fn is_false(b: &bool) -> bool {
     !b
 }
@@ -324,6 +327,10 @@ pub struct Run {
     pub under: Vec<(String, u64)>,
     /// It has executed or read untrusted content (ACC-14).
     pub untrusted: bool,
+    /// It was so from its beginning, by what started it or the version it is about. Doing all of it again
+    /// begins the same way, and not with what its own steps read later.
+    #[serde(default = "yes")]
+    pub began_untrusted: bool,
     /// Its version is one that only a branch has, and not the one in force.
     #[serde(default, skip_serializing_if = "is_false")]
     pub edited: bool,
@@ -496,6 +503,10 @@ pub struct StepRun {
     pub started_at: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_at: Option<u64>,
+    /// The addresses outside, apart from sources of packages, that its programs were connected to. The first
+    /// makes the run untrusted.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reached: Vec<String>,
     /// When its attempt, its wait, or the delay before trying again is over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until: Option<u64>,
@@ -557,6 +568,7 @@ impl Record for StepRun {
         let mut all = Vec::new();
         if let (StepState::Pending | StepState::Running, Some(seq)) = (self.state, self.offered) {
             all.push(index("offered", (&self.machines, seq)));
+            all.push(index("offered_at", (&self.machines, &self.place.0, seq)));
         }
         if let (StepState::Running, Some(h)) = (self.state, &self.hold) {
             all.push(index("held", (&h.runner,)));

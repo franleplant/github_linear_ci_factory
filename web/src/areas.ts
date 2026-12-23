@@ -4,6 +4,7 @@ import { home } from "./areas/home/area";
 import { inbox } from "./areas/inbox/area";
 import { outgoing } from "./areas/outgoing/area";
 import { activity } from "./areas/activity/area";
+import { imports } from "./areas/imports/area";
 import { members } from "./areas/access/area";
 import { programs } from "./areas/programs/area";
 import { agents } from "./areas/agents/area";
@@ -40,6 +41,7 @@ export const areas: Area[] = [
   activity,
   programs,
   outgoing,
+  imports,
   organization,
   chat,
 ];

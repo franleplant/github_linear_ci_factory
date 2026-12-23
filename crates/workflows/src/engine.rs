@@ -287,10 +287,12 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         return Ok(Err((Reason::Paused, "The repository is archived.".into())));
     }
     let per_hour = usize::try_from(d.limits.per_hour()).unwrap_or(usize::MAX);
-    let latest = tx.by::<Run>("workflow", &(&w.id,), None, per_hour)?.items;
     let counts = !alone && s.trial.is_none();
-    if counts && latest.len() == per_hour && latest.last().is_some_and(|r| tx.now().saturating_sub(r.created_at) < HOUR)
-    {
+    // The newest are first. If the last that is allowed is too recent, all before it are.
+    let last = tx.as_system("how often it ran is only counted", |tx| {
+        tx.nth_by::<Run>("workflow", &(&w.id,), per_hour.saturating_sub(1))
+    })?;
+    if counts && last.is_some_and(|r| tx.now().saturating_sub(r.created_at) < HOUR) {
         return Ok(Err((Reason::TooMany, format!("It already started {per_hour} times in the last hour."))));
     }
     let about = match &d.subject {
@@ -365,6 +367,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         within: s.within,
         under: s.under,
         untrusted,
+        began_untrusted: untrusted,
         edited: s.edited,
         rehearsal: s.rehearsal,
         cases,
@@ -483,6 +486,7 @@ fn fresh(run: &Run, at: u64, item: u64, step: &Step, each: Option<Value>) -> Ste
         runner: None,
         started_at: None,
         ended_at: None,
+        reached: Vec::new(),
         until: None,
         output: Value::Null,
         awaits: None,
@@ -519,7 +523,11 @@ pub fn start_queued(tx: &mut Tx, workflow: &str) -> Result<(), Fault> {
             // Those for deployments come first in line, and need no place of their own.
             if run.only().is_none()
                 && run.trial.is_none()
-                && tx.by::<Run>("active", &(workflow,), None, most)?.items.len() >= most
+                && tx
+                    .as_system("how many run is only counted", |v| {
+                        v.nth_by::<Run>("active", &(workflow,), most.saturating_sub(1))
+                    })?
+                    .is_some()
             {
                 return Ok(());
             }
@@ -1229,7 +1237,7 @@ impl Doing {
             return Ok(());
         }
         // Shown next to the result of the version in force, and never in its place (CODE-17).
-        let name = &if self.run.edited { format!("{name} (as changed)") } else { name.clone() };
+        let name = &if self.run.edited { format!("{name}{}", rules::branch::AS_CHANGED) } else { name.clone() };
         let key = (contents.repo.clone(), contents.commit.clone(), name.clone());
         let mut c = tx.get::<Check>(&key)?.unwrap_or_else(|| Check {
             contents: contents.clone(),

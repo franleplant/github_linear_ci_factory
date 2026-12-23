@@ -1,0 +1,51 @@
+# The journeys of section 5. `scripts/check.sh journeys` goes through them, `JOURNEYS=1 scripts/record.sh j1` films one.
+
+[[claim]]
+supports = ["J1"]
+claim = "Someone writes in a channel that something is wrong. An agent makes a ticket and answers in the thread, a second one repairs it and shows it with a test and two films, a third one reviews, the queue tests it and merges it. The ticket closes, the thread gets both films, and the pull request says which rules allowed it. Nobody acts after the message."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/journeys/j1.spec.ts"
+check = "J1: a bug reported in chat is fixed, reviewed, tested and merged, and nobody had to act"
+limits = "A script stands in for the model, so it does not show that a model finds the cause by itself. Everything the agents do is real: operations, commits, commands in containers, tests and films. One small repository, and one bug."
+completes = true
+
+[[claim]]
+supports = ["J3"]
+claim = "An agent gets a failing test to pass by loosening the property. The pull request opens with a warning that names it and shows both versions, another agent cannot accept it, and it does not merge. After a person says no, the agent restores the property and repairs the code, and only then it merges."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/journeys/j3.spec.ts"
+check = "J3: a change that weakens its own checks is caught"
+limits = "A script stands in for the model. One kind of weakening, a changed assertion in JavaScript. Other kinds have tests in crates/evidence."
+completes = true
+
+[[claim]]
+supports = ["J2"]
+claim = "A person opens a change of more than 2,000 lines. The first screen says what was asked and how strongly each of four claims is supported, plays the page before and after, and shows three pieces of code with the reason for each. The person asks for proof of the claim that is only asserted, the agent that wrote the change supplies it, and the person approves."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/journeys/j2.spec.ts"
+check = "J2: a reviewer decides in minutes"
+limits = "A script stands in for the model. That it takes minutes is seen in the film for this one change, and is not a study with reviewers. Most of the 2,000 lines are data."
+completes = true
+
+[[claim]]
+supports = ["J5"]
+claim = "Someone who never built a workflow says in a sentence what they want, gets a drawing, adds a step to it, and picks a value for it from a list. They test it with a ticket that came in before, see for each step what it would do and cost, and nothing is asked or posted. Once it is turned on, the next ticket starts it, it waits for their answer, and then posts."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/journeys/j5.spec.ts"
+check = "J5: someone builds a workflow without reading documentation"
+limits = "A script stands in for the model that writes the draft, so it does not show how good a draft is. The event it is tested with is minutes old, not a week. Whether people manage without documentation was not studied with people."
+completes = true
+
+[[claim]]
+supports = ["J7"]
+claim = "With nothing but MCP, an agent creates a repository with files and a workflow, proposes a rule that a person agrees to, plans three tickets, takes one, ships it through a pull request that a real machine tests, builds a workflow, and answers a question in chat. Each step appears on the page that a person has open, without loading it again."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/journeys/j7.spec.ts"
+check = "J7: an agent does everything a person can, through MCP"
+limits = "A script decides what the agent does, not a model. Files are changed with an operation and not with Git. For opening the workflow's page and the pull request the person goes there first. One agent and one person."
+completes = true

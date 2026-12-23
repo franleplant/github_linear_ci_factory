@@ -16,8 +16,9 @@ import { toast } from "./toast";
 import { Avatar, By, Who, useMembers } from "./who";
 
 export const levels: Record<LevelName, string> = { none: t("No access"), read: t("Read"), write: t("Write"), manage: t("Manage") };
-export const levelOptions = (from: LevelName = "read"): Option[] =>
-  (["none", "read", "write", "manage"] as const).slice(from === "none" ? 0 : 1).map((l) => ({ value: l, name: levels[l] }));
+/** A guest reads or writes, and never manages (ACC-13). */
+export const levelOptions = (from: LevelName = "read", guest = false): Option[] =>
+  (["none", "read", "write", "manage"] as const).slice(from === "none" ? 0 : 1, guest ? 3 : 4).map((l) => ({ value: l, name: levels[l] }));
 
 export const visibilities: Record<VisibilityName, string> = {
   public: t("Everyone can read it, also outside the organization."),
@@ -60,7 +61,7 @@ export function SubjectName(p: { subject: Subject }) {
 }
 
 /** Changes a level where it is shown. For less than before it asks why. */
-export function LevelSelect(p: { place: string; to: Subject; name: string; level: LevelName }) {
+export function LevelSelect(p: { place: string; to: Subject; name: string; level: LevelName; guest?: boolean }) {
   const give = useAct("access.give");
   const [less, setLess] = useState<LevelName>();
   const said = (level: LevelName) => toast({ text: t("{name} now has: {level}", { name: p.name, level: levels[level] }) });
@@ -77,7 +78,7 @@ export function LevelSelect(p: { place: string; to: Subject; name: string; level
         disabled={give.isPending}
         onChange={(e) => choose(e.target.value as LevelName)}
       >
-        {levelOptions("none").map((o) => (
+        {levelOptions("none", p.guest).map((o) => (
           <option key={o.value} value={o.value}>
             {o.name}
           </option>
@@ -156,6 +157,8 @@ export function PlaceAccess(p: { place: string; actions?: ReactNode }) {
               <Rows label={t("Given access")}>
                 {given.map((g) => {
                   const name = nameOf(g.subject);
+                  const guest = isMember(g.subject) && members.get(g.subject.member)?.role === "guest";
+                  const level = guest && g.level === "manage" ? "write" : g.level;
                   const to = isMember(g.subject) ? `/members/m/${g.subject.member}` : `/members/t/${g.subject.team}`;
                   return (
                     <Row
@@ -163,7 +166,7 @@ export function PlaceAccess(p: { place: string; actions?: ReactNode }) {
                       to={to}
                       title={name}
                       lead={<Avatar member={isMember(g.subject) ? members.get(g.subject.member) : { id: g.subject.team, name, kind: "person" }} />}
-                      {...(can_manage ? { actions: <LevelSelect place={p.place} to={g.subject} name={name} level={g.level} /> } : { meta: levels[g.level] })}
+                      {...(can_manage ? { actions: <LevelSelect place={p.place} to={g.subject} name={name} level={level} guest={guest} /> } : { meta: levels[level] })}
                     />
                   );
                 })}

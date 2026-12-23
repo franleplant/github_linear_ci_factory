@@ -226,8 +226,9 @@ pub(crate) fn grant_key(scope: &Scope, subject: &Subject) -> (String, String, St
     (scope.0.clone(), kind.into(), id.into())
 }
 
-/// Whose copy of public code a repository is, if that is someone outside the organization. Nobody
-/// outside can be given access, so this is how they have something of their own (CODE-7).
+/// Whose copy of code a repository is, if that is a guest or someone outside the organization. Neither
+/// manages anything here, and nobody outside can be given access, so this is how they have something
+/// of their own (CODE-7).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Copy {
     pub scope: Scope,

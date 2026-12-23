@@ -33,7 +33,7 @@ pub use access::{
 };
 pub use engine::{Engine, Reply, Request};
 pub use event::{Event, EventType};
-pub use op::{Command, Fault, Operation, Query, Refusal, Registry};
+pub use op::{Command, Fault, Later, Operation, Query, Refusal, Registry};
 pub use record::Record;
 pub use rules::access::{Action, Level, Role, Visibility};
 pub use trust::Origin;

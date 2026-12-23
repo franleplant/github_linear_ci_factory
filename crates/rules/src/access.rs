@@ -43,7 +43,13 @@ pub fn own_level(role: Role, visibility: Visibility, granted: Level) -> Level {
         (Role::Owner | Role::Admin, v) if v != Visibility::Sealed => Level::Manage,
         _ => Level::None,
     };
-    let granted = if role == Role::Outsider { Level::None } else { granted };
+    // A guest reads or writes where invited, and manages nothing, also not through a team (ACC-13).
+    let most = match role {
+        Role::Outsider => Level::None,
+        Role::Guest => Level::Write,
+        _ => Level::Manage,
+    };
+    let granted = granted.min(most);
     by_visibility.max(by_role).max(granted)
 }
 
@@ -340,12 +346,13 @@ mod proofs {
         assert!(allowed(action, has, true, person).is_ok() == allowed(action, anyone, true, person).is_ok());
     }
 
-    /// ACC-3. All cases.
+    /// ACC-3 and ACC-13. All cases.
     #[kani::proof]
     fn a_guest_sees_only_public_things_and_invitations() {
         let (visibility, granted) = (visibility(), level());
         let result = own_level(Role::Guest, visibility, granted);
-        assert!(visibility == Visibility::Public || result == granted);
+        assert!(visibility == Visibility::Public || result == granted.min(Level::Write));
+        assert!(result < Level::Manage);
     }
 
     fn action() -> Action {

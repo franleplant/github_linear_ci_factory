@@ -381,7 +381,8 @@ impl Needs {
             match &self.acts {
                 None => all.push("Change things in ways that you are not allowed to".into()),
                 Some(acts) => {
-                    let over = acts.iter().filter(|a| in_both(&BTreeSet::from([(*a).clone()]), allowed).is_empty());
+                    // `tickets.*` goes beyond `tickets.create`, although they have something in common.
+                    let over = acts.iter().filter(|a| !in_both(&BTreeSet::from([(*a).clone()]), allowed).contains(*a));
                     all.extend(over.map(|a| format!("Use {a}")));
                 }
             }

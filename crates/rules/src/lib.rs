@@ -29,6 +29,7 @@ pub mod repeat;
 pub mod rulebook;
 pub mod runs;
 pub mod splice;
+pub mod sync;
 pub mod target;
 pub mod tickets;
 pub mod trust;

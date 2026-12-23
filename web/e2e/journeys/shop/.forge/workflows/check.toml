@@ -1,0 +1,25 @@
+name = "Check"
+about = "Tests the shop, and films what customers see."
+on = [{ event = "pull.tried" }, { event = "queue.testing" }]
+
+[may]
+reach = ["registry.npmjs.org"]
+
+[[steps]]
+id = "test"
+name = "Test"
+image = "mcr.microsoft.com/playwright:v1.65.2-noble"
+run = """
+mkdir -p out
+node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=out/tests.xml
+"""
+check = "test"
+keep = [{ path = "out/tests.xml", format = "junit" }]
+
+[[steps]]
+id = "film"
+name = "Film before and after"
+needs = []
+image = "mcr.microsoft.com/playwright:v1.65.2-noble"
+run = "sh film/both.sh"
+keep = [{ path = "out/film/*", format = "evidence" }]

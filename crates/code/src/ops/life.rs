@@ -174,7 +174,7 @@ pub struct ForkIn {
     #[serde(default)]
     pub visibility: Option<VisibilityName>,
 }
-operation!(MakeFork: ForkIn => RepoView, "code.fork", "Fork repository", "Makes a copy that you manage, with all branches and tags. Change it as you like, and propose changes back with a pull request. Its workflows run when you push to it, but not for someone outside the organization.");
+operation!(MakeFork: ForkIn => RepoView, "code.fork", "Fork repository", "Makes a copy that you manage, with all branches and tags. A guest, or someone from outside, can push to theirs and delete it. Change it as you like, and propose changes back with a pull request. Its workflows run when you push to it, but not for someone outside the organization.");
 impl Command for MakeFork {
     fn run(tx: &mut Tx, i: ForkIn) -> Result<RepoView, Fault> {
         let from = find(tx, &i.repo)?;
@@ -193,7 +193,9 @@ impl Command for MakeFork {
         let slug = slug.trim_matches('-');
         let name = i.name.unwrap_or_else(|| format!("{}-{}", from.name, if slug.is_empty() { &me } else { slug }));
         let outside = who.role == Role::Outsider;
-        let r = if outside || who.role == Role::Guest {
+        // Neither of them manages anything here. They push to their copy, and can delete it.
+        let visits = outside || who.role == Role::Guest;
+        let r = if visits {
             // Each of them has at most one copy, so nobody fills the server with them.
             let own = tx.as_system("only their own", |tx| tx.by::<Fork>("of", &(&from.id,), None, usize::MAX))?;
             if own.items.iter().any(|f| f.by == me) {
@@ -209,7 +211,7 @@ impl Command for MakeFork {
         };
         tx.as_system("a new copy", |tx| {
             tx.put(&Fork { repo: r.id.clone(), of: from.id.clone(), by: me.clone() })?;
-            if outside { tx.put(&Copy { scope: r.scope(), member: me.clone() }) } else { Ok(()) }
+            if visits { tx.put(&Copy { scope: r.scope(), member: me.clone() }) } else { Ok(()) }
         })?;
         life::copy(tx, &from, &r)?;
         tx.emit(&from.scope(), &from.subject(), &Forked { repo: from.id.clone(), fork: r.id.clone() })?;

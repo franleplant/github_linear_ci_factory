@@ -190,31 +190,6 @@ pub(crate) fn gone(tx: &mut Tx, doing: &mut Doing, i: usize, a: &Attempt, why: &
     tx.put(&d)
 }
 
-/// Where outside packages come from. A repository records which exact ones it uses, so fetching
-/// them is not reading something from outside (ACC-14).
-const PACKAGES: [&str; 20] = [
-    "registry.npmjs.org",
-    "registry.yarnpkg.com",
-    "npm.jsr.io",
-    "jsr.io",
-    "index.crates.io",
-    "static.crates.io",
-    "crates.io",
-    "static.rust-lang.org",
-    "pypi.org",
-    "files.pythonhosted.org",
-    "proxy.golang.org",
-    "sum.golang.org",
-    "rubygems.org",
-    "index.rubygems.org",
-    "repo.maven.apache.org",
-    "repo1.maven.org",
-    "api.nuget.org",
-    "dl-cdn.alpinelinux.org",
-    "deb.debian.org",
-    "archive.ubuntu.com",
-];
-
 operation!(Next: NextIn => NextOut, "machines.errand", "Next errand", "For the runner program: what the agent of a step it holds wants done next.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "MachineErrandIn")]
@@ -271,9 +246,6 @@ pub struct DidIn {
     pub failed: bool,
     #[serde(default)]
     pub picture: Option<Picture>,
-    /// The addresses outside that programs on the machine have connected to by now.
-    #[serde(default)]
-    pub reached: Vec<String>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "MachineErrandDone")]
@@ -290,10 +262,6 @@ impl Command for Did {
             let (doing, mut d) = held(tx, &i.machine, &i.attempt)?;
             if i.text.len() > TEXT || i.picture.as_ref().is_some_and(|p| p.data.len() > PICTURE) {
                 return Err(Fault::invalid("This is more than can be shown to an agent. Send less of it."));
-            }
-            // Before anyone is told what it read there.
-            if i.reached.iter().any(|h| !PACKAGES.contains(&h.as_str())) && !tx.is_untrusted_run(&doing.run.id)? {
-                tx.mark_untrusted(&doing.run.id);
             }
             if d.number != i.number || d.came.is_some() {
                 return Ok(DidOut { counted: false });

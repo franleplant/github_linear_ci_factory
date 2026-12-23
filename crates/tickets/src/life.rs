@@ -120,7 +120,7 @@ pub fn may_push(v: &View, ticket: &str, branch: &str) -> Result<(), Fault> {
     Err(Fault::conflict(said).with(json!({ "ticket": t.id, "hold": hold })))
 }
 
-fn record(
+pub(crate) fn record(
     tx: &mut Tx,
     t: &Ticket,
     from: Option<Category>,
@@ -220,7 +220,7 @@ pub fn duration(tx: &Tx, t: &Ticket, member: &str, minutes: Option<u64>) -> Resu
 }
 
 /// Gives `member` the hold and starts the clock. Saving is left to the caller.
-fn give(tx: &mut Tx, t: &mut Ticket, member: String, length: Option<u64>, over: bool) -> Result<(), Fault> {
+pub(crate) fn give(tx: &mut Tx, t: &mut Ticket, member: String, length: Option<u64>, over: bool) -> Result<(), Fault> {
     let long = length.unwrap_or(u64::MAX);
     let l = if over {
         lease::take_over(t.claims, member.clone(), tx.now(), long)

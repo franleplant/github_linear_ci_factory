@@ -17,6 +17,7 @@ pub mod hide;
 pub mod in_code;
 pub mod kept;
 pub mod logs;
+pub mod made;
 pub mod model;
 pub mod ops;
 pub mod origin;
@@ -44,10 +45,12 @@ use model::Check;
 
 pub fn register(r: Registry) -> Registry {
     let r = model::register_events(r);
+    let r = r.put_again::<model::StepRun>("steps on offer by place", Some("offered"));
     let r = ops::register(r);
     let r = secrets::register(r);
     let r = logs::register(r);
     let r = kept::register(r);
+    let r = made::register(r);
     let r = in_code::register(r);
     let r = results::register(r);
     let r = deploy::register(r);

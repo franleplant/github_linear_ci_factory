@@ -402,6 +402,32 @@ touch /usr/bin/planted && chown 1000:1000 /usr/bin/planted 2>/dev/null || true; 
     assert!(log.contains("No such file"), "{log}");
 }
 
+/// G14, ACC-14: what a command loads from outside is told before it arrives.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn a_command_that_reaches_outside_leaves_later_steps_without_secrets() {
+    let s = Site::new("reaches");
+    let step = |id: &str, to: &str| {
+        format!(
+            "[[steps]]\nid = '{id}'\nimage = '{ALPINE}'\nretries = 0\nsecrets = ['TOKEN']\nrun = \"\"\"\n\
+             test -n \"$TOKEN\" && echo has it\n\
+             printf 'CONNECT {to}:443 HTTP/1.1\\\\r\\\\n\\\\r\\\\n' | nc -w 20 127.0.0.1 3128 | head -n 1\n\"\"\"\n"
+        )
+    };
+    let top =
+        "name = 'W'\non = [{ by_hand = true }]\nmay = { reach = ['pypi.org', 'github.com'], secrets = ['TOKEN'] }\n";
+    let all = [step("a", "pypi.org"), step("b", "github.com"), step("c", "pypi.org")].concat();
+    let run = s.start(&s.workflow(&format!("{top}{all}")), &Value::Null);
+    let r = s.ended(&run);
+    for at in [0, 1] {
+        let log = s.log(&run, at);
+        assert!(log.contains("has it") && log.contains("200 OK"), "{log}");
+    }
+    assert_eq!((&r["steps"][0]["reached"], &r["steps"][1]["reached"]), (&Value::Null, &json!(["github.com"])), "{r}");
+    let last = r["steps"][2]["note"].as_str().unwrap();
+    assert!(last.contains("not given TOKEN") && last.contains("github.com"), "{r}");
+}
+
 /// CI-3: a step that wants more memory than its size has is ended, and the reason is given.
 #[test]
 #[ignore = "fetches container images: scripts/check.sh runner"]

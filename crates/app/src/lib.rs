@@ -11,6 +11,7 @@ mod find;
 mod guidance;
 mod guides;
 mod home;
+mod import;
 mod inbox;
 mod pulls;
 mod queue;
@@ -64,6 +65,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         ]))
         .with(exchanges::areas())
         .with(home::desk())
+        .with(import::targets())
         .with(find::sources())
         .with(trace::links())
         .with(ask::thinker())
@@ -104,6 +106,7 @@ pub fn registry() -> Registry {
         r.reaction(waits::on_run).reaction(waits::on_decision).reaction(waits::on_message).reaction(guidance::on_code);
     let r = ::inbox::register(r);
     let r = ::find::register(r);
+    let r = ::import::register(r);
     let r = agents::register(r);
     let r = ::exchanges::register(r);
     let r = r.reaction(asks::on_event);

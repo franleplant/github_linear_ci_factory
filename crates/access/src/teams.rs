@@ -241,6 +241,9 @@ impl Command for GiveAccess {
         let own = match &i.to {
             Subject::Member(m) => {
                 let to = member(tx, m)?;
+                if to.role == rule::Role::Guest && i.level == names::LevelName::Manage {
+                    return Err(Fault::invalid(GUEST));
+                }
                 actor.as_ref().is_some_and(|a| is_own(a, &to))
             }
             Subject::Team(t) => {
