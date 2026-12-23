@@ -74,8 +74,8 @@
 .gone .lucide { inline-size: 14px; block-size: 14px; }
 /* What a program posted is set apart from what people say, without color. */
 .message[data-auto="true"] .message-main { padding-inline-start: var(--s3); border-inline-start: 2px solid var(--line); font-size: var(--small); }
-.fold { display: flex; align-items: center; gap: var(--s2); margin-inline: calc(var(--s4) + 48px) var(--s4); min-block-size: 28px; padding: 0 var(--s2); border: 0; border-radius: var(--radius); background: none; color: var(--muted); font-size: var(--small); cursor: pointer; }
-.fold:hover { background: var(--sunk); color: var(--text); }
+.unfold { display: flex; align-items: center; gap: var(--s2); margin-inline: calc(var(--s4) + 48px) var(--s4); min-block-size: 28px; padding: 0 var(--s2); border: 0; border-radius: var(--radius); background: none; color: var(--muted); font-size: var(--small); cursor: pointer; }
+.unfold:hover { background: var(--sunk); color: var(--text); }
 
 .tools { position: absolute; inset-block-start: -12px; inset-inline-end: var(--s4); display: none; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); box-shadow: var(--shadow); }
 .tools .icon-button { min-block-size: 26px; inline-size: 28px; }

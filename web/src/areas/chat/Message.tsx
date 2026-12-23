@@ -1,11 +1,11 @@
 import { CornerDownRight, FileText, Lock, MessageSquare, Pin, Smile } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, createContext, useContext, useState } from "react";
+import { Fragment, type KeyboardEvent, type ReactNode, createContext, useContext, useState } from "react";
 import { Button, Dialog as Box, DialogTrigger, Popover } from "react-aria-components";
 import { Link, useNavigate } from "react-router";
 import { Refused, fileUrl, useRead, useStart } from "../../api/client";
 import type { Card, OpName, Ops, MessageShown } from "../../api/ops.gen";
 import { clock, plural, rich, t } from "../../text";
-import { Asked, Avatar, type Choice, Dialog, Emoji, Form, Menu, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, type Tone, copyLink, toast, useEmoji, useKinds } from "../../ui";
+import { Asked, Avatar, type Choice, Dialog, Emoji, Form, Menu, Preview, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, type Tone, copyLink, toast, useEmoji, useKinds } from "../../ui";
 import { AskDecision, DecisionCard } from "./Decision";
 import { EMOJI, QUICK } from "./emoji";
 import { useMe } from "./talk";
@@ -26,10 +26,11 @@ export const posted = (m: MessageShown): boolean => Boolean(m.run) || (m.automat
 export const threadPath = (m: Pick<MessageShown, "id" | "channel" | "shows">): string =>
   m.shows ? `/at/${m.shows}` : m.channel ? `/chat/c/${m.channel}/t/${m.id}` : `/chat/t/${m.id}`;
 
-const tones: Record<Card["tone"], [Tone | undefined, "half" | "paused" | "done" | "empty"]> = {
+const tones: Record<Card["tone"], [Tone | undefined, "half" | "paused" | "done" | "failed" | "empty"]> = {
   waiting: ["wait", "paused"],
   active: ["active", "half"],
   done: ["good", "done"],
+  failed: ["bad", "failed"],
   off: [undefined, "empty"],
 };
 
@@ -214,7 +215,13 @@ export function Content(p: { m: MessageShown }) {
       {linked.map((o) => {
         const card = cards.get(o);
         if (card === undefined) return null;
-        if (card) return <LiveCard key={o} card={card} />;
+        if (card)
+          return (
+            <Fragment key={o}>
+              <LiveCard card={card} />
+              <Preview subject={o} />
+            </Fragment>
+          );
         return (
           <p key={o} className="muted small gone">
             <Lock aria-hidden="true" /> {t("Something private is linked here.")}

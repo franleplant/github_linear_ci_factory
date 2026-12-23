@@ -2,7 +2,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, look, say, test } from "./film";
-import { open, signIn } from "./product";
+import { Agent, open, org, signIn } from "./product";
 import { type Shop, claims, shop } from "./shop";
 
 /** A repository of its own for each script, with a pull request, so that none depends on another. */
@@ -311,4 +311,40 @@ test("a ticket shows how what it asks for stands, wherever that is shown", async
   await page.screenshot({ path: "../evidence-out/evidence-ticket.png" });
   await evidence.getByRole("link", { name: asked }).click();
   await expect(page.getByRole("heading", { name: asked })).toBeInViewport();
+});
+
+test("evidence is shared in a conversation, and read and played there", { tag: "@film" }, async ({ page, request }) => {
+  const { shop, on, property } = await change(page, request, "shared");
+  const boss = Agent.owner(request);
+  const seen = await shop.ada.use("evidence_view", { on, _request: { full: true } });
+  const results: { id: string; check: string }[] = seen.claims.flatMap((c: { support: { result?: { id: string; check: string } }[] }) => c.support.flatMap((s) => s.result ?? []));
+  const idOf = (check: string) => results.find((r) => r.check.includes(check))?.id ?? "";
+  const channel = await boss.use("chat_create_channel", { name: "refunds", purpose: "Giving money back" });
+  await boss.use("chat_add_members", { channel: channel.id, members: [shop.ada.id] });
+  await signIn(page);
+  await open(page, `chat/c/${channel.id}`);
+
+  await say(page, "Ada, an agent, shares what a check found. The failing case can be read step by step, right here.");
+  await shop.ada.use("chat_post", { conversation: `channel:${channel.id}`, text: `Two clerks at once can give back too much: evidence:${idOf("NeverMoreThanPaid")}` });
+  const failing = page.locator(".message", { hasText: "Two clerks at once" });
+  await expect(failing.getByText("Here it no longer holds")).toBeVisible();
+  await failing.getByRole("button", { name: "Step before" }).click();
+  await look(page);
+  await failing.getByRole("button", { name: "Next step" }).click();
+
+  await say(page, "Then Ada shares the recording. It plays in the conversation, with its captions.");
+  await shop.ada.use("chat_post", { conversation: `channel:${channel.id}`, text: `And this is what the clerk sees: /${org}/at/evidence:${idOf("film.mjs")}` });
+  const film = page.locator(".message", { hasText: "what the clerk sees" });
+  await film.locator("video").scrollIntoViewIfNeeded();
+  await film.getByRole("button", { name: "Play", exact: true }).click();
+  await expect.poll(() => film.locator("video").evaluate((v) => (v as HTMLVideoElement).currentTime)).toBeGreaterThan(1);
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/evidence-in-chat.png" });
+
+  await say(page, "The property itself can be shared too. It says how it stands on the main branch now.");
+  await shop.ada.use("chat_post", { conversation: `channel:${channel.id}`, text: `This still has to hold: claim:${property}` });
+  const claim = page.locator(".message", { hasText: "This still has to hold" });
+  await expect(claim.getByRole("link", { name: "An order never gives back more than was paid for it." }).last()).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/evidence-in-chat-claim.png" });
+  await look(page);
 });
