@@ -133,6 +133,60 @@ fn a_secret_goes_to_the_step_that_names_it_while_it_runs_and_nowhere_else() {
     assert_eq!(used.iter().flat_map(|r| &r.events).filter(|e| e.kind == "secret.used").count(), 1);
 }
 
+/// Whatever a command loads can decide what later steps do, so the machine says where it goes first.
+#[test]
+fn a_step_after_one_that_reached_outside_is_given_no_secret() {
+    let s = Site::new();
+    let id = s.workflow(
+        "name = 'W'\non = [{ by_hand = true }]\nmay = { secrets = ['TOKEN'], reach = ['pypi.org', 'site.example'] }\n\
+         [[steps]]\nid = 'load'\nrun = 'load'\nsecrets = ['TOKEN']\n\
+         [[steps]]\nid = 'publish'\nrun = 'publish'\nsecrets = ['TOKEN']\n",
+    );
+    let take = || {
+        s.tick();
+        s.machine("machines.take", json!({})).unwrap()["work"]["attempt"].clone()
+    };
+    let secret = |a: &Value| s.machine("machines.secrets", json!({ "attempt": a }));
+    let reaches = |a: &Value, host: &str| {
+        let told = s.machine("machines.renew", json!({ "attempt": a, "reaches": host })).unwrap();
+        assert_eq!(told["go_on"], true);
+    };
+    let end = |a: &Value| s.machine("machines.finish", json!({ "attempt": a, "ok": true })).unwrap();
+    let run = |of: &Value| s.must("runs.get", json!({ "run": of }));
+    // Packages are part of the repository, which says which ones it uses.
+    let first = s.must("workflows.start", json!({ "workflow": id }))["id"].clone();
+    let load = take();
+    reaches(&load, "pypi.org");
+    end(&load);
+    let publish = take();
+    assert_eq!(secret(&publish).unwrap()["values"]["TOKEN"], TOKEN);
+    end(&publish);
+    assert_eq!(
+        (&run(&first)["run"]["state"], &run(&first)["steps"][0]["reached"]),
+        (&json!("succeeded"), &Value::Null)
+    );
+
+    let second = s.must("workflows.start", json!({ "workflow": id }))["id"].clone();
+    let load = take();
+    assert_eq!(secret(&load).unwrap()["values"]["TOKEN"], TOKEN);
+    reaches(&load, "site.example");
+    // From this moment on, and not only once the step has ended.
+    assert!(secret(&load).is_err());
+    end(&load);
+    assert_eq!(take(), Value::Null);
+    let failed = run(&second);
+    assert_eq!(failed["steps"][0]["reached"], json!(["site.example"]));
+    let note = failed["steps"][1]["note"].as_str().unwrap();
+    assert!(note.contains("not given TOKEN") && note.contains("load was connected to site.example"), "{note}");
+
+    // Keeping what it loaded keeps that. Doing all of it again begins as the first time.
+    let again = s.must("runs.rerun", json!({ "run": second, "from_failed": true }))["id"].clone();
+    assert_eq!(take(), Value::Null);
+    assert_eq!(run(&again)["run"]["state"], "failed");
+    s.must("runs.rerun", json!({ "run": second }));
+    assert_eq!(secret(&take()).unwrap()["values"]["TOKEN"], TOKEN);
+}
+
 #[test]
 fn a_step_acts_as_its_run_until_it_ends_and_not_longer() {
     let s = Site::new();

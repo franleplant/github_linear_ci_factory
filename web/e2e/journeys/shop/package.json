@@ -1,0 +1,1 @@
+{ "name": "tea-shop", "private": true, "type": "module", "dependencies": {}, "devDependencies": { "playwright": "1.65.2" } }

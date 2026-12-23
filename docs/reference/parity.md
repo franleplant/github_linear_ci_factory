@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-574 views and actions. 533 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+575 views and actions. 534 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -668,6 +668,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Who can fix it | workflows | `runs_helpers` | `plumbline runs helpers` |
 | Runs | tickets, workflows | `runs_list` | `plumbline runs list` |
 | Log | workflows | `runs_log` | `plumbline runs log` |
+| What a run made | workflows | `runs_made` | `plumbline runs made` |
 | Open terminal | workflows | `runs_open_terminal` | `plumbline runs open-terminal` |
 | Pause run | agents, workflows | `runs_pause` | `plumbline runs pause` |
 | Say what happened | workflows | `runs_record_step` | `plumbline runs record-step` |

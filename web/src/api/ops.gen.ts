@@ -3044,6 +3044,18 @@ export type MadeBy = {
   /** It ran again after a failure, within the limit of the policy, and included the failing case where one was recorded (MQ-5). */
   retry?: boolean;
 };
+/** Something that a run made or changed. */
+export type MadeByRun = {
+  run: string;
+  /** Such as `ticket:k3f9`. */
+  subject: string;
+  place: Scope;
+  /** Whether the run made it. Otherwise it was there before, and the run did something to it. */
+  new: boolean;
+  /** What the run did to it, as kinds of events, each named once. */
+  did: (string)[];
+  at: number;
+};
 /** Where the words of a comment are now, in characters from the start. */
 export type Marked = {
   comment: string;
@@ -4859,6 +4871,8 @@ export type Run = {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -5318,6 +5332,8 @@ export type StepRun = {
   runner?: string | null;
   started_at?: number | null;
   ended_at?: number | null;
+  /** The addresses outside, apart from sources of packages, that its programs were connected to. The first makes the run untrusted. */
+  reached?: (string)[];
   /** When its attempt, its wait, or the delay before trying again is over. */
   until?: number | null;
   /** What it answered, read by later steps as `steps.id.output`. */
@@ -7054,6 +7070,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -11750,8 +11768,6 @@ export interface Ops {
   text: string;
   failed?: boolean;
   picture?: Picture | null;
-  /** The addresses outside that programs on the machine have connected to by now. */
-  reached?: (string)[];
 }; output: {
   /** False if nobody waits for this answer any more. */
   counted: boolean;
@@ -11845,6 +11861,8 @@ export interface Ops {
   /** The key its hash was given for. */
   key: string;
   attempt: StepAttempt;
+  /** An address outside that something in the step is about to be connected to. The machine says so before anything can come back from there, and does not connect it without an answer. */
+  reaches?: string | null;
 }; output: {
   /** If not, stop at once. The run was stopped or paused, or the step was given to another. */
   go_on: boolean;
@@ -14475,6 +14493,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -14581,6 +14601,15 @@ export interface Ops {
   next?: number | null;
   cut: boolean;
 } };
+  /** The tickets, pull requests, messages and other things that a run made or changed, as far as you can see them. */
+  "runs.made": { input: {
+  run: string;
+  after?: string | null;
+}; output: {
+  items: (MadeByRun)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
   /** Opens a terminal in the environment of a step that has ended: the same image, code, files and services, but none of its secrets. Who opens it, and when, is recorded. */
   "runs.open_terminal": { input: {
   run: string;
@@ -14671,6 +14700,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -14743,6 +14774,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -14813,6 +14846,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -14881,6 +14916,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -17250,6 +17287,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -17417,6 +17456,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -17542,6 +17583,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -17954,13 +17997,13 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "machines.add": { title: "Attach machine", about: "Attaches one of your own machines to run commands and agents. Then start the runner program on it with the same key.", query: false, destructive: false, needs: ["place","name","hash"], fields: {"place":"text","name":"text","group":"text","hash":"text"} },
   "machines.cache": { title: "Find cache", about: "For the runner program: the cache to start a step from, and whether it is exactly the one asked for.", query: true, destructive: false, needs: ["machine","key","attempt","name","wanted"], fields: {"machine":"text","key":"text","attempt":"json","name":"text","wanted":"text"} },
   "machines.errand": { title: "Next errand", about: "For the runner program: what the agent of a step it holds wants done next.", query: true, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json"} },
-  "machines.errand_done": { title: "Errand done", about: "For the runner program: what came of something an agent wanted done.", query: false, destructive: false, needs: ["machine","key","attempt","number","text"], fields: {"machine":"text","key":"text","attempt":"json","number":"json","text":"text","failed":"flag","picture":"json","reached":"texts"} },
+  "machines.errand_done": { title: "Errand done", about: "For the runner program: what came of something an agent wanted done.", query: false, destructive: false, needs: ["machine","key","attempt","number","text"], fields: {"machine":"text","key":"text","attempt":"json","number":"json","text":"text","failed":"flag","picture":"json"} },
   "machines.finish": { title: "Finish step", about: "For the runner program: says how a step went. Only the current holder's answer counts.", query: false, destructive: false, needs: ["machine","key","attempt","ok"], fields: {"machine":"text","key":"text","attempt":"json","ok":"flag","output":"json","note":"text","by_command":"flag","images":"json"} },
   "machines.line": { title: "Whose line is this", about: "For the server: whether this machine may hold lines open for visitors, and for which preview or terminal.", query: true, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json"} },
   "machines.list": { title: "Machines", about: "The machines attached to a place, whether each is answering, and what it is doing. Of every place you can see, if you name none.", query: true, destructive: false, needs: [], fields: {"place":"text","after":"text"} },
   "machines.ready": { title: "Preview is ready", about: "For the runner program: what it does can now be visited.", query: false, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json"} },
   "machines.remove": { title: "Detach machine", about: "Detaches a machine. What it was doing is given to another.", query: false, destructive: true, needs: ["machine"], fields: {"machine":"text"} },
-  "machines.renew": { title: "Still working", about: "For the runner program: keeps its hold on a step, and learns whether to go on.", query: false, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json"} },
+  "machines.renew": { title: "Still working", about: "For the runner program: keeps its hold on a step, and learns whether to go on.", query: false, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json","reaches":"text"} },
   "machines.say": { title: "Write to the log", about: "For the runner program: adds to the log of a step it holds, in whole lines.", query: false, destructive: false, needs: ["machine","key","attempt","part","text"], fields: {"machine":"text","key":"text","attempt":"json","part":"json","text":"text"} },
   "machines.secrets": { title: "Secrets for a step", about: "For the runner program: the values of the secrets of a step it holds. They are never kept in an answer to a command.", query: true, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json"} },
   "machines.take": { title: "Take work", about: "For the runner program: takes the next step, held for a minute at a time.", query: false, destructive: false, needs: ["machine","key"], fields: {"machine":"text","key":"text","doing":"json","token_hash":"text"} },
@@ -18095,6 +18138,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "runs.helpers": { title: "Who can fix it", about: "The workflows that let an agent look at a run that failed. Start one with workflows.start, and give it the run's identifier as the input called run.", query: true, destructive: false, needs: ["run"], fields: {"run":"text"} },
   "runs.list": { title: "Runs", about: "Runs of a workflow or of a place, newest first. All that you can see, if you name neither.", query: true, destructive: false, needs: [], fields: {"workflow":"text","place":"text","open":"flag","after":"text"} },
   "runs.log": { title: "Log", about: "What a step wrote, by line. Starts at its first error if asked, and can search.", query: true, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json","attempt":"json","from":"json","at_error":"flag","search":"text","limit":"json"} },
+  "runs.made": { title: "What a run made", about: "The tickets, pull requests, messages and other things that a run made or changed, as far as you can see them.", query: true, destructive: false, needs: ["run"], fields: {"run":"text","after":"text"} },
   "runs.open_terminal": { title: "Open terminal", about: "Opens a terminal in the environment of a step that has ended: the same image, code, files and services, but none of its secrets. Who opens it, and when, is recorded.", query: false, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json","minutes":"json","command_first":"flag"} },
   "runs.pause": { title: "Pause run", about: "Stops a run for now. What was being done starts again when it is resumed.", query: false, destructive: false, needs: ["run"], fields: {"run":"text"} },
   "runs.record_step": { title: "Say what happened", about: "For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.", query: false, destructive: false, needs: ["run","at","done"], fields: {"run":"text","at":"json","item":"json","done":"flag"} },

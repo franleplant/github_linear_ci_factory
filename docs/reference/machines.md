@@ -133,7 +133,6 @@ It takes:
 | `text` | text |  |
 | `failed` | yes or no | Optional. |
 | `picture` | {media, data} | Optional. |
-| `reached` | list of text | Optional. The addresses outside that programs on the machine have connected to by now. |
 
 It answers:
 
@@ -338,6 +337,7 @@ It takes:
 | `machine` | text |  |
 | `key` | text | The key its hash was given for. |
 | `attempt` | {run, at, item, attempt} |  |
+| `reaches` | text | Optional. An address outside that something in the step is about to be connected to. The machine says so before anything can come back from there, and does not connect it without an answer. |
 
 It answers:
 

@@ -272,8 +272,17 @@ pub(crate) fn ask(tx: &mut Tx, doing: &Doing, i: usize, d: &Deploy) -> Result<Re
         return Ok(Err("This run is not about any version of code, so there is nothing to deploy.".into()));
     };
     if run.untrusted || tx.is_untrusted_run(&run.id)? {
-        let why = "This run has worked with content from outside that nobody accepted, so it cannot deploy.";
-        return Ok(Err(why.into()));
+        let before = doing.steps.iter().find_map(|s| Some((s, s.reached.first()?)));
+        return Ok(Err(before.map_or_else(
+            || "This run has worked with content from outside that nobody accepted, so it cannot deploy.".into(),
+            |(s, host)| {
+                format!(
+                    "The step {} was connected to {host} before, and what comes from there can be anything, so this \
+                     run cannot deploy. Do that in the step that deploys, or in a workflow of its own.",
+                    s.id
+                )
+            },
+        )));
     }
     // Its owner has to be able to change the target's place (ACC-13).
     if tx.level_for(&doing.whoever(), &t.place)? < Level::Write {

@@ -148,7 +148,7 @@ test("the browser shows what someone chose to see there, unless they are looking
   await heard;
   const kept = () => page.evaluate(() => (window as unknown as { kept: { title: string; body: string }[] }).kept.map(({ title, body }) => ({ title, body })));
   await agent.use("tickets_create", { team: "floor", title: "Water the plants", assignee: me });
-  await expect.poll(kept).toEqual([{ title: "Water the plants", body: "Wren: This ticket was assigned to you." }]);
+  await expect.poll(kept).toEqual([{ title: "Water the plants", body: "Wren (agent): This ticket was assigned to you." }]);
   await page.evaluate(() => (window as unknown as { kept: { click: () => void }[] }).kept[0]?.click());
   await expect(page.getByRole("heading", { name: "Water the plants" })).toBeVisible();
 

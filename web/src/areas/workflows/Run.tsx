@@ -173,6 +173,11 @@ function Inside(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[] 
             : rich("The result of {run} was used again, because nothing that it depends on had changed.", { run: <Reference subject={`run:${s.reused_from}`} plain /> })}
         </p>
       )}
+      {(s.reached?.length ?? 0) > 0 && (
+        <p className="muted">
+          {t("It was connected to {hosts}. What comes from there can be anything, so later steps of this run are given no secrets, and what the run makes counts as from outside.", { hosts: s.reached?.join(", ") ?? "" })}
+        </p>
+      )}
       <WouldDo step={s} />
       {s.state === "waiting" && says?.ask && (
         <p>
@@ -225,6 +230,8 @@ function Step(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[]; f
   const s = p.step;
   const id = `step-${s.at}-${s.item}`;
   const item = s.item > 0;
+  // One that is done several times costs what all of them do.
+  const cost = p.detail.steps.reduce((sum, x) => sum + (x.at === s.at && (x.item === s.item || !item) ? x.cost : 0), 0);
   return (
     <li className="workflows-step" id={id} data-state={s.state} data-item={item}>
       <button type="button" className="step-line" aria-expanded={p.open} aria-controls={`${id}-inside`} onClick={p.onToggle}>
@@ -236,6 +243,7 @@ function Step(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[]; f
         {s.items ? <span className="muted small">{plural(s.items, { one: "{n} time", other: "{n} times" })}</span> : null}
         <Bar {...p} />
         <span className="step-time small">{s.started_at && <Took from={s.started_at} to={s.ended_at} />}</span>
+        <span className="step-cost small">{cost > 0 && <span title={t("What it cost")}>{dollars(cost)}</span>}</span>
         {s.would && s.state === "succeeded" ? <StatusMark mark="dashed">{t("Not done")}</StatusMark> : <StepMark state={s.state} />}
       </button>
       <div id={`${id}-inside`} hidden={!p.open}>
@@ -416,6 +424,7 @@ export function OneRun() {
               </>
             )}
             <Steps detail={d} files={files.data?.items ?? []} />
+            <MadeByRun run={run.id} />
             <TestResults run={run.id} workflow={run.workflow} parts={d.steps} />
             <EvidenceOf subject={`run:${run.id}`} />
             <AllFiles run={run.id} />
@@ -439,6 +448,29 @@ export function Money(p: { money: NonNullable<Detail["money"]> }) {
       <span className="tabular">{t("{spent} of {limit}", { spent: dollars(spent), limit: dollars(limit) })}</span>
       {aside > 0 && <span className="muted tabular">{t("{amount} set aside for what is being done", { amount: dollars(aside) })}</span>}
     </div>
+  );
+}
+
+/** What there is now because of the run, apart from files (WF-14). */
+function MadeByRun(p: { run: string }) {
+  const all = useAll("runs.made", { run: p.run }).data?.items ?? [];
+  const list = (title: string, some: typeof all) =>
+    some.length > 0 && (
+      <Section title={title}>
+        <ul className="workflows-made">
+          {some.map((m) => (
+            <li key={m.subject}>
+              <Reference subject={m.subject} />
+            </li>
+          ))}
+        </ul>
+      </Section>
+    );
+  return (
+    <>
+      {list(t("What it made"), all.filter((m) => m.new))}
+      {list(t("What else it changed"), all.filter((m) => !m.new))}
+    </>
   );
 }
 
