@@ -92,11 +92,12 @@ scripts/land.sh 12          # line up, check, and merge pull request 12
 
 `land.sh` keeps the promise Plumbline's own queue makes: main only moves to contents that were tested exactly as they land. Use it for every merge, with no other route to main.
 
-- **Pull requests wait in a line and are tested together.** Yours is tested on top of main and everything ahead of it, on your machine, while the others test theirs. When those ahead land as expected, yours goes straight in.
-- **Only the one at fault drops out.** When your checks fail with others ahead, the failed ones run again without them. If they fail again, it is yours to fix. If they pass, yours keeps its place and is tested again once something ahead lands or leaves.
+- **Yours first has to pass on main by itself.** Only then does it join the line, so that nobody builds on something broken.
+- **Those in line are tested together.** Yours is tested on top of main and everything ahead of it, on your machine, while the others test theirs. When those ahead land as expected, yours goes straight in.
+- **When it passes alone but fails with those ahead,** everyone's results show who was first to fail. That one steps aside until those ahead have landed, and starts over by itself. The others keep their places. If the clash is real, it then fails on main, and is yours to fix.
+- **`land.sh` always runs main's version of `land.py`**, so that everyone in line follows the same rules.
 - **Leave the checkout alone while it runs.** It checks out what is being tested, and puts your branch back at the end. To work on something else meanwhile, use another worktree.
-- **Its place in line is a hidden last line of the pull request's description.** Do not edit the description while it runs. If the script dies, the place is free again after five minutes.
-- **Run the checks for what you changed first.** One that fails in line makes those behind it test again.
+- **Its place in line is hidden at the end of the pull request's description.** Do not edit the description while it runs. If the script dies, the place is free again after five minutes.
 - **A check is not repeated on files it already passed on.** `kani` and the models and proofs in `spec` are slow and read few files, listed in `reads` in `scripts/check.sh`. If you make one of them read something else, add it there, or a change to it could land unchecked.
 - **`postgres` and `e2e` run alone**, because they wait for real time to pass. The rest run side by side. `speed` measures 1,000 claims on main after landing and never stops a merge.
 
