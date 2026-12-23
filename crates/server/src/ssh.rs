@@ -71,7 +71,9 @@ struct Site {
 }
 
 /// Serves until the listener fails.
+/// Until `stop`, and then until what was begun is done.
 pub async fn serve(
+    stop: impl Future<Output = ()>,
     listener: TcpListener,
     engine: Arc<Engine>,
     host: Arc<Host>,
@@ -95,9 +97,18 @@ pub async fn serve(
     let config = Arc::new(config);
     let site = Arc::new(Site { host, engine, passes, address, room: Semaphore::new(AT_ONCE) });
     let places = Arc::new(Semaphore::new(CONNECTED));
+    let mut stop = std::pin::pin!(stop);
     loop {
         let Ok(place) = Arc::clone(&places).acquire_owned().await else { return Ok(()) };
-        let (stream, _) = match listener.accept().await {
+        let came = tokio::select! {
+            came = listener.accept() => came,
+            () = &mut stop => {
+                drop(listener);
+                let _ = site.room.acquire_many(u32::try_from(AT_ONCE).unwrap_or(u32::MAX)).await;
+                return Ok(());
+            }
+        };
+        let (stream, _) = match came {
             Ok(s) => s,
             // The one that connected is gone again, or too many files are open for a moment.
             Err(_) => {
