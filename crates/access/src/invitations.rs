@@ -71,7 +71,7 @@ impl Command for Invite {
             if tx.get::<Place>(&p.0)?.is_none() {
                 return Err(Fault::not_found("such place"));
             }
-            tx.allow(Action::ChangePolicy, p)?;
+            tx.allow(Action::ChangeAccess, p)?;
         }
         if role != Role::Guest {
             check_role(tx, me(tx)?.as_ref(), None, role)?;
