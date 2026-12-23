@@ -1,4 +1,4 @@
-import { BookCheck, FolderGit2, GitCompareArrows, GitPullRequest, Scale, ShieldCheck } from "lucide-react";
+import { BookCheck, GitCompareArrows, GitPullRequest, Scale, ShieldCheck } from "lucide-react";
 import { lazy } from "react";
 import { call } from "../../api/client";
 import { t } from "../../text";
@@ -39,14 +39,6 @@ export const evidence: Area = {
       to: (id) => `/evidence/c/${id}`,
       preview: lazy(() => import("./Shared").then((m) => ({ default: m.SharedClaim }))),
       look: async (id) => ({ title: (await call("evidence.claim_history", { claim: id })).claim.text }),
-    },
-    {
-      // Until repositories have a page of their own.
-      kind: "repo",
-      name: t("Repository"),
-      icon: FolderGit2,
-      to: (id) => `/evidence/r/${id}`,
-      look: async (id) => ({ title: (await call("code.repository", { repo: id })).name }),
     },
     {
       // Until pull requests have a page of their own.
