@@ -1,5 +1,9 @@
 """Lands a pull request. Run it as scripts/land.sh NUMBER.
 
+It labels the pull request, and GitHub Actions lands it: see line.py. The rest of this file lands
+from the machine it runs on. That is for changes to .github/workflows, which GitHub lets no workflow
+land, and for when Actions does not work: LAND_HERE=1 scripts/land.sh NUMBER.
+
 The rule is the one Plumbline's own merge queue keeps: main only moves to contents that were tested
 exactly as they land.
 
@@ -416,6 +420,20 @@ class Landing:
         say("Landed exactly what was tested.")
         return True
 
+    def hand_over(self):
+        """Leaves the landing to GitHub Actions. False when it has to happen here."""
+        main = self.main()
+        if os.environ.get("LAND_HERE") or git("diff", "--name-only", f"{main}...HEAD", "--", ".github/workflows"):
+            return False
+        git("push", "-q", "origin", f"HEAD:refs/heads/{self.branch}")
+        # Again, because only a label that is new starts anything.
+        issue = f"repos/{self.github.repo}/issues/{self.github.number}/labels"
+        run("gh", "api", "-X", "DELETE", f"{issue}/land", ok=True)
+        self.github.api("-X", "POST", issue, "-f", "labels[]=land")
+        say("Labelled. GitHub lands it when its checks there have passed, with this machine on or off. "
+            "If it can not, it says why in a comment. What you push until then lands too.")
+        return True
+
     def leave(self):
         self.drop_check()
         if self.github.since:
@@ -437,7 +455,8 @@ def main():
     landing = None
     try:
         landing = Landing(int(sys.argv[1]))
-        landing.land()
+        if not landing.hand_over():
+            landing.land()
     except Stop as why:
         print(why, file=sys.stderr)
         sys.exit(1)

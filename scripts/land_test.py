@@ -79,7 +79,7 @@ class Practice:
         who = {f"GIT_{a}_{b}": "practice@example.com" for a in ("AUTHOR", "COMMITTER") for b in ("NAME", "EMAIL")}
         self.env = os.environ | who | {
             "PATH": f"{self.dir}/bin:{os.environ['PATH']}", "LAND_LOOK": "0.3", "LAND_ASK": "1.2", "LAND_SETTLE": "6",
-            "LAND_FORGOTTEN": "20"}
+            "LAND_FORGOTTEN": "20", "LAND_HERE": "1"}
         (self.dir / "up").mkdir()
         self.git(self.dir, "init", "-q", "--bare", "-b", "main", "up/origin.git")
         self.git(self.dir, "clone", "-q", "up/origin.git", "seed")
