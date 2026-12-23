@@ -717,6 +717,7 @@ It answers:
 
 ```sh
 plumbline tickets list --team core --closed
+plumbline tickets list --team core --filter '{"cycle": "core-1"}'
 ```
 
 ## Move to another team
@@ -1566,6 +1567,7 @@ It answers:
 ```sh
 plumbline tickets update $SECOND --title "Say on the receipt that it was retried"
 plumbline tickets update $FIRST --labels payments --estimate 2
+plumbline tickets update $LATER --cycle core-2
 ```
 
 ## Why not ready

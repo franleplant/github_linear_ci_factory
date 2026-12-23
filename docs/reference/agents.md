@@ -30,6 +30,9 @@ It answers:
 | `definition` | {name, about, model, fallback, effort, tools, may, limits, instructions} | Optional. Absent if the text cannot be read. |
 | `problems` | list of {line, field, message} |  |
 
+```sh
+plumbline agents check --text - < triage.toml
+```
 
 ## Agent
 
@@ -60,6 +63,9 @@ It answers:
 | `paused` | yes or no |  |
 | `can_change` | yes or no |  |
 
+```sh
+plumbline agents get $TRIAGE --version 1
+```
 
 ## Lift emergency stop
 
@@ -107,6 +113,9 @@ It answers:
 | `items` | list of {member, about, model, outside, paused} |  |
 | `can_think` | yes or no | Whether any model provider is connected. Without one, agents that Plumbline runs cannot work. |
 
+```sh
+plumbline agents list
+```
 
 ## Save agent
 
@@ -133,6 +142,10 @@ It answers:
 | `agent` | {id, version, definition} |  |
 | `waits_for` | list of text | Places the agent asks for and cannot reach yet, because you do not manage them. Someone who does can give it access. |
 
+```sh
+plumbline agents save --agent $TRIAGE --text - < triage.toml
+TRIAGE=$(plumbline agents save --text - --only agent.id < triage.toml)
+```
 
 ## Change an agent's limit
 
@@ -259,6 +272,9 @@ It answers:
 |---|---|---|
 | `items` | list of {number, by, at} |  |
 
+```sh
+plumbline agents versions $TRIAGE
+```
 
 ## Agent at work
 
