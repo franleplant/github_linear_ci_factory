@@ -43,7 +43,7 @@ function Again(p: { row: QueueRow }) {
   const top = p.row.pulls[p.row.pulls.length - 1];
   const pull = useRead("pulls.get", { pull: top?.id ?? 0 }, top !== undefined).data?.pull;
   if (!pull || pull.state !== "open") return null;
-  return <Act op="queue.add" input={{ pull: pull.id, head: pull.head, stack: p.row.pulls.length > 1 }} label={t("Queue again")} icon={RotateCcw} primary />;
+  return <Act op="queue.add" input={{ pull: pull.id, head: pull.head, stack: p.row.pulls.length > 1 }} label={t("Queue again")} icon={RotateCcw} primary={pull.head !== top?.head} />;
 }
 
 function Actions(p: { row: QueueRow }) {
@@ -63,6 +63,12 @@ function Actions(p: { row: QueueRow }) {
   );
 }
 
+/** Another pull request, by its own entry in the queue. */
+function Beside(p: { pull: number }) {
+  const entry = useRead("queue.entry", { pull: p.pull }).data?.entry;
+  return entry ? <Reference subject={`queue_entry:${entry.id}`} /> : <span>{pullsNamed([p.pull])}</span>;
+}
+
 function Why(p: { row: QueueRow }) {
   const { entry, why, place } = p.row;
   const removal = entry.removal;
@@ -78,21 +84,17 @@ function Why(p: { row: QueueRow }) {
           {t("Finding out what it does not go together with")}
         </StatusMark>
       )}
-      {removal && removal.about.length > 0 && (
-        <ul className="queue-what" aria-label={removal.cause === "conflict" ? t("Files that conflict") : t("Checks that failed")}>
-          {removal.about.map((x) => (
-            <li key={x} className="mono">
-              <bdi>{x}</bdi>
-            </li>
-          ))}
-        </ul>
-      )}
-      {removal && removal.with.length > 0 && (
-        <p>
-          {removal.with.map((id) => (
-            <Reference key={id} subject={`pull:${id}`} />
-          ))}
-        </p>
+      {removal && removal.about.length + removal.with.length > 0 && (
+        <Facts
+          facts={[
+            ...(removal.about.length
+              ? [[removal.cause === "conflict" ? t("Files") : t("Failed"), <bdi key="a" className="mono">{removal.about.join(", ")}</bdi>] as [string, ReactNode]]
+              : []),
+            ...(removal.with.length
+              ? [[t("Not with"), <span key="w" className="facts">{removal.with.map((id) => <Beside key={id} pull={id} />)}</span>] as [string, ReactNode]]
+              : []),
+          ]}
+        />
       )}
     </Section>
   );
@@ -121,7 +123,16 @@ function Tested(p: { test: QueueTestShown; branch: string }) {
         </span>
       </header>
       <p className="muted small">
-        {test.ahead.length ? rich("On top of {branch} and {pulls}. Tested as {commit}.", names) : rich("On top of {branch}. Tested as {commit}.", names)}
+        {test.asks
+          ? rich("Without what may be responsible, on {branch} as it was at {onto}. Tested as {commit}.", {
+              ...names,
+              onto: (
+                <span key="o" className="mono">
+                  {short(test.onto)}
+                </span>
+              ),
+            })
+          : test.ahead.length ? rich("On top of {branch} and {pulls}. Tested as {commit}.", names) : rich("On top of {branch}. Tested as {commit}.", names)}
       </p>
       {trouble && (
         <p>
@@ -247,7 +258,7 @@ function Shown(p: { detail: Detail }) {
         <ol className="queue-story">
           {entry.history.map((n, i) => (
             <li key={`${n.at} ${i}`}>
-              <Time at={n.at} />
+              <Time at={n.at} style="clock" />
               <span>{told(n, tests)}</span>
             </li>
           ))}

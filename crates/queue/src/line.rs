@@ -375,11 +375,14 @@ impl Working {
 
     /// Takes an entry out. Everything behind it is tested again without it (MQ-4).
     pub fn take_out(&mut self, tx: &mut Tx, id: &str, why: Removal) -> Result<(), Fault> {
+        let told = entry(tx, id)?.history;
         if let Some(i) = self.group_of(id) {
             self.dissolve(tx, i, "Something ahead of it left the queue.")?;
         }
         self.line.waiting.retain(|w| w != id);
         let mut e = entry(tx, id)?;
+        // That was said to those behind it, and not to itself.
+        e.history = told;
         step(&mut e, rule::Cause::Removed)?;
         note(&mut e, tx, Step::Removed);
         e.ended = Some(tx.now());

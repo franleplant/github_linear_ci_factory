@@ -119,7 +119,9 @@ export function Place(p: { row: QueueRow }) {
       {pulls.length > 1 && <Tag>{plural(pulls.length, { one: "{n} pull request", other: "Stack of {n}" })}</Tag>}
       {bypass && <Tag tone="wait">{t("Merges without what is missing")}</Tag>}
       {overtaken > 0 && <Tag>{plural(overtaken, { one: "Overtaken once", other: "Overtaken {n} times" })}</Tag>}
-      {delays.urgent + delays.pauses + delays.freezes > 0 && <Tag>{plural(delays.urgent + delays.pauses + delays.freezes, { one: "Held up once", other: "Held up {n} times" })}</Tag>}
+      {delays.urgent > 0 && <Tag>{plural(delays.urgent, { one: "Held up by an urgent fix", other: "Held up by {n} urgent fixes" })}</Tag>}
+      {delays.pauses > 0 && <Tag>{plural(delays.pauses, { one: "Held up by a pause", other: "Held up by {n} pauses" })}</Tag>}
+      {delays.freezes > 0 && <Tag>{plural(delays.freezes, { one: "Held up by a freeze", other: "Held up by {n} freezes" })}</Tag>}
     </>
   );
 }

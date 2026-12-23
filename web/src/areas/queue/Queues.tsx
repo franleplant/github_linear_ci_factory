@@ -214,7 +214,7 @@ function Line(p: { queue: QueueNow }) {
               <bdi>{branch}</bdi>
             </h2>
             <span className="muted small">
-              {checks.length ? rich("Only what passed {checks} lands here, in this order.", { checks: <bdi key="c">{list(checks)}</bdi> }) : t("Whatever is below lands here, in this order.")}
+              {checks.length ? rich("Only what passed {checks} lands here, in this order.", { checks: <bdi key="c" className="mono">{list(checks)}</bdi> }) : t("Whatever is below lands here, in this order.")}
             </span>
           </li>
           {tests.flatMap((x) => [

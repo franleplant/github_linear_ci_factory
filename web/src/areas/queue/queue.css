@@ -1,6 +1,6 @@
 /* The queue hangs on the line: the branch at the top, and everything that will land on it below. */
-.queue-line { position: relative; border-block-start: 0; padding-inline-start: var(--s5); }
-.queue-line::before { content: ""; position: absolute; inset-block: 14px 0; inset-inline-start: 4px; inline-size: 1px; background: var(--line); }
+.rows.queue-line { position: relative; border-block-start: 0; padding-inline-start: var(--s5); }
+.queue-line::before { content: ""; position: absolute; inset-block: 10px 0; inset-inline-start: 4px; inline-size: 1px; background: var(--line); }
 .queue-line > .row { flex-wrap: wrap; row-gap: 2px; padding-block: var(--s2); }
 .queue-line > .row > .meta { order: 5; flex-basis: 100%; padding-inline-start: calc(2ch + var(--s3)); }
 .queue-line > .row > .row-actions { order: 4; }
@@ -8,7 +8,7 @@
 .queue-number { color: var(--muted); font-weight: 450; }
 .queue-knot { position: relative; display: grid; gap: var(--s2); padding-block: var(--s5) var(--s2); border-block-end: 1px solid var(--line); }
 .queue-knot:first-child { padding-block: 0 var(--s2); border: 0; }
-.queue-knot::before { content: ""; position: absolute; inset-inline-start: calc(-1 * var(--s5)); inset-block-start: calc(var(--s5) + 6px); inline-size: 9px; block-size: 9px; border-radius: 50%; background: var(--bg); border: 1.5px solid var(--edge); }
+.queue-knot::before { z-index: 1; content: ""; position: absolute; inset-inline-start: calc(-1 * var(--s5)); inset-block-start: calc(var(--s5) + 6px); inline-size: 9px; block-size: 9px; border-radius: 50%; background: var(--bg); border: 1.5px solid var(--edge); }
 .queue-knot:first-child::before { inset-block-start: 6px; background: var(--text); border-color: var(--text); }
 .queue-knot[data-verdict="testing"]::before { border-color: var(--chalk); background: var(--chalk); }
 .queue-knot[data-verdict="passed"]::before { border-color: var(--good); background: var(--good); }

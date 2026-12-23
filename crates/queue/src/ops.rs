@@ -178,7 +178,7 @@ fn reasons(v: &View, w: &Working) -> Result<Vec<String>, Fault> {
         } else if busy >= l.settings.at_once.max(1) as usize {
             match first {
                 true => "It is tested as soon as a test ahead of it ends.".into(),
-                false => format!("{} ahead of it wait for a test too.", count(i, "entry", "entries")),
+                false => format!("{} for a test too.", count(i, "entry ahead of it waits", "entries ahead of it wait")),
             }
         } else if few && long.is_some() {
             format!(
