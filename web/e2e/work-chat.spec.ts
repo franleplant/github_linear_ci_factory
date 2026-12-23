@@ -273,7 +273,7 @@ test("everyone sees who can read a conversation with an agent, and a new sponsor
   const { id: atlas } = await sam.use("access_add_member", { name: "Atlas", kind: "agent", sponsor: { member: dana } });
   await sam.use("access_add_member", { name: "Mika", kind: "person" });
   await signIn(page);
-  await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Chat" }).click();
+  await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Talk" }).click();
   await say(page, "Sam wants to ask Atlas something. Atlas is an agent, and Dana answers for it.");
   await page.getByRole("button", { name: "New direct message" }).click();
   const dialog = page.getByRole("dialog");
@@ -374,7 +374,7 @@ test.describe("a channel of two companies", () => {
     await page.goto(link);
     await signUp(page, "Rhea", "rhea@example.com");
     await page.getByRole("button", { name: /^Join/ }).click();
-    await expect(page.getByRole("navigation", { name: "Areas" }).filter({ visible: true })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true })).toBeVisible();
     const { items } = await use("access.members", {});
     await use("access.set_role", { member: items.find((m: { name: string }) => m.name === "Rhea").id, role: "admin" });
     cookies = await context.cookies();
