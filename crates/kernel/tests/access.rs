@@ -6,7 +6,7 @@ use kernel::access::{Place, Reason, TeamMember};
 use kernel::op::RefusalCode;
 use kernel::store::MemStore;
 use kernel::*;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 fn place(name: &str) -> Scope {
@@ -247,4 +247,12 @@ fn an_answer_holds_nothing_that_someone_who_reads_it_may_not_see() {
         }
     }
     assert!(hidden > 50 && seen > 50, "both happen often: {hidden}, {seen}");
+}
+
+#[test]
+fn a_record_from_before_programs_were_shown_can_still_be_read() {
+    let read = |v: Value| serde_json::from_value::<kernel::Author>(v).unwrap();
+    assert_eq!(read(json!("ann")), Actor::member("ann", "web").author());
+    let whole = kernel::Author { member: "ann".into(), client: Some("tool".into()), run: Some("7".into()) };
+    assert_eq!(read(serde_json::to_value(&whole).unwrap()), whole);
 }

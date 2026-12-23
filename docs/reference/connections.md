@@ -31,7 +31,7 @@ It answers:
 | `tools` | list of {name, about, changes, allowed, differs, input} |  |
 | `has_key` | yes or no |  |
 | `inside` | yes or no | Only those who can read the connection can read what is in the service. Agents may then tell it what all of them can read. If not, a run that read something that is not public can tell it nothing. |
-| `connected_by` | text |  |
+| `connected_by` | {member, client, run} |  |
 | `at` | number |  |
 | `heard_at` | number | Optional. The last time it sent something, if it ever did. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it works again. |
@@ -76,7 +76,7 @@ It answers:
 | `tools` | list of {name, about, changes, allowed, differs, input} |  |
 | `has_key` | yes or no |  |
 | `inside` | yes or no | Only those who can read the connection can read what is in the service. Agents may then tell it what all of them can read. If not, a run that read something that is not public can tell it nothing. |
-| `connected_by` | text |  |
+| `connected_by` | {member, client, run} |  |
 | `at` | number |  |
 | `heard_at` | number | Optional. The last time it sent something, if it ever did. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it works again. |
@@ -116,7 +116,7 @@ It answers:
 | `tools` | list of {name, about, changes, allowed, differs, input} |  |
 | `has_key` | yes or no |  |
 | `inside` | yes or no | Only those who can read the connection can read what is in the service. Agents may then tell it what all of them can read. If not, a run that read something that is not public can tell it nothing. |
-| `connected_by` | text |  |
+| `connected_by` | {member, client, run} |  |
 | `at` | number |  |
 | `heard_at` | number | Optional. The last time it sent something, if it ever did. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it works again. |
@@ -152,7 +152,7 @@ It answers:
 | `tools` | list of {name, about, changes, allowed, differs, input} |  |
 | `has_key` | yes or no |  |
 | `inside` | yes or no | Only those who can read the connection can read what is in the service. Agents may then tell it what all of them can read. If not, a run that read something that is not public can tell it nothing. |
-| `connected_by` | text |  |
+| `connected_by` | {member, client, run} |  |
 | `at` | number |  |
 | `heard_at` | number | Optional. The last time it sent something, if it ever did. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it works again. |

@@ -6,7 +6,7 @@ import { useNavigate, useParams } from "react-router";
 import { previewUrl, useRead } from "../../api/client";
 import type { Door, StepRun } from "../../api/ops.gen";
 import { rich, t } from "../../text";
-import { Act, CheckField, EvidenceOf, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Row, Rows, Section, SelectField, Side, Tag, Time, Who } from "../../ui";
+import { Act, By, CheckField, EvidenceOf, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Row, Rows, Section, SelectField, Side, Tag, Time } from "../../ui";
 import { Log } from "./Log";
 import { Commit, PlaceName, Told, itemName, useWhere } from "./common";
 import { DoorMark } from "./marks";
@@ -77,7 +77,7 @@ export function Previews() {
                   {d.contents && <Commit id={d.contents.commit} />}
                   {d.branch && <bdi className="mono">{d.branch}</bdi>}
                   {!place && <PlaceName scope={d.place} />}
-                  {d.opened_by && <Who id={d.opened_by} />}
+                  {d.opened_by.member && <By of={d.opened_by} />}
                   <Time at={d.created_at} />
                 </span>
               }
@@ -102,7 +102,7 @@ export function OnePreview() {
           [t("Where"), <PlaceName key="p" scope={d.place} />],
           ...(d.contents ? [[t("Commit"), <Commit key="c" id={d.contents.commit} />] as [string, ReactNode]] : []),
           ...(d.branch ? [[t("Branch"), <bdi key="b" className="mono">{d.branch}</bdi>] as [string, ReactNode]] : []),
-          ...(d.opened_by ? [[t("Asked by"), <Who key="w" id={d.opened_by} />] as [string, ReactNode]] : []),
+          ...(d.opened_by.member ? [[t("Asked by"), <By key="w" of={d.opened_by} />] as [string, ReactNode]] : []),
           [t("Created"), <Time key="t" at={d.created_at} />],
           ...(d.state === "open" && d.until ? [[t("Closes"), <Time key="u" at={d.until} />] as [string, ReactNode]] : []),
           ...(d.closed_at ? [[t("Closed"), <Time key="x" at={d.closed_at} />] as [string, ReactNode]] : []),

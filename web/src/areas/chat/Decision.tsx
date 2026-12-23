@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useRead, useAct } from "../../api/client";
 import type { Decision, DecisionOut, MessageShown, Silence } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { Act, CheckField, Dialog, Form, Loaded, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, Who, useNames } from "../../ui";
+import { Act, By, CheckField, Dialog, Form, Loaded, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, useNames } from "../../ui";
 
 function silence(s: Silence, options: Decision["options"]): string {
   if (s === "wait") return t("If nobody answers in time, it stays open.");
@@ -206,7 +206,7 @@ export function DecisionRow(p: { out: DecisionOut }) {
   return (
     <li className="decision-row">
       <p className="byline small muted">
-        <Who id={d.asked_by} />
+        <By of={d.asked_by} />
         <Time at={d.asked_at} />
       </p>
       <DecisionBody out={p.out} />

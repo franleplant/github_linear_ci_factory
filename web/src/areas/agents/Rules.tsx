@@ -48,7 +48,7 @@ export function ProposedRule(p: { of: ProposalOut }) {
       {x.state === "declined" && <StatusMark mark="failed">{t("Declined")}</StatusMark>}
       {x.closed && (
         <div className="small">
-          <Who id={x.closed.by} /> <Time at={x.closed.at} />
+          <By of={x.closed.by} /> <Time at={x.closed.at} />
           {x.closed.reason && <Said text={x.closed.reason} />}
         </div>
       )}
@@ -175,7 +175,7 @@ function Standing(p: { of: RuleOut }) {
                   <Said text={q.text} />
                   {q.answer ? (
                     <>
-                      <Who id={q.answer.by} /> <Time at={q.answer.at} />
+                      <By of={q.answer.by} /> <Time at={q.answer.at} />
                       <Said text={q.answer.reason} />
                     </>
                   ) : (

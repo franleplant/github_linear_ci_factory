@@ -977,3 +977,42 @@ fn a_test_set_aside_is_a_warning_on_every_change() {
     l.now += 2000;
     assert!(l.view(&boss, "pull:1")["warnings"].as_array().is_none_or(Vec::is_empty));
 }
+
+/// EV-26, PR-6: an agent cannot bring its own reviewer of evidence, whoever answers for that one.
+#[test]
+fn an_agent_does_not_accept_matches_of_one_it_added_or_changed() {
+    let (mut l, _, head) = lab();
+    let (boss, ada, ben) = (l.boss.clone(), l.ada.clone(), l.ben.clone());
+    let add = |l: &mut Lab, by: &Actor, name: &str, sponsor: &Actor, role: &str| {
+        let input = json!({ "name": name, "kind": "agent", "role": role, "sponsor": { "member": sponsor.member } });
+        let id = l.ask(by, "access.add_member", input).unwrap()["id"].as_str().unwrap().to_owned();
+        let place = format!("repo:{}", l.repo);
+        let give = json!({ "place": place, "to": { "member": id }, "level": "write" });
+        l.ask(&boss, "access.give", give).unwrap();
+        Actor::member(&id, "web")
+    };
+    // Each has a sponsor of its own, so only who added whom can stand between them.
+    let lead = add(&mut l, &boss, "Lead", &boss, "admin");
+    let helper = add(&mut l, &lead, "Helper", &ben, "member");
+    let free = add(&mut l, &boss, "Free", &ben, "member");
+    let c = claim(&mut l, &ada, "A cap never lets more than 100 through");
+    l.ran(&Ran::new(head, Format::Kani, PASS));
+    link(&mut l, &lead, &c, CHECK);
+    assert!(refused(accept(&mut l, &helper, &c, CHECK)).contains("took part"));
+    accept(&mut l, &free, &c, CHECK).unwrap();
+    assert!(says(&mut l, &c).2);
+
+    // What was accepted lapses when an agent that made the reviewer joins in.
+    link(&mut l, &ada, &c, CHECK);
+    accept(&mut l, &helper, &c, CHECK).unwrap();
+    assert!(says(&mut l, &c).2);
+    l.push(
+        &lead,
+        "pr-1",
+        &[head],
+        &[("README.md", "Shop\n"), ("src/cap.rs", CODE), ("src/proofs.rs", PROOF), ("b", "1")],
+    );
+    let again = l.tip("pr-1").unwrap();
+    l.ran(&Ran::new(again, Format::Kani, PASS));
+    assert!(!says(&mut l, &c).2);
+}
