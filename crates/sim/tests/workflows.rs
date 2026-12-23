@@ -212,7 +212,7 @@ fn an_event_a_time_a_person_or_another_workflow_starts_a_run() {
     assert!(wrong.contains('n'), "{wrong}");
     let run = o.ok("workflows.start", json!({ "workflow": hand, "inputs": { "n": 3 } }));
     assert_eq!(
-        (&run["cause"]["by"], &run["cause"]["member"], &run["inputs"]["n"]),
+        (&run["cause"]["by"], &run["cause"]["author"]["member"], &run["inputs"]["n"]),
         (&json!("hand"), &json!(o.owner), &json!(3))
     );
     assert!(
