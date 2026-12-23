@@ -306,7 +306,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/work-plans.spec.ts"
 check = "a refused move goes back where it was, and says why"
-limits = "Only moves on a board. The refusal is played by the test. Edits elsewhere wait for the server."
+limits = "Only moves on a board. The refusal is played by the test."
 
 [[claim]]
 supports = ["TKT-8"]
@@ -353,7 +353,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/planning.rs"
 check = "a_project_spans_teams_and_shows_everyone_only_what_they_may_see"
-limits = "Two teams, one of them private. Documents of a project are not there yet."
+limits = "Two teams, one of them private."
 
 [[claim]]
 supports = ["PLAN-8"]
@@ -402,3 +402,332 @@ covers = "code"
 file = "web/e2e/work-plans.spec.ts"
 check = "a project shows how far it has come and what holds it up"
 limits = "One script, in one browser. No forecast is in it, because that needs weeks of finished work."
+
+[[claim]]
+supports = ["PLAN-12"]
+claim = "A ticket is flagged before it misses a target, once more when it does, and not after someone answers or finishes it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/upkeep.rs"
+check = "a_ticket_is_flagged_before_it_misses_a_target_and_once_when_it_does"
+limits = "Two tickets, looked at each hour. Flags are shown on the team's list and as events. Telling people about them is the notifications' part."
+completes = true
+
+[[claim]]
+supports = ["PLAN-12", "TKT-24"]
+claim = "A ticket whose pull request waited on others for longer than the team wants is flagged, and starts again after the author's turn."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/upkeep.rs"
+check = "a_pull_request_that_waits_on_others_for_too_long_is_flagged"
+limits = "One pull request. The team sees the flag. Those it waits on are not told yet."
+
+[[claim]]
+supports = ["PLAN-4"]
+claim = "Likely duplicates, owner, labels and priority are taken from similar tickets, which each suggestion names."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/upkeep.rs"
+check = "suggestions_come_from_similar_tickets_and_name_them"
+limits = "Similar means sharing uncommon words of the title, in English endings. How often suggestions are right can only be seen in use."
+
+[[claim]]
+supports = ["PLAN-4", "PLAN-15"]
+claim = "Someone without an account sends a ticket, the team decides on it with suggestions beside it, and both sides write to each other."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/upkeep.spec.ts"
+check = "someone outside sends a ticket, and the team answers them"
+limits = "One ticket, accepted. Declining, putting off and merging use operations with checks of their own."
+completes = true
+
+[[claim]]
+supports = ["PLAN-13"]
+claim = "A repeating ticket comes on its days, waits for the last one if asked, and comes once after the server was away."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/upkeep.rs"
+check = "a_repeating_ticket_comes_on_its_days_and_does_not_pile_up"
+limits = "One weekly schedule over six weeks. Days begin at midnight UTC."
+completes = true
+
+[[claim]]
+supports = ["PLAN-13"]
+claim = "The next day of any schedule is the first one that fits it."
+level = "tested"
+covers = "code"
+file = "crates/rules/src/repeat.rs"
+check = "the_next_day_is_the_first_that_fits"
+limits = "Random schedules within 110 years from 1970."
+
+[[claim]]
+supports = ["PLAN-13"]
+claim = "A schedule creates nothing once whoever set it up can no longer write to the team."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/upkeep.rs"
+check = "a_repeating_ticket_stops_when_whoever_set_it_up_loses_access"
+limits = "Loss of access by leaving the organization."
+
+[[claim]]
+supports = ["PLAN-14"]
+claim = "Pace, time in each status, age, work by people and agents, reopened work and changes of scope each come with exactly the tickets they count."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/upkeep.rs"
+check = "every_number_of_a_report_is_the_tickets_it_names"
+limits = "Three tickets over two weeks, compared with numbers worked out by hand."
+completes = true
+
+[[claim]]
+supports = ["PLAN-14"]
+claim = "A person opens a number of the report and sees the tickets behind it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/upkeep.spec.ts"
+check = "every number of a report opens the tickets it counts"
+limits = "One week with a few tickets."
+
+[[claim]]
+supports = ["PLAN-15"]
+claim = "A person outside follows what they sent with a secret of which only a hash is kept, and learns nothing else about the ticket."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/upkeep.rs"
+check = "someone_outside_sends_a_ticket_and_follows_it_with_a_secret_link"
+limits = "Tickets by email arrive through the operation intake.receive_mail, which a mail service has to call. Plumbline does not run a mail server for incoming mail."
+completes = true
+
+[[claim]]
+supports = ["PLAN-15"]
+claim = "Whoever sent a ticket with an address gets one email each time it moves on or the team answers, and nobody else does."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/ticket_mail.rs"
+check = "whoever_sent_a_ticket_gets_email_when_it_moves_or_is_answered"
+limits = "Letters are written to files. Delivery by a real mail server is not exercised. A letter can arrive twice if the server stops between sending and noting it, with the same identifier."
+
+[[claim]]
+supports = ["PLAN-3"]
+claim = "Tickets chosen from the keyboard change together, or none of them does."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/upkeep.spec.ts"
+check = "many tickets are changed at once, from the keyboard"
+limits = "Four tickets. The refusal is played by the test."
+
+[[claim]]
+supports = ["PLAN-3"]
+claim = "An edit on a ticket's page shows before the server answers, and is taken back with the reason if it is refused."
+level = "tested"
+covers = "code"
+file = "web/e2e/upkeep.spec.ts"
+check = "an edit shows at once, and is taken back with the reason when it is refused"
+limits = "Priority. Status, assignee and plans use the same part. The refusal is played by the test."
+
+[[claim]]
+supports = ["TKT-16", "FAC-18"]
+claim = "A saved fact is shown only to those who can read every place it came from, checked at each read, also after an agent gets a new sponsor."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/upkeep.rs"
+check = "a_fact_is_shown_only_to_those_who_can_read_everything_it_came_from"
+limits = "The places are those named when it is saved. Places that were removed since hide the fact from everyone."
+
+[[claim]]
+supports = ["PLAN-12"]
+claim = "A promise is at risk before it is late, and whoever looks when told to sees every stage."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/target.rs"
+check = "a_promise_is_at_risk_before_it_is_late"
+limits = "The rule alone, for every start, end and time in 64 bits."
+
+[[claim]]
+supports = ["PLAN-11"]
+claim = "A comment stays on its words, whatever is written around them, and never takes in text written at its ends."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/splice.rs"
+check = "a_range_does_not_grow_at_its_ends"
+limits = "The rule alone, for edits of up to three places in texts of up to 256 characters."
+
+[[claim]]
+supports = ["PLAN-11"]
+claim = "Whatever several people type at once, in whatever order it arrives, every copy ends up with the same text as the server."
+level = "tested"
+covers = "code"
+file = "web/check/copy.test.ts"
+check = "whatever is typed at once, every copy ends up the same"
+limits = "Three copies and 1,500 runs of 60 steps with the browser's own code. The server in it is a stand-in, held to the same rule by the next claim."
+
+[[claim]]
+supports = ["PLAN-11", "G12"]
+claim = "An edit to an older text is refused and never applied in the wrong place, copies that take in what they missed end up the same, and every earlier version can be read."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/documents.rs"
+check = "every_copy_ends_up_the_same"
+limits = "Three writers and up to 60 edits, 40 times, with the store in memory."
+
+[[claim]]
+supports = ["PLAN-11"]
+claim = "What changed between two versions shows both texts exactly, and taking it back gives the earlier one."
+level = "tested"
+covers = "code"
+file = "crates/tickets/src/versions.rs"
+check = "what_changed_can_be_read_and_taken_back"
+limits = "Up to six edits of short texts. Versions more than 1,000 edits apart are compared by their texts alone, which shows less detail."
+
+[[claim]]
+supports = ["PLAN-11"]
+claim = "Comments follow their words through edits, keep what they were about when it is taken out, and can be answered by everyone who can read the document."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/documents.rs"
+check = "a_comment_stays_on_its_words_and_can_be_settled"
+limits = "One document. Nobody is told about a reply yet."
+
+[[claim]]
+supports = ["PLAN-11", "PLAN-6"]
+claim = "A passage of a project's document becomes a ticket of that project, the document links to it, and the ticket leads back."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/documents.rs"
+check = "a_passage_becomes_a_ticket_and_the_document_links_to_it"
+limits = "One passage of two lines."
+
+[[claim]]
+supports = ["PLAN-11", "ACC-13"]
+claim = "A document of a private team, its edits, history and comments are not there for others."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/documents.rs"
+check = "a_document_of_a_closed_team_stays_there"
+limits = "One private team and one reader who is not in it."
+
+[[claim]]
+supports = ["PLAN-11"]
+claim = "Two members type in one text at the same moment and see each other's words, comment on a word, and turn a line into a ticket that is shown with its state."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-documents.spec.ts"
+check = "two people write a specification at once, and a passage becomes a ticket"
+limits = "Two windows of one browser on one machine."
+
+[[claim]]
+supports = ["PLAN-11", "G12"]
+claim = "What someone types without a connection is kept, combined with what others wrote meanwhile, and saved once the connection is back."
+level = "tested"
+covers = "code"
+file = "web/e2e/work-documents.spec.ts"
+check = "words typed without a connection are kept and saved once it is back"
+limits = "As long as the page stays open. Closing it before that asks first."
+
+[[claim]]
+supports = ["TKT-1"]
+claim = "A ticket keeps every field it should have, holds the team's own typed fields to their types, and remembers what happened to it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_basics.rs"
+check = "a_ticket_has_everything_it_should_and_the_teams_own_fields"
+limits = "One ticket. Its conversation comes with chat, and its runs and evidence from their areas."
+
+[[claim]]
+supports = ["TKT-2"]
+claim = "A team starts with the five built-in types and can add its own."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_basics.rs"
+check = "a_team_starts_with_five_types_and_adds_its_own"
+limits = "One team and one added type."
+completes = true
+
+[[claim]]
+supports = ["TKT-4"]
+claim = "Identifiers are short, differ between 500 tickets, and stay when a ticket moves to another team."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_basics.rs"
+check = "an_identifier_is_short_unique_and_stays_when_a_ticket_moves"
+limits = "One organization. Identifiers given while disconnected are in the claims for TKT-21."
+completes = true
+
+[[claim]]
+supports = ["TKT-5"]
+claim = "Of the six kinds of links only blocks and parent of hold a ticket up, and the others are seen from both ends."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_basics.rs"
+check = "only_blocking_and_parts_hold_a_ticket_up"
+limits = "One pair of tickets for each kind."
+completes = true
+
+[[claim]]
+supports = ["TKT-6"]
+claim = "A ticket waits on a date, a pull request, a run, a decision, or a ticket of another team, and is ready by itself once that is over."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_basics.rs"
+check = "a_ticket_waits_on_dates_changes_runs_decisions_and_other_teams"
+limits = "The test plays the areas of pull requests, runs and decisions."
+
+[[claim]]
+supports = ["TKT-10"]
+claim = "For a ticket that cannot start, one request says what it waits on directly and what is at the root."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_basics.rs"
+check = "why_a_ticket_is_not_ready_is_said_directly_and_at_the_root"
+limits = "One chain of three with a branch."
+completes = true
+
+[[claim]]
+supports = ["TKT-11", "TKT-12", "TKT-13"]
+claim = "A lease is kept by working, ends by itself, leaves its notes to the next holder, and shuts the earlier one out. A person's hold lasts unless the team decides otherwise."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_basics.rs"
+check = "a_lease_is_kept_by_working_and_ends_by_itself_with_its_notes_left"
+limits = "Two agents and one person, one after another. Many at once are in the claims for G3."
+completes = true
+
+[[claim]]
+supports = ["TKT-14"]
+claim = "A ticket created while working on another is linked to it, unless it is a part of it or said to be unrelated."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_basics.rs"
+check = "a_ticket_made_while_working_is_linked_to_that_work"
+limits = "One agent with one ticket."
+completes = true
+
+[[claim]]
+supports = ["TKT-19"]
+claim = "A temporary ticket is not in people's lists, is removed on time, and leaves what was learned on its parent."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_basics.rs"
+check = "a_temporary_ticket_is_out_of_sight_and_leaves_a_line"
+limits = "One temporary ticket."
+completes = true
+
+[[claim]]
+supports = ["PLAN-1"]
+claim = "A team adds statuses within the fixed categories, cannot leave one empty, and its backlog is never ready."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_basics.rs"
+check = "a_team_has_its_own_statuses_within_the_fixed_ones"
+limits = "One added status."
+completes = true
+
+[[claim]]
+supports = ["PLAN-3"]
+claim = "Status, priority, assignee, project and links of a ticket are changed with keys alone, and are found in the command menu and the list of keys."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-plans.spec.ts"
+check = "everything common on a ticket is done from the keyboard, or found in the command menu"
+limits = "One ticket, in one browser. Milestones and cycles use the same part. That every view works with the keyboard alone is checked in every-view.spec.ts."
+completes = true

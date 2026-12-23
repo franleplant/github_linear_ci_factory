@@ -178,6 +178,36 @@ export function useAct<O extends OpName>(op: O, asking: () => Asking = () => ({}
   return useMutation<Ops[O]["output"], Refused, Ops[O]["input"]>({ mutationFn: (input) => start(op, input, asking()), networkMode: "always" });
 }
 
+/**
+ * One action whose result is shown at once in what `read` gave, before the server has answered. If
+ * it is refused, what was there comes back, and the reason is in `error` (PLAN-3).
+ */
+export function useActNow<O extends OpName, R extends OpName>(op: O, read: R, show: (now: Ops[R]["output"], input: Ops[O]["input"]) => Ops[R]["output"]) {
+  const start = useStart();
+  const client = useQueryClient();
+  return useMutation<Ops[O]["output"], Refused, Ops[O]["input"], [QueryKey, unknown][]>({
+    mutationFn: (input) => start(op, input),
+    networkMode: "always",
+    onMutate: async (input) => {
+      // An answer that is on its way does not know of this yet.
+      await client.cancelQueries({ queryKey: [read] });
+      const before = client.getQueriesData<Ops[R]["output"]>({ queryKey: [read] });
+      client.setQueriesData<Ops[R]["output"]>({ queryKey: [read] }, (now) => now && show(now, input));
+      return before;
+    },
+    onError: (_error, _input, before) => {
+      for (const [key, was] of before ?? []) client.setQueryData(key, was);
+      void client.invalidateQueries({ queryKey: [read] });
+    },
+  });
+}
+
+/** SHA-256 in hexadecimal, for a secret that the server must not see. */
+export async function hashOf(secret: string): Promise<string> {
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret)));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 /** What an action would do, without doing it (MCP-10). */
 export function usePreview<O extends OpName>(op: O, input: Ops[O]["input"], enabled: boolean) {
   return useQuery<Happening[], Refused>({
