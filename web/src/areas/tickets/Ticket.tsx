@@ -3,13 +3,13 @@ import { CopyPlus, Pencil } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { type Refused, useAct, useRead, useStart } from "../../api/client";
-import { type Category, type Happened, type LinkKind, events } from "../../api/ops.gen";
+import { type Category, type Happened, type LinkKind, type Ops, type Project, events } from "../../api/ops.gen";
 import { list, plural, rich, t } from "../../text";
 import { Act, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, Side, StatusMark, Tag, TextField, Time, Who, toast, useMembers } from "../../ui";
 import { ConflictsOf } from "./Conflicts";
 import { AskForTickets } from "./Proposals";
 import { TicketFields, cleared, fieldsOf } from "./fields";
-import { State, TicketRows, categories, dayName, isClosed, priorities, useFlow } from "./state";
+import { State, TicketRows, categories, cycleName, dayName, isClosed, priorities, useFlow } from "./state";
 import type { Detail, Ticket } from "./types";
 
 const kinds: [LinkKind, string][] = [
@@ -270,6 +270,32 @@ function AddLink(p: { ticket: Ticket }) {
 }
 
 /** What can be set at once, without opening a form. */
+/** What the ticket is planned into. Shown where there is something to choose. */
+function planFacts(x: Ticket, projects: Project[], cycles: { id: string; is_current: boolean }[], set: (input: Omit<Ops["tickets.update"]["input"], "ticket">) => void): [string, ReactNode][] {
+  const milestones = projects.find((p) => p.id === x.project)?.milestones ?? [];
+  const one = (name: "project" | "milestone" | "cycle", label: string, change: string, now: ReactNode, all: { id: string; name: string; note?: string }[]): [string, ReactNode][] =>
+    all.length || x[name]
+      ? [
+          [
+            label,
+            <Menu
+              key={name}
+              label={change}
+              className="inline-choice"
+              button={now}
+              choices={[{ name: t("None"), chosen: !x[name], run: () => set({ clear: [name] }) }, ...all.map((o) => ({ name: o.name, chosen: o.id === x[name], ...(o.note ? { note: o.note } : {}), run: () => set({ [name]: o.id }) }))]}
+            />,
+          ],
+        ]
+      : [];
+  const project = projects.find((p) => p.id === x.project);
+  return [
+    ...one("project", t("Project"), t("Change project"), x.project ? <bdi>{project?.name ?? x.project}</bdi> : t("None"), projects),
+    ...one("milestone", t("Milestone"), t("Change milestone"), x.milestone ? <bdi>{milestones.find((m) => m.id === x.milestone)?.name ?? x.milestone}</bdi> : t("None"), milestones.map((m) => ({ id: m.id ?? "", name: m.name }))),
+    ...one("cycle", t("Cycle"), t("Change cycle"), x.cycle ? cycleName(x.cycle) : t("None"), cycles.map((c) => ({ id: c.id, name: cycleName(c.id), ...(c.is_current ? { note: t("now") } : {}) }))),
+  ];
+}
+
 function Details(p: { detail: Detail; mine: number | undefined }) {
   const x = p.detail.ticket;
   const flow = useFlow(x.team);
@@ -278,6 +304,8 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
   const move = useAct("tickets.set_status");
   const [error, setError] = useState<Refused | null>(null);
   const act = { onError: setError, onSuccess: () => setError(null) };
+  const projects = useRead("projects.list", { team: x.team }).data?.items.map((s) => s.project) ?? [];
+  const cycles = (useRead("cycles.list", { team: x.team }, Boolean(flow?.cycles)).data ?? []).filter((c) => !c.ended).toReversed();
   const status = flow?.statuses.find((s) => s.id === x.status);
   const type = flow?.types.find((k) => k.id === x.type);
   return (
@@ -327,6 +355,7 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
               />
             ),
           ],
+          ...planFacts(x, projects, cycles, (input) => update.mutate({ ticket: x.id, ...input }, act)),
           [t("Type"), type ? t(type.name) : flow ? <bdi key="type">{x.type}</bdi> : ""],
           ...(x.labels.length ? [[t("Labels"), <span key="labels" className="ticket-meta">{x.labels.map((l) => <Tag key={l}><bdi>{l}</bdi></Tag>)}</span>] as [string, ReactNode]] : []),
           ...(x.due ? [[t("Due"), dayName(x.due)] as [string, ReactNode]] : []),

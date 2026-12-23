@@ -8,5 +8,6 @@ pub mod access;
 pub mod branch;
 pub mod graph;
 pub mod lease;
+pub mod plan;
 pub mod tickets;
 pub mod trust;

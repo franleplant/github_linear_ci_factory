@@ -141,3 +141,23 @@ test("an edit made offline that no longer fits is decided on, and old tickets ar
   await boss.use("tickets_update", { ticket: other.id, labels: ["office"] });
   await boss.use("tickets_sync", { position: at, edits: [{ update: { change: { ticket: other.id, labels: ["train"] } } }] });
 });
+
+test("a list that a key opened stays open on a slow machine, although the page scrolls to it", async ({ page }) => {
+  await signIn(page);
+  await open(page, "tickets/core/new-template");
+  await page.getByRole("button", { name: "Add another ticket" }).click();
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await (await page.context().newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: 6 });
+  const box = page.getByRole("group", { name: "Ticket 2" }).getByRole("combobox", { name: "Waits on" });
+  // Without the rule in Picker, about every second round loses the list.
+  for (let round = 0; round < 8; round++) {
+    await page.evaluate(() => {
+      (document.activeElement as HTMLElement | null)?.blur();
+      scrollTo(0, 0);
+    });
+    await box.press("ArrowDown");
+    await page.waitForTimeout(400);
+    await expect(page.getByRole("option", { name: /Ticket 1/ })).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+});

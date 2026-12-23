@@ -270,3 +270,126 @@ covers = "code"
 file = "web/e2e/tools.spec.ts"
 check = "an edit made offline that no longer fits is decided on, and old tickets are short"
 limits = "The clone is played by requests to the server."
+
+[[claim]]
+supports = ["PLAN-2"]
+claim = "Tickets are filtered, grouped and sorted as asked, and a saved view is there again for whoever it is shared with, and for nobody else."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/planning.rs"
+check = "a_view_filters_groups_and_sorts_and_is_there_again_later"
+limits = "One team with three tickets, by label and by status. A view looks at 10,000 tickets at most, and says when there are more."
+completes = true
+
+[[claim]]
+supports = ["PLAN-2", "PLAN-3", "TKT-8"]
+claim = "A person moves work on a board, sees it as a list, timeline and graph, and saves the view for the team."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-plans.spec.ts"
+check = "work is moved on a board, saved as a view, and drawn as a graph"
+limits = "One script with six tickets, in one browser."
+
+[[claim]]
+supports = ["PLAN-3"]
+claim = "A ticket moved on a board is there at once, and goes back with the reason if that is refused."
+level = "tested"
+covers = "code"
+file = "web/e2e/work-plans.spec.ts"
+check = "a refused move goes back where it was, and says why"
+limits = "Only moves on a board. The refusal is played by the test. Edits elsewhere wait for the server."
+
+[[claim]]
+supports = ["TKT-8"]
+claim = "The graph shows the longest chain of work that is left by weight, and what finishing each ticket makes ready."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/planning.rs"
+check = "the_graph_shows_the_longest_chain_and_what_each_ticket_unblocks"
+limits = "Five tickets. At most 500 are drawn at once, the most urgent ones."
+completes = true
+
+[[claim]]
+supports = ["TKT-8"]
+claim = "The longest chain is one, and none is heavier."
+level = "tested"
+covers = "code"
+file = "crates/rules/src/plan.rs"
+check = "the_longest_chain_is_a_chain_and_none_is_longer"
+limits = "Random graphs of up to eight tickets, against trying every chain."
+
+[[claim]]
+supports = ["PLAN-5"]
+claim = "When a cycle ends, its unfinished tickets go on to the next exactly once, however late the timer rings, and the cycles follow each other without a gap or overlap."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/planning.rs"
+check = "unfinished_work_goes_on_to_the_next_cycle"
+limits = "One team with cycles of one week, on time and three weeks late. Days begin at midnight UTC for everyone."
+completes = true
+
+[[claim]]
+supports = ["PLAN-5"]
+claim = "A person sets up cycles and plans a ticket into one."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-plans.spec.ts"
+check = "a team plans its work into cycles"
+limits = "The end of a cycle is not shown, because the script cannot wait for it."
+
+[[claim]]
+supports = ["PLAN-6", "ACC-13"]
+claim = "A project spans teams, and shows everyone only the tickets they may see, and how many others there are."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/planning.rs"
+check = "a_project_spans_teams_and_shows_everyone_only_what_they_may_see"
+limits = "Two teams, one of them private. Documents of a project are not there yet."
+
+[[claim]]
+supports = ["PLAN-8"]
+claim = "Progress comes from supported criteria and merged pull requests, and from a status only where there is neither. A ticket marked done without support is shown that way."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/planning.rs"
+check = "progress_counts_what_can_be_shown_before_what_was_said"
+limits = "Four tickets. Evidence and pull requests are reported by the test."
+completes = true
+
+[[claim]]
+supports = ["PLAN-8"]
+claim = "A ticket counts in full only when everything about it can be shown, and never for more than that."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/plan.rs"
+check = "a_ticket_counts_in_full_only_when_everything_can_be_shown"
+limits = "Fewer than 16 criteria and 16 pull requests for each ticket."
+
+[[claim]]
+supports = ["PLAN-9"]
+claim = "A forecast rests on finished work of past weeks, waits for the projects that come first, says what delays it, and is absent while too little is known."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/planning.rs"
+check = "a_forecast_rests_on_past_weeks_and_says_what_delays_it"
+limits = "Two projects at a steady pace. How often forecasts are right can only be seen in use."
+completes = true
+
+[[claim]]
+supports = ["PLAN-7"]
+claim = "The roadmap puts projects under the goals they serve, and updates say how a project is going."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/planning.rs"
+check = "the_roadmap_puts_projects_under_the_goals_they_serve"
+limits = "One goal and two projects. What each project comes after is shown to people by the script below."
+completes = true
+
+[[claim]]
+supports = ["PLAN-6", "PLAN-7", "PLAN-8"]
+claim = "A person writes down a goal and a project, sees honest progress and what holds it up, posts an update, and finds everything on the roadmap."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-plans.spec.ts"
+check = "a project shows how far it has come and what holds it up"
+limits = "One script, in one browser. No forecast is in it, because that needs weeks of finished work."

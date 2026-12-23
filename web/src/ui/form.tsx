@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react";
-import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { ComboBox, Input, Button as Press, ListBox, ListBoxItem, Popover } from "react-aria-components";
 import { type Asking, titleOf, useAct } from "../api/client";
 import type { OpName, Ops } from "../api/ops.gen";
@@ -95,9 +95,22 @@ export function CheckField(p: { name: string; label: string; hint?: string; defa
 export function Picker(p: { label: string; options: Option[]; name?: string; onPick?: (value: string) => void; placeholder?: string; busy?: boolean; required?: boolean }) {
   // A new, empty one after each pick, with the focus still in it.
   const [round, setRound] = useState(0);
+  // A list closes when the page scrolls. The browser also scrolls to a field that gets the focus,
+  // and on a slow machine that arrives after a key opened the list. That scroll closes nothing.
+  const opened = useRef(0);
+  useEffect(() => {
+    const scrolled = (e: Event) => {
+      if (performance.now() - opened.current < 400) e.stopImmediatePropagation();
+    };
+    addEventListener("scroll", scrolled, true);
+    return () => removeEventListener("scroll", scrolled, true);
+  }, []);
   return (
     <ComboBox
       key={round}
+      onOpenChange={(open) => {
+        if (open) opened.current = performance.now();
+      }}
       className="field picker"
       aria-label={p.label}
       allowsEmptyCollection
