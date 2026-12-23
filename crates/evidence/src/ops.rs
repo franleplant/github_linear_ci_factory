@@ -496,7 +496,7 @@ impl Query for ClaimHistory {
 /// Marks everything a merge relied on, for good (EV-25). For the area that merges.
 pub fn merged(tx: &mut Tx, on: &str) -> Result<Done, Fault> {
     let c = change(tx, on)?;
-    let shown = crate::policy::lacks(tx, &c, false)?.shown;
+    let shown = crate::policy::lacks(tx, &c, false, vec![])?.shown;
     crate::intake::keep(tx, on, &shown)?;
     Ok(Done {})
 }

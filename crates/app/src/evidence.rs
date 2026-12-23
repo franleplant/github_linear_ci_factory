@@ -143,8 +143,13 @@ fn open(v: &View, repo: &str) -> Result<Vec<String>, Fault> {
 }
 /// What keeps a pull request from merging, as far as evidence goes.
 pub fn lacks(v: &View, p: &Pull, rules: &[Rule], about: About) -> Result<Shown, Fault> {
+    // A policy for merging without a person asks for evidence too, and is no rule of the branch.
+    let repo = code::ops::find(v, &p.repo)?;
+    let of_branch: Vec<String> = code::gate::rules_for(v, &repo, &p.into)?.into_iter().map(|r| r.id).collect();
+    let more: Vec<Demand> = rules.iter().filter(|r| !of_branch.contains(&r.id)).flat_map(demanded).collect();
     // Nobody looks at it again before it merges.
-    let found = ::evidence::policy::lacks(v, &of(v, p, about)?, p.auto.is_some())?;
+    let unattended = p.auto.is_some() || !more.is_empty();
+    let found = ::evidence::policy::lacks(v, &of(v, p, about)?, unattended, more)?;
     // What holds for every change is said with the first rule that can refuse a merge.
     let first = rules.iter().find(|r| !r.rule.report_only).map(|r| r.id.clone());
     let mut unmet: BTreeMap<String, Vec<Unmet>> = BTreeMap::new();
@@ -203,17 +208,17 @@ fn demands(v: &View, c: &Change) -> Result<Vec<Demand>, Fault> {
     let pulled = pull(&c.subject).map(|id| v.get::<Pull>(&id)).transpose()?.flatten();
     let into = pulled.map_or_else(|| repo.default_branch.clone(), |p| p.into);
     let rules = code::gate::rules_for(v, &repo, &into)?;
-    let mut out = Vec::new();
-    for r in rules.into_iter().filter(|r| !r.rule.report_only) {
-        out.extend(r.rule.evidence.into_iter().map(|d| Demand {
-            rule: r.id.clone(),
-            paths: d.paths,
-            kinds: d.kinds.into_iter().map(does).collect(),
-            at_least: strength(d.at_least),
-            before_and_after: d.before_and_after,
-        }));
-    }
-    Ok(out)
+    Ok(rules.iter().filter(|r| !r.rule.report_only).flat_map(demanded).collect())
+}
+fn demanded(r: &Rule) -> Vec<Demand> {
+    let one = |d: &code::model::EvidenceDemand| Demand {
+        rule: r.id.clone(),
+        paths: d.paths.clone(),
+        kinds: d.kinds.iter().copied().map(does).collect(),
+        at_least: strength(d.at_least),
+        before_and_after: d.before_and_after,
+    };
+    r.rule.evidence.iter().map(one).collect()
 }
 fn does(k: ChangeKind) -> Does {
     match k {
