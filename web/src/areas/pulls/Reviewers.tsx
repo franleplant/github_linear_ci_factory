@@ -66,7 +66,7 @@ export function Reviewers(p: { detail: Detail; me: string | undefined }) {
       {may && (
         <>
           {suggested.length > 0 && (
-            <div className="suggested">
+            <div className="pulls-suggested">
               <h3>{t("They own or know these files")}</h3>
               <ul className="reviewers">
                 {suggested.map((s) => (

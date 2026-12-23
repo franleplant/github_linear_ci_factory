@@ -43,6 +43,38 @@ It answers:
 plumbline workflows accept $PUBLISH $VERSION
 ```
 
+## Allow publishing
+
+Lets one workflow put what it reads in a restricted place where people can see it who cannot read that place, or stops letting it. For whoever manages the restricted place.
+
+Has consequences that are hard to undo. Preview it first.
+
+| Through | Call |
+|---|---|
+| MCP | `workflows_allow_publishing` |
+| Command line | `plumbline workflows allow-publishing` |
+| API | `POST /api/v1/ORGANIZATION/workflows.allow_publishing` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `from` | text | The restricted place it reads, such as `repo:web` or `team:core`. |
+| `workflow` | text |  |
+| `to` | text | The place it may publish to. Write `outside` for services outside Plumbline. |
+| `allowed` | yes or no | Optional. Leave it out to allow it, and give false to stop allowing it. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {workflow, workflow_name, to, to_name, by, at} | The workflows that may publish what they read here, and where. |
+
+```sh
+plumbline workflows allow-publishing team:core $FLOW outside --allowed=false
+plumbline workflows allow-publishing team:core $FLOW outside
+```
+
 ## Check a workflow
 
 Finds the mistakes in a workflow's text without saving it, and says in words what it could do.
@@ -240,6 +272,34 @@ It answers:
 plumbline workflows pause $FLOW
 ```
 
+## Allowed publishing
+
+The workflows that may put what they read in a place where people can see it who cannot read that place.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `workflows_publishing` |
+| Command line | `plumbline workflows publishing` |
+| API | `POST /api/v1/ORGANIZATION/workflows.publishing` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `from` | text | The place they read, such as `repo:web` or `team:core`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {workflow, workflow_name, to, to_name, by, at} | The workflows that may publish what they read here, and where. |
+
+```sh
+plumbline workflows publishing team:core
+```
+
 ## Receive a web request
 
 For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account.
@@ -330,6 +390,7 @@ It answers:
 | `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
 | `untrusted` | yes or no | It has executed or read untrusted content. |
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
+| `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
 | `pause` | {cause, by, at, until, was_cancelling} | Optional. |
 | `created_at` | number |  |
@@ -462,6 +523,7 @@ It answers:
 | `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
 | `untrusted` | yes or no | It has executed or read untrusted content. |
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
+| `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
 | `pause` | {cause, by, at, until, was_cancelling} | Optional. |
 | `created_at` | number |  |

@@ -256,6 +256,9 @@ pub struct Run {
     /// Its version is one that only a branch has, and not the one in force.
     #[serde(default, skip_serializing_if = "is_false")]
     pub edited: bool,
+    /// It only shows what would happen: no other workflow starts because of it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub rehearsal: bool,
     /// Any step was started, so stopping it cleans up.
     pub started: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -684,6 +687,7 @@ events! {
     TestAside "test.set_aside" "Someone decided that a test's failures do not count for a while." { workflow: String, step: String }
     TestBack "test.taken_back" "A test's failures count again." { workflow: String, step: String }
     BudgetSet "budget.set" "Someone changed how much may be spent." { budget: String }
+    PublishingSet "publishing.changed" "Someone allowed a workflow to publish what it reads in a place, or stopped that." { workflow: String, to: Scope, allowed: bool }
     StopSet "emergency.stopped" "All agent activity in a place was stopped at once." { place: Scope }
     StopLifted "emergency.lifted" "An emergency stop was lifted. Runs it paused can be continued." { place: Scope }
 }

@@ -1,4 +1,4 @@
-import { BookMarked, GitCommitHorizontal } from "lucide-react";
+import { BookMarked, GitCommitHorizontal, PackageCheck } from "lucide-react";
 import { lazy } from "react";
 import { call } from "../../api/client";
 import { t } from "../../text";
@@ -27,6 +27,21 @@ export const code: Area = {
           .filter((r) => words.every((w) => r.name.toLowerCase().includes(w)))
           .slice(0, 8)
           .map((r) => ({ subject: `repo:${r.id}`, title: r.name }));
+      },
+    },
+    {
+      // As in `release:repository/identifier`.
+      kind: "release",
+      name: t("Release"),
+      icon: PackageCheck,
+      to: (id) => {
+        const [repo = "", release = ""] = id.split("/");
+        return `${links.releases(repo)}#${release}`;
+      },
+      look: async (id) => {
+        const [repo = "", release = ""] = id.split("/");
+        const r = await call("code.get_release", { repo, release });
+        return { title: r.title || r.tag };
       },
     },
     {

@@ -29,7 +29,6 @@
 .given { display: grid; gap: var(--s2); }
 .given > header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--s1) var(--s4); }
 .field.limit { display: flex; align-items: center; gap: var(--s2); white-space: nowrap; }
-.saved-views .button[aria-current] { border-color: var(--chalk); }
 .look-end { display: inline-flex; flex-wrap: wrap; gap: var(--s2); margin-inline-start: auto; }
 .segments { display: inline-flex; border: 1px solid var(--edge); border-radius: var(--radius); overflow: clip; }
 .segments button { min-block-size: var(--control); padding-inline: var(--s3); border: 0; background: none; cursor: pointer; outline-offset: -2px; }
@@ -80,10 +79,8 @@
 .rhythm legend { font-size: var(--small); font-weight: 560; padding: 0; }
 .weekdays { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); }
 .settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); }
-.lines { display: grid; gap: var(--s4); justify-items: start; min-inline-size: 0; }
-.updates { list-style: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
-.updates > li { display: grid; gap: var(--s2); padding-block: var(--s3); border-block-end: 1px solid var(--line); min-inline-size: 0; }
-.updates header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); font-size: var(--small); }
+.tickets-lines { display: grid; gap: var(--s4); justify-items: start; min-inline-size: 0; }
+.tickets-lines > .milestone-row { padding-block-end: var(--s3); border-block-end: 1px solid var(--line); }
 .outside { display: grid; align-content: start; grid-template-columns: minmax(0, 1fr); gap: var(--s4); inline-size: min(560px, 100%); min-block-size: 100dvh; margin-inline: auto; padding-inline: var(--s4); padding-block: var(--s7); }
 .settings .fact-list > div { grid-template-columns: minmax(0, 260px) minmax(0, 1fr); }
 .outside .form { padding: 0; }

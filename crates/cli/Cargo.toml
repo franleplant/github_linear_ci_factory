@@ -21,6 +21,7 @@ ureq = { workspace = true, features = ["json", "platform-verifier"] }
 
 [dev-dependencies]
 code.workspace = true
+agents.workspace = true
 outgoing.workspace = true
 workflows.workspace = true
 githost.workspace = true
