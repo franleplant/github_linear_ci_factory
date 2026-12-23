@@ -49,10 +49,28 @@ stay() {
   seen=$!
 }
 
+# Brings main in. When both sides add operations or crates, two files that programs write conflict,
+# which means nothing: they are made again. Any other conflict needs someone to look.
+bring_main_in() {
+  local made="Cargo.lock web/src/api/ops.gen.ts" file
+  git merge --no-edit origin/main && return
+  for file in $(git diff --name-only --diff-filter=U); do
+    if [[ " $made " != *" $file "* ]]; then
+      echo "Resolve the conflicts with main, commit, and try again." >&2
+      return 1
+    fi
+    git checkout -q --theirs "$file"
+  done
+  cargo xtask generate
+  # shellcheck disable=SC2086
+  git add $made
+  git commit -q --no-edit
+}
+
 test_with_main() {
   git fetch -q origin main
   base=$(git rev-parse origin/main)
-  git merge --no-edit origin/main
+  bring_main_in
   # Enters the environment again, because main may have brought in another one.
   env -u IN_DEV_ENV REUSE=1 scripts/check.sh
 }

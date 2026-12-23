@@ -11,6 +11,8 @@ workspace = true
 [dependencies]
 kernel.workspace = true
 app.workspace = true
+workflows.workspace = true
+network.workspace = true
 files.workspace = true
 githost.workspace = true
 base64.workspace = true
@@ -32,3 +34,4 @@ code.workspace = true
 objects.workspace = true
 tower.workspace = true
 sha2.workspace = true
+hmac.workspace = true

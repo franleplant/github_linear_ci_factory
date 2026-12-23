@@ -1,0 +1,28 @@
+[package]
+name = "runner"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+kernel.workspace = true
+workflows.workspace = true
+network.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+base64.workspace = true
+ureq.workspace = true
+getrandom.workspace = true
+
+[dev-dependencies]
+server.workspace = true
+app.workspace = true
+sim.workspace = true
+files.workspace = true
+githost.workspace = true
+axum.workspace = true
+tokio.workspace = true

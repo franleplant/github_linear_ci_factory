@@ -26,6 +26,12 @@
             pkgs.python3
             # spec/check.sh unpacks its own pinned Lean, which is newer than the one in nixpkgs.
             pkgs.zstd
+          ] ++ nixpkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+            # What the runner isolates steps with. A machine that runs work needs them too.
+            pkgs.bubblewrap
+            pkgs.util-linux
+            pkgs.skopeo
+            pkgs.umoci
           ];
           # scripts/*.sh look for this, so that they enter the environment once.
           IN_DEV_ENV = "1";
