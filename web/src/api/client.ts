@@ -330,6 +330,19 @@ export async function keepProviderSecret(secret: string): Promise<void> {
   await send(`/auth/sso/${org()}/secret`, { secret });
 }
 
+/** Something random that only whoever is given it knows, and the SHA-256 of it. */
+export type Secret = { text: string; hash: string };
+const hex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+export async function secret(): Promise<Secret> {
+  const text = hex(crypto.getRandomValues(new Uint8Array(32)));
+  return { text, hash: hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))) };
+}
+/** What this organization calls itself to programs that connect. It proves to them who answered. */
+export async function issuer(): Promise<string> {
+  const response = await fetch(`/.well-known/oauth-authorization-server/oauth/${org()}`);
+  return ((await response.json()) as { issuer: string }).issuer;
+}
+
 /** The same request for an agent (MCP-4). */
 export const asMcp = (op: OpName, input: unknown): string => mcp(op, input as object);
 export const titleOf = (op: OpName): string => t(ops[op].title);

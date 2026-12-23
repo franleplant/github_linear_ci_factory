@@ -4,13 +4,13 @@ One program does everything the screen and MCP can do. It asks the server what i
 
 ## Connect
 
-Create an access token, then:
-
 ```text
 plumbline sign-in https://plumbline.example.com acme
 ```
 
-It asks for the token and saves it where only you can read it. In scripts, set `PLUMBLINE_URL`, `PLUMBLINE_ORG`, and `PLUMBLINE_TOKEN` instead.
+Your browser opens, and you decide what the command line can do, where, and for how long. It stays signed in until you run `plumbline sign-out`, disconnect it under [Connected programs](programs.md), or do not use it for 60 days.
+
+On a machine without a browser, create an access token and add `--with-token`. It asks for the token and saves it where only you can read it. In scripts, set `PLUMBLINE_URL`, `PLUMBLINE_ORG`, and `PLUMBLINE_TOKEN` instead.
 
 ## Find your way
 

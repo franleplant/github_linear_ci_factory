@@ -97,7 +97,8 @@ level = "tested"
 covers = "code"
 file = "crates/kernel/tests/kernel.rs"
 check = "a_change_based_on_an_old_version_is_refused"
-limits = "Only when the client says which version it read. The web app does not yet."
+completes = true
+limits = "Only when the client says which version it read. On screen, not every form does."
 
 [[claim]]
 supports = ["WF-16"]
