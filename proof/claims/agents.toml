@@ -700,3 +700,12 @@ covers = "code"
 file = "web/e2e/working-approvals.spec.ts"
 check = "a person approves exactly one action of an agent, after reading what it would do"
 limits = "One action of an outside agent, in Chrome."
+
+[[claim]]
+supports = ["CODE-18", "ACC-12"]
+claim = "An agent that an agent added, directly or through others, does no more than each of them may, spends from their budgets too, and pauses with them together with its work under way. That ends when a person who manages the organization takes it over, exactly as they read it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_that_an_agent_added_is_held_to_it_until_a_person_takes_it_over"
+limits = "One chain of three agents with a scripted model. What an agent adds in a place that is made later is held back until a person takes it over. An agent that a person changes is not limited to what that person could do, because it already never does more than its sponsor."

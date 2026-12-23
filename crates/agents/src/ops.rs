@@ -163,7 +163,9 @@ fn may_change(v: &View, agent: &Member) -> Result<bool, Fault> {
     let its_own = me.is_agent() && (me.id == agent.id || agent.created_by.as_ref() == Some(&me.id));
     // The level narrows with the token or run, so a limited one does not carry its owner's right.
     let level = v.level(&Scope::org())?;
-    if its_own || (me.is_agent() && !v.beyond(&agent.id)?.is_empty()) {
+    // What it does counts against the budget of whoever added it, so that is not its to change either.
+    let above = || Ok::<_, Fault>(v.added_by(&me.id)?.contains(&agent.id));
+    if its_own || (me.is_agent() && (above()? || !v.beyond(&agent.id)?.is_empty())) {
         return Ok(false);
     }
     Ok(!v.in_untrusted_run()

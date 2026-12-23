@@ -41,6 +41,22 @@ plumbline agents versions $TRIAGE
 plumbline agents get $TRIAGE --version 1
 ```
 
+## Take over one that an agent added
+
+Agents can add agents and workflows, if they manage the organization or the place. What an agent adds does no more than that agent may do itself, spends from its budget too, and pauses when it is paused or removed. Whoever answers for it is told. The page of an agent shows who added it and what it added:
+
+```sh
+plumbline agents get $TRIAGE --only tree
+```
+
+To keep one without the agent that added it, a person who manages the organization reads it and takes it over, on its page. From then on it stands by itself, and can do at most what that person can do at that moment.
+
+```sh
+plumbline agents take-over $TRIAGE --version 2   # refused
+```
+
+A workflow is accepted in the same way, on its own page.
+
 ## Have one written for you
 
 Say what you want in your own words. A model writes the text, Plumbline checks it, and nothing is saved until you save it. This needs a [provider](providers.md).
