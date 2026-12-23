@@ -58,13 +58,14 @@ fn watch(tx: &mut Tx, t: &Ticket) -> Result<(), Fault> {
     Ok(())
 }
 
-pub fn lease_fault(e: LeaseError, t: &Ticket) -> Fault {
+pub fn lease_fault(v: &View, _: LeaseError, t: &Ticket) -> Fault {
     let hold = json!({ "hold": t.hold });
-    match (e, &t.hold) {
-        (_, Some(h)) => {
-            Fault::conflict(format!("{} holds this ticket now. Pick another, or wait until they release it.", h.holder))
+    match &t.hold {
+        Some(h) => {
+            let name = v.get::<Member>(&h.holder).ok().flatten().map_or_else(|| "Someone".into(), |m| m.name);
+            Fault::conflict(format!("{name} holds this ticket now. Pick another, or wait until they release it."))
         }
-        _ => Fault::conflict("Your hold on this ticket has ended. Claim it again to go on."),
+        None => Fault::conflict("Your hold on this ticket has ended. Claim it again to go on."),
     }
     .with(hold)
 }
@@ -81,7 +82,7 @@ pub fn may_move(tx: &Tx, t: &Ticket, epoch: Option<u64>) -> Result<(), Fault> {
         (Some(_), None) => Err(LeaseError::Held),
     };
     match held {
-        Err(e) if tx.level(&t.scope())? < Level::Manage => Err(lease_fault(e, t)),
+        Err(e) if tx.level(&t.scope())? < Level::Manage => Err(lease_fault(tx, e, t)),
         _ => Ok(()),
     }
 }
@@ -95,7 +96,10 @@ fn record(
     by: &str,
 ) -> Result<(), Fault> {
     let seq = tx.seq();
-    let nth = tx.list::<Moved>(&(&t.id, seq), None, usize::MAX)?.items.len() as u64;
+    let mut nth = 0;
+    while tx.get::<Moved>(&(t.id.clone(), seq, nth))?.is_some() {
+        nth += 1;
+    }
     tx.put(&Moved {
         ticket: t.id.clone(),
         team: t.team.clone(),
@@ -150,6 +154,15 @@ pub fn enter(tx: &mut Tx, t: &mut Ticket, to: Category, cause: Cause, status: Op
     record(tx, t, Some(from), Some(cause), tx.now(), &by)?;
     let e = said::Moved { ticket: t.id.clone(), from, to, status: t.status.clone(), cause };
     tx.emit(&t.scope(), &t.subject(), &e)?;
+    if from.is_closed() || to.is_closed() {
+        crate::targets::moved(tx, t)?;
+    } else if cause != Cause::HoldEnded {
+        let actor = tx.actor().clone();
+        crate::targets::answered(tx, t, &actor)?;
+    }
+    if from != to {
+        crate::intake::moved(tx, t, from)?;
+    }
     if to.is_closed() {
         tx.emit(&t.scope(), &t.subject(), &said::Closed { ticket: t.id.clone(), category: to })?;
         crate::compact::closed(tx, t)?;
@@ -179,7 +192,7 @@ fn give(tx: &mut Tx, t: &mut Ticket, member: String, length: Option<u64>, over: 
     let l = if over {
         lease::take_over(t.claims, member.clone(), tx.now(), long)
     } else {
-        lease::claim(&t.lease(), t.claims, member.clone(), tx.now(), long).map_err(|e| lease_fault(e, t))?
+        lease::claim(&t.lease(), t.claims, member.clone(), tx.now(), long).map_err(|e| lease_fault(tx, e, t))?
     };
     t.claims = l.epoch;
     t.hold = Some(Hold::new(l, length));
@@ -315,7 +328,7 @@ fn set_clock(tx: &mut Tx, t: &mut Ticket, runs: bool, now: u64) -> Result<(), Fa
     let l = if runs {
         lease::restart(h.lease(), now, h.duration())
     } else {
-        lease::stop(h.lease(), now).map_err(|e| lease_fault(e, t))?
+        lease::stop(h.lease(), now).map_err(|e| lease_fault(tx, e, t))?
     };
     let started = h.until.is_none() && l.until != u64::MAX;
     t.hold = Some(Hold::new(l, h.length));
