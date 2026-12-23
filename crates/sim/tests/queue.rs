@@ -302,6 +302,31 @@ fn one_that_keeps_failing_has_to_change() {
     o.run(&[&["x"]]);
     assert_eq!(o.state(other.0), "merged");
     assert!(o.no(&o.boss, "queue.add", add(same)).contains("2 times"));
+    // Someone who manages the repository can allow one more try, which is used up when it fails.
+    let ada = o.add("Ada", Some("write"));
+    let ask = json!({ "pull": p.0, "reason": "The machines had no network." });
+    o.no(&ada, "queue.allow_try", ask.clone());
+    assert!(o.no(&o.boss, "queue.allow_try", json!({ "pull": p.0, "reason": " " })).contains("reason"));
+    o.ok(&o.boss, "queue.allow_try", ask.clone());
+    assert!(o.no(&o.boss, "queue.allow_try", ask.clone()).contains("as it is"));
+    let e = o.queue((p.0, same));
+    o.ok(&o.boss, "queue.remove", json!({ "entry": e }));
+    let e = o.queue((p.0, same));
+    o.wait(5);
+    o.run(&[&["x"]]);
+    assert_eq!(o.state(p.0), "open");
+    assert!(o.entry(&e)["too_often"].as_str().unwrap().contains("3 times"));
+    assert!(o.no(&o.boss, "queue.add", add(same)).contains("3 times"));
+    // Another pull request with the same contents starts its own count, unless no person queues it.
+    let twin = o.propose("twin", &[("x", "1")]);
+    let e = o.queue(twin);
+    o.ok(&o.boss, "queue.remove", json!({ "entry": e }));
+    let twin = o.propose("third", &[("x", "1")]);
+    o.ok(&o.boss, "pulls.auto_merge", json!({ "pull": twin.0, "on": true }));
+    o.settle();
+    let left = o.ok(&o.boss, "pulls.get", json!({ "pull": twin.0 }))["pull"].clone();
+    assert_eq!(left["state"], "open");
+    assert!(left["left_queue"]["reason"].as_str().unwrap().contains("3 times"), "{left}");
     let next = o.push(&o.boss, "x", Some(same), &[same], &[("a", "1"), ("y", "1")]);
     o.queue((p.0, next));
     o.wait(5);

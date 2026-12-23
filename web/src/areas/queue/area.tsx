@@ -1,8 +1,8 @@
 import { GitMerge, ListOrdered } from "lucide-react";
+import { lazy } from "react";
 import { Refused, call } from "../../api/client";
 import { plural, t } from "../../text";
 import type { Area } from "../../ui";
-import { Queues } from "./Queues";
 import { EntryState, lineAt, queueOf, titleOfEntry } from "./state";
 
 export const queue: Area = {
@@ -10,7 +10,7 @@ export const queue: Area = {
   name: t("Merge queues"),
   icon: GitMerge,
   key: "q",
-  page: Queues,
+  page: lazy(() => import("./Queues").then((m) => ({ default: m.Queues }))),
   kinds: [
     {
       kind: "queue",

@@ -40,6 +40,7 @@ pub fn register(r: Registry) -> Registry {
         .query::<Measure>()
         .command::<Add>()
         .command::<Remove>()
+        .command::<AllowTry>()
         .command::<Prioritize>()
         .command::<Pause>()
         .command::<Resume>()
@@ -414,6 +415,8 @@ pub struct Detail {
     pub failed_before: u32,
     /// After how many times it is refused until its contents change.
     pub limit: Option<u32>,
+    /// Why it cannot be queued again with these contents, if it cannot. `queue.allow_try` lets it.
+    pub too_often: Option<String>,
 }
 fn detail(v: &View, e: Entry) -> Result<Detail, Fault> {
     let settings = line::settings(v, &e.repo, &e.branch)?;
@@ -438,9 +441,13 @@ fn detail(v: &View, e: Entry) -> Result<Detail, Fault> {
         tests.extend(later.into_iter().filter(|t| t.at >= from));
     }
     let failed_before = match e.pulls.first() {
-        Some(q) => line::failed_before(v, q.pull, &q.own, e.at)? as u32,
+        Some(q) => line::failed_before(v, q, (&e.repo, &e.branch), e.automatic, e.at)? as u32,
         None => 0,
     };
+    let mut too_often = None;
+    for q in e.pulls.iter().filter(|_| e.state == State::Removed) {
+        too_often = too_often.or(line::too_often(v, q, (&e.repo, &e.branch), e.automatic)?);
+    }
     let limit = if e.automatic { settings.failures.or(Some(FAILURES)) } else { settings.failures };
     let row = match Working::load(v, &e.repo, &e.branch)?.filter(|_| !e.state.is_final()) {
         Some(w) => rows(v, &w)?.into_iter().find(|r| r.entry.id == e.id),
@@ -448,7 +455,7 @@ fn detail(v: &View, e: Entry) -> Result<Detail, Fault> {
     };
     let row = row.map_or_else(|| ended(v, e), Ok)?;
     let tests = tests.into_iter().map(|t| shown(v, t, settings.retries)).collect::<Result<_, _>>()?;
-    Ok(Detail { row, tests, failed_before, limit })
+    Ok(Detail { row, tests, failed_before, limit, too_often })
 }
 operation!(One: OneIn => Detail, "queue.entry", "Queue entry", "One entry of a merge queue: where it stands and why, every test it was in, and everything that happened to it.");
 impl Query for One {
@@ -568,16 +575,15 @@ impl Command for Add {
             }
             None => None,
         };
-        let limit = line::settings(tx, &repo.id, &branch)?.failures;
         let mut below = pulls::change::tip(tx, &repo, &branch)?.unwrap_or(chain[0].head);
         let mut queued = Vec::new();
         for p in &chain {
             let own = build::own(tx, &repo, below, p.head)?;
-            let times = line::failed_before(tx, p.id, &own, u64::MAX)?;
-            if limit.is_some_and(|l| times >= l as usize) {
-                return Err(Fault::conflict(line::too_often(times)));
+            let q = Queued { pull: p.id, head: p.head, own };
+            if let Some(why) = line::too_often(tx, &q, (&repo.id, &branch), false)? {
+                return Err(Fault::conflict(why));
             }
-            queued.push(Queued { pull: p.id, head: p.head, own });
+            queued.push(q);
             below = p.head;
         }
         let mut e = new_entry(tx, &repo.id, &branch, queued, tx.actor().clone(), false);
@@ -622,6 +628,52 @@ fn in_line(v: &View, id: &str) -> Result<Entry, Fault> {
         _ => Ok(e),
     }
 }
+operation!(AllowTry: AllowTryIn => Allowed, "queue.allow_try", "Allow one more try", "Lets a pull request into the merge queue once more although it failed too often with the same contents, for example because the machines that run checks had failed. If that try fails too, it is refused again.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "QueueAllowTryIn")]
+pub struct AllowTryIn {
+    pub pull: u64,
+    /// Kept on record.
+    pub reason: String,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "QueueAllowed")]
+pub struct Allowed {
+    pub pull: u64,
+    /// The commit it can be queued at.
+    pub head: Oid,
+}
+impl Command for AllowTry {
+    fn run(tx: &mut Tx, i: AllowTryIn) -> Result<Allowed, Fault> {
+        let p = pulls::model::get(tx, i.pull)?;
+        tx.require(&Scope::repo(&p.repo), Level::Manage)?;
+        let reason = reason(&i.reason, "allowing one more try")?;
+        let repo = pulls::change::repo(tx, &p.repo)?;
+        let below = pulls::change::tip(tx, &repo, &p.into)?.unwrap_or(p.head);
+        let q = Queued { pull: p.id, head: p.head, own: build::own(tx, &repo, below, p.head)? };
+        // A stack goes into another branch than most of its pull requests do, so see where these
+        // contents failed.
+        let mut branch = None;
+        for e in tx.by::<Entry>("pull", &(p.id, true), None, usize::MAX)?.items {
+            let to = (e.repo.as_str(), e.branch.as_str());
+            if branch.is_none() && e.pulls.iter().any(|x| x.pull == p.id && x.own == q.own) {
+                let refused = line::too_often(tx, &q, to, false)?.or(line::too_often(tx, &q, to, true)?);
+                branch = refused.map(|_| e.branch.clone());
+            }
+        }
+        let Some(branch) = branch else {
+            return Err(Fault::conflict(
+                "This can be queued as it is. One more try is for a pull request that failed too often with the same contents.",
+            ));
+        };
+        let (repo, by) = (p.repo.clone(), tx.actor().member.clone());
+        tx.put(&Allowance { repo, branch: branch.clone(), pull: p.id, own: q.own, by, reason, at: tx.now() })?;
+        let e = TryAllowed { repo: p.repo.clone(), branch, pull: p.id };
+        tx.emit(&Scope::repo(&p.repo), &p.subject(), &e)?;
+        Ok(Allowed { pull: p.id, head: p.head })
+    }
+}
+
 operation!(Remove: RemoveIn => Detail, "queue.remove", "Remove from merge queue", "Takes an entry out of the queue. What is behind it is tested again without it. The pull request stays open.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "QueueRemoveIn")]

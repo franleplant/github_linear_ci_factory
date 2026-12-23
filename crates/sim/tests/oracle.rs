@@ -351,6 +351,7 @@ fn the_merge_queue_agrees_with_the_proved_rule_for_moving_a_branch() {
             ("removed for a failure", 150),
             ("queued_too_often", 50),
             ("not_approved", 500),
+            ("merge.allow_try", 200),
             ("merge.record_case", 100),
         ];
         for (what, least) in enough {

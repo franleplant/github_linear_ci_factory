@@ -3,7 +3,7 @@ import { type ReactNode, useState } from "react";
 import { Route, Routes, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Listed, QueueHalt, QueueRow, QueueTestShown } from "../../api/ops.gen";
-import { fullTime, list, plural, rich, t } from "../../text";
+import { fromServer, fullTime, list, plural, rich, t } from "../../text";
 import { Act, CheckField, FormButton, Loaded, More, Notice, Page, Picker, Row, Rows, StatusMark, Tabs, TextField, Time, Who } from "../../ui";
 import { OneEntry } from "./Entry";
 import { Measured } from "./Measured";
@@ -153,7 +153,7 @@ function InLine(p: { row: QueueRow }) {
         <span className="ticket-meta">
           <span className="mono">{numbersOf(row)}</span>
           <Place row={row} />
-          <span dir="auto">{row.why}</span>
+          <span dir="auto">{fromServer(row.why)}</span>
         </span>
       }
       actions={<Expected at={row.expected} />}
@@ -246,7 +246,7 @@ const Ended = (p: { rows: QueueRow[]; label: string }) => (
         meta={
           <span className="ticket-meta">
             <span className="mono">{numbersOf(row)}</span>
-            {row.entry.state === "removed" && <span dir="auto">{row.why}</span>}
+            {row.entry.state === "removed" && <span dir="auto">{fromServer(row.why)}</span>}
             {row.entry.ended && <Time at={row.entry.ended} />}
           </span>
         }

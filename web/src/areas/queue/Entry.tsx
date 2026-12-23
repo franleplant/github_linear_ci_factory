@@ -3,7 +3,7 @@ import { type ReactNode, useState } from "react";
 import { useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Ops, QueueNote, QueuePriority, QueueRow, QueueTestShown } from "../../api/ops.gen";
-import { plural, rich, t } from "../../text";
+import { fromServer, plural, rich, t } from "../../text";
 import { Act, Anchored, Facts, FormButton, Loaded, ObjectPage, Reference, Section, SelectField, Side, StatusMark, TextField, Time, Who } from "../../ui";
 import { Checks, EntryState, Expected, Place, VerdictMark, causes, lineAt, money, priorities, pullsNamed, short, titleOfEntry } from "./state";
 import "./queue.css";
@@ -39,14 +39,21 @@ function Priority(p: { row: QueueRow }) {
 const wanted = (to: string): { priority?: QueuePriority; urgent: boolean } => (to === "urgent" ? { urgent: true } : { priority: to as QueuePriority, urgent: false });
 
 /** Puts it in line again, at the commit its pull request is at now. */
-function Again(p: { row: QueueRow }) {
+function Again(p: { row: Detail }) {
   const top = p.row.pulls[p.row.pulls.length - 1];
   const pull = useRead("pulls.get", { pull: top?.id ?? 0 }, top !== undefined).data?.pull;
   if (!pull || pull.state !== "open") return null;
+  if (p.row.too_often && pull.head === top?.head)
+    return (
+      <FormButton op="queue.allow_try" icon={<RotateCcw aria-hidden="true" />} input={(form) => ({ pull: pull.id, reason: String(form.get("reason")) })}>
+        <p>{t("It can then be queued once more with the same contents. If that fails too, it has to change.")}</p>
+        <TextField name="reason" label={t("Reason")} hint={t("Such as a failure of the machines that run checks. It is kept on record.")} maxLength={1000} required />
+      </FormButton>
+    );
   return <Act op="queue.add" input={{ pull: pull.id, head: pull.head, stack: p.row.pulls.length > 1 }} label={t("Queue again")} icon={RotateCcw} primary={pull.head !== top?.head} />;
 }
 
-function Actions(p: { row: QueueRow }) {
+function Actions(p: { row: Detail }) {
   const { entry } = p.row;
   if (entry.state === "merged") return null;
   if (entry.state === "removed") return <Again row={p.row} />;
@@ -69,16 +76,17 @@ function Beside(p: { pull: number }) {
   return entry ? <Reference subject={`queue_entry:${entry.id}`} /> : <span>{pullsNamed([p.pull])}</span>;
 }
 
-function Why(p: { row: QueueRow }) {
+function Why(p: { row: Detail }) {
   const { entry, why, place } = p.row;
   const removal = entry.removal;
   const title = removal ? t("Why it left") : entry.state === "merged" ? t("Where it is") : t("Why it is where it is");
   return (
     <Section title={title}>
       <p className="queue-why" dir="auto">
-        {why}
+        {fromServer(why)}
       </p>
       {!removal && place && entry.state !== "merged" && <Expected at={p.row.expected} />}
+      {p.row.too_often && <p dir="auto">{fromServer(p.row.too_often)}</p>}
       {removal?.asking && (
         <StatusMark mark="half" tone="active">
           {t("Finding out what it does not go together with")}
@@ -144,7 +152,7 @@ function Tested(p: { test: QueueTestShown; branch: string }) {
                 ? t("Its commits cannot be put on the branch one by one.")
                 : "conflict" in trouble
                   ? t("These files conflict: {files}", { files: trouble.conflict.files.join(", ") })
-                  : trouble.refused.why}
+                  : fromServer(trouble.refused.why)}
         </p>
       )}
       <Checks test={p.test} tries />
@@ -161,7 +169,7 @@ function told(note: QueueNote, tests: QueueTestShown[]): ReactNode {
     return ahead.length ? t("Its test began, on top of {pulls}", { pulls: pullsNamed(ahead) }) : t("Its test began");
   }
   if ("passed" in what) return t("Everything passed");
-  if ("sent_back" in what) return <span dir="auto">{what.sent_back.why}</span>;
+  if ("sent_back" in what) return <span dir="auto">{fromServer(what.sent_back.why)}</span>;
   if ("retried" in what) return rich("{check} failed and is tried again", { check: <bdi key="c" className="mono">{what.retried.check}</bdi> });
   if ("moved" in what) {
     const { by, priority, reason, urgent } = what.moved;

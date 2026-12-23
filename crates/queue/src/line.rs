@@ -387,6 +387,11 @@ impl Working {
         note(&mut e, tx, Step::Removed);
         e.ended = Some(tx.now());
         let (cause, text) = (why.cause, why.text.clone());
+        for q in e.pulls.iter().filter(|_| cause.is_failure()) {
+            if let Some(a) = allowance(tx, q, (&e.repo, &e.branch))? {
+                tx.remove(&a)?;
+            }
+        }
         e.removal = Some(why);
         tx.put(&e)?;
         let ev = Removed { repo: e.repo.clone(), branch: e.branch.clone(), entry: e.id.clone(), pulls: e.ids(), cause };
@@ -739,28 +744,39 @@ pub fn enqueue(tx: &mut Tx, p: &Pull, by: &Actor) -> Result<(), Fault> {
     let repo = change::repo(tx, &p.repo)?;
     let onto = change::tip(tx, &repo, &p.into)?.unwrap_or(p.head);
     let own = build::own(tx, &repo, onto, p.head)?;
-    let times = failed_before(tx, p.id, &own, u64::MAX)?;
-    let limit = settings(tx, &p.repo, &p.into)?.failures.unwrap_or(FAILURES);
-    let pulls = vec![Queued { pull: p.id, head: p.head, own }];
-    let e = new_entry(tx, &p.repo, &p.into, pulls, by.clone(), true);
-    if times >= limit as usize {
+    let q = Queued { pull: p.id, head: p.head, own };
+    if let Some(why) = too_often(tx, &q, (&p.repo, &p.into), true)? {
         // It cannot be refused here, because whatever made it ready has happened.
-        return pulls::life::left_queue(tx, p.id, &too_often(times));
+        return pulls::life::left_queue(tx, p.id, &why);
     }
+    let e = new_entry(tx, &p.repo, &p.into, vec![q], by.clone(), true);
     add(tx, &repo, e).map(drop)
 }
 pub(crate) fn settings(v: &View, repo: &str, branch: &str) -> Result<Settings, Fault> {
     Ok(v.get::<Line>(&(repo.to_owned(), branch.to_owned()))?.map_or_else(Settings::default, |l| l.settings))
 }
-pub(crate) fn too_often(times: usize) -> String {
-    format!("It failed {times} times with exactly these changes. Change something in it before you queue it again.")
+/// Why a pull request cannot be queued with these contents of its own, if it failed with them too
+/// often and nobody allowed one more try (MQ-5). `alone`: no person puts it in the queue, and then
+/// there always is a limit (FAC-25).
+pub(crate) fn too_often(v: &View, q: &Queued, to: (&str, &str), alone: bool) -> Result<Option<String>, Fault> {
+    let limit = settings(v, to.0, to.1)?.failures.or(alone.then_some(FAILURES));
+    let times = failed_before(v, q, to, alone, u64::MAX)?;
+    if limit.is_none_or(|l| times < l as usize) || allowance(v, q, to)?.is_some() {
+        return Ok(None);
+    }
+    Ok(Some(format!(
+        "It failed {times} times with exactly these changes. Change something in it before you queue it again, or have someone who manages the repository allow one more try."
+    )))
 }
-/// How many times a pull request had to leave before a time because it failed with the same
-/// contents of its own (MQ-5).
-pub(crate) fn failed_before(v: &View, pull: u64, own: &str, before: u64) -> Result<usize, Fault> {
-    let all = v.by::<Entry>("pull", &(pull, true), None, usize::MAX)?.items;
-    let failed = |e: &&Entry| e.at < before && e.removal.as_ref().is_some_and(|r| r.cause.is_failure());
-    Ok(all.iter().filter(failed).filter(|e| e.pulls.iter().any(|q| q.pull == pull && q.own == own)).count())
+pub(crate) fn allowance(v: &View, q: &Queued, to: (&str, &str)) -> Result<Option<Allowance>, Fault> {
+    v.get(&(to.0.to_owned(), to.1.to_owned(), q.pull, q.own.clone()))
+}
+/// How many times entries had to leave before a time because this pull request failed with the same
+/// contents of its own. With `alone`, those of any other pull request with these contents count too.
+pub(crate) fn failed_before(v: &View, q: &Queued, to: (&str, &str), alone: bool, before: u64) -> Result<usize, Fault> {
+    let all = v.by::<Entry>("failed", &(to.0, to.1, &q.own), None, usize::MAX)?.items;
+    let counts = |e: &&Entry| e.at < before && (alone || e.has(q.pull));
+    Ok(all.iter().filter(counts).count())
 }
 pub(crate) fn new_entry(
     tx: &mut Tx,

@@ -67,7 +67,7 @@ pub struct Settings {
     pub overtakes: u32,
     /// How many times a pull request can be removed for a failed or timed-out check before its own
     /// contents have to change. No limit, if absent. Those that merge with no person involved
-    /// always have one.
+    /// always have one, and for them the same contents count in every pull request.
     pub failures: Option<u32>,
     /// A test that takes longer than this has failed.
     pub test_minutes: u32,
@@ -332,6 +332,9 @@ impl Record for Entry {
             self.pulls.iter().map(|p| index("pull", (p.pull, self.state.is_final(), u64::MAX - self.at))).collect();
         // Newest first.
         all.extend(self.ended.map(|e| index("ended", (&self.repo, &self.branch, u64::MAX - e))));
+        if self.removal.as_ref().is_some_and(|r| r.cause.is_failure()) {
+            all.extend(self.pulls.iter().map(|p| index("failed", (&self.repo, &self.branch, &p.own))));
+        }
         all
     }
 }
@@ -554,6 +557,30 @@ impl Record for Failure {
     }
 }
 
+/// Someone allowed a pull request one more try with contents that failed too often. It is used up
+/// when that try fails (MQ-5).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Allowance {
+    pub repo: String,
+    pub branch: String,
+    pub pull: u64,
+    /// As in [`Queued`].
+    pub own: String,
+    pub by: String,
+    pub reason: String,
+    pub at: u64,
+}
+impl Record for Allowance {
+    const TABLE: &'static str = "queue_allowance";
+    type Key = (String, String, u64, String);
+    fn key(&self) -> Self::Key {
+        (self.repo.clone(), self.branch.clone(), self.pull, self.own.clone())
+    }
+    fn scope(&self) -> Scope {
+        Scope::repo(&self.repo)
+    }
+}
+
 macro_rules! events {
     ($($name:ident $kind:literal $about:literal $($audited:ident)? { $($(#[$m:meta])* $f:ident: $t:ty),* $(,)? })+) => {
         $(
@@ -589,6 +616,7 @@ events! {
     Removed "queue.removed" "An entry left a merge queue without merging." { repo: String, branch: String, entry: String, pulls: Vec<u64>, cause: Cause }
     Explained "queue.explained" "It was found out which other pull request an entry did not go together with." { repo: String, branch: String, entry: String, with: Vec<u64> }
     Moved "queue.moved" "An entry's priority changed, or it was put ahead of all others." AUDITED { repo: String, branch: String, entry: String, pulls: Vec<u64>, priority: Priority, urgent: bool }
+    TryAllowed "queue.try_allowed" "Someone allowed one more try for a pull request that failed too often in a merge queue." AUDITED { repo: String, branch: String, pull: u64 }
     Paused "queue.paused" "A merge queue was paused. It tests and merges nothing." AUDITED { repo: String, branch: String }
     Resumed "queue.resumed" "A paused merge queue goes on." AUDITED { repo: String, branch: String }
     Frozen "queue.frozen" "Merging through a queue was frozen for a time. Testing goes on." AUDITED { repo: String, branch: String, until: u64 }

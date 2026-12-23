@@ -280,6 +280,10 @@ pub fn compare(seed: u64, oracle: &mut Oracle, seen: &mut Seen) {
                     }
                 }
             }
+            16 => {
+                let r = s.ask(&s.boss, "queue.allow_try", json!({ "pull": s.pulls[i].id, "reason": "The machines." }));
+                tell("merge.allow_try", r.is_ok(), "merge.allow_try", json!({ "pr": name }));
+            }
             // Some run finds a case that fails.
             11 if rng.one_in(3) => {
                 let state = s.ask(&s.boss, "pulls.get", json!({ "pull": s.pulls[i].id })).unwrap();

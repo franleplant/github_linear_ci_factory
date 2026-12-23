@@ -7,6 +7,7 @@
 use crate::faults::FaultyStore;
 use crate::rng::Rng;
 use crate::world::{self, World};
+use files::store::Files;
 use kernel::log::LogRecord;
 use kernel::log::sha256_hex;
 use kernel::{Actor, Engine, Fault};
