@@ -4,6 +4,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods)]
 
+use agents::talk::{Minds, Turn};
 use files::store::Files;
 use githost::Host;
 use kernel::log::sha256_hex;
@@ -11,6 +12,7 @@ use kernel::store::MemStore;
 use kernel::{Actor, Engine, Fault};
 use serde_json::{Value, json};
 use server::mail::Post;
+use sim::script::Script;
 use sim::world;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -20,6 +22,8 @@ use workflows::vault::Vault;
 
 /// Google's copy of Docker Hub, which does not count how often it is asked.
 const ALPINE: &str = "mirror.gcr.io/library/alpine:3.20";
+/// Small, and with Git.
+const GIT: &str = "mirror.gcr.io/library/buildpack-deps:bookworm-scm";
 const REDIS: &str = "mirror.gcr.io/library/redis:7-alpine";
 const KEY: &str = "the-key-of-this-machine";
 const TOKEN: &str = "npm_0123456789abcdef";
@@ -29,6 +33,7 @@ struct Site {
     folder: PathBuf,
     at: String,
     boss: Actor,
+    model: Arc<Script>,
     machine: String,
     runner: Mutex<Child>,
     _runtime: tokio::runtime::Runtime,
@@ -48,8 +53,9 @@ impl Site {
         let folder = Path::new("/var/tmp").join(format!("runner-site-{}-{name}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let files = Files::directory(&folder.join("files")).unwrap();
+        let model = Arc::new(Script::default());
         let engine = app::engine(Arc::new(MemStore::default()), files);
-        let engine = Arc::new(engine.with(Vault::new(vec![[1; 32]]).unwrap()));
+        let engine = Arc::new(engine.with(Vault::new(vec![[1; 32]]).unwrap()).with(Minds(model.clone())));
         let boss = Actor::member(&world::found(&engine, "acme").owner, "api");
         let host = Host::new(engine.clone(), &folder.join("copies")).unwrap();
         let app = server::http::router(engine.clone(), None).merge(server::git::routes(engine.clone(), host));
@@ -57,12 +63,12 @@ impl Site {
         let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
         let at = listener.local_addr().unwrap().to_string();
         runtime.spawn(async { axum::serve(listener, app).await.unwrap() });
-        server::upkeep::start(&engine, Post::new(None, None, None).unwrap());
+        server::upkeep::start(&engine, Post::new(None, None, None).unwrap().into());
         let machine = json!({ "place": "org", "name": "M", "hash": sha256_hex(KEY.as_bytes()) });
         let machine = world::ask(&engine, "acme", &boss, "machines.add", machine, None, server::now()).unwrap();
         let machine = machine.output["id"].as_str().unwrap().to_owned();
         let runner = Mutex::new(start(&at, &machine, &kept));
-        let s = Site { engine, folder, at, boss, machine, runner, _runtime: runtime };
+        let s = Site { engine, folder, at, boss, model, machine, runner, _runtime: runtime };
         s.must("access.add_token", json!({ "name": "boss", "hash": sha256_hex(b"boss") }));
         s.must("secrets.set", json!({ "place": "org", "name": "TOKEN", "value": TOKEN }));
         s
@@ -488,4 +494,89 @@ run = '''
     assert_eq!(first["message"], "too late");
     let history = s.must("tests.history", which);
     assert_eq!(history["results"].as_array().unwrap().len(), 3, "{history}");
+}
+
+/// FAC-3, FAC-5, FAC-13, FAC-15: an agent changes code on a machine of its own, as itself, and what it
+/// started goes on running while it thinks.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn an_agent_works_on_code_and_pushes_it() {
+    let s = Site::new("agent");
+    let code = s.push("shop", &[("src/a.txt", "one\ntwo\n"), ("AGENTS.md", "Write in lower case.\n")]);
+    let model = json!({ "name": "big", "context": 200_000, "output": 4000, "sees": true });
+    s.must(
+        "providers.connect",
+        json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "a-secret-key", "models": [model] }),
+    );
+    let repo = code["repo"].as_str().unwrap();
+    let agent = format!(
+        "name = 'Coder'\ninstructions = 'Change code.'\nhands = ['read', 'change', 'run']\nmachine = {{ image = '{GIT}' }}\nmay = {{ write = ['repo:{repo}'] }}"
+    );
+    s.must("agents.save", json!({ "text": agent }));
+    let run = |c: &str| ("run", json!({ "command": c }));
+    let png = "printf '\\211PNG\\r\\n\\032\\nrest' > shot.png";
+    s.model.says(vec![
+        vec![("read", json!({ "path": "." })), ("search", json!({ "text": "tw" }))],
+        vec![
+            ("edit", json!({ "path": "src/a.txt", "old": "two", "new": "three" })),
+            ("edit", json!({ "path": "src/a.txt", "old": "missing", "new": "x" })),
+            ("write", json!({ "path": "out/new.txt", "text": "made\n" })),
+            ("read", json!({ "path": "../../etc/passwd" })),
+        ],
+        vec![
+            run("git add src && git commit -qm Change && git push -q origin HEAD:refs/heads/fix && git log -1 --format='by %an'"),
+            run("(while true; do date +%s%N > /tmp/tick; sleep 0.1; done) > /dev/null 2>&1 &"),
+            run("echo token $FORGE_TOKEN; exit 4"),
+            ("run", json!({ "command": "sleep 60 & sleep 61", "seconds": 1 })),
+        ],
+        vec![
+            run("a=$(cat /tmp/tick); sleep 0.5; test $a != $(cat /tmp/tick) && echo ticks; cat /proc/[0-9]*/cmdline | tr '\\0' ' ' | grep -c 'sleep 6[01]'"),
+            run(png),
+            ("read", json!({ "path": "/work/shot.png" })),
+            run("curl -sS https://example.com"),
+        ],
+        vec![("finish", json!({ "outcome": "done", "summary": "Changed it.", "produced": ["branch:fix"] }))],
+    ]);
+    let w = s.workflow(&format!(
+        r#"
+name = "Change"
+on = [{{ by_hand = true }}]
+may = {{ write = ["repo:{repo}"] }}
+[[steps]]
+id = "change"
+keep = [{{ path = "out/**" }}]
+[steps.agent]
+agent = "Coder"
+task = "Change it."
+"#
+    ));
+    let id = s.start(&w, &code);
+    let r = s.ended(&id);
+    let log = s.log(&id, 0);
+    assert_eq!(step(&r, 0)["state"], "succeeded", "{r}\n{log}");
+    let heard = s.model.heard.lock().unwrap();
+    assert!(heard[0].system.contains("Write in lower case."), "{}", heard[0].system);
+    let results: Vec<_> = heard[4]
+        .turns
+        .iter()
+        .filter_map(|t| if let Turn::Results(all) = t { Some(all) } else { None })
+        .flatten()
+        .collect();
+    let said: Vec<(&str, bool)> = results.iter().map(|d| (d.text.as_str(), d.failed)).collect();
+    assert_eq!(said[0], (".git/\nAGENTS.md\nsrc/", false));
+    assert_eq!(said[1], ("src/a.txt:2: two\n", false));
+    assert_eq!(said[2], ("Changed src/a.txt in 1 place.", false));
+    assert!(said[3].1 && said[3].0.contains("does not contain"), "{said:?}");
+    assert!(said[5].1, "{said:?}");
+    assert_eq!(said[6], ("by Coder\n", false));
+    assert_eq!(said[7], ("(It wrote nothing.)", false));
+    assert_eq!(said[8], ("token ***\n\n(It ended with code 4.)", true));
+    assert!(said[9].1 && said[9].0.contains("still ran after 1 seconds"), "{said:?}");
+    assert!(said[10].0.starts_with("ticks") && said[10].0.contains("\n0\n"), "{said:?}");
+    assert_eq!(results[12].picture.as_ref().unwrap().media, "image/png");
+    assert!(said[13].1 && log.contains("Blocked a connection to example.com"), "{said:?}\n{log}");
+    let branch = s.must("code.branches", json!({ "repo": "shop" })).to_string();
+    assert!(branch.contains("fix"), "{branch}");
+    let files = s.must("runs.files", json!({ "run": id })).to_string();
+    assert!(files.contains("out/new.txt"), "{files}");
 }

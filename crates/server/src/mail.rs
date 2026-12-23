@@ -3,6 +3,7 @@
 use crate::front::Front;
 use crate::now;
 use access::account::model::{Change, Letter, MAIL, Mail};
+use agents::reach::Mailer;
 use kernel::{Engine, Fault};
 use lettre::message::Mailbox;
 use lettre::{Message, SmtpTransport, Transport};
@@ -34,6 +35,8 @@ impl Post {
             (None, None) => Ok(Post::Print),
         }
     }
+}
+impl agents::reach::Mailer for Post {
     fn send(&self, id: &str, to: &str, subject: &str, body: &str) -> Result<(), String> {
         match self {
             Post::Smtp(server, from) => {

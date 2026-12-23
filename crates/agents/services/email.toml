@@ -1,0 +1,18 @@
+name = "Email"
+about = "Messages that arrive at an address of yours, and answers to them"
+mail = true
+
+[events]
+setup = "Let your mail service send what arrives at an address of yours to this address: a POST with the whole message as it came, and in the header X-Signature-256 the HMAC-SHA256 of it with this secret."
+signature = "x-signature-256"
+how = "hmac"
+kind = ["received"]
+delivery = "header:x-request-id"
+examples = ["received"]
+
+[[tools]]
+name = "send"
+about = "Sends an email."
+changes = true
+path = ""
+input = { to = "One email address.", subject = "A subject.", text = "What to say, as plain text." }

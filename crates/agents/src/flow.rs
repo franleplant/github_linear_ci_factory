@@ -1,0 +1,223 @@
+//! All work of all workflows on one page: what waits, runs, is blocked on a person, and is done
+//! (FAC-21), and how much of it there was.
+
+use crate::operation;
+use crate::work::Session;
+use kernel::*;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use workflows::definition::Kind;
+use workflows::model::{Money, Run, RunState, StepRun, StepState, Stop, Workflow};
+
+pub(crate) fn register(r: Registry) -> Registry {
+    r.query::<Flow>()
+}
+
+const DAY: u64 = 86_400_000;
+/// The most runs of one place that are looked at.
+const MOST: usize = 2000;
+/// The most finished runs of one workflow that are shown one by one.
+const SHOWN: usize = 5;
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct FlowIn {
+    /// Only this team or repository. Everything you can see if left out.
+    #[serde(default)]
+    pub place: Option<Scope>,
+    /// How many days back to count what was done, up to 90. 7 if left out.
+    #[serde(default)]
+    pub days: Option<u64>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FlowStage {
+    /// In line, or until a time or an event.
+    Waiting,
+    Running,
+    /// Goes on only once a person did something.
+    Blocked,
+    Done,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct FlowItem {
+    pub run: String,
+    pub stage: FlowStage,
+    pub state: RunState,
+    pub place: Scope,
+    /// What it is about, such as `ticket:k3f9`.
+    pub about: Option<String>,
+    /// Why it is where it is, in words.
+    pub note: String,
+    /// The agents working on it now, and what each is at, if you may see that.
+    pub agents: Vec<FlowAgent>,
+    /// Since when it is at this stage, or when it was created.
+    pub since: u64,
+    /// In millionths of a dollar.
+    pub cost: u64,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct FlowAgent {
+    pub agent: String,
+    pub at: Option<String>,
+}
+#[derive(Default, Serialize, Deserialize, JsonSchema)]
+pub struct FlowCount {
+    pub succeeded: u64,
+    pub failed: u64,
+    pub cancelled: u64,
+    /// In millionths of a dollar.
+    pub cost: u64,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct FlowLane {
+    pub workflow: String,
+    pub name: String,
+    /// The agent, if this is what one was asked to do directly.
+    pub agent: Option<String>,
+    pub place: Scope,
+    /// Open work, oldest first, then the latest that ended.
+    pub items: Vec<FlowItem>,
+    /// What ended in the period.
+    pub ended: FlowCount,
+    /// Half of what ended in the period took no longer than this, in milliseconds.
+    pub usual_time: Option<u64>,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct FlowDay {
+    /// The end of these 24 hours. The last one ends now.
+    pub until: u64,
+    pub ended: FlowCount,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct FlowOut {
+    pub lanes: Vec<FlowLane>,
+    /// Oldest first.
+    pub days: Vec<FlowDay>,
+    /// Emergency stops in force.
+    pub stops: Vec<Stop>,
+    /// There was more than could be counted, so the numbers are too low.
+    pub cut: bool,
+}
+
+operation!(Flow: FlowIn => FlowOut, "agents.flow", "Flow of work", "All work of all workflows at once: what is waiting, running, blocked on a person and done, with how much ended, what failed and what it cost.");
+impl Query for Flow {
+    fn run(v: &View, i: FlowIn) -> Result<FlowOut, Fault> {
+        let days = i.days.unwrap_or(7).clamp(1, 90);
+        let places = match i.place {
+            Some(p) => {
+                v.require(&p, Level::Read)?;
+                vec![p]
+            }
+            None => {
+                let mut all = vec![Scope::org()];
+                all.extend(v.list::<kernel::access::Place>(&(), None, usize::MAX)?.items.into_iter().map(|p| p.scope));
+                all.retain(|p| v.level(p).is_ok_and(|l| l >= Level::Read));
+                all
+            }
+        };
+        let now = v.now();
+        let from = now.saturating_sub(days * DAY);
+        let mut out = FlowOut { lanes: Vec::new(), days: Vec::new(), stops: Vec::new(), cut: false };
+        out.days.extend(
+            (0..days).rev().map(|back| FlowDay { until: now.saturating_sub(back * DAY), ended: FlowCount::default() }),
+        );
+        let mut runs: BTreeMap<String, Vec<Run>> = BTreeMap::new();
+        for p in places {
+            out.stops.extend(v.get::<Stop>(&p.0)?);
+            let open = v.by::<Run>("open", &(&p.0,), None, MOST)?;
+            out.cut |= open.next.is_some();
+            // Newest first, and none that ended in the period was created more than a while before.
+            let recent = v.by::<Run>("place", &(&p.0,), None, MOST)?;
+            out.cut |= recent.next.is_some() && recent.items.last().is_some_and(|r| r.created_at >= from);
+            let ended = recent.items.into_iter().filter(|r| r.ended_at.is_some_and(|at| at >= from));
+            // Help for an agent is a part of the work that it helps with, and is shown there.
+            for r in open.items.into_iter().chain(ended).filter(|r| r.within.is_none()) {
+                runs.entry(r.workflow.clone()).or_default().push(r);
+            }
+        }
+        for (workflow, runs) in runs {
+            let Some(w) = v.get::<Workflow>(&workflow)? else { continue };
+            let mut lane = FlowLane {
+                workflow,
+                name: w.name,
+                agent: w.of_agent,
+                place: w.place,
+                items: Vec::new(),
+                ended: FlowCount::default(),
+                usual_time: None,
+            };
+            let mut took = Vec::new();
+            let mut done = 0;
+            for r in runs {
+                let cost = v.get::<Money>(&format!("run:{}", r.id))?.map_or(0, |m| m.spent);
+                if let Some(at) = r.ended_at {
+                    took.push(at.saturating_sub(r.started_at.unwrap_or(r.created_at)));
+                    lane.ended.count(r.state, cost);
+                    let back = usize::try_from((now - at.min(now)) / DAY).unwrap_or(usize::MAX);
+                    if let Some(day) = out.days.iter_mut().rev().nth(back) {
+                        day.ended.count(r.state, cost);
+                    }
+                    done += 1;
+                    if done > SHOWN {
+                        continue;
+                    }
+                }
+                lane.items.push(item(v, r, cost)?);
+            }
+            took.sort_unstable();
+            lane.usual_time = took.get(took.len() / 2).copied();
+            out.lanes.push(lane);
+        }
+        out.lanes.sort_by(|a, b| (&a.name, &a.workflow).cmp(&(&b.name, &b.workflow)));
+        Ok(out)
+    }
+}
+impl FlowCount {
+    fn count(&mut self, s: RunState, cost: u64) {
+        match s {
+            RunState::Succeeded => self.succeeded += 1,
+            RunState::Failed => self.failed += 1,
+            _ => self.cancelled += 1,
+        }
+        self.cost += cost;
+    }
+}
+
+fn item(v: &View, r: Run, cost: u64) -> Result<FlowItem, Fault> {
+    let mut agents = Vec::new();
+    let mut needs_person = r.state == RunState::Paused;
+    let mut has_help = false;
+    if !r.state.is_final() {
+        let may_see = v.allow(Action::ViewTranscript, &r.place).is_ok() && v.may_know_run(&r.id)?;
+        for s in v.list::<StepRun>(&(&r.id,), None, usize::MAX)?.items {
+            needs_person |= s.state == StepState::Unknown || (s.state == StepState::Waiting && s.decision.is_some());
+            has_help |= s.rest.is_some() && s.decision.is_none();
+            if s.kind != Kind::Agent || !matches!(s.state, StepState::Running | StepState::Waiting) {
+                continue;
+            }
+            let key = (s.run, s.at, s.item);
+            if let Some(w) = v.as_system("what it is at is shown only with the right", |v| v.get::<Session>(&key))? {
+                let at = w.plan.iter().find(|m| !m.done).map(|m| m.text.clone()).filter(|_| may_see);
+                agents.push(FlowAgent { agent: w.agent, at });
+            }
+        }
+    }
+    let stage = match r.state {
+        s if s.is_final() => FlowStage::Done,
+        _ if needs_person => FlowStage::Blocked,
+        RunState::Queued | RunState::Waiting if !has_help => FlowStage::Waiting,
+        _ => FlowStage::Running,
+    };
+    Ok(FlowItem {
+        about: r.cause.event["subject"].as_str().filter(|s| !s.is_empty()).map(Into::into),
+        since: r.ended_at.or(r.pause.as_ref().map(|p| p.at)).or(r.started_at).unwrap_or(r.created_at),
+        run: r.id,
+        stage,
+        state: r.state,
+        place: r.place,
+        note: r.note,
+        agents,
+        cost,
+    })
+}

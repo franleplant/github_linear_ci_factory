@@ -17,7 +17,8 @@ use kernel::{Caps, Scope};
 use rules::access::Level;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use workflows::definition::Size;
 
 fn is_default<T: Default + PartialEq>(v: &T) -> bool {
     *v == T::default()
@@ -40,17 +41,54 @@ pub struct Definition {
     /// How much it thinks before it acts.
     #[serde(default, skip_serializing_if = "is_default")]
     pub effort: Effort,
-    /// What it can use: operations such as `tickets.comment`, or `tickets.*` for a whole area.
+    /// What it can use: operations such as `tickets.comment`, or `tickets.*` for a whole area. Tools of
+    /// a connected service are written `@sentry.get_issue` or `@sentry.*`.
     #[serde(default, skip_serializing_if = "is_default")]
     pub tools: Vec<String>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub may: May,
+    /// Keeps what it learns for later tasks. Its sponsor, and whoever can read what that came from,
+    /// can see, correct and remove it.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub memory: bool,
+    /// The agents it can ask for help, by name. They work for it, and can do no more than it can.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub helpers: Vec<String>,
+    /// What it can do on a machine of its own. It gets one only while it uses it.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub hands: Vec<Hand>,
+    /// What that machine is like.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub machine: Machine,
     #[serde(default, skip_serializing_if = "is_default")]
     pub limits: Limits,
     /// How it should work. It reads this before every task.
     #[serde(default)]
     pub instructions: String,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "AgentHand")]
+pub enum Hand {
+    /// Read and search files.
+    Read,
+    /// Make and change files, and push them where it may write.
+    Change,
+    /// Run commands, and with them anything that the machine can do.
+    Run,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "AgentMachine")]
+pub struct Machine {
+    /// The container image with the programs it needs. The runner's own if left out. A workflow's
+    /// step can name another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub size: Size,
+}
+
 /// Where it can work. In a workflow it can do what both this and the workflow allow.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -65,6 +103,10 @@ pub struct May {
     /// Places it can manage, which few agents need.
     #[serde(default, skip_serializing_if = "is_default")]
     pub manage: Vec<Scope>,
+    /// What it can still change after it has read something from outside that nobody accepted, when
+    /// it was given a task directly: operations such as `tickets.comment`. In a workflow, that says.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub when_untrusted: Vec<String>,
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -103,11 +145,21 @@ impl Definition {
                 *has = (*has).max(level);
             }
         }
+        // To use a tool of a connection, one has to be let in there.
+        for t in self.tools.iter().filter_map(|t| t.strip_prefix('@')) {
+            let name = t.split_once('.').map_or(t, |(name, _)| name);
+            places.entry(Scope(format!("connection:{name}"))).or_insert(Level::Read);
+        }
         places
     }
     /// Everything it is limited to, wherever it works.
     pub fn caps(&self) -> Caps {
-        Caps { elsewhere: Level::None, places: self.places(), operations: Some(self.tools.iter().cloned().collect()) }
+        let mut operations: BTreeSet<String> = self.tools.iter().cloned().collect();
+        // What Git does when it pushes. Where to is limited by its places.
+        if self.hands.contains(&Hand::Change) {
+            operations.extend(["code.receive", "code.push"].map(String::from));
+        }
+        Caps { elsewhere: Level::None, places: self.places(), operations: Some(operations) }
     }
 }
 
@@ -153,10 +205,16 @@ pub fn problems(d: &Definition, is_op: &dyn Fn(&str) -> bool, is_model: &dyn Fn(
             say(field, format!("No connected provider has a model called {m}."));
         }
     }
-    for t in &d.tools {
-        if !is_op(t) {
-            say("tools", format!("There is no operation or area called {t}."));
+    for (field, all) in [("tools", &d.tools), ("may.when_untrusted", &d.may.when_untrusted)] {
+        for t in all.iter().filter(|t| !is_op(t)) {
+            say(field, format!("There is no operation or area called {t}."));
         }
+    }
+    if d.helpers.iter().any(|h| h.trim().eq_ignore_ascii_case(d.name.trim())) {
+        say("helpers", "An agent cannot help itself.".into());
+    }
+    if d.hands.is_empty() && d.machine != Machine::default() {
+        say("machine", "It has no machine unless you say in hands what it can do there.".into());
     }
     for (field, n) in [("limits.dollars", d.limits.dollars), ("limits.dollars_a_month", d.limits.dollars_a_month)] {
         if n.is_some_and(|n| !(0.0..=1e6).contains(&n)) {

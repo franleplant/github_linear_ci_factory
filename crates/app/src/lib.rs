@@ -1,7 +1,9 @@
 //! The whole product as one registry. Adding an area is one line here and one in `Cargo.toml`.
 
 mod checks;
+mod guides;
 
+use agents::hands::Library;
 use files::store::Files;
 use kernel::Engine;
 pub use kernel::Registry;
@@ -15,6 +17,7 @@ pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
         .with(code::packs::Packs::new(files.clone()))
         .with(files)
         .with(Repositories(Arc::new(checks::Trust)))
+        .with(Library(Arc::new(guides::InCode)))
 }
 
 pub fn registry() -> Registry {

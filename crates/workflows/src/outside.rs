@@ -22,11 +22,13 @@ pub struct Ask {
     pub headers: BTreeMap<String, String>,
     pub body: Option<String>,
 }
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Answer {
     pub status: u16,
     pub media: String,
     pub body: String,
+    /// Those who ask for one name its header, such as the session of an older MCP server.
+    pub headers: BTreeMap<String, String>,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Unanswered {
@@ -167,7 +169,7 @@ fn build(c: &Call, about: &Value, reach: &[String], a: &Attempt) -> Result<Ask, 
 
 /// Fills an address in. A value stays inside the part it is written in: it cannot add another
 /// part, a parameter, or climb to a parent.
-fn address(url: &str, about: &Value) -> Result<String, String> {
+pub fn address(url: &str, about: &Value) -> Result<String, String> {
     let mut out = String::new();
     for p in expr::pieces(url)? {
         match p {

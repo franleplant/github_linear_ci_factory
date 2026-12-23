@@ -6,6 +6,8 @@
 //! - `POST /mcp/{org}?areas=a,b`: Model Context Protocol.
 //! - `POST /hooks/{org}/{workflow}/{name}`: another service starts a workflow. `X-Signature-256` or
 //!   `X-Hub-Signature-256` signs the body, and `X-Request-Id` or `X-GitHub-Delivery` lets a repeat count once.
+//! - `POST /connections/{org}/{connection}`: a connected service says that something happened there. It is
+//!   let in by the signature that this service uses.
 //! - `GET /api/catalog`: every operation and event.
 //! - `POST /files/{org}?name=…` with a file as the body, and `GET /files/{org}/{file}`. See [`crate::files`].
 //! - `/machines/{org}/files`: files of the steps that machines run. See [`crate::machines`].
@@ -24,6 +26,7 @@ use kernel::op::RefusalCode;
 use kernel::{Actor, Engine, Fault, Request};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::path::Path as FilePath;
 use std::sync::Arc;
@@ -40,6 +43,7 @@ pub fn router(engine: Shared, web: Option<&FilePath>) -> Router {
         .route("/api/{org}/follow", get(follow))
         .route("/api/{org}/{op}", post(run))
         .route("/hooks/{org}/{workflow}/{name}", post(hook))
+        .route("/connections/{org}/{connection}", post(outside))
         .route("/mcp/{org}", post(model_context))
         .route("/sign-in/{org}", post(sign_in))
         .route("/sign-out", post(|| async { with_cookie(json!({}), "", 0) }))
@@ -147,6 +151,29 @@ async fn hook(
     };
     match work(move || e.run(&org, request, now())).await {
         Ok(r) => (StatusCode::ACCEPTED, Json(r.output)).into_response(),
+        Err(f) => fault(f),
+    }
+}
+
+async fn outside(
+    State(e): State<Shared>,
+    Path((org, connection)): Path<(String, String)>,
+    h: HeaderMap,
+    body: String,
+) -> Response {
+    let headers: BTreeMap<String, String> =
+        h.iter().filter_map(|(n, v)| Some((n.as_str().to_owned(), v.to_str().ok()?.to_owned()))).collect();
+    let request = Request {
+        actor: Actor::nobody("hook"),
+        op: "connections.receive".into(),
+        input: json!({ "connection": connection, "headers": headers, "body": body }),
+        key: None,
+        expect: None,
+        preview: false,
+    };
+    match work(move || e.run(&org, request, now())).await {
+        // Slack only accepts an address that says back what it was asked.
+        Ok(r) => Json(r.output).into_response(),
         Err(f) => fault(f),
     }
 }

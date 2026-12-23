@@ -1,3 +1,4 @@
+use agents::reach::Mail;
 use agents::talk::Minds;
 use files::store::Files;
 use githost::Host;
@@ -44,7 +45,7 @@ them if they say so, and a model of your own can be served there. Nothing else i
 Keys of model providers are not set here. Someone who manages the organization enters them under
 Agents, Models.";
 
-fn engine(files: &str, url: &str) -> Result<Arc<Engine>, String> {
+fn engine(files: &str, url: &str, post: Arc<Post>) -> Result<Arc<Engine>, String> {
     let database = std::env::var("DATABASE_URL").map_err(|_| format!("DATABASE_URL is not set.\n\n{HELP}"))?;
     let store = PgStore::open(&database).map_err(|e| format!("Cannot open the database: {e:?}"))?;
     let keys = secret_keys(files.as_ref())?;
@@ -55,7 +56,7 @@ fn engine(files: &str, url: &str) -> Result<Arc<Engine>, String> {
     let minds = Minds(Arc::new(Providers::new(inside.clone())));
     let outside = Outside(Arc::new(Internet::new(inside)));
     let files = Files::directory(files.as_ref()).map_err(|e| format!("Cannot use {files} for files: {e}"))?;
-    Ok(Arc::new(app::engine(Arc::new(store), files).with(front).with(vault).with(outside).with(minds)))
+    Ok(Arc::new(app::engine(Arc::new(store), files).with(front).with(vault).with(outside).with(minds).with(Mail(post))))
 }
 
 fn secret_keys(files: &Path) -> Result<Vec<[u8; 32]>, String> {
@@ -109,9 +110,11 @@ fn init(org: &str, owner: &str, files: &str) -> Result<(), String> {
             "The name is used in addresses: lower-case letters, digits and dashes, starting with a letter.".into()
         );
     }
-    engine(files, "http://localhost")?.system(org, "org.found", now(), found).map_err(|e| match e {
-        Fault::Refused(r) => r.message,
-        other => format!("{other:?}"),
+    engine(files, "http://localhost", Arc::new(Post::Print))?.system(org, "org.found", now(), found).map_err(|e| {
+        match e {
+            Fault::Refused(r) => r.message,
+            other => format!("{other:?}"),
+        }
     })?;
     println!("{secret}");
     Ok(())
@@ -122,7 +125,8 @@ fn serve(listen: &str, web: Option<PathBuf>, files: &str, copies: &str) -> Resul
     let port = listen.rsplit(':').next().unwrap_or("8080");
     let url = set("PUBLIC_URL").unwrap_or_else(|| format!("http://localhost:{port}"));
     let post = Post::new(set("SMTP_URL").as_deref(), set("MAIL_FROM").as_deref(), set("MAIL_DIR").as_deref())?;
-    let engine = engine(files, &url)?;
+    let post = Arc::new(post);
+    let engine = engine(files, &url, Arc::clone(&post))?;
     upkeep::start(&engine, post);
     let host = Host::new(Arc::clone(&engine), copies.as_ref());
     let host = host.map_err(|e| format!("Cannot use {copies} for working copies: {e}"))?;

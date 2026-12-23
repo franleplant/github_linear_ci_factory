@@ -252,3 +252,15 @@ export function asMcp(op: OpName, input: unknown): string {
   return JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params }, null, 2);
 }
 export const titleOf = (op: OpName): string => t(ops[op].title);
+
+/** The shape of an input or of an event, as JSON Schema. Only the parts that forms use. */
+export type Shape = { type?: string | string[]; description?: string; properties?: Record<string, Shape>; required?: string[] };
+export type Catalog = { ops: { name: OpName; input: Shape }[]; events: { kind: string; about: string; data: Shape }[] };
+/** What can happen in Plumbline, and what each operation asks for. It changes only with the server. */
+export function useCatalog() {
+  return useQuery<Catalog, Error>({
+    queryKey: ["catalog"] as QueryKey,
+    queryFn: async () => (await fetch("/api/catalog")).json() as Promise<Catalog>,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+}

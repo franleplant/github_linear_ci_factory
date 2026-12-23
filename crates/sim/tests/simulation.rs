@@ -8,7 +8,7 @@ use kernel::store::MemStore;
 use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
-use sim::{access, code, runs, tickets, trust, world};
+use sim::{access, code, leaks, memories, runs, tickets, trust, world};
 use std::sync::Arc;
 
 /// Runs one history for each seed. Set SIM_SEED to replay one, or SIM_SEEDS to try more. Says
@@ -143,6 +143,46 @@ fn trust_agrees_with_the_model_through_failures() {
     }
 }
 
+/// FAC-27: nobody can read what a run wrote without being able to read all that it read, except by the
+/// two exceptions. FAC-13: what each run read is exactly what a separately written model says.
+#[test]
+fn results_do_not_leak_through_failures() {
+    let mut total = leaks::Tally::default();
+    let (done, enough) = histories(400, |seed| leaks::run(seed, 60));
+    for t in done {
+        total.written += t.written;
+        total.written_elsewhere += t.written_elsewhere;
+        total.refused += t.refused;
+        total.allowed += t.allowed;
+        total.approved += t.approved;
+    }
+    println!("{total:?}");
+    if enough {
+        let least = [total.written, total.written_elsewhere, total.refused, total.allowed, total.approved];
+        assert!(least.iter().all(|n| *n > 100), "{total:?}");
+    }
+}
+
+/// FAC-18: what an agent remembers is shown to, and used for, exactly those that a separately written
+/// model allows, while access, sponsors and places change.
+#[test]
+fn memories_stay_with_those_who_may_know() {
+    let (done, enough) = histories(400, |seed| memories::run(seed, 80));
+    let sum = |f: fn(&memories::Tally) -> usize| done.iter().map(f).sum::<usize>();
+    let least = [
+        ("shown", sum(|t| t.shown)),
+        ("hidden", sum(|t| t.hidden)),
+        ("of removed places", sum(|t| t.of_removed)),
+        ("hidden by the sponsor", sum(|t| t.by_sponsor)),
+        ("held back", sum(|t| t.held_back)),
+        ("removed", sum(|t| t.removed)),
+        ("accepted", sum(|t| t.accepted)),
+        ("refused", sum(|t| t.refused)),
+    ];
+    println!("{least:?}");
+    assert!(!enough || least.iter().all(|(_, n)| *n > 30), "{least:?}");
+}
+
 /// Random workflows keep every promise while machines die, replies are lost and people interfere.
 #[test]
 fn runs_keep_their_promises_through_failures() {
@@ -165,6 +205,7 @@ fn runs_keep_their_promises_through_failures() {
             t.secrets,
             t.answers,
             t.agents_done,
+            t.commands,
         ];
         let rare = [
             t.loops,
@@ -179,6 +220,8 @@ fn runs_keep_their_promises_through_failures() {
             t.refused_things,
             t.fell_back,
             t.steered,
+            t.helped,
+            t.lost_commands,
         ];
         assert!(common.iter().all(|n| *n > 200) && rare.iter().all(|n| *n >= 10), "{t:?}");
     }

@@ -48,11 +48,16 @@ pub struct Tally {
     pub not_cleaned_up: usize,
     pub steered: usize,
     pub agents_done: usize,
+    /// Agents that others asked for help, and that finished.
+    pub helped: usize,
     pub refused_things: usize,
     pub fell_back: usize,
     pub folded: usize,
     pub unused_answers: usize,
     pub answers: usize,
+    /// Commands that agents ran on machines, and those of which nobody knows how far they got.
+    pub commands: usize,
+    pub lost_commands: usize,
 }
 impl Tally {
     pub fn add(&mut self, o: Tally) {
@@ -77,11 +82,14 @@ impl Tally {
         self.not_cleaned_up += o.not_cleaned_up;
         self.steered += o.steered;
         self.agents_done += o.agents_done;
+        self.helped += o.helped;
         self.refused_things += o.refused_things;
         self.fell_back += o.fell_back;
         self.folded += o.folded;
         self.unused_answers += o.unused_answers;
         self.answers += o.answers;
+        self.commands += o.commands;
+        self.lost_commands += o.lost_commands;
     }
 }
 
@@ -108,7 +116,7 @@ fn random_workflow(rng: &mut Rng, name: usize) -> (Value, &'static str, bool) {
             let needs: Vec<String> = (0..i).filter(|_| rng.one_in(2)).map(|j| format!("s{j}")).collect();
             s["needs"] = json!(needs);
         }
-        match rng.below(8) {
+        match rng.below(10) {
             6 | 7 => {
                 // Not safe to repeat, and it carries a secret that the service repeats back.
                 s["call"] = json!({
@@ -119,7 +127,7 @@ fn random_workflow(rng: &mut Rng, name: usize) -> (Value, &'static str, bool) {
                 s["secrets"] = json!(["KEY"]);
             }
             0 | 1 => s["run"] = "make".into(),
-            5 => {
+            5 | 8 | 9 => {
                 s["agent"] = json!({ "agent": "a", "task": format!("Work {{{{ run.id }}}} s{i} on {{{{ event.data }}}}"), "dollars": 0.2 })
             }
             2 | 3 => s["act"] = json!({ "op": "tickets.create", "input": { "team": "core" } }),
@@ -171,6 +179,8 @@ struct Machine {
     id: String,
     key: String,
     doing: Vec<Value>,
+    /// The latest thing it did for an agent, by attempt, and what it has to say about it.
+    did: BTreeMap<String, Value>,
 }
 /// The step an attempt is at, without the number of the attempt.
 fn place_of(a: &Value) -> String {
@@ -202,11 +212,11 @@ impl Network for Service {
             1 => (Heard::Nothing, Err(Unanswered { may_have_arrived: true, why: "The line went dead.".into() })),
             2 => {
                 let body = format!("not {SECRET}");
-                (Heard::Refused, Ok(Answer { status: 500, media: "text/plain".into(), body }))
+                (Heard::Refused, Ok(Answer { status: 500, media: "text/plain".into(), body, ..Answer::default() }))
             }
             _ => {
                 let body = json!({ "you said": ask.body }).to_string();
-                (Heard::Done, Ok(Answer { status: 200, media: "application/json".into(), body }))
+                (Heard::Done, Ok(Answer { status: 200, media: "application/json".into(), body, ..Answer::default() }))
             }
         };
         self.seen.lock().unwrap().entry(ask.headers["idempotency-key"].clone()).or_default().push(heard);
@@ -232,6 +242,10 @@ struct Sim {
     tally: Tally,
     /// The latest attempt given out for each step.
     given: BTreeMap<String, u64>,
+    /// The attempts that are an agent's.
+    of_agents: BTreeSet<String>,
+    /// How often each command of an agent was run.
+    ran: BTreeMap<String, usize>,
 }
 impl Sim {
     /// A machine brings back a result. Only the latest attempt may count.
@@ -303,6 +317,8 @@ pub fn run(seed: u64, steps: usize) -> Tally {
         calls: 0,
         tally: Tally::default(),
         given: BTreeMap::new(),
+        of_agents: BTreeSet::new(),
+        ran: BTreeMap::new(),
     };
 
     sim.must("secrets.set", json!({ "place": "team:core", "name": "KEY", "value": SECRET }));
@@ -310,11 +326,16 @@ pub fn run(seed: u64, steps: usize) -> Tally {
     let provider = json!({ "kind": "compatible", "name": "Mine", "address": "https://models.example.com", "key": MODEL_KEY, "models": [model("big"), model("small")] });
     sim.must("providers.connect", provider);
     let agent = json!({
-        "name": "a", "model": "big", "fallback": "small", "tools": ["tickets.*"], "may": { "write": ["team:core"] },
+        "name": "a", "model": "big", "fallback": "small", "tools": ["tickets.*"], "may": { "write": ["team:core"] }, "hands": ["run"], "machine": { "size": "medium" }, "helpers": ["b"],
         "limits": { "dollars": 0.3, "dollars_a_month": 20, "requests": 12 }, "instructions": "Do what the task says.",
     });
-    let agent: agents::definition::Definition = serde_json::from_value(agent).unwrap();
-    sim.must("agents.save", json!({ "text": agents::definition::write(&agent).unwrap() }));
+    let mut other = agent.clone();
+    (other["name"], other["helpers"], other["hands"], other["machine"]) =
+        ("b".into(), json!(["a"]), json!([]), json!({}));
+    for agent in [agent, other] {
+        let agent: agents::definition::Definition = serde_json::from_value(agent).unwrap();
+        sim.must("agents.save", json!({ "text": agents::definition::write(&agent).unwrap() }));
+    }
     let mut made = Vec::new();
     for i in 0..1 + sim.rng.below(3) {
         let (d, overlap, everything) = random_workflow(&mut sim.rng, i);
@@ -333,7 +354,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
         let key = format!("key {i}");
         let input = json!({ "place": "org", "name": format!("M{i}"), "hash": sha256_hex(key.as_bytes()) });
         let id = sim.must("machines.add", input)["id"].as_str().unwrap().to_owned();
-        machines.push(Machine { id, key, doing: vec![] });
+        machines.push(Machine { id, key, doing: vec![], did: BTreeMap::new() });
     }
 
     let mut stopped = false;
@@ -462,7 +483,9 @@ pub fn run(seed: u64, steps: usize) -> Tally {
             }
         }
         for (m, machine) in machines.iter_mut().enumerate() {
-            machine_turn(&mut sim, machine, m, &mut late);
+            for _ in 0..4 {
+                machine_turn(&mut sim, machine, m, &mut late);
+            }
         }
         check_now(&sim, &made);
         let open = sim.must("runs.list", json!({ "place": "team:core", "open": true }));
@@ -471,7 +494,9 @@ pub fn run(seed: u64, steps: usize) -> Tally {
             break;
         }
         // Mostly slowly, so that machines can finish, and sometimes past the limit of a pause.
-        sim.now += if sim.rng.one_in(5) { 61 * MINUTE } else { 30_000 };
+        // An agent that waits for a machine needs some time, so it is mostly left some.
+        let working = hidden::<Session>(&sim.servers[0], sim.now).iter().any(|s| s.phase != Phase::Ended);
+        sim.now += if sim.rng.one_in(if working { 60 } else { 5 }) { 61 * MINUTE } else { 30_000 };
     }
     assert!(
         settled,
@@ -495,6 +520,10 @@ fn machine_turn(sim: &mut Sim, m: &mut Machine, index: usize, late: &mut Vec<(us
         if out["work"].is_object() {
             let a = out["work"]["attempt"].clone();
             sim.given.insert(place_of(&a), a["attempt"].as_u64().unwrap());
+            if out["work"]["kind"] == "agent" {
+                assert_eq!((&out["work"]["size"], &out["work"]["command"]), (&json!("medium"), &Value::Null));
+                sim.of_agents.insert(a.to_string());
+            }
             m.doing.push(a);
         }
         return;
@@ -504,6 +533,7 @@ fn machine_turn(sim: &mut Sim, m: &mut Machine, index: usize, late: &mut Vec<(us
         // It dies, and a new one starts with nothing. What it was doing may still answer.
         0 => {
             sim.tally.lost_machines += 1;
+            m.did.clear();
             late.extend(m.doing.drain(..).map(|a| (index, a)));
         }
         1 => {
@@ -511,11 +541,40 @@ fn machine_turn(sim: &mut Sim, m: &mut Machine, index: usize, late: &mut Vec<(us
                 m.doing.remove(0);
             }
         }
+        _ if sim.of_agents.contains(&a.to_string()) => for_an_agent(sim, m, &a, &with),
         n => {
             m.doing.remove(0);
             let ok = n > 2;
             let input = with(json!({ "attempt": a, "ok": ok, "output": { "code": 0 }, "note": "Went wrong." }));
             sim.bring(input);
+        }
+    }
+}
+
+/// Does the next thing an agent wants done, and sometimes forgets to say so at first.
+fn for_an_agent(sim: &mut Sim, m: &mut Machine, a: &Value, with: &dyn Fn(Value) -> Value) {
+    let nobody = Actor::nobody("api");
+    let next = match sim.say(&nobody, "machines.errand", with(json!({ "attempt": a }))) {
+        Ok(n) => n,
+        Err(Fault::Refused(_)) => return m.doing.retain(|d| d != a),
+        Err(e) => panic!("seed {}: {e:?}", sim.seed),
+    };
+    if next["done"] == true {
+        m.doing.retain(|d| d != a);
+        let ok = sim.rng.below(4) > 0;
+        return sim.bring(with(json!({ "attempt": a, "ok": ok, "note": "A file was too large." })));
+    }
+    let number = &next["errand"]["number"];
+    if !number.is_null() && m.did.get(&a.to_string()).is_none_or(|d| d["number"] != *number) {
+        let id = next["errand"]["what"]["run"]["command"].as_str().unwrap().strip_prefix("do ").unwrap().to_owned();
+        let answer = json!({ "attempt": a, "number": number, "text": format!("ran {id}"), "failed": false });
+        *sim.ran.entry(id).or_default() += 1;
+        m.did.insert(a.to_string(), with(answer));
+    }
+    if let Some(d) = m.did.get(&a.to_string()).filter(|_| sim.rng.below(4) > 0) {
+        match sim.say(&nobody, "machines.errand_done", d.clone()) {
+            Ok(_) | Err(Fault::Refused(_)) => {}
+            Err(e) => panic!("seed {}: {e:?}", sim.seed),
         }
     }
 }
@@ -551,7 +610,7 @@ fn check_now(sim: &Sim, made: &[Made]) {
         assert!(runs.iter().filter(|r| r.has_agent).all(|r| quiet(r.state)), "{at}: an agent works through a stop");
     }
     for s in &sessions {
-        assert!(s.cost + s.aside <= s.limit.max(400_000), "{at}: an agent went over its limit: {s:?}");
+        assert!(s.cost + s.aside + s.lent <= s.limit, "{at}: an agent went over its limit: {s:?}");
         assert!((s.phase == Phase::Thinking) == (s.aside > 0), "{at}: {s:?}");
     }
     // G16: no budget is passed, and what is set aside is exactly what is still promised.
@@ -559,12 +618,22 @@ fn check_now(sim: &Sim, made: &[Made]) {
         assert!(m.spent + m.aside <= m.limit, "{at}: {m:?}");
         let of: Vec<&Run> = runs.iter().filter(|r| r.draws.contains(&m.id)).collect();
         let promised: u64 = of.iter().map(|r| r.cleanup_aside).sum::<u64>()
-            + steps.iter().filter(|s| of.iter().any(|r| r.id == s.run)).map(|s| s.aside).sum::<u64>()
+            + steps
+                .iter()
+                .filter(|s| s.also_pays.as_ref() == Some(&m.id) || of.iter().any(|r| r.id == s.run))
+                .map(|s| s.aside)
+                .sum::<u64>()
             + sessions.iter().filter(|s| s.draws.contains(&m.id)).map(|s| s.aside).sum::<u64>();
         assert_eq!(m.aside, promised, "{at}: {}", m.id);
-        let agent = |s: &StepRun| m.id.starts_with("agent:") && s.kind == Kind::Agent;
+        let by = |s: &StepRun| sessions.iter().find(|x| (&x.run, x.at, x.item) == (&s.run, s.at, s.item));
+        let agent = |s: &StepRun| m.id.strip_prefix("agent:").is_some_and(|a| by(s).is_some_and(|x| x.agent == a));
         let cost: u64 = steps.iter().filter(|s| agent(s) || of.iter().any(|r| r.id == s.run)).map(|s| s.cost).sum();
         assert_eq!(m.spent, cost, "{at}: {}", m.id);
+    }
+    // FAC-10: whoever helps does nothing once what it helps is over.
+    for r in runs.iter().filter(|r| r.within.is_some() && !r.state.is_final()) {
+        let parent = runs.iter().find(|p| r.cause.run.as_ref() == Some(&p.id)).unwrap();
+        assert!(!parent.state.is_final(), "{at}: {r:?} helps nobody");
     }
     for w in made {
         // WF-11: one at a time, unless the author chose both.
@@ -658,7 +727,8 @@ fn check_history(sim: &mut Sim, made: &[Made]) {
     }
     assert!(expected.is_empty(), "seed {seed}: events without an outcome: {expected:?}");
     let repeats = runs.iter().filter(|r| r.cause.repeats.is_some()).count();
-    assert_eq!(runs.len(), started + repeats, "seed {seed}");
+    let helping = runs.iter().filter(|r| r.within.is_some()).count();
+    assert_eq!(runs.len(), started + repeats + helping, "seed {seed}");
 
     // G11 and WF-15: every ticket a step made was made once, for a step that succeeded in it, and
     // before its run was stopped.
@@ -677,7 +747,7 @@ fn check_history(sim: &mut Sim, made: &[Made]) {
         let run = t.title.split(' ').nth(1).unwrap();
         assert!(t.created_seq <= stopped[run], "seed {seed}: {} was made after its run stopped", t.title);
     }
-    agents_told_the_truth(sim, &tickets, &steps, &stopped);
+    agents_told_the_truth(sim, &tickets, &steps, &runs, &stopped);
     // WF-12: a call that is not safe to repeat is made again only after the service refused it, or
     // if the author allows more. And whoever reads the run is told the truth about it.
     let seen = sim.service.seen.lock().unwrap().clone();
@@ -714,7 +784,8 @@ fn check_history(sim: &mut Sim, made: &[Made]) {
         }
         if ev.kind == "step.changed" && ev.data["state"] == "succeeded" {
             let r = runs.iter().find(|r| r.id == run).unwrap();
-            let w = made.iter().find(|m| m.id == r.workflow).unwrap();
+            // Help for an agent has one step, which calls nothing.
+            let Some(w) = made.iter().find(|m| m.id == r.workflow) else { continue };
             let d = w.steps.iter().find(|d| ev.data["step"] == d["id"]).unwrap();
             let group = !d["each"].is_null() && ev.data["item"] == 0;
             let (id, item) = (ev.data["step"].as_str().unwrap(), ev.data["item"].as_u64().unwrap());
@@ -740,7 +811,7 @@ fn check_history(sim: &mut Sim, made: &[Made]) {
     for r in &runs {
         let of: Vec<&StepRun> = steps.iter().filter(|s| s.run == r.id).collect();
         let whole = |id: &str| of.iter().find(|s| s.id == id && s.item == 0).unwrap();
-        let w = made.iter().find(|m| m.id == r.workflow).unwrap();
+        let Some(w) = made.iter().find(|m| m.id == r.workflow) else { continue };
         assert_eq!(r.cleanup_aside, 0);
         for s in &of {
             assert!(
@@ -814,6 +885,7 @@ fn agents_told_the_truth(
     sim: &mut Sim,
     tickets: &[tickets::model::Ticket],
     steps: &[workflows::model::StepRun],
+    runs: &[workflows::model::Run],
     stopped: &BTreeMap<&str, u64>,
 ) {
     use workflows::model::StepState;
@@ -831,6 +903,7 @@ fn agents_told_the_truth(
         assert_ne!(t.created_by, sim.boss.member, "seed {seed}: an agent acts as itself");
     }
     assert!(did.values().all(|n| *n == 1), "seed {seed}: done twice: {did:?}");
+    assert!(sim.ran.values().all(|n| *n == 1), "seed {seed}: a command was run twice: {:?}", sim.ran);
     let price =
         rules::agents::Price { input: 1_000_000, output: 5_000_000, cache_read: 100_000, cache_write: 1_000_000 };
     for x in &entries {
@@ -838,6 +911,13 @@ fn agents_told_the_truth(
             Part::Results(all) => {
                 for d in all.iter().filter(|d| d.text.contains("\"title\":\"did ")) {
                     assert!(!d.failed && did.remove(d.id.as_str()).is_some(), "seed {seed}: it was not done: {d:?}");
+                }
+                for d in all {
+                    if let Some(id) = d.text.strip_prefix("ran ").and_then(|t| t.split_whitespace().next()) {
+                        assert!(id == d.id && sim.ran.contains_key(id), "seed {seed}: told of something else: {d:?}");
+                        sim.tally.commands += 1;
+                    }
+                    sim.tally.lost_commands += usize::from(d.text.contains("nobody knows how far"));
                 }
                 sim.tally.refused_things += all.iter().filter(|d| d.failed).count();
                 assert!(
@@ -862,7 +942,8 @@ fn agents_told_the_truth(
         let left = |s: &&Session| s.wanted.iter().any(|w| w.what.id == *id && w.result.is_some());
         let title = tickets.iter().find(|t| t.title.ends_with(id)).unwrap().title.clone();
         let run = title.split(' ').nth(1).unwrap();
-        let again = steps.iter().any(|s| s.run == run && s.kind == Kind::Agent && s.failures > 0);
+        let helps = |s: &str| s == run || runs.iter().any(|r| r.id == s && r.within.is_some());
+        let again = steps.iter().any(|s| helps(&s.run) && s.kind == Kind::Agent && s.failures > 0);
         assert!(again || sessions.iter().any(|s| left(&s)), "seed {seed}: {title} is in no record");
     }
     for s in steps.iter().filter(|s| s.kind == Kind::Agent && s.reused_from.is_none() && s.items.is_none()) {
@@ -871,6 +952,7 @@ fn agents_told_the_truth(
             let report: Report = serde_json::from_value(s.output.clone()).unwrap();
             assert!(report.outcome != How::Failed && session.unwrap().phase == Phase::Ended, "seed {seed}: {s:?}");
             sim.tally.agents_done += 1;
+            sim.tally.helped += usize::from(runs.iter().any(|r| r.id == s.run && r.within.is_some()));
         }
     }
 }

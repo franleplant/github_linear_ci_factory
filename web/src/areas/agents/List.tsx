@@ -1,0 +1,222 @@
+// The agents there are, and the page of one.
+import { Pencil, Plus } from "lucide-react";
+import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+import { useRead } from "../../api/client";
+import type { AgentDefinition, Member, Scope } from "../../api/ops.gen";
+import { t } from "../../text";
+import { Avatar, SelectField, Facts, FormButton, Loaded, Notice, ObjectPage, Row, Rows, Said, Section, Side, StatusMark, Tag, TextField, Time, Who, useNames } from "../../ui";
+import { AreaPage } from "./Agents";
+import { effortNames, levelNames } from "./Editor";
+import { Memory } from "./Memory";
+import { toolName } from "./tools";
+
+function Sponsor(p: { member: Member }) {
+  const s = p.member.sponsor;
+  if (!s) return t("Nobody");
+  return "member" in s ? <Who id={s.member} /> : t("The {team} team", { team: s.team });
+}
+
+export function AgentList() {
+  const read = useRead("agents.list", {});
+  const name = useNames();
+  return (
+    <AreaPage
+      at="/agents/all"
+      actions={
+        <Link to="/agents/new" className="button primary">
+          <Plus aria-hidden="true" />
+          {t("New agent")}
+        </Link>
+      }
+    >
+      <Loaded
+        read={read}
+        empty={(x) =>
+          x.items.length === 0 && (
+            <Notice title={t("There are no agents yet")}>
+              <p>{t("An agent has instructions, a model to think with, and only the access you give it. Workflows hand it work.")}</p>
+            </Notice>
+          )
+        }
+      >
+        {(x) => (
+          <>
+            {!x.can_think && (
+              <Notice title={t("Agents have no model to think with yet")}>
+                <p>{t("You can describe agents already. They start to work once a model is connected.")}</p>
+                <Link to="/agents/models" className="button">
+                  {t("Connect a model")}
+                </Link>
+              </Notice>
+            )}
+            <Rows label={t("Agents")}>
+              {x.items.map((a) => (
+                <Row
+                  key={a.member.id}
+                  to={`/agents/a/${a.member.id}`}
+                  lead={<Avatar member={a.member} />}
+                  title={a.member.name}
+                  meta={a.about || (a.member.sponsor && "member" in a.member.sponsor ? t("Answered for by {name}", { name: name(a.member.sponsor.member) }) : undefined)}
+                  status={
+                    a.paused ? (
+                      <StatusMark mark="paused" tone="wait">{t("Paused, nobody answers for it")}</StatusMark>
+                    ) : (
+                      a.outside && <Tag>{t("Works elsewhere")}</Tag>
+                    )
+                  }
+                />
+              ))}
+            </Rows>
+          </>
+        )}
+      </Loaded>
+    </AreaPage>
+  );
+}
+
+const placeName = (s: Scope): string => (s === "org" ? t("The organization") : s.slice(s.indexOf(":") + 1));
+function May(p: { d: AgentDefinition }) {
+  const teams = useRead("access.teams", {}).data?.items ?? [];
+  const { may = {}, tools = [] } = p.d;
+  const places = (["read", "write", "manage"] as const).flatMap((level) => (may[level] ?? []).map((s) => ({ s, level })));
+  return (
+    <Section title={t("What it may do")}>
+      {tools.length === 0 ? (
+        <p className="muted">{t("It can use nothing in Plumbline. It only answers with what it was given.")}</p>
+      ) : (
+        <ul className="may">
+          {tools.map((x) => (
+            <li key={x}>{toolName(x)}</li>
+          ))}
+        </ul>
+      )}
+      {places.length > 0 && (
+        <ul className="may">
+          {places.map(({ s, level }) => (
+            <li key={`${level} ${s}`}>
+              {teams.find((x) => x.scope === s)?.name ?? placeName(s)} <span className="muted small">{levelNames[level]}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="small muted">{t("In a workflow it is also held to what the workflow, whoever owns that, and whoever asked for the work can do.")}</p>
+    </Section>
+  );
+}
+
+/** Work for it alone, without a workflow around it. */
+function Assign(p: { agent: string; d: AgentDefinition }) {
+  const go = useNavigate();
+  const teams = useRead("access.teams", {}).data?.items ?? [];
+  const places = [...new Set([...(p.d.may?.manage ?? []), ...(p.d.may?.write ?? []), ...(p.d.may?.read ?? [])])];
+  if (places.length === 0) return null;
+  const options = places.map((s) => ({ value: s, name: teams.find((x) => x.scope === s)?.name ?? placeName(s) }));
+  return (
+    <FormButton
+      op="agents.assign"
+      primary
+      submit={t("Start")}
+      input={(form) => ({ agent: p.agent, task: String(form.get("task")), place: String(form.get("place")) as Scope, ...(form.get("dollars") ? { dollars: Number(form.get("dollars")) } : {}) })}
+      onDone={(run) => void go(`/agents/run/${run.id}`)}
+    >
+      <TextField name="task" label={t("What should it do?")} hint={t("It works on its own and reports back, so say everything it needs to know.")} rows={5} required autoFocus />
+      <SelectField name="place" label={t("For")} options={options} />
+      <TextField name="dollars" type="number" label={t("The most it may cost, in dollars")} hint={t("What the agent allows, if left empty.")} />
+    </FormButton>
+  );
+}
+
+export function OneAgent() {
+  const { id = "" } = useParams();
+  const go = useNavigate();
+  const [version, setVersion] = useState<number>();
+  const read = useRead("agents.get", { agent: id, ...(version ? { version } : {}) });
+  const versions = useRead("agents.versions", { agent: id }).data?.items ?? [];
+  return (
+    <Loaded read={read}>
+      {(x) => {
+        const d = x.agent?.definition;
+        return (
+          <ObjectPage
+            subject={`agent:${id}`}
+            title={x.member.name}
+            crumbs={[{ name: t("Agents"), to: "/agents/all" }]}
+            status={x.paused ? <StatusMark mark="paused" tone="wait">{t("Paused, nobody answers for it")}</StatusMark> : <StatusMark mark="done" tone="good">{t("Ready to work")}</StatusMark>}
+            facts={!d && <Tag>{t("Works elsewhere")}</Tag>}
+            actions={
+              d && (
+                <>
+                  {x.can_change && (
+                    <button type="button" className="button" onClick={() => void go(`/agents/a/${id}/edit`)}>
+                      <Pencil aria-hidden="true" />
+                      {t("Edit agent")}
+                    </button>
+                  )}
+                  {!x.paused && <Assign agent={id} d={d} />}
+                </>
+              )
+            }
+            side={
+              <>
+                <Side title={t("Details")}>
+                  <Facts
+                    facts={[
+                      [t("Answered for by"), <Sponsor key="sponsor" member={x.member} />],
+                      ...(d
+                        ? ([
+                            [t("Model"), d.model ? <span key="model" className="mono">{d.model}</span> : t("The first one connected")],
+                            [t("If that does not answer"), d.fallback ? <span key="fallback" className="mono">{d.fallback}</span> : t("It stops")],
+                            [t("Thinks"), effortNames[d.effort ?? "medium"]],
+                            ...(d.helpers?.length ? [[t("Can ask"), d.helpers.join(", ")]] : []),
+                            [t("One task"), d.limits?.dollars != null ? t("at most {n} dollars", { n: d.limits.dollars }) : t("as the workflow allows")],
+                            [t("30 days"), d.limits?.dollars_a_month != null ? t("at most {n} dollars", { n: d.limits.dollars_a_month }) : t("no limit of its own")],
+                          ] as [string, React.ReactNode][])
+                        : []),
+                    ]}
+                  />
+                </Side>
+                {versions.length > 0 && (
+                  <Side title={t("Versions")}>
+                    <ul className="plain">
+                      {versions.map((v, i) => (
+                        <li key={v.number}>
+                          <button type="button" className="inline-choice" aria-pressed={(version ?? versions[0]?.number) === v.number} onClick={() => setVersion(i === 0 ? undefined : v.number)}>
+                            {t("Version {n}", { n: v.number })}
+                          </button>{" "}
+                          <span className="small muted">
+                            <Who id={v.by} /> <Time at={v.at} />
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </Side>
+                )}
+              </>
+            }
+          >
+            {version !== undefined && <Notice title={t("This is an earlier version")}>{t("The agent works by the latest one. To go back to this one, edit the agent and save this text again.")}</Notice>}
+            {d ? (
+              <>
+                {d.about && <p>{d.about}</p>}
+                <Section title={t("Instructions")}>
+                  <Said text={d.instructions ?? ""} />
+                </Section>
+                <May d={d} />
+                <Memory agent={id} name={x.member.name} on={d.memory ?? false} />
+                {x.text && (
+                  <details>
+                    <summary>{t("As text")}</summary>
+                    <pre dir="ltr" className="source">{x.text}</pre>
+                  </details>
+                )}
+              </>
+            ) : (
+              <p>{t("Plumbline does not run this agent. It works in its own program, joins with an access token, and can only do what it was given access to.")}</p>
+            )}
+          </ObjectPage>
+        );
+      }}
+    </Loaded>
+  );
+}

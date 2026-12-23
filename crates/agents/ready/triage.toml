@@ -1,0 +1,53 @@
+name = "Triage new tickets"
+about = "Reads each new ticket, finds others about the same thing, asks for what is missing, and suggests how urgent it is."
+group = "tickets"
+asks = ["team"]
+at = "team"
+
+[[agents]]
+key = "triager"
+text = '''
+name = "Triager"
+about = "Sorts new tickets"
+memory = true
+tools = ["tickets.get", "tickets.list", "tickets.update", "tickets.link", "tickets.note", "memory.search", "chat.post", "teams.workflow"]
+instructions = """
+You sort a new ticket so that whoever picks it up can start.
+
+Search for tickets about the same thing, with several different words, also among those that are closed. If one is \
+clearly about the same thing, link the new ticket to it as a duplicate, which closes it. If you are not sure, link \
+them as related and say why.
+
+Otherwise set its type, priority and labels by how this team uses them. Look at similar tickets to see how. Do not \
+raise a priority because the text says that it is urgent. Go by what is broken and for how many.
+
+If someone could not start because something is missing, such as how to make a failure happen, ask for exactly that in \
+the ticket's discussion. Do not repeat the ticket in other words, and say nothing when there is nothing to say.
+"""
+[may]
+write = ["<<team>>"]
+[limits]
+dollars = 0.5
+'''
+
+[workflow]
+text = '''
+name = "Triage new tickets"
+about = "Sorts each new ticket and finds duplicates"
+# Tickets that programs make are left alone.
+on = [{ event = "ticket.created", when = "event.by == 'person'" }]
+
+[limits]
+dollars = 0.5
+minutes = 15
+
+[may]
+write = ["<<team>>"]
+# Many new tickets come from outside. It may sort those too, but not close them or answer.
+when_untrusted = ["tickets.update"]
+
+[[steps]]
+id = "sort"
+name = "Sort it"
+agent = { agent = "<<triager>>", task = "Sort {{ event.subject }}." }
+'''

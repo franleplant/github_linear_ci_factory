@@ -56,6 +56,8 @@ fn object(s: &Value) -> Result<String, String> {
     let Some(properties) = s["properties"].as_object() else {
         return Ok(match &s["additionalProperties"] {
             Value::Object(o) => format!("Record<string, {}>", type_of(&Value::Object(o.clone()))?),
+            // Values of any kind. Without this, nothing else is let in.
+            Value::Bool(true) => "Record<string, unknown>".into(),
             _ => "Record<string, never>".into(),
         });
     };
