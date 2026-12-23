@@ -30,6 +30,8 @@ access.workspace = true
 signatures.workspace = true
 tickets.workspace = true
 store-pg.workspace = true
+cli.workspace = true
+outgoing.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 axum.workspace = true
@@ -42,14 +44,14 @@ tower-http.workspace = true
 getrandom.workspace = true
 hmac.workspace = true
 identity.workspace = true
-ring = "0.17"
+ring.workspace = true
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "pool", "rustls-tls", "ring", "webpki-roots"] }
-ureq = { version = "3", default-features = false, features = ["rustls", "json"] }
+ureq = { workspace = true, features = ["json"] }
 
 [dev-dependencies]
 postgres.workspace = true
+docs.workspace = true
 sim.workspace = true
 tower.workspace = true
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
-ring = "0.17"
 axum = { workspace = true, features = ["form"] }

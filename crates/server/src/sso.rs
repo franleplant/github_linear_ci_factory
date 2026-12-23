@@ -8,17 +8,17 @@
 
 use crate::auth::{Visit, front, look};
 use crate::front::{Front, random};
-use crate::http::{Shared, fault, work};
+use crate::http::{Door, Shared, fault, work};
 use crate::who::who;
 use crate::{now, outside};
 use access::account::model::{Account, Asked};
 use access::account::ways::{self, Vouched};
 use access::sso::{Provider, SingleSignOn, let_in, set_secret, settings};
+use axum::Json;
 use axum::extract::{Form, Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
-use axum::{Json, Router};
 use identity::saml::encode_uri;
 use identity::{base64url, oidc, saml, sha256};
 use kernel::{Actor, Engine, Fault, Tx};
@@ -26,13 +26,39 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-pub fn routes() -> Router<Shared> {
-    Router::new()
-        .route("/auth/sso/back", get(back_get).post(back_post))
-        .route("/auth/sso/finish", post(finish))
-        .route("/auth/sso/{org}", get(begin))
-        .route("/auth/sso/{org}/metadata", get(metadata))
-        .route("/auth/sso/{org}/secret", post(keep_secret))
+pub(crate) fn doors() -> Vec<Door> {
+    vec![
+        Door::new(
+            "/auth/sso/back",
+            "Signs a person in through their organization's identity provider.",
+            "Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request.",
+            || get(back_get).post(back_post),
+        ),
+        Door::new(
+            "/auth/sso/finish",
+            "Signs a person in through their organization's identity provider.",
+            "Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request.",
+            || post(finish),
+        ),
+        Door::new(
+            "/auth/sso/{org}",
+            "Signs a person in through their organization's identity provider.",
+            "Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request.",
+            || get(begin),
+        ),
+        Door::new(
+            "/auth/sso/{org}/metadata",
+            "What an identity provider needs to know about Plumbline.",
+            "The same address, which anyone can read.",
+            || get(metadata),
+        ),
+        Door::new(
+            "/auth/sso/{org}/secret",
+            "Keeps the secret that an identity provider gave for Plumbline.",
+            "Left to an administrator: it is a secret of the organization that must not pass through an agent.",
+            || post(keep_secret),
+        ),
+    ]
 }
 
 fn settings_of(e: &Engine, org: &str) -> Result<SingleSignOn, Fault> {
@@ -167,11 +193,22 @@ fn pass_on(fields: &BTreeMap<String, String>) -> Response {
         .filter(|(k, _)| wanted.contains(&k.as_str()))
         .map(|(k, v)| format!("<input type=hidden name=\"{k}\" value=\"{}\">", escaped(v)))
         .collect();
+    const GO: &str = "document.forms[0].submit()";
+    // This one script and no other, whatever the fields say.
+    let may = format!(
+        "default-src 'none'; script-src 'sha256-{}'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+        identity::base64(&sha256(GO.as_bytes()))
+    );
     let html = format!(
         "<!doctype html><html lang=en><meta charset=utf-8><title>Signing in</title><form method=post action=/auth/sso/finish>\
-         {inputs}<noscript><button>Go on</button></noscript></form><script>document.forms[0].submit()</script>"
+         {inputs}<noscript><button>Go on</button></noscript></form><script>{GO}</script>"
     );
-    ([(header::CACHE_CONTROL, "no-store"), (header::REFERRER_POLICY, "same-origin")], Html(html)).into_response()
+    let headers = [
+        (header::CACHE_CONTROL, "no-store"),
+        (header::REFERRER_POLICY, "same-origin"),
+        (header::CONTENT_SECURITY_POLICY, may.as_str()),
+    ];
+    (headers, Html(html)).into_response()
 }
 async fn back_get(Query(q): Query<BTreeMap<String, String>>) -> Response {
     pass_on(&q)

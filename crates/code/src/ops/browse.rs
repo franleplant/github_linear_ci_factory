@@ -279,7 +279,7 @@ impl Query for File {
         Ok(view)
     }
 }
-fn size(s: &Reader, id: Oid) -> Result<u64, Fault> {
+fn size(s: &impl Source, id: Oid) -> Result<u64, Fault> {
     let h = s.header(id).map_err(fault)?;
     Ok(h.ok_or_else(|| Fault::Broken(format!("{id} is missing")))?.1)
 }
@@ -438,6 +438,9 @@ pub struct FileChange {
     pub before: Option<What>,
     /// Absent if the file is gone.
     pub after: Option<What>,
+    /// The same for the same contents, wherever they are. Absent like `before` and `after`.
+    pub id_before: Option<Oid>,
+    pub id_after: Option<Oid>,
     /// Absent if it is not text, or there were too many files to count.
     pub lines_added: Option<u32>,
     pub lines_removed: Option<u32>,
@@ -449,7 +452,7 @@ pub struct Changes {
     pub total: usize,
 }
 /// Which files differ between two trees, with moves, and by how many lines.
-pub fn changes(s: &Reader, before: Option<Oid>, after: Oid) -> Result<Changes, Fault> {
+pub fn changes(s: &impl Source, before: Option<Oid>, after: Oid) -> Result<Changes, Fault> {
     const LISTED: usize = 3000;
     const COUNTED: usize = 500;
     let all = diff::trees(s, before, Some(after)).and_then(|c| diff::with_moves(s, c)).map_err(fault)?;
@@ -460,6 +463,8 @@ pub fn changes(s: &Reader, before: Option<Oid>, after: Oid) -> Result<Changes, F
         files.push(FileChange {
             path: c.path,
             moved_from: c.moved_from,
+            id_before: c.before.map(|w| w.1),
+            id_after: c.after.map(|w| w.1),
             before: c.before.map(|w| w.0.into()),
             after: c.after.map(|w| w.0.into()),
             lines_added: counts.map(|c| c.0),
@@ -470,7 +475,7 @@ pub fn changes(s: &Reader, before: Option<Oid>, after: Oid) -> Result<Changes, F
 }
 type Both = (Vec<u8>, Vec<u8>);
 /// Both versions of a file as text, or nothing if one is not text or too large.
-fn both(s: &Reader, c: &diff::Change) -> Result<Option<Both>, Fault> {
+fn both(s: &impl Source, c: &diff::Change) -> Result<Option<Both>, Fault> {
     let text = |w: Option<(Mode, Oid)>| -> Result<Option<Vec<u8>>, Fault> {
         match w {
             None => Ok(Some(Vec::new())),
@@ -481,7 +486,7 @@ fn both(s: &Reader, c: &diff::Change) -> Result<Option<Both>, Fault> {
     };
     Ok(text(c.before)?.zip(text(c.after)?))
 }
-fn count(s: &Reader, c: &diff::Change) -> Result<Option<(u32, u32)>, Fault> {
+fn count(s: &impl Source, c: &diff::Change) -> Result<Option<(u32, u32)>, Fault> {
     Ok(both(s, c)?.map(|(a, b)| {
         let hunks = diff::lines(&a, &b);
         (
@@ -647,7 +652,7 @@ impl Query for CommitDiff {
 }
 /// The changed lines of one file between two trees.
 pub fn file_diff(
-    s: &Reader,
+    s: &impl Source,
     before: Option<Oid>,
     after: Oid,
     path: &str,

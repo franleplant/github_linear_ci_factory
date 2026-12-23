@@ -7,6 +7,7 @@ import type { LucideIcon } from "lucide-react";
 import { type ComponentType, createContext, type ReactNode, useContext } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router";
 import type { Refused } from "../api/client";
+import type { Happened } from "../api/ops.gen";
 import { t } from "../text";
 import { Notice, Waiting } from "./states";
 
@@ -25,6 +26,8 @@ export type Kind = {
   look: (id: string) => Promise<Glance>;
   /** Objects whose title or identifier fits, best first. For the command menu. */
   find?: (text: string) => Promise<Found[]>;
+  /** What happened to one, in a sentence that calls it "it": "Builder claimed it". `undefined` if another change made at the same time says it. */
+  happened?: (what: Happened) => ReactNode | undefined;
   /** How people write it in text, with the identifier as the first group: `/#([0-9a-z]{5,12})\b/`. */
   written?: RegExp;
 };
@@ -70,10 +73,10 @@ export function useGlance(subject: string) {
   });
 }
 
-/** A link to an object by its name, with its title and state. Says so if the reader cannot see it. */
+/** A link to an object by its name, with its title and state. Says so if the reader cannot see it. Until that is known, it is marked as loading. */
 export function Reference(p: { subject: string; plain?: boolean }) {
   const { kind, id } = useKind(p.subject);
-  const { data, isError } = useGlance(p.subject);
+  const { data, isError, isPending } = useGlance(p.subject);
   if (!kind) return <span className="mono">{p.subject}</span>;
   if (isError)
     return (
@@ -83,7 +86,7 @@ export function Reference(p: { subject: string; plain?: boolean }) {
       </span>
     );
   return (
-    <Link className="reference" to={kind.to(id)}>
+    <Link className="reference" to={kind.to(id)} data-state={isPending ? "loading" : undefined}>
       <kind.icon aria-label={kind.name} />
       <span dir="auto">{data?.title ?? id}</span>
       {!p.plain && data?.status}

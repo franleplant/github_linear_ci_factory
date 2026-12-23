@@ -98,7 +98,8 @@ impl Snapshot for Realm {
             .collect())
     }
     fn log(&self, after: u64, limit: usize) -> Result<Vec<LogRecord>, StoreError> {
-        Ok(self.log.iter().filter(|r| r.seq > after).take(limit).cloned().collect())
+        let from = self.log.partition_point(|r| r.seq <= after);
+        Ok(self.log[from..].iter().take(limit).cloned().collect())
     }
 }
 

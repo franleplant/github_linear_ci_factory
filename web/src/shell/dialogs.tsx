@@ -1,7 +1,8 @@
 import { Check, Copy } from "lucide-react";
 import { useState } from "react";
-import { asMcp, titleOf, useReadsOnScreen } from "../api/client";
-import type { OpName } from "../api/ops.gen";
+import { asMcp, org, titleOf, useReadsOnScreen } from "../api/client";
+import { asCommand, asHttp } from "../api/command";
+import { type OpName, ops } from "../api/ops.gen";
 import { languages, t } from "../text";
 import { Dialog, Keys } from "../ui";
 import { useCommands } from "../ui/commands";
@@ -75,32 +76,45 @@ export function Appearance(p: Open) {
   );
 }
 
-function CopyRequest(p: { op: OpName; input: unknown }) {
+type Request = { op: OpName; input: unknown };
+/** The ways to ask for the same. */
+const ways = {
+  mcp: { name: "MCP", write: (r: Request) => asMcp(r.op, r.input) },
+  command: { name: () => t("Command line"), write: (r: Request) => asCommand(r.op, ops[r.op].fields, r.input as object) },
+  api: { name: "API", write: (r: Request) => asHttp(r.op, org(), r.input as object) },
+};
+type Way = keyof typeof ways;
+
+function CopyRequest(p: { request: Request; way: Way }) {
   const [copied, setCopied] = useState(false);
+  const text = ways[p.way].write(p.request);
+  const title = titleOf(p.request.op);
   return (
     <li>
       <div>
-        <strong>{titleOf(p.op)}</strong>
-        <code className="mono muted">{p.op.replaceAll(".", "_")}</code>
+        <strong>{title}</strong>
+        <button
+          type="button"
+          className="button"
+          onClick={() => {
+            void navigator.clipboard.writeText(text);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          }}
+        >
+          {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+          {copied ? t("Copied") : t("Copy request")}
+          <span className="unseen">{title}</span>
+        </button>
       </div>
-      <button
-        type="button"
-        className="button"
-        onClick={() => {
-          void navigator.clipboard.writeText(asMcp(p.op, p.input));
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        }}
-      >
-        {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-        {copied ? t("Copied") : t("Copy request")}
-        <span className="unseen">{titleOf(p.op)}</span>
-      </button>
+      <pre className="mono" dir="ltr" tabIndex={0}>
+        {text}
+      </pre>
     </li>
   );
 }
 
-/** The MCP requests for everything on this page (MCP-4). */
+/** The requests for everything on this page: over MCP, in a terminal, and over the API (MCP-4). */
 export function ForAgents(p: Open) {
   return (
     <Dialog open={p.open} label={t("This page for an agent")} onClose={p.onClose} wide>
@@ -109,23 +123,38 @@ export function ForAgents(p: Open) {
   );
 }
 function Requests() {
+  const [way, setWay] = useState<Way>("mcp");
   const reads = useReadsOnScreen();
   const actions = useCommands().flatMap((c) => (c.request ? [c.request] : []));
-  const lists: [string, { op: OpName; input: unknown }[]][] = [
-    [t("What it shows"), reads],
-    [t("What can be done"), actions],
+  // The same action can be offered twice on a page.
+  const once = (all: Request[]) => [...new Map(all.map((r) => [r.op + JSON.stringify(r.input), r]))];
+  const lists: [string, [string, Request][]][] = [
+    [t("What it shows"), once(reads)],
+    [t("What can be done"), once(actions)],
   ];
   return (
     <div className="dialog-body">
-      <p>{t("An agent can read and do all of this through MCP, with its own permissions. Copy a request to see how.")}</p>
+      <p>{t("An agent or a program can read and do all of this, with its own permissions. Copy a request to see how.")}</p>
+      <fieldset className="choices">
+        <legend>{t("Show as")}</legend>
+        {(Object.keys(ways) as Way[]).map((w) => {
+          const { name } = ways[w];
+          return (
+            <label key={w}>
+              <input type="radio" name="way" checked={w === way} onChange={() => setWay(w)} />
+              {typeof name === "string" ? name : name()}
+            </label>
+          );
+        })}
+      </fieldset>
       {lists.map(
         ([title, requests]) =>
           requests.length > 0 && (
             <section key={title}>
               <h3>{title}</h3>
               <ul className="requests">
-                {requests.map((r) => (
-                  <CopyRequest key={r.op + JSON.stringify(r.input)} op={r.op} input={r.input} />
+                {requests.map(([key, r]) => (
+                  <CopyRequest key={key} request={r} way={way} />
                 ))}
               </ul>
             </section>

@@ -1,0 +1,92 @@
+<!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
+# Reference: providers
+
+Everything that can be done with providers.
+
+## Connect model provider
+
+Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives what agents that use it read and write, and nothing else.
+
+| Through | Call |
+|---|---|
+| MCP | `providers_connect` |
+| Command line | `plumbline providers connect` |
+| API | `POST /api/v1/ORGANIZATION/providers.connect` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `provider` | text | Optional. To change one that is connected. A new one if left out. |
+| `kind` | anthropic\|compatible | `anthropic` for the Claude API, or `compatible` for a service that speaks the chat completions protocol, such as a model of your own. |
+| `name` | text | Optional. |
+| `address` | text | Optional. Where it is reached, such as `https://models.example.com/v1`. The Claude API's own if left out. |
+| `key` | text | Optional. For the Claude API, an API key from the Claude Console. Leave out to keep the one there is, or if your service asks for none. |
+| `models` | list of {name, title, context, output, costs, long} | Optional. The models agents can use. Known already for the Claude API. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `name` | text |  |
+| `kind` | anthropic\|compatible |  |
+| `address` | text | Where it is reached. |
+| `models` | list of {name, title, context, output, costs, long} |  |
+| `has_key` | yes or no |  |
+| `connected_by` | text |  |
+| `since` | number | The position in the log at which it was connected. Earlier ones are preferred. |
+| `trouble` | text | Optional. The last thing that went wrong with it, in words, until it answers again. |
+
+
+## Disconnect model provider
+
+Removes a provider and its key. Agents that use its models go on with their fallback, or stop and say what is missing.
+
+Has consequences that are hard to undo. Preview it first.
+
+| Through | Call |
+|---|---|
+| MCP | `providers_disconnect` |
+| Command line | `plumbline providers disconnect` |
+| API | `POST /api/v1/ORGANIZATION/providers.disconnect` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `provider` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `name` | text |  |
+| `kind` | anthropic\|compatible |  |
+| `address` | text | Where it is reached. |
+| `models` | list of {name, title, context, output, costs, long} |  |
+| `has_key` | yes or no |  |
+| `connected_by` | text |  |
+| `since` | number | The position in the log at which it was connected. Earlier ones are preferred. |
+| `trouble` | text | Optional. The last thing that went wrong with it, in words, until it answers again. |
+
+
+## Model providers
+
+The services whose models agents think with: which models each has, what they cost, and whether it answers. Each receives what the agents that use it read and write. Never their keys.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `providers_list` |
+| Command line | `plumbline providers list` |
+| API | `POST /api/v1/ORGANIZATION/providers.list` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {id, name, kind, address, models, has_key, connected_by, since, trouble} |  |
+| `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |

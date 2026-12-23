@@ -4,6 +4,7 @@
 
 use kernel::Fault;
 use kernel::store::StoreError;
+use ring::hmac;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
@@ -36,6 +37,8 @@ pub trait Shelf: Send + Sync {
     /// Keeps everything `from` gives. When this returns, it survives a crash.
     fn put(&self, from: &mut dyn Read) -> io::Result<Kept>;
     fn open(&self, hash: &str) -> io::Result<Option<Arc<dyn Contents>>>;
+    /// 32 random bytes, the same for every server that shares this store. Made the first time.
+    fn key(&self) -> io::Result<[u8; 32]>;
     /// Only for clearing up, once no record names it.
     fn remove(&self, hash: &str) -> io::Result<()>;
     /// Some of the hashes after this one, in order. None if there are no more.
@@ -69,6 +72,13 @@ impl Files {
         let mut all = Vec::new();
         Reading { from, at: 0 }.read_to_end(&mut all).map_err(|e| unavailable(&e))?;
         Ok(all)
+    }
+    /// A secret of this server for one purpose. Nothing about it can be learned from others, and it
+    /// is the same each time, so there is nothing to store with the record that needs it.
+    pub fn secret(&self, purpose: &str) -> Result<[u8; 32], Fault> {
+        let key = self.0.key().map_err(|e| unavailable(&e))?;
+        let tag = hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, &key), purpose.as_bytes());
+        tag.as_ref().try_into().map_err(|_| Fault::Broken("a tag of another length".into()))
     }
     pub fn remove(&self, hash: &str) -> Result<(), Fault> {
         self.0.remove(hash).map_err(|e| unavailable(&e))
@@ -224,6 +234,36 @@ impl Shelf for Directory {
             Err(e) => Err(e),
         }
     }
+    fn key(&self) -> io::Result<[u8; 32]> {
+        let path = self.at.join("server-key");
+        for _ in 0..2 {
+            match fs::read(&path) {
+                Ok(k) => return k.try_into().map_err(|_| io::Error::other("server-key is not 32 bytes long")),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
+            // Written aside and then linked, so that of several servers starting at once one wins,
+            // and none reads half a key.
+            let mut key = [0; 32];
+            getrandom::fill(&mut key).map_err(|e| io::Error::other(e.to_string()))?;
+            let aside = self.at.join("new").join(format!("key-{}", std::process::id()));
+            let _ = fs::remove_file(&aside);
+            let mut how = fs::OpenOptions::new();
+            how.write(true).create_new(true);
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut how, 0o600);
+            let mut file = how.open(&aside)?;
+            file.write_all(&key)?;
+            file.sync_all()?;
+            let linked = fs::hard_link(&aside, &path);
+            fs::remove_file(&aside)?;
+            match linked {
+                Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
+                _ => fs::File::open(&self.at)?.sync_all()?,
+            }
+        }
+        Err(io::Error::other("server-key keeps going away"))
+    }
     fn remove(&self, hash: &str) -> io::Result<()> {
         if !is_hash(hash) {
             return Ok(());
@@ -266,7 +306,11 @@ impl Contents for OnDisk {
         self.size
     }
     fn read_at(&self, at: u64, into: &mut [u8]) -> io::Result<usize> {
-        std::os::unix::fs::FileExt::read_at(&self.file, into, at)
+        // Servers run on Unix. This is for the command line program's tests, which run a server.
+        #[cfg(unix)]
+        return std::os::unix::fs::FileExt::read_at(&self.file, into, at);
+        #[cfg(windows)]
+        return std::os::windows::fs::FileExt::seek_read(&self.file, into, at);
     }
 }
 
@@ -287,6 +331,10 @@ impl Shelf for Memory {
     fn open(&self, hash: &str) -> io::Result<Option<Arc<dyn Contents>>> {
         let found = self.0.lock().unwrap_or_else(PoisonError::into_inner).get(hash).cloned();
         Ok(found.map(|f| Arc::new(InMemory(f)) as Arc<dyn Contents>))
+    }
+    /// Tests have to come out the same each time.
+    fn key(&self) -> io::Result<[u8; 32]> {
+        Ok([7; 32])
     }
     fn remove(&self, hash: &str) -> io::Result<()> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).remove(hash);

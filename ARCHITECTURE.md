@@ -66,7 +66,7 @@ What this costs: one organization's changes are not parallel. Reads are. Command
    Ask `tx.allow(Action::…, &place)` for anything in the table of ACC-13: it also knows what needs a person, what being public opens, and who to ask in a refusal. An outsider who may comment on a public thing still cannot save a record, so save it in `as_system` after `allow`.
 2. **Everything has one place.** Each record belongs to an organization, team, repository, channel, or member, and access is set only there. A place that nobody described is sealed.
 3. **Authority only narrows.** An actor carries every limit it passed through: token, workflow, run, sponsor, and who asked. The result is the least of them, looked up at each command (G9, ACC-12).
-4. **Every action and view is a registered operation.** The API, MCP tools, web client, and command line come from the registry. The web app has no other way to talk to the server, and a check enforces that, so parity (G15) holds by construction.
+4. **Every action and view is a registered operation.** The API, MCP tools, web client, and command line come from the registry. The web app has no other way to talk to the server: one file does it, the page may contact no other server, and `server::http::doors` lists every other route with what an agent uses in its place. So parity (G15) holds by construction, and a test sends random requests for every operation over every route and compares answers and history.
    Content keeps where it came from: store the `Origin` that `tx.origin` gives beside it, and list it in `Record::origins`. The kernel marks a run that reads it while it is untrusted, before the run is given it, and everything that run writes is then untrusted (ACC-14). Only `mark_untrusted`, for code a run executes and pages it reads, is left to the area.
 5. **Time and randomness are inputs.** `tx.now()` and `tx.new_id()` are the only sources, and lints refuse the others in product crates. Any run can be repeated exactly from its seed.
 6. **Work outside the log goes through the outbox** (below).
@@ -124,6 +124,10 @@ These are the decisions other parts rely on. Details belong to whoever builds th
 
 Files that decide how changes are judged are read from the branch being changed: `.forge/owners` or `CODEOWNERS`, `.forge/critical`, and `.forge/workflows/`. The folder's name carries no product name on purpose.
 
+**MCP, API, and command line.** Every operation in the registry is an MCP tool, an HTTP request, and a command, with nothing written for it by hand. Every other route is on one list, `doors()` in `crates/server`, with what an agent uses in its place. A client that follows a view is told when an event touches something the view read, and catches up from a position in the log. An operation that takes longer than a request starts a `work::Work`, answers with it, and does a part at a time from a timer.
+
+**Outgoing web requests.** `crates/outgoing` makes one delivery for each address in the commit of the event it tells about, so none is forgotten. It is sent from the outbox, with the authority of whoever set the address up, checked again when it is sent. The signing key of each address is derived from a key that the file store keeps for the server.
+
 **Merge queue.** The queue builds the exact commit that would land, tests it, and moves the branch to that commit and no other. The one function in `rules` that allows a protected branch to move takes the commit, the policy, and the passed checks for that commit. "Branch moved" and "pull request merged" are one commit in the log, so G1 and G2 are invariants of a single step.
 
 **Evidence.** Adapters turn a tool's output into one format with a strength decided by the kind of check and its result, never by the author (EV-8). Strength, headline, freshness, and support are functions in `rules`. Evidence names the commit and inputs it was produced from.
@@ -137,6 +141,8 @@ Files that decide how changes are judged are read from the branch being changed:
 **Chat.** Messages are records, and their order is log order, so every reader sees the same one (G12). A client reconnects by asking for what came after its last position. A ticket's, pull request's, or run's discussion is a conversation record that chat and the object both show (CHAT-6). Documents that several people edit at once use a CRDT, with updates ordered by the log.
 
 **Search.** A follower keeps full-text and trigram indexes in Postgres. Every hit is read again through `View` before it is shown, so an old index cannot leak anything.
+
+**Inbox.** A follower of the log sorts what happened into inboxes, a hundred commands at a time and in one commit with how far it read. So no command waits for its notifications, a refused one tells nobody, and after a crash each thing is still told once. Who hears of an event is written in one place, `crates/app/src/inbox.rs`: an area adds its events there and never writes to an inbox itself. What waits for someone is named, and settled by that name when it is done. An item keeps no text that people wrote, and each line is shown only to who can read its place at that moment.
 
 **Between organizations.** A shared channel belongs to one organization, and the other's members take part as guests of it. No commit spans two organizations.
 

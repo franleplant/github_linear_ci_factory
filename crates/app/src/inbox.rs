@@ -1,0 +1,356 @@
+//! Who is told of what happens in each area. An area that has something to tell adds its events
+//! here, and nothing else: see `inbox::tell`, `inbox::settled`, `inbox::news` and `inbox::over`.
+//!
+//! It is heard after the commit, in the order of the log, and what is read here is how things are
+//! now. So where something can be read, it is, and the event only says when to look.
+
+use ::code::packs::fault;
+use ::inbox::model::{Kind, Why};
+use ::inbox::tell::{managers, team};
+use ::inbox::{Notice, Sources, news, over, settled, tell};
+use ::pulls::{Pull, State, change};
+use kernel::tx::Happened;
+use kernel::*;
+use objects::{Source, diff};
+use serde_json::Value;
+use tickets::model::Ticket;
+use tickets::projects::Project;
+use workflows::model::{Run, RunState, Workflow};
+
+pub fn sources() -> Sources {
+    Sources { hear, title, around, paths }
+}
+
+fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
+    let Some((kind, id)) = subject.split_once(':') else { return Ok(None) };
+    let id = id.to_owned();
+    Ok(match kind {
+        "ticket" => v.get::<Ticket>(&id)?.map(|t| t.title),
+        "project" => v.get::<Project>(&id)?.map(|p| p.name),
+        "pull" => id.parse().ok().map(|id| v.get::<Pull>(&id)).transpose()?.flatten().map(|p| p.title),
+        "workflow" => v.get::<Workflow>(&id)?.map(|w| w.name),
+        "run" => v.get::<Run>(&id)?.map(|r| r.name),
+        "member" => v.get::<Member>(&id)?.map(|m| m.name),
+        "repo" => {
+            let (id, path) = id.split_once('#').map_or((id.as_str(), None), |(r, p)| (r, Some(p)));
+            let repo = v.get::<::code::Repo>(&id.to_owned())?;
+            repo.map(|r| path.map_or(r.name.clone(), |p| format!("{}/{p}", r.name)))
+        }
+        _ => None,
+    })
+}
+
+fn around(v: &View, subject: &str) -> Result<Vec<String>, Fault> {
+    let Some((kind, id)) = subject.split_once(':') else { return Ok(vec![]) };
+    let id = id.to_owned();
+    Ok(match kind {
+        "ticket" => v.get::<Ticket>(&id)?.and_then(|t| t.project).map(|p| format!("project:{p}")).into_iter().collect(),
+        "run" => v.get::<Run>(&id)?.map(|r| format!("workflow:{}", r.workflow)).into_iter().collect(),
+        _ => vec![],
+    })
+}
+
+fn paths(v: &View, subject: &str) -> Result<Vec<String>, Fault> {
+    let id = subject.strip_prefix("pull:").and_then(|id| id.parse::<u64>().ok());
+    let Some(p) = id.map(|id| v.get::<Pull>(&id)).transpose()?.flatten() else { return Ok(vec![]) };
+    let (from, to) = match (&p.landed, &p.trial) {
+        (Some(l), _) => (Some(l.before), l.commit),
+        (None, Some(t)) => (t.base, t.head),
+        (None, None) => return Ok(vec![]),
+    };
+    let reader = change::repo(v, &p.repo)?.reader(v)?;
+    let from = from.map(|c| reader.commit(c)).transpose().map_err(fault)?.map(|c| c.tree);
+    let to = reader.commit(to).map_err(fault)?.tree;
+    Ok(diff::trees(&reader, from, Some(to)).map_err(fault)?.into_iter().map(|c| c.path).collect())
+}
+
+fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let area = h.event.kind.split('.').next().unwrap_or_default();
+    match area {
+        "ticket" | "project" => ticket(tx, h),
+        "pull" => pull(tx, h),
+        "run" | "workflow" | "test" | "queue" | "agent" => automation(tx, h),
+        _ => Ok(()),
+    }
+}
+
+fn text(h: &Happened, field: &str) -> String {
+    match &h.event.data[field] {
+        Value::String(s) => s.clone(),
+        Value::Number(n) => n.to_string(),
+        _ => String::new(),
+    }
+}
+/// A notice about the object of the event.
+fn notice(h: &Happened, kind: Kind, what: &str) -> Notice {
+    Notice { about: h.event.subject.clone(), place: h.event.scope.clone(), what: what.into(), kind, waits_for: None }
+}
+/// The same, for something that waits for them to do it.
+fn asks(h: &Happened, kind: Kind, what: &str, waits_for: &str) -> Notice {
+    Notice { waits_for: Some(waits_for.into()), ..notice(h, kind, what) }
+}
+
+fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let e = &h.event;
+    let what = match e.kind.as_str() {
+        "ticket.assigned" => {
+            let to = text(h, "member");
+            // Whoever had it before does not have to do it any more.
+            let now =
+                tx.get::<Ticket>(&text(h, "ticket"))?.filter(|t| !t.category.is_closed()).and_then(|t| t.assignee);
+            settled(tx, &e.subject, None, |w| w == "assigned")?;
+            if now.as_ref() != Some(&to) {
+                return Ok(());
+            }
+            let n = asks(h, Kind::Request, "This ticket was assigned to you.", "assigned");
+            return tell(tx, h, &to, Why::Asked, &n);
+        }
+        // They began.
+        "ticket.claimed" => return settled(tx, &e.subject, Some(&text(h, "holder")), |_| true),
+        "ticket.taken_over" => {
+            let n = notice(h, Kind::Outcome, "Someone else took this ticket over from you.");
+            return tell(tx, h, &text(h, "from"), Why::Yours, &n);
+        }
+        "ticket.hold_expired" => {
+            let n = asks(h, Kind::Outcome, "Your hold on this ticket ran out, so others can take it.", "hold");
+            return tell(tx, h, &text(h, "holder"), Why::Yours, &n);
+        }
+        "ticket.must_wait" => {
+            let n = asks(h, Kind::Outcome, "This ticket has to wait for something again.", "wait");
+            return tell(tx, h, &text(h, "holder"), Why::Yours, &n);
+        }
+        "ticket.ready" => {
+            settled(tx, &e.subject, None, |w| w == "wait")?;
+            let assignee = tx.get::<Ticket>(&text(h, "ticket"))?.filter(|t| t.hold.is_none()).and_then(|t| t.assignee);
+            if let Some(to) = assignee {
+                let n = notice(h, Kind::Outcome, "Nothing holds this ticket up any more.");
+                tell(tx, h, &to, Why::Yours, &n)?;
+            }
+            "Nothing holds this ticket up any more."
+        }
+        "ticket.closed" => {
+            over(tx, &e.subject)?;
+            match text(h, "category").as_str() {
+                "cancelled" => "This ticket was cancelled.",
+                _ => "This ticket was finished.",
+            }
+        }
+        "ticket.reopened" => "This ticket was opened again.",
+        // The other causes have an event of their own.
+        "ticket.moved" => match text(h, "cause").as_str() {
+            "claimed" => "Someone began to work on this ticket.",
+            "review_started" => "The work on this ticket is ready for review.",
+            "planned" | "by_hand" if !matches!(text(h, "to").as_str(), "done" | "cancelled") => {
+                "This ticket changed status."
+            }
+            _ => return Ok(()),
+        },
+        "ticket.blocker_cancelled" => "Something this ticket waited for was cancelled.",
+        "ticket.created" => "This ticket was created.",
+        "project.update_posted" => "There is an update on how this project is going.",
+        "project.ended" => "This project ended.",
+        _ => return Ok(()),
+    };
+    news(tx, h, &e.subject, &e.scope, what)
+}
+
+fn pull(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let e = &h.event;
+    let Some(p) = h.event.data["pull"].as_u64().map(|id| tx.get::<Pull>(&id)).transpose()?.flatten() else {
+        return Ok(());
+    };
+    let author = p.author.member.clone();
+    // Whoever is not asked any more, or has answered, has nothing left to do.
+    let asked: Vec<String> = p.reviewers.iter().map(|a| review(&a.who)).collect();
+    settled(tx, &e.subject, None, |w| w.starts_with("review:") && !asked.iter().any(|a| a == w))?;
+    let what = match e.kind.as_str() {
+        "pull.created" if e.data["draft"] == false => "This pull request was opened.",
+        "pull.review_asked" => {
+            let who: Subject = serde_json::from_value(e.data["who"].clone())?;
+            if p.state.is_finished() || !p.reviewers.iter().any(|a| a.who == who) {
+                return Ok(());
+            }
+            let (to, why, what) = match &who {
+                Subject::Member(m) => (vec![m.clone()], Why::Asked, "You were asked to review this pull request."),
+                Subject::Team(t) => {
+                    (team(tx, t.as_str())?, Why::Team(t.clone()), "Your team was asked to review this pull request.")
+                }
+            };
+            let n = asks(h, Kind::Request, what, &review(&who));
+            for m in to.into_iter().filter(|m| *m != author) {
+                tell(tx, h, &m, why.clone(), &n)?;
+            }
+            return Ok(());
+        }
+        "pull.reviewed" => {
+            for t in tx.by::<kernel::access::TeamMember>("member", &(&h.actor.member,), None, usize::MAX)?.items {
+                settled(tx, &e.subject, None, |w| w == review(&Subject::Team(t.team.clone())))?;
+            }
+            match text(h, "verdict").as_str() {
+                "request_changes" => {
+                    let n = asks(h, Kind::Request, "Changes were asked for in this pull request.", "changes");
+                    tell(tx, h, &author, Why::Yours, &n)?;
+                    "Changes were asked for in this pull request."
+                }
+                "approve" => "This pull request was approved.",
+                _ => "Someone commented on this pull request.",
+            }
+        }
+        // It is somebody else's turn, and what failed on the old commits says nothing about the new.
+        "pull.updated" => {
+            settled(tx, &e.subject, None, |w| w == "changes" || w == "queue" || w.starts_with("run:"))?;
+            "This pull request has new commits."
+        }
+        "pull.needs_work" if e.data["needs_work"] == false => {
+            return settled(tx, &e.subject, None, |w| w == "changes");
+        }
+        "pull.moved" => {
+            let to = text(h, "to");
+            match (text(h, "from").as_str(), to.as_str()) {
+                (_, "closed") => {
+                    over(tx, &e.subject)?;
+                    "This pull request was closed."
+                }
+                (_, "queued") => return settled(tx, &e.subject, None, |w| w == "queue"),
+                ("queued", _) if p.state != State::Queued && !p.state.is_finished() => {
+                    let n = asks(h, Kind::Outcome, "This pull request left the merge queue without merging.", "queue");
+                    return tell(tx, h, &author, Why::Yours, &n);
+                }
+                ("draft", _) => "This pull request is ready for review.",
+                ("closed", _) => "This pull request was opened again.",
+                _ => return Ok(()),
+            }
+        }
+        "pull.merged" => {
+            over(tx, &e.subject)?;
+            let n = notice(h, Kind::Outcome, "This pull request was merged.");
+            tell(tx, h, &author, Why::Yours, &n)?;
+            "This pull request was merged."
+        }
+        "pull.reverted" => {
+            let n = notice(h, Kind::Outcome, "This pull request was taken back by another one.");
+            tell(tx, h, &author, Why::Yours, &n)?;
+            "This pull request was taken back by another one."
+        }
+        _ => return Ok(()),
+    };
+    news(tx, h, &e.subject, &e.scope, what)
+}
+/// What a request for a review waits for.
+fn review(who: &Subject) -> String {
+    let (kind, id) = who.parts();
+    format!("review:{kind}:{id}")
+}
+
+fn automation(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let e = &h.event;
+    match e.kind.as_str() {
+        "run.finished" => ran(tx, h),
+        "queue.unreliable_check" => {
+            // Whoever answers for the workflow answers for its checks (MQ-5).
+            let Some(run) = tx.get::<Run>(&text(h, "run"))? else { return Ok(()) };
+            let what = format!("The check {} failed and then passed on the same contents.", text(h, "check"));
+            tell_owner(tx, h, &run.workflow, Kind::Outcome, &what, None)
+        }
+        "test.unreliable" => {
+            let what = "A test of this workflow passed and failed on the same contents.";
+            tell_owner(tx, h, &text(h, "workflow"), Kind::Outcome, what, None)
+        }
+        "workflow.waiting" => {
+            let what = "This workflow was changed to do more than before, and someone has to accept that.";
+            let n = asks(h, Kind::Request, what, "accept");
+            for m in managers(tx, &e.scope)? {
+                tell(tx, h, &m, Why::Manages, &n)?;
+            }
+            Ok(())
+        }
+        "workflow.accepted" => settled(tx, &e.subject, None, |w| w == "accept"),
+        "workflow.saved" => news(tx, h, &e.subject, &e.scope, "This workflow was changed."),
+        "workflow.paused" => news(tx, h, &e.subject, &e.scope, "This workflow was paused."),
+        "workflow.removed" => {
+            over(tx, &e.subject)?;
+            news(tx, h, &e.subject, &e.scope, "This workflow was removed.")
+        }
+        "workflow.taken_over" => {
+            let n = notice(h, Kind::Outcome, "You answer for this workflow now.");
+            tell(tx, h, &text(h, "owner"), Why::Yours, &n)
+        }
+        "agent.sponsor_changed" => {
+            let sponsor: Subject = serde_json::from_value(e.data["sponsor"].clone())?;
+            let (to, why) = match &sponsor {
+                Subject::Member(m) => (vec![m.clone()], Why::Yours),
+                Subject::Team(t) => (team(tx, t.as_str())?, Why::Team(t.clone())),
+            };
+            for m in to {
+                tell(tx, h, &m, why.clone(), &notice(h, Kind::Outcome, "You answer for this agent now."))?;
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Tells whoever answers for a workflow, in the item about the workflow.
+fn tell_owner(
+    tx: &mut Tx,
+    h: &Happened,
+    workflow: &str,
+    kind: Kind,
+    what: &str,
+    waits_for: Option<&str>,
+) -> Result<(), Fault> {
+    let Some(w) = tx.get::<Workflow>(&workflow.to_owned())? else { return Ok(()) };
+    let n = Notice {
+        about: format!("workflow:{}", w.id),
+        place: w.place,
+        what: what.into(),
+        kind,
+        waits_for: waits_for.map(Into::into),
+    };
+    tell(tx, h, &w.owner, Why::Yours, &n)
+}
+
+/// A run ended. A failure is told to whoever can do something about it, once for each problem and
+/// not for each run (WF-12): the author of the pull request it was about, whoever started it by
+/// hand, or whoever answers for the workflow. It is settled when the same thing succeeds.
+fn ran(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let Some(run) = tx.get::<Run>(&text(h, "run"))? else { return Ok(()) };
+    if run.state == RunState::Cancelled {
+        return Ok(());
+    }
+    let good = run.state == RunState::Succeeded;
+    let failing = format!("run:{}", run.workflow);
+    let pulls = crate::queue::pulls_of(tx, &run)?;
+    for id in &pulls {
+        let Some(p) = tx.get::<Pull>(id)? else { continue };
+        if good {
+            settled(tx, &p.subject(), None, |w| w == failing)?;
+        } else if !p.state.is_finished() && crate::queue::is_current(tx, &run, &p)? {
+            let what = format!("{} failed on this pull request.", run.name);
+            let n = Notice {
+                about: p.subject(),
+                place: p.scope(),
+                what,
+                kind: Kind::Outcome,
+                waits_for: Some(failing.clone()),
+            };
+            tell(tx, h, &p.author.member, Why::Yours, &n)?;
+        }
+    }
+    let about = format!("workflow:{}", run.workflow);
+    if good {
+        return settled(tx, &about, None, |w| w == failing);
+    }
+    if pulls.is_empty() {
+        match &run.asked_by {
+            Some(who) => {
+                let n = notice(h, Kind::Outcome, "The run you started failed.");
+                tell(tx, h, who, Why::Yours, &n)?;
+            }
+            None => {
+                tell_owner(tx, h, &run.workflow, Kind::Outcome, "This workflow fails.", Some(&failing))?;
+            }
+        }
+    }
+    news(tx, h, &h.event.subject, &h.event.scope, "This run failed.")
+}

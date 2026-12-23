@@ -116,6 +116,24 @@ fn files_are_kept_in_a_bucket_and_read_in_parts() {
 
     // Another server has them at once, and reads only what it needs.
     let two = Files::new(s.open("two", SECRET, 1 << 30));
+    let mut listed = Vec::new();
+    two.each(|h| {
+        listed.push(h.to_owned());
+        Ok(())
+    })
+    .unwrap();
+    let mut hashes: Vec<String> = all.iter().map(|(_, h)| h.clone()).collect();
+    hashes.sort();
+    assert_eq!(listed, hashes);
+    assert_eq!(s.open("two", SECRET, 1 << 30).list(&hashes[1]).unwrap(), hashes[2..]);
+    // All servers have the same secret, also when they start at the same time, and after a restart.
+    let secret = std::thread::scope(|t| {
+        let other = t.spawn(|| one.secret("a").unwrap());
+        assert_eq!(two.secret("a").unwrap(), other.join().unwrap());
+        two.secret("a").unwrap()
+    });
+    assert_eq!(Files::new(s.open("later", SECRET, 1 << 30)).secret("a").unwrap(), secret);
+    assert_ne!(two.secret("b").unwrap(), secret);
     let (large, hash) = &all[3];
     let f = two.open(hash).unwrap();
     let mut some = [0; 100];
@@ -147,20 +165,6 @@ fn files_are_kept_in_a_bucket_and_read_in_parts() {
         assert!(small.read(h).unwrap() == data(3 * MB, 100 + n as u64));
     }
     assert!(s.kept("small") <= 9 * MB, "{}", s.kept("small"));
-
-    // Everything can be listed, a part at a time, whatever else is in the bucket.
-    let mut listed = Vec::new();
-    let mut note = |h: &str| {
-        listed.push(h.to_owned());
-        Ok(())
-    };
-    small.each(&mut note).unwrap();
-    let mut there: Vec<String> = all[..3].iter().map(|(_, h)| h.clone()).chain(new).collect();
-    there.sort();
-    assert_eq!(listed, there);
-    let shelf = s.open("small", SECRET, 5 * MB);
-    assert_eq!(shelf.list(&there[2]).unwrap(), there[3..]);
-    assert!(shelf.list(&there[6]).unwrap().is_empty());
 
     // The wrong password is a problem that passes, not a missing file.
     let wrong = Files::new(s.open("wrong", &"0".repeat(64), 1 << 30));

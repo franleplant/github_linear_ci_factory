@@ -760,7 +760,7 @@ test("a repository goes to another organization, and its old address leads there
     await page.getByRole("button", { name: "Create organization" }).click();
     await expect(page.getByRole("link", { name })).toBeVisible();
   }
-  const edit = async (op: string, data: object) => expect((await page.request.post(`/api/tide-studio/${op}`, { data })).ok()).toBe(true);
+  const edit = async (op: string, data: object) => expect((await page.request.post(`/api/v1/tide-studio/${op}`, { data })).ok()).toBe(true);
   await edit("code.create", { name: "tides", description: "When the water is high" });
   await edit("code.edit", { repo: "tides", message: "Tell the tides", changes: [{ do: "add", path: "README.md", text: "# Tides\n\nHigh water twice a day.\n" }, { do: "add", path: "src/tides.py", text: "def high():\n    return (6, 18)\n" }] });
 
