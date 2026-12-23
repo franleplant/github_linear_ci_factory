@@ -60,6 +60,9 @@ pub struct Recurring {
     pub owner: String,
     /// The tickets it made, latest first, 20 at most.
     pub made: Vec<String>,
+    /// Why no ticket came the last time, if something has to be changed first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
     pub origin: Origin,
 }
 impl Record for Recurring {
@@ -91,6 +94,8 @@ pub enum Skip {
     StillOpen,
     /// Whoever set it up can no longer write to the team.
     NoAccess,
+    /// Something it says is no longer possible, such as an assignee who has left. The schedule says what.
+    Refused,
 }
 fn subject(id: &str) -> String {
     format!("schedule:{id}")
@@ -99,6 +104,19 @@ fn load(tx: &Tx, id: &str) -> Result<Recurring, Fault> {
     let r = tx.get::<Recurring>(&id.to_owned())?.ok_or_else(|| Fault::not_found("such schedule"))?;
     tx.require(&r.scope(), Level::Write)?;
     Ok(r)
+}
+fn ticket(r: &Recurring) -> Result<CreateIn, Fault> {
+    Ok(CreateIn {
+        team: r.team.clone(),
+        title: r.title.clone(),
+        set: serde_json::from_value(r.set.clone())?,
+        backlog: false,
+        blocked_by: vec![],
+        parent: None,
+        found_while: None,
+        unrelated: true,
+        temporary_hours: None,
+    })
 }
 /// The first day of the rhythm that is not before `day`.
 fn on_or_after(r: &Recurring, day: i64) -> Result<i64, Fault> {
@@ -159,8 +177,13 @@ impl Command for Save {
             // Whoever changes it answers for it from now on.
             owner: tx.actor().member.clone(),
             made: old.as_ref().map(|o| o.made.clone()).unwrap_or_default(),
+            problem: None,
             origin: tx.origin(&place, &[&i.title, &written], old.as_ref().map(|o| &o.origin))?,
         };
+        // One that no longer works can still be paused.
+        if !r.paused {
+            ops::check_new(tx, ticket(&r)?)?;
+        }
         // A day whose ticket is there already is not used again.
         let done = old.as_ref().is_some_and(|o| !o.made.is_empty() && dates::parse(&o.next).is_ok_and(|n| n > today));
         r.next = dates::text(on_or_after(&r, if done { today + 1 } else { today })?);
@@ -216,20 +239,22 @@ pub fn ring(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     } else {
         None
     };
+    r.problem = match skip {
+        Some(Skip::NoAccess) => {
+            Some("Whoever set it up can no longer write to the team. Someone who can has to save it again.".into())
+        }
+        Some(_) => None,
+        None => match ops::check_new(tx, ticket(&r)?) {
+            Ok(()) => None,
+            Err(Fault::Refused(why)) => Some(why.message),
+            Err(other) => return Err(other),
+        },
+    };
+    let skip = skip.or(r.problem.as_ref().map(|_| Skip::Refused));
     if let Some(reason) = skip {
         tx.emit(&r.scope(), &subject(&r.id), &Skipped { schedule: r.id.clone(), reason })?;
     } else {
-        let i = CreateIn {
-            team: r.team.clone(),
-            title: r.title.clone(),
-            set: serde_json::from_value(r.set.clone())?,
-            backlog: false,
-            blocked_by: vec![],
-            parent: None,
-            found_while: None,
-            unrelated: true,
-            temporary_hours: None,
-        };
+        let i = ticket(&r)?;
         let trusted = tx.is_trusted(&r.scope(), &r.origin)?;
         let make = |tx: &mut Tx| ops::create(tx, i, true);
         let mut t = if trusted { make(tx)? } else { tx.from_outside(make)? };
