@@ -10,10 +10,10 @@ use std::io::Read;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::time::Duration;
 use ureq::config::Config;
-use ureq::http::{Request, Uri};
+use ureq::http::{Request, Response, Uri};
 use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
-use ureq::{Agent, Error, Timeout};
+use ureq::{Agent, Body, Error, SendBody, Timeout};
 use workflows::outside::{Answer, Ask, Network, PATIENCE, Unanswered};
 
 /// The most of an answer that is read.
@@ -41,6 +41,90 @@ pub fn guarded(inside: BTreeSet<String>, patience: Duration, only_sealed: bool) 
         .timeout_global(Some(patience))
         .build();
     Agent::with_parts(config, DefaultConnector::default(), Guarded { inside, names: DefaultResolver::default() })
+}
+
+/// The way to another Git host, for mirrors. What is fetched and pushed can be large and take long.
+pub struct ToGit(Agent);
+impl ToGit {
+    /// `local` is for a Plumbline on one's own machine, which can ask others there.
+    pub fn new(inside: BTreeSet<String>, local: bool) -> Self {
+        const HOUR: Duration = Duration::from_secs(3600);
+        let config = Config::builder()
+            .https_only(!local)
+            // Whatever a redirect leads to was not agreed on, and would get the password as well.
+            .max_redirects(0)
+            .max_redirects_will_error(false)
+            .http_status_as_error(false)
+            .timeout_connect(Some(Duration::from_secs(20)))
+            .timeout_recv_response(Some(Duration::from_secs(600)))
+            .timeout_global(Some(HOUR))
+            .user_agent("git/plumbline")
+            .build();
+        let names = DefaultResolver::default();
+        ToGit(if local {
+            config.into()
+        } else {
+            Agent::with_parts(config, DefaultConnector::default(), Guarded { inside, names })
+        })
+    }
+    /// Sends one request, or says in plain words why it could not.
+    pub fn pass(&self, request: Request<Option<Box<dyn Read + Send>>>) -> Result<Response<Body>, String> {
+        let (parts, body) = request.into_parts();
+        let sent = match body {
+            Some(mut b) => self.0.run(Request::from_parts(parts, SendBody::from_reader(&mut b))),
+            None => self.0.run(Request::from_parts(parts, ())),
+        };
+        sent.map_err(|e| match e {
+            Error::HostNotFound => "There is no host with that name.".into(),
+            Error::Io(e) if e.to_string() == INSIDE => {
+                "It leads inside this server's own network. Whoever runs the server can allow it with REACH_INSIDE."
+                    .into()
+            }
+            Error::Timeout(_) => "It did not answer in time.".into(),
+            Error::Tls(_) | Error::Rustls(_) => "It has no certificate that can be trusted.".into(),
+            _ => "It cannot be reached.".into(),
+        })
+    }
+}
+
+/// Reading what anyone may read, such as published advisories and where packages come from.
+pub struct Reading {
+    agent: Agent,
+    through: Option<String>,
+}
+impl Reading {
+    /// `local` allows addresses without encryption, for a source on one's own machine.
+    pub fn new(local: bool) -> Self {
+        let config = Config::builder()
+            .https_only(!local)
+            .http_status_as_error(false)
+            .timeout_connect(Some(Duration::from_secs(20)))
+            .timeout_recv_response(Some(Duration::from_secs(60)))
+            .timeout_global(Some(Duration::from_secs(1800)))
+            .user_agent("plumbline")
+            .build();
+        Reading { agent: config.into(), through: None }
+    }
+    /// Sends every request to this address instead, with the whole address it is for after it. For
+    /// tests, which must not depend on others.
+    pub fn through(self, at: &str) -> Self {
+        Reading { through: Some(at.into()), ..self }
+    }
+    /// The answer, or nothing if there is none at this address. Otherwise why not, in plain words.
+    pub fn get(&self, url: &str) -> Result<Option<impl Read + 'static>, String> {
+        let host = url.split('/').nth(2).unwrap_or(url);
+        let at = self.through.as_ref().map(|t| format!("{t}/{url}"));
+        let r = self
+            .agent
+            .get(at.as_deref().unwrap_or(url))
+            .call()
+            .map_err(|e| format!("{host} cannot be reached: {e}."))?;
+        match r.status().as_u16() {
+            200 => Ok(Some(r.into_body().into_with_config().limit(u64::MAX).reader())),
+            404 | 410 => Ok(None),
+            other => Err(format!("{host} answered with {other}.")),
+        }
+    }
 }
 
 #[derive(Debug)]

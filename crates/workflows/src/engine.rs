@@ -222,6 +222,11 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     if has_agent && stopped(tx, &w.place)? {
         return Ok(Err((Reason::Emergency, "All agent activity here is stopped.".into())));
     }
+    if let Ok(r) = tx.service::<Repositories>()
+        && r.0.is_at_rest(tx, &w.place)?
+    {
+        return Ok(Err((Reason::Paused, "The repository is archived.".into())));
+    }
     let per_hour = usize::try_from(d.limits.per_hour()).unwrap_or(usize::MAX);
     let latest = tx.by::<Run>("workflow", &(&w.id,), None, per_hour)?.items;
     if latest.len() == per_hour && latest.last().is_some_and(|r| tx.now().saturating_sub(r.created_at) < HOUR) {

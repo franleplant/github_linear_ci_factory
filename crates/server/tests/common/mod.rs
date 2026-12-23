@@ -51,7 +51,10 @@ impl Side {
     /// `owner`, `guest` and `agent` each have a token, and there is a team called core.
     pub async fn new() -> Self {
         let store = Arc::new(MemStore::default());
-        let engine = Arc::new(app::engine(store.clone(), Files::memory()).with(Vault::new(vec![[7; 32]]).unwrap()));
+        let vault = Vault::new(vec![[7; 32]]).unwrap();
+        let mirroring = code::mirror::Mirroring { seals: Arc::new(server::mirror::Sealed(vault.clone())), local: true };
+        let engine = app::engine(store.clone(), Files::memory());
+        let engine = Arc::new(engine.with(vault).with(mirroring));
         let clock = Arc::new(AtomicU64::new(1000));
         let time = clock.clone();
         let router = http::router_at(engine.clone(), Arc::new(move || time.load(Ordering::SeqCst)), None);

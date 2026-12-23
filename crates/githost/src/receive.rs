@@ -8,23 +8,25 @@ use crate::lines::{self, Line};
 use crate::{Repository, Result, Trouble};
 use code::gate::Move;
 use code::model::Pack;
+use code::secrets::CredentialAt;
 use files::store::Files;
-use kernel::{Fault, Level};
+use kernel::{Actor, Fault, Level};
 use objects::Oid;
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::fs;
-use std::io::{self, Read, Write};
+use std::io::{self, PipeReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// The most one push can bring.
 pub const LARGEST: u64 = 20 << 30;
 const MOST_MOVES: usize = 1000;
 
 /// A folder that goes away when it is not needed any more.
-struct Apart(PathBuf);
+pub(crate) struct Apart(pub(crate) PathBuf);
 impl Drop for Apart {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
@@ -32,7 +34,16 @@ impl Drop for Apart {
 }
 
 /// Mistakes that old programs made and that do no harm. History cannot be changed to fix them.
-const FORGIVEN: &str = "--strict=zeroPaddedFilemode=ignore,missingSpaceBeforeDate=ignore,badTimezone=ignore,missingSpaceBeforeEmail=ignore,missingEmail=ignore,missingNameBeforeEmail=ignore,zeroPaddedDate=ignore,badDate=ignore";
+pub(crate) const FORGIVING: [&str; 8] = [
+    "zeroPaddedFilemode",
+    "missingSpaceBeforeDate",
+    "badTimezone",
+    "missingSpaceBeforeEmail",
+    "missingEmail",
+    "missingNameBeforeEmail",
+    "zeroPaddedDate",
+    "badDate",
+];
 
 struct Asked {
     moves: Vec<Move>,
@@ -115,11 +126,27 @@ impl Repository<'_> {
 
     /// Takes one push and answers it. What it refuses, it explains to the client. An error is only
     /// for when there is nobody left to explain it to, or something is broken here.
-    pub fn push(&self, from: &mut dyn Read, to: &mut dyn Write) -> Result<()> {
-        let Some(asked) = Self::asked(from)? else { return Ok(()) };
-        let answer = self.take(&asked, from);
-        // Nobody reads an answer before they are done sending.
-        io::copy(&mut from.take(LARGEST), &mut io::sink())?;
+    pub fn push(&self, one_request: bool, mut from: impl Read + Send + 'static, to: &mut dyn Write) -> Result<()> {
+        let Some(asked) = Self::asked(&mut from)? else { return Ok(()) };
+        let new = asked.moves.iter().any(|m| m.to.is_some());
+        // The rest is read beside everything else. Over a lasting connection it may only end when
+        // the client has its answer and hangs up, so nothing here waits for the end.
+        let (pack, feed) = io::pipe()?;
+        let reading = std::thread::spawn(move || {
+            let mut from = from.take(LARGEST);
+            let fed = if new { io::copy(&mut from, &mut { feed }) } else { Ok(0) };
+            // Once the pack is complete or refused, what else comes is of no use.
+            let rest = io::copy(&mut from, &mut io::sink());
+            match fed {
+                Err(e) if e.kind() != io::ErrorKind::BrokenPipe => Err(e),
+                _ => rest,
+            }
+        });
+        let answer = self.take(&asked, pack);
+        // Over HTTP nobody reads an answer before they are done sending.
+        if one_request && let Ok(done) = reading.join() {
+            done?;
+        }
         let mut report = Vec::new();
         let mut notes = String::new();
         let moved = match answer {
@@ -185,8 +212,8 @@ impl Repository<'_> {
         Ok(())
     }
 
-    fn take(&self, asked: &Asked, from: &mut dyn Read) -> Result<Vec<(String, Option<String>)>> {
-        let received = if asked.moves.iter().any(|m| m.to.is_some()) { self.receive(asked, from)? } else { None };
+    fn take(&self, asked: &Asked, pack: PipeReader) -> Result<Vec<(String, Option<String>)>> {
+        let received = if asked.moves.iter().any(|m| m.to.is_some()) { self.receive(asked, pack)? } else { None };
         let input = json!({
             "repo": self.repo.id,
             "moves": asked.moves,
@@ -201,9 +228,8 @@ impl Repository<'_> {
         Ok(r.output["moves"].as_array().into_iter().flatten().map(one).collect())
     }
 
-    /// Checks what arrives and puts it in the file store. Gives the identifier to finish with, or
-    /// nothing if everything was here already.
-    fn receive(&self, asked: &Asked, from: &mut dyn Read) -> Result<Option<String>> {
+    /// An empty repository beside this one that sees everything in it.
+    pub(crate) fn apart(&self) -> Result<Apart> {
         let n = self.host.next.fetch_add(1, Ordering::Relaxed);
         let apart = Apart(self.host.folder.join("incoming").join(n.to_string()));
         let at = &apart.0;
@@ -214,26 +240,40 @@ impl Repository<'_> {
         fs::copy(self.at.join("packed-refs"), at.join("packed-refs"))?;
         fs::copy(self.at.join("HEAD"), at.join("HEAD"))?;
         fs::copy(self.at.join("config"), at.join("config"))?;
+        Ok(apart)
+    }
 
-        let refuse = |why: String| Trouble::Fault(Fault::invalid(why));
-        let mut c = git(at);
-        c.args(["index-pack", "--stdin", "--fix-thin", FORGIVEN, &format!("--max-input-size={LARGEST}")]);
-        let mut child = c.stdin(Stdio::piped()).spawn()?;
-        let fed = child.stdin.take().map(|mut i| io::copy(from, &mut i));
-        let o = child.wait_with_output()?;
+    /// Checks what arrives and puts it in the file store. Gives the identifier to finish with, or
+    /// nothing if everything was here already.
+    fn receive(&self, asked: &Asked, pack: PipeReader) -> Result<Option<String>> {
+        let apart = self.apart()?;
+        let forgiven: Vec<String> = FORGIVING.iter().map(|m| format!("{m}=ignore")).collect();
+        let strict = format!("--strict={}", forgiven.join(","));
+        let mut c = git(&apart.0);
+        c.args(["index-pack", "--stdin", "--fix-thin", &strict, &format!("--max-input-size={LARGEST}")]);
+        let o = c.stdin(pack).output()?;
+        // It holds the other end of what is read, and has all it needs.
+        drop(c);
         if !o.status.success() {
             return Err(refuse(format!(
                 "What was pushed is not in order, so nothing was changed. Git says: {}",
                 said(&o)
             )));
         }
-        if let Some(Err(e)) = fed.filter(|f| f.as_ref().is_err_and(|e| e.kind() != io::ErrorKind::BrokenPipe)) {
-            return Err(e.into());
-        }
+        let Some(packed) = self.pack(&apart, &asked.moves)? else { return Ok(None) };
+        // Credentials are looked for before anything is kept.
+        let secrets = look_through(&packed)?;
+        let pack = self.store(&packed, code::secrets::LOOKED)?;
+        let keep = move |tx: &mut kernel::Tx| Ok(code::ops::push::received(tx, pack, secrets)?.id.into());
+        let r = self.host.engine.act(&self.realm, "code.receive", self.actor.clone(), self.now(), keep)?;
+        Ok(r.output.as_str().map(str::to_owned))
+    }
 
+    /// Packs only what the new tips need and what is not here. Refuses if anything is missing.
+    pub(crate) fn pack(&self, apart: &Apart, moves: &[Move]) -> Result<Option<Packed>> {
         // Walks from each new tip to what is here already, and stops at anything missing.
         let mut tips = String::new();
-        for m in &asked.moves {
+        for m in moves {
             if let Some(to) = m.to {
                 let _ = writeln!(tips, "{to}");
             }
@@ -241,8 +281,8 @@ impl Repository<'_> {
         for r in &self.refs {
             let _ = writeln!(tips, "^{}", r.target());
         }
-        let new = at.join("new");
-        let mut c = git(at);
+        let new = apart.0.join("new");
+        let mut c = git(&apart.0);
         c.args(["pack-objects", "--revs", "--delta-base-offset", "-q"]).arg(&new);
         let mut child = c.stdin(Stdio::piped()).spawn()?;
         let fed = child.stdin.take().map(|mut i| i.write_all(tips.as_bytes()));
@@ -255,24 +295,110 @@ impl Repository<'_> {
         }
         fed.transpose()?;
         let name = String::from_utf8_lossy(&o.stdout).trim().to_owned();
-        let file = |end: &str| PathBuf::from(format!("{}-{name}.{end}", new.display()));
-        let objects = count(&file("idx"))?;
-        if objects == 0 {
-            return Ok(None);
+        let mut packed = Packed { path: format!("{}-{name}", new.display()), objects: 0 };
+        packed.objects = count(&packed.file("idx"))?;
+        Ok((packed.objects > 0).then_some(packed))
+    }
+    pub(crate) fn store(&self, p: &Packed, looked: u64) -> Result<Pack> {
+        let look = |v: &kernel::View| v.require(&self.repo.scope(), Level::Write);
+        self.host.engine.look(&self.realm, self.actor.clone(), self.now(), look)?;
+        self.keep(p, looked)
+    }
+    /// All objects of these packs in one.
+    pub(crate) fn join(&self, apart: &Apart, packs: &[Pack]) -> Result<Packed> {
+        let names: String = packs.iter().map(|p| format!("pack-{}.pack\n", p.hash)).collect();
+        let new = apart.0.join("joined");
+        let mut c = git(&self.at);
+        c.args(["pack-objects", "--stdin-packs", "--delta-base-offset", "-q"]).arg(&new);
+        let mut child = c.stdin(Stdio::piped()).spawn()?;
+        let fed = child.stdin.take().map(|mut i| i.write_all(names.as_bytes()));
+        let o = child.wait_with_output()?;
+        if !o.status.success() {
+            return Err(Trouble::Broken(format!("putting packs together: {}", said(&o))));
         }
-
-        let realm = &self.realm;
-        let look = |v: &kernel::View| {
-            v.require(&self.repo.scope(), Level::Write)?;
-            Ok(v.service::<Files>()?.clone())
+        fed.transpose()?;
+        let mut joined =
+            Packed { path: format!("{}-{}", new.display(), String::from_utf8_lossy(&o.stdout).trim()), objects: 0 };
+        joined.objects = count(&joined.file("idx"))?;
+        // Git leaves out what it cannot find, and nothing may be lost here.
+        let all = |p: &mut dyn Iterator<Item = objects::Result<Vec<objects::Oid>>>| -> Result<BTreeSet<objects::Oid>> {
+            let mut out = BTreeSet::new();
+            for ids in p {
+                out.extend(ids.map_err(code::packs::fault)?);
+            }
+            Ok(out)
         };
-        let (files, _) = self.host.engine.look(realm, self.actor.clone(), self.now(), look)?;
-        let pack = files.put(&mut fs::File::open(file("pack"))?)?;
-        let index = files.put(&mut fs::File::open(file("idx"))?)?;
-        let pack = Pack { repo: self.repo.id.clone(), hash: pack.hash, index: index.hash, size: pack.size, objects };
-        let keep = move |tx: &mut kernel::Tx| Ok(code::ops::push::received(tx, pack)?.id.into());
-        let r = self.host.engine.act(realm, "code.receive", self.actor.clone(), self.now(), keep)?;
-        Ok(r.output.as_str().map(str::to_owned))
+        let open = |at: PathBuf| -> objects::Result<Vec<objects::Oid>> {
+            let read = |end: &str| fs::File::open(at.with_extension(end));
+            objects::pack::Pack::open(read("pack")?, read("idx")?)?.all()
+        };
+        let folder = self.at.join("objects/pack");
+        let old = all(&mut packs.iter().map(|p| open(folder.join(format!("pack-{}.pack", p.hash)))))?;
+        if old != all(&mut std::iter::once(open(joined.file("pack"))))? {
+            return Err(Trouble::Broken("putting packs together: some objects are missing".into()));
+        }
+        Ok(joined)
+    }
+    /// Puts a pack in the file store.
+    pub(crate) fn keep(&self, p: &Packed, looked: u64) -> Result<Pack> {
+        let look = |v: &kernel::View| Ok(v.service::<Files>()?.clone());
+        let (files, _) = self.host.engine.look(&self.realm, Actor::nobody("system"), self.now(), look)?;
+        let pack = files.put(&mut p.read("pack")?)?;
+        let index = files.put(&mut p.read("idx")?)?;
+        Ok(Pack {
+            repo: self.repo.id.clone(),
+            hash: pack.hash,
+            index: index.hash,
+            size: pack.size,
+            objects: p.objects,
+            looked,
+        })
+    }
+}
+/// The credentials in everything a pack has. With many objects, several threads share the work.
+fn look_through(p: &Packed) -> Result<Vec<CredentialAt>> {
+    const EACH: usize = 2000;
+    let most = code::secrets::LARGEST as u64;
+    let pack = objects::pack::Pack::open(p.read("pack")?, p.read("idx")?).map_err(code::packs::fault)?;
+    let places = pack.places().map_err(code::packs::fault)?;
+    let threads = std::thread::available_parallelism().map_or(1, usize::from).min(8);
+    let next = AtomicUsize::new(0);
+    let parts: Vec<&[u64]> = places.chunks(EACH).collect();
+    let look = || {
+        let (mut turn, mut found) = (pack.in_turn(), Vec::new());
+        while let Some(part) = parts.get(next.fetch_add(1, Ordering::Relaxed)) {
+            turn.each(part, most, |o| found.extend(code::secrets::look(o)))?;
+        }
+        Ok::<_, objects::Damaged>(found)
+    };
+    let all = std::thread::scope(|s| {
+        let work: Vec<_> = (0..threads.min(parts.len())).map(|_| s.spawn(look)).collect();
+        work.into_iter().map(std::thread::ScopedJoinHandle::join).collect::<Vec<_>>()
+    });
+    let mut out = Vec::new();
+    for found in all {
+        let found = found.map_err(|_| Trouble::Broken("looking for credentials stopped".into()))?;
+        out.extend(found.map_err(code::packs::fault)?);
+    }
+    // The same whichever thread was first.
+    out.sort_by(|a, b| (&a.object, a.line, &a.id).cmp(&(&b.object, b.line, &b.id)));
+    Ok(out)
+}
+fn refuse(why: String) -> Trouble {
+    Trouble::Fault(Fault::invalid(why))
+}
+
+/// A pack and its index on disk, checked and with nothing in it that is not needed.
+pub(crate) struct Packed {
+    path: String,
+    objects: u64,
+}
+impl Packed {
+    fn file(&self, end: &str) -> PathBuf {
+        PathBuf::from(format!("{}.{end}", self.path))
+    }
+    fn read(&self, end: &str) -> io::Result<fs::File> {
+        fs::File::open(self.file(end))
     }
 }
 
