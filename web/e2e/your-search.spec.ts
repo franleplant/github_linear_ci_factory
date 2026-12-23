@@ -20,7 +20,7 @@ test("one search finds everything someone can read, and nothing else", { tag: "@
   await signIn(page);
   await say(page, "Sam remembers one word. The command menu, on every page, can look through everything.");
   await page.keyboard.press("Control+k");
-  await page.getByRole("combobox", { name: /Find a page/ }).fill("quayside");
+  await page.getByRole("combobox", { name: "Find, do or ask" }).fill("quayside");
   await page.getByRole("option", { name: /Search everything for/ }).click();
   const box = page.getByRole("textbox", { name: "Search everything" });
   await expect(box).toHaveValue("quayside");
