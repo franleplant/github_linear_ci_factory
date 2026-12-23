@@ -1,9 +1,11 @@
 use super::find;
-use crate::gate;
 use crate::model::*;
+use crate::packs::fault;
+use crate::signing::{self, Signed};
+use crate::{gate, mirror};
 use kernel::tx::Page;
 use kernel::*;
-use objects::Oid;
+use objects::{Kind, Oid, Source};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -25,7 +27,10 @@ pub struct Branch {
     pub default: bool,
     /// Rules decide what can go into it.
     pub protected: bool,
-    pub moved_by: String,
+    /// The outside host that decides what is in it, such as `github.com`, if one does. It can then
+    /// be neither changed nor protected here.
+    pub decided_by: Option<String>,
+    pub moved_by: Author,
     /// Milliseconds since 1970.
     pub moved_at: u64,
 }
@@ -34,7 +39,11 @@ pub struct TagView {
     pub name: String,
     /// A commit, or a tag object that says more about one.
     pub target: Oid,
-    pub moved_by: String,
+    /// What the tag says about itself, if it says anything.
+    pub message: Option<String>,
+    /// Who signed the tag. Whether the commit is signed is a different question.
+    pub signed: Signed,
+    pub moved_by: Author,
     /// Milliseconds since 1970.
     pub moved_at: u64,
 }
@@ -75,6 +84,7 @@ impl Query for Branches {
             let name = r.branch().unwrap_or_default().to_owned();
             items.push(Branch {
                 protected: gate::is_protected(&gate::rules_for(v, &repo, &name)?),
+                decided_by: mirror::decided_by(v, &repo.id, &r.name)?,
                 default: name == repo.default_branch,
                 name,
                 commit: r.target,
@@ -86,17 +96,25 @@ impl Query for Branches {
     }
 }
 
-operation!(Tags: RefsIn => Page<TagView>, "code.tags", "Tags", "A repository's tags, by name.");
+operation!(Tags: RefsIn => Page<TagView>, "code.tags", "Tags", "A repository's tags, by name, with what each says and who signed it.");
 impl Query for Tags {
     fn run(v: &View, i: RefsIn) -> Result<Page<TagView>, Fault> {
         let repo = find(v, &i.repo)?;
         let page = page(v, &repo, TAGS, &i)?;
-        let tag = |r: Ref| TagView {
-            name: r.tag().unwrap_or_default().into(),
-            target: r.target,
-            moved_by: r.moved_by,
-            moved_at: r.moved_at,
-        };
-        Ok(Page { items: page.items.into_iter().map(tag).collect(), next: page.next })
+        let s = repo.reader(v)?;
+        let mut items = Vec::new();
+        for r in page.items {
+            let o = s.need(r.target).map_err(fault)?;
+            let says = if o.kind == Kind::Tag { Some(o.tag().map_err(fault)?.message) } else { None };
+            items.push(TagView {
+                name: r.tag().unwrap_or_default().into(),
+                target: r.target,
+                message: says.map(|m| m.trim().to_owned()).filter(|m| !m.is_empty()),
+                signed: if o.kind == Kind::Tag { signing::signed(v, &o)? } else { Signed::No },
+                moved_by: r.moved_by,
+                moved_at: r.moved_at,
+            });
+        }
+        Ok(Page { items, next: page.next })
     }
 }
