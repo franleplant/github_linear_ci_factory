@@ -45,12 +45,12 @@ limits = "300 seeds of 150 steps, five members, four branches into one, up to 2 
 
 [[claim]]
 supports = ["PR-13", "PR-12"]
-claim = "Two versions come together as Git puts them together, with the same files and the same conflicts, and commits are made again on another base as Git does."
+claim = "Two versions come together as Git puts them together, with the same files and the same conflicts, except that someone is asked where Git would leave out a file that one side made. Commits are made again on another base as Git does."
 level = "tested"
 covers = "code"
 file = "crates/objects/tests/git.rs"
 check = "a_merge_is_the_one_git_would_make"
-limits = "Random small histories with renames, deletions, links, and versions that crossed. Folders that were renamed as a whole are not followed, which Git does. One version of Git."
+limits = "Random small histories with renames, deletions, links, and versions that crossed. Folders that were renamed as a whole are not followed, which Git does. One version of Git, which leaves such a file out about once in 10,000 of these histories."
 
 [[claim]]
 supports = ["PR-2", "G5", "TKT-7"]
