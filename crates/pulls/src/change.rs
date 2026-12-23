@@ -80,7 +80,7 @@ fn seconds(v: &View) -> i64 {
     i64::try_from(v.now() / 1000).unwrap_or(i64::MAX)
 }
 /// Puts new objects in a repository.
-pub(crate) fn store(tx: &mut Tx, repo: &Repo, made: &[Object]) -> Result<(), Fault> {
+pub fn store(tx: &mut Tx, repo: &Repo, made: &[Object]) -> Result<(), Fault> {
     if made.is_empty() {
         return Ok(());
     }
@@ -141,6 +141,19 @@ pub struct Landing {
 /// Makes what a branch would move to. `None` if the commits cannot be put on it one by one so
 /// that the same files come out, which only a rebase can run into.
 pub fn landing(v: &View, s: &Reader, p: &Pull, t: &Trial, method: Method, by: &str) -> Result<Option<Landing>, Fault> {
+    landing_from(v, s, p, t, method, by, None)
+}
+/// The same for a pull request that builds on another one, which `onto` has already: `below` is
+/// the last commit of that other one.
+pub fn landing_from(
+    v: &View,
+    s: &Reader,
+    p: &Pull,
+    t: &Trial,
+    method: Method,
+    by: &str,
+    below: Option<Oid>,
+) -> Result<Option<Landing>, Fault> {
     let Some(tree) = t.tree else { return Ok(None) };
     let me = person(v, by)?;
     let with = With::over(s);
@@ -155,7 +168,8 @@ pub fn landing(v: &View, s: &Reader, p: &Pull, t: &Trial, method: Method, by: &s
     };
     let commit = match method {
         Method::Rebase => {
-            let own: Vec<Oid> = commits(s, t.onto, p.head, usize::MAX)?.into_iter().map(|c| c.0).collect();
+            let own: Vec<Oid> =
+                commits(s, below.unwrap_or(t.onto), p.head, usize::MAX)?.into_iter().map(|c| c.0).collect();
             let Ok(r) = merge::replay(s, &own, t.onto, &me).map_err(fault)? else { return Ok(None) };
             for o in r.made {
                 with.make(o);

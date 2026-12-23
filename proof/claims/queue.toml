@@ -1,0 +1,309 @@
+[[claim]]
+supports = ["G1"]
+claim = "Only the first group in line lands, only after it passed, and never while the queue is paused or frozen. Whoever is taken out or tried in parts failed, with everything ahead of it passed."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/queue.rs"
+check = "only_what_passed_lands_and_only_the_responsible_leave"
+limits = "Up to four groups of any size, for one step. That the branch moves to the commit that was tested is checked by the simulation, not here."
+completes = true
+
+[[claim]]
+supports = ["MQ-3", "MQ-4", "MQ-10"]
+claim = "Only the first group in line lands, only after it passed, and never while the queue is paused or frozen. Whoever is taken out or tried in parts failed, with everything ahead of it passed."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/queue.rs"
+check = "only_what_passed_lands_and_only_the_responsible_leave"
+limits = "Up to four groups of any size, for one step. That the branch moves to the commit that was tested is checked by the simulation, not here."
+
+[[claim]]
+supports = ["MQ-6", "MQ-13"]
+claim = "An open queue with someone in line always has something to do when no test runs."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/queue.rs"
+check = "an_open_queue_never_stands_still"
+limits = "Up to four groups. That tests end comes from their time limit."
+
+[[claim]]
+supports = ["MQ-5", "G1"]
+claim = "A pass counts only within the limit on tries, and more tries never change what was decided."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/queue.rs"
+check = "more_tries_never_change_a_verdict"
+limits = "Up to five tries."
+
+[[claim]]
+supports = ["MQ-6", "MQ-10"]
+claim = "Nothing goes ahead of an entry at its limit, or of one with the same priority, except an urgent fix."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/queue.rs"
+check = "nobody_is_overtaken_past_the_limit"
+limits = "A line of four, for one entry that joins."
+
+[[claim]]
+supports = ["LIFE-2", "G2"]
+claim = "Only what passed merges, and an entry that merged or was taken out never moves again."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/queue.rs"
+check = "merged_and_removed_are_final"
+limits = "All states and causes, for one step. That a pull request merges once is also checked in the rules for pull requests."
+completes = true
+
+[[claim]]
+supports = ["MQ-13"]
+claim = "Whatever people, checks and failures do, the branch only moves to contents that passed as they land, each pull request lands at most once, and only those responsible are taken out."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "only_what_passed_lands_and_only_the_responsible_leave_through_failures"
+limits = "200 random histories of 150 steps on one branch, two servers, and a store that fails. Runs are played by the test, with no stacks. Both share the rules in crates/rules, and the model of what should land is written separately."
+completes = true
+
+[[claim]]
+supports = ["G1", "G2", "MQ-2", "MQ-4", "MQ-5", "MQ-7", "MQ-14"]
+claim = "Whatever people, checks and failures do, the branch only moves to contents that passed as they land, each pull request lands at most once, and only those responsible are taken out."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "only_what_passed_lands_and_only_the_responsible_leave_through_failures"
+limits = "200 random histories of 150 steps on one branch, two servers, and a store that fails. Runs are played by the test, with no stacks. Both share the rules in crates/rules, and the model of what should land is written separately."
+
+[[claim]]
+supports = ["G1", "G2", "MQ-5", "MQ-7"]
+claim = "The queue lands, refuses and takes out exactly when the proved rule says so, including tests that failed before, limits on tries, and one more try."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/oracle.rs"
+check = "the_merge_queue_agrees_with_the_proved_rule_for_moving_a_branch"
+limits = "300 random histories. Runs and their failed tests are stand-ins. Priorities, stacks and freezes are not part of the proved rule."
+
+[[claim]]
+supports = ["MQ-1"]
+claim = "A branch that requires the queue moves only through it, whoever asks and whatever is waived."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/branch.rs"
+check = "a_branch_with_a_queue_changes_only_through_it"
+limits = "All inputs, for one step. That a waived entry is still tested as it lands is in the simulation of the queue."
+completes = true
+
+[[claim]]
+supports = ["MQ-3"]
+claim = "Nine are tested in groups of three. Two of them, in different groups, fail together: only the later one is taken out, it is told which other it does not go with, and eight land."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "the_one_responsible_is_found_among_many"
+limits = "One history written by hand. The simulation has groups of other sizes and causes."
+completes = true
+
+[[claim]]
+supports = ["MQ-4"]
+claim = "Nine are tested in groups of three. Two of them, in different groups, fail together: only the later one is taken out, it is told which other it does not go with, and eight land."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "the_one_responsible_is_found_among_many"
+limits = "One history written by hand. The simulation has groups of other sizes and causes."
+
+[[claim]]
+supports = ["MQ-2", "MQ-3"]
+claim = "Several groups are tested at the same time, each on top of those ahead."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "tests_run_at_the_same_time_on_top_of_each_other"
+limits = "One history written by hand. Evidence other than checks is not repeated on the combined version yet."
+
+[[claim]]
+supports = ["MQ-4"]
+claim = "An entry that conflicts names the other pull request and the files."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "a_conflict_names_the_other_and_the_files"
+limits = "One history written by hand."
+
+[[claim]]
+supports = ["MQ-5"]
+claim = "A pull request that failed three times with the same contents is refused until they change or someone allows one more try, also when nobody queues it and another pull request has the same contents."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "one_that_keeps_failing_has_to_change"
+limits = "One history written by hand."
+
+[[claim]]
+supports = ["MQ-5", "MQ-12"]
+claim = "The case that failed in a real workflow run is tried again in the retry and in each later entry, and what runs cost is counted."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "what_failed_once_is_tried_again_each_time_it_is_queued"
+limits = "The machine is played by the test. A case is tried again only in the workflow and step where it failed."
+
+[[claim]]
+supports = ["MQ-5", "EV-10"]
+claim = "A run that passes but leaves out a case that failed before does not count. Someone with manage access can accept that the case is gone, and that is on record."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "a_pass_that_leaves_out_what_failed_does_not_count"
+limits = "The machine is played by the test. A step that is still running when the required check passes is not looked at. Telling the owner of an unreliable check needs the inbox."
+
+[[claim]]
+supports = ["MQ-6"]
+claim = "A higher priority or an urgent fix needs a reason and permission, says how many are tested again, and is counted on those it delays."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "the_order_changes_only_for_a_reason_and_only_so_much"
+limits = "One history written by hand."
+completes = true
+
+[[claim]]
+supports = ["MQ-10"]
+claim = "A higher priority or an urgent fix needs a reason and permission, says how many are tested again, and is counted on those it delays."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "the_order_changes_only_for_a_reason_and_only_so_much"
+limits = "One history written by hand."
+
+[[claim]]
+supports = ["MQ-7"]
+claim = "An approval, permission or rule that no longer holds takes an entry out before it lands, with the reason."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "whatever_no_longer_holds_takes_it_out"
+limits = "One history written by hand."
+completes = true
+
+[[claim]]
+supports = ["MQ-8"]
+claim = "A stack lands in one move or not at all, with each way to merge."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "a_stack_lands_in_one_move_or_not_at_all"
+limits = "Stacks of two."
+
+[[claim]]
+supports = ["MQ-8"]
+claim = "A pull request that waits for one in another repository enters after that has merged, and waiting in a circle is refused."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "one_that_waits_for_another_repository_enters_after_that_merged"
+limits = "One history written by hand."
+completes = true
+
+[[claim]]
+supports = ["MQ-10"]
+claim = "A paused queue does nothing, and a frozen one tests and does not merge."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "a_paused_queue_does_nothing_and_a_frozen_one_only_tests"
+limits = "One history written by hand."
+completes = true
+
+[[claim]]
+supports = ["MQ-11"]
+claim = "What lands has the very commit that was tested, with merge commits, squashing and rebasing."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "a_stack_lands_in_one_move_or_not_at_all"
+limits = "Stacks of two. Commits of merges themselves are not rebased."
+completes = true
+
+[[claim]]
+supports = ["MQ-14"]
+claim = "A check that a rule adds applies to those in line, who keep their place."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "a_new_check_applies_to_those_in_line"
+limits = "One history written by hand. New commits, another branch, a draft and closing are in the simulation."
+completes = true
+
+[[claim]]
+supports = ["MQ-4"]
+claim = "A combination that fails never lands: two that pass by themselves and fail together are tested as one, the one responsible is taken out and told which other it does not go with, and the rest merge."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/queue.spec.ts"
+check = "a bad combination never lands, and only the one responsible leaves the queue"
+limits = "Real commits and real commands. The machine is a script and not the runner program in containers."
+completes = true
+
+[[claim]]
+supports = ["MQ-9"]
+claim = "A combination that fails never lands: two that pass by themselves and fail together are tested as one, the one responsible is taken out and told which other it does not go with, and the rest merge."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/queue.spec.ts"
+check = "a bad combination never lands, and only the one responsible leaves the queue"
+limits = "Real commits and real commands. The machine is a script and not the runner program in containers."
+
+[[claim]]
+supports = ["MQ-9", "MQ-12"]
+claim = "The queue page shows who is in line and why, and lets someone put a fix first, freeze, pause and take out, each with a reason on record, and shows measures."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/queue.spec.ts"
+check = "an urgent fix goes ahead, and the queue can be paused and frozen for all to see"
+limits = "One queue with three entries. Measures cover a single day here."
+completes = true
+
+[[claim]]
+supports = ["MQ-6", "MQ-10"]
+claim = "The queue page shows who is in line and why, and lets someone put a fix first, freeze, pause and take out, each with a reason on record, and shows measures."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/queue.spec.ts"
+check = "an urgent fix goes ahead, and the queue can be paused and frozen for all to see"
+limits = "One queue with three entries. Measures cover a single day here."
+
+[[claim]]
+supports = ["MQ-5", "MQ-8"]
+claim = "A stack lands in one move, and a check that failed and then passed is shown as unreliable with every try."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/queue.spec.ts"
+check = "a stack lands in one move, and an unreliable check is tried again and shown"
+limits = "The first failure is made up by the script."
+
+[[claim]]
+supports = ["MQ-5", "EV-10"]
+claim = "A test that failed has to pass before the change merges. When its author takes the test away, the queue says so, and someone who manages the place is asked."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/queue.spec.ts"
+check = "a test that failed once has to pass, and leaving it out does not help"
+limits = "One test with one recorded case. The machine is a script that writes CASES the way the runner does."
+
+[[claim]]
+supports = ["MQ-5"]
+claim = "A pull request with the same contents as an earlier one to the same branch takes over what failed there, and keeps it when its contents change."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "another_with_the_same_contents_takes_over_what_failed"
+limits = "Three pull requests with one recorded case, written by hand. The executable spec has this rule, and the comparison with it never has two pull requests with the same contents."
+
+[[claim]]
+supports = ["ACC-11"]
+claim = "When a program pauses the queue, moves an entry or takes one out for a person, the queue names the program next to the person."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "the_program_behind_a_person_is_named"
+limits = "One history written by hand. Merging without what is missing still names only the person."
