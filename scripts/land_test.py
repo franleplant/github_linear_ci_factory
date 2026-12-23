@@ -198,7 +198,7 @@ def the_one_that_does_not_go_together_steps_aside(p):
     p.until(lambda: "Every check passed" in p.log(3))
     p.go(0)
     assert p.outcome() == ["direct", "0", "1", "3"]
-    assert "not together with #0, #1" in p.log(2) and p.log(2).rstrip().endswith("run this again.")
+    assert "not together with #0, #1" in p.log(2) and "Fix them and run this again." in p.log(2)
     assert p.running[2].returncode == 1
 
 

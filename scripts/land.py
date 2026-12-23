@@ -289,7 +289,7 @@ class Landing:
         while (failed := self.check.result()) is None:
             time.sleep(LOOK)
         if failed:
-            print(self.check.output())
+            print(self.check.output(), flush=True)
             raise Stop(f"Failed: {' '.join(failed)}. Fix them and run this again.")
         self.drop_check()
         self.passed.add(alone.tree)
@@ -350,7 +350,7 @@ class Landing:
                 elif failed:
                     say(f"Failed: {' '.join(failed)}")
                     if alone or all(p in together.left_out for p in ahead):
-                        print(self.check.output())
+                        print(self.check.output(), flush=True)
                         raise Stop("These checks fail on main with only this pull request. Fix them and run this again.")
                     clash = self.check.output()
                     self.drop_check()
@@ -361,7 +361,7 @@ class Landing:
                     self.check, alone = Check([] if failed == ["everything"] else failed), True
 
                 if clash and self.at_fault(together):
-                    print(clash)
+                    print(clash, flush=True)
                     return [n for n, _ in together.ahead]
                 if not ahead and together.tree in self.passed and self.finish(main, together):
                     return []
