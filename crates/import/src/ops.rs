@@ -1,6 +1,6 @@
 use crate::item::{Item, Missed, What};
 use crate::model::*;
-use crate::{Targets, read, write};
+use crate::{Targets, read, step, write};
 use files::store::Files;
 use kernel::access::Place;
 use kernel::*;
@@ -25,6 +25,7 @@ pub fn register(r: Registry) -> Registry {
         .command::<Stop>()
         .command::<Repeat>()
         .command::<Accept>()
+        .command::<KeepInStep>()
         .query::<Of>()
 }
 
@@ -283,6 +284,9 @@ impl Command for Start {
             elsewhere: None,
             next: (0, 0, 0),
             began: 0,
+            read_at: tx.now(),
+            since: None,
+            step: None,
         };
         if let Some(k) = key {
             keep(tx, &new, &k)?;
@@ -551,17 +555,57 @@ impl Command for Repeat {
         if let Some(k) = r.key.filter(|k| !k.trim().is_empty()) {
             keep(tx, &i, k.trim())?;
         }
-        for c in tx.list::<Chunk>(&(&i.id,), None, usize::MAX)?.items {
-            tx.remove(&c)?;
-        }
+        write::clear(tx, &i)?;
         for l in tx.list::<Line>(&(&i.id,), None, usize::MAX)?.items {
             tx.remove(&l)?;
         }
         i.round += 1;
+        (i.read_at, i.since) = (tx.now(), None);
+        if let Some(s) = &mut i.step {
+            s.looking = tx.now();
+        }
         (i.counts, i.total, i.written, i.missed) = (BTreeMap::new(), 0, 0, 0);
         (i.problem, i.elsewhere, i.next) = (None, None, (0, 0, 0));
         enter(tx, &mut i, State::Reading)?;
         read::ask(tx, &i, 0, None)?;
+        Ok(i)
+    }
+}
+
+operation!(KeepInStep: KeepIn => Import, "imports.keep_in_step", "Keep in step", "Keeps an import and the service it came from in step, in both directions, about once a minute: what changes there changes here, and what changes here is changed there with the key of the import. A field that changed on both sides waits for someone to decide. For GitHub, Linear and Jira.", NEEDS_PERSON);
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct KeepIn {
+    pub import: String,
+    /// False ends it. Everything stays as it is on both sides.
+    pub on: bool,
+}
+impl Command for KeepInStep {
+    fn run(tx: &mut Tx, k: KeepIn) -> Result<Import, Fault> {
+        let mut i = mine(tx, &k.import)?;
+        match (k.on, i.step.is_some()) {
+            (true, false) => {
+                if !crate::services::send::can(i.from) {
+                    let m = format!("{} cannot be kept in step. Repeat the import to bring in what is new.", i.from.name());
+                    return Err(Fault::invalid(m));
+                }
+                if i.state != State::Done {
+                    return Err(Fault::conflict("Import it first, and wait until that is done."));
+                }
+                step::begin(tx, &mut i)?;
+            }
+            (false, true) => {
+                let going = i.since.is_some() && i.state != State::Done;
+                if going {
+                    // What was read is written the next time someone repeats it.
+                    write::clear(tx, &i)?;
+                    i.state = State::Done;
+                }
+                i.since = None;
+                tx.as_system("the import owns what it set up", |tx| step::end(tx, &mut i))?;
+                tx.put(&i)?;
+            }
+            _ => {}
+        }
         Ok(i)
     }
 }

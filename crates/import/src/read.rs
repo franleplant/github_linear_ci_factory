@@ -4,7 +4,7 @@
 use crate::Targets;
 use crate::item::{Attached, Batch, Item, Missed, What};
 use crate::model::*;
-use crate::services::{Out, Trouble, beads, github, gitlab, jira, linear, slack};
+use crate::services::{Only, Out, Trouble, beads, github, gitlab, jira, linear, slack};
 use crate::write::matched;
 use files::store::{Files, Reading};
 use kernel::*;
@@ -100,6 +100,7 @@ fn batch(
     now: u64,
 ) -> Result<Result<Batch, Trouble>, Fault> {
     let out = || out(engine, realm, i, now);
+    let only = Only { since: i.since.map(|at| (at, now.saturating_sub(at))), key: None };
     match i.from {
         Service::GitHub | Service::GitLab => {
             let look = |v: &View| {
@@ -111,11 +112,11 @@ fn batch(
             let known = engine.look(realm, Actor::nobody("system"), now, look)?.0;
             Ok(match i.from {
                 Service::GitLab => gitlab::read(&out()?, &i.within, &known, after),
-                _ => github::read(&out()?, &i.within, &known, after),
+                _ => github::read(&out()?, &i.within, &known, only, after),
             })
         }
-        Service::Linear => Ok(linear::read(&out()?, &i.within, after)),
-        Service::Jira => Ok(jira::read(&out()?, &i.within, after)),
+        Service::Linear => Ok(linear::read(&out()?, &i.within, only, after)),
+        Service::Jira => Ok(jira::read(&out()?, &i.within, only, after)),
         Service::Slack | Service::Beads => {
             let hash = i.file.as_ref().ok_or_else(|| Fault::Broken("an import from a file without one".into()))?;
             let files = engine.service::<Files>()?;
@@ -228,6 +229,9 @@ pub fn on_read(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), Fault
         return Ok(());
     }
     if let Some(why) = result["failed"].as_str() {
+        if i.since.is_some() {
+            return crate::step::failed(tx, i, why.into());
+        }
         i.problem = Some(why.into());
         return enter(tx, &mut i, State::Failed);
     }
@@ -275,6 +279,12 @@ pub fn on_read(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), Fault
     if !ordered {
         tx.put(&i)?;
         return ask(tx, &i, a.part + 1, f.next.or(Some(ORDER.into())));
+    }
+    if i.since.is_some() {
+        // An administrator said once that whatever changes there is to come here.
+        i.state = State::Writing;
+        tx.put(&i)?;
+        return crate::write::ask(tx, &i);
     }
     if i.total == 0 && i.round == 1 {
         i.problem = Some("There is nothing in it that can be imported.".into());

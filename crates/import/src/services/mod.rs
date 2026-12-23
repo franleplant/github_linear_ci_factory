@@ -7,6 +7,7 @@ pub mod github;
 pub mod gitlab;
 pub mod jira;
 pub mod linear;
+pub mod send;
 pub mod slack;
 
 use crate::item::Missed;
@@ -58,6 +59,12 @@ impl Out<'_> {
     pub fn post(&self, path: &str, headers: &[(&str, &str)], body: &Value) -> Result<Answer, Trouble> {
         self.call("POST", path, headers, Some(body.to_string()))
     }
+    pub fn put(&self, path: &str, headers: &[(&str, &str)], body: &Value) -> Result<Answer, Trouble> {
+        self.call("PUT", path, headers, Some(body.to_string()))
+    }
+    pub fn patch(&self, path: &str, headers: &[(&str, &str)], body: &Value) -> Result<Answer, Trouble> {
+        self.call("PATCH", path, headers, Some(body.to_string()))
+    }
     fn call(
         &self,
         method: &str,
@@ -80,6 +87,20 @@ impl Out<'_> {
         };
         self.network.call(&ask).map_err(|e| Trouble::Later(e.why))
     }
+}
+
+/// Which of all there is, for an import that is kept in step.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Only<'a> {
+    /// What changed after this moment, and how long that is ago. Everything if left out.
+    pub since: Option<(u64, u64)>,
+    /// This one alone.
+    pub key: Option<&'a str>,
+}
+/// As services want to be told a moment.
+pub fn moment(at: u64) -> String {
+    let at = i64::try_from(at).ok().and_then(|t| jiff::Timestamp::from_millisecond(t).ok());
+    at.map(|t| t.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()).unwrap_or_default()
 }
 
 /// Something that only some people see there, where everyone who sees the ticket would see it.

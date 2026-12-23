@@ -106,6 +106,61 @@ pub struct Import {
     pub next: At,
     /// When writing began this time.
     pub began: u64,
+    /// When reading began this time.
+    #[serde(default)]
+    pub read_at: u64,
+    /// Only what changed there after this moment is read. Everything if left out.
+    #[serde(default)]
+    pub since: Option<u64>,
+    /// Set while it is kept in step with the service.
+    #[serde(default)]
+    pub step: Option<InStep>,
+}
+/// How an import is kept in step, in both directions.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "ImportInStep")]
+pub struct InStep {
+    /// Who turned it on, and when.
+    pub by: String,
+    pub at: u64,
+    /// What changed there before this moment is here.
+    pub seen: u64,
+    /// When the last look began.
+    pub looking: u64,
+    /// When both sides were last brought together.
+    pub looked_at: Option<u64>,
+    /// Why it does not work at the moment.
+    pub problem: Option<String>,
+    /// Which of the times it was asked to look counts.
+    pub turn: u64,
+    pub next_at: Option<u64>,
+    /// How often it failed since it last worked.
+    pub failures: u32,
+}
+/// Something here that changed, and that the other service has to be told about.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Due {
+    pub import: String,
+    pub subject: String,
+    /// When it first had to be told. What is told follows this order, so that a ticket is there
+    /// before what was said about it.
+    pub first: u64,
+    /// Goes up with each change.
+    pub n: u64,
+}
+impl Record for Due {
+    const TABLE: &'static str = "import_due";
+    const WRITE: Level = Level::Manage;
+    type Key = (String, String);
+    fn key(&self) -> Self::Key {
+        (self.import.clone(), self.subject.clone())
+    }
+    fn scope(&self) -> Scope {
+        place()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        vec![index("next", (&self.import, self.first, &self.subject))]
+    }
 }
 /// Another import that brought some of the same.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -145,7 +200,8 @@ impl Record for Import {
         place()
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
-        vec![index("newest", (u64::MAX - self.at,))]
+        let step = self.step.is_some().then(|| index("in_step", (&self.id,)));
+        [index("newest", (u64::MAX - self.at,))].into_iter().chain(step).collect()
     }
 }
 
@@ -314,6 +370,9 @@ impl Record for Known {
     }
     fn scope(&self) -> Scope {
         place()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        self.member.iter().chain(&self.stand_in).map(|m| index("member", (m,))).collect()
     }
 }
 /// That someone is part of an import.

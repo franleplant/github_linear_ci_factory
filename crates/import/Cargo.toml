@@ -19,4 +19,6 @@ serde_json.workspace = true
 schemars.workspace = true
 jiff.workspace = true
 emojis = "0.9"
+pulldown-cmark = { version = "0.13", default-features = false }
+sha2.workspace = true
 zip = { version = "8", default-features = false, features = ["deflate"] }

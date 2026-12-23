@@ -2,7 +2,8 @@
 //! repository itself and its milestones, then issues and pull requests with everything said in
 //! them. Releases and addresses come from the older interface. The commits come over Git, as a mirror (CODE-15).
 
-use super::{Out, Trouble, day, when};
+use super::send::unsigned;
+use super::{Only, Out, Trouble, day, moment, when};
 use crate::item::*;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -24,13 +25,13 @@ fn site(o: &Out) -> String {
 }
 
 /// `known` are people whose address was asked for before.
-pub fn read(o: &Out, repos: &[String], known: &BTreeSet<String>, after: Option<&str>) -> Result<Batch, Trouble> {
+pub fn read(o: &Out, repos: &[String], known: &BTreeSet<String>, only: Only, after: Option<&str>) -> Result<Batch, Trouble> {
     let mut at = after.unwrap_or_default().splitn(3, ' ');
     let n: usize = at.next().and_then(|n| n.parse().ok()).unwrap_or(0);
     let part = at.next().unwrap_or(PARTS[0]);
     let cursor = at.next().unwrap_or_default();
     let Some(repo) = repos.get(n) else { return Ok(Batch::default()) };
-    let mut r = Read { o, repo, out: Batch::default(), people: BTreeSet::new() };
+    let mut r = Read { o, repo, only, out: Batch::default(), people: BTreeSet::new() };
     let more = match part {
         "repository" => r.repository()?,
         "milestones" => r.milestones(cursor)?,
@@ -47,14 +48,73 @@ pub fn read(o: &Out, repos: &[String], known: &BTreeSet<String>, after: Option<&
     };
     Ok(r.out)
 }
+/// One thing as it is there now, without what was said in it. Nothing if it is gone.
+pub fn one(o: &Out, what: What, key: &str, on: Option<&str>) -> Result<Batch, Trouble> {
+    let about = on.unwrap_or(key);
+    let (repo, number) = about.split_once('#').unwrap_or((about, "0"));
+    let only = Only { key: Some(key), ..Only::default() };
+    let mut r = Read { o, repo, only, out: Batch::default(), people: BTreeSet::new() };
+    let kind = match what {
+        What::Ticket => "issue",
+        What::Pull => "pullRequest",
+        _ => {
+            r.said(about, key)?;
+            return Ok(r.out);
+        }
+    };
+    let fields = if what == What::Ticket { issue_fields() } else { pull_fields() };
+    let it = r.ask(&format!("it: {kind}(number: {number}) {{ {fields} }} n: issues(first: $n, after: $after) {{ totalCount }}"), "", 1)?;
+    if !it["it"].is_null() {
+        if what == What::Ticket { r.issue(&it["it"])? } else { r.pull(&it["it"])? }
+    }
+    r.out.items.retain(|i| i.what() == what);
+    Ok(r.out)
+}
 
-fn list(v: &Value) -> impl Iterator<Item = &Value> {
+/// Asks anything through the newer interface, or changes something. Gives what is under `data`.
+pub fn graph(o: &Out, query: &str, variables: &Value) -> Result<Value, Trouble> {
+    let ask = json!({ "query": query, "variables": variables });
+    let a = o.post(paths(o).0, &[("Authorization", &format!("Bearer {}", o.key))], &ask)?;
+    let body = answered(&a)?;
+    let first = &body["errors"][0];
+    match first["type"].as_str() {
+        _ if first.is_null() => Ok(body["data"].clone()),
+        Some("RATE_LIMITED") => Err(Trouble::Later(WAIT.into())),
+        _ => Err(Trouble::Never(format!("GitHub refused: {}.", text(&first["message"])))),
+    }
+}
+pub fn rest(o: &Out, method: &str, path: &str, body: Option<&Value>) -> Result<Value, Trouble> {
+    let path = format!("{}{path}", paths(o).1);
+    let who = format!("Bearer {}", o.key);
+    let who = [("Authorization", who.as_str())];
+    let a = match body {
+        None => o.get(&path, &who)?,
+        Some(b) if method == "PATCH" => o.patch(&path, &who, b)?,
+        Some(b) => o.post(&path, &who, b)?,
+    };
+    answered(&a)
+}
+fn answered(a: &Answer) -> Result<Value, Trouble> {
+    if waits(a) {
+        return Err(Trouble::Later(WAIT.into()));
+    }
+    let body: Option<Value> = serde_json::from_str(&a.body).ok();
+    match (a.status, body) {
+        (200..=299, Some(b)) => Ok(b),
+        (200..=299, None) => Err(Trouble::Later("GitHub did not answer in full.".into())),
+        (401, _) => Err(Trouble::Never("GitHub does not accept this key any more. Give another one.".into())),
+        (422 | 410 | 404, Some(b)) => Err(Trouble::Never(format!("GitHub does not take this change: {}.", text(&b["message"])))),
+        _ => Err(Trouble::of(a, "GitHub")),
+    }
+}
+
+pub fn list(v: &Value) -> impl Iterator<Item = &Value> {
     v.as_array().into_iter().flatten()
 }
-fn text(v: &Value) -> String {
+pub fn text(v: &Value) -> String {
     v.as_str().unwrap_or_default().to_owned()
 }
-fn some(v: &Value) -> Option<String> {
+pub fn some(v: &Value) -> Option<String> {
     v.as_str().filter(|s| !s.trim().is_empty()).map(Into::into)
 }
 fn time(v: &Value) -> Option<u64> {
@@ -76,6 +136,7 @@ struct Read<'a> {
     o: &'a Out<'a>,
     /// `owner/name`.
     repo: &'a str,
+    only: Only<'a>,
     out: Batch,
     people: BTreeSet<String>,
 }
@@ -267,68 +328,70 @@ impl Read<'_> {
     }
 
     fn issues(&mut self, cursor: &str) -> Result<Option<String>, Trouble> {
-        let short = "{ number repository { nameWithOwner } }";
+        let since = self.only.since.map(|(at, _)| format!(", filterBy: {{ since: \"{}\" }}", moment(at)));
         let q = format!(
-            "issues(first: $n, after: $after, orderBy: {{ field: CREATED_AT, direction: ASC }}) {{ nodes {{ \
-             id number title body url createdAt closedAt state stateReason author {WHO} assignees(first: 10) {{ nodes {WHO} }} \
-             labels(first: 50) {{ nodes {{ name }} }} milestone {{ number }} issueType {{ name }} \
-             parent {short} duplicateOf {short} blockedBy(first: 50) {{ nodes {short} }} \
-             comments(first: {SAID}) {{ {COMMENTS} }} }} pageInfo {{ hasNextPage endCursor }} }}"
+            "issues(first: $n, after: $after, orderBy: {{ field: CREATED_AT, direction: ASC }}{}) \
+             {{ nodes {{ {} }} pageInfo {{ hasNextPage endCursor }} }}",
+            since.unwrap_or_default(),
+            issue_fields(),
         );
         let page = self.ask(&q, cursor, 30)?["issues"].clone();
         for i in list(&page["nodes"]) {
-            let (key, body) = (self.name(&i["number"]), text(&i["body"]));
-            let closed = i["state"] == "CLOSED";
-            let not_planned = i["stateReason"] == "NOT_PLANNED" || i["stateReason"] == "DUPLICATE";
-            let of = |v: &Value| some(&v["repository"]["nameWithOwner"]).map(|r| format!("{r}#{}", v["number"]));
-            let at = time(&i["createdAt"]).unwrap_or(0);
-            let mut links = Vec::new();
-            links.extend(of(&i["parent"]).map(|p| (p, Link::ChildOf)));
-            links.extend(of(&i["duplicateOf"]).map(|p| (p, Link::DuplicateOf)));
-            links.extend(list(&i["blockedBy"]["nodes"]).filter_map(of).map(|p| (p, Link::BlockedBy)));
-            for (to, kind) in links {
-                let data = Data::Link { from: key.clone(), to: to.clone(), kind };
-                let key = format!("{key} {} {to}", kind.words());
-                self.out.items.push(Item { key, names: vec![], url: None, by: None, at, mentions: vec![], data });
-            }
-            let people: Vec<String> = list(&i["assignees"]["nodes"]).filter_map(|a| self.who(a)).collect();
-            if people.len() > 1 {
-                self.out.missed.push(Missed {
-                    key: key.clone(),
-                    part: Some("assignees".into()),
-                    why: "One person at a time has a ticket here, so it goes to the first of them.".into(),
-                    instead: None,
-                });
-            }
-            self.files(&key, &body);
-            let data = Data::Ticket(Box::new(Ticket {
-                title: text(&i["title"]),
-                description: body.clone(),
-                kind: text(&i["issueType"]["name"]),
-                stage: match (closed, not_planned) {
-                    (false, _) => Stage::NotStarted,
-                    (true, false) => Stage::Done,
-                    (true, true) => Stage::Cancelled,
-                },
-                priority: 2,
-                assignee: people.into_iter().next(),
-                labels: list(&i["labels"]["nodes"]).map(|l| text(&l["name"])).collect(),
-                closed_at: time(&i["closedAt"]),
-                project: i["milestone"]["number"].as_u64().map(|n| format!("{} milestone {n}", self.repo)),
-                ..Ticket::default()
-            }));
-            let item = self.item(key.clone(), i, &body, data);
-            self.out.items.push(item);
-            self.comments(&key, &i["number"], "issue", &i["comments"])?;
+            self.issue(i)?;
         }
         Ok(more(&page))
+    }
+    fn issue(&mut self, i: &Value) -> Result<(), Trouble> {
+        let (key, body) = (self.name(&i["number"]), unsigned(&text(&i["body"])));
+        let closed = i["state"] == "CLOSED";
+        let not_planned = i["stateReason"] == "NOT_PLANNED" || i["stateReason"] == "DUPLICATE";
+        let of = |v: &Value| some(&v["repository"]["nameWithOwner"]).map(|r| format!("{r}#{}", v["number"]));
+        let at = time(&i["createdAt"]).unwrap_or(0);
+        let mut links = Vec::new();
+        links.extend(of(&i["parent"]).map(|p| (p, Link::ChildOf)));
+        links.extend(of(&i["duplicateOf"]).map(|p| (p, Link::DuplicateOf)));
+        links.extend(list(&i["blockedBy"]["nodes"]).filter_map(of).map(|p| (p, Link::BlockedBy)));
+        for (to, kind) in links {
+            let data = Data::Link { from: key.clone(), to: to.clone(), kind };
+            let key = format!("{key} {} {to}", kind.words());
+            self.out.items.push(Item { key, names: vec![], url: None, by: None, at, mentions: vec![], data });
+        }
+        let people: Vec<String> = list(&i["assignees"]["nodes"]).filter_map(|a| self.who(a)).collect();
+        if people.len() > 1 {
+            self.out.missed.push(Missed {
+                key: key.clone(),
+                part: Some("assignees".into()),
+                why: "One person at a time has a ticket here, so it goes to the first of them.".into(),
+                instead: None,
+            });
+        }
+        self.files(&key, &body);
+        let data = Data::Ticket(Box::new(Ticket {
+            title: text(&i["title"]),
+            description: body.clone(),
+            kind: text(&i["issueType"]["name"]),
+            stage: match (closed, not_planned) {
+                (false, _) => Stage::NotStarted,
+                (true, false) => Stage::Done,
+                (true, true) => Stage::Cancelled,
+            },
+            priority: 2,
+            assignee: people.into_iter().next(),
+            labels: list(&i["labels"]["nodes"]).map(|l| text(&l["name"])).collect(),
+            closed_at: time(&i["closedAt"]),
+            project: i["milestone"]["number"].as_u64().map(|n| format!("{} milestone {n}", self.repo)),
+            ..Ticket::default()
+        }));
+        let item = self.item(key.clone(), i, &body, data);
+        self.out.items.push(item);
+        self.comments(&key, &i["number"], "issue", &i["comments"])
     }
     /// All that was said, also what did not fit beside the issue or pull request.
     fn comments(&mut self, on: &str, number: &Value, what: &str, first: &Value) -> Result<(), Trouble> {
         let mut page = first.clone();
         loop {
             for c in list(&page["nodes"]) {
-                let body = text(&c["body"]);
+                let body = unsigned(&text(&c["body"]));
                 self.files(on, &body);
                 let data = Data::Comment(Comment { on: on.into(), text: body.clone(), ..Comment::default() });
                 let item = self.item(text(&c["id"]), c, &body, data);
@@ -341,72 +404,76 @@ impl Read<'_> {
     }
 
     fn pulls(&mut self, cursor: &str) -> Result<Option<String>, Trouble> {
+        // They cannot be asked for by time, so the ones that changed last are looked at first.
+        let order = if self.only.since.is_some() { "UPDATED_AT, direction: DESC" } else { "CREATED_AT, direction: ASC" };
         let q = format!(
-            "pullRequests(first: $n, after: $after, orderBy: {{ field: CREATED_AT, direction: ASC }}) {{ nodes {{ \
-             id number title body url createdAt closedAt mergedAt state isDraft isCrossRepository author {WHO} mergedBy {WHO} \
-             mergeCommit {{ oid }} baseRefName headRefName headRefOid headRepositoryOwner {{ login }} \
-             reviewRequests(first: 20) {{ nodes {{ requestedReviewer {{ ... on User {{ __typename login name }} }} }} }} \
-             closingIssuesReferences(first: 20) {{ nodes {{ number repository {{ nameWithOwner }} }} }} \
-             comments(first: {SAID}) {{ {COMMENTS} }} reviews(first: {SAID}) {{ {REVIEWS} }} \
-             reviewThreads(first: {SAID}) {{ {THREADS} }} }} pageInfo {{ hasNextPage endCursor }} }}"
+            "pullRequests(first: $n, after: $after, orderBy: {{ field: {order} }}) \
+             {{ nodes {{ updatedAt {} }} pageInfo {{ hasNextPage endCursor }} }}",
+            pull_fields(),
         );
         let page = self.ask(&q, cursor, 10)?["pullRequests"].clone();
         for p in list(&page["nodes"]) {
-            let (key, body) = (self.name(&p["number"]), text(&p["body"]));
-            self.files(&key, &body);
-            let merged = match (&p["mergeCommit"]["oid"], time(&p["mergedAt"])) {
-                (Value::String(c), Some(at)) => {
-                    Some(Merged { commit: c.clone(), before: None, at, by: self.who(&p["mergedBy"]) })
-                }
-                _ => None,
-            };
-            let fork = (p["isCrossRepository"] == true).then(|| text(&p["headRepositoryOwner"]["login"]));
-            if fork.is_some() && p["state"] == "OPEN" {
-                self.out.missed.push(Missed {
-                    key: key.clone(),
-                    part: Some("branch".into()),
-                    why: "Its branch is in someone's own copy, so new commits there do not arrive.".into(),
-                    instead: Some("Ask its author to open it again here.".into()),
-                });
+            if self.only.since.is_some_and(|(since, _)| time(&p["updatedAt"]).is_some_and(|at| at < since)) {
+                return Ok(None);
             }
-            let closes = list(&p["closingIssuesReferences"]["nodes"])
-                .map(|i| format!("{}#{}", text(&i["repository"]["nameWithOwner"]), i["number"]));
-            let data = Data::Pull(Box::new(Pull {
-                repo: self.repo.to_owned(),
-                title: text(&p["title"]),
-                description: body.clone(),
-                course: match p["state"].as_str().unwrap_or_default() {
-                    "MERGED" => PullCourse::Merged,
-                    "CLOSED" => PullCourse::Closed,
-                    _ if p["isDraft"] == true => PullCourse::Draft,
-                    _ => PullCourse::Open,
-                },
-                branch: match fork {
-                    Some(o) => format!("{o}:{}", text(&p["headRefName"])),
-                    None => text(&p["headRefName"]),
-                },
-                into: text(&p["baseRefName"]),
-                head: text(&p["headRefOid"]),
-                merged,
-                closed_at: time(&p["closedAt"]),
-                closes: closes.collect(),
-                reviewers: list(&p["reviewRequests"]["nodes"])
-                    .filter_map(|r| self.who(&r["requestedReviewer"]))
-                    .collect(),
-            }));
-            let item = self.item(key.clone(), p, &body, data);
-            self.out.items.push(item);
-            self.comments(&key, &p["number"], "pullRequest", &p["comments"])?;
-            self.reviews(&key, &p["number"], &p["reviews"])?;
-            self.threads(&key, &p["number"], &p["reviewThreads"])?;
+            self.pull(p)?;
         }
         Ok(more(&page))
+    }
+    fn pull(&mut self, p: &Value) -> Result<(), Trouble> {
+        let (key, body) = (self.name(&p["number"]), unsigned(&text(&p["body"])));
+        self.files(&key, &body);
+        let merged = match (&p["mergeCommit"]["oid"], time(&p["mergedAt"])) {
+            (Value::String(c), Some(at)) => {
+                Some(Merged { commit: c.clone(), before: None, at, by: self.who(&p["mergedBy"]) })
+            }
+            _ => None,
+        };
+        let fork = (p["isCrossRepository"] == true).then(|| text(&p["headRepositoryOwner"]["login"]));
+        if fork.is_some() && p["state"] == "OPEN" {
+            self.out.missed.push(Missed {
+                key: key.clone(),
+                part: Some("branch".into()),
+                why: "Its branch is in someone's own copy, so new commits there do not arrive.".into(),
+                instead: Some("Ask its author to open it again here.".into()),
+            });
+        }
+        let closes = list(&p["closingIssuesReferences"]["nodes"])
+            .map(|i| format!("{}#{}", text(&i["repository"]["nameWithOwner"]), i["number"]));
+        let data = Data::Pull(Box::new(Pull {
+            repo: self.repo.to_owned(),
+            title: text(&p["title"]),
+            description: body.clone(),
+            course: match p["state"].as_str().unwrap_or_default() {
+                "MERGED" => PullCourse::Merged,
+                "CLOSED" => PullCourse::Closed,
+                _ if p["isDraft"] == true => PullCourse::Draft,
+                _ => PullCourse::Open,
+            },
+            branch: match fork {
+                Some(o) => format!("{o}:{}", text(&p["headRefName"])),
+                None => text(&p["headRefName"]),
+            },
+            into: text(&p["baseRefName"]),
+            head: text(&p["headRefOid"]),
+            merged,
+            closed_at: time(&p["closedAt"]),
+            closes: closes.collect(),
+            reviewers: list(&p["reviewRequests"]["nodes"])
+                .filter_map(|r| self.who(&r["requestedReviewer"]))
+                .collect(),
+        }));
+        let item = self.item(key.clone(), p, &body, data);
+        self.out.items.push(item);
+        self.comments(&key, &p["number"], "pullRequest", &p["comments"])?;
+        self.reviews(&key, &p["number"], &p["reviews"])?;
+        self.threads(&key, &p["number"], &p["reviewThreads"])
     }
     fn reviews(&mut self, on: &str, number: &Value, first: &Value) -> Result<(), Trouble> {
         let mut page = first.clone();
         loop {
             for r in list(&page["nodes"]) {
-                let body = text(&r["body"]);
+                let body = unsigned(&text(&r["body"]));
                 let state = r["state"].as_str().unwrap_or_default();
                 let verdict = match state {
                     "APPROVED" => Verdict::Approve,
@@ -439,7 +506,7 @@ impl Read<'_> {
                 let from = line("originalStartLine", "startLine").or(to);
                 let mut root: Option<String> = None;
                 for c in list(&t["comments"]["nodes"]) {
-                    let body = text(&c["body"]);
+                    let body = unsigned(&text(&c["body"]));
                     self.files(on, &body);
                     let commit = some(&c["originalCommit"]["oid"]);
                     let lines = match (from, to, commit, &root) {
@@ -475,6 +542,27 @@ impl Read<'_> {
             );
             page = self.ask(&q, &next, 50)?["it"]["reviewThreads"].clone();
         }
+    }
+
+    /// One comment or review, which is found by its identifier.
+    fn said(&mut self, on: &str, key: &str) -> Result<(), Trouble> {
+        let q = format!(
+            "query($id: ID!) {{ node(id: $id) {{ __typename ... on Comment {{ id body createdAt author {WHO} }} \
+             ... on IssueComment {{ url }} ... on PullRequestReviewComment {{ url replyTo {{ id }} }} \
+             ... on PullRequestReview {{ url state submittedAt commit {{ oid }} }} }} }}"
+        );
+        let c = graph(self.o, &q, &json!({ "id": key }))?["node"].clone();
+        if c["__typename"] == "PullRequestReview" {
+            return self.reviews(on, &Value::Null, &json!({ "nodes": [c] }));
+        }
+        if let Some(id) = some(&c["id"]) {
+            let body = unsigned(&text(&c["body"]));
+            let under = some(&c["replyTo"]["id"]);
+            let data = Data::Comment(Comment { on: on.into(), under, text: body.clone(), ..Comment::default() });
+            let item = self.item(id, &c, &body, data);
+            self.out.items.push(item);
+        }
+        Ok(())
     }
 
     /// Only the other interface gives files an address that a key opens.
@@ -527,6 +615,25 @@ impl Read<'_> {
             });
         }
     }
+}
+fn issue_fields() -> String {
+    let short = "{ number repository { nameWithOwner } }";
+    format!(
+        "id number title body url createdAt closedAt state stateReason author {WHO} assignees(first: 10) {{ nodes {WHO} }} \
+         labels(first: 50) {{ nodes {{ name }} }} milestone {{ number }} issueType {{ name }} \
+         parent {short} duplicateOf {short} blockedBy(first: 50) {{ nodes {short} }} \
+         comments(first: {SAID}) {{ {COMMENTS} }}"
+    )
+}
+fn pull_fields() -> String {
+    format!(
+        "id number title body url createdAt closedAt mergedAt state isDraft isCrossRepository author {WHO} mergedBy {WHO} \
+         mergeCommit {{ oid }} baseRefName headRefName headRefOid headRepositoryOwner {{ login }} \
+         reviewRequests(first: 20) {{ nodes {{ requestedReviewer {{ ... on User {{ __typename login name }} }} }} }} \
+         closingIssuesReferences(first: 20) {{ nodes {{ number repository {{ nameWithOwner }} }} }} \
+         comments(first: {SAID}) {{ {COMMENTS} }} reviews(first: {SAID}) {{ {REVIEWS} }} \
+         reviewThreads(first: {SAID}) {{ {THREADS} }}"
+    )
 }
 const COMMENTS: &str = "nodes { id body url createdAt author { __typename login ... on User { name } } } \
                         pageInfo { hasNextPage endCursor }";

@@ -93,6 +93,62 @@ impl Into {
         let c = v.get::<Carried>(&(self.import.id.clone(), crate::read::place_of(url).to_owned()))?;
         Ok(c.and_then(|c| c.kept).map(|(hash, size, media)| files::store::Kept { hash, size, media }))
     }
+    /// The person there who is this member.
+    pub fn person(&self, v: &View, member: &str) -> Result<Option<Known>, Fault> {
+        for k in v.by::<Known>("member", &(member,), None, 20)?.items {
+            if v.get::<Seen>(&(self.import.id.clone(), k.key.clone()))?.is_some() {
+                return Ok(Some(k));
+            }
+        }
+        Ok(None)
+    }
+    /// The key there of something here.
+    pub fn there(&self, v: &View, subject: &str) -> Result<Option<Arrived>, Fault> {
+        let all = v.by::<Arrived>("subject", &(subject,), None, 20)?.items;
+        Ok(all.into_iter().find(|a| a.import == self.import.id))
+    }
+    /// Text that was written here, with what it mentions called as it is there.
+    pub fn told(&self, v: &View, text: &str) -> Result<String, Fault> {
+        const KINDS: [&str; 3] = ["@member:", "ticket:", "pull:"];
+        let mut out = String::new();
+        let mut rest = text;
+        // How many marks began the code that this is in.
+        let mut code = 0;
+        while let Some(c) = rest.chars().next() {
+            let within = out.chars().last().is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '/' | '`'));
+            if c == '`' {
+                let marks = rest.len() - rest.trim_start_matches('`').len();
+                code = if code == 0 { marks } else if code == marks { 0 } else { code };
+                out.push_str(&rest[..marks]);
+                rest = &rest[marks..];
+                continue;
+            }
+            let kind = KINDS.iter().find(|k| !within && code == 0 && rest.starts_with(**k));
+            if let Some(k) = kind {
+                let id = &rest[k.len()..];
+                let id = &id[..id.find(|c: char| !c.is_alphanumeric() && c != '-').unwrap_or(id.len())];
+                let word = &rest[..k.len() + id.len()];
+                let called = if *k == "@member:" {
+                    match self.person(v, id)? {
+                        Some(p) => p.key.strip_prefix("github:").map(|l| format!("@{l}")).or(Some(p.name)),
+                        None => v.get::<Member>(&id.to_owned())?.map(|m| m.name),
+                    }
+                } else {
+                    self.there(v, word)?.map(|a| a.label)
+                };
+                out.push_str(called.as_deref().unwrap_or(word));
+                rest = &rest[word.len()..];
+                continue;
+            }
+            out.push(c);
+            rest = &rest[c.len_utf8()..];
+            // A name that means someone here is often someone else's there.
+            if c == '@' && !within && code == 0 && rest.starts_with(char::is_alphanumeric) {
+                out.push(crate::services::send::NOBODY);
+            }
+        }
+        Ok(out)
+    }
     /// Text of an item, with links to what it mentions.
     pub fn text(&self, v: &View, item: &Item, text: &str) -> Result<String, Fault> {
         let mut text = text.to_owned();
@@ -206,6 +262,11 @@ fn step(tx: &mut Tx, n: &Next, few: usize, left: Option<&(usize, String)>) -> Re
         return Ok(Value::Null);
     }
     if pass == GONE {
+        if i.since.is_some() {
+            // What was not read did not change.
+            clear(tx, &i)?;
+            return crate::step::looked(tx, i).map(|()| Value::Null);
+        }
         return gone(tx, i);
     }
     if (chunk, from) == (0, 0) && pass == What::Pull.phase() {
@@ -296,19 +357,19 @@ fn marked(f: Fault, k: usize) -> Fault {
     }
 }
 
-enum Became {
+pub enum Became {
     Made,
     Changed,
     Same,
 }
-fn fields(v: Value) -> Result<Map<String, Value>, Fault> {
+pub fn fields(v: Value) -> Result<Map<String, Value>, Fault> {
     match v {
         Value::Object(m) => Ok(m),
         _ => Err(Fault::Broken("an imported thing without fields".into())),
     }
 }
 
-fn one(tx: &mut Tx, to: &Into, item: &Item) -> Result<Became, Fault> {
+pub fn one(tx: &mut Tx, to: &Into, item: &Item) -> Result<Became, Fault> {
     let target = &tx.service::<Targets>()?.0;
     let id = &to.import.id;
     let theirs = fields(target.map(tx, to, item)?)?;
@@ -445,15 +506,76 @@ impl Around {
     }
 }
 
+/// What was read is done with.
+pub fn clear(tx: &mut Tx, i: &Import) -> Result<(), Fault> {
+    for c in tx.list::<Chunk>(&(&i.id,), None, usize::MAX)?.items {
+        tx.remove(&c)?;
+    }
+    Ok(())
+}
+/// Adds a line to the report, unless it is there already.
+pub fn miss_once(tx: &mut Tx, i: &mut Import, m: Missed) -> Result<(), Fault> {
+    let all = tx.list::<Line>(&(&i.id,), None, usize::MAX)?.items;
+    if all.iter().any(|l| l.missed == m) { Ok(()) } else { miss(tx, i, m) }
+}
+/// Remembers what both sides say after something was told there.
+pub fn sent(
+    tx: &mut Tx,
+    i: &Import,
+    subject: &str,
+    what: What,
+    key: String,
+    ours: Map<String, Value>,
+    there: crate::item::Batch,
+) -> Result<(), Fault> {
+    for p in &there.people {
+        matched(tx, p, None)?;
+        tx.put(&Seen { import: i.id.clone(), person: p.key.clone() })?;
+    }
+    let to = Into { import: i.clone() };
+    let target = &tx.service::<Targets>()?.0;
+    let old = tx.get::<Arrived>(&(i.id.clone(), key.clone()))?;
+    let item = there.items.into_iter().find(|x| x.key == key);
+    let theirs = item.as_ref().map(|x| target.map(tx, &to, x)).transpose()?;
+    let Some(mut a) = old else {
+        for name in item.iter().flat_map(|x| &x.names).filter(|_| what == What::Ticket) {
+            tx.put(&Called { import: i.id.clone(), name: name.clone(), key: key.clone() })?;
+        }
+        return tx.put(&Arrived {
+            import: i.id.clone(),
+            what,
+            label: item.as_ref().map_or_else(|| key.clone(), Item::label),
+            subject: subject.into(),
+            url: item.as_ref().and_then(|x| x.url.clone()),
+            by: item.as_ref().and_then(|x| x.by.clone()),
+            at: item.as_ref().map_or(tx.now(), |x| x.at),
+            // Nothing is known of it if it went away at once.
+            theirs: theirs.unwrap_or_else(|| Value::Object(ours.clone())),
+            ours: Value::Object(ours),
+            hash: None,
+            round: i.round,
+            key,
+        });
+    };
+    for (field, v) in ours {
+        if let Some(t) = &theirs {
+            a.theirs[&field] = t[&field].clone();
+        }
+        a.ours[&field] = v;
+    }
+    tx.put(&a)
+}
+
 /// What was there before and is not now.
 fn gone(tx: &mut Tx, mut i: Import) -> Result<Value, Fault> {
     let page = tx.by::<Arrived>("round", &(&i.id,), None, FEW)?.items;
     let old: Vec<Arrived> = page.into_iter().filter(|a| a.round < i.round).collect();
     if old.is_empty() {
-        tx.service::<Targets>()?.0.done(tx, &Into { import: i.clone() })?;
-        for c in tx.list::<Chunk>(&(&i.id,), None, usize::MAX)?.items {
-            tx.remove(&c)?;
+        clear(tx, &i)?;
+        if i.step.is_some() {
+            return crate::step::looked(tx, i).map(|()| Value::Null);
         }
+        tx.service::<Targets>()?.0.done(tx, &Into { import: i.clone() })?;
         enter(tx, &mut i, State::Done)?;
         return Ok(Value::Null);
     }
@@ -487,14 +609,19 @@ pub fn decide(tx: &mut Tx, i: Import, c: Conflict, take: bool) -> Result<(), Fau
     let target = &tx.service::<Targets>()?.0;
     let now = target.now(tx, a.what, &a.subject)?;
     let now = fields(now.ok_or_else(|| Fault::conflict("It is no longer here, so there is nothing to decide."))?)?;
+    // As if both had said this, and then it was changed here if ours stays. So it is sent there if
+    // the two are kept in step, and a later change there does not replace it unseen.
     a.theirs[&c.field] = c.theirs.clone();
-    a.ours[&c.field] = now[&c.field].clone();
+    a.ours[&c.field] = if take { now[&c.field].clone() } else { c.theirs.clone() };
     if take {
         let mut new = now.clone();
         new.insert(c.field.clone(), c.theirs.clone());
         tx.from_outside(|tx| write(tx, &Into { import: i }, None, &mut a, now, new))?;
     } else {
         tx.put(&a)?;
+        if i.step.is_some() {
+            crate::step::due(tx, &c.import, &a.subject)?;
+        }
     }
     tx.remove(&c)
 }

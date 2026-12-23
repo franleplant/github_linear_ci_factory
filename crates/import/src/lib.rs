@@ -18,6 +18,7 @@ pub mod model;
 pub mod ops;
 pub mod read;
 pub mod services;
+pub mod step;
 pub mod write;
 
 use item::{Item, What};
@@ -35,6 +36,11 @@ pub fn register(r: Registry) -> Registry {
         .worker("imports: files", fetch::work)
         .worker("imports: writing", write::work)
         .worker("imports: accepting", write::accepting)
+        .timer(step::LOOK, step::look)
+        .timer(step::SWEEP, step::sweep)
+        .effect(step::SEND, step::on_sent)
+        .worker("imports: sending", step::work)
+        .reaction(|tx, e| tx.as_system("an import that is kept in step", |tx| step::noticed(tx, e)))
 }
 
 /// How items become things here. Always called as the system, for an import that an administrator
@@ -65,6 +71,19 @@ pub trait Target: Send + Sync {
     fn ready(&self, tx: &mut Tx, to: &write::Into) -> Result<Ready, Fault>;
     /// All of it was written.
     fn done(&self, tx: &mut Tx, to: &write::Into) -> Result<(), Fault>;
+    /// What an event is about that is there or belongs there, when both are kept in step.
+    fn concerns(&self, v: &View, to: &write::Into, e: &Event) -> Result<Vec<String>, Fault>;
+    /// What to do there so that it says the same in these fields. Takes out those that have no
+    /// place there, and gives nothing if none is left.
+    fn change(
+        &self,
+        v: &View,
+        to: &write::Into,
+        what: What,
+        subject: &str,
+        fields: &mut serde_json::Map<String, Value>,
+        new: bool,
+    ) -> Result<Option<services::send::Change>, Fault>;
     /// The member who has this address, looked up in the log of the accounts.
     fn account(&self, v: &View, email: &str) -> Result<Option<String>, Fault>;
 }

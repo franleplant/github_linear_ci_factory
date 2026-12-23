@@ -1,7 +1,8 @@
 //! Linear, through its GraphQL interface with a personal key. Each part is one page: projects first,
 //! then cycles, tickets, comments, and links.
 
-use super::{Out, Trouble, day, when};
+use super::send::unsigned;
+use super::{Only, Out, Trouble, day, moment, when};
 use crate::item::*;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -14,11 +15,11 @@ const WHO: &str = "id name email";
 /// Items on a page. A page that is too long is asked for again with fewer.
 const PAGE: usize = 50;
 
-pub fn read(o: &Out, teams: &[String], after: Option<&str>) -> Result<Batch, Trouble> {
+pub fn read(o: &Out, teams: &[String], only: Only, after: Option<&str>) -> Result<Batch, Trouble> {
     let (part, cursor) = after.and_then(|a| a.split_once(' ')).unwrap_or((PARTS[0], ""));
     let at = PARTS.iter().position(|p| *p == part).unwrap_or(0);
     let part = PARTS[at];
-    let page = ask(o, part, teams, cursor, PAGE)?;
+    let page = ask(o, part, teams, only, cursor, PAGE)?;
     let mut out = Batch::default();
     let mut people = People::default();
     for n in list(&page["nodes"]) {
@@ -36,10 +37,25 @@ pub fn read(o: &Out, teams: &[String], after: Option<&str>) -> Result<Batch, Tro
         Some(c) if more => Some(format!("{part} {c}")),
         _ => PARTS.get(at + 1).map(|p| format!("{p} ")),
     };
+    if part == "issueRelations" && only.since.is_some() {
+        // They cannot be asked for by time, so only the last ones are looked at.
+        out.next = None;
+    }
+    Ok(out)
+}
+/// One thing as it is there now. Nothing if it is gone.
+pub fn one(o: &Out, what: What, key: &str) -> Result<Batch, Trouble> {
+    let part = if what == What::Comment { "comments" } else { "issues" };
+    let page = ask(o, part, &[], Only { key: Some(key), ..Only::default() }, "", 1)?;
+    let (mut out, mut people) = (Batch::default(), People::default());
+    for n in list(&page["nodes"]) {
+        if part == "issues" { issue(n, &mut out, &mut people) } else { comment(n, &mut out, &mut people) }
+    }
+    out.people = people.all;
     Ok(out)
 }
 
-fn ask(o: &Out, part: &str, teams: &[String], cursor: &str, most: usize) -> Result<Value, Trouble> {
+fn ask(o: &Out, part: &str, teams: &[String], only: Only, cursor: &str, most: usize) -> Result<Value, Trouble> {
     let given = !teams.is_empty();
     let (filter, fields) = match part {
         "projects" => (
@@ -71,24 +87,54 @@ fn ask(o: &Out, part: &str, teams: &[String], cursor: &str, most: usize) -> Resu
         _ => ("", "id type createdAt issue { id team { key } } relatedIssue { id }".into()),
     };
     let filtered = given && !filter.is_empty();
+    let mut filters: Vec<&str> = if filtered { vec![filter] } else { vec![] };
+    let mut names = String::new();
+    if filtered {
+        names.push_str("$teams: [String!], ");
+    }
+    if only.since.is_some() && part != "issueRelations" {
+        filters.push("updatedAt: { gt: $since }");
+        names.push_str("$since: DateTimeOrDuration!, ");
+    }
+    if only.key.is_some() {
+        filters.push("id: { eq: $id }");
+        names.push_str("$id: ID!, ");
+    }
+    // The last ones come first.
+    let order = if only.since.is_some() && part == "issueRelations" { ", orderBy: updatedAt" } else { "" };
     let query = format!(
-        "query({}$after: String) {{ {part}(first: {most}, after: $after, includeArchived: true{}) \
+        "query({names}$after: String) {{ {part}(first: {most}, after: $after, includeArchived: true{order}{}) \
          {{ nodes {{ {fields} }} pageInfo {{ hasNextPage endCursor }} }} }}",
-        if filtered { "$teams: [String!], " } else { "" },
-        if filtered { format!(", filter: {{ {filter} }}") } else { String::new() },
+        if filters.is_empty() { String::new() } else { format!(", filter: {{ {} }}", filters.join(", ")) },
     );
     let mut variables = json!({ "after": (!cursor.is_empty()).then_some(cursor) });
     if filtered {
         variables["teams"] = json!(teams);
     }
+    if let Some((since, _)) = only.since {
+        variables["since"] = json!(moment(since));
+    }
+    if let Some(key) = only.key {
+        variables["id"] = json!(key);
+    }
+    match said(o, &query, &variables)? {
+        Some(data) => Ok(data[part].clone()),
+        // Cut off, because so much is not taken in at once.
+        None if most > 1 => ask(o, part, teams, only, cursor, most / 4 + 1),
+        None => Err(Trouble::Never("Something in Linear is longer than what Plumbline takes in at once.".into())),
+    }
+}
+/// Asks for something, or changes it.
+pub fn call(o: &Out, query: &str, variables: &Value) -> Result<Value, Trouble> {
+    let cut = || Trouble::Never("Linear sent more than fits in one answer.".into());
+    said(o, query, variables)?.ok_or_else(cut)
+}
+/// Nothing if the answer was cut off.
+fn said(o: &Out, query: &str, variables: &Value) -> Result<Option<Value>, Trouble> {
     let answer =
         o.post("/graphql", &[("Authorization", &o.key)], &json!({ "query": query, "variables": variables }))?;
     let Ok(body) = serde_json::from_str::<Value>(&answer.body) else {
-        if answer.status == 200 && most > 1 {
-            // Cut off, because so much is not taken in at once.
-            return ask(o, part, teams, cursor, most / 4 + 1);
-        }
-        return Err(Trouble::of(&answer, "Linear"));
+        return if answer.status == 200 { Ok(None) } else { Err(Trouble::of(&answer, "Linear")) };
     };
     let first = &body["errors"][0];
     if !first.is_null() {
@@ -100,22 +146,22 @@ fn ask(o: &Out, part: &str, teams: &[String], cursor: &str, most: usize) -> Resu
             _ if answer.status == 401 || code.contains("AUTHENTICATION") => {
                 Trouble::Never("Linear does not accept this key. Make a new one there and start again.".into())
             }
-            _ => Trouble::Never(format!("Linear refused to say what it has: {said}.")),
+            _ => Trouble::Never(format!("Linear refused: {said}.")),
         });
     }
     if answer.status != 200 {
         return Err(Trouble::of(&answer, "Linear"));
     }
-    Ok(body["data"][part].clone())
+    Ok(Some(body["data"].clone()))
 }
 
-fn list(v: &Value) -> impl Iterator<Item = &Value> {
+pub fn list(v: &Value) -> impl Iterator<Item = &Value> {
     v.as_array().into_iter().flatten()
 }
-fn text(v: &Value) -> String {
+pub fn text(v: &Value) -> String {
     v.as_str().unwrap_or_default().to_owned()
 }
-fn some(v: &Value) -> Option<String> {
+pub fn some(v: &Value) -> Option<String> {
     v.as_str().filter(|s| !s.is_empty()).map(Into::into)
 }
 fn time(v: &Value) -> Option<u64> {
@@ -258,7 +304,7 @@ fn issue(n: &Value, out: &mut Batch, people: &mut People) {
 fn comment(n: &Value, out: &mut Batch, people: &mut People) {
     // The others are about projects and documents.
     let Some(on) = some(&n["issue"]["id"]) else { return };
-    let text_ = text(&n["body"]);
+    let text_ = unsigned(&text(&n["body"]));
     let key = text(&n["id"]);
     files(&key, &text_, out);
     out.items.push(Item {
