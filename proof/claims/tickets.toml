@@ -251,7 +251,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/ticket_tools.rs"
 check = "offline_edits_combine_and_nothing_anyone_wrote_is_lost"
-limits = "40 random histories of 60 steps with three clones, three tickets and four fields. The command line tool that keeps the clone does not do this yet."
+limits = "40 random histories of 60 steps with three clones, three tickets and four fields."
 
 [[claim]]
 supports = ["TKT-21", "G4"]

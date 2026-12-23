@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { type Refused, useAct, useActNow, useRead, useStart } from "../../api/client";
 import { type Category, type Happened, type LinkKind, type Ops, type Project, events } from "../../api/ops.gen";
 import { list, plural, rich, t } from "../../text";
-import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, Side, StatusMark, Tag, TextField, Time, Who, toast, useCommand, useMembers } from "../../ui";
+import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers } from "../../ui";
 import { ConflictsOf } from "./Conflicts";
 import { promiseFacts } from "./Flagged";
 import { Exchange } from "./Outside";
@@ -187,7 +187,7 @@ function sentence(h: Happened, ticket: string): ReactNode | undefined {
       return t(events[h.event.kind] ?? h.event.kind);
   }
 }
-export const fieldNames: Record<string, string> = {
+const fieldNames: Record<string, string> = {
   title: t("title"),
   description: t("description"),
   priority: t("priority"),
@@ -212,6 +212,7 @@ function Moments(p: { ticket: string; before: number | undefined; onMore?: (next
           said !== undefined && (
             <li key={`${h.seq}:${i}`}>
               <span className="happened">{said}</span>
+              <Through route={h.actor.route} askedBy={h.actor.asked_by} />
               <Time at={h.at} />
             </li>
           )

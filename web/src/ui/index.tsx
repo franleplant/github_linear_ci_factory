@@ -1,6 +1,7 @@
 // Shared parts. Areas use these and do not make their own, so every view has the same states
 // (QUAL-8) and moving between areas never feels like changing products (NAV-1).
 // `docs/INTERFACE.md` shows how they go together.
+export { Through } from "./through";
 export { LevelSelect, PlaceAccess, SubjectName, keyOf, levelOptions, levels, subjectFrom, useSubjects, useTeams, visibilities } from "./access";
 export { Act, type ActProps } from "./act";
 export { ChangedLines, type ChangedRange, Code, CodeSnippet, Diagram, type LineRange, rangeHash, rangeIn } from "./code";

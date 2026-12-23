@@ -49,7 +49,7 @@ export async function crawl(page: Page): Promise<void> {
   for (let path = waiting.shift(); path !== undefined; path = waiting.shift()) {
     const reads = new Set<string>();
     const listen = (r: Request) => {
-      const op = new RegExp(`/api/${org}/([a-z_]+\\.[a-z_]+)$`).exec(new URL(r.url()).pathname)?.[1];
+      const op = new RegExp(`/api/v1/${org}/([a-z_]+\\.[a-z_]+)$`).exec(new URL(r.url()).pathname)?.[1];
       if (op && op !== "access.me") reads.add(op);
     };
     page.on("request", listen);
@@ -71,6 +71,7 @@ export async function crawl(page: Page): Promise<void> {
     }
   }
   expect(out.length, "the crawl found the areas").toBeGreaterThan(3);
+  expect(out.filter((v) => v.reads.length > 0).length, "the crawl saw what views read").toBeGreaterThan(3);
   writeFileSync(kept, JSON.stringify(out));
 }
 

@@ -242,7 +242,7 @@ echo "also $TOKEN" >&2
 echo "made=out/app" >> "$OUTPUT"
 echo "leak=$TOKEN" >> "$OUTPUT"
 ticket='{{"team":"core","title":"From a step"}}'
-{{ printf 'POST %s/api/%s/tickets.create HTTP/1.1\r\nAuthorization: Bearer %s\r\n' "$FORGE_URL" "$FORGE_ORG" "$FORGE_TOKEN"
+{{ printf 'POST %s/api/v1/%s/tickets.create HTTP/1.1\r\nAuthorization: Bearer %s\r\n' "$FORGE_URL" "$FORGE_ORG" "$FORGE_TOKEN"
   printf 'Content-Type: application/json\r\nContent-Length: %s\r\n\r\n%s' "${{#ticket}}" "$ticket"; sleep 1; }} |
   nc 127.0.0.1 3128 | grep "From a step"
 '''

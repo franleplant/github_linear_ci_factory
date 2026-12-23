@@ -1,0 +1,315 @@
+//! The guides are correct (QUAL-13): each example is run against the real server, and every
+//! operation has one. An area added without a guide fails here.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod common;
+
+use common::{OWNER, Said, Server, run};
+use hmac::{Hmac, Mac};
+use kernel::log::sha256_hex;
+use sha2::Sha256;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// As much of a shell as the examples use: words, quotes, `$NAME`, `NAME=$(…)`, a variable for
+/// one command, and comments.
+struct Shell {
+    env: BTreeMap<String, String>,
+    names: BTreeMap<String, String>,
+    /// Shown in the guide with their names in a comment on the first line.
+    files: BTreeMap<String, String>,
+    made: u32,
+}
+
+impl Shell {
+    fn words(&self, line: &str) -> Vec<String> {
+        let mut words = Vec::new();
+        let mut word: Option<String> = None;
+        let mut chars = line.chars().peekable();
+        let mut quote = None;
+        while let Some(c) = chars.next() {
+            match (quote, c) {
+                (None, ' ') => words.extend(word.take()),
+                (None, '#') if word.is_none() => break,
+                (None, '\'' | '"') => {
+                    quote = Some(c);
+                    word.get_or_insert_default();
+                }
+                (Some(q), c) if c == q => quote = None,
+                (Some('"') | None, '\\') => word.get_or_insert_default().extend(chars.next()),
+                (Some('"') | None, '$') => {
+                    let mut name = String::new();
+                    while let Some(n) = chars.next_if(|n| n.is_ascii_alphanumeric() || *n == '_') {
+                        name.push(n);
+                    }
+                    let value = self.names.get(&name).unwrap_or_else(|| panic!("${name} is not set in: {line}"));
+                    word.get_or_insert_default().push_str(value);
+                }
+                (_, c) => word.get_or_insert_default().push(c),
+            }
+        }
+        assert!(quote.is_none(), "a quote is not closed in: {line}");
+        words.extend(word);
+        words
+    }
+
+    /// Runs one line. Also gives the operation it was for.
+    fn line(&mut self, line: &str) -> (Said, String) {
+        let mut line = line.trim();
+        let mut keep = None;
+        if let Some((name, rest)) = line.split_once("=$(") {
+            keep = Some(name.to_owned());
+            line = rest.strip_suffix(')').unwrap_or_else(|| panic!("no closing bracket: {rest}"));
+        }
+        let (mut said, mut op) = (Said { code: 0, out: String::new(), err: String::new() }, String::new());
+        for part in line.split(" | ") {
+            assert_eq!(said.code, 0, "{line}\n{}", said.err);
+            (said, op) = self.command(part, &said.out);
+        }
+        if let Some(name) = keep {
+            self.names.insert(name, said.out.trim_end().to_owned());
+        }
+        (said, op)
+    }
+
+    fn command<'a>(&'a mut self, line: &str, mut input: &'a str) -> (Said, String) {
+        let mut env = self.env.clone();
+        let mut words = self.words(line);
+        while let Some((name, value)) = words[0].split_once('=') {
+            env.insert(name.into(), value.into());
+            words.remove(0);
+        }
+        let program = words.remove(0);
+        if program != "plumbline" {
+            return (Said { code: 0, out: self.other(&program, &words, input), err: String::new() }, String::new());
+        }
+        if let Some(at) = words.iter().position(|w| w == "<") {
+            input = self.files.get(&words[at + 1]).unwrap_or_else(|| panic!("the guide does not show {line}"));
+            words.truncate(at);
+        }
+        let said = run(&words, input, &env);
+        let mut plain = words.iter().filter(|w| !w.starts_with("--"));
+        let op = plain.next().zip(plain.next()).map(|(a, b)| format!("{a}.{}", b.replace('-', "_")));
+        (said, op.unwrap_or_default())
+    }
+
+    /// The few other programs that examples use, as far as they use them.
+    fn other(&mut self, program: &str, words: &[String], input: &str) -> String {
+        let words: Vec<&str> = words.iter().map(String::as_str).collect();
+        match (program, &words[..]) {
+            ("printf", ["%s", text]) => (*text).to_owned(),
+            ("openssl", ["rand", "-hex", "32"]) => {
+                self.made += 1;
+                sha256_hex(&self.made.to_be_bytes()) + "\n"
+            }
+            ("openssl", ["dgst", "-sha256", "-r"]) => sha256_hex(input.as_bytes()) + " *stdin\n",
+            ("openssl", ["dgst", "-sha256", "-hmac", key, "-r"]) => {
+                let mut sum = Hmac::<Sha256>::new_from_slice(key.as_bytes()).unwrap();
+                sum.update(input.as_bytes());
+                sum.finalize().into_bytes().iter().map(|b| format!("{b:02x}")).collect::<String>() + " *stdin\n"
+            }
+            ("cut", ["-d", " ", "-f", "1"]) => input.split(' ').next().unwrap_or_default().to_owned() + "\n",
+            _ => panic!("the guides may use {program} {words:?} once this knows how"),
+        }
+    }
+}
+
+/// Blocks of `kind` in a page.
+fn blocks<'a>(text: &'a str, kind: &str) -> impl Iterator<Item = &'a str> {
+    text.split(&format!("```{kind}\n")).skip(1).filter_map(|b| b.split("\n```").next()).collect::<Vec<_>>().into_iter()
+}
+fn examples(text: &str) -> impl Iterator<Item = &str> {
+    blocks(text, "sh").flat_map(str::lines)
+}
+
+/// Shown only as refused, until what they need is there. Take them out then, and show them working.
+const NOT_YET: &[(&str, &str)] = &[
+    ("account.cancel_recovery", "needs someone recovering the account, and nobody is"),
+    ("tickets.hand_back", "needs a pull request, and there are none yet"),
+    ("tickets.guidance", "needs a repository with files in it, and guides push nothing"),
+];
+
+/// What arrived before its guide was written: an operation, or a whole area when it ends with a
+/// dot. The guides are not complete until this is empty, and an entry goes as soon as it has an
+/// example. New areas do not belong here.
+const OWED: &[&str] = &[
+    "agents.",
+    "chat.",
+    "connections.",
+    "cycles.",
+    "decisions.",
+    "deployments.",
+    "documents.",
+    "evidence.",
+    "inbox.",
+    "initiatives.",
+    "insights.",
+    "intake.",
+    "projects.",
+    "providers.",
+    "pulls.",
+    "queue.",
+    "recurring.",
+    "targets.",
+    "tests.",
+    "usage.",
+    "views.",
+    "budgets.list",
+    "code.about_path",
+    "code.accept",
+    "code.add_key",
+    "code.allow_secret",
+    "code.archive",
+    "code.arrivals",
+    "code.blame",
+    "code.cancel_transfer",
+    "code.commit",
+    "code.commit_diff",
+    "code.commits",
+    "code.compare",
+    "code.compare_fork",
+    "code.create_release",
+    "code.critical",
+    "code.delete",
+    "code.delete_release",
+    "code.deleted",
+    "code.dependencies",
+    "code.diff",
+    "code.dismiss_vulnerability",
+    "code.draft_notes",
+    "code.edit",
+    "code.edit_release",
+    "code.edit_repository",
+    "code.file",
+    "code.file_locks",
+    "code.files",
+    "code.find_version",
+    "code.folder",
+    "code.fork",
+    "code.forks",
+    "code.get_release",
+    "code.if_visibility",
+    "code.keys",
+    "code.lock_file",
+    "code.look_up",
+    "code.mirror_now",
+    "code.mirrors",
+    "code.offer_transfer",
+    "code.offered_transfer",
+    "code.owners",
+    "code.releases",
+    "code.remove_key",
+    "code.restore",
+    "code.search",
+    "code.secrets",
+    "code.set_mirror",
+    "code.set_visibility",
+    "code.ssh",
+    "code.stop_mirror",
+    "code.sync_fork",
+    "code.take_over",
+    "code.unarchive",
+    "code.undismiss_vulnerability",
+    "code.unlock_file",
+    "code.vulnerabilities",
+    "machines.errand",
+    "machines.errand_done",
+    "runs.explain",
+    "tickets.flagged",
+    "tickets.some",
+    "tickets.suggest",
+    "workflows.accept",
+    "workflows.in_code",
+    "workflows.language",
+    "workflows.rewrite",
+];
+
+fn owed(op: &str) -> bool {
+    OWED.iter().any(|o| *o == op || (o.ends_with('.') && op.starts_with(o)))
+}
+
+#[test]
+fn every_example_in_the_guides_works() {
+    let registry = app::registry();
+    let mut shown = BTreeSet::new();
+    let mut ran = 0;
+    let mut wrong = Vec::new();
+    for (page, text) in docs::PAGES.iter().filter(|(p, _)| p.starts_with("guide/")) {
+        // Each guide starts in an organization with one team and nothing in it.
+        let server = Server::start();
+        assert_eq!(server.run(&["access", "create-team", "Core", "core"]).code, 0);
+        let folder = std::env::temp_dir().join(format!("plumbline-guide-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut env = server.env();
+        env.insert("PLUMBLINE_FOLDER".into(), folder.display().to_string());
+        let named = |b: &str| Some((b.lines().next()?.strip_prefix("# ")?.to_owned(), b.to_owned()));
+        let files = blocks(text, "toml").filter_map(named).collect();
+        let names = [("TOKEN".to_owned(), OWNER.to_owned())].into();
+        let mut shell = Shell { env, names, files, made: 0 };
+        for line in examples(text).filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
+            let (said, op) = shell.line(line);
+            server.nothing_answers();
+            let refused = line.contains("# refused");
+            if said.code != u8::from(refused) {
+                wrong.push(format!("{page}: {line}\n{}{}", said.out, said.err));
+                break;
+            }
+            ran += 1;
+            // What only a person can confirm is shown as refused, because nobody is here in person.
+            let person = registry.ops.get(op.as_str()).is_some_and(|o| o.needs_person);
+            if !refused || person || NOT_YET.iter().any(|(o, _)| *o == op) {
+                shown.insert(op);
+            }
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    println!("{ran} examples");
+    let missing: Vec<&&str> = registry.ops.keys().filter(|o| !shown.contains(**o) && !owed(o)).collect();
+    assert!(
+        missing.is_empty(),
+        "No example of {missing:?}. Add one that works to docs/guide/AREA.md, in a ```sh block, then run `cargo xtask generate`."
+    );
+    let paid: Vec<&&str> = OWED.iter().filter(|o| shown.contains(**o)).collect();
+    assert!(paid.is_empty(), "{paid:?} have examples now: take them out of OWED");
+}
+
+#[test]
+fn every_area_has_a_guide_that_starts_by_saying_what_it_is() {
+    let pages: BTreeMap<&str, &str> = docs::PAGES.iter().copied().collect();
+    let areas: BTreeSet<&str> = app::registry().ops.keys().map(|o| o.split('.').next().unwrap()).collect();
+    for area in areas {
+        let whole = format!("{area}.");
+        if OWED.contains(&whole.as_str()) && !pages.contains_key(format!("guide/{area}").as_str()) {
+            continue;
+        }
+        for page in [format!("guide/{area}"), format!("reference/{area}")] {
+            let text = pages.get(page.as_str());
+            assert!(
+                text.is_some(),
+                "docs/{page}.md is missing. A guide is written by whoever builds the area; `cargo xtask generate` makes the reference."
+            );
+        }
+        let guide = pages[format!("guide/{area}").as_str()];
+        let mut lines = guide.lines();
+        assert!(lines.next().unwrap().starts_with("# "), "guide/{area} starts with its title");
+        assert!(lines.nth(1).unwrap().ends_with('.'), "guide/{area} says in a sentence what the area is");
+    }
+}
+
+#[test]
+fn links_between_pages_lead_somewhere() {
+    let pages: BTreeSet<&str> = docs::PAGES.iter().map(|(p, _)| *p).collect();
+    for (page, text) in docs::PAGES {
+        for link in text.split("](").skip(1).filter_map(|l| l.split(')').next()) {
+            if link.starts_with("http") || link.starts_with('#') {
+                continue;
+            }
+            let link = link.split('#').next().unwrap();
+            let here = page.split('/').next().unwrap();
+            let to = link.trim_end_matches(".md");
+            let to = to.strip_prefix("../").map_or_else(|| format!("{here}/{to}"), Into::into);
+            assert!(pages.contains(to.as_str()), "{page} links to {link}");
+        }
+    }
+}

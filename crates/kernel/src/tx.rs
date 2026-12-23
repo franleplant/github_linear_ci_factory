@@ -131,7 +131,7 @@ impl<'a> State<'a> {
         Ok(found)
     }
     /// Reads records that an index points to, all in one trip, unless they are known already.
-    fn read_ahead(&self, keys: &mut dyn Iterator<Item = &Vec<u8>>) -> Result<(), StoreError> {
+    pub fn read_ahead(&self, keys: &mut dyn Iterator<Item = &Vec<u8>>) -> Result<(), StoreError> {
         let unknown = |k: &&Vec<u8>| {
             let layers = [&self.pending, &self.accepted, &self.read];
             !layers.iter().any(|layer| layer.borrow().contains_key(*k))
@@ -531,7 +531,7 @@ impl<'a> View<'a> {
                 let seq: u64 = serde_json::from_slice(&seq)?;
                 // A record of the commit now being made is not in the log yet.
                 for r in self.state.snapshot.log(seq.saturating_sub(1), 1)?.into_iter().filter(|r| r.seq == seq) {
-                    for event in r.events.into_iter().filter(|e| e.subject == subject) {
+                    for event in r.events.into_iter().rev().filter(|e| e.subject == subject) {
                         if self.level(&event.scope)? >= Level::Read {
                             seen.push(Happened { seq, at: r.at, actor: r.actor.clone(), event });
                         }
