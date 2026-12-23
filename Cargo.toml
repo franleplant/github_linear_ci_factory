@@ -17,7 +17,7 @@ files = { path = "crates/files" }
 store-pg = { path = "crates/store-pg" }
 app = { path = "crates/app" }
 sim = { path = "crates/sim" }
-events = { path = "crates/events" }
+activity = { path = "crates/activity" }
 docs = { path = "crates/docs" }
 cli = { path = "crates/cli" }
 server = { path = "crates/server" }

@@ -293,7 +293,17 @@ fn same_origin(s: &Shared, h: &HeaderMap) -> Result<(), Response> {
         // Without a public address, this is a server for whoever is at this machine.
         None => local(origin),
     };
-    if fine { Ok(()) } else { Err((StatusCode::FORBIDDEN, Json(json!({ "jsonrpc": "2.0", "error": { "code": -32000, "message": "This page may not connect here." } }))).into_response()) }
+    if fine {
+        Ok(())
+    } else {
+        Err((
+            StatusCode::FORBIDDEN,
+            Json(
+                json!({ "jsonrpc": "2.0", "error": { "code": -32000, "message": "This page may not connect here." } }),
+            ),
+        )
+            .into_response())
+    }
 }
 
 /// Says how to sign in, along with what is wrong.

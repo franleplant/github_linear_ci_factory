@@ -115,8 +115,7 @@ pub async fn listen(s: Shared, org: String, bearer: HeaderMap, address: String, 
         Err(f) => return fault(f),
     };
     // Those that are not something to read are left out of what is agreed to.
-    let known: Vec<String> =
-        uris.into_iter().filter(|u| mcp::resources::read(s.registry(), u).is_some()).collect();
+    let known: Vec<String> = uris.into_iter().filter(|u| mcp::resources::read(s.registry(), u).is_some()).collect();
     let (send, receive) = channel::<Result<Event, Infallible>>(64);
     let tag = move |mut params: Value, at: u64| {
         params["_meta"] = json!({ "io.modelcontextprotocol/subscriptionId": id, AFTER: at });
@@ -154,7 +153,8 @@ pub async fn listen(s: Shared, org: String, bearer: HeaderMap, address: String, 
                 }
                 for (print, uri) in prints {
                     let changed = if opening { after.is_some_and(|n| n < at) } else { last.get(&uri) != Some(&print) };
-                    if changed && !tell(&send, "notifications/resources/updated", tag(json!({ "uri": uri }), at)).await {
+                    if changed && !tell(&send, "notifications/resources/updated", tag(json!({ "uri": uri }), at)).await
+                    {
                         return;
                     }
                     last.insert(uri, print);

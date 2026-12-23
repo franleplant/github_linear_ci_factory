@@ -13,5 +13,5 @@ kernel.workspace = true
 tickets.workspace = true
 access.workspace = true
 docs.workspace = true
-events.workspace = true
+activity.workspace = true
 files.workspace = true

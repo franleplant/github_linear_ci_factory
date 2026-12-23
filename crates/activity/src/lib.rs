@@ -80,7 +80,7 @@ pub struct Changes {
     pub more: bool,
 }
 impl Operation for List {
-    const NAME: &'static str = "events.list";
+    const NAME: &'static str = "activity.list";
     const TITLE: &'static str = "Activity";
     const ABOUT: &'static str = "What happened in the organization, with who did it and through which route. Ask again with the position it reached to catch up without missing anything.";
     type In = ListIn;

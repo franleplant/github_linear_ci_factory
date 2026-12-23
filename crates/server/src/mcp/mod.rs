@@ -83,7 +83,8 @@ fn tool(o: &OpInfo) -> Value {
         input["type"] = json!("object");
     }
     let how = if o.is_query() {
-        output["properties"]["_cut"] = json!({ "description": "Present when some of the answer was left out: what, and how to get it." });
+        output["properties"]["_cut"] =
+            json!({ "description": "Present when some of the answer was left out: what, and how to get it." });
         json!({
             "type": "object",
             "description": "For a long answer, which is cut unless you ask for all of it.",
@@ -117,7 +118,11 @@ fn tool(o: &OpInfo) -> Value {
         annotations["destructiveHint"] = json!(o.destructive);
         annotations["idempotentHint"] = json!(false);
     }
-    let about = if o.needs_person { format!("{} A person has to confirm it: you get a link for them.", o.about) } else { o.about.into() };
+    let about = if o.needs_person {
+        format!("{} A person has to confirm it: you get a link for them.", o.about)
+    } else {
+        o.about.into()
+    };
     json!({
         "name": tool_name(o.name), "title": o.title, "description": about,
         "inputSchema": input, "outputSchema": output, "annotations": annotations
@@ -192,7 +197,8 @@ pub fn answer(c: &Caller, message: &Value) -> Option<Value> {
         "ping" if !newer => json!({}),
         "server/discover" => {
             let abilities = json!({ "tools": {}, "resources": { "subscribe": true } });
-            let v = json!({ "supportedVersions": VERSIONS, "capabilities": abilities, "instructions": c.instructions() });
+            let v =
+                json!({ "supportedVersions": VERSIONS, "capabilities": abilities, "instructions": c.instructions() });
             cached(v, "public", HOUR)
         }
         "tools/list" => {

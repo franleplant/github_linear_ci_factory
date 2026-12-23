@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-47 views and actions. 17 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+48 views and actions. 17 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -37,6 +37,12 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Access tokens | Not on screen | `access_tokens` | `plumbline access tokens` |
 | Who did this | Not on screen | `access_who` | `plumbline access who` |
 | Withdraw invitation | Not on screen | `access_withdraw_invitation` | `plumbline access withdraw-invitation` |
+
+## activity
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Activity | Not on screen | `activity_list` | `plumbline activity list` |
 
 ## docs
 

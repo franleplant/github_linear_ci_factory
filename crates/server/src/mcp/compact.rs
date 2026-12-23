@@ -113,7 +113,10 @@ pub fn compact(answer: &Value, from: &From, limit: usize) -> Value {
     }
     // An earlier cut of the same thing knows how much there was.
     if !cuts.is_empty() {
-        let first = cuts.iter().next().map(|(p, c)| (p.clone(), c["from"].as_u64().unwrap_or(0) + c["shown"].as_u64().unwrap_or(0)));
+        let first = cuts
+            .iter()
+            .next()
+            .map(|(p, c)| (p.clone(), c["from"].as_u64().unwrap_or(0) + c["shown"].as_u64().unwrap_or(0)));
         let (path, next) = first.unwrap_or_default();
         let how = format!(
             "Some of this was left out. Ask again with \"_request\": {{\"from\": {{\"{path}\": {next}}}}} to go on from there, or {{\"full\": true}} for all of it."

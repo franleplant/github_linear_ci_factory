@@ -1,7 +1,6 @@
 //! One organization behind the real routes, and the same request sent by each of them.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, dead_code)]
-
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
@@ -88,8 +87,11 @@ impl Side {
         self.ask(Way::Api, "owner", op, &input, &How::default()).await.unwrap()
     }
 
+    pub async fn router_send(&self, request: Request<Body>) -> axum::response::Response {
+        self.router.clone().oneshot(request).await.unwrap()
+    }
     pub async fn send(&self, request: Request<Body>) -> (StatusCode, Value) {
-        let r = self.router.clone().oneshot(request).await.unwrap();
+        let r = self.router_send(request).await;
         let status = r.status();
         let bytes = to_bytes(r.into_body(), usize::MAX).await.unwrap();
         (status, serde_json::from_slice(&bytes).unwrap_or_else(|_| String::from_utf8_lossy(&bytes).into()))
@@ -141,7 +143,9 @@ impl Side {
             }
             Way::Mcp | Way::OlderMcp => {
                 let mut arguments = input.clone();
-                let mut request = json!({});
+                // A long answer is cut for an agent unless it asks for all of it.
+                let mut request =
+                    if self.engine.registry().ops[op].is_query() { json!({ "full": true }) } else { json!({}) };
                 if let Some(k) = &how.key {
                     request["key"] = json!(k);
                 }

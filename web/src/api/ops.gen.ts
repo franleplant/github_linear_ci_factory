@@ -35,6 +35,29 @@ export type Caps = {
   operations?: (string)[] | null;
   places: Record<string, LevelName>;
 };
+/** One thing that happened, with who did it and how. */
+export type Change = {
+  /** Who asked an agent to do it. */
+  asked_by?: string | null;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** Who did it. Empty for something Plumbline did by itself. */
+  by: string;
+  data: unknown;
+  kind: string;
+  /** The place it belongs to, such as `team:core`. */
+  place: Scope;
+  /** `web`, `mcp`, `api`, `cli`, `git`, `run`, or `system`. */
+  route: string;
+  /** The run it came from. */
+  run?: string | null;
+  /** The position in the organization's history. Changes made together have the same one. */
+  seq: number;
+  /** What it happened to, such as `ticket:k3f9`. */
+  subject: string;
+  /** It came from a run that had read or executed untrusted content. */
+  untrusted?: boolean;
+};
 export type DocHit = {
   /** The first line that has one of the words. */
   line: string;
@@ -547,6 +570,23 @@ export interface Ops {
   "access.withdraw_invitation": { input: {
   invitation: string;
 }; output: Record<string, never> };
+  /** What happened in the organization, with who did it and through which route. Ask again with the position it reached to catch up without missing anything. */
+  "activity.list": { input: {
+  /** Changes after this position, oldest first. Left out, it answers the most recent ones, newest first. */
+  after?: number | null;
+  /** Only these kinds, such as `ticket.claimed`. A kind that ends in a dot stands for all that start with it. */
+  kinds?: (string)[];
+  /** 50 if left out, 200 at most. */
+  limit?: number | null;
+  /** Only changes to this object, such as `ticket:k3f9`. */
+  subject?: string | null;
+}; output: {
+  changes: (Change)[];
+  /** There is more after `reached` already. */
+  more: boolean;
+  /** Everything up to here was looked at. Pass it as `after` to go on from here, now or later. */
+  reached: number;
+} };
   /** Every page of the documentation: a guide and a reference for each area, and guides to getting connected. */
   "docs.list": { input: Record<string, never>; output: {
   pages: (DocPage)[];
@@ -838,6 +878,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.tokens": { title: "Access tokens", about: "Access tokens of you or an agent you answer for: what each is limited to and when it was last used.", query: true, destructive: false, needs: [], fields: {"member":"text"} },
   "access.who": { title: "Who did this", about: "The names to show beside something: the member, their sponsor if it is an agent, and the program that acted for them.", query: true, destructive: false, needs: ["member"], fields: {"client":"text","member":"text","run":"text"} },
   "access.withdraw_invitation": { title: "Withdraw invitation", about: "Stops an invitation from being accepted.", query: false, destructive: true, needs: ["invitation"], fields: {"invitation":"text"} },
+  "activity.list": { title: "Activity", about: "What happened in the organization, with who did it and through which route. Ask again with the position it reached to catch up without missing anything.", query: true, destructive: false, needs: [], fields: {"after":"json","kinds":"texts","limit":"json","subject":"text"} },
   "docs.list": { title: "Documentation", about: "Every page of the documentation: a guide and a reference for each area, and guides to getting connected.", query: true, destructive: false, needs: [], fields: {} },
   "docs.read": { title: "Read documentation", about: "One page of the documentation, as Markdown. The names are in the list of pages.", query: true, destructive: false, needs: ["page"], fields: {"page":"text"} },
   "docs.search": { title: "Search documentation", about: "Finds the sections of the documentation that contain all the given words.", query: true, destructive: false, needs: ["words"], fields: {"words":"text"} },

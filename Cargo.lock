@@ -14,6 +14,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "activity"
+version = "0.1.0"
+dependencies = [
+ "kernel",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -33,8 +43,8 @@ name = "app"
 version = "0.1.0"
 dependencies = [
  "access",
+ "activity",
  "docs",
- "events",
  "files",
  "kernel",
  "tickets",
@@ -583,16 +593,6 @@ checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "events"
-version = "0.1.0"
-dependencies = [
- "kernel",
- "schemars",
- "serde",
- "serde_json",
 ]
 
 [[package]]
