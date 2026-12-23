@@ -646,6 +646,8 @@ export type TypeDef = {
   name: string;
 };
 export type VisibilityName = "public" | "organization" | "private" | "sealed";
+/** Whose work it is. */
+export type Whose = "people" | "agents" | "plumbline";
 export type Work = {
   /** Who started it. */
   by: string;
@@ -1037,14 +1039,22 @@ export interface Ops {
   "activity.list": { input: {
   /** Changes after this position, oldest first. Left out, it answers the most recent ones, newest first. */
   after?: number | null;
+  /** Changes before this position, newest first. Pass `earlier` of the page before. */
+  before?: number | null;
+  /** Only what this member did. */
+  by?: string | null;
   /** Only these kinds, such as `ticket.claimed`. A kind that ends in a dot stands for all that start with it. */
   kinds?: (string)[];
   /** 50 if left out, 200 at most. */
   limit?: number | null;
   /** Only changes to this object, such as `ticket:k3f9`. */
   subject?: string | null;
+  /** Only what people did, or agents, or Plumbline by itself. */
+  whose?: Whose | null;
 }; output: {
   changes: (Change)[];
+  /** Pass it as `before` to look further back. Absent at the beginning, and when reading forwards. */
+  earlier?: number | null;
   /** There is more after `reached` already. */
   more: boolean;
   /** Everything up to here was looked at. Pass it as `after` to go on from here, now or later. */
@@ -2753,7 +2763,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.tokens": { title: "Access tokens", about: "Access tokens of you or an agent you answer for: what each is limited to and when it was last used.", query: true, destructive: false, needs: [], fields: {"member":"text"} },
   "access.who": { title: "Who did this", about: "The names to show beside something: the member, their sponsor if it is an agent, and the program that acted for them.", query: true, destructive: false, needs: ["member"], fields: {"client":"text","member":"text","run":"text"} },
   "access.withdraw_invitation": { title: "Withdraw invitation", about: "Stops an invitation from being accepted.", query: false, destructive: true, needs: ["invitation"], fields: {"invitation":"text"} },
-  "activity.list": { title: "Activity", about: "What happened in the organization, with who did it and through which route. Ask again with the position it reached to catch up without missing anything.", query: true, destructive: false, needs: [], fields: {"after":"json","kinds":"texts","limit":"json","subject":"text"} },
+  "activity.list": { title: "Activity", about: "What happened in the organization, with who did it and through which route. Ask again with the position it reached to catch up without missing anything.", query: true, destructive: false, needs: [], fields: {"after":"json","before":"json","by":"text","kinds":"texts","limit":"json","subject":"text","whose":"text"} },
   "code.branches": { title: "Branches", about: "A repository's branches, by name, with the commit each is at.", query: true, destructive: false, needs: ["repo"], fields: {"after":"text","repo":"text","starting":"text"} },
   "code.create": { title: "New repository", about: "Creates an empty repository, with you managing it. Push to it with Git, or add files here.", query: false, destructive: false, needs: ["name"], fields: {"default_branch":"text","description":"text","name":"text","visibility":"text"} },
   "code.push": { title: "Move branches", about: "Creates, moves or deletes branches and tags, to commits that are already in the repository. The rules for each branch apply, as with git push.", query: false, destructive: true, needs: ["repo","moves"], fields: {"all_or_nothing":"flag","moves":"json","received":"text","repo":"text"} },

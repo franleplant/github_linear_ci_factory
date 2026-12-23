@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-83 views and actions. 26 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+83 views and actions. 40 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -33,7 +33,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Change role | Not on screen | `access_set_role` | `plumbline access set-role` |
 | Become sponsor | Not on screen | `access_set_sponsor` | `plumbline access set-sponsor` |
 | Team | Not on screen | `access_team` | `plumbline access team` |
-| Teams | tickets | `access_teams` | `plumbline access teams` |
+| Teams | outgoing, tickets | `access_teams` | `plumbline access teams` |
 | Access tokens | Not on screen | `access_tokens` | `plumbline access tokens` |
 | Who did this | Not on screen | `access_who` | `plumbline access who` |
 | Withdraw invitation | Not on screen | `access_withdraw_invitation` | `plumbline access withdraw-invitation` |
@@ -42,7 +42,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Activity | Not on screen | `activity_list` | `plumbline activity list` |
+| Activity | activity | `activity_list` | `plumbline activity list` |
 
 ## code
 
@@ -79,16 +79,16 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Outgoing address | Not on screen | `outgoing_address` | `plumbline outgoing address` |
-| New outgoing address | Not on screen | `outgoing_create` | `plumbline outgoing create` |
-| Deliveries | Not on screen | `outgoing_deliveries` | `plumbline outgoing deliveries` |
-| Delivery | Not on screen | `outgoing_delivery` | `plumbline outgoing delivery` |
-| Edit outgoing address | Not on screen | `outgoing_edit` | `plumbline outgoing edit` |
-| Outgoing web requests | Not on screen | `outgoing_list` | `plumbline outgoing list` |
-| Remove outgoing address | Not on screen | `outgoing_remove` | `plumbline outgoing remove` |
-| Send again | Not on screen | `outgoing_repeat` | `plumbline outgoing repeat` |
-| Send all that failed again | Not on screen | `outgoing_repeat_failed` | `plumbline outgoing repeat-failed` |
-| Send a test | Not on screen | `outgoing_try` | `plumbline outgoing try` |
+| Outgoing address | outgoing | `outgoing_address` | `plumbline outgoing address` |
+| New outgoing address | outgoing | `outgoing_create` | `plumbline outgoing create` |
+| Deliveries | outgoing | `outgoing_deliveries` | `plumbline outgoing deliveries` |
+| Delivery | outgoing | `outgoing_delivery` | `plumbline outgoing delivery` |
+| Edit outgoing address | outgoing | `outgoing_edit` | `plumbline outgoing edit` |
+| Outgoing web requests | outgoing | `outgoing_list` | `plumbline outgoing list` |
+| Remove outgoing address | outgoing | `outgoing_remove` | `plumbline outgoing remove` |
+| Send again | outgoing | `outgoing_repeat` | `plumbline outgoing repeat` |
+| Send all that failed again | outgoing | `outgoing_repeat_failed` | `plumbline outgoing repeat-failed` |
+| Send a test | outgoing | `outgoing_try` | `plumbline outgoing try` |
 
 ## teams
 
@@ -129,9 +129,9 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Cancel lengthy work | Not on screen | `work_cancel` | `plumbline work cancel` |
-| Lengthy work | Not on screen | `work_get` | `plumbline work get` |
-| All lengthy work | Not on screen | `work_list` | `plumbline work list` |
+| Cancel lengthy work | activity | `work_cancel` | `plumbline work cancel` |
+| Lengthy work | activity | `work_get` | `plumbline work get` |
+| All lengthy work | activity | `work_list` | `plumbline work list` |
 
 ## Left to a person
 

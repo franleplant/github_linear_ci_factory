@@ -7,6 +7,7 @@ import type { LucideIcon } from "lucide-react";
 import { type ComponentType, createContext, type ReactNode, useContext } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router";
 import type { Refused } from "../api/client";
+import type { Happened } from "../api/ops.gen";
 import { t } from "../text";
 import { Notice } from "./states";
 
@@ -25,6 +26,8 @@ export type Kind = {
   look: (id: string) => Promise<Glance>;
   /** Objects whose title or identifier fits, best first. For the command menu. */
   find?: (text: string) => Promise<Found[]>;
+  /** What happened to one, in a sentence that calls it "it": "Builder claimed it". `undefined` if another change made at the same time says it. */
+  happened?: (what: Happened) => ReactNode | undefined;
   /** How people write it in text, with the identifier as the first group: `/#([0-9a-z]{5,12})\b/`. */
   written?: RegExp;
 };

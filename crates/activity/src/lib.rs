@@ -55,18 +55,37 @@ impl From<Happened> for Change {
     }
 }
 
+/// Whose work it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Whose {
+    People,
+    Agents,
+    /// What Plumbline does by itself.
+    Plumbline,
+}
+
 pub struct List;
-#[derive(Serialize, Deserialize, JsonSchema)]
+#[derive(Default, Serialize, Deserialize, JsonSchema)]
 pub struct ListIn {
     /// Changes after this position, oldest first. Left out, it answers the most recent ones, newest first.
     #[serde(default)]
     pub after: Option<u64>,
+    /// Changes before this position, newest first. Pass `earlier` of the page before.
+    #[serde(default)]
+    pub before: Option<u64>,
     /// Only changes to this object, such as `ticket:k3f9`.
     #[serde(default)]
     pub subject: Option<String>,
     /// Only these kinds, such as `ticket.claimed`. A kind that ends in a dot stands for all that start with it.
     #[serde(default)]
     pub kinds: Vec<String>,
+    /// Only what this member did.
+    #[serde(default)]
+    pub by: Option<String>,
+    /// Only what people did, or agents, or Plumbline by itself.
+    #[serde(default)]
+    pub whose: Option<Whose>,
     /// 50 if left out, 200 at most.
     #[serde(default)]
     pub limit: Option<usize>,
@@ -78,6 +97,9 @@ pub struct Changes {
     pub reached: u64,
     /// There is more after `reached` already.
     pub more: bool,
+    /// Pass it as `before` to look further back. Absent at the beginning, and when reading forwards.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earlier: Option<u64>,
 }
 impl Operation for List {
     const NAME: &'static str = "activity.list";
@@ -91,47 +113,102 @@ impl Operation for List {
 const LOOK: usize = 2000;
 const STEP: usize = 200;
 
+/// The changes that were asked for, up to the limit.
+struct Page<'a> {
+    asked: &'a ListIn,
+    limit: usize,
+    found: Vec<Change>,
+}
+impl Page<'_> {
+    /// Takes it if it is wanted. False if it is for another page. Changes made together stay
+    /// together, so a page can be a little over its limit.
+    fn take(&mut self, v: &View, h: Happened) -> Result<bool, Fault> {
+        let c = Change::from(h);
+        if !self.wants(v, &c)? {
+            return Ok(true);
+        }
+        if self.found.len() >= self.limit && self.found.last().is_some_and(|l| l.seq != c.seq) {
+            return Ok(false);
+        }
+        self.found.push(c);
+        Ok(true)
+    }
+    fn wants(&self, v: &View, c: &Change) -> Result<bool, Fault> {
+        let i = self.asked;
+        let kind = |k: &String| *k == c.kind || (k.ends_with('.') && c.kind.starts_with(k.as_str()));
+        if i.subject.as_ref().is_some_and(|s| *s != c.subject)
+            || i.by.as_ref().is_some_and(|b| *b != c.by)
+            || !(i.kinds.is_empty() || i.kinds.iter().any(kind))
+        {
+            return Ok(false);
+        }
+        Ok(match i.whose {
+            None => true,
+            Some(Whose::Plumbline) => c.route == "system",
+            Some(whose) if c.route != "system" => {
+                v.get::<Member>(&c.by)?.is_some_and(|m| m.is_agent() == (whose == Whose::Agents))
+            }
+            Some(_) => false,
+        })
+    }
+    fn last(&self) -> Option<u64> {
+        self.found.last().map(|c| c.seq)
+    }
+}
+
 impl Query for List {
     fn run(v: &View, i: ListIn) -> Result<Changes, Fault> {
-        let limit = i.limit.unwrap_or(50).clamp(1, 200);
-        let wanted = |c: &Change| {
-            i.subject.as_ref().is_none_or(|s| *s == c.subject)
-                && (i.kinds.is_empty()
-                    || i.kinds.iter().any(|k| *k == c.kind || (k.ends_with('.') && c.kind.starts_with(k.as_str()))))
-        };
         let end = v.position()?;
-        let mut found: Vec<Change> = Vec::new();
+        let limit = i.limit.unwrap_or(50).clamp(1, 200);
+        let mut page = Page { asked: &i, limit, found: Vec::new() };
         let Some(from) = i.after else {
-            if let Some(subject) = &i.subject {
-                let all = v.history(subject, None, LOOK)?;
-                let changes = all.into_iter().map(Change::from).filter(&wanted).take(limit).collect();
-                return Ok(Changes { changes, reached: end, more: false });
-            }
-            // Backwards from the end, a stretch at a time.
-            let mut to = end;
-            let first = end.saturating_sub(LOOK as u64);
-            while to > first && found.len() < limit {
-                let start = to.saturating_sub(STEP as u64);
-                let (seen, _) = v.events(start, (to - start) as usize)?;
-                found.extend(seen.into_iter().map(Change::from).filter(&wanted).rev());
-                to = start;
-            }
-            found.truncate(limit);
-            return Ok(Changes { changes: found, reached: end, more: false });
+            let earlier = backwards(v, &mut page, i.before.unwrap_or(end + 1).min(end + 1))?;
+            return Ok(Changes { changes: page.found, reached: end, more: false, earlier });
         };
+        if i.before.is_some() {
+            return Err(Fault::invalid("Send `after` to read forwards or `before` to read backwards, not both."));
+        }
         let mut reached = from;
-        while reached < end && ((reached - from) as usize) < LOOK && found.len() < limit {
+        while reached < end && ((reached - from) as usize) < LOOK && page.found.len() < limit {
             let (seen, at) = v.events(reached, STEP)?;
-            for c in seen.into_iter().map(Change::from).filter(&wanted) {
-                // Changes made together stay together, so a page can be a little over its limit.
-                if found.len() >= limit && found.last().is_some_and(|l| l.seq != c.seq) {
-                    let reached = found.last().map_or(from, |l| l.seq);
-                    return Ok(Changes { changes: found, reached, more: true });
+            for h in seen {
+                if !page.take(v, h)? {
+                    let reached = page.last().unwrap_or(from);
+                    return Ok(Changes { changes: page.found, reached, more: true, earlier: None });
                 }
-                found.push(c);
             }
             reached = at;
         }
-        Ok(Changes { changes: found, reached, more: reached < end })
+        Ok(Changes { changes: page.found, reached, more: reached < end, earlier: None })
     }
+}
+
+/// Fills the page from just before a position, and says where the next one starts.
+fn backwards(v: &View, page: &mut Page, before: u64) -> Result<Option<u64>, Fault> {
+    if let Some(subject) = &page.asked.subject {
+        let all = v.history(subject, Some(before), LOOK)?;
+        let next = if all.len() < LOOK { None } else { all.last().map(|h| h.seq) };
+        for h in all {
+            if !page.take(v, h)? {
+                return Ok(page.last());
+            }
+        }
+        return Ok(next);
+    }
+    // A stretch at a time. `to` is the last position not looked at yet.
+    let mut to = before.saturating_sub(1);
+    let first = to.saturating_sub(LOOK as u64);
+    while to > first && page.found.len() < page.limit {
+        let start = to.saturating_sub(STEP as u64);
+        let (mut seen, _) = v.events(start, (to - start) as usize)?;
+        // Newest first, but what was done together in the order it was done.
+        seen.sort_by_key(|h| u64::MAX - h.seq);
+        for h in seen {
+            if !page.take(v, h)? {
+                return Ok(page.last());
+            }
+        }
+        to = start;
+    }
+    Ok((to > 0).then_some(to + 1))
 }

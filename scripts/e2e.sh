@@ -14,7 +14,8 @@ files=$(mktemp -d)
 E2E_TOKEN=$(target/release/server init --org "$E2E_ORG" --owner "Sam" --files "$files")
 E2E_EMPTY_TOKEN=$(target/release/server init --org empty --owner "Sam" --files "$files")
 export E2E_TOKEN E2E_EMPTY_TOKEN
-target/release/server serve --listen "${E2E_URL#http://}" --web web/dist --files "$files" --copies "$files/copies" &
+# The receiver of outgoing web requests is on this machine too.
+ALLOW_PRIVATE_ADDRESSES=1 target/release/server serve --listen "${E2E_URL#http://}" --web web/dist --files "$files" --copies "$files/copies" &
 server=$!
 trap 'kill $server; rm -rf "$files"' EXIT
 for _ in $(seq 50); do curl -sf "$E2E_URL/api/catalog" >/dev/null && break; sleep 0.1; done

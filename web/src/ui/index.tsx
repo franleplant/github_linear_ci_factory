@@ -13,5 +13,6 @@ export { Loaded, Notice, RefusalText } from "./states";
 export { type Mark, StatusMark, Tag, type Tone } from "./status";
 export { type Area, type Connection, type Found, type Glance, type Kind, Reference, useGlance } from "./things";
 export { Time, useNow } from "./time";
+export { Through } from "./through";
 export { UNDO_SECONDS, toast } from "./toast";
 export { Avatar, Who, useMembers, useNames } from "./who";
