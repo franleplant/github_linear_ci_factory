@@ -174,6 +174,9 @@ fn reports_do_not_count_until_someone_entitled_says_so() {
     let settings =
         |member: &str| json!({ "repo": repo, "settings": { "trusted": [{ "member": member, "tool": "Kani" }] } });
     assert!(refused(l.ask(&ada, "evidence.set_policy", settings(&ada.member))).contains("manage"));
+    // These settings are a rule, so a program does not change them for whoever manages the repository.
+    let program = Actor { in_person: false, ..boss.clone() };
+    assert!(refused(l.ask(&program, "evidence.set_policy", settings(&ada.member))).contains("person"));
     l.ask(&boss, "evidence.set_policy", settings(&ada.member)).unwrap();
     assert_eq!(says(&mut l, &c), (true, "checked_within_limits".into(), false, false));
     // It stays labelled as reported.
