@@ -53,8 +53,10 @@ struct Stream {
 }
 impl Stream {
     async fn open(router: &Router, who: &str, after: Option<u64>) -> Self {
-        let after = after.map_or_else(String::new, |n| format!("?after={n}"));
-        let r = Request::get(format!("/api/v1/r/follow{after}"))
+        Self::open_at(router, who, &after.map_or_else(String::new, |n| format!("?after={n}"))).await
+    }
+    async fn open_at(router: &Router, who: &str, query: &str) -> Self {
+        let r = Request::get(format!("/api/v1/r/follow{query}"))
             .header("authorization", format!("Bearer {}", secret(who)))
             .body(Body::empty())
             .unwrap();
@@ -210,4 +212,151 @@ async fn while_nothing_happens_nobody_asks() {
     let reads = store.reads.load(Ordering::SeqCst) - before;
     println!("300 followers told within {} ms, with {reads} reads", took.as_millis());
     assert!(reads <= 3, "{reads} reads for one event");
+}
+
+/// An open page: the answers it has, and what it is given while it is open.
+struct Page {
+    router: Router,
+    who: &'static str,
+    name: String,
+    stream: Stream,
+    asked: Vec<(&'static str, Value)>,
+    /// The version and the answer, or nothing while access is missing.
+    has: Vec<Option<(u64, Value)>>,
+    given: usize,
+}
+impl Page {
+    async fn open(router: &Router, who: &'static str, name: String, asked: Vec<(&'static str, Value)>) -> Self {
+        let stream = Stream::open_at(router, who, &format!("?page={name}")).await;
+        let mut p = Page { router: router.clone(), who, name, stream, has: vec![None; asked.len()], asked, given: 0 };
+        for n in 0..p.asked.len() {
+            p.read(n).await;
+        }
+        p
+    }
+    async fn read(&mut self, n: usize) {
+        let v = self.ask(n, self.who).await;
+        self.has[n] = v.map(|v| (v["current"].as_u64().expect("it is kept current"), v["output"].clone()));
+    }
+    async fn ask(&self, n: usize, who: &str) -> Option<Value> {
+        let shows: Vec<String> = (0..self.asked.len()).map(|n| n.to_string()).collect();
+        let r = Request::post(format!("/api/v1/r/{}", self.asked[n].0))
+            .header("authorization", format!("Bearer {}", secret(who)))
+            .header("content-type", "application/json")
+            .header("page", &self.name)
+            .header("question", n)
+            .header("shows", shows.join(","))
+            .body(Body::from(self.asked[n].1.to_string()))
+            .unwrap();
+        let r = self.router.clone().oneshot(r).await.unwrap();
+        let ok = r.status().is_success();
+        let bytes = axum::body::to_bytes(r.into_body(), usize::MAX).await.unwrap();
+        ok.then(|| serde_json::from_slice(&bytes).unwrap())
+    }
+    /// Takes in what comes, until nothing has come for `quiet`.
+    async fn take(&mut self, quiet: Duration) {
+        while let Some(e) = self.stream.next(quiet).await {
+            let Some(n) = e["number"].as_u64() else { continue };
+            self.given += 1;
+            let n = usize::try_from(n).unwrap();
+            match e["current"].as_u64() {
+                Some(v) if self.has[n].as_ref().is_none_or(|h| h.0 <= v) => {
+                    self.has[n] = Some((v, e["output"].clone()));
+                }
+                Some(_) => {}
+                None => self.read(n).await,
+            }
+        }
+    }
+}
+async fn person(s: &Side, name: &str) -> String {
+    let members = act(s, "access.members", json!({})).await["items"].as_array().unwrap().clone();
+    let m = members.iter().find(|m| m["name"].as_str().unwrap().eq_ignore_ascii_case(name)).unwrap();
+    m["id"].as_str().unwrap().to_owned()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn open_pages_end_up_with_what_a_fresh_read_gives() {
+    let s = Arc::new(Side::new().await);
+    let (other, _) = another(&s);
+    let mut tickets = Vec::new();
+    for n in 0..6 {
+        let t = act(&s, "tickets.create", json!({ "team": "core", "title": format!("First {n}") })).await;
+        tickets.push(t["id"].as_str().unwrap().to_owned());
+    }
+    let guest = person(&s, "guest").await;
+    act(&s, "access.give", json!({ "place": "team:core", "to": { "member": guest }, "level": "read" })).await;
+    let mut pages = Vec::new();
+    for n in 0..18 {
+        let questions = vec![
+            ("tickets.list", json!({ "team": "core" })),
+            ("tickets.get", json!({ "ticket": tickets[n % 6] })),
+            ("access.members", json!({})),
+            ("access.teams", json!({})),
+        ];
+        let who = ["owner", "guest", "agent"][n % 3];
+        pages.push(Page::open([&s.router, &other][n % 2], who, format!("page-{n}"), questions).await);
+    }
+    let writers = (0..3).map(|w| {
+        let (s, tickets) = (s.clone(), tickets.clone());
+        tokio::spawn(async move {
+            for n in 0..40 {
+                let ticket = &tickets[(n + w) % tickets.len()];
+                act(&s, "tickets.update", json!({ "ticket": ticket, "title": format!("{w} {n}") })).await;
+                act(&s, "tickets.create", json!({ "team": "core", "title": format!("New {w} {n}") })).await;
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+    });
+    let writers: Vec<_> = writers.collect();
+    for p in &mut pages {
+        p.take(Duration::from_millis(50)).await;
+    }
+    for w in writers {
+        w.await.unwrap();
+    }
+    // The guest loses access while their pages are open.
+    act(&s, "access.give", json!({ "place": "team:core", "to": { "member": guest }, "level": "none" })).await;
+    act(&s, "access.create_team", json!({ "name": "Last", "handle": "last" })).await;
+    for p in &mut pages {
+        p.take(Duration::from_secs(1)).await;
+        for (n, (op, input)) in p.asked.iter().enumerate() {
+            let now = s.ask(Way::Api, p.who, op, input, &How::default()).await.ok();
+            assert_eq!(p.has[n].as_ref().map(|h| &h.1), now.as_ref(), "{op} on the page of {}", p.who);
+        }
+        assert!(p.given > 0);
+    }
+    let lost = pages.iter().filter(|p| p.has[1].is_none()).count();
+    assert_eq!(lost, 6, "the pages of the guest show no ticket any more");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_change_costs_work_only_for_pages_that_show_it() {
+    let s = Side::new().await;
+    let (other, store) = another(&s);
+    let mut pages = Vec::new();
+    for n in 0..200 {
+        let t = act(&s, "tickets.create", json!({ "team": "core", "title": format!("Ticket {n}") })).await;
+        let asked = vec![("tickets.get", json!({ "ticket": t["id"] }))];
+        pages.push(Page::open(&other, "owner", format!("page-{n}"), asked).await);
+    }
+    for p in &mut pages {
+        p.take(Duration::from_millis(1)).await;
+    }
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let (before, given) = (store.reads.load(Ordering::SeqCst), pages[7].given);
+    let start = Instant::now();
+    act(&s, "tickets.update", json!({ "ticket": pages[7].asked[0].1["ticket"], "title": "Changed" })).await;
+    while pages[7].has[0].as_ref().unwrap().1["ticket"]["title"] != "Changed" {
+        pages[7].take(Duration::from_millis(20)).await;
+        assert!(start.elapsed() < Duration::from_secs(5));
+    }
+    let took = start.elapsed();
+    let reads = store.reads.load(Ordering::SeqCst) - before;
+    println!("one of 200 pages had the change after {} ms, with {reads} reads", took.as_millis());
+    assert!(reads <= 8, "{reads} reads for a change that one page shows");
+    assert_eq!(pages[7].given, given + 1);
+    // Someone else cannot ask in the name of a page.
+    assert!(pages[3].ask(0, "owner").await.unwrap()["current"].is_u64());
+    assert!(pages[3].ask(0, "agent").await.unwrap()["current"].is_null());
 }

@@ -18,6 +18,7 @@ pub mod mail;
 pub mod mcp;
 pub mod outgoing;
 pub mod outside;
+pub mod pages;
 pub mod scim;
 pub mod sso;
 pub mod upkeep;

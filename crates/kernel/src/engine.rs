@@ -8,7 +8,8 @@ use crate::op::{Fault, OpInfo, RefusalCode, Registry, Run};
 use crate::outbox::{self, Effect};
 use crate::service::Services;
 use crate::store::{Commit, Heard, Store, StoreError};
-use crate::tx::{Happened, State, Tx, View};
+use crate::tx::{HEAD, Happened, State, Tx, View};
+use crate::watch::Footprint;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, VecDeque};
@@ -57,6 +58,26 @@ struct Done {
     asked: String,
     output: Value,
     events: Vec<Event>,
+}
+
+/// What [`Engine::answer`] found.
+#[derive(Clone, Debug)]
+pub struct Answered {
+    pub output: Value,
+    /// The log position it is about.
+    pub seq: u64,
+    /// The version of the state it is about, for [`Engine::written`].
+    pub version: u64,
+    pub from: Footprint,
+}
+
+/// What [`Engine::written`] found.
+#[derive(Clone, Debug, Default)]
+pub struct Written {
+    /// The version of the state now.
+    pub version: u64,
+    /// Nothing if it was too long ago to tell.
+    pub keys: Option<Vec<Vec<u8>>>,
 }
 
 /// What [`Engine::tell`] found.
@@ -108,7 +129,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 fn head(state: &State) -> Result<Head, Fault> {
-    Ok(state.get_raw(&encode("head"))?.map(|b| serde_json::from_slice(&b)).transpose()?.unwrap_or_default())
+    Ok(state.get_raw(&encode(HEAD))?.map(|b| serde_json::from_slice(&b)).transpose()?.unwrap_or_default())
 }
 
 /// Runs `f`, and marks the run asking if that read untrusted content, in the same commit as what
@@ -238,8 +259,20 @@ impl Engine {
         realm: &str,
         actor: Actor,
         now: u64,
-        mut f: impl FnMut(&View) -> Result<T, Fault>,
+        f: impl FnMut(&View) -> Result<T, Fault>,
     ) -> Result<(T, u64), Fault> {
+        self.look_at(realm, actor, now, f, |_, _| ()).map(|(seen, seq, ())| (seen, seq))
+    }
+    /// The same, and `after` is given the version that was looked at and all that was read.
+    fn look_at<T, U: Default>(
+        &self,
+        realm: &str,
+        actor: Actor,
+        now: u64,
+        mut f: impl FnMut(&View) -> Result<T, Fault>,
+        after: impl Fn(u64, State) -> U,
+    ) -> Result<(T, u64, U), Fault> {
+        let mut kept = U::default();
         let mut result = Err(Fault::Broken("the store did not read".into()));
         let mut read_untrusted = false;
         self.store.read(realm, &mut |snapshot| {
@@ -251,12 +284,37 @@ impl Engine {
                 read_untrusted = view.in_untrusted_run() && !before;
                 Ok((seen?, h.seq))
             });
+            kept = after(snapshot.version(), state);
             Ok(())
         })?;
         if read_untrusted {
             self.mark_untrusted(realm, &actor, now)?;
         }
-        result
+        result.map(|(seen, seq)| (seen, seq, kept))
+    }
+    /// The answer to something that changes nothing, and what it was made from, so that whoever
+    /// shows it knows when to ask again. See [`crate::watch`].
+    pub fn answer(&self, realm: &str, actor: Actor, op: &str, input: &Value, now: u64) -> Result<Answered, Fault> {
+        let not_a_question = || Fault::invalid(format!("{op} is not something to read."));
+        let op = self.registry.ops.get(op).ok_or_else(not_a_question)?;
+        let Run::Query(f) = op.run else { return Err(not_a_question()) };
+        op.belongs_in(realm)?;
+        let ask = |view: &View| {
+            access::may_run(view.state, view.actor(), op.name)?;
+            f(view, input.clone())
+        };
+        let from = |version, state: State| (version, state.into_footprint());
+        let (output, seq, (version, from)) = self.look_at(realm, actor, now, ask, from)?;
+        Ok(Answered { output, seq, version, from })
+    }
+    /// What was written to an organization's state after version `since`.
+    pub fn written(&self, realm: &str, since: u64) -> Result<Written, Fault> {
+        let mut found = Written::default();
+        self.store.read(realm, &mut |s| {
+            found = Written { version: s.version(), keys: s.written(since)? };
+            Ok(())
+        })?;
+        Ok(found)
     }
 
     /// The member and limits behind an access token, if it is good (ACC-6).
@@ -603,7 +661,7 @@ impl Engine {
         };
         record.hash = record.compute_hash()?;
         *head = Head { hash: record.hash.clone(), ..next };
-        state.put_raw(encode("head"), Some(serde_json::to_vec(&*head)?));
+        state.put_raw(encode(HEAD), Some(serde_json::to_vec(&*head)?));
         state.accept();
         log.push(record);
         Ok(Reply { seq, output, events, repeated: false })

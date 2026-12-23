@@ -49,6 +49,9 @@ pub struct After {
     after: Option<u64>,
     /// Only events about this object.
     subject: Option<String>,
+    /// A name for this connection, new each time and hard to guess. Requests that give it in the header
+    /// `page` are answered again here, as events called `read`. See [`crate::pages`].
+    page: Option<String>,
 }
 pub async fn follow(
     State(s): State<Shared>,
@@ -67,23 +70,34 @@ pub async fn follow(
         (None, Err(f)) => return fault(f),
     };
     let (send, receive) = channel::<Result<Event, Infallible>>(WAITING);
-    let follower = Follower { actor: Mutex::new(actor.clone()), subject: q.subject, to: send, doubt: Notify::new() };
+    let follower = Follower {
+        actor: Mutex::new(actor.clone()),
+        subject: q.subject,
+        to: send,
+        doubt: Notify::new(),
+        end: Notify::new(),
+    };
     let follower = Arc::new(follower);
     let f = Arc::clone(&follower);
+    // Before the stream begins, so that whoever sees it begin can count on it.
+    if let Some(name) = &q.page {
+        s.pages.open(&s.live, &org, name, &follower);
+    }
+    let name = q.page.unwrap_or_default();
     tokio::spawn(async move {
         // What was missed, at the pace of whoever missed it.
         let mut more = true;
         while more {
             let (engine, realm, a, now) = (s.clone(), org.clone(), actor.clone(), s.now());
             let told = work(move || engine.tell(&realm, &[(a, after)], STRETCH, now)).await;
-            let Ok(told) = told else { return };
+            let Ok(told) = told else { return s.pages.close(&org, &name, &f) };
             for happened in told.shown[0].iter().map(|n| &told.happened[*n]) {
                 if follower.subject.as_ref().is_some_and(|s| *s != happened.event.subject) {
                     continue;
                 }
                 let event = Event::default().id(happened.seq.to_string()).data(json!(happened).to_string());
                 if follower.to.send(Ok(event)).await.is_err() {
-                    return;
+                    return s.pages.close(&org, &name, &f);
                 }
             }
             (after, more) = (told.at, told.more);
@@ -101,6 +115,7 @@ pub async fn follow(
             last = Instant::now();
         }
         s.live.leave(&org, &f);
+        s.pages.close(&org, &name, &f);
     });
     stream(receive)
 }

@@ -34,6 +34,8 @@ pub struct Follower {
     pub to: Line,
     /// Set when something happened that may have signed them out.
     pub doubt: Notify,
+    /// Set when it could not be told everything, so that it has to start again.
+    pub end: Notify,
 }
 
 #[derive(Default)]
@@ -176,12 +178,13 @@ impl Live {
 
 impl Follower {
     /// Returns when it should be checked that they are still signed in: soon after something about
-    /// access changed, and otherwise every `often`. False if they left.
+    /// access changed, and otherwise every `often`. False if they left or have to.
     pub async fn check(&self, last: Instant, often: Duration) -> bool {
         tokio::select! {
             () = self.doubt.notified() => true,
             () = sleep_until(last + often) => true,
             () = self.to.closed() => false,
+            () = self.end.notified() => false,
         }
     }
 }

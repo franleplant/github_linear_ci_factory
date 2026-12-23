@@ -20,6 +20,7 @@ pub mod service;
 pub mod store;
 pub mod trust;
 pub mod tx;
+pub mod watch;
 
 pub use access::{Actor, Author, Caps, Client, Grant, Member, MemberKind, Organization, Place, Scope, Subject, Token};
 pub use engine::{Engine, Reply, Request};
