@@ -5,6 +5,7 @@
 //! adds a few records and not ten thousand.
 
 use crate::engine::{Attempt, Doing};
+use crate::in_code::Repositories;
 use crate::model::*;
 use crate::ops::{operation, workflow};
 use files::store::Files;
@@ -431,8 +432,8 @@ pub struct ResultsIn {
     /// The step's position, from `runs.get`. All steps if left out.
     #[serde(default)]
     pub at: Option<u64>,
-    /// The commit to compare with, such as where the branch began. The run of the same step before
-    /// this one, if left out or if that commit has no results.
+    /// The commit to compare with, such as where the branch began. If left out, or if that commit has
+    /// no results: the latest run before this one for the default branch, or else the one before.
     #[serde(default)]
     pub base: Option<String>,
     /// Only tests with this in their name.
@@ -474,6 +475,13 @@ pub enum Change {
     Unskipped,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "TestBase")]
+pub struct Base {
+    pub run: String,
+    /// The version it was about, if it was about code.
+    pub commit: Option<String>,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "TestResults")]
 pub struct ResultsOut {
     pub passed: u64,
@@ -483,7 +491,7 @@ pub struct ResultsOut {
     /// Tests that the base had and this run does not.
     pub gone: Vec<String>,
     /// The run it was compared with.
-    pub compared_with: Option<String>,
+    pub compared_with: Option<Base>,
     pub tests: Vec<Line>,
     /// How many match, of which `tests` shows the first.
     pub matching: usize,
@@ -526,7 +534,8 @@ impl Query for Results {
         for step in &steps {
             let base = base(v, &run, step, i.base.as_deref())?;
             for s in &base {
-                out.compared_with = Some(s.run.clone());
+                let commit = s.contents.as_ref().map(|c| c.commit.clone());
+                out.compared_with = Some(Base { run: s.run.clone(), commit });
                 for c in s.cases(v)? {
                     old.insert((step.clone(), s.item, c.test), c.outcome);
                 }
@@ -569,7 +578,24 @@ impl Query for Results {
         Ok(out)
     }
 }
-/// The results to compare with: of the latest run on `commit`, or of the one before `run`.
+/// The first version among the latest few that is on the default branch.
+fn on_default(v: &View, all: &[Suite]) -> Result<Option<String>, Fault> {
+    let mut seen = BTreeSet::new();
+    for c in all.iter().filter_map(|s| s.contents.as_ref()) {
+        if seen.len() == 20 || !seen.insert(&c.commit) {
+            continue;
+        }
+        let (Some(newest), Ok(code)) = (Repositories::newest(v, &c.repo)?, v.service::<Repositories>()) else {
+            continue;
+        };
+        if code.0.between(v, &c.repo, Some(&newest.commit), &c.commit)?.is_empty() {
+            return Ok(Some(c.commit.clone()));
+        }
+    }
+    Ok(None)
+}
+/// The results to compare with: of the latest run on `commit`, or of the latest one before `run` that
+/// was about the default branch, because other branches have changes that this one does not.
 pub(crate) fn base(v: &View, run: &Run, step: &str, commit: Option<&str>) -> Result<Vec<Suite>, Fault> {
     let mut all = Vec::new();
     if let Some(c) = commit {
@@ -579,6 +605,9 @@ pub(crate) fn base(v: &View, run: &Run, step: &str, commit: Option<&str>) -> Res
         all = v.by::<Suite>("latest", &(&run.workflow, step), None, 400)?.items;
         let first = all.iter().filter(|s| s.run == run.id).map(|s| s.seq).min().unwrap_or(u64::MAX);
         all.retain(|s| s.seq < first);
+        if let Some(on) = on_default(v, &all)? {
+            all.retain(|s| s.contents.as_ref().is_some_and(|c| c.commit == on));
+        }
     }
     all.retain(|s| s.run != run.id);
     let Some(latest) = all.first().map(|s| s.run.clone()) else { return Ok(Vec::new()) };

@@ -673,9 +673,9 @@ test("a test that cannot be relied on is found, looked into, and set aside for a
   const machine = await Machine.attach(request, owner, "tester", place);
   const text = `name = "Test the clock"\non = [{ by_hand = true }]\n[[steps]]\nid = "test"\nrun = "make test"\nkeep = [{ path = "results/*.xml", format = "junit" }]\n`;
   const w = await owner.use("workflows_save", { place, text, on: true });
-  repo.push("Start", { a: "a\n" });
-  const once = async (failing: string[]) => {
-    const run = await owner.use("workflows_start", { workflow: w.id });
+  const main = repo.push("Start", { a: "a\n" });
+  const once = async (failing: string[], commit?: string) => {
+    const run = await owner.use("workflows_start", { workflow: w.id, ...(commit ? { contents: { repo: repo.id, commit } } : {}) });
     const step = await machine.take();
     await machine.keep(step, "results/clock.xml", cases(failing));
     await machine.finish(step, failing.length === 0, failing.length ? { note: "The command ended with 1.", by_command: true } : {});
@@ -696,6 +696,17 @@ test("a test that cannot be relied on is found, looked into, and set aside for a
   await look(page);
   await page.screenshot({ path: "../evidence-out/test-history.png" });
   await page.keyboard.press("Escape");
+
+  await once([]);
+  repo.git("checkout", "-q", "-b", "faster");
+  await once(["pays by card"], repo.push("Skip a check", { a: "b\n" }));
+  const later = await once(["pays by card"], repo.push("Change nothing that matters", { b: "b\n" }));
+  await open(page, `workflows/run/${later}`);
+  await expect(page.locator(".test").first()).toContainText("pays by card");
+  await expect(page.locator(".test").first()).toContainText("Passed before");
+  await expect(page.getByText(`Compared with ${main.slice(0, 8)}`)).toBeVisible();
+  await say(page, "On a branch, tests are compared with the main branch. This one was broken by the branch, two commits ago.");
+  await look(page);
   await open(page, `workflows/tests?in=${encodeURIComponent(place)}`);
   await say(page, "It is on the list of unreliable tests, with someone who looks after it.");
   await page.getByRole("button", { name: "Set test aside" }).click();

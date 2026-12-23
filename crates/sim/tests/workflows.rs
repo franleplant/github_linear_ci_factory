@@ -431,3 +431,33 @@ fn a_failed_step_is_tried_later_and_later_let_go_or_cleaned_up_after() {
     let run = o.ok("runs.get", json!({ "run": o.runs(&w)[0]["id"] }));
     assert_eq!((rest, &run["run"]["state"]), (vec!["told".to_owned(), "tidy".to_owned()], &json!("failed")), "{run:#}");
 }
+
+/// CI-18: what was used is counted from the times things really took.
+#[test]
+fn usage_adds_up_by_workflow_place_and_day_and_suggests_what_would_help() {
+    let o = Org::new();
+    let w = o.on("name = 'Slow'\non = [{ by_hand = true }]\n[[steps]]\nid = 'a'\nrun = 'a'\n");
+    for n in 0..5 {
+        o.ok("workflows.start", json!({ "workflow": w }));
+        o.settle();
+        o.later(4);
+        let work = o.take("M");
+        for _ in 0..4 {
+            o.now.set(o.now.get() + MINUTE / 2);
+            o.settle();
+            o.machine("M", "machines.renew", json!({ "attempt": work[0]["attempt"] }));
+        }
+        let end = json!({ "attempt": work[0]["attempt"], "ok": n > 0, "by_command": true });
+        o.machine("M", "machines.finish", end);
+        o.settle();
+    }
+    let used = o.ok("usage.get", json!({ "place": "team:core" }));
+    let (all, minutes) = (&used["all"], |v: &Value| v.as_u64().unwrap() / MINUTE);
+    assert_eq!((&all["runs"], &all["succeeded"], &all["failed"]), (&json!(5), &json!(4), &json!(1)));
+    assert_eq!((minutes(&all["waited"]), minutes(&all["worked"])), (20, 10));
+    // Two minutes on a small machine, five times.
+    assert_eq!(all["cost"], 5 * 2 * 6_000);
+    assert_eq!((&used["by_workflow"][0]["name"], &used["by_workflow"][0]["sum"]), (&json!("Slow"), all));
+    assert_eq!((&used["by_place"][0]["id"], &used["by_day"][0]["sum"]), (&json!("team:core"), all));
+    assert_eq!(used["suggestions"][0]["name"], "Slow", "{used:#}");
+}

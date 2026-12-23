@@ -1,6 +1,7 @@
 // What single tests did: in one run, over time, and which cannot be relied on (CI-7, CI-8).
 import { FlaskConical } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { Link } from "react-router";
 import { useRead } from "../../api/client";
 import type { StepRun, TestChange, TestLine, TestOutcome, UnreliableTest } from "../../api/ops.gen";
 import { plural, rich, shortDate, t } from "../../text";
@@ -137,7 +138,9 @@ export function TestResults(p: { run: string; workflow: string; parts: StepRun[]
             ))}
           <span className="muted">{t("{time} in all", { time: took(r.millis) })}</span>
           {r.compared_with && (
-            <span className="muted">{rich("Compared with {commit}", { commit: <Commit id={r.compared_with} /> })}</span>
+            <span className="muted">
+              {rich("Compared with {run}", { run: <Link to={`/workflows/run/${r.compared_with.run}`}>{r.compared_with.commit ? <Commit id={r.compared_with.commit} /> : t("the run before")}</Link> })}
+            </span>
           )}
         </span>
       </div>

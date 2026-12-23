@@ -1,7 +1,7 @@
 //! What runs took: time, cost, waiting and how they ended, for each workflow and day (CI-18). It is
 //! added up when a run ends, so that a question about a year reads a few hundred records.
 
-use crate::definition::Definition;
+use crate::definition::{Definition, Kind};
 use crate::engine::version;
 use crate::model::*;
 use crate::ops::operation;
@@ -26,7 +26,8 @@ pub struct Sum {
     pub succeeded: u64,
     pub failed: u64,
     pub cancelled: u64,
-    /// Milliseconds spent running.
+    /// Milliseconds that steps worked, added up also where they worked at once. Steps that wait for a
+    /// time, a person or another workflow are left out.
     pub worked: u64,
     /// Milliseconds that work was ready and had to wait: for its turn, or for a machine.
     pub waited: u64,
@@ -87,14 +88,19 @@ pub(crate) fn count(tx: &mut Tx, run: &Run, steps: &[StepRun]) -> Result<(), Fau
         succeeded: is(RunState::Succeeded),
         failed: is(RunState::Failed),
         cancelled: is(RunState::Cancelled),
-        worked: run.worked,
+        worked: 0,
         waited: run.waited + run.started_at.unwrap_or(tx.now()).saturating_sub(run.created_at),
         cost: steps.iter().map(|s| s.cost).sum(),
     });
     // The step itself stands for its items, which would count twice.
-    for s in steps.iter().filter(|s| s.items.is_none() && s.reused_from.is_none() && s.state != StepState::Skipped) {
+    let idle = |s: &StepRun| matches!(s.kind, Kind::Wait | Kind::Ask | Kind::Workflow);
+    let counts =
+        |s: &&StepRun| s.items.is_none() && s.reused_from.is_none() && s.state != StepState::Skipped && !idle(s);
+    for s in steps.iter().filter(counts) {
         if let (Some(from), Some(to)) = (s.started_at, s.ended_at) {
-            *t.steps.entry(s.id.clone()).or_default() += to.saturating_sub(from);
+            let ms = to.saturating_sub(from);
+            t.sum.worked += ms;
+            *t.steps.entry(s.id.clone()).or_default() += ms;
         }
     }
     tx.put(&t)

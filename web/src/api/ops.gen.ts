@@ -1856,6 +1856,11 @@ export type Template = {
   parameters: (Parameter)[];
   team: string;
 };
+export type TestBase = {
+  /** The version it was about, if it was about code. */
+  commit?: string | null;
+  run: string;
+};
 export type TestChange = "same" | "new" | "broken" | "fixed" | "skipped" | "unskipped" | "unknown";
 /** One test in one attempt. */
 export type TestLine = {
@@ -2146,7 +2151,7 @@ export type UsageSum = {
   succeeded: number;
   /** Milliseconds that work was ready and had to wait: for its turn, or for a machine. */
   waited: number;
-  /** Milliseconds spent running. */
+  /** Milliseconds that steps worked, added up also where they worked at once. Steps that wait for a time, a person or another workflow are left out. */
   worked: number;
 };
 /** An image that a step ran in, or that of a service it used. */
@@ -5279,7 +5284,7 @@ export interface Ops {
   "tests.results": { input: {
   /** The step's position, from `runs.get`. All steps if left out. */
   at?: number | null;
-  /** The commit to compare with, such as where the branch began. The run of the same step before this one, if left out or if that commit has no results. */
+  /** The commit to compare with, such as where the branch began. If left out, or if that commit has no results: the latest run before this one for the default branch, or else the one before. */
   base?: string | null;
   /** At most this many. 200 if left out. */
   limit?: number | null;
@@ -5290,7 +5295,7 @@ export interface Ops {
   slowest?: boolean;
 }; output: {
   /** The run it was compared with. */
-  compared_with?: string | null;
+  compared_with?: TestBase | null;
   failed: number;
   /** Tests that the base had and this run does not. */
   gone: (string)[];
