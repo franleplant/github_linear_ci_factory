@@ -186,6 +186,53 @@ pub struct EvidenceDemand {
     pub at_least: Strength,
 }
 
+/// Whether approvals by agents count. One that a program gives with a person's access token is not
+/// the person's own, so it counts like an agent's (ACC-11).
+#[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentApprovals {
+    #[default]
+    Never,
+    Always,
+    /// Only for changes that touch nothing but paths these patterns cover, such as `docs/**`.
+    Within(Vec<String>),
+}
+
+/// Which approvals count, and what else has to be settled in review (PR-5, PR-6, PR-11).
+#[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+pub struct ReviewRules {
+    #[serde(default)]
+    pub agents: AgentApprovals,
+    /// Agents with the same sponsor count as independent of each other and of their sponsor.
+    #[serde(default)]
+    pub same_sponsor: bool,
+    /// Approvals by those who asked for the work or sponsor it do not count.
+    #[serde(default)]
+    pub not_by_askers: bool,
+    /// An approval goes on counting after new commits.
+    #[serde(default)]
+    pub keep: bool,
+    /// Threads begun by people have to be resolved.
+    #[serde(default)]
+    pub threads: bool,
+    /// A pull request that merges by itself may contain what nobody with write access accepted.
+    /// It will then run with this branch's secrets (ACC-14).
+    #[serde(default)]
+    pub allow_untrusted: bool,
+}
+
+/// How a pull request's commits are put on a branch (MQ-11).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Method {
+    /// All of them, with a commit that joins the two.
+    Merge,
+    /// One commit with everything.
+    Squash,
+    /// All of them, made again on top of the branch.
+    Rebase,
+}
+
 /// What a rule asks of the branches it covers. Several rules can cover one branch, and then all
 /// of them hold.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -211,6 +258,12 @@ pub struct BranchRule {
     /// How many approvals a pull request needs.
     #[serde(default)]
     pub approvals: u32,
+    #[serde(default)]
+    pub review: ReviewRules,
+    /// Left out: squash where merge commits are not allowed, and a merge commit elsewhere. Where
+    /// several rules say, the one set last counts.
+    #[serde(default)]
+    pub method: Option<Method>,
     /// No merge commits.
     #[serde(default)]
     pub linear: bool,

@@ -57,6 +57,11 @@ pub trait Code: Send + Sync {
     fn files(&self, v: &View, repo: &str, commit: &str) -> Result<Vec<String>, Fault>;
     /// What a file says. None if there is none, or if it is not a short text.
     fn text(&self, v: &View, repo: &str, commit: &str, path: &str) -> Result<Option<String>, Fault>;
+    /// What failed before in this workflow and has to pass on this version, because a merge queue
+    /// tests a pull request that it failed for (MQ-5).
+    fn cases(&self, _: &View, _workflow: &str, _: &Contents) -> Result<Vec<FailedCase>, Fault> {
+        Ok(Vec::new())
+    }
 }
 #[derive(Clone)]
 pub struct Repositories(pub Arc<dyn Code>);

@@ -26,7 +26,7 @@ const AGAIN: usize = 7;
 const LOST: usize = 8;
 
 fn server(store: &Arc<FaultyStore>) -> Engine {
-    Engine::new(app::registry(), store.clone()).with(Vault::new(vec![[3; 32]]).unwrap())
+    app::engine(store.clone(), files::store::Files::memory()).with(Vault::new(vec![[3; 32]]).unwrap())
 }
 
 struct Sim {

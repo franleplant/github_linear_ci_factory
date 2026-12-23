@@ -243,6 +243,12 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     // A test waits for nothing, and nothing waits for it.
     let about = if s.trial.is_some() { format!("test:{id}") } else { about };
     let untrusted = s.untrusted || !s.contents.as_ref().map_or(Ok(true), |c| is_trusted(tx, c))?;
+    let mut cases = s.cases;
+    if let (Some(c), Ok(r)) = (&s.contents, tx.service::<Repositories>()) {
+        cases.extend(r.0.cases(tx, &w.id, c)?);
+        cases.sort();
+        cases.dedup();
+    }
     let overlap = if alone { runs::Overlap::Wait } else { d.limits.overlap.into() };
     let older = tx.by::<Run>("unfinished", &(&w.id, &about), None, usize::MAX)?.items;
     match runs::admit(overlap, !older.is_empty()) {
@@ -280,7 +286,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         asked_by: s.asked_by,
         untrusted,
         edited: s.edited,
-        cases: s.cases,
+        cases,
         deploys: s.deploys,
         behind: s.behind,
         trial: s.trial.as_ref().map(|(t, _)| t.clone()),

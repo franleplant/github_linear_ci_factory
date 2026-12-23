@@ -263,7 +263,7 @@ async fn a_kept_file_is_there_until_its_day() {
     // The door has a clock of its own, so the days count from what it wrote.
     let until = |name: &str| files().iter().find(|f| f["name"] == name).unwrap()["until"].as_u64().unwrap();
     let (short, usual) = (until("report.html"), until("log.txt"));
-    assert_eq!((usual - short).div_ceil(DAY), 28, "30 days if nothing else is said");
+    assert_eq!((usual - short + DAY / 2) / DAY, 28, "30 days if nothing else is said");
     let left = |at: u64| {
         while s.engine.ring("r", workflows::kept::EXPIRE, at).unwrap() {}
         files().len()

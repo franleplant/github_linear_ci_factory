@@ -1,101 +1,153 @@
-// A machine that does the steps of workflows, for scripts that show runs. It takes work, writes to
-// the log and answers through the same operations as the runner program. What commands really do is
-// tested with the runner itself, by scripts/check.sh runner.
+// Real code and a real machine for recordings: commits are pushed with git, and the checks of a
+// workflow run as commands on exactly the commit that they are about. It takes work the way the
+// runner program does, one step at a time when the script says so, so that a film can follow.
+import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { type Socket, connect } from "node:net";
-import type { APIRequestContext } from "@playwright/test";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { type Agent, org } from "./product";
 
-type Attempt = { run: string; at: number; item: number; attempt: number };
+const base = process.env.E2E_URL ?? "http://127.0.0.1:8080";
+const token = process.env.E2E_TOKEN ?? "";
+const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
 
-export class Machine {
-  private readonly parts = new Map<Attempt, number>();
-  private constructor(
-    private readonly request: APIRequestContext,
-    private readonly owner: Agent,
-    private readonly machine: string,
-    private readonly key: string,
-  ) {}
+/** Git, without the settings of whoever runs it. */
+function git(at: string, ...args: string[]): string {
+  const env = {
+    PATH: process.env.PATH,
+    HOME: at,
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_TERMINAL_PROMPT: "0",
+    GIT_AUTHOR_NAME: "Sam",
+    GIT_AUTHOR_EMAIL: "sam@example.com",
+    GIT_COMMITTER_NAME: "Sam",
+    GIT_COMMITTER_EMAIL: "sam@example.com",
+  };
+  return execFileSync("git", args, { cwd: at, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+}
 
-  static async attach(request: APIRequestContext, owner: Agent, name: string, place = "org", group = ""): Promise<Machine> {
-    const key = randomBytes(32).toString("hex");
-    const { id } = await owner.use("machines_add", { name, place, group, hash: createHash("sha256").update(key).digest("hex") });
-    return new Machine(request, owner, id, key);
+export type Files = Record<string, string>;
+
+/** A repository with a working copy. */
+export class Code {
+  readonly id: string;
+  private readonly at: string;
+  private constructor(id: string, at: string) {
+    this.id = id;
+    this.at = at;
   }
-  private get me() {
-    return { machine: this.machine, key: this.key };
+
+  static async create(boss: Agent, name: string, files: Files): Promise<Code> {
+    const { id } = await boss.use("code_create", { name });
+    const at = mkdtempSync(join(tmpdir(), "copy-"));
+    const code = new Code(id, at);
+    git(at, "init", "-q", "-b", "main");
+    git(at, "remote", "add", "origin", base.replace("://", `://me:${token}@`) + `/git/${org}/${name}`);
+    code.commit(files, "Begin");
+    git(at, "push", "-q", "origin", "main");
+    return code;
   }
 
-  /** Waits for a step to do besides those it is `doing`, and takes it. */
-  async take(...doing: Attempt[]): Promise<Attempt> {
-    for (let tries = 0; tries < 50; tries++) {
-      const { work } = await this.owner.use("machines_take", { ...this.me, doing });
-      if (work) return work.attempt as Attempt;
-      await new Promise((r) => setTimeout(r, 100));
+  private commit(files: Files, message: string): void {
+    for (const [name, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(this.at, name)), { recursive: true });
+      writeFileSync(join(this.at, name), text);
     }
-    throw new Error("There was no work to take.");
+    git(this.at, "add", "-A");
+    git(this.at, "commit", "-q", "-m", message);
   }
-  async say(attempt: Attempt, text: string): Promise<void> {
-    const part = this.parts.get(attempt) ?? 0;
-    this.parts.set(attempt, part + 1);
-    await this.owner.use("machines_say", { ...this.me, attempt, part, text });
+  /** Pushes a commit to a branch, which starts from `from` if it is new. */
+  push(branch: string, files: Files, message: string, from = "origin/main"): string {
+    const known = git(this.at, "branch", "--list", branch) !== "";
+    git(this.at, "checkout", "-q", ...(known ? [branch] : ["-b", branch, from]));
+    this.commit(files, message);
+    git(this.at, "push", "-q", "origin", branch);
+    return git(this.at, "rev-parse", "HEAD");
   }
-  async finish(attempt: Attempt, ok: boolean, more: { note?: string; output?: unknown; by_command?: boolean; images?: { name: string; digest: string }[] } = {}): Promise<void> {
-    await this.owner.use("machines_finish", { ...this.me, attempt, ok, ...more });
+  /**
+   * Runs a command on a commit, as a machine would, and says whether it passed. `cases` are lines
+   * for the file CASES, as the runner writes it, and `keep` are files wanted afterwards.
+   */
+  run(commit: string, command: string, cases = "", keep: string[] = []): { ok: boolean; said: string; kept: Files } {
+    const at = mkdtempSync(join(tmpdir(), "run-"));
+    const kept = (): Files => Object.fromEntries(keep.filter((k) => existsSync(join(at, "code", k))).map((k) => [k, readFileSync(join(at, "code", k), "utf8")]));
+    try {
+      writeFileSync(join(at, "cases"), cases);
+      git(this.at, "fetch", "-q", "origin", commit);
+      git(this.at, "worktree", "add", "-q", "--detach", join(at, "code"), commit);
+      const said = execFileSync("sh", ["-c", command], { cwd: join(at, "code"), env: { ...process.env, CASES: join(at, "cases") }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+      return { ok: true, said, kept: kept() };
+    } catch (e) {
+      const { stdout = "", stderr = "", status } = e as { stdout?: string; stderr?: string; status?: number };
+      if (typeof status !== "number") throw e;
+      return { ok: false, said: stdout + stderr, kept: kept() };
+    } finally {
+      rmSync(at, { recursive: true, force: true });
+      git(this.at, "worktree", "prune");
+    }
   }
-  /** Leaves a file behind, as the step's first `keep` asks or another. */
-  async keep(attempt: Attempt, name: string, contents: string | Buffer, which = 0): Promise<void> {
-    const params = { ...attempt, name, keep: which };
-    const answer = await this.request.post(`/machines/${org}/files`, { headers: { authorization: `Machine ${this.machine}:${this.key}` }, params, data: contents });
-    if (!answer.ok()) throw new Error(await answer.text());
+  /** A file as it is on a branch of the server now. */
+  read(branch: string, file: string): string {
+    git(this.at, "fetch", "-q", "origin", branch);
+    return git(this.at, "show", `FETCH_HEAD:${file}`);
   }
+  remove(): void {
+    rmSync(this.at, { recursive: true, force: true });
+  }
+}
 
-  /** Holds a line for each visitor who may come, and says that they can. */
-  private async open(attempt: Attempt, meet: (line: WebSocket) => (data: string | ArrayBuffer) => void): Promise<void> {
-    const params = new URLSearchParams(Object.entries(attempt).map(([k, v]) => [k, String(v)]));
-    const url = `${process.env.E2E_URL?.replace(/^http/, "ws")}/machines/${org}/line?${params}`;
-    // Node's own, which can send headers, unlike a browser's.
-    const Line = WebSocket as unknown as new (url: string, more: { headers: Record<string, string> }) => WebSocket;
-    const hold = () => {
-      const line = new Line(url, { headers: { authorization: `Machine ${this.machine}:${this.key}` } });
-      line.binaryType = "arraybuffer";
-      let visited: ((data: string | ArrayBuffer) => void) | undefined;
-      line.onmessage = (m) => {
-        if (visited) return visited(m.data);
-        visited = meet(line);
-        hold();
-      };
-    };
-    for (let i = 0; i < 6; i++) hold();
-    await this.owner.use("machines_ready", { ...this.me, attempt });
+/** Runs the commands of workflows, when told to. */
+export class Machine {
+  private readonly boss: Agent;
+  private readonly code: Code;
+  private readonly me: { machine: string; key: string };
+  private constructor(boss: Agent, code: Code, me: { machine: string; key: string }) {
+    this.boss = boss;
+    this.code = code;
+    this.me = me;
   }
-  /** Lets visitors reach a program at a port of this computer. */
-  async serve(attempt: Attempt, port: number): Promise<void> {
-    await this.open(attempt, (line) => {
-      const program: Socket = connect(port, "127.0.0.1");
-      program.on("data", (d) => line.send(d));
-      program.on("end", () => line.send("end"));
-      program.on("error", () => line.close());
-      return (d) => (typeof d === "string" ? program.end() : program.write(Buffer.from(d)));
-    });
+  static async attach(boss: Agent, code: Code): Promise<Machine> {
+    const key = randomBytes(32).toString("hex");
+    const place = `repo:${code.id}`;
+    const made = await boss.use("machines_add", { place, name: "Build machine", hash: sha256(key) });
+    return new Machine(boss, code, { machine: made.id, key });
   }
-  /** Shows `banner` at a terminal, and what `answer` gives for each command that is typed. */
-  async terminal(attempt: Attempt, banner: string, answer: (command: string) => string): Promise<void> {
-    await this.open(attempt, (line) => {
-      line.send(Buffer.from(banner));
-      let typed = "";
-      return (d) => {
-        if (typeof d === "string") return;
-        for (const c of Buffer.from(d).toString()) {
-          if (c === "\r") {
-            line.send(Buffer.from(`\r\n${answer(typed)}`));
-            typed = "";
-          } else {
-            typed += c;
-            line.send(Buffer.from(c));
-          }
-        }
-      };
-    });
+  /** Gives the server a file that a step keeps. */
+  private async send(attempt: Record<string, string | number>, keep: number, name: string, text: string): Promise<void> {
+    const which = new URLSearchParams({ keep: String(keep), name });
+    for (const k of ["run", "at", "item", "attempt"]) which.set(k, String(attempt[k]));
+    const headers = { Authorization: `Machine ${this.me.machine}:${this.me.key}` };
+    const sent = await fetch(`${base}/machines/${org}/files?${which}`, { method: "POST", headers, body: text });
+    if (!sent.ok) throw new Error(await sent.text());
+  }
+  /** Does all the work there is until something is so. `after` runs after each step. */
+  async workUntil(done: () => Promise<boolean>, after: () => Promise<void> = async () => undefined): Promise<void> {
+    for (let n = 0; n < 150; n++) {
+      if (await done()) return;
+      if ((await this.boss.use("machines_waiting", this.me)).work) {
+        await this.work();
+        await after();
+      } else await new Promise((r) => setTimeout(r, 100));
+    }
+    throw new Error("The machine did all the work there was, and it is still not so.");
+  }
+  /** Takes the next step, waiting for one, and runs its command. `fails` pretends that a check is unreliable. */
+  async work(options: { fails?: boolean } = {}): Promise<boolean> {
+    for (let n = 0; n < 60; n++) {
+      const { work } = await this.boss.use("machines_take", this.me);
+      if (!work) {
+        await new Promise((r) => setTimeout(r, 100));
+        continue;
+      }
+      const keep = (work.keep ?? []).map((k: { path: string }) => k.path);
+      const cases = (work.cases ?? []).map((c: { test: string; seed?: string }) => `${c.test}\t${c.seed ?? ""}\n`).join("");
+      const { ok, said, kept } = options.fails ? { ok: false, said: "The network went away.", kept: {} } : this.code.run(work.contents.commit, work.command, cases, keep);
+      for (const [name, text] of Object.entries(kept)) await this.send(work.attempt, keep.indexOf(name), name, text);
+      const note = ok ? "" : said.trim().slice(-200);
+      await this.boss.use("machines_finish", { ...this.me, attempt: work.attempt, ok, note, by_command: true });
+      return ok;
+    }
+    throw new Error("No work came for the machine in six seconds.");
   }
 }

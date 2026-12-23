@@ -77,7 +77,28 @@ pub fn reported(tx: &mut Tx, repo: &Repo, tree: Oid, check: &str, passed: bool) 
 }
 /// How a check that another service reports is named wherever its reporter is not shown.
 pub fn labelled(check: &str) -> String {
-    format!("{check} (reported)")
+    format!("{check}{REPORTED}")
+}
+const REPORTED: &str = " (reported)";
+/// The name that the other service gave it, if it is one of those.
+pub fn unlabelled(check: &str) -> Option<&str> {
+    check.strip_suffix(REPORTED)
+}
+/// What the services that these rules name say about a labelled check on these contents.
+pub fn said(
+    v: &View,
+    repo: &str,
+    tree: Oid,
+    rules: &[crate::model::Rule],
+    check: &str,
+) -> Result<Vec<Option<bool>>, Fault> {
+    let named = rules.iter().flat_map(|r| &r.rule.reported).filter(|c| Some(&*c.check) == unlabelled(check));
+    let mut all = Vec::new();
+    for c in named {
+        let r = v.get::<ReportedResult>(&(repo.to_owned(), tree.to_string(), c.check.clone(), c.by.clone()))?;
+        all.push(r.map(|r| r.passed));
+    }
+    Ok(all)
 }
 
 /// Which checks that a rule requires have not passed on exactly these contents.

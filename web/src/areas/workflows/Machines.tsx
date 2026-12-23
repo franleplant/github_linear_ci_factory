@@ -3,7 +3,7 @@ import { Server } from "lucide-react";
 import { useEffect, useState } from "react";
 import { org, useRead } from "../../api/client";
 import { plural, t } from "../../text";
-import { Act, Dialog, FormButton, Loaded, Notice, Reference, StatusMark, Tag, TextField, Time } from "../../ui";
+import { Act, Dialog, FormButton, Loaded, Notice, Reference, Row, Rows, StatusMark, Tag, TextField, Time } from "../../ui";
 import { PlaceField, PlaceName, useWhere } from "./common";
 
 const hex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -68,10 +68,12 @@ export function Machines() {
         }
       >
         {(r) => (
-          <ul className="rows" aria-label={t("Machines")}>
+          <Rows label={t("Machines")}>
             {r.items.map(({ machine: m, answering, doing }) => (
-              <li key={m.id} className="row">
-                {answering ? (
+              <Row
+                key={m.id}
+                title={m.name}
+                lead={answering ? (
                   <StatusMark mark={doing.length ? "half" : "done"} tone={doing.length ? "active" : "good"}>
                     {doing.length ? t("Working") : t("Ready")}
                   </StatusMark>
@@ -80,12 +82,7 @@ export function Machines() {
                     {m.seen_at ? t("Not answering") : t("Never started")}
                   </StatusMark>
                 )}
-                <span className="row-main">
-                  <span className="name" dir="auto">
-                    {m.name}
-                  </span>
-                </span>
-                <span className="meta run-meta">
+                meta={<span className="run-meta">
                   {doing.slice(0, 2).map((s) => (
                     <Reference key={`${s.run}-${s.at}-${s.item}`} subject={`run:${s.run}`} plain />
                   ))}
@@ -97,13 +94,11 @@ export function Machines() {
                   )}
                   {!place && <PlaceName scope={m.place} />}
                   {m.seen_at > 0 && !answering && <Time at={m.seen_at} />}
-                </span>
-                <span className="row-actions">
-                  <Act op="machines.remove" input={{ machine: m.id }} label={t("Detach")} />
-                </span>
-              </li>
+</span>}
+                actions={<Act op="machines.remove" input={{ machine: m.id }} label={t("Detach")} />}
+              />
             ))}
-          </ul>
+          </Rows>
         )}
       </Loaded>
       <div>

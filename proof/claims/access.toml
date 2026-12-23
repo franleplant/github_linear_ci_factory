@@ -393,13 +393,13 @@ check = "the way in, and a person's own pages, are held to the same"
 limits = "A program finds only part of what WCAG asks. The steps after an email code are not checked one by one."
 
 [[claim]]
-supports = ["ACC-11"]
-claim = "The history of a ticket names the program that acted for a person, and does not when the person acted themselves."
+supports = ["ACC-11", "ACC-5"]
+claim = "A ticket, its notes and its history name the program that acted for a person and who answers for an agent, and name no program when the person acted themselves."
 level = "tested"
 covers = "code"
 file = "web/e2e/who.spec.ts"
 check = "what a program did for a person says so, and what the person did does not"
-limits = "Tickets only. The notes on a ticket, chat, pull requests and evidence show only the member so far."
+limits = "Tickets only. Pull requests, evidence, agents and workflows are not covered yet."
 
 [[claim]]
 supports = ["G9", "ACC-12"]
@@ -436,3 +436,12 @@ covers = "code"
 file = "crates/sim/tests/authority.rs"
 check = "no_one_gives_a_workflow_what_they_do_not_have"
 limits = "Written cases for access to places. Budgets are not covered."
+
+[[claim]]
+supports = ["ACC-5", "ACC-11"]
+claim = "Everything written about work keeps the program and the run it came through: tickets, notes, facts, proposals, templates, projects and their updates."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/authority.rs"
+check = "what_is_written_through_a_program_or_a_run_says_so_wherever_it_is_kept"
+limits = "Written cases, for the areas of tickets and projects only. An edit made offline is kept the same way and is not tried here. How it is shown is another claim."

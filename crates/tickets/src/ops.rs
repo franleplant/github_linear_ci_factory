@@ -318,7 +318,7 @@ pub fn create_as(tx: &mut Tx, i: CreateIn, inside: bool, known_as: Option<String
         fields: BTreeMap::new(),
         criteria: vec![],
         proof: flow.proof,
-        created_by: tx.actor().member.clone(),
+        created_by: tx.actor().author(),
         created_at: tx.now(),
         created_seq: tx.seq(),
         updated_at: tx.now(),

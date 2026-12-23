@@ -1,6 +1,8 @@
 //! The whole product as one registry. Adding an area is one line here and one in `Cargo.toml`.
 
 mod checks;
+mod pulls;
+mod queue;
 mod subjects;
 mod unreliable;
 
@@ -18,6 +20,8 @@ pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
         .with(files)
         .with(Repositories(Arc::new(checks::Trust)))
         .with(workflows::triggers::Subjects(Arc::new(subjects::Subjects)))
+        .with(pulls::others())
+        .with(queue::others())
 }
 
 pub fn registry() -> Registry {
@@ -26,11 +30,15 @@ pub fn registry() -> Registry {
     let r = files::register(r);
     let r = tickets::register(r);
     let r = code::register(r);
+    let r = pulls::connect(::pulls::register(r));
     let r = r
         .reaction(checks::on_branch)
         .reaction(checks::on_check)
         .reaction(checks::on_reported)
         .reaction(unreliable::on_unreliable);
+    // Before the queue hears that a run ended and starts it again.
+    let r = queue::connect(r);
+    let r = ::queue::register(r);
     let r = workflows::register(r);
     agents::register(r)
 }

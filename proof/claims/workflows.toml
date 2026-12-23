@@ -1149,3 +1149,21 @@ covers = "code"
 file = "crates/sim/tests/simulation.rs"
 check = "runs_keep_their_promises_through_failures"
 limits = "Random histories. Relies on machines ending a command at its time limit, and on providers' prices."
+
+[[claim]]
+supports = ["CI-14"]
+claim = "A preview that was made for a pull request is removed when the pull request closes."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_preview_of_a_pull_request_goes_when_that_is_closed"
+limits = "One pull request, closed by hand. A merged one goes the same way."
+
+[[claim]]
+supports = ["CI-19", "G1"]
+claim = "A merge queue lands a version only after the outside service that the rules name reported a pass on exactly that version. What anyone else reports under the same name does not count, and a reported failure takes the pull request out."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_merge_queue_waits_for_what_another_service_reports"
+limits = "Two pull requests, one after the other. A service that never answers is handled by the queue's time limit."

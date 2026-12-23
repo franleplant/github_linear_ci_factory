@@ -19,7 +19,7 @@ export function Budgets() {
   const place = useWhere();
   const read = useRead("budgets.list", place ? { place } : {});
   const add = (
-    <FormButton op="budgets.set" input={(form) => ({ budget: String(form.get("place")), ...amounts(form) })}>
+    <FormButton op="budgets.set" editing={undefined} input={(form) => ({ budget: String(form.get("place")), ...amounts(form) })}>
       <PlaceField hint={t("Every run in it draws on it. One workflow gets its own on its page.")} />
       <Fields />
     </FormButton>
@@ -46,7 +46,7 @@ export function Budgets() {
                   {b.period && <span className="muted small">{rich("Starts again {when}", { when: <Time at={b.since + b.period} /> })}</span>}
                 </div>
                 <Money money={b} />
-                <FormButton op="budgets.set" label={t("Change")} input={(form) => ({ budget: b.id, ...amounts(form) })}>
+                <FormButton op="budgets.set" editing={`budget:${b.id}`} label={t("Change")} input={(form) => ({ budget: b.id, ...amounts(form) })}>
                   <Fields budget={b} />
                 </FormButton>
               </li>

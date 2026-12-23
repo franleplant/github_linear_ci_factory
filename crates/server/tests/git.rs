@@ -850,3 +850,95 @@ fn a_preview_follows_its_branch_and_goes_with_it() {
     let d = door(&second);
     assert_eq!((&d["state"], &d["note"]), (&json!("closed"), &json!("Its branch was deleted.")));
 }
+
+impl Site {
+    /// Lets everything happen that is due, now and up to some minutes later.
+    fn settle(&self) {
+        while self.engine.registry().timers.keys().any(|k| self.engine.ring("acme", k, server::now()).unwrap())
+            || self.engine.registry().workers.values().any(|w| w(&self.engine, "acme", server::now()).unwrap())
+        {
+        }
+    }
+}
+
+/// CI-14: a preview of a pull request is there for as long as the pull request is open.
+#[test]
+fn a_preview_of_a_pull_request_goes_when_that_is_closed() {
+    let s = Site::with(|e| e.with(workflows::vault::Vault::new(vec![[1; 32]]).unwrap()));
+    let ask = |op: &str, input: Value| s.ask(op, input).unwrap_or_else(|e| panic!("{op}: {e:?}"));
+    let place = format!("repo:{}", s.create("shop", "private")["id"].as_str().unwrap());
+    let machine = ask("machines.add", json!({ "place": place, "name": "M", "hash": sha256_hex(b"key") }))["id"].clone();
+    let l = s.local("shop");
+    l.git(&["remote", "add", "origin", &s.url("boss", "shop")]);
+    let file = "name = 'Try it'\non = [{ event = 'pull.tried', when = \"event.about.into == 'main' && !event.about.draft\" }]\n\
+                [[steps]]\nid = 'show'\nrun = 'make serve'\npreview = { port = 3000 }\n";
+    l.commit(".forge/workflows/try.toml", file);
+    l.git(&["push", "-q", "origin", "HEAD:main"]);
+    l.commit("page", "cheaper");
+    l.git(&["push", "-q", "origin", "HEAD:prices"]);
+    let pull = ask(
+        "pulls.create",
+        json!({ "repo": "shop", "branch": "prices", "title": "Lower the prices", "description": "Because of the season." }),
+    );
+    let pull = pull["pull"]["id"].clone();
+    s.settle();
+    let me = |mut input: Value| {
+        (input["machine"], input["key"]) = (machine.clone(), "key".into());
+        input
+    };
+    let work = ask("machines.take", me(json!({})))["work"].clone();
+    ask("machines.ready", me(json!({ "attempt": work["attempt"] })));
+    let door = || ask("previews.get", json!({ "preview": work["door"]["id"] }));
+    assert_eq!((&door()["state"], &door()["about"]), (&json!("open"), &json!(format!("pull:{pull}"))));
+    ask("pulls.close", json!({ "pull": pull }));
+    assert_eq!((&door()["state"], &door()["note"]), (&json!("closed"), &json!("Its pull request was closed.")));
+}
+
+/// CI-19, G1: a merge queue waits for what other services report about the version it made.
+#[test]
+fn a_merge_queue_waits_for_what_another_service_reports() {
+    let s = Site::new();
+    let ask = |op: &str, input: Value| s.ask(op, input).unwrap_or_else(|e| panic!("{op}: {e:?}"));
+    let id = s.create("app", "organization")["id"].as_str().unwrap().to_owned();
+    let scanner = s.member("scanner", &format!("repo:{id}"), "write");
+    let other = s.member("other", &format!("repo:{id}"), "write");
+    let a = s.local("a");
+    a.commit("a", "a");
+    a.git(&["remote", "add", "origin", &s.url("boss", "app")]);
+    a.git(&["push", "-q", "origin", "main"]);
+    let rule = json!({ "pattern": "main", "queue": true, "reported": [{ "check": "licenses", "by": scanner }] });
+    ask("code.set_rule", json!({ "repo": "app", "rule": rule }));
+    let mut tested = Vec::new();
+    for (branch, state) in [("good", "passed"), ("bad", "failed")] {
+        a.git(&["checkout", "-q", "-b", branch, "main"]);
+        let head = a.commit(branch, branch);
+        a.git(&["push", "-q", "origin", branch]);
+        let pull = ask(
+            "pulls.create",
+            json!({ "repo": "app", "branch": branch, "title": branch, "description": "Adds a file." }),
+        )["pull"]["id"]
+            .clone();
+        s.settle();
+        ask("queue.add", json!({ "pull": pull, "head": head }));
+        s.settle();
+        let log = s.engine.look("acme", s.boss.clone(), server::now(), |v| v.events(0, usize::MAX)).unwrap().0.0;
+        let testing = log.iter().rev().find(|e| e.event.kind == "queue.testing").unwrap();
+        let commit = testing.event.data["commit"].clone();
+        let report = |who: &str, state: &str| {
+            s.ask_as(who, "checks.report", json!({ "repo": id, "commit": commit, "name": "licenses", "state": state }))
+                .unwrap();
+            s.settle();
+            ask("pulls.get", json!({ "pull": pull }))["pull"].clone()
+        };
+        assert_eq!(report(&other, "passed")["state"], "queued", "nobody can speak for the service");
+        let p = report(&scanner, state);
+        if state == "passed" {
+            assert_eq!((&p["state"], &p["landed"]["commit"]), (&json!("merged"), &commit), "{p:#}");
+        } else {
+            let why = p["left_queue"]["reason"].as_str().unwrap();
+            assert!(p["state"] == "open" && why.contains("licenses (reported) failed"), "{p:#}");
+        }
+        tested.push(commit);
+    }
+    assert_ne!(tested[0], tested[1]);
+}

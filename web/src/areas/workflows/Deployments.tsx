@@ -99,7 +99,7 @@ function OneTarget(p: { now: TargetNow; place: boolean }) {
               {t("Open")}
             </a>
           )}
-          <FormButton op="targets.set" label={t("Change")} input={(form) => ({ place: target.place, name: target.name, url: String(form.get("url")) || null, policy: policyOf(form, target.policy) })}>
+          <FormButton op="targets.set" editing={`target:${target.place}/${target.name}`} label={t("Change")} input={(form) => ({ place: target.place, name: target.name, url: String(form.get("url")) || null, policy: policyOf(form, target.policy) })}>
             <TargetFields target={target} />
           </FormButton>
           <Act op="targets.remove" input={{ place: target.place, name: target.name }} />
@@ -144,7 +144,7 @@ export function Targets() {
   const place = useWhere();
   const read = useRead("targets.list", place ? { place } : {});
   const add = (
-    <FormButton op="targets.set" label={t("New target")} input={(form) => ({ place: String(form.get("place")), name: String(form.get("name")), url: String(form.get("url")) || null, policy: policyOf(form) })}>
+    <FormButton op="targets.set" editing={undefined} label={t("New target")} input={(form) => ({ place: String(form.get("place")), name: String(form.get("name")), url: String(form.get("url")) || null, policy: policyOf(form) })}>
       <TargetFields />
     </FormButton>
   );

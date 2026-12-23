@@ -34,7 +34,8 @@ function One(p: { secret: Secret; place: boolean }) {
         </span>
       </div>
       <span className="fact-actions">
-        <FormButton op="secrets.set" label={t("Replace value")} input={(form) => ({ ...which, value: String(form.get("value")), branches: s.branches, only_for: s.only_for })}>
+        {/* Nothing can be overwritten unseen, because nobody sees the value before. */}
+        <FormButton op="secrets.set" editing={undefined} label={t("Replace value")} input={(form) => ({ ...which, value: String(form.get("value")), branches: s.branches, only_for: s.only_for })}>
           <TextField name="value" label={t("New value")} type="password" autoComplete="new-password" required autoFocus />
           <Trusts />
         </FormButton>
@@ -50,6 +51,7 @@ export function Secrets() {
   const add = (
     <FormButton
       op="secrets.set"
+      editing={undefined}
       label={t("New secret")}
       input={(form) => ({
         place: String(form.get("place")),
