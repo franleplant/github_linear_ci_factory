@@ -7,6 +7,8 @@ Everything that can be done with previews. [The guide](../guide/previews.md) exp
 
 Ends a preview or terminal now, and gives its machine back.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `previews_close` |
@@ -59,6 +61,8 @@ plumbline previews close $PREVIEW
 ## Enter preview
 
 Lets you into an open preview or terminal, and records that you were there. Its page does this for you.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -114,6 +118,8 @@ One preview or terminal: whether it is open, what it was made from, and until wh
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `previews_get` |
@@ -168,6 +174,8 @@ Running copies of changes that people can try, and terminals in the environment 
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `previews_list` |
@@ -197,6 +205,8 @@ plumbline previews list --place team:core
 ## Start preview again
 
 Starts a closed preview again, from the same version of the code.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

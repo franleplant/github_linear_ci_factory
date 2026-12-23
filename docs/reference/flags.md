@@ -9,6 +9,8 @@ After a flag was a problem: says that this version of what came of the work is r
 
 A person has to confirm it with their own sign-in.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `flags_accept` |
@@ -49,6 +51,8 @@ plumbline flags accept FLAG 'the last commit'   # refused
 Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.
 
 A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -92,6 +96,8 @@ What agents did, in order, with where to read each action, and what people decid
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `flags_get` |
@@ -132,6 +138,8 @@ What agents did that a person should look at, the latest first. A flag is a reas
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `flags_list` |
@@ -162,6 +170,8 @@ plumbline flags list
 Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.
 
 A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -194,6 +204,8 @@ plumbline flags watch --policy '{"hold": true, "other_than_sponsor": false, "off
 Which behavior of agents is flagged and which is not, how often each kind of flag was harmless, and who turned any of them off.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

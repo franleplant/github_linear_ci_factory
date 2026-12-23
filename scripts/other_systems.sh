@@ -41,7 +41,9 @@ done
 
 (
   export PATH="$MINGW/bin:$PATH" CARGO_TARGET_DIR=target/other AWS_LC_SYS_PREBUILT_NASM=1
+  # By name, because the environment names the compiler for this machine.
   export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
+  export CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc AR_x86_64_pc_windows_gnu=x86_64-w64-mingw32-ar
   export CFLAGS_x86_64_pc_windows_gnu="-isystem $PTHREADS/include" RUSTFLAGS="-L native=$PTHREADS/lib"
   cargo build -q -p cli --target x86_64-pc-windows-gnu
 )

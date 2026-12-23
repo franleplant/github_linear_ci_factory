@@ -7,6 +7,8 @@ Everything that can be done with providers. [The guide](../guide/providers.md) e
 
 Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives what agents that use it read and write, and nothing else.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `providers_connect` |
@@ -50,6 +52,8 @@ Removes a provider and its key. Agents that use its models go on with their fall
 
 Has consequences that are hard to undo. Preview it first.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `providers_disconnect` |
@@ -85,6 +89,8 @@ plumbline providers disconnect $OWN
 The services whose models agents think with: which models each has, what they cost, and whether it answers. Each receives what the agents that use it read and write. Never their keys.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
