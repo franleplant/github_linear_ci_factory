@@ -5,7 +5,7 @@ use crate::claims::{self, change};
 use crate::critical::{self, Reason};
 use crate::format::{Ended, Kind, Side};
 use crate::impact::{self, Effect, Revert};
-use crate::intake::{damaged, links};
+use crate::intake::{check_name, damaged, links};
 use crate::links::{Affected, Change, Does};
 use crate::measure::{self, Difference, Spread};
 use crate::model::*;
@@ -102,6 +102,9 @@ pub struct Code {
     pub claims: Vec<String>,
     /// Nothing says whether anything runs it.
     pub unknown: bool,
+    /// The check that this piece itself is, if it ran.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<String>,
 }
 /// A piece to read here, with its text.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -435,13 +438,22 @@ fn critical_code(v: &View, pool: &Pool, files: &[FileChange], claims: &[Judged])
         })
         .collect();
     let by = critical::lines_run(&covered);
-    let ran_by = |p: &Piece| -> Option<Vec<String>> {
-        let c = critical::coverage_of(&by, &p.path)?;
-        let ran: BTreeSet<String> =
-            c.into_iter().filter(|c| critical::overlaps(&c.ran, &p.changed)).filter_map(|c| c.test.clone()).collect();
-        Some(ran.into_iter().collect())
+    // A proof or a test that ran is evidence itself, whether or not a tool measured its lines.
+    let mut checks: BTreeMap<&str, Vec<(&crate::format::Report, &str)>> = BTreeMap::new();
+    for l in current() {
+        for i in l.report.items.iter().filter(|i| i.ended != Ended::Undecided) {
+            let last = critical::parts(&i.name).next().unwrap_or_default();
+            checks.entry(last).or_default().push((&l.report, &i.name));
+        }
+    }
+    let is_check = |p: &Piece| {
+        let named = checks.get(p.name.as_deref()?)?;
+        named.iter().find(|(_, name)| critical::is_check(p, name)).map(|(r, name)| check_name(r, name))
     };
-    let judged = critical::judge(files, &marks, &|p| ran_by(p).map(|r| !r.is_empty()));
+    let judged = critical::judge(files, &marks, &|p| match critical::ran_by(&by, p) {
+        Some(r) if r.is_empty() && is_check(p).is_some() => None,
+        r => r.map(|r| !r.is_empty()),
+    });
     let picks = v.list::<Pick>(&(&pool.change.repo, &pool.change.subject), None, usize::MAX)?.items;
     let pick = |p: &Piece| picks.iter().find(|x| x.path == p.path && x.name == p.name);
     let few: Vec<&Piece> = critical::few(&judged).into_iter().map(|j| &j.piece).collect();
@@ -449,11 +461,11 @@ fn critical_code(v: &View, pool: &Pool, files: &[FileChange], claims: &[Judged])
     let mut unseen = BTreeSet::new();
     for j in &judged {
         let p = &j.piece;
-        let ran = ran_by(p);
+        let (ran, check) = (critical::ran_by(&by, p), is_check(p));
         let supports = |c: &&Judged| {
             c.support.iter().any(|s| {
                 let name = s.link.check.split_once('/').map_or("", |x| x.1);
-                ran.iter().flatten().any(|r| r == name || *r == s.link.check)
+                check.as_ref() == Some(&s.link.check) || ran.iter().flatten().any(|r| r == name || *r == s.link.check)
             })
         };
         let mut code = Code {
@@ -468,7 +480,8 @@ fn critical_code(v: &View, pool: &Pool, files: &[FileChange], claims: &[Judged])
             reasons: j.reasons.clone(),
             claims: claims.iter().filter(supports).map(|c| c.claim.id.clone()).collect(),
             unknown: ran.is_none(),
-            ran_by: ran.unwrap_or_default(),
+            ran_by: ran.unwrap_or_default().into_iter().collect(),
+            check,
         };
         let picked = pick(p);
         if picked.map_or_else(|| few.contains(&p), |x| x.shown) {

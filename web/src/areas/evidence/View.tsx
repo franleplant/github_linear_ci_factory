@@ -53,6 +53,9 @@ function Warning(p: { of: CheckWarning; on: string; here: string; open: boolean 
   );
 }
 
+/** The first few names, and how many more there are. */
+const some = (names: string[]) => names.slice(0, 5).join(", ") + (names.length > 5 ? ` +${number(names.length - 5)}` : "");
+
 function Critical(p: { of: CriticalCode; on: string; claims: Page["claims"]; here: string }) {
   const c = p.of;
   const name = c.name ?? t("Outside of any function");
@@ -83,7 +86,7 @@ function Critical(p: { of: CriticalCode; on: string; claims: Page["claims"]; her
         </ul>
         <ChangedLines lines={c.lines} path={c.path} />
         <p className="small covered-by">
-          {c.ran_by.length > 0 ? t("Its changed lines ran, as measured by {checks}.", { checks: c.ran_by.slice(0, 5).join(", ") + (c.ran_by.length > 5 ? ` +${c.ran_by.length - 5}` : "") }) : c.unknown ? t("Nothing says whether any check runs it.") : t("No evidence touches it.")}{" "}
+          {c.check ? t("It is a check itself, and it ran.") : c.ran_by.length > 0 ? t("Its changed lines ran, as measured by {checks}.", { checks: some(c.ran_by) }) : c.unknown ? t("Nothing says whether any check runs it.") : t("No evidence touches it.")}{" "}
           {shows.map((x) => (
             <a key={x.claim.id} href={`#claim:${x.claim.id}`} dir="auto">
               {x.claim.text}
@@ -100,7 +103,8 @@ function CodeToRead(p: { of: Page; on: string; here: string }) {
   const { critical } = p.of;
   const start = useStart();
   const left = critical.others.filter((o) => !critical.shown.some((s) => s.path === o.path && s.name === o.name));
-  const untouched = critical.others.filter((o) => o.reasons.includes("not_covered") || (o.ran_by.length === 0 && !o.unknown));
+  const unread = left.filter((o) => o.check || o.ran_by.length > 0);
+  const untouched = critical.others.filter((o) => !o.check && o.ran_by.length === 0 && !o.unknown);
   return (
     <Section title={t("Critical code")}>
       <p className="muted">
@@ -134,6 +138,30 @@ function CodeToRead(p: { of: Page; on: string; here: string }) {
             {untouched.map((o) => (
               <li key={`${o.path} ${o.name}`} dir="ltr">
                 {o.path}:{o.from} {o.name}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {unread.length > 0 && (
+        <details className="fold">
+          <summary>{plural(unread.length, { one: "What exercises {n} other changed piece", other: "What exercises each of {n} other changed pieces" })}</summary>
+          <ul className="plain-list">
+            {unread.map((o) => (
+              <li key={`${o.path} ${o.name}`}>
+                <span className="mono small" dir="ltr">
+                  {o.path}:{o.from} {o.name}
+                </span>{" "}
+                <span className="muted small" dir="auto">
+                  {o.check ? t("It is a check itself, and it ran.") : some(o.ran_by)}
+                </span>{" "}
+                {p.of.claims
+                  .filter((x) => o.claims.includes(x.claim.id))
+                  .map((x) => (
+                    <a key={x.claim.id} href={`#claim:${x.claim.id}`} dir="auto">
+                      {x.claim.text}
+                    </a>
+                  ))}
               </li>
             ))}
           </ul>

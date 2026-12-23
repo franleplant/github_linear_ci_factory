@@ -478,3 +478,50 @@ covers = "code"
 file = "crates/evidence/tests/adapters.rs"
 check = "a_text_to_paste_is_not_made_of_what_could_be_a_command"
 limits = "Two attempts, in the output of rapid. The other texts go into source files, where a reviewer reads them."
+
+[[claim]]
+supports = ["EV-2"]
+claim = "The sentence at the top counts every claim once: failing, supported, with a match to review, only asserted, disputed."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/evidence/src/standing.rs"
+check = "the_sentence_counts_every_claim_once"
+limits = "Every way for up to four claims to stand. The page says it in its own words, which people can have translated, and only one case of those is tried."
+completes = true
+
+[[claim]]
+supports = ["EV-1"]
+claim = "The page shows its parts in the order that is asked for: weakened checks, intent, claims, before and after, critical code, impact, everything else."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "a change is judged by what shows that it works, and a failing case explains itself"
+limits = "One change that has all of these. It has no comments from people, which come with the page of pull requests."
+
+[[claim]]
+supports = ["EV-13"]
+claim = "Code that no tool can measure is not called unused."
+level = "tested"
+covers = "code"
+file = "crates/evidence/src/critical.rs"
+check = "code_that_no_tool_can_measure_is_not_called_unused"
+limits = "A few examples."
+
+[[claim]]
+supports = ["EV-13"]
+claim = "A changed test or proof that ran is known to be a check itself."
+level = "tested"
+covers = "code"
+file = "crates/evidence/src/critical.rs"
+check = "a_check_is_known_by_its_name_and_its_file"
+limits = "It is known by the name of its function and its file, so one that is named by a text of its own is not."
+
+[[claim]]
+supports = ["EV-13"]
+claim = "For each changed piece of code the page says what ran it and for which claim, and lists those that nothing touches."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "a claim is disputed, asked about and reviewed, and settings decide whose reports count"
+limits = "One change. Most coverage tools say that a line ran and not which test ran it, and then the page names the tool."
+completes = true

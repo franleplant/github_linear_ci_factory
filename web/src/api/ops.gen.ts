@@ -443,6 +443,8 @@ export type ChangeKind = "public_interface" | "stored_data" | "permissions" | "d
 export type ChangedCode = {
   added: number;
   changed: ((unknown)[])[];
+  /** The check that this piece itself is, if it ran. */
+  check?: string | null;
   /** The claims those checks are evidence for. */
   claims: (string)[];
   /** Its lines now. If it is gone, its lines before. */
@@ -828,6 +830,8 @@ export type CriticalCode = {
   /** Who added it here, if a reader did. */
   added_by?: SaidAbout | null;
   changed: ((unknown)[])[];
+  /** The check that this piece itself is, if it ran. */
+  check?: string | null;
   /** The claims those checks are evidence for. */
   claims: (string)[];
   /** It is longer than what is shown. */

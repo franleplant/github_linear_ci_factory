@@ -484,14 +484,31 @@ fn why_not(e: Option<rule::Evidence>, settled: Settled) -> Option<WhyNot> {
 
 /// One sentence about where a change stands (EV-2).
 pub fn summary(claims: &[Judged]) -> String {
+    let said = |c: &Judged| Said {
+        failing: c.standing.failing,
+        supported: c.standing.supported,
+        matched: c.standing.matched,
+        disputed: c.state.disputed.is_some(),
+    };
+    sentence(&claims.iter().map(said).collect::<Vec<_>>())
+}
+/// What the sentence needs to know of a claim.
+#[derive(Clone, Copy, Debug)]
+struct Said {
+    failing: bool,
+    supported: bool,
+    matched: bool,
+    disputed: bool,
+}
+fn sentence(claims: &[Said]) -> String {
     let n = claims.len();
     if n == 0 {
         return "This change makes no claims, so nothing says what it should do or whether it does.".into();
     }
-    let count = |f: &dyn Fn(&Judged) -> bool| claims.iter().filter(|c| f(c)).count();
-    let failing = count(&|c| c.standing.failing);
-    let supported = count(&|c| c.standing.supported);
-    let unmatched = count(&|c| c.standing.supported && !c.standing.matched);
+    let count = |f: &dyn Fn(&Said) -> bool| claims.iter().filter(|c| f(c)).count();
+    let failing = count(&|c| c.failing);
+    let supported = count(&|c| c.supported);
+    let unmatched = count(&|c| c.supported && !c.matched);
     let asserted = n - supported - failing;
     let is = |k: usize| if k == 1 { "is" } else { "are" };
     let noun = if n == 1 { "claim" } else { "claims" };
@@ -501,6 +518,7 @@ pub fn summary(claims: &[Judged]) -> String {
     }
     match supported {
         0 if failing == n => {}
+        0 if n == 1 => out += "The claim is not supported on this version. ",
         0 if failing == 0 => out += &format!("None of the {n} {noun} is supported on this version. "),
         0 => {}
         _ => {
@@ -521,7 +539,7 @@ pub fn summary(claims: &[Judged]) -> String {
     if asserted > 0 && (supported > 0 || failing > 0) {
         out += &format!("{asserted} {} only asserted. ", is(asserted));
     }
-    let disputed = count(&|c| c.state.disputed.is_some());
+    let disputed = count(&|c| c.disputed);
     if disputed > 0 {
         out += &format!("{disputed} {} disputed. ", is(disputed));
     }
@@ -650,4 +668,49 @@ pub fn main_moved(tx: &mut Tx, repo: &str) -> Result<(), Fault> {
         tx.emit(&Scope::repo(repo), &format!("claim:{claim}"), &e)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The number that the sentence gives for something, or none if it does not speak of it.
+    fn told(s: &str, of: &str, all: usize) -> usize {
+        let Some(part) = s.split(". ").find(|p| p.contains(of) && !p.contains("not supported")) else { return 0 };
+        match part.split(' ').next().unwrap() {
+            "None" => 0,
+            "The" | "All" => all,
+            n => n.parse().unwrap(),
+        }
+    }
+
+    /// Every way for up to four claims to stand.
+    #[test]
+    fn the_sentence_counts_every_claim_once() {
+        let kinds = [(true, false, false), (false, true, true), (false, true, false), (false, false, false)];
+        for n in 1..=4_u32 {
+            for code in 0..8_usize.pow(n) {
+                let claims: Vec<Said> = (0..n)
+                    .map(|i| code / 8_usize.pow(i) % 8)
+                    .map(|k| (kinds[k % 4], k >= 4))
+                    .map(|((failing, supported, matched), disputed)| Said { failing, supported, matched, disputed })
+                    .collect();
+                let s = sentence(&claims);
+                let n = claims.len();
+                let count = |f: fn(&Said) -> bool| claims.iter().filter(|c| f(c)).count();
+                let (failing, supported) = (count(|c| c.failing), count(|c| c.supported));
+                assert_eq!(told(&s, "failing", n), failing, "{s}");
+                assert_eq!(told(&s, "supported", n), supported, "{s}");
+                let asserted = n - failing - supported;
+                // When all of them are only asserted, it says that none is supported instead.
+                assert_eq!(told(&s, "only asserted", n), if asserted == n { 0 } else { asserted }, "{s}");
+                assert_eq!(told(&s, "disputed", n), count(|c| c.disputed), "{s}");
+                assert_eq!(s.contains("not yet reviewed"), count(|c| c.supported && !c.matched) > 0, "{s}");
+                assert_ne!(s, "", "{claims:?}");
+            }
+        }
+        assert!(sentence(&[]).contains("no claims"));
+        let bare = Said { failing: false, supported: false, matched: false, disputed: false };
+        assert_eq!(sentence(&[bare]), "The claim is not supported on this version.");
+    }
 }
