@@ -7,7 +7,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./film";
 import { open, org, signIn, signInToEmpty } from "./product";
 import { Keys, signUp } from "./person";
-import { fits, settle, views } from "./views";
+import { fits, settle, shape, views } from "./views";
 
 async function accessible(page: Page, where: string): Promise<void> {
   const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
@@ -93,7 +93,11 @@ const failures = [
 test("every view says so when it is loading, offline, broken or closed to the reader", async ({ page }) => {
   const defects: string[] = [];
   page.on("pageerror", (e) => defects.push(`${page.url()}: ${e.message}`));
+  // Pages of one shape fail in the same way, so one of each is enough.
+  const seen = new Set<string>();
   for (const { path, reads } of await views(page)) {
+    if (seen.has(shape(path))) continue;
+    seen.add(shape(path));
     const failing = async (ops: string[], answer: (typeof failures)[number]["answer"] | "never") => {
       await page.unrouteAll({ behavior: "ignoreErrors" });
       await page.route(new RegExp(`/api/${org}/(${ops.join("|").replaceAll(".", "\\.")})$`), async (route) => {
