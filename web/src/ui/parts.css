@@ -61,6 +61,9 @@
 .notice > .lucide { inline-size: 20px; block-size: 20px; }
 .notice > :is(strong, h1) { color: var(--text); font-size: var(--large); font-weight: 620; font-stretch: 90%; }
 .notice .button { margin-block-start: var(--s2); }
+/* A list in it is as wide as any other. */
+.notice:has(> .rows) { max-inline-size: none; justify-items: stretch; }
+.notice:has(> .rows) > p { max-inline-size: 60ch; }
 .notice.boxed { max-inline-size: none; padding: var(--s4); border-radius: var(--radius); background: var(--warn-soft); color: var(--text); }
 /* Stays in sight above the end of a long form, whichever field it is about. */
 .form > .clashes { position: sticky; inset-block-end: var(--s4); max-block-size: 46vh; overflow: auto; box-shadow: var(--lift); }
@@ -131,7 +134,7 @@ a.row-main:focus-visible { outline: none; }
 .page > header { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s5); justify-content: space-between; align-items: flex-start; }
 .page > header > div:first-child { display: grid; gap: var(--s1); min-inline-size: 0; flex: 1 1 160px; }
 .object > header > div:first-child { flex-basis: 320px; }
-.actions { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: start; }
+.actions { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
 .crumbs { display: flex; flex-wrap: wrap; color: var(--muted); font-size: var(--small); }
 .crumbs > span { display: inline-flex; align-items: center; gap: 2px; }
 .crumbs a { text-decoration: none; padding-block: 3px; }
@@ -221,6 +224,7 @@ a.code-number:hover, button.code-number:hover { color: var(--text); }
 .inline-choice { display: inline-flex; align-items: center; min-block-size: 24px; max-inline-size: 100%; padding-inline: 6px; padding-block: 0; margin-inline-start: -7px; border: 1px solid transparent; border-radius: var(--radius); background: none; cursor: pointer; text-align: start; }
 .inline-choice:hover, .inline-choice[aria-expanded="true"] { border-color: var(--edge); background: var(--surface); }
 @media (pointer: coarse) { .inline-choice { min-block-size: 44px; } }
+.ticket-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
 .chosen { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
 .chosen > li { display: inline-flex; align-items: center; }
 .stacked { display: grid; gap: var(--s2); justify-items: start; }
@@ -259,7 +263,7 @@ main > .waiting, main > .notice, main > [role="alert"] { padding-block: var(--s5
 .lane ul { list-style: none; padding: 0; }
 .lane li { display: grid; grid-template-columns: var(--names) minmax(0, 1fr); min-block-size: var(--row); border-block-end: 1px solid var(--line); }
 .lane:last-child li:last-child { border-block-end: 0; }
-.lane-name { position: sticky; inset-inline-start: 0; inline-size: fit-content; padding-block: var(--s4) var(--s1); padding-inline: 0 var(--s2); font-weight: 600; }
+.lane-name { position: sticky; inset-inline-start: 0; inline-size: fit-content; max-inline-size: var(--names); overflow-wrap: anywhere; padding-block: var(--s4) var(--s1); padding-inline: 0 var(--s2); font-weight: 600; }
 .span-name { position: sticky; inset-inline-start: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); padding-block: 6px; padding-inline: 0 var(--s3); background: var(--bg); font-size: var(--small); min-inline-size: 0; }
 .span-name a { overflow-wrap: anywhere; font-weight: 530; text-decoration: none; min-block-size: 24px; display: inline-flex; align-items: center; }
 .span-name a:hover { text-decoration: underline; }

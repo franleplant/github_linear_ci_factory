@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods)]
 
-use kernel::store::{Decide, Look, MemStore, Store, StoreError};
+use kernel::store::{Decide, Heard, Look, MemStore, Store, StoreError};
 use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -114,6 +114,9 @@ impl Store for Gate {
     }
     fn realms(&self) -> Result<Vec<String>, StoreError> {
         self.inner.realms()
+    }
+    fn listen(&self, heard: Heard) {
+        self.inner.listen(heard);
     }
 }
 
