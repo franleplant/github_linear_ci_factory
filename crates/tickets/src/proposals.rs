@@ -30,12 +30,12 @@ pub struct Proposal {
     /// The ticket to break up. What is created becomes part of it.
     pub ticket: Option<String>,
     pub state: ProposalState,
-    pub asked_by: String,
+    pub asked_by: Author,
     pub asked_at: u64,
     /// Who should write it. Anyone can, if left out.
     pub writer: Option<String>,
     /// Who wrote or edited it last.
-    pub written_by: Option<String>,
+    pub written_by: Option<Author>,
     pub written_at: Option<u64>,
     /// What to know when judging it, such as what was left out and why.
     pub remarks: String,
@@ -118,7 +118,7 @@ impl Command for Ask {
             goal: i.goal,
             ticket: i.ticket,
             state: ProposalState::Asked,
-            asked_by: tx.actor().member.clone(),
+            asked_by: tx.actor().author(),
             asked_at: tx.now(),
             writer: i.writer,
             written_by: None,
@@ -167,7 +167,7 @@ impl Command for Write {
         }
         p.stamp(tx)?;
         p.state = ProposalState::Written;
-        p.written_by = Some(tx.actor().member.clone());
+        p.written_by = Some(tx.actor().author());
         p.written_at = Some(tx.now());
         tx.put(&p)?;
         tx.emit(&p.scope(), &p.subject(), &ProposalWritten { proposal: p.id.clone() })?;

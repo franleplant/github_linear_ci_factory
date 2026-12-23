@@ -85,7 +85,8 @@
 .tag[data-tone="wait"] { background: var(--warn-soft); color: var(--warn); }
 .tag[data-tone="bad"] { background: var(--bad-soft); color: var(--bad); }
 
-.who { display: inline-flex; align-items: center; gap: 6px; vertical-align: bottom; }
+.who { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; max-inline-size: 100%; vertical-align: bottom; }
+.who > .tag { white-space: normal; overflow-wrap: anywhere; }
 .avatar { display: inline-grid; place-items: center; inline-size: 20px; block-size: 20px; border-radius: 50%; font-size: 0.6875rem; font-weight: 680; background: oklch(from light-dark(#dfe3ea, #30343d) l 0.05 var(--hue)); color: oklch(from light-dark(#2a2f3a, #dfe3ea) l 0.06 var(--hue)); }
 .avatar[data-kind="agent"] { border-radius: 4px; }
 .avatar[data-large="true"] { inline-size: 36px; block-size: 36px; font-size: var(--large); }
@@ -111,6 +112,7 @@ a.row-main:focus-visible { outline: none; }
 [dir="rtl"] .row:has(a.row-main:focus-visible) { box-shadow: inset -2px 0 var(--chalk); }
 .row .name { font-weight: 530; overflow-wrap: anywhere; }
 .row .meta { color: var(--muted); font-size: var(--small); }
+.row-end { display: flex; align-items: center; gap: var(--s3); }
 .row-actions { position: relative; display: flex; gap: var(--s1); }
 .copyable { display: flex; gap: var(--s2); align-items: stretch; }
 .copyable code { flex: 1; min-inline-size: 0; display: flex; align-items: center; padding: 6px 10px; border-radius: var(--radius); background: var(--sunk); font-family: var(--mono); font-size: var(--small); overflow-wrap: anywhere; user-select: all; }
@@ -205,12 +207,11 @@ a.code-number:hover, button.code-number:hover { color: var(--text); }
   .object .main { padding-inline-start: var(--s4); }
   .object .main > section::before { inset-inline-start: calc(-1 * var(--s4) - 4px); }
   .overlay { padding: var(--s4) var(--s2); }
-  .row { flex-wrap: wrap; row-gap: 0; }
-  .row-main { flex-basis: calc(100% - 54px - var(--s3)); }
-  .row > .status, .row > .meta { margin-inline-start: calc(54px + var(--s3)); }
-  /* A row that leads with a state has nothing to line up with. */
-  .row > .status:first-child { flex-basis: 100%; margin-inline-start: 0; }
-  .row > .status:first-child ~ .meta { margin-inline-start: 0; }
+  /* What it is on the first line, and the rest under its name. */
+  .row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 0; }
+  .row > :not(.row-main, .row-end) { margin-inline-end: var(--s3); }
+  .row > .row-main, .row > .row-end { grid-column: 2; }
+  .row-end { flex-wrap: wrap; row-gap: var(--s1); }
   .tabs + .rows { margin-block-start: calc(-1 * var(--s4)); }
   .toasts { inset-block-end: calc(68px + env(safe-area-inset-bottom)); }
 }

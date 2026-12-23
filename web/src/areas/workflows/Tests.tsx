@@ -227,7 +227,7 @@ function Unreliable(p: { test: UnreliableTest; place: boolean }) {
         {aside ? (
           <Act op="tests.take_back" input={which} />
         ) : (
-          <FormButton op="tests.set_aside" input={(form) => ({ ...which, reason: String(form.get("reason")), until: new Date(`${form.get("until")}T23:59:59`).getTime() })}>
+          <FormButton op="tests.set_aside" editing={undefined} input={(form) => ({ ...which, reason: String(form.get("reason")), until: new Date(`${form.get("until")}T23:59:59`).getTime() })}>
             <TextField name="reason" label={t("Reason")} hint={t("Everyone who relies on the check sees it.")} rows={2} required autoFocus />
             <TextField name="until" label={t("Until")} type="date" defaultValue={inTwoWeeks()} required />
           </FormButton>

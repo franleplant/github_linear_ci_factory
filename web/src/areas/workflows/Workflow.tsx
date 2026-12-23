@@ -133,7 +133,7 @@ function Text(p: { detail: Detail }) {
   const { workflow: w, version, at } = p.detail;
   const [base, setBase] = useState({ text: version.text, at });
   const [text, setText] = useState(version.text);
-  const save = useAct("workflows.save", { expect: { subject: `workflow:${w.id}`, version: base.at } });
+  const save = useAct("workflows.save", () => ({ expect: { subject: `workflow:${w.id}`, version: base.at } }));
   const changed = text !== base.text;
   // Someone else saved. Without changes of one's own there is nothing to decide.
   useEffect(() => {
@@ -445,7 +445,7 @@ function Budget(p: { workflow: string; run: number | null | undefined }) {
   return (
     <Side title={t("Budget")}>
       {budget ? <Money money={budget} /> : <p className="muted">{t("No limit of its own. One run can cost {amount} at most.", { amount: number(p.run ?? 5, { style: "currency", currency: "USD" }) })}</p>}
-      <FormButton op="budgets.set" input={(form) => ({ budget: `workflow:${p.workflow}`, dollars: Number(form.get("dollars")), days: Number(form.get("days")) || 30 })}>
+      <FormButton op="budgets.set" editing={budget ? `budget:${budget.id}` : undefined} input={(form) => ({ budget: `workflow:${p.workflow}`, dollars: Number(form.get("dollars")), days: Number(form.get("days")) || 30 })}>
         <TextField name="dollars" label={t("Dollars")} type="number" required autoFocus {...(budget ? { defaultValue: String(budget.limit / 1e6) } : {})} />
         <TextField name="days" label={t("Days until it starts again from nothing")} type="number" required defaultValue={String((budget?.period ?? 30 * 86_400_000) / 86_400_000)} />
       </FormButton>

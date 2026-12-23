@@ -1,7 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { ComboBox, Input, Button as Press, ListBox, ListBoxItem, Popover } from "react-aria-components";
-import { type Asking, titleOf, useAct } from "../api/client";
+import { type Asking, Refused, titleOf, useAct, useCurrent } from "../api/client";
 import { type OpName, type Ops, ops } from "../api/ops.gen";
 import { t } from "../text";
 import { useCommand } from "./commands";
@@ -156,8 +156,8 @@ type FormProps<O extends OpName> = {
   op: O;
   /** Turns what was typed into the operation's input. */
   input: (form: FormData) => Ops[O]["input"];
-  /** The object being edited and its version now, from a read that stays current. The form remembers the version it opened with. */
-  editing?: NonNullable<Asking["expect"]>;
+  /** The object being edited, such as `team:core`, so that nobody's change to it is lost (QUAL-10). */
+  editing?: string | { subject: string; version?: number } | undefined;
   submit?: string;
   onDone?: (output: Ops[O]["output"]) => void;
   onCancel?: () => void;
@@ -195,57 +195,87 @@ function bringIn(form: HTMLFormElement): Clash[] {
   return clashes;
 }
 
+const same = (a: Clash[], b: Clash[]): boolean => a.length === b.length && a.every((x, i) => x.control === b[i]?.control && x.theirs === b[i]?.theirs);
+/** Long enough for what was read to be on the screen. */
+const drawn = () => new Promise((r) => setTimeout(r, 20));
+/** Whether all it edits is in fields that take in what others change. A `Picker` is not, and neither is state of its own. */
+const whole = (form: HTMLFormElement): boolean => !form.querySelector("[data-own-state], input[name]:not([data-now])");
+
 /**
  * A form for one operation. What was typed stays until it is saved. If someone else changes the
  * object meanwhile, their changes to other fields appear here, and where both changed the same
  * field the person chooses, so nobody's change disappears silently (QUAL-10).
  */
 export function Form<O extends OpName>(p: FormProps<O>) {
-  const [base, setBase] = useState(p.editing);
   const [clashes, setClashes] = useState<Clash[]>([]);
-  const act = useAct(p.op, base ? { expect: base } : {});
+  const [overtaken, setOvertaken] = useState(false);
   const form = useRef<HTMLFormElement>(null);
-  const again = useRef(false);
-  const stale = act.error?.refusal.code === "stale";
-  const now = p.editing?.version;
+  const saving = useRef(false);
+  const current = useCurrent();
+  // What cannot take in changes by itself is saved only over what it showed when it opened.
+  const opened = useRef<number | undefined>(undefined);
+  const expect = useRef<Asking["expect"]>(undefined);
+  const act = useAct(p.op, () => (expect.current ? { expect: expect.current } : {}));
+  const subject = typeof p.editing === "string" ? p.editing : p.editing?.subject;
 
-  // Only a new version matters here.
+  const look = (): Clash[] => {
+    const left = form.current ? bringIn(form.current) : [];
+    setClashes((before) => (same(before, left) ? before : left));
+    return left;
+  };
   useEffect(() => {
-    if (!form.current) return;
-    const left = bringIn(form.current);
-    setClashes(left);
-    if (left.length === 0 && p.editing) setBase(p.editing);
-    // Saved a moment before hearing of the change. Nothing clashes, so it is saved now.
-    if (stale) {
-      act.reset();
-      again.current = left.length === 0;
-    }
-  }, [now]);
-  useEffect(() => {
-    if (!again.current) return;
-    again.current = false;
-    form.current?.requestSubmit();
-  }, [base]);
+    opened.current = current.at();
+  }, []);
+  // The fields have their new saved values after any drawing.
+  useEffect(() => void look());
 
   const settle = (c: Clash, take: boolean) => {
     const theirs = c.control.dataset.now ?? "";
     if (take) setValue(c.control, theirs);
     c.control.dataset.base = theirs;
-    const left = clashes.filter((x) => x !== c);
-    setClashes(left);
-    if (left.length === 0 && p.editing) setBase(p.editing);
+    look();
     c.control.focus();
   };
-  const submit = (e: FormEvent<HTMLFormElement>) => {
+  const save = async (): Promise<void> => {
+    for (let tries = 0; form.current && tries < 5; tries++) {
+      const version = whole(form.current) ? current.at() : opened.current;
+      await drawn();
+      if (!form.current || look().length > 0) return;
+      expect.current = subject && version !== undefined ? { subject, version } : undefined;
+      try {
+        const output = await act.mutateAsync(p.input(new FormData(form.current)));
+        p.onDone?.(output);
+        return;
+      } catch (e) {
+        if (!(e instanceof Refused && e.refusal.code === "stale")) return;
+      }
+      // It changed a moment ago. Take that in, and save again if it clashes with nothing typed here.
+      if (tries < 4) act.reset();
+      await current.refresh();
+      await drawn();
+      if (!form.current) return;
+      if (!whole(form.current)) {
+        opened.current = current.at();
+        look();
+        setOvertaken(true);
+        return;
+      }
+    }
+  };
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (act.isPending || clashes.length > 0) return;
-    act.mutate(p.input(new FormData(e.currentTarget)), p.onDone ? { onSuccess: p.onDone } : {});
+    if (saving.current || clashes.length > 0) return;
+    saving.current = true;
+    setOvertaken(false);
+    await save().finally(() => {
+      saving.current = false;
+    });
   };
   return (
     <form
       ref={form}
       className="form"
-      onSubmit={submit}
+      onSubmit={(e) => void submit(e)}
       onKeyDown={(e) => {
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) form.current?.requestSubmit();
       }}
@@ -275,7 +305,13 @@ export function Form<O extends OpName>(p: FormProps<O>) {
           ))}
         </div>
       )}
-      {!stale && <RefusalText error={act.error} />}
+      {overtaken && (
+        <div className="notice boxed" role="alert">
+          <strong>{t("Someone else changed this while you were editing")}</strong>
+          <p>{t("What you typed is still here, and is not saved. To see their change, open this again in another tab. If you save now, yours replaces it.")}</p>
+        </div>
+      )}
+      <RefusalText error={act.error} />
       {ops[p.op].destructive && <p className="muted">{t("This takes effect at once, and there is no undo.")}</p>}
       <div className="end">
         {p.onCancel && (
