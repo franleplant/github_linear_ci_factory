@@ -679,7 +679,7 @@ It answers:
 | `set_at` | number |  |
 
 ```sh
-plumbline evidence set-policy shop "{\"trusted\": [{\"member\": \"$ADA\"}], \"retries_count\": true, \"matches_accepted\": true, \"warnings_accepted\": true}"   # refused
+plumbline evidence set-policy shop "{\"trusted\": [{\"member\": \"$ADA\"}], \"retries_count\": true, \"matches_accepted\": true, \"warnings_accepted\": true}" "So that nobody has to read a passing test"   # refused
 ```
 
 ## Send evidence
