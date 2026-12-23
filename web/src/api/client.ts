@@ -204,9 +204,14 @@ export function useLive(): boolean {
   const [live, setLive] = useState(true);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // At once when it was quiet. While much happens, twice a second and never put off further.
+    let last = 0;
     const refresh = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => void client.invalidateQueries(), 30);
+      timer ??= setTimeout(() => {
+        timer = undefined;
+        last = Date.now();
+        void client.invalidateQueries();
+      }, Math.max(30, last + 500 - Date.now()));
     };
     // The server starts from the end of the log, and resumes from the last event after a break.
     let source: EventSource | undefined;

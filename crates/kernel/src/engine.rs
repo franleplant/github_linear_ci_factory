@@ -8,7 +8,7 @@ use crate::op::{Fault, OpInfo, RefusalCode, Registry, Run};
 use crate::outbox::{self, Effect};
 use crate::service::Services;
 use crate::store::{Commit, Heard, Store, StoreError};
-use crate::tx::{State, Tx, View};
+use crate::tx::{Happened, State, Tx, View};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, VecDeque};
@@ -57,6 +57,20 @@ struct Done {
     asked: String,
     output: Value,
     events: Vec<Event>,
+}
+
+/// What [`Engine::tell`] found.
+#[derive(Clone, Debug)]
+pub struct Told {
+    pub happened: Vec<Happened>,
+    /// For each of those who asked, the numbers of what they can see in `happened`.
+    pub shown: Vec<Vec<usize>>,
+    /// The position reached.
+    pub at: u64,
+    /// There may be more after it.
+    pub more: bool,
+    /// Someone's membership, token or access may have changed.
+    pub access_changed: bool,
 }
 
 /// How many commands may share one commit.
@@ -374,6 +388,38 @@ impl Engine {
     /// Every organization there is.
     pub fn realms(&self) -> Result<Vec<String>, Fault> {
         Ok(self.store.realms()?)
+    }
+
+    /// What happened, for several people at once: each with the last position they know of, who see
+    /// what they can see now. One read of the log serves all of them.
+    pub fn tell(&self, realm: &str, who: &[(Actor, u64)], limit: usize, now: u64) -> Result<Told, Fault> {
+        let mut told = Err(Fault::Broken("the store did not read".into()));
+        let from = who.iter().map(|(_, after)| *after).min().unwrap_or(0);
+        self.store.read(realm, &mut |snapshot| {
+            let state = State::new(snapshot, &self.services);
+            told = (|| {
+                let now = now.max(head(&state)?.clock);
+                let records = snapshot.log(from, limit)?;
+                let (at, more) = (records.last().map_or(from, |r| r.seq), records.len() == limit);
+                let about_access = |op: &str| ["access.", "member.", "scim."].iter().any(|a| op.starts_with(a));
+                let access_changed = records.iter().any(|r| about_access(&r.op));
+                let happened: Vec<Happened> = records.into_iter().flat_map(Happened::all).collect();
+                let mut shown = Vec::new();
+                for (actor, after) in who {
+                    let view = View::new(&state, &self.registry, actor.clone(), now)?;
+                    let mut theirs = Vec::new();
+                    for (n, h) in happened.iter().enumerate() {
+                        if h.seq > *after && view.is_told(&h.event)? {
+                            theirs.push(n);
+                        }
+                    }
+                    shown.push(theirs);
+                }
+                Ok(Told { happened, shown, at, more, access_changed })
+            })();
+            Ok(())
+        })?;
+        told
     }
 
     /// Calls `heard` when it is worth looking at an organization again. See [`Store::listen`].

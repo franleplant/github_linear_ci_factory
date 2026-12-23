@@ -270,6 +270,13 @@ pub struct Happened {
     pub event: Event,
 }
 
+impl Happened {
+    pub(crate) fn all(r: LogRecord) -> impl Iterator<Item = Happened> {
+        let LogRecord { seq, at, actor, events, .. } = r;
+        events.into_iter().map(move |event| Happened { seq, at, actor: actor.clone(), event })
+    }
+}
+
 impl<'a> View<'a> {
     pub(crate) fn new(state: &'a State<'a>, registry: &'a Registry, actor: Actor, now: u64) -> Result<Self, Fault> {
         let known = match &actor.run {
@@ -494,15 +501,18 @@ impl<'a> View<'a> {
         Ok(self.state.get::<R>(key)?.is_some())
     }
 
+    pub(crate) fn is_told(&self, event: &Event) -> Result<bool, Fault> {
+        Ok(self.level(&event.scope)? >= Level::Read)
+    }
     /// Events the actor can see after a position, and the position reached.
     pub fn events(&self, after: u64, limit: usize) -> Result<(Vec<Happened>, u64), Fault> {
         let mut seen = Vec::new();
         let mut at = after;
         for r in self.state.snapshot.log(after, limit)? {
             at = r.seq;
-            for event in r.events {
-                if self.level(&event.scope)? >= Level::Read {
-                    seen.push(Happened { seq: r.seq, at: r.at, actor: r.actor.clone(), event });
+            for h in Happened::all(r) {
+                if self.is_told(&h.event)? {
+                    seen.push(h);
                 }
             }
         }

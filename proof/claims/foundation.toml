@@ -116,3 +116,30 @@ covers = "code"
 file = "crates/kernel/tests/kernel.rs"
 check = "a_command_within_something_larger_shares_its_commit"
 limits = "Four fixed cases."
+
+[[claim]]
+supports = ["QUAL-1", "MCP-11"]
+claim = "Everyone who follows an organization is told everything they can see, once and in order, whichever server they are connected to."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/follow.rs"
+check = "everyone_is_told_everything_they_can_see_once_and_in_order"
+limits = "24 followers on two servers, one round of 400 changes made at once, with a store in memory. Compared with the log for those whose access did not change."
+
+[[claim]]
+supports = ["QUAL-1"]
+claim = "While nothing happens, open pages cost no reads, and one read tells all of them when something does."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/follow.rs"
+check = "while_nothing_happens_nobody_asks"
+limits = "300 followers of one organization on one server. A look every 5 seconds remains, in case a notice was lost, and each checks every 15 seconds that it is still signed in, which this does not count. What pages then read again is not measured here."
+
+[[claim]]
+supports = ["ACC-6"]
+claim = "Following ends soon after the token it was opened with is gone."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/follow.rs"
+check = "what_someone_cannot_see_is_not_told_and_a_revoked_token_ends_it"
+limits = "One token, noticed because something about access happened in the organization. Without that, or after signing out on another device, it takes up to 15 seconds."

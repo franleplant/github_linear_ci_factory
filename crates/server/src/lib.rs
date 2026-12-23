@@ -11,6 +11,7 @@ pub mod follow;
 pub mod front;
 pub mod git;
 pub mod http;
+pub(crate) mod live;
 pub mod machines;
 pub mod mail;
 pub mod mcp;

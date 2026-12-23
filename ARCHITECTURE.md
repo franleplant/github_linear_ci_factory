@@ -99,7 +99,7 @@ An operation may use the file store directly, through `view.service::<Files>()`,
 
 Postgres holds two tables: key and value pairs, and the log. The meaning of keys belongs to the kernel, which also keeps every index in step with its record.
 
-`transact` locks the organization's row before reading. Any server can serve any organization, no server is a leader, and a server that dies loses its lock with its connection. After a commit every server is told which organization to look at again (`Store::listen`), so waiting for a change needs no asking. The notice is only a hint and can be lost, so whoever waits also looks now and then. Durability, replicas, and backup are Postgres's own (QUAL-5, ADM-10).
+`transact` locks the organization's row before reading. Any server can serve any organization, no server is a leader, and a server that dies loses its lock with its connection. After a commit every server is told which organization to look at again (`Store::listen`), so waiting for a change needs no asking. On each server one reader for each organization passes on what happened to everyone who follows, and decides for each what they can see. The notice is only a hint and can be lost, so whoever waits also looks now and then. Durability, replicas, and backup are Postgres's own (QUAL-5, ADM-10).
 
 The file store is a directory or any S3-compatible service. Search indexes, usage reports, and similar are built from the log by followers and can be rebuilt from it at any time.
 
@@ -152,6 +152,6 @@ Postgres, the operating system, browsers, Git, the Rust and Lean compilers, and 
 ## Known limits today
 
 - 1,000 simultaneous claims against four servers and one Postgres, all sharing 4 cores, are answered within a second in the best rounds (QUAL-3 asks for 1), with little to spare: on a busy machine other rounds take up to 1.5. `scripts/check.sh speed` measures it on main and does not stop a merge. That is with 1,000 tickets, not yet at the reference size.
-- Live updates ask the log four times a second for each open page. They should wait for a Postgres notification.
+- Everything that happens and that someone can see makes their open page read again what it shows, at most twice a second, whether or not it is about that.
 - Whether a ticket waits is kept on the ticket and updated in the commit that changes it, which reads every ticket that commit frees. Closing one that thousands wait on is one large commit.
 - Connections to Postgres are not encrypted yet, and the server expects a TLS proxy in front.

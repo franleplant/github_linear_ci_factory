@@ -5,6 +5,7 @@
 //! - `POST /api/v1/{org}/{operation}`: any operation. The body is its input. `Idempotency-Key`,
 //!   `Expect-Version: subject@version` and `Preview: true` say how.
 
+use crate::live::Live;
 use crate::who::{who, who_runs};
 use crate::{Clock, auth, catalog, follow, mcp, scim, sso};
 use axum::body::Body;
@@ -32,6 +33,7 @@ pub struct Shared {
     /// Where people reach this server, such as `https://plumbline.example.com`. Set with
     /// `PUBLIC_URL`. Without it, requests say.
     pub public: Option<String>,
+    pub(crate) live: Arc<Live>,
 }
 impl std::ops::Deref for Shared {
     type Target = Engine;
@@ -165,7 +167,8 @@ pub fn router_at(engine: Arc<Engine>, clock: Clock, web: Option<&FilePath>) -> R
         }
     }
     // A route that takes more says so itself.
-    let r = r.layer(DefaultBodyLimit::max(4 << 20)).with_state(Shared { engine, clock, public });
+    let live = Live::new(Arc::clone(&engine), Arc::clone(&clock));
+    let r = r.layer(DefaultBodyLimit::max(4 << 20)).with_state(Shared { engine, clock, public, live });
     let r = match web {
         // Addresses inside the web app are its own to understand.
         Some(dir) => r.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(dir.join("index.html")))),
