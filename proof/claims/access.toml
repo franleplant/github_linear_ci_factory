@@ -499,3 +499,30 @@ covers = "code"
 file = "crates/sim/tests/membership.rs"
 check = "an_agent_never_takes_manage_access_from_a_person"
 limits = "One history. An identity provider that removes a person is not an agent, and can."
+
+[[claim]]
+supports = ["FAC-28", "ACC-7"]
+claim = "Whoever loses access is told who took it, why, and who can give it back, whether it was taken from them, from their team, by role, or by taking them out of a team. It ends when they have it again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/membership.rs"
+check = "whoever_loses_access_is_told_who_took_it_why_and_who_can_give_it_back"
+limits = "One history. A person may leave the reason out, and then it says so. Someone who can no longer see a place is not told, because that would reveal it. Teams that a project loses are not covered."
+
+[[claim]]
+supports = ["FAC-28", "ACC-14"]
+claim = "An agent has to say why it takes access away, and a reason written in an untrusted run is left out of refusals."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/membership.rs"
+check = "an_agent_says_why_it_takes_access_away_and_untrusted_reasons_go_no_further"
+limits = "Written cases. The page of a place still shows an untrusted reason to whoever manages it, and a run that reads it there becomes untrusted."
+
+[[claim]]
+supports = ["FAC-28", "ACC-7"]
+claim = "Someone takes access away with a reason, the member is told it, and one press gives it back."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/who.spec.ts"
+check = "whoever loses access is told who took it and why, and gets it back in one step"
+limits = "The member's attempt goes through the API from their own browser, and the refusal is read there and not on a page."

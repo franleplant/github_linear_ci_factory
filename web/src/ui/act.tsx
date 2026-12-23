@@ -1,10 +1,11 @@
 import { Check, type LucideIcon } from "lucide-react";
-import { type MouseEvent, useState } from "react";
+import { type MouseEvent, useRef, useState } from "react";
 import { type Asking, type Refused, asMcp, titleOf, useAct, usePreview, useStart } from "../api/client";
 import { type OpName, type Ops, events, ops } from "../api/ops.gen";
 import { plural, t } from "../text";
 import { Keys, useCommand } from "./commands";
 import { Dialog } from "./dialog";
+import { TextField } from "./form";
 import { RefusalText } from "./states";
 import { UNDO_SECONDS, toast } from "./toast";
 import { verbOf, verbs } from "./verbs";
@@ -35,17 +36,20 @@ export type ActProps<O extends OpName> = {
   /** How to take it back. Without this, a destructive action says that it is final and asks first. */
   undo?: (output: Ops[O]["output"]) => Undo;
   onDone?: (output: Ops[O]["output"]) => void;
+  /** For taking something away from someone: asks for the reason first, and puts it in the input. */
+  why?: (why: string) => Ops[O]["input"];
 };
 
 /** What a destructive action would do, asked of the server, and a last chance to stop. */
-function Confirm<O extends OpName>(p: { act: ActProps<O>; name: string; open: boolean; pending: boolean; onClose: () => void; onYes: () => void }) {
+function Confirm<O extends OpName>(p: { act: ActProps<O>; name: string; open: boolean; pending: boolean; onClose: () => void; onYes: (input: Ops[O]["input"]) => void }) {
   const query = usePreview(p.act.op, p.act.input, p.open);
+  const reason = useRef<HTMLDivElement>(null);
   const counts = new Map<string, number>();
   for (const e of query.data ?? []) counts.set(e.kind, (counts.get(e.kind) ?? 0) + 1);
   return (
     <Dialog open={p.open} label={p.name} onClose={p.onClose} alert>
       <div className="dialog-body">
-        <p>{p.act.asks ?? t("This cannot be undone.")}</p>
+        {(p.act.asks || !p.act.undo) && <p>{p.act.asks ?? t("This cannot be undone.")}</p>}
         {counts.size > 0 && (
           <div>
             <p className="muted">{t("What will happen:")}</p>
@@ -58,13 +62,18 @@ function Confirm<O extends OpName>(p: { act: ActProps<O>; name: string; open: bo
             </ul>
           </div>
         )}
+        {p.act.why && (
+          <div ref={reason}>
+            <TextField name="why" label={t("Why")} hint={t("Whoever loses access is shown this and your name.")} maxLength={500} />
+          </div>
+        )}
         <RefusalText error={query.error} />
       </div>
       <footer className="end">
         <button type="button" className="button" autoFocus onClick={p.onClose}>
           {t("Keep things as they are")}
         </button>
-        <button type="button" className="button danger" disabled={p.pending || query.isPending || query.isError} onClick={p.onYes}>
+        <button type="button" className="button danger" disabled={p.pending || query.isPending || query.isError} onClick={() => p.onYes(p.act.why ? p.act.why(reason.current?.querySelector("input")?.value ?? "") : p.act.input)}>
           {p.name}
         </button>
       </footer>
@@ -86,8 +95,8 @@ export function Act<O extends OpName>(p: ActProps<O>) {
   const verb = verbOf(p.op);
   const keys = verb && verbs[verb].key;
 
-  const run = () => {
-    act.mutate(p.input, {
+  const run = (input: Ops[O]["input"]) => {
+    act.mutate(input, {
       onSuccess: (output) => {
         setAsking(false);
         const undo = p.undo?.(output);
@@ -102,10 +111,11 @@ export function Act<O extends OpName>(p: ActProps<O>) {
       onError: () => setAsking(false),
     });
   };
+  const asks = p.why !== undefined || (ops[p.op].destructive && !p.undo);
   const press = () => {
     if (act.isPending) return;
-    if (ops[p.op].destructive && !p.undo) setAsking(true);
-    else run();
+    if (asks) setAsking(true);
+    else run(p.input);
   };
   const click = async (e: MouseEvent) => {
     if (!e.altKey) return press();
@@ -134,7 +144,7 @@ export function Act<O extends OpName>(p: ActProps<O>) {
         {!p.compact && p.primary && keys && <Keys keys={keys} />}
       </button>
       <RefusalText error={act.error as Refused | null} />
-      {ops[p.op].destructive && !p.undo && (
+      {asks && (
         <Confirm act={p} name={name} open={asking} pending={act.isPending} onClose={() => setAsking(false)} onYes={run} />
       )}
     </span>
