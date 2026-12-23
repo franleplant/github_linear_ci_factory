@@ -11,6 +11,8 @@ use kernel::log::sha256_hex;
 use kernel::store::MemStore;
 use kernel::{Actor, Engine, Fault};
 use serde_json::{Value, json};
+use server::doors::Doors;
+use server::front::Front;
 use server::mail::Post;
 use sim::script::Script;
 use sim::world;
@@ -25,6 +27,8 @@ const ALPINE: &str = "mirror.gcr.io/library/alpine:3.20";
 /// Small, and with Git.
 const GIT: &str = "mirror.gcr.io/library/buildpack-deps:bookworm-scm";
 const REDIS: &str = "mirror.gcr.io/library/redis:7-alpine";
+/// Has a web server.
+const BUSYBOX: &str = "mirror.gcr.io/library/busybox:1.36";
 const KEY: &str = "the-key-of-this-machine";
 const TOKEN: &str = "npm_0123456789abcdef";
 
@@ -36,7 +40,7 @@ struct Site {
     model: Arc<Script>,
     machine: String,
     runner: Mutex<Child>,
-    _runtime: tokio::runtime::Runtime,
+    runtime: tokio::runtime::Runtime,
 }
 impl Drop for Site {
     fn drop(&mut self) {
@@ -55,20 +59,26 @@ impl Site {
         let files = Files::directory(&folder.join("files")).unwrap();
         let model = Arc::new(Script::default());
         let engine = app::engine(Arc::new(MemStore::default()), files);
-        let engine = Arc::new(engine.with(Vault::new(vec![[1; 32]]).unwrap()).with(Minds(model.clone())));
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let at = format!("127.0.0.1:{port}");
+        let front = Front::new(&format!("http://localhost:{port}"), &[[2; 32]]).unwrap();
+        let doors = Doors::new(Some(&format!("http://{{}}.localhost:{port}")), None).unwrap();
+        let engine = Arc::new(
+            engine.with(Vault::new(vec![[1; 32]]).unwrap()).with(front).with(doors).with(Minds(model.clone())),
+        );
         let boss = Actor::member(&world::found(&engine, "acme").owner, "api");
         let host = Host::new(engine.clone(), &folder.join("copies")).unwrap();
         let app = server::http::router(engine.clone(), None).merge(server::git::routes(engine.clone(), Arc::new(host)));
-        let runtime = tokio::runtime::Runtime::new().unwrap();
-        let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
-        let at = listener.local_addr().unwrap().to_string();
+        let app = app.layer(axum::middleware::from_fn_with_state(engine.clone(), server::doors::before));
         runtime.spawn(async { axum::serve(listener, app).await.unwrap() });
         server::upkeep::start(&engine, Post::new(None, None, None).unwrap().into());
         let machine = json!({ "place": "org", "name": "M", "hash": sha256_hex(KEY.as_bytes()) });
         let machine = world::ask(&engine, "acme", &boss, "machines.add", machine, None, server::now()).unwrap();
         let machine = machine.output["id"].as_str().unwrap().to_owned();
         let runner = Mutex::new(start(&at, &machine, &kept));
-        let s = Site { engine, folder, at, boss, model, machine, runner, _runtime: runtime };
+        let s = Site { engine, folder, at, boss, model, machine, runner, runtime };
         s.must("access.add_token", json!({ "name": "boss", "hash": sha256_hex(b"boss") }));
         s.must("secrets.set", json!({ "place": "org", "name": "TOKEN", "value": TOKEN }));
         s
@@ -115,6 +125,26 @@ impl Site {
         let log = self.ask("runs.log", json!({ "run": run, "at": at, "item": 0, "limit": 1000 }));
         let line = |l: &Value| l["text"].as_str().unwrap().to_owned() + "\n";
         log.map_or_else(|e| format!("{e:?}"), |l| l["lines"].as_array().unwrap().iter().map(line).collect())
+    }
+    /// Whether OpenSSL finds that our published key signed this, after `change`.
+    fn openssl_accepts(&self, envelope: &Value, change: impl Fn(String) -> String) -> bool {
+        use base64::Engine as _;
+        let decode = |v: &Value| base64::engine::general_purpose::STANDARD.decode(v.as_str().unwrap()).unwrap();
+        let key = &self.must("origin.keys", json!({}))["items"][0];
+        assert_eq!(key["id"], envelope["signatures"][0]["keyid"]);
+        let payload = change(String::from_utf8(decode(&envelope["payload"])).unwrap());
+        let kind = envelope["payloadType"].as_str().unwrap();
+        let signed = format!("DSSEv1 {} {kind} {} {payload}", kind.len(), payload.len());
+        let put = |name: &str, bytes: &[u8]| {
+            let at = self.folder.join(name);
+            std::fs::write(&at, bytes).unwrap();
+            at
+        };
+        let mut c = Command::new("openssl");
+        c.args(["pkeyutl", "-verify", "-rawin", "-pubin", "-inkey"]);
+        c.arg(put("key.pem", key["pem"].as_str().unwrap().as_bytes()));
+        c.arg("-sigfile").arg(put("sig", &decode(&envelope["signatures"][0]["sig"])));
+        c.arg("-in").arg(put("signed", signed.as_bytes())).stdout(Stdio::null()).status().unwrap().success()
     }
     /// Puts files in a repository, and gives the commit as a run is told about it.
     fn push(&self, repo: &str, files: &[(&str, &str)]) -> Value {
@@ -286,6 +316,18 @@ exit 3
     let files = s.must("runs.files", json!({ "run": run }));
     let names: Vec<_> = files["items"].as_array().unwrap().iter().map(|f| f["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["out/app", "out/deep/two"]);
+
+    // CI-11: anyone who has the file can find out what made it, and check that with other tools.
+    let hash = sha256_hex(b"built\n");
+    let found = s.must("origin.find", json!({ "hash": hash }))["items"][0].clone();
+    let made = &found["statement"]["predicate"]["buildDefinition"];
+    let from = made["resolvedDependencies"].to_string();
+    assert!(from.contains(code["commit"].as_str().unwrap()) && from.contains(ALPINE), "{found:#}");
+    assert!(made["resolvedDependencies"][1]["digest"]["sha256"].as_str().unwrap().len() == 64, "{found:#}");
+    assert!(made["externalParameters"]["command"].as_str().unwrap().contains("sh build.sh"));
+    assert!(!found.to_string().contains(TOKEN));
+    assert!(s.openssl_accepts(&found["envelope"], |payload| payload));
+    assert!(!s.openssl_accepts(&found["envelope"], |payload| payload.replace("build.sh", "other.sh")));
 
     let log = s.log(&run, 1);
     assert!(log.contains("out/app holds built and two"), "{log}");
@@ -550,6 +592,10 @@ run = '''
     assert_eq!(known.len(), 1, "{known:?}");
     assert_eq!((&known[0]["test"], &known[0]["times"]), (&json!("shop > tests/3.sh"), &json!(1)));
 
+    // The team of the workflow has a ticket about it.
+    let ticket = s.must("tickets.get", json!({ "ticket": known[0]["ticket"] })).to_string();
+    assert!(ticket.contains("shop > tests/3.sh passes and fails on the same contents"), "{ticket}");
+
     // Set aside, its failure no longer fails the step, and the step says so.
     let which = json!({ "workflow": w, "step": "test", "test": "shop > tests/3.sh" });
     let mut aside = which.clone();
@@ -569,6 +615,427 @@ run = '''
     assert_eq!(first["message"], "too late");
     let history = s.must("tests.history", which);
     assert_eq!(history["results"].as_array().unwrap().len(), 3, "{history}");
+}
+
+/// A request at an address of this server, and what it answered: status, headers, and text.
+fn get(s: &Site, host: &str, path: &str, headers: &[(&str, &str)]) -> (u16, ureq::http::HeaderMap, String) {
+    let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).build().into();
+    let mut r = agent.get(format!("http://{}{path}", s.at)).header("host", host);
+    for (k, v) in headers {
+        r = r.header(*k, *v);
+    }
+    let mut a = r.call().unwrap();
+    let text = a.body_mut().read_to_string().unwrap();
+    (a.status().as_u16(), a.headers().clone(), text)
+}
+/// Splits `http://HOST/PATH`.
+fn whole(address: &str) -> (&str, String) {
+    let (host, path) = address.strip_prefix("http://").unwrap().split_once('/').unwrap();
+    (host, format!("/{path}"))
+}
+
+/// CI-14: a change can be tried by whoever may see it, at an address of its own, until it is closed.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn a_preview_can_be_visited_until_it_is_closed() {
+    let s = Site::new("preview");
+    let w = s.workflow(&format!(
+        r#"
+name = "Try it"
+on = [{{ by_hand = true }}]
+[[steps]]
+id = "show"
+image = "{BUSYBOX}"
+preview = {{ port = 8000, hours = 1 }}
+run = '''
+mkdir -p www/cgi-bin
+echo "the change itself" > www/index.html
+printf '#!/bin/sh\necho; echo "cookies: $HTTP_COOKIE. as $HTTP_X_FORWARDED_HOST. sent $(cat)"\n' > www/cgi-bin/echo
+chmod +x www/cgi-bin/echo
+head -c 3000000 /dev/zero > www/large
+exec httpd -f -p 8000 -h www
+'''
+[[steps]]
+id = "after"
+image = "{ALPINE}"
+run = "echo it is up"
+"#
+    ));
+    let run = s.start(&w, &Value::Null);
+    let r = s.ended(&run);
+    assert_eq!(r["run"]["state"], "succeeded", "the run goes on once it can be visited: {r}");
+    let id = step(&r, 0)["output"]["preview"].as_str().unwrap().to_owned();
+    let d = s.must("previews.get", json!({ "preview": id }));
+    assert_eq!((&d["state"], &d["minutes"]), (&json!("open"), &json!(60)), "{d}");
+
+    let own = format!("{id}-acme.localhost:{}", s.at.rsplit(':').next().unwrap());
+    let main = own.split_once('.').unwrap().1.to_owned();
+    // Without a pass one is sent to where people sign in, and nobody without a session gets one.
+    let (status, h, _) = get(&s, &own, "/large?x=1", &[]);
+    let enter = h["location"].to_str().unwrap();
+    assert_eq!((status, enter), (303, format!("http://{main}/enter/acme/{id}?to=%2Flarge%3Fx%3D1").as_str()));
+    let (host, path) = whole(enter);
+    let (_, h, _) = get(&s, host, &path, &[]);
+    assert_eq!(h["location"], format!("/acme/workflows/preview/{id}"));
+    let (_, h, _) = get(&s, host, &path, &[("authorization", "Bearer boss")]);
+    let pass = h["location"].to_str().unwrap().to_owned();
+    let (host, path) = whole(&pass);
+    assert_eq!(host, own);
+    let (_, h, _) = get(&s, host, &path, &[]);
+    assert_eq!(h["location"], "/large?x=1");
+    let cookie = h["set-cookie"].to_str().unwrap().split(';').next().unwrap().to_owned();
+    let both = format!("theirs=1; {cookie}");
+    let mine = [("cookie", both.as_str())];
+
+    assert!(get(&s, &own, "/", &mine).2.contains("the change itself"));
+    assert_eq!(get(&s, &own, "/large", &mine).2.len(), 3_000_000);
+    let (_, _, said) = get(&s, &own, "/cgi-bin/echo", &mine);
+    // What lets them in is not shown to the program.
+    assert!(said.contains(&format!("cookies: theirs=1. as {own}.")), "{said}");
+    // Many at once, more than there are lines waiting.
+    std::thread::scope(|t| {
+        let all: Vec<_> = (0..30).map(|_| t.spawn(|| get(&s, &own, "/large", &mine).2.len())).collect();
+        assert!(all.into_iter().all(|a| a.join().unwrap() == 3_000_000));
+    });
+    // Nothing of Plumbline is at that address, and a pass for one is of no use for another.
+    assert_eq!(get(&s, &own, "/api/v1/acme/tickets.list", &mine).0, 404);
+    let other = own.replacen(&id, "other", 1);
+    assert_eq!(get(&s, &other, "/", &mine).0, 303);
+
+    s.must("previews.close", json!({ "preview": id }));
+    let (status, _, said) = get(&s, &own, "/", &mine);
+    assert_eq!(status, 404, "{said}");
+    assert!(said.contains(&format!("http://{main}/acme/workflows/preview/{id}")), "{said}");
+}
+
+/// CI-17: a person gets a terminal in the environment of a step that failed, without its secrets.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn a_terminal_opens_where_a_step_failed() {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::Message;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    // It also runs on its own, below.
+    let s = Site::new(&std::env::var("TERMINAL_SITE").unwrap_or("terminal".into()));
+    let code = s.push("shop", &[("price.txt", "12 euros\n")]);
+    let w = s.workflow(&format!(
+        r#"
+name = "Broken"
+on = [{{ by_hand = true }}]
+may = {{ secrets = ["TOKEN"] }}
+[[steps]]
+id = "a"
+image = "{ALPINE}"
+secrets = ["TOKEN"]
+env = {{ SHOP = "north" }}
+run = "echo left behind > found; exit 3"
+"#
+    ));
+    let run = s.start(&w, &code);
+    assert_eq!(s.ended(&run)["run"]["state"], "failed");
+    let d = s.must("runs.open_terminal", json!({ "run": run, "at": 0, "command_first": true }));
+    let id = d["id"].as_str().unwrap().to_owned();
+    let behind = d["run"].clone();
+    let until = |state: &str| {
+        let end = Instant::now() + Duration::from_secs(60);
+        loop {
+            let d = s.must("previews.get", json!({ "preview": id }));
+            if d["state"] == state {
+                return d;
+            }
+            assert!(Instant::now() < end, "{d}\n{}", s.log(&behind, 0));
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    };
+    until("open");
+    let origin = format!("http://localhost:{}", s.at.rsplit(':').next().unwrap());
+    let connect = |origin: &str| {
+        let mut r = format!("ws://{}/terminal/acme/{id}", s.at).into_client_request().unwrap();
+        r.headers_mut().insert("authorization", "Bearer boss".parse().unwrap());
+        r.headers_mut().insert("origin", origin.parse().unwrap());
+        tokio_tungstenite::client_async(
+            r,
+            std::net::TcpStream::connect(&s.at)
+                .map(|t| {
+                    t.set_nonblocking(true).unwrap();
+                    tokio::net::TcpStream::from_std(t).unwrap()
+                })
+                .unwrap(),
+        )
+    };
+    s.runtime.block_on(async {
+        assert!(connect("http://evil.example").await.is_err());
+        let (mut t, _) = connect(&origin).await.unwrap();
+        let mut seen = String::new();
+        t.send(Message::Text(r#"{"columns":91,"rows":33}"#.into())).await.unwrap();
+        for (typed, want) in [
+            ("", "ended with code 3"),
+            ("cat price.txt found; echo $SHOP-$((40+2))\r", "12 euros\r\nleft behind\r\nnorth-42"),
+            ("echo \"[$TOKEN]\"; stty size\r", "[]\r\n33 91"),
+            // Only a terminal of its own passes this on to the program that runs in it.
+            // What it interrupts says itself that it runs: before that, only the shell would hear it.
+            ("sh -c 'echo star\"\"ted; exec sleep 1000'; echo went $((1+1))\r", "started"),
+            ("\u{3}", "^C"),
+            ("test -t 0 && echo is $((3+3))\r", "is 6"),
+        ] {
+            t.send(Message::Binary(typed.as_bytes().to_vec().into())).await.unwrap();
+            let from = seen.len();
+            while !seen[from.saturating_sub(if typed.is_empty() { from } else { 0 })..].contains(want) {
+                let m = tokio::time::timeout(Duration::from_secs(15), t.next()).await;
+                match m.unwrap_or_else(|_| panic!("{want:?} is missing in {seen}")) {
+                    Some(Ok(Message::Binary(b))) => seen += &String::from_utf8_lossy(&b),
+                    Some(Ok(_)) => {}
+                    other => panic!("{other:?} after {seen}"),
+                }
+            }
+        }
+        // A second one sees what happened so far.
+        let (mut u, _) = connect(&origin).await.unwrap();
+        let past = u.next().await.unwrap().unwrap().into_data();
+        assert!(String::from_utf8_lossy(&past).contains("north-42"));
+        t.send(Message::Binary(b"exit\r".to_vec().into())).await.unwrap();
+    });
+    assert_eq!(until("closed")["note"], "Its shell was left.");
+    // What was done there stays on record.
+    assert!(s.log(&behind, 0).contains("north-42"));
+}
+
+/// CI-17: a shell ignores Ctrl-C for what it starts in the background, and nohup hangups. That is
+/// for the runner, and not for what people do in its terminals.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn a_runner_in_the_background_has_terminals_that_can_be_interrupted() {
+    let mut c = Command::new("sh");
+    c.args(["-c", "trap '' HUP INT QUIT; exec \"$@\"", "sh"]).arg(std::env::current_exe().unwrap());
+    c.args(["--ignored", "--exact", "a_terminal_opens_where_a_step_failed"]).env("TERMINAL_SITE", "background");
+    let o = c.output().unwrap();
+    let said = String::from_utf8_lossy(&o.stdout);
+    assert!(o.status.success() && said.contains("1 passed"), "{said}");
+}
+
+/// CI-16: the same steps on one's own machine, for the files as they are now.
+#[test]
+#[ignore = "fetches images"]
+fn a_workflow_runs_here_for_the_files_as_they_are_now() {
+    let folder = Path::new("/var/tmp").join(format!("runner-local-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let code = folder.join("code");
+    std::fs::create_dir_all(code.join(".forge/workflows")).unwrap();
+    let put = |name: &str, text: &str| std::fs::write(code.join(name), text).unwrap();
+    let git = |args: &[&str]| {
+        let mut c = Command::new("git");
+        c.args(["-c", "user.name=Ada", "-c", "user.email=ada@example.com"]).args(args).current_dir(&code);
+        assert!(c.status().unwrap().success(), "git {args:?}");
+    };
+    git(&["init", "-q", "-b", "main"]);
+    put(".gitignore", "ignored\n");
+    put("old", "committed\n");
+    put("gone", "x\n");
+    git(&["add", "."]);
+    git(&["commit", "-qm", "First"]);
+    put("old", "changed\n");
+    put("new", "new\n");
+    put("ignored", "x\n");
+    std::fs::remove_file(code.join("gone")).unwrap();
+    let text = "name = 'Shop'\non = [{ event = 'branch.moved' }, { by_hand = true }]\nmay = { write = ['org'], secrets = ['TOKEN'] }\n\
+         [environments.tools]\nsetup = 'echo \"echo greeted\" > /usr/bin/greet; chmod +x /usr/bin/greet; if [ -n \"$BREAK\" ]; then exit 4; fi'\n\
+         [[inputs]]\nname = 'size'\nkind = 'number'\ndefault = 1\n\
+         [[steps]]\nid = 'build'\nrun = '''\nls\ncat old new\necho \"size $SIZE token $TOKEN\"\nmkdir out\necho built > out/shop\necho '{\"n\": 7}' > $OUTPUT\n'''\n\
+         env = { SIZE = '{{ inputs.size }}' }\nsecrets = ['TOKEN']\nkeep = [{ path = 'out/*' }]\n\
+         [[steps]]\nid = 'test'\nenvironment = 'tools'\nrun = 'greet; test -f out/shop; echo \"part $PART of $N\"'\ntake = ['build']\nmatrix = { p = [1, 2] }\nmachines = 'big'\n\
+         env = { PART = '{{ each.p }}', N = '{{ steps.build.output.n }}' }\n\
+         [[steps]]\nid = 'tell'\nact = { op = 'access.create_team', input = { name = 'T{{ steps.build.output.n }}', handle = 't' } }\n";
+    put(".forge/workflows/shop.toml", text);
+    let run = |more: &[&str], token: Option<&str>| {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_runner"));
+        c.args(["try", ".forge/workflows/shop.toml", "--dir", "/var/tmp/runner-tests-local", "--image", ALPINE]);
+        c.args(more).current_dir(&code).env_remove("TOKEN");
+        c.envs(token.map(|t| ("TOKEN", t)));
+        let o = c.output().unwrap();
+        (o.status.success(), String::from_utf8_lossy(&[o.stdout, o.stderr].concat()).into_owned())
+    };
+    let kept = folder.join("kept");
+    let (ok, said) = run(&["--input", "size=3", "--keep", kept.to_str().unwrap()], Some(TOKEN));
+    assert!(ok, "{said}");
+    for expected in [
+        "changed\nnew\nsize 3 token ***\n",
+        "greeted",
+        "part 1 of 7",
+        "part 2 of 7",
+        "tell: not done",
+        "\"T7\"",
+        "Succeeded.",
+    ] {
+        assert!(said.contains(expected), "{expected} is not in {said}");
+    }
+    assert!(!said.contains(TOKEN) && !said.contains("ignored") && !said.contains("gone"), "{said}");
+    assert_eq!(std::fs::read_to_string(kept.join("build/out/shop")).unwrap(), "built\n");
+    // The folder itself is as it was.
+    assert!(!code.join("out").exists());
+
+    let (ok, said) = run(&[], None);
+    assert!(!ok && said.contains("needs the secret TOKEN"), "{said}");
+    // One command alone, and one that fails.
+    put("results.json", "{ \"build\": { \"n\": 9 } }");
+    let (ok, said) = run(&["--only", "test", "--results", "results.json"], None);
+    assert!(!ok && said.contains("ended with code 1") && said.contains("Failed."), "{said}");
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+/// CI-1: what is proposed for a repository works, in the images it names and with what they fetch.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn what_is_proposed_for_a_repository_works() {
+    type Files = &'static [(&'static str, &'static str)];
+    let shops: [(&str, &str, Files); 3] = [
+        (
+            "node",
+            "docker.io/library/node:24",
+            &[
+                (
+                    "package.json",
+                    r#"{"name":"shop","version":"1.0.0","scripts":{"build":"tsc --version","test":"node --test"},"devDependencies":{"typescript":"5.9.2"}}"#,
+                ),
+                ("shop.test.js", "require('node:test')('adds up', () => require('node:assert').equal(GOOD, 5));\n"),
+            ],
+        ),
+        (
+            "python",
+            "docker.io/library/python:3.13",
+            &[
+                ("requirements.txt", "iniconfig==2.1.0\n"),
+                ("tests/test_shop.py", "import iniconfig\ndef test_adds_up():\n    assert GOOD == 5\n"),
+            ],
+        ),
+        (
+            "go",
+            "docker.io/library/golang:1.24",
+            &[
+                ("go.mod", "module shop\n\ngo 1.24\n"),
+                (
+                    "shop_test.go",
+                    "package shop\n\nimport \"testing\"\n\nfunc TestAddsUp(t *testing.T) {\n\tif n := GOOD; n != 5 {\n\t\tt.Fatal(n)\n\t}\n}\n",
+                ),
+            ],
+        ),
+    ];
+    let try_it = |(kind, image, files): &(&str, &str, Files)| {
+        let folder = Path::new("/var/tmp").join(format!("runner-quick-{kind}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let texts = files.iter().map(|(n, t)| ((*n).to_owned(), (*t).to_owned())).collect();
+        let proposed = workflows::quick::propose(&files.iter().map(|f| f.0.to_owned()).collect(), &texts);
+        assert_eq!(proposed.parts[0].image, *image);
+        // The same image from a copy that does not count how often it is asked.
+        let text = proposed.text.unwrap().replace("docker.io/", "mirror.gcr.io/");
+        std::fs::create_dir_all(&folder).unwrap();
+        assert!(Command::new("git").args(["init", "-q"]).current_dir(&folder).status().unwrap().success());
+        let run = |sum: &str| {
+            for (name, text) in *files {
+                std::fs::create_dir_all(folder.join(name).parent().unwrap()).unwrap();
+                std::fs::write(folder.join(name), text.replace("GOOD", sum)).unwrap();
+            }
+            std::fs::write(folder.join("checks.toml"), &text).unwrap();
+            let mut c = Command::new(env!("CARGO_BIN_EXE_runner"));
+            c.args(["try", "checks.toml", "--dir", &format!("/var/tmp/runner-tests-quick-{kind}")])
+                .current_dir(&folder);
+            if let Ok(ca) = std::env::var("SSL_CERT_FILE") {
+                c.args(["--ca", &ca]);
+            }
+            let o = c.output().unwrap();
+            (o.status.success(), String::from_utf8_lossy(&[o.stdout, o.stderr].concat()).into_owned())
+        };
+        let (ok, said) = run("2 + 3");
+        assert!(ok && said.contains("Succeeded."), "{kind}: {said}");
+        let (ok, said) = run("2 + 2");
+        assert!(!ok && said.contains("Failed."), "{kind}: {said}");
+        std::fs::remove_dir_all(&folder).unwrap();
+    };
+    std::thread::scope(|s| {
+        for shop in &shops {
+            s.spawn(|| try_it(shop));
+        }
+    });
+}
+
+/// What is built in to the catalog finds what it is for, and lets the rest through.
+#[test]
+#[ignore = "needs images: scripts/check.sh runner"]
+fn built_in_components_do_what_they_say() {
+    // The name, what it is given, what it may reach, and a file with a good and a bad content.
+    let all = [
+        [
+            "node-test",
+            "",
+            "'registry.npmjs.org'",
+            "a.test.js",
+            "require('node:test')('a', () => {});",
+            "require('node:test')('a', () => { throw 1 });",
+        ],
+        [
+            "shell-check",
+            "folder = '.'",
+            "",
+            "a.sh",
+            "#!/bin/sh\necho \"$1\"\n",
+            "#!/bin/sh\nif [ $1 = ]; then echo; fi\n",
+        ],
+        ["find-secrets", "", "", "a.txt", "nothing\n", concat!("aws = AKIA", "Z7QH3VLKD5XWN2TB\n")],
+        [
+            "web-check",
+            "url = 'https://registry.npmjs.org/ms', holds = 'HOLDS'",
+            "'registry.npmjs.org'",
+            "a.txt",
+            "x",
+            "x",
+        ],
+        [
+            "python-test",
+            "",
+            "'pypi.org', 'files.pythonhosted.org'",
+            "test_a.py",
+            "def test_a(): pass\n",
+            "def test_a(): assert False\n",
+        ],
+    ];
+    let try_it = |[id, with, reach, file, good, bad]: [&str; 6]| {
+        let folder = Path::new("/var/tmp").join(format!("runner-component-{id}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        assert!(Command::new("git").args(["init", "-q"]).current_dir(&folder).status().unwrap().success());
+        std::fs::write(
+            folder.join("package.json"),
+            r#"{"name":"a","version":"1.0.0","scripts":{"test":"node --test"}}"#,
+        )
+        .unwrap();
+        let lock =
+            r#"{"name":"a","version":"1.0.0","lockfileVersion":3,"packages":{"":{"name":"a","version":"1.0.0"}}}"#;
+        std::fs::write(folder.join("package-lock.json"), lock).unwrap();
+        for (content, holds, fine) in [(good, "conversion utility", true), (bad, "surely not there", false)] {
+            std::fs::write(folder.join(file), content).unwrap();
+            let with = with.replace("HOLDS", holds);
+            let text = format!(
+                "name = 'W'\nmay = {{ reach = [{reach}] }}\n[[steps]]\nid = 'a'\nuses = '{id}@1'\nwith = {{ {with} }}\nretries = 0\n"
+            );
+            std::fs::write(folder.join("w.toml"), text).unwrap();
+            let mut c = Command::new(env!("CARGO_BIN_EXE_runner"));
+            c.args(["try", "w.toml", "--mirror", "mirror.gcr.io"])
+                .args(["--dir", &format!("/var/tmp/runner-tests-component-{id}")])
+                .current_dir(&folder);
+            if let Ok(ca) = std::env::var("SSL_CERT_FILE") {
+                c.args(["--ca", &ca]);
+            }
+            let o = c.output().unwrap();
+            let said = String::from_utf8_lossy(&[o.stdout, o.stderr].concat()).into_owned();
+            assert_eq!(o.status.success(), fine, "{id}: {said}");
+            assert!(said.contains(if fine { "Succeeded." } else { "Failed." }), "{id}: {said}");
+        }
+        std::fs::remove_dir_all(&folder).unwrap();
+    };
+    std::thread::scope(|s| {
+        for one in all {
+            s.spawn(move || try_it(one));
+        }
+    });
 }
 
 /// FAC-3, FAC-5, FAC-13, FAC-15: an agent changes code on a machine of its own, as itself, and what it
@@ -599,7 +1066,7 @@ fn an_agent_works_on_code_and_pushes_it() {
             ("read", json!({ "path": "../../etc/passwd" })),
         ],
         vec![
-            run("git add src && git commit -qm Change && git push -q origin HEAD:refs/heads/fix && git log -1 --format='by %an'"),
+            run("test -e /tmp/prepared && git add src && git commit -qm Change && git push -q origin HEAD:refs/heads/fix && git log -1 --format='by %an'"),
             run("(while true; do date +%s%N > /tmp/tick; sleep 0.1; done) > /dev/null 2>&1 &"),
             run("echo token $FORGE_TOKEN; exit 4"),
             ("run", json!({ "command": "sleep 60 & sleep 61", "seconds": 1 })),
@@ -619,6 +1086,7 @@ on = [{{ by_hand = true }}]
 may = {{ write = ["repo:{repo}"] }}
 [[steps]]
 id = "change"
+setup = "touch /tmp/prepared"
 keep = [{{ path = "out/**" }}]
 [steps.agent]
 agent = "Coder"

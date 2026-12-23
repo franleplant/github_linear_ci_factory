@@ -334,7 +334,7 @@ fn what_an_agent_should_know_is_told_apart_from_what_it_should_do() {
             by: workflows::model::StartedBy::Event,
             event: json!({ "kind": "message.mentioned" }),
             run: None,
-            member: None,
+            author: None,
             repeats: None,
             replays: None,
         };

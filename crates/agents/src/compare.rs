@@ -177,7 +177,7 @@ impl Command for Compare {
                     by: StartedBy::Hand,
                     event: run.cause.event.clone(),
                     run: None,
-                    member: Some(me.member.clone()),
+                    author: Some(me.author()),
                     repeats: None,
                     replays: None,
                 };

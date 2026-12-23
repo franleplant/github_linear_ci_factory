@@ -68,7 +68,7 @@ fn step_asks(tx: &mut Tx, a: &Attempt) -> Result<(), Fault> {
     let mut who = doing.actor();
     who.caps.clear();
     // With nobody named, whoever started it hears of it, or whoever answers for the workflow.
-    let hears = doing.run.cause.member.clone().unwrap_or_else(|| doing.workflow.owner.clone());
+    let hears = doing.run.cause.author.clone().map(|a| a.member).unwrap_or_else(|| doing.workflow.owner.clone());
     let tell = if input.ask.is_empty() { vec![hears] } else { Vec::new() };
     match decisions::ask::<Product>(tx, &who, input, Some(step_name(&step.id, a.item)), &tell) {
         Ok(d) => asked(tx, a, &d.id),

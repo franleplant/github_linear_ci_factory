@@ -86,6 +86,7 @@ fn workflow(tx: &mut Tx, m: &Member, a: &Agent, place: &Scope, rehearsal: bool) 
     {
         return Ok(w.clone());
     }
+    let by = Author { member: m.id.clone(), client: None, run: None };
     let w = Workflow {
         id: id.clone(),
         place: place.clone(),
@@ -101,18 +102,15 @@ fn workflow(tx: &mut Tx, m: &Member, a: &Agent, place: &Scope, rehearsal: bool) 
         listens: Vec::new(),
         missed: 0,
         created_at: old.map_or(tx.now(), |w| w.created_at),
-        created_by: m.id.clone(),
+        created_by: by.clone(),
+        reviewed: false,
+        waits: None,
+        uses: Vec::new(),
+        shared: false,
+        repairs: false,
     };
     let text = workflows::definition::write(&d).map_err(|why| Fault::Broken(format!("agents: {why}")))?;
-    tx.put(&Version {
-        workflow: id,
-        number: w.version,
-        place: place.clone(),
-        text,
-        definition: d,
-        by: m.id.clone(),
-        at: tx.now(),
-    })?;
+    tx.put(&Version { workflow: id, number: w.version, place: place.clone(), text, definition: d, by, at: tx.now() })?;
     tx.put(&w)?;
     Ok(w)
 }
@@ -220,14 +218,8 @@ impl Command for Assign {
             "kind": "assigned", "subject": i.about.unwrap_or_default(), "place": place, "data": {},
             "at": tx.now(), "actor": me.member,
         });
-        let cause = Cause {
-            by: StartedBy::Hand,
-            event,
-            run: None,
-            member: Some(me.member.clone()),
-            repeats: None,
-            replays: None,
-        };
+        let cause =
+            Cause { by: StartedBy::Hand, event, run: None, author: Some(me.author()), repeats: None, replays: None };
         let start = Start {
             asked_by: Some(me.asked_by.unwrap_or(me.member)),
             most: i.dollars.map(millionths),
@@ -298,7 +290,7 @@ pub(crate) fn help(tx: &mut Tx, s: &Session, what: &Use) -> Result<Result<Helper
     let cause = Cause {
         by: StartedBy::Workflow,
         event: run.cause.event.clone(),
-        member: None,
+        author: None,
         run: Some(s.run.clone()),
         repeats: None,
         replays: None,
