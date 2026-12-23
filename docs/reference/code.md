@@ -1792,6 +1792,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `rules` | list of {id, repo, version, pattern, report_only, push, queue, checks, reported, evidence, approvals, critical, review, method, linear, signed, allow_rewrite, allow_delete, bypass, set_by, set_at, removed} |  |
+| `trials` | list of {repo, rule, version, refused, latest} | Optional. What those that only report would have refused so far. |
 
 ```sh
 plumbline code rule-history web $RULE
@@ -1823,6 +1824,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `rules` | list of {id, repo, version, pattern, report_only, push, queue, checks, reported, evidence, approvals, critical, review, method, linear, signed, allow_rewrite, allow_delete, bypass, set_by, set_at, removed} |  |
+| `trials` | list of {repo, rule, version, refused, latest} | Optional. What those that only report would have refused so far. |
 
 ```sh
 RULE=$(plumbline code rules web --only rules.0.id)
