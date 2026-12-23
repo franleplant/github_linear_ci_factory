@@ -18,6 +18,7 @@ With `--wait`, a time is skipped while the ticket before is still open, so they 
 
 ```sh
 plumbline recurring list core
+plumbline recurring get $BACKUP
 plumbline recurring save core "Try the backup" '{"months": {"every": 3, "day": 1}}' --schedule $BACKUP
 plumbline recurring save core "Try the backup" '{"months": {"every": 3, "day": 1}}' --schedule $BACKUP --paused
 ```
