@@ -361,3 +361,27 @@ async fn a_change_costs_work_only_for_pages_that_show_it() {
     assert!(pages[3].ask(0, "owner").await.unwrap()["current"].is_u64());
     assert!(pages[3].ask(0, "agent").await.unwrap()["current"].is_null());
 }
+
+/// The name of a page opens nothing: a token of the same member that may do less is answered as such.
+#[tokio::test]
+async fn a_limited_token_gets_nothing_through_the_page_of_its_member() {
+    let s = Side::new().await;
+    let page = Page::open(&s.router, "agent", "page".into(), vec![("tickets.list", json!({ "team": "core" }))]).await;
+    let agent = person(&s, "agent").await;
+    s.engine
+        .system("r", "test.token", 1000, move |tx| {
+            let hash = kernel::log::sha256_hex(secret("agent").as_bytes());
+            let whole = tx.get::<kernel::Token>(&hash)?.unwrap();
+            let nowhere = kernel::Caps::only(kernel::Level::None);
+            let hash = kernel::log::sha256_hex(secret("limited").as_bytes());
+            assert_eq!(whole.member, agent);
+            tx.put(&kernel::Token { hash, caps: vec![nowhere], ..whole })?;
+            Ok(Value::Null)
+        })
+        .unwrap();
+    act(&s, "tickets.create", json!({ "team": "core", "title": "Hidden from the token" })).await;
+    let whole = page.ask(0, "agent").await.unwrap();
+    assert!(whole["current"].is_u64() && whole.to_string().contains("Hidden from the token"));
+    let limited = page.ask(0, "limited").await;
+    assert!(!limited.unwrap_or_default().to_string().contains("Hidden from the token"));
+}

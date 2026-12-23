@@ -304,8 +304,8 @@ async fn run(
         Err(f) => return fault(f),
     };
     if let Some(asking) = asking(&h).filter(|_| s.registry().ops.get(op.as_str()).is_some_and(|o| o.is_query())) {
-        let (s, org, op, input, member) = (s.clone(), org.clone(), op.clone(), input.clone(), actor.member.clone());
-        let answer = work(move || Ok(s.pages.answer(&org, &member, &asking, &op, &input))).await;
+        let (s, org, op, input, actor) = (s.clone(), org.clone(), op.clone(), input.clone(), actor.clone());
+        let answer = work(move || Ok(s.pages.answer(&org, &actor, &asking, &op, &input))).await;
         match answer {
             Ok(None) => {}
             Ok(Some(Ok(a))) => return Json(a).into_response(),

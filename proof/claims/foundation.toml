@@ -260,3 +260,12 @@ covers = "code"
 file = "crates/server/tests/follow.rs"
 check = "a_change_costs_work_only_for_pages_that_show_it"
 limits = "200 pages with one ticket each, one of which changes. A page with a list is worked out again whenever something in the part of the list it read changes."
+
+[[claim]]
+supports = ["ACC-6", "G8"]
+claim = "Knowing the name of someone's open page gives no more than one's own token allows."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/follow.rs"
+check = "a_limited_token_gets_nothing_through_the_page_of_its_member"
+limits = "One token of the same member that may see nothing, and one question."

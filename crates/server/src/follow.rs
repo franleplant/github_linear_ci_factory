@@ -108,6 +108,8 @@ pub async fn follow(
         let mut last = Instant::now();
         while f.check(last, CHECK).await {
             match who(&s, &org, &h, "api").await {
+                // They are no member any more. Whoever follows asks again, and hears that.
+                Ok(a) if a.member != actor.member => break,
                 Ok(a) => *f.actor.lock().unwrap_or_else(PoisonError::into_inner) = a,
                 Err(Fault::Store(_)) => {}
                 Err(_) => break,
@@ -161,6 +163,7 @@ pub async fn listen(s: Shared, org: String, bearer: HeaderMap, address: String, 
         let accounts = !own.is_empty();
         loop {
             match who(&s, &org, &bearer, "mcp").await {
+                Ok(a) if a.member != actor.member => return,
                 Ok(a) => actor = a,
                 Err(Fault::Store(_)) => {}
                 // The access token ended, so this does too.

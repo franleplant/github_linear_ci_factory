@@ -97,7 +97,7 @@ fn channel(v: &View, id: &str) -> Result<Channel, Fault> {
     v.get::<Channel>(&id.to_owned())?.ok_or_else(|| Fault::not_found("such channel"))
 }
 /// A channel, and not a direct conversation, whose members never change.
-fn open_channel(v: &View, id: &str) -> Result<Channel, Fault> {
+pub(crate) fn open_channel(v: &View, id: &str) -> Result<Channel, Fault> {
     let c = channel(v, id)?;
     if c.kind == ChannelKind::Direct {
         return Err(Fault::conflict(
@@ -124,7 +124,7 @@ fn grant(tx: &mut Tx, c: &Channel, subject: Subject, level: Level) -> Result<(),
 }
 
 /// Adds someone, and gives them write access unless they have more.
-fn admit(tx: &mut Tx, c: &Channel, m: &Member, level: Level) -> Result<(), Fault> {
+pub(crate) fn admit(tx: &mut Tx, c: &Channel, m: &Member, level: Level) -> Result<(), Fault> {
     let subject = Subject::Member(m.id.clone());
     if tx.level_for(&Actor::member(&m.id, "system"), &c.place())? < level {
         grant(tx, c, subject, level)?;
@@ -236,7 +236,10 @@ impl Command for CreateChannel {
             created_at: tx.now(),
             archived: false,
             keep_days: None,
+            partner_days: None,
             between: vec![],
+            sponsors: vec![],
+            over: false,
         };
         let visibility = if i.private { Visibility::Sealed } else { Visibility::Organization };
         save(tx, &Place { scope: c.place(), name: c.name.clone(), visibility })?;
@@ -354,7 +357,7 @@ impl Command for LeaveChannel {
 }
 
 /// Takes someone out, with the access they were given here.
-fn expel(tx: &mut Tx, c: &Channel, who: &str) -> Result<(), Fault> {
+pub(crate) fn expel(tx: &mut Tx, c: &Channel, who: &str) -> Result<(), Fault> {
     let j = tx.as_system("the caller checked", |tx| tx.get::<Joined>(&(c.id.clone(), who.to_owned())))?;
     let key = (c.place().0, "member".to_owned(), who.to_owned());
     let given = tx.as_system("the caller checked", |tx| tx.get::<Grant>(&key))?;
@@ -464,18 +467,21 @@ impl Command for OpenDirect {
         let my = me(tx)?;
         let mut all = BTreeSet::from([my.clone()]);
         all.extend(i.members);
-        for id in all.clone() {
-            let m = member(tx, &id)?;
+        let mut sponsors = Vec::new();
+        for id in &all {
+            let m = member(tx, id)?;
             // Guests can only reach those they share a place with.
-            if id != my && tx.level(&Scope::org())? < Level::Read && !share_a_channel(tx, &my, &id)? {
+            if *id != my && tx.level(&Scope::org())? < Level::Read && !share_a_channel(tx, &my, id)? {
                 return Err(Fault::not_found("such member"));
             }
-            match sponsor(&m) {
-                Some(Subject::Member(p)) => {
-                    all.insert(p);
-                }
-                Some(Subject::Team(t)) => all.extend(people(tx, &t)?),
-                None => {}
+            if let Some(sponsor) = sponsor(&m) {
+                sponsors.push(Sponsoring { agent: id.clone(), sponsor });
+            }
+        }
+        let between: Vec<String> = all.iter().cloned().collect();
+        for s in &sponsors {
+            if let Subject::Member(p) = &s.sponsor {
+                all.insert(p.clone());
             }
         }
         if all.len() > 9 {
@@ -483,9 +489,8 @@ impl Command for OpenDirect {
                 "A direct conversation has at most 9 members, with the sponsors of agents. Create a private channel for more.",
             ));
         }
-        let between: Vec<String> = all.into_iter().collect();
-        let found =
-            tx.as_system("the actor is in it", |tx| tx.by::<Channel>("between", &(between.join(" "),), None, 1))?;
+        let key = direct_key(&between, &sponsors);
+        let found = tx.as_system("the actor is in it", |tx| tx.by::<Channel>("between", &(key,), None, 1))?;
         if let Some(c) = found.items.into_iter().next() {
             return Ok(c);
         }
@@ -499,31 +504,64 @@ impl Command for OpenDirect {
             created_at: tx.now(),
             archived: false,
             keep_days: None,
+            partner_days: None,
             between: between.clone(),
+            sponsors: sponsors.clone(),
+            over: false,
         };
         save(tx, &Place { scope: c.place(), name: "Direct messages".into(), visibility: Visibility::Sealed })?;
         save(tx, &c)?;
         tx.emit(&c.place(), &c.subject(), &ChannelCreated { channel: c.id.clone() })?;
-        for m in &between {
+        for m in &all {
             grant(tx, &c, Subject::Member(m.clone()), Level::Write)?;
-            // A team that sponsors an agent here takes part through its people.
-            if let Some(Subject::Team(t)) = sponsor(&member(tx, m)?) {
-                grant(tx, &c, Subject::Team(t), Level::Write)?;
-            }
-            let j = Joined { channel: c.id.clone(), member: m.clone(), at: tx.now(), muted: false, bots_muted: false };
+            // Whoever is here only to answer for an agent is not told of each message, unless they
+            // ask to be.
+            let muted = !between.contains(m);
+            let j = Joined { channel: c.id.clone(), member: m.clone(), at: tx.now(), muted, bots_muted: false };
             save(tx, &j)?;
+        }
+        for s in &sponsors {
+            // A team that sponsors an agent here takes part through its people.
+            if let Subject::Team(t) = &s.sponsor {
+                grant(tx, &c, s.sponsor.clone(), Level::Write)?;
+                save(tx, &TeamJoined { channel: c.id.clone(), team: t.clone() })?;
+            }
         }
         Ok(c)
     }
 }
-fn people(v: &View, team: &str) -> Result<Vec<String>, Fault> {
-    let mut found = Vec::new();
-    for id in team_members(v, team)? {
-        if !member(v, &id)?.is_agent() {
-            found.push(id);
+/// Notes since when someone who joined a team reads the direct conversations of its agents.
+fn arrive(tx: &mut Tx, team: &str, member: &str) -> Result<(), Fault> {
+    let teams = teams_of(tx, member)?;
+    for t in tx.by::<TeamJoined>("team", &(team,), None, usize::MAX)?.items {
+        if tx.get::<Channel>(&t.channel)?.is_none_or(|c| c.sponsors.is_empty()) {
+            continue;
+        }
+        let mut there = tx.is_taken::<Joined>(&(t.channel.clone(), member.to_owned()))?;
+        for other in teams.iter().filter(|o| *o != team) {
+            there |= tx.is_taken::<TeamJoined>(&(t.channel.clone(), other.clone()))?;
+        }
+        if !there {
+            let at = tx.now();
+            tx.put(&Arrived { channel: t.channel, member: member.to_owned(), at })?;
         }
     }
-    Ok(found)
+    Ok(())
+}
+/// Ends the direct conversations of an agent that got another sponsor. They go on in new ones, so
+/// that neither the agent nor whoever answers for it now reads what was said before (CHAT-17).
+fn new_sponsor(tx: &mut Tx, agent: &str) -> Result<(), Fault> {
+    for j in tx.by::<Joined>("member", &(agent,), None, usize::MAX)?.items {
+        let Some(mut c) = tx.get::<Channel>(&j.channel)?.filter(|c| c.kind == ChannelKind::Direct) else { continue };
+        tx.remove(&j)?;
+        if let Some(g) = tx.get::<Grant>(&(c.place().0, "member".into(), agent.to_owned()))? {
+            tx.remove(&g)?;
+        }
+        c.over = true;
+        tx.put(&c)?;
+        tx.emit(&c.place(), &c.subject(), &ChannelLeft { channel: c.id.clone(), member: agent.to_owned() })?;
+    }
+    Ok(())
 }
 fn share_a_channel(v: &View, a: &str, b: &str) -> Result<bool, Fault> {
     for (c, _) in mine(v, a)? {
@@ -559,6 +597,15 @@ pub struct ChannelMember {
     pub presence: Option<crate::people::PresenceNow>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
+pub struct AnsweringFor {
+    pub agent: Writer,
+    /// The name of the person or team.
+    pub sponsor: String,
+    pub by_team: bool,
+    /// How many people that is.
+    pub people: usize,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ChannelOut {
     pub channel: Channel,
     pub name: String,
@@ -570,6 +617,10 @@ pub struct ChannelOut {
     pub bots_muted: bool,
     /// What applies now, from this channel's setting and the organization's.
     pub keep_days: Option<u32>,
+    /// For a direct conversation: who answers for the agents in it, and reads it for that reason.
+    pub sponsors: Vec<AnsweringFor>,
+    /// The organizations it is shared with. Their members read everything here.
+    pub shared: Vec<crate::sharing::ShareOut>,
     pub can_manage: bool,
     /// Pass as `expect` when changing the channel, to be refused if it changed in between.
     pub version: u64,
@@ -601,9 +652,32 @@ impl Query for GetChannel {
         Ok(ChannelOut {
             name: name_for(v, &c)?,
             joined: members.iter().any(|m| m.author.id == my),
-            muted: j.as_ref().is_some_and(|j| j.muted),
+            muted: is_quiet(&c, j.as_ref()),
             bots_muted: j.is_some_and(|j| j.bots_muted),
+            sponsors: c
+                .sponsors
+                .iter()
+                .map(|s| {
+                    Ok::<_, Fault>(AnsweringFor {
+                        agent: author(v, &s.agent)?,
+                        sponsor: match &s.sponsor {
+                            Subject::Member(m) => author(v, m)?.name,
+                            Subject::Team(t) => v
+                                .as_system("everyone in it is told who reads it", |v| {
+                                    v.get::<Place>(&Scope::team(t).0)
+                                })?
+                                .map_or_else(|| t.to_string(), |p| p.name),
+                        },
+                        by_team: matches!(s.sponsor, Subject::Team(_)),
+                        people: match &s.sponsor {
+                            Subject::Member(_) => 1,
+                            Subject::Team(t) => team_members(v, t)?.len(),
+                        },
+                    })
+                })
+                .collect::<Result<_, _>>()?,
             keep_days: crate::spot::days(v, &c)?,
+            shared: crate::sharing::of_channel(v, &c)?,
             can_manage: v.level(&c.place())? >= Level::Manage,
             version: v.version(&c.subject())?,
             members,
@@ -640,6 +714,13 @@ impl Command for MuteChannel {
 /// Keeps who is in a channel in step with access given or taken by other means, such as
 /// `access.give`, or a member leaving the organization.
 pub fn on_access(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    if e.kind == "agent.sponsor_changed" {
+        return new_sponsor(tx, e.data["agent"].as_str().unwrap_or_default());
+    }
+    if e.kind == "team.joined" {
+        let (Some(t), Some(m)) = (e.data["team"].as_str(), e.data["member"].as_str()) else { return Ok(()) };
+        return arrive(tx, t, m);
+    }
     if e.kind == "member.removed" {
         let Some(m) = e.data["member"].as_str() else { return Ok(()) };
         for j in tx.by::<Joined>("member", &(m,), None, usize::MAX)?.items {

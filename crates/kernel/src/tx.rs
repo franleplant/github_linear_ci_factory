@@ -34,6 +34,7 @@ pub struct Page<T> {
 /// Unchecked state: a snapshot, the commands already accepted in this commit, and the changes of
 /// the command now running. Private to the kernel.
 pub(crate) struct State<'a> {
+    realm: &'a str,
     snapshot: &'a dyn Snapshot,
     services: &'a Services,
     accepted: RefCell<Layer>,
@@ -59,8 +60,9 @@ const PAGE: usize = 256;
 pub(crate) const HEAD: &str = "head";
 
 impl<'a> State<'a> {
-    pub fn new(snapshot: &'a dyn Snapshot, services: &'a Services) -> Self {
+    pub fn new(realm: &'a str, snapshot: &'a dyn Snapshot, services: &'a Services) -> Self {
         State {
+            realm,
             snapshot,
             services,
             accepted: RefCell::default(),
@@ -340,6 +342,10 @@ impl<'a> View<'a> {
         let d = access::decide(self.state, &self.actor, scope)?;
         self.decided.borrow_mut().insert(scope.clone(), d.clone());
         Ok(d)
+    }
+    /// The organization whose log this is.
+    pub fn realm(&self) -> &'a str {
+        self.state.realm
     }
     /// Something outside the log that this server was given, such as the file store. What it may
     /// be used for is in [`crate::service`].
@@ -639,7 +645,6 @@ impl<'a> View<'a> {
 /// succeeds.
 pub struct Tx<'a> {
     pub(crate) view: View<'a>,
-    realm: String,
     seq: u64,
     ids: u64,
     from_outside: bool,
@@ -653,8 +658,8 @@ impl<'a> Deref for Tx<'a> {
 }
 
 impl<'a> Tx<'a> {
-    pub(crate) fn new(view: View<'a>, realm: &str, seq: u64) -> Self {
-        Tx { view, realm: realm.to_owned(), seq, ids: 0, from_outside: false, events: Vec::new() }
+    pub(crate) fn new(view: View<'a>, seq: u64) -> Self {
+        Tx { view, seq, ids: 0, from_outside: false, events: Vec::new() }
     }
 
     /// Runs `f` without access checks. Only for consequences the actor did not choose, such as
@@ -769,10 +774,6 @@ impl<'a> Tx<'a> {
         }
     }
 
-    /// The organization whose log this is.
-    pub fn realm(&self) -> &str {
-        &self.realm
-    }
     /// The log position this command will have. Orders things created in the same millisecond.
     pub fn seq(&self) -> u64 {
         self.seq
@@ -781,7 +782,7 @@ impl<'a> Tx<'a> {
     /// ones, so a run can be repeated exactly.
     pub fn new_id(&mut self) -> String {
         self.ids += 1;
-        base32(&format!("{}/{}/{}", self.realm, self.seq, self.ids), 12)
+        base32(&format!("{}/{}/{}", self.realm(), self.seq, self.ids), 12)
     }
 
     /// Records that something happened to `subject`, and moves its version on.

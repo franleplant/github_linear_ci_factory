@@ -14,7 +14,7 @@ use crate::live::{Follower, Live, next};
 use axum::response::sse::Event;
 use kernel::log::sha256_hex;
 use kernel::watch::Watched;
-use kernel::{Engine, Fault};
+use kernel::{Actor, Engine, Fault};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -126,7 +126,7 @@ impl Pages {
     pub fn answer(
         &self,
         realm: &str,
-        member: &str,
+        who: &Actor,
         asking: &Asking,
         op: &str,
         input: &Value,
@@ -149,8 +149,9 @@ impl Pages {
             page
         };
         let actor = page.actor.lock().unwrap_or_else(PoisonError::into_inner).clone();
-        // Its name is not a secret between the pages of others.
-        if actor.member != member {
+        // Its name proves nothing. A token that may do less must not be answered like the page.
+        // Having confirmed a moment ago changes with time, and nothing about what they can see.
+        if actor != (Actor { in_person: actor.in_person, ..who.clone() }) {
             return None;
         }
         let a = match self.engine.answer(realm, actor, op, input, (self.clock)()) {

@@ -29,7 +29,7 @@ How the rest is split so that many threads can work at once. Each row is one thr
 
 | Thread | Owns | Requirements | Waits for |
 |---|---|---|---|
-| 12. Inbox, home, search, and trace | `crates/inbox`, `crates/search` | NAV-2 to NAV-6, NAV-8, NAV-11 | Events from 3 to 8 |
+| 12. Inbox, home, search, and trace | `crates/inbox`, `crates/find` | NAV-2 to NAV-6, NAV-8, NAV-11 | Events from 3 to 8 |
 | 13. Import, export, and administration | `crates/admin`, `crates/import` | ADM, NAV-10 | 3, 4, 6, 8 |
 | 14. Scale and operation | load tests, live updates, recovery, packaging | QUAL-1 to QUAL-5, ADM-9, ADM-10 | Measuring can start now. Final figures come last |
 | 15. Journeys and completeness | `web/e2e/journeys`, claims review | J1 to J10, section 9 | everything |
@@ -79,7 +79,8 @@ scripts/record.sh e2e/tickets.spec.ts   # the ones tagged @film, at a human pace
 ```
 
 - Take `test` and `expect` from `./film`. Pointer movement, typing speed, and pauses then come by themselves. Do not add waits of your own.
-- Tag what is worth a person's time. Each film has to work alone on an empty database, because untagged scripts do not run before it.
+- Begin with `signIn` from `./product`. It signs Sam in with a passkey, as a person does. Sam set this Plumbline up in `setup.spec.ts`, which runs first. Only what a program does goes through a token, with `Agent`.
+- Tag what is worth a person's time. Each film has to work alone right after `setup.spec.ts`, because no other script runs before it.
 - Write captions as short, plain sentences that say who does what and why it matters. A film without them fails.
 - Aim for one to two minutes. Split a longer story.
 - Watch the film before you share it, and share the film, never the video of a test run.
