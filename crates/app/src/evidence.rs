@@ -203,8 +203,24 @@ fn does(k: ChangeKind) -> Does {
         ChangeKind::CriticalCode => Does::CriticalCode,
     }
 }
-fn owners(_: &View, _: &Change, _: &[String]) -> Result<Vec<Affected>, Fault> {
-    Ok(vec![])
+/// The owners of changed files, by what the target branch says, as far as the reader can see them.
+fn owners(v: &View, c: &Change, paths: &[String]) -> Result<Vec<Affected>, Fault> {
+    let Some(target) = c.target else { return Ok(vec![]) };
+    let s = code::ops::find(v, &c.repo)?.reader(v)?;
+    let tree = s.commit(target).map_err(code::packs::fault)?.tree;
+    let mut out = Vec::new();
+    for (who, files) in code::owners::read(v, &s, tree)?.split(paths.iter().map(String::as_str)) {
+        let (place, name) = match who {
+            Subject::Member(m) => (format!("member:{m}"), v.get::<Member>(&m)?.map(|m| m.name)),
+            Subject::Team(t) => (format!("team:{t}"), v.get::<Place>(&Scope::team(&t).0)?.map(|t| t.name)),
+        };
+        let why = match files.len() {
+            1 => "Owns 1 of the changed files".into(),
+            n => format!("Owns {n} of the changed files"),
+        };
+        out.extend(name.map(|name| Affected { place, name, why }));
+    }
+    Ok(out)
 }
 fn ticket(tx: &mut Tx, team: &str, repo: &str, title: &str, text: &str) -> Result<String, Fault> {
     let set = Fields {

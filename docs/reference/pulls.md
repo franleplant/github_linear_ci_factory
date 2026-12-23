@@ -28,7 +28,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -72,7 +72,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -141,7 +141,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -183,7 +183,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -223,7 +223,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -353,7 +353,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -503,7 +503,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -583,7 +583,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -624,7 +624,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -794,7 +794,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -877,7 +877,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -918,7 +918,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -957,7 +957,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -1039,7 +1039,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -1149,7 +1149,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -1190,7 +1190,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -1440,7 +1440,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -1479,7 +1479,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `needs_queue` | yes or no | It merges through the queue. |

@@ -234,6 +234,7 @@ pub(crate) fn open(tx: &mut Tx, i: CreateIn, reverts: Option<u64>) -> Result<Pul
             links_count: write,
             after: vec![],
             reviewers: vec![],
+            owners_asked: vec![],
             auto: None,
             needs_work: i.draft,
             rules_accepted: None,
@@ -763,25 +764,7 @@ impl Command for AskReview {
                     tx.as_system("asking again answers what they said before", |tx| tx.put(&r))?;
                 }
             }
-            if let Subject::Team(t) = &who {
-                let some = tx.as_system("the team shares its reviews", |tx| crate::reviewers::chosen(tx, &p, t))?;
-                for m in some.into_iter().flatten() {
-                    let who = Subject::Member(m);
-                    p.reviewers.push(Asked {
-                        who: who.clone(),
-                        by: tx.actor().author(),
-                        at: tx.now(),
-                        team: Some(t.clone()),
-                    });
-                    tx.emit(&p.scope(), &p.subject(), &ReviewAsked { pull: p.id, repo: p.repo.clone(), who })?;
-                }
-                if p.reviewers.iter().any(|a| a.team.as_ref() == Some(t)) {
-                    continue;
-                }
-            }
-            let e = ReviewAsked { pull: p.id, repo: p.repo.clone(), who: who.clone() };
-            p.reviewers.push(Asked { who, by: tx.actor().author(), at: tx.now(), team: None });
-            tx.emit(&p.scope(), &p.subject(), &e)?;
+            crate::reviewers::ask(tx, &mut p, who)?;
         }
         save(tx, &mut p)?;
         show(tx, p)

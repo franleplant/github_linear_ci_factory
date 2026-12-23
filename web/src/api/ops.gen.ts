@@ -3417,6 +3417,8 @@ export type PullRequest = {
   /** Pull requests that have to merge first. */
   after: (number)[];
   reviewers: (ReviewAsked)[];
+  /** Owners of changed files who were asked because of that. Each is asked once, so taking a request back lasts. */
+  owners_asked?: (Subject)[];
   auto?: Auto | null;
   /** Something it still needs waits on its author (TKT-24), as of the last look. */
   needs_work: boolean;

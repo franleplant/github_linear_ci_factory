@@ -796,6 +796,67 @@ fn reviews_go_to_those_who_know_the_files_and_have_time() {
     assert!(free.iter().any(|m| asked[0]["who"] == json!({ "member": m })), "{asked}");
 }
 
+/// CODE-9: owners do not have to be asked by hand.
+#[test]
+fn owners_are_asked_to_review_changes_to_their_files_and_each_only_once() {
+    let mut o = Org::new();
+    let [ada, bo, cy] = ["Ada", "Bo", "Cy"].map(|n| o.add(n, "person", Some("write")));
+    let bot = o.add("Bot", "agent", Some("write"));
+    let boss = &o.boss;
+    for (team, member) in [("ops", &cy), ("solo", &ada)] {
+        o.ok(boss, "access.create_team", json!({ "name": team, "handle": team }));
+        o.ok(boss, "access.add_to_team", json!({ "team": team, "member": member.member }));
+        // Whoever makes a team is in it.
+        o.ok(boss, "access.remove_from_team", json!({ "team": team, "member": boss.member }));
+    }
+    let owners = "*.md @bo\n*.rs @ada @bot @solo\n*.sh @ops\nfree.md\n";
+    o.main = o.push(boss, "main", Some(o.main), &[o.main], &[("a", "1"), (".forge/owners", owners)]);
+    let boss = &o.boss;
+    let push = |from: Option<Oid>, on: Oid, more: &[(&str, &str)]| {
+        let files = [&[("a", "1"), (".forge/owners", owners)][..], more].concat();
+        o.push(&ada, "work", from, &[on], &files)
+    };
+    let member = |who: &Actor| json!({ "member": who.member });
+    let asked = |p: u64| {
+        let all = o.get(p)["pull"]["reviewers"].as_array().unwrap().clone();
+        let mut all: Vec<Value> = all.into_iter().map(|r| r["who"].clone()).collect();
+        all.sort_by_key(Value::to_string);
+        all
+    };
+    let sorted = |mut all: Vec<Value>| {
+        all.sort_by_key(Value::to_string);
+        all
+    };
+
+    // A draft asks nobody. Once it is ready, owners are asked, but not Ada or a team of only Ada,
+    // who made it. The last line that covers a file decides, so nobody owns `free.md`.
+    let first = push(None, o.main, &[("x.rs", "1"), ("free.md", "1")]);
+    let input = json!({ "repo": o.repo, "branch": "work", "title": "Work", "description": "Why.", "draft": true });
+    let p = o.ok(&ada, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
+    assert_eq!(asked(p), [] as [Value; 0]);
+    o.ok(&ada, "pulls.ready", json!({ "pull": p }));
+    assert_eq!(asked(p), [member(&bot)]);
+
+    // New commits reach files of others.
+    let second = push(Some(first), first, &[("x.rs", "1"), ("free.md", "1"), ("run.sh", "1"), ("b.md", "1")]);
+    assert_eq!(asked(p), sorted(vec![member(&bot), member(&bo), json!({ "team": "ops" })]));
+
+    // Whoever looks at what it may affect sees them too.
+    let v = o.ok(boss, "evidence.view", json!({ "on": format!("pull:{p}") }));
+    let names = |v: &Value| v.as_array().unwrap().iter().map(|a| a["name"].clone()).collect::<Vec<_>>();
+    assert_eq!(names(&v["impact"]["affected"]), ["Ada", "Bo", "Bot", "ops", "solo"], "{v}");
+
+    // A request that was taken back stays so.
+    o.ok(boss, "pulls.ask_review", json!({ "pull": p, "who": [member(&bo)], "take_back": true }));
+    push(Some(second), second, &[("x.rs", "2"), ("free.md", "1"), ("run.sh", "1"), ("b.md", "2")]);
+    assert_eq!(asked(p), sorted(vec![member(&bot), json!({ "team": "ops" })]));
+
+    // The branch it goes into decides, not what the change says about owners.
+    let head = o.push(&cy, "grab", None, &[o.main], &[("a", "1"), (".forge/owners", "* @ops\n"), ("c.md", "1")]);
+    let q = o.open(&cy, "grab", "main");
+    assert_eq!((o.head(q), asked(q)), (head, vec![member(&bo)]));
+}
+
 #[test]
 fn files_count_as_viewed_until_they_change_and_only_for_whoever_viewed_them() {
     let o = Org::new();

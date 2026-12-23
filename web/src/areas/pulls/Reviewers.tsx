@@ -57,6 +57,7 @@ export function Reviewers(p: { detail: Detail; me: string | undefined }) {
                   {t("for")} <Party who={{ team }} />
                 </span>
               )}
+              {x.owners_asked?.some((o) => same(o, who)) && <span className="muted">{t("owns some of these files")}</span>}
               {may && asked.includes(who) && !r && <Act op="pulls.ask_review" input={{ pull: x.id, who: [who], take_back: true }} label={t("Take back")} />}
               {may && r && r.head !== x.head && <Act op="pulls.ask_review" input={{ pull: x.id, who: [who] }} label={t("Ask to look again")} />}
             </li>

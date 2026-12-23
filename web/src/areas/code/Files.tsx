@@ -275,7 +275,9 @@ function OneFile(p: { repo: RepoView; path: string; at: string | undefined; file
   const edit = links.view("edit", repo.name, path, at);
   // An edit on screen would put the contents in the repository itself.
   const editable = branch && file.text != null && file.large == null;
-  useCommand(editable ? { id: "edit-file", name: t("Edit this file"), keys: "e", icon: <Pencil aria-hidden="true" />, run: () => void go(edit) } : null);
+  // Someone who can only read is offered a copy there, to change that and propose it.
+  const canOffer = repo.access === "read" && repo.state === "active" && file.text != null && file.large == null;
+  useCommand(editable || canOffer ? { id: "edit-file", name: t("Edit this file"), keys: "e", icon: <Pencil aria-hidden="true" />, run: () => void go(edit) } : null);
   const blame = useRead("code.blame", { repo: repo.id, at: file.commit, path }, (p.authors || here !== undefined) && file.text != null);
   const about = useRead("code.about_path", { repo: repo.id, at: file.commit, path }).data;
   const critical = useMemo(() => about?.critical.flatMap((c) => c.lines ?? []), [about]);
@@ -314,7 +316,7 @@ function OneFile(p: { repo: RepoView; path: string; at: string | undefined; file
               {p.authors ? t("Hide authors") : t("Who wrote this")}
             </Link>
           )}
-          {editable && (
+          {(editable || canOffer) && (
             <Link className="button" to={edit} aria-keyshortcuts="e">
               <Pencil aria-hidden="true" />
               {t("Edit")}

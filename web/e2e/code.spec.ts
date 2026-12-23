@@ -5,8 +5,8 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, look, say, test } from "./film";
 import { Project } from "./git";
-import { Keys, signUp } from "./person";
-import { open, org, signIn, goTo } from "./product";
+import { Keys, member, signUp } from "./person";
+import { Agent, open, org, signIn, goTo } from "./product";
 
 const pay = (tries: number) => `//! Payments, and what happens when one fails.
 
@@ -89,6 +89,7 @@ test("a project is pushed with git, then read, explained and compared on screen"
   await say(page, "Comparing shows what the branch adds to main.");
   await page.locator(".row", { hasText: "retry" }).getByRole("link", { name: "Compare" }).click();
   await expect(page.getByText("1 commit is only on retry.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open pull request" })).toHaveAttribute("href", /\/pulls\/new\?repo=payments&branch=retry$/);
   await expect(page.locator('[data-change="added"]').first()).toBeVisible();
   await look(page);
   await shot(page, "compare");
@@ -235,8 +236,15 @@ test("files are changed on screen, and each change is a signed commit", { tag: "
   await expect(page.getByRole("textbox", { name: "Branch" })).toHaveValue("move-leave-md");
   await look(page);
   await page.getByRole("button", { name: "Save as a commit" }).click();
-  await expect(page.getByText("1 commit is only on move-leave-md.")).toBeVisible();
+  await say(page, "From there it is proposed as a pull request, which starts from what was just said.");
+  await expect(page.getByText("Brings 1 commit, which changes 1 file.")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Move leave.md");
+  await page.getByRole("textbox", { name: "What was asked, and what this changes" }).fill("People look for time off, not for leave.");
   await look(page);
+  await page.getByRole("button", { name: "Open pull request" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Move leave.md" })).toBeVisible();
+  await look(page);
+  await shot(page, "proposed");
 
   await say(page, "New files are added the same way, and can be looked at as a page while they are written.");
   await open(page, "code/handbook/add/docs?at=move-leave-md");
@@ -649,6 +657,70 @@ test("a repository is copied, kept up to date, renamed, closed, archived, delete
   await line.getByRole("button", { name: "Restore" }).click();
   await expect(page.getByRole("heading", { name: "pathfinder" })).toBeVisible();
   await expect(page.getByRole("link", { name: "north.py" })).toBeVisible();
+  await look(page);
+});
+
+test("someone who can only read changes a copy on screen, and the change comes back", { tag: "@film" }, async ({ page, browser, request }) => {
+  const lea = await member(browser, "Lea Brandt");
+  await Agent.owner(request).use("code_create", { name: "lantern", description: "Lights for the garden", visibility: "organization" });
+  const lantern = new Project("lantern");
+  lantern.commit("Light the garden", { "light.py": "def light():\n    return 'cold white'\n" });
+  lantern.git("push", "-q", "origin", "main");
+  await page.context().addCookies(lea.cookies);
+  await open(page, "code/lantern/files/light.py");
+  await say(page, "Lea can read this repository, and not change it. She wants warmer light.");
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await expect(page.getByText("You can read this repository, not change it")).toBeVisible();
+  await look(page);
+  await say(page, "So she makes a copy of her own, and goes on with the same file.");
+  await page.getByRole("button", { name: "Fork" }).click();
+  await page.getByRole("textbox", { name: "Name of your copy" }).fill("lantern-lea");
+  await page.getByRole("button", { name: "Fork repository" }).click();
+  const text = page.getByRole("textbox", { name: "Text of light.py" });
+  await text.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("def light():\n    return 'warm white'");
+  await page.getByRole("textbox", { name: "What this changes" }).fill("Make the light warm");
+  await page.getByRole("textbox", { name: "Why" }).fill("Cold light keeps the hedgehogs awake.");
+  await look(page);
+  await page.getByRole("button", { name: "Save as a commit" }).click();
+  await expect(page.getByText("Saved to main")).toBeVisible();
+  await open(page, "code/lantern-lea");
+  await expect(page.getByText("1 commit of its own")).toBeVisible();
+  await say(page, "Her copy has something the original lacks. One press proposes it there.");
+  await page.getByRole("link", { name: "Propose to lantern" }).click();
+  await expect(page.getByText("From lantern-lea")).toBeVisible();
+  await page.getByRole("textbox", { name: "Title" }).fill("Make the light warm");
+  await page.getByRole("textbox", { name: "What was asked, and what this changes" }).fill("Cold light keeps the hedgehogs awake.");
+  await look(page);
+  await page.getByRole("button", { name: "Open pull request" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Make the light warm" })).toBeVisible();
+  const pull = new URL(page.url()).pathname.split("/").slice(2).join("/");
+  await look(page);
+  await shot(page, "from-a-copy");
+
+  await page.context().clearCookies();
+  await signIn(page, pull);
+  await say(page, "Sam looks after the original. The commits come from someone who cannot write here, so Sam reads them first.");
+  await look(page);
+  await page.getByRole("button", { name: "Accept commits from outside" }).first().click();
+  const sure = page.getByRole("alertdialog");
+  await sure.getByRole("button", { name: "Accept commits from outside" }).click();
+  await look(page);
+  await page.getByRole("button", { name: "Merge", exact: true }).click();
+  await sure.getByRole("button", { name: "Merge", exact: true }).click();
+  await expect(page.getByText("Merged").first()).toBeVisible();
+  await look(page);
+  await open(page, "code/lantern/files/light.py");
+  await expect(page.locator(".file")).toContainText("warm white");
+  await say(page, "Her change is in the original. Any line leads to the pull request that explains it.");
+  await look(page);
+  await page.locator("#L2 .code-number").click();
+  const why = page.getByRole("region", { name: "Why these lines are here" });
+  await look(page);
+  await why.locator(".behind").getByRole("link").first().click();
+  await expect(page.getByRole("heading", { level: 1, name: "Make the light warm" })).toBeVisible();
+  await expect(page.getByText("Cold light keeps the hedgehogs awake.")).toBeVisible();
   await look(page);
 });
 

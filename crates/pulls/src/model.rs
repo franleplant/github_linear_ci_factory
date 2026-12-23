@@ -249,6 +249,10 @@ pub struct Pull {
     /// Pull requests that have to merge first.
     pub after: Vec<u64>,
     pub reviewers: Vec<Asked>,
+    /// Owners of changed files who were asked because of that. Each is asked once, so taking a
+    /// request back lasts.
+    #[serde(default)]
+    pub owners_asked: Vec<Subject>,
     pub auto: Option<Auto>,
     /// Something it still needs waits on its author (TKT-24), as of the last look.
     pub needs_work: bool,
@@ -278,6 +282,10 @@ impl Pull {
     }
     pub fn is_author(&self, member: &str) -> bool {
         !member.is_empty() && self.author.member == member
+    }
+    /// Whether they opened it or brought commits to it.
+    pub fn worked_on_by(&self, member: &str) -> bool {
+        self.is_author(member) || self.contributors.iter().any(|c| c.member == member)
     }
 }
 pub fn subject(id: u64) -> String {

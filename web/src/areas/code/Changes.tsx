@@ -1,3 +1,4 @@
+import { GitPullRequest } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useRead } from "../../api/client";
@@ -148,8 +149,24 @@ export function Comparison(p: { repo: RepoView }) {
   const from = q.get("from") ?? repo.default_branch;
   const to = q.get("to") ?? repo.default_branch;
   const read = useRead("code.compare", { repo: repo.id, from, to }, !repo.empty);
+  // Only a branch can be proposed, and only what goes into a branch.
+  const one = useRead("code.branches", { repo: repo.id, starting: to }, !repo.empty);
+  const other = useRead("code.branches", { repo: repo.id, starting: from }, !repo.empty);
+  const both = one.data?.items.some((b) => b.name === to) && other.data?.items.some((b) => b.name === from);
+  const proposes = both && (read.data?.ahead ?? 0) > 0 && repo.state === "active";
   return (
-    <RepoPage repo={repo} at="branches">
+    <RepoPage
+      repo={repo}
+      at="branches"
+      actions={
+        proposes && (
+          <Link className="button primary" to={links.propose(repo, to, from)}>
+            <GitPullRequest aria-hidden="true" />
+            {t("Open pull request")}
+          </Link>
+        )
+      }
+    >
       <div className="where">
         <VersionFinder repo={repo} at={from} label={t("Compare from")} keys="[" to={(x) => links.compare(repo.name, x, to)} />
         <Arrow />
