@@ -26,6 +26,7 @@ It answers:
 | `about` | text | Runs about the same subject take turns. |
 | `alarm` | number | Optional. When it next looks at its own time limits. |
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
+| `cases` | list of {seed, step, test} | Optional. Failures of earlier runs that this one has to try again. |
 | `cause` | {by, event, member, repeats, replays, run} |  |
 | `cleanup_aside` | number | Set aside for cleanup and not used yet, in millionths of a dollar. |
 | `contents` | {commit, repo} | Optional. The contents its checks speak about. |
@@ -33,6 +34,7 @@ It answers:
 | `created_seq` | number |  |
 | `depth` | number | How many runs led to this one. |
 | `draws` | list of text | The budgets it draws on, its own first. |
+| `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `ended_at` | number | Optional. |
 | `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
 | `id` | text |  |
@@ -55,6 +57,33 @@ It answers:
 ```sh
 plumbline runs cancel $RUN
 ```
+
+## Why it failed
+
+The likely cause of each failed step, with the log lines, tests and changed files that support it. It is a suggestion and can be wrong.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `runs_explain` |
+| Command line | `plumbline runs explain` |
+| API | `POST /api/v1/ORGANIZATION/runs.explain` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `base` | text | Optional. The version to look for changes since, such as where the branch began. The one before the run's own, if left out. |
+| `run` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `causes` | list of {at, attempt, files, item, kind, lines, step, tests, text} |  |
+| `suggestion` | yes or no | Always true: this was worked out from signs, and nobody has confirmed it. |
+
 
 ## Files of a run
 
@@ -110,9 +139,9 @@ It answers:
 |---|---|---|
 | `at` | number | Pass as `expect` when changing the run. |
 | `definition` | {about, inputs, limits, may, name, on, outputs, steps, subject, when} |  |
-| `led_to` | list of {about, alarm, asked_by, cause, cleanup_aside, contents, created_at, created_seq, depth, draws, ended_at, has_agent, id, inputs, limits, name, note, output, pause, place, since, started, started_at, state, untrusted, version, worked, workflow} |  |
+| `led_to` | list of {about, alarm, asked_by, cases, cause, cleanup_aside, contents, created_at, created_seq, depth, draws, edited, ended_at, has_agent, id, inputs, limits, name, note, output, pause, place, since, started, started_at, state, untrusted, version, worked, workflow} |  |
 | `money` | {aside, id, limit, period, place, since, spent} | Optional. What it spent and what is set aside, in millionths of a dollar. |
-| `run` | {about, alarm, asked_by, cause, cleanup_aside, contents, created_at, created_seq, depth, draws, ended_at, has_agent, id, inputs, limits, name, note, output, pause, place, since, started, started_at, state, untrusted, version, worked, workflow} |  |
+| `run` | {about, alarm, asked_by, cases, cause, cleanup_aside, contents, created_at, created_seq, depth, draws, edited, ended_at, has_agent, id, inputs, limits, name, note, output, pause, place, since, started, started_at, state, untrusted, version, worked, workflow} |  |
 | `steps` | list of {aside, at, attempt, awaits, child, cost, decision, each, ended_at, failures, hold, id, item, items, kind, machines, name, note, offered, output, place, reused_from, run, runner, started_at, state, until} |  |
 
 ```sh
@@ -146,7 +175,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {about, alarm, asked_by, cause, cleanup_aside, contents, created_at, created_seq, depth, draws, ended_at, has_agent, id, inputs, limits, name, note, output, pause, place, since, started, started_at, state, untrusted, version, worked, workflow} |  |
+| `items` | list of {about, alarm, asked_by, cases, cause, cleanup_aside, contents, created_at, created_seq, depth, draws, edited, ended_at, has_agent, id, inputs, limits, name, note, output, pause, place, since, started, started_at, state, untrusted, version, worked, workflow} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -216,6 +245,7 @@ It answers:
 | `about` | text | Runs about the same subject take turns. |
 | `alarm` | number | Optional. When it next looks at its own time limits. |
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
+| `cases` | list of {seed, step, test} | Optional. Failures of earlier runs that this one has to try again. |
 | `cause` | {by, event, member, repeats, replays, run} |  |
 | `cleanup_aside` | number | Set aside for cleanup and not used yet, in millionths of a dollar. |
 | `contents` | {commit, repo} | Optional. The contents its checks speak about. |
@@ -223,6 +253,7 @@ It answers:
 | `created_seq` | number |  |
 | `depth` | number | How many runs led to this one. |
 | `draws` | list of text | The budgets it draws on, its own first. |
+| `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `ended_at` | number | Optional. |
 | `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
 | `id` | text |  |
@@ -272,6 +303,7 @@ It answers:
 | `about` | text | Runs about the same subject take turns. |
 | `alarm` | number | Optional. When it next looks at its own time limits. |
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
+| `cases` | list of {seed, step, test} | Optional. Failures of earlier runs that this one has to try again. |
 | `cause` | {by, event, member, repeats, replays, run} |  |
 | `cleanup_aside` | number | Set aside for cleanup and not used yet, in millionths of a dollar. |
 | `contents` | {commit, repo} | Optional. The contents its checks speak about. |
@@ -279,6 +311,7 @@ It answers:
 | `created_seq` | number |  |
 | `depth` | number | How many runs led to this one. |
 | `draws` | list of text | The budgets it draws on, its own first. |
+| `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `ended_at` | number | Optional. |
 | `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
 | `id` | text |  |
@@ -326,6 +359,7 @@ It answers:
 | `about` | text | Runs about the same subject take turns. |
 | `alarm` | number | Optional. When it next looks at its own time limits. |
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
+| `cases` | list of {seed, step, test} | Optional. Failures of earlier runs that this one has to try again. |
 | `cause` | {by, event, member, repeats, replays, run} |  |
 | `cleanup_aside` | number | Set aside for cleanup and not used yet, in millionths of a dollar. |
 | `contents` | {commit, repo} | Optional. The contents its checks speak about. |
@@ -333,6 +367,7 @@ It answers:
 | `created_seq` | number |  |
 | `depth` | number | How many runs led to this one. |
 | `draws` | list of text | The budgets it draws on, its own first. |
+| `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `ended_at` | number | Optional. |
 | `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
 | `id` | text |  |
@@ -379,6 +414,7 @@ It answers:
 | `about` | text | Runs about the same subject take turns. |
 | `alarm` | number | Optional. When it next looks at its own time limits. |
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
+| `cases` | list of {seed, step, test} | Optional. Failures of earlier runs that this one has to try again. |
 | `cause` | {by, event, member, repeats, replays, run} |  |
 | `cleanup_aside` | number | Set aside for cleanup and not used yet, in millionths of a dollar. |
 | `contents` | {commit, repo} | Optional. The contents its checks speak about. |
@@ -386,6 +422,7 @@ It answers:
 | `created_seq` | number |  |
 | `depth` | number | How many runs led to this one. |
 | `draws` | list of text | The budgets it draws on, its own first. |
+| `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `ended_at` | number | Optional. |
 | `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
 | `id` | text |  |

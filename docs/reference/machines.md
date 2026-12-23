@@ -87,6 +87,7 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `attempt` | {at, attempt, item, run} |  |
+| `by_command` | yes or no | Optional. It failed because the command said so, after it ran to its end. |
 | `key` | text | The key its hash was given for. |
 | `machine` | text |  |
 | `note` | text | Optional. Why it failed, in a sentence. |
@@ -267,7 +268,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `work` | {agent, attempt, cache, command, contents, env, hold_until, image, keep, kind, name, reach, secrets, services, size, take, until, workflow} | Optional. |
+| `work` | {agent, attempt, cache, cases, command, contents, env, hold_until, image, keep, kind, name, reach, secrets, services, size, split, take, until, workflow} | Optional. |
 
 ```sh
 ATTEMPT=$(plumbline machines take $MACHINE $KEY --only work.attempt)

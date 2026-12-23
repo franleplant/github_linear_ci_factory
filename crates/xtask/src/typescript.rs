@@ -9,7 +9,9 @@ use std::fmt::Write;
 type Names = BTreeMap<String, String>;
 
 fn doc(schema: &Value, indent: &str) -> String {
-    schema["description"].as_str().map_or(String::new(), |d| format!("{indent}/** {} */\n", d.replace('\n', " ")))
+    // What would end the comment is shown with a character that looks the same.
+    let safe = |d: &str| d.replace('\n', " ").replace("*/", "*\u{2215}");
+    schema["description"].as_str().map_or(String::new(), |d| format!("{indent}/** {} */\n", safe(d)))
 }
 
 fn type_of(s: &Value) -> Result<String, String> {

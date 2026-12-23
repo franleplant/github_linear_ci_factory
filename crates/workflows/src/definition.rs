@@ -3,7 +3,7 @@
 //!
 //! ```toml
 //! name = "Test every push"
-//! on = [{ event = "code.pushed", when = "event.data.branch == 'main'" }]
+//! on = [{ event = "branch.moved", when = "event.data.branch == 'main'" }]
 //!
 //! [[steps]]
 //! id = "test"
@@ -289,6 +289,21 @@ pub struct Step {
     /// Read the item as `each`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub each: Option<Value>,
+    /// Runs the step once for each combination, such as `{ node = ["22", "24"], os = ["alpine", "debian"] }`.
+    /// Read a setting as `each.node`, also in `image`.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub matrix: BTreeMap<String, Vec<Value>>,
+    /// Combinations to leave out. One setting is enough to leave out all that have it.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub without: Vec<BTreeMap<String, Value>>,
+    /// Divides test files over several machines by how long they took before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split: Option<Split>,
+    /// Files in the repository that the command depends on, such as `src/**`. If they and everything
+    /// else it is given are as in an earlier run, that result is used again. Name all of them: the
+    /// command can read others, but a change to those is not noticed.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub reuse: Vec<String>,
 
     /// A command, run by `bash -e`. Give it values through `env`, not with `{{ }}`, so that text
     /// other people wrote is never read as a command.
@@ -328,7 +343,8 @@ pub struct Step {
     /// Files to keep when the step has ended, whether it succeeded or not.
     #[serde(default, skip_serializing_if = "is_default")]
     pub keep: Vec<Keep>,
-    /// Earlier steps whose kept files are put in this step's folder.
+    /// Earlier steps whose kept files are put in this step's folder. Those of a step that ran several
+    /// times are put in folders such as `test-1` and `test-2`.
     #[serde(default, skip_serializing_if = "is_default")]
     pub take: Vec<String>,
     /// Folders to start from as an earlier run left them.
@@ -372,6 +388,16 @@ pub enum IfUnknown {
     Fail,
 }
 
+/// The step runs `into` times at once, each with a part of the files. They are listed in the file
+/// `$TESTS`, one on each line.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "StepSplit")]
+pub struct Split {
+    pub into: u64,
+    /// Such as `tests/**/*.test.ts`. How long each took is known if the step keeps its results as `junit`.
+    pub files: String,
+}
 /// Another program that a step uses, such as a database (CI-5).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -511,6 +537,34 @@ pub enum Kind {
     Workflow,
 }
 impl Step {
+    /// Whether it runs once for each of several things.
+    pub fn is_many(&self) -> bool {
+        self.each.is_some() || !self.matrix.is_empty() || self.split.is_some()
+    }
+    /// What `matrix` and `split` give, each as `each` sees it. Stops well after there are too many.
+    pub fn combinations(&self) -> Vec<Value> {
+        let mut all = vec![serde_json::Map::new()];
+        for (name, values) in &self.matrix {
+            let with = |m: &serde_json::Map<String, Value>, v: &Value| {
+                let mut m = m.clone();
+                m.insert(name.clone(), v.clone());
+                m
+            };
+            all = all.iter().flat_map(|m| values.iter().map(|v| with(m, v))).take(10_000).collect();
+        }
+        all.retain(|m| !self.without.iter().any(|w| w.iter().all(|(k, v)| m.get(k) == Some(v))));
+        if let Some(p) = &self.split {
+            let parts = |m: serde_json::Map<String, Value>| {
+                (1..=p.into.min(1000)).map(move |n| {
+                    let mut m = m.clone();
+                    m.insert("part".into(), n.into());
+                    m
+                })
+            };
+            all = all.into_iter().flat_map(parts).take(10_000).collect();
+        }
+        all.into_iter().map(Value::Object).collect()
+    }
     pub fn kinds(&self) -> Vec<Kind> {
         let all = [
             (self.run.is_some(), Kind::Command),
@@ -670,7 +724,7 @@ impl Checker<'_> {
                 } else if !self.step.is_some_and(named) {
                     self.say(field, "Name this secret in secrets, so that it can be seen what the step is given.");
                 }
-            } else if first == "each" && self.step.is_none_or(|s| self.d.steps[s].each.is_none()) {
+            } else if first == "each" && self.step.is_none_or(|s| !self.d.steps[s].is_many()) {
                 self.say(field, "Only a step with each has an item to read.");
             }
         }
@@ -847,7 +901,7 @@ pub fn problems(d: &Definition, known: &Known) -> Vec<Problem> {
                 Some(_) => {}
             }
         }
-        if s.cleanup && s.each.is_some() {
+        if s.cleanup && s.is_many() {
             c.say("each", "The cost of cleanup is set aside before the run starts, so it cannot depend on a list.");
         }
         if s.cleanup && s.needs.is_some() {
@@ -885,6 +939,36 @@ fn step_problems(c: &mut Checker, s: &Step, before: &BTreeSet<String>, known: &K
         _ => c.say("", "A step does one thing. Make a second step for the other."),
     }
     c.condition("when", s.when.as_ref(), before);
+    if usize::from(s.each.is_some()) + usize::from(!s.matrix.is_empty() || s.split.is_some()) > 1 {
+        c.say("each", "Use either each, or matrix and split.");
+    }
+    if !s.reuse.is_empty() && s.run.is_none() {
+        c.say("reuse", "Only the results of commands can be used again.");
+    }
+    if s.reuse.iter().any(|p| !is_inside(p)) {
+        c.say("reuse", "Give paths inside the repository, without .. and not starting with /.");
+    }
+    if s.without.iter().any(|w| w.is_empty() || w.keys().any(|k| !s.matrix.contains_key(k))) {
+        c.say("without", "Name settings that are in the matrix.");
+    }
+    if let Some(p) = &s.split {
+        c.between("split.into", Some(p.into), 1, 50);
+        if !is_inside(&p.files) {
+            c.say("split.files", "Give a path inside the step's folder, without .. and not starting with /.");
+        }
+        if s.run.is_none() {
+            c.say("split", "Only commands can be split.");
+        }
+    }
+    if s.each.is_none() && s.is_many() {
+        let all = s.combinations().len();
+        if all == 0 || all > MOST {
+            c.say("matrix", format!("This gives {all} combinations. It has to be 1 to {MOST}."));
+        }
+    }
+    if let Some(i) = &s.image {
+        c.values("image", &i.as_str().into(), before);
+    }
     if let Some(each) = &s.each {
         c.values("each", each, before);
         if !(each.is_array() || each.is_string()) || each.as_array().is_some_and(|a| a.len() > MOST) {

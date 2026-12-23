@@ -522,6 +522,37 @@ Tickets were created from a template.
 | `tickets` | list of text |  |
 
 
+## test.set_aside
+
+Someone decided that a test's failures do not count for a while.
+
+| Field | Value | |
+|---|---|---|
+| `step` | text |  |
+| `workflow` | text |  |
+
+
+## test.taken_back
+
+A test's failures count again.
+
+| Field | Value | |
+|---|---|---|
+| `step` | text |  |
+| `workflow` | text |  |
+
+
+## test.unreliable
+
+A test passed and failed on the same contents for the first time.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `step` | text |  |
+| `workflow` | text |  |
+
+
 ## ticket.accepted
 
 A person said that a ticket's text can be relied on, although it came from outside.
@@ -797,6 +828,16 @@ Something that takes a while was started.
 | `work` | text |  |
 
 
+## workflow.accepted
+
+Someone accepted that a workflow can do more than before.
+
+| Field | Value | |
+|---|---|---|
+| `version` | number |  |
+| `workflow` | text |  |
+
+
 ## workflow.paused
 
 A workflow was paused. It starts nothing until it is resumed.
@@ -838,6 +879,16 @@ Someone else became accountable for a workflow.
 ## workflow.turned_on
 
 A workflow was turned on, or resumed after a pause.
+
+| Field | Value | |
+|---|---|---|
+| `version` | number |  |
+| `workflow` | text |  |
+
+
+## workflow.waiting
+
+A workflow in a repository was changed to do more than before. Someone who manages the repository has to accept it.
 
 | Field | Value | |
 |---|---|---|
