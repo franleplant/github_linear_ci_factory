@@ -390,9 +390,10 @@ test("a workflow is tested with something that happened, before it does anything
 
 test("whoever has a file finds out what made it, and a changed file is not known", { tag: "@film" }, async ({ page, request }) => {
   const owner = Agent.owner(request);
-  const machine = await Machine.attach(request, owner, "builder-2", "org", "origin");
-  const text = `name = "Build the app"\non = [{ by_hand = true }]\n[[steps]]\nid = "build"\nname = "Build"\nrun = "make app"\nmachines = "origin"\nkeep = [{ path = "app.js" }]\n`;
-  const w = await owner.use("workflows_save", { place: "org", text });
+  await owner.use("access_create_team", { handle: "origins", name: "Origins" });
+  const machine = await Machine.attach(request, owner, "signer", "team:origins");
+  const text = `name = "Build the app"\non = [{ by_hand = true }]\n[[steps]]\nid = "build"\nname = "Build"\nrun = "make app"\nkeep = [{ path = "app.js" }]\n`;
+  const w = await owner.use("workflows_save", { place: "team:origins", text });
   await owner.use("workflows_turn_on", { workflow: w.id });
   const run = await owner.use("workflows_start", { workflow: w.id });
   const build = await machine.take();
