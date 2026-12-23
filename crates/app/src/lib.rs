@@ -74,17 +74,17 @@ pub fn registry() -> Registry {
     let r = pulls::connect(::pulls::register(r));
     let r = r
         .reaction(checks::on_branch)
+        .reaction(checks::on_repository)
         .reaction(checks::on_check)
         .reaction(checks::on_reported)
         .reaction(unreliable::on_unreliable);
-    let r = r.reaction(checks::on_branch).reaction(checks::on_check);
     let r = evidence::connect(::evidence::register(r));
-    let r = r.reaction(checks::on_branch).reaction(checks::on_repository).reaction(checks::on_check);
     // Before the queue hears that a run ended and starts it again.
     let r = queue::connect(r);
     let r = ::queue::register(r);
     let r = workflows::register(r).reaction(bridges::on_event).timer(bridges::MENTIONED, bridges::begin);
-    let r = r.reaction(waits::on_run).reaction(guidance::on_code);
+    let r =
+        r.reaction(waits::on_run).reaction(waits::on_decision).reaction(waits::on_message).reaction(guidance::on_code);
     let r = ::inbox::register(r);
     let r = ::find::register(r);
     let r = agents::register(r);

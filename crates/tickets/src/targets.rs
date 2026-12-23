@@ -70,6 +70,7 @@ crate::events! {
     AtRisk "ticket.at_risk" "A ticket is close to missing a target of its team." { ticket: String, promise: Promised, due: u64 }
     Late "ticket.late" "A ticket missed a target of its team." { ticket: String, promise: Promised, due: u64 }
     ReviewWaits "ticket.review_waits" "The pull request of a ticket has waited on others for longer than its team wants." { ticket: String, pull: String }
+    Kept "ticket.promise_kept" "What a ticket was flagged for happened, or is not wanted any more." { ticket: String, promise: Promised, target: String }
 }
 
 /// Looks again at what a ticket was promised, after it was made or something about it changed.
@@ -93,13 +94,20 @@ pub fn set(tx: &mut Tx, t: &Ticket) -> Result<(), Fault> {
         match (old, found) {
             (Some(o), _) if o.kept.is_some() && !(promise == Promised::Resolve && !t.category.is_closed()) => {}
             (None, _) if t.category.is_closed() => {}
-            (Some(o), None) => tx.remove(&o)?,
+            (Some(o), None) => {
+                tx.remove(&o)?;
+                lifted(tx, &o)?;
+            }
             (None, None) => {}
             (old, Some((target, length))) => {
                 let since = old.as_ref().map_or(t.created_at, |o| if o.kept.is_some() { tx.now() } else { o.since });
                 let due = since + length;
                 if old.as_ref().is_some_and(|o| o.kept.is_none() && (o.due, &o.target) == (due, &target)) {
                     continue;
+                }
+                // Counted anew, and told again if that is missed too.
+                if let Some(o) = old.filter(|o| o.kept.is_none()) {
+                    lifted(tx, &o)?;
                 }
                 put(
                     tx,
@@ -134,8 +142,17 @@ fn keep(tx: &mut Tx, ticket: &str, slot: String) -> Result<(), Fault> {
         // It may be over before the timer rang.
         w.missed = w.missed.or((w.due < tx.now()).then_some(w.due));
         tx.put(&w)?;
+        lifted(tx, &w)?;
     }
     Ok(())
+}
+/// Whoever was told that it needs someone does not have to do anything any more.
+fn lifted(tx: &mut Tx, w: &Watch) -> Result<(), Fault> {
+    if w.flagged.is_none() {
+        return Ok(());
+    }
+    let e = Kept { ticket: w.ticket.clone(), promise: w.promise, target: w.target.clone() };
+    tx.emit(&w.scope(), &format!("ticket:{}", w.ticket), &e)
 }
 /// Someone responded to a ticket. Counts when they are of the team.
 pub fn answered(tx: &mut Tx, t: &Ticket, by: &Actor) -> Result<(), Fault> {
@@ -185,7 +202,13 @@ pub fn review(tx: &mut Tx, t: &Ticket, pull: &Pull) -> Result<(), Fault> {
             put(tx, w)
         }
         // The team no longer wants to know.
-        (Some(_), None) => old.filter(|o| o.kept.is_none()).map_or(Ok(()), |o| tx.remove(&o)),
+        (Some(_), None) => match old.filter(|o| o.kept.is_none()) {
+            Some(o) => {
+                tx.remove(&o)?;
+                lifted(tx, &o)
+            }
+            None => Ok(()),
+        },
         _ => keep(tx, &t.id, key.1),
     }
 }

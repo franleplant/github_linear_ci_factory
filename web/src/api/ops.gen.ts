@@ -17335,6 +17335,7 @@ export const events: Record<string, string> = {
   "ticket.moved_team": "A ticket moved from one team to another.",
   "ticket.must_wait": "A ticket that someone holds waits on something again.",
   "ticket.noted": "The holder wrote down where the work stands.",
+  "ticket.promise_kept": "What a ticket was flagged for happened, or is not wanted any more.",
   "ticket.ready": "What a ticket waited on has finished, so it can be started.",
   "ticket.released": "The holder gave a ticket back.",
   "ticket.reopened": "A closed ticket was opened again.",

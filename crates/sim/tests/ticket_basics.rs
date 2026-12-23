@@ -219,6 +219,8 @@ fn a_ticket_waits_on_dates_changes_runs_decisions_and_other_teams() {
         name: "Which one?".into(),
         finished,
         outcome: None,
+        about: vec![],
+        origin: None,
     };
     let system = |f: Change| {
         o.engine.system("r", "the other areas", o.now.get(), move |tx| f(tx).map(|()| Value::Null)).unwrap();

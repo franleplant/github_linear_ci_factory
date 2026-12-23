@@ -279,7 +279,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Answer | chat | `decisions_answer` | `plumbline decisions answer` |
 | Ask for a decision | chat | `decisions_ask` | `plumbline decisions ask` |
 | Decision | chat | `decisions_get` | `plumbline decisions get` |
-| Decisions | chat | `decisions_list` | `plumbline decisions list` |
+| Decisions | chat, tickets | `decisions_list` | `plumbline decisions list` |
 | Withdraw | chat | `decisions_withdraw` | `plumbline decisions withdraw` |
 
 ## deployments
@@ -552,7 +552,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Pull request | agents, pulls, queue | `pulls_get` | `plumbline pulls get` |
 | Ask an agent | pulls | `pulls_hand_over` | `plumbline pulls hand-over` |
 | History | pulls | `pulls_history` | `plumbline pulls history` |
-| Pull requests | evidence, pulls, queue | `pulls_list` | `plumbline pulls list` |
+| Pull requests | evidence, pulls, queue, tickets | `pulls_list` | `plumbline pulls list` |
 | Mark as viewed | pulls | `pulls_mark_viewed` | `plumbline pulls mark-viewed` |
 | Merge | pulls | `pulls_merge` | `plumbline pulls merge` |
 | Show to everyone | pulls | `pulls_promote_comment` | `plumbline pulls promote-comment` |
@@ -620,7 +620,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Files of a run | workflows | `runs_files` | `plumbline runs files` |
 | Run | agents, workflows | `runs_get` | `plumbline runs get` |
 | Who can fix it | workflows | `runs_helpers` | `plumbline runs helpers` |
-| Runs | workflows | `runs_list` | `plumbline runs list` |
+| Runs | tickets, workflows | `runs_list` | `plumbline runs list` |
 | Log | workflows | `runs_log` | `plumbline runs log` |
 | Open terminal | workflows | `runs_open_terminal` | `plumbline runs open-terminal` |
 | Pause run | agents, workflows | `runs_pause` | `plumbline runs pause` |
