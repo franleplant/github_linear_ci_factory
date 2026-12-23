@@ -147,7 +147,8 @@ fn trust_agrees_with_the_model_through_failures() {
 #[test]
 fn runs_keep_their_promises_through_failures() {
     let mut t = runs::Tally::default();
-    let (done, enough) = histories(300, |seed| runs::run(seed, 80));
+    // What is rare comes in clusters. With half as many histories, any other order of chances could miss it.
+    let (done, enough) = histories(600, |seed| runs::run(seed, 80));
     done.into_iter().for_each(|one| t.add(one));
     println!("{t:?}");
     if enough {
