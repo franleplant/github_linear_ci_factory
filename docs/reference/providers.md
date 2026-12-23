@@ -36,7 +36,7 @@ It answers:
 | `address` | text | Where it is reached. |
 | `models` | list of {name, title, context, output, costs, long, sees} |  |
 | `has_key` | yes or no |  |
-| `connected_by` | text |  |
+| `connected_by` | {member, client, run} |  |
 | `since` | number | The position in the log at which it was connected. Earlier ones are preferred. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it answers again. |
 
@@ -76,7 +76,7 @@ It answers:
 | `address` | text | Where it is reached. |
 | `models` | list of {name, title, context, output, costs, long, sees} |  |
 | `has_key` | yes or no |  |
-| `connected_by` | text |  |
+| `connected_by` | {member, client, run} |  |
 | `since` | number | The position in the log at which it was connected. Earlier ones are preferred. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it answers again. |
 

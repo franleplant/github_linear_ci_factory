@@ -58,6 +58,7 @@ pub fn links() -> Links {
         demands,
         marked,
         owners,
+        services,
         touched: |tx, on| pull(on).map_or(Ok(()), |id| ::pulls::life::touched(tx, id)),
         supported: |tx, ticket, criterion, supported, accepted| {
             tickets::outside::support_changed(tx, ticket, criterion, supported, accepted)
@@ -315,6 +316,25 @@ fn owners(v: &View, c: &Change, paths: &[String]) -> Result<Vec<Affected>, Fault
     }
     Ok(out)
 }
+/// Where code of this repository is live now, as far as the reader may see it. Words about the code
+/// do not change what runs.
+fn services(v: &View, c: &Change, paths: &[String]) -> Result<Vec<Affected>, Fault> {
+    let is_words = |p: &String| p.starts_with("docs/") || p.ends_with(".md");
+    if paths.iter().all(is_words) {
+        return Ok(vec![]);
+    }
+    let mut out = Vec::new();
+    for t in v.list::<deploy::Target>(&(), None, usize::MAX)?.items {
+        let live = t.live.as_ref().map(|d| v.get::<deploy::Deployment>(d)).transpose()?.flatten();
+        let Some(live) = live.filter(|d| d.contents.repo == c.repo) else { continue };
+        out.push(Affected {
+            place: format!("deployment:{}", live.id),
+            name: t.name,
+            why: format!("Runs this repository's code, from {}", live.name),
+        });
+    }
+    Ok(out)
+}
 fn ticket(tx: &mut Tx, team: &str, repo: &str, title: &str, text: &str) -> Result<String, Fault> {
     let set = Fields {
         description: Some(text.into()),
@@ -372,14 +392,36 @@ fn step_ended(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     let item = e.data["item"].as_u64().unwrap_or(0);
     let Some(i) = doing.steps.iter().position(|s| s.id == text("step") && s.item == item) else { return Ok(()) };
     let s = &doing.steps[i];
-    let kept = tx.list::<Artifact>(&(&s.run, s.at, s.item), None, usize::MAX)?.items;
-    let kept: Vec<_> = kept.into_iter().filter(|a| a.attempt == s.attempt && a.format.is_some()).collect();
+    let step = doing.step(i)?;
+    // The runner gives such a command only the files it names. What other steps made comes from
+    // other files, so that is left out here.
+    let others = !step.take.is_empty()
+        || step.each.is_some()
+        || step.env.values().any(|v| serde_json::to_string(v).is_ok_and(|v| v.contains("steps.")));
+    let inputs = Some(step.reuse.clone()).filter(|r| !r.is_empty() && !others);
+    let (run, kept, attempt) = match &s.reused_from {
+        None => {
+            let kept = tx.list::<Artifact>(&(&s.run, s.at, s.item), None, usize::MAX)?.items;
+            (s.run.clone(), kept, s.attempt)
+        }
+        // What this step depends on is as it was then, so what was found then holds here (CI-4).
+        Some(from) => {
+            let of_then = tx.get::<Run>(from)?.and_then(|r| r.contents);
+            if inputs.is_some() || of_then == doing.run.contents {
+                return Ok(());
+            }
+            let theirs = tx.list::<Artifact>(&(from,), None, usize::MAX)?.items;
+            let kept: Vec<_> = theirs.into_iter().filter(|a| a.step == s.id && a.item == s.item).collect();
+            let last = kept.iter().map(|a| a.attempt).max().unwrap_or_default();
+            (from.clone(), kept, last)
+        }
+    };
+    let kept: Vec<_> = kept.into_iter().filter(|a| a.attempt == attempt && a.format.is_some()).collect();
     let (Some(on), false) = (&doing.run.contents, kept.is_empty()) else { return Ok(()) };
     let Ok(commit) = on.commit.parse::<Oid>() else { return Ok(()) };
     if code::packs::Reader::open(tx, &on.repo)?.commit(commit).is_err() {
         return Ok(());
     }
-    let step = doing.step(i)?;
     for (format, model, files) in together(&kept) {
         ::evidence::intake::produced(
             tx,
@@ -387,19 +429,18 @@ fn step_ended(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
                 repo: on.repo.clone(),
                 commit,
                 made: Made {
-                    run: s.run.clone(),
+                    run: run.clone(),
                     step: s.id.clone(),
                     command: step.run.clone().unwrap_or_default(),
                     environment: step.image.clone(),
                     model,
-                    retry: s.attempt > 1,
+                    retry: attempt > 1,
                 },
-                // A command can read the whole repository, so any change to it can matter.
-                inputs: None,
+                inputs: inputs.clone(),
                 format,
                 exit,
                 files,
-                by: Author { member: doing.workflow.owner.clone(), client: None, run: Some(s.run.clone()) },
+                by: Author { member: doing.workflow.owner.clone(), client: None, run: Some(run.clone()) },
             },
         )?;
     }

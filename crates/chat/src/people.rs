@@ -336,7 +336,7 @@ pub struct SaveGroupIn {
 plain!(SaveGroup: SaveGroupIn => Group, "chat.save_group", "Save group", "Creates a group of members to mention under one name, or changes who is in it.");
 impl Command for SaveGroup {
     fn run(tx: &mut Tx, i: SaveGroupIn) -> Result<Group, Fault> {
-        let my = is_member(tx)?;
+        is_member(tx)?;
         let fits = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
         let reserved = ["channel", "everyone", "here"].contains(&i.handle.as_str());
         if i.handle.is_empty() || i.handle.len() > 40 || !i.handle.chars().all(fits) || reserved {
@@ -352,7 +352,7 @@ impl Command for SaveGroup {
         }
         let old = tx.get::<Group>(&i.handle)?;
         match &old {
-            Some(g) => may_change(tx, &g.created_by)?,
+            Some(g) => may_change(tx, &g.created_by.member)?,
             None => {
                 let called = tx.by::<Member>("handle", &(&i.handle,), None, 1)?;
                 // Whether a hidden team has it is not said: then the team wins, for those who see it.
@@ -361,7 +361,7 @@ impl Command for SaveGroup {
                 }
             }
         }
-        let created_by = old.map_or(my, |g| g.created_by);
+        let created_by = old.map_or_else(|| tx.actor().author(), |g| g.created_by);
         let g = Group { handle: i.handle, name: i.name.trim().into(), members: i.members, created_by };
         save(tx, &g)?;
         tx.emit(&Scope::org(), &format!("group:{}", g.handle), &GroupChanged { group: g.handle.clone() })?;
@@ -377,7 +377,7 @@ impl Command for DeleteGroup {
     fn run(tx: &mut Tx, i: WhichGroup) -> Result<Nothing, Fault> {
         is_member(tx)?;
         let g = tx.get::<Group>(&i.handle)?.ok_or_else(|| Fault::not_found("such group"))?;
-        may_change(tx, &g.created_by)?;
+        may_change(tx, &g.created_by.member)?;
         drop(tx, &g)?;
         tx.emit(&Scope::org(), &format!("group:{}", g.handle), &GroupChanged { group: g.handle })?;
         Ok(Nothing {})
@@ -406,7 +406,7 @@ pub struct AddEmojiIn {
 plain!(AddEmoji: AddEmojiIn => Emoji, "chat.add_emoji", "Add emoji", "Adds a picture that everyone in the organization can use as an emoji.");
 impl Command for AddEmoji {
     fn run(tx: &mut Tx, i: AddEmojiIn) -> Result<Emoji, Fault> {
-        let my = is_member(tx)?;
+        is_member(tx)?;
         let fits = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_';
         if i.name.is_empty() || i.name.len() > 32 || !i.name.chars().all(fits) {
             return Err(Fault::invalid(
@@ -431,7 +431,7 @@ impl Command for AddEmoji {
             return Err(Fault::invalid("This picture is over 64 KB. Make it smaller: 128 by 128 pixels is enough."));
         }
         let image = format!("data:{media};base64,{}", STANDARD.encode(&bytes));
-        let e = Emoji { name: i.name, image, by: my };
+        let e = Emoji { name: i.name, image, by: tx.actor().author() };
         save(tx, &e)?;
         tx.emit(&Scope::org(), &format!("emoji:{}", e.name), &EmojiChanged { emoji: e.name.clone() })?;
         Ok(e)
@@ -446,7 +446,7 @@ impl Command for RemoveEmoji {
     fn run(tx: &mut Tx, i: WhichEmoji) -> Result<Nothing, Fault> {
         is_member(tx)?;
         let e = tx.get::<Emoji>(&i.name)?.ok_or_else(|| Fault::not_found("such emoji"))?;
-        may_change(tx, &e.by)?;
+        may_change(tx, &e.by.member)?;
         drop(tx, &e)?;
         tx.emit(&Scope::org(), &format!("emoji:{}", e.name), &EmojiChanged { emoji: e.name })?;
         Ok(Nothing {})

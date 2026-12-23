@@ -38,7 +38,7 @@ pub struct SigningKey {
     pub(crate) names: Vec<String>,
     /// Milliseconds since 1970, as is the other.
     pub added_at: u64,
-    pub added_by: String,
+    pub added_by: kernel::Author,
     /// Absent while it counts.
     pub removed_at: Option<u64>,
     /// When someone last connected to Git with it, to within an hour.
@@ -184,7 +184,7 @@ fn own(v: &View) -> Result<Option<SigningKey>, Fault> {
         key: key.text.clone(),
         names: key.names.clone(),
         added_at: v.now(),
-        added_by: v.actor().member.clone(),
+        added_by: v.actor().author(),
         removed_at: None,
         last_used: None,
         caps: vec![],
@@ -214,7 +214,7 @@ pub(crate) fn add(tx: &mut Tx, member: &str, name: &str, text: &str) -> Result<S
         key: key.text,
         names: key.names,
         added_at: tx.now(),
-        added_by: tx.actor().member.clone(),
+        added_by: tx.actor().author(),
         removed_at: None,
         last_used: None,
         caps: tx.actor().caps.clone(),

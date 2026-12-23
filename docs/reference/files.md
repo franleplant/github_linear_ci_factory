@@ -79,7 +79,7 @@ It answers:
 | `media` | text | Such as `image/png`. Worked out from the contents, never taken from whoever uploaded it. |
 | `size` | number |  |
 | `hash` | text | SHA-256 of the contents. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number |  |
 
 ```sh

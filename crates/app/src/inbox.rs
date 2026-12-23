@@ -23,6 +23,7 @@ use serde_json::Value;
 use tickets::documents::{Doc, DocEdit};
 use tickets::model::Ticket;
 use tickets::projects::Project;
+use tickets::recurring::Recurring;
 use tickets::remarks::DocComment;
 use tickets::targets::Watch;
 use workflows::deploy::{self, Deployment};
@@ -40,6 +41,7 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
         "decision" => v.get::<Decision>(&id)?.map(|d| excerpt(&d.question, 120)),
         "message" => message_by_id(v, &id)?.filter(|m| m.deleted_by.is_none()).map(|m| excerpt(&m.text, 120)),
         "channel" => v.get::<Channel>(&id)?.map(|c| ::chat::channels::name_for(v, &c)).transpose()?,
+        "schedule" => v.get::<Recurring>(&id)?.map(|r| r.title),
         "project" => v.get::<Project>(&id)?.map(|p| p.name),
         "document" => v.get::<Doc>(&id)?.map(|d| d.title),
         "pull" => id.parse().ok().map(|id| v.get::<Pull>(&id)).transpose()?.flatten().map(|p| p.title),
@@ -236,6 +238,12 @@ fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "ticket.at_risk" => return flagged(tx, h, "This ticket is close to missing a target of its team."),
         "ticket.late" => return flagged(tx, h, "This ticket missed a target of its team."),
         "ticket.review_waits" => return review_waits(tx, h),
+        "ticket.repeat_skipped" => return no_ticket_came(tx, h),
+        // It works again, someone changed it, or it is gone.
+        "ticket.repeated" | "ticket.schedule_saved" => {
+            return settled(tx, &e.subject, None, |w| w == SCHEDULE).map(drop);
+        }
+        "ticket.schedule_removed" => return over(tx, &e.subject).map(drop),
         "ticket.promise_kept" => {
             settled(tx, &e.subject, None, |w| w == target(h))?;
             // Those asked for a review are told of that by the pull request itself.
@@ -283,6 +291,21 @@ fn flagged(tx: &mut Tx, h: &Happened, what: &str) -> Result<(), Fault> {
             Ok(())
         }
     }
+}
+/// What a repeating ticket that no longer comes waits for.
+const SCHEDULE: &str = "schedule";
+/// Whoever set it up is told, and those who manage the team, who can change it when that person
+/// cannot any more. While the one before is only still open, nothing is wrong (PLAN-13).
+fn no_ticket_came(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let Some(r) = tx.get::<Recurring>(&text(h, "schedule"))?.filter(|r| r.problem.is_some()) else { return Ok(()) };
+    // Each day says the same, which the inbox shows as one notice.
+    let what = "This repeating ticket was not created. Something it says has to be changed first.";
+    let n = asks(h, Kind::Outcome, what, SCHEDULE);
+    tell(tx, h, &r.owner, Why::Yours, &n)?;
+    for m in managers(tx, &h.event.scope)?.into_iter().filter(|m| *m != r.owner) {
+        tell(tx, h, &m, Why::Manages, &n)?;
+    }
+    Ok(())
 }
 /// The pull request of a ticket waited on others for too long: those it waits on are told, and
 /// those who manage the ticket's team (TKT-24).
@@ -410,7 +433,7 @@ fn decision(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "decision.expired" => "Nobody answered your question in time.",
         _ => return Ok(()),
     };
-    tell(tx, h, &d.asked_by, Why::Yours, &notice(h, Kind::Outcome, what))
+    tell(tx, h, &d.asked_by.member, Why::Yours, &notice(h, Kind::Outcome, what))
 }
 
 /// Whoever can approve a deployment is asked, and whoever started it hears if it needs them.

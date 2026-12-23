@@ -35,7 +35,7 @@ It answers:
 | `untrusted` | yes or no | Written after reading something from outside that nobody had accepted. |
 | `accepted` | {member, at} | Optional. |
 | `run` | text | The run it was learned in. |
-| `corrected_by` | text | Optional. The person who last changed what it says, if one did. |
+| `corrected_by` | {member, client, run} | Optional. The person who last changed what it says, if one did. |
 | `at` | number |  |
 | `seq` | number |  |
 
@@ -211,7 +211,7 @@ It answers:
 | `agent` | text |  |
 | `first` | number | The versions that are compared. |
 | `second` | number |  |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number |  |
 | `tasks` | list of {past, first, second, judged} |  |
 
@@ -247,7 +247,7 @@ It answers:
 | `agent` | text |  |
 | `first` | number |  |
 | `second` | number |  |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number |  |
 | `counted` | number | How many tasks both versions finished. Only these count. |
 | `open` | number | Tasks that are still being done. |
@@ -323,7 +323,7 @@ It answers:
 | `untrusted` | yes or no | Written after reading something from outside that nobody had accepted. |
 | `accepted` | {member, at} | Optional. |
 | `run` | text | The run it was learned in. |
-| `corrected_by` | text | Optional. The person who last changed what it says, if one did. |
+| `corrected_by` | {member, client, run} | Optional. The person who last changed what it says, if one did. |
 | `at` | number |  |
 | `seq` | number |  |
 
@@ -534,7 +534,7 @@ It answers:
 | `agent` | text |  |
 | `first` | number | The versions that are compared. |
 | `second` | number |  |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number |  |
 | `tasks` | list of {past, first, second, judged} |  |
 

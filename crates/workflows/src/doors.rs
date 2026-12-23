@@ -79,7 +79,7 @@ pub struct Door {
     pub run: String,
     /// Where the step serves, for a preview.
     pub port: u16,
-    pub opened_by: String,
+    pub opened_by: kernel::Author,
     pub created_at: u64,
     pub created_seq: u64,
     /// When it was last started. Of the same, the one that was started last stays.
@@ -184,7 +184,7 @@ fn begin(tx: &mut Tx, d: &mut Door) -> Result<Result<(), String>, Fault> {
     let s = Start {
         contents: from.contents.clone(),
         inputs: from.inputs.clone(),
-        asked_by: Some(d.opened_by.clone()),
+        asked_by: Some(d.opened_by.member.clone()),
         untrusted: from.untrusted || tx.is_untrusted_run(&from.id)?,
         edited: from.edited,
         behind: Some(Behind { door: d.id.clone(), kind: d.kind, at: d.at }),
@@ -228,7 +228,7 @@ fn new(tx: &mut Tx, from: &Run, s: &StepRun, kind: DoorKind, name: String) -> Do
         contents: from.contents.clone(),
         run: String::new(),
         port: 0,
-        opened_by: from.asked_by.clone().unwrap_or_default(),
+        opened_by: Author { member: from.asked_by.clone().unwrap_or_default(), client: None, run: None },
         created_at: tx.now(),
         created_seq: tx.seq(),
         started_seq: tx.seq(),
@@ -245,8 +245,8 @@ fn new(tx: &mut Tx, from: &Run, s: &StepRun, kind: DoorKind, name: String) -> Do
 pub(crate) fn ask(tx: &mut Tx, doing: &Doing, i: usize, p: &Preview) -> Result<Result<String, String>, Fault> {
     let name = doing.step(i)?.title().to_owned();
     let mut d = new(tx, &doing.run, &doing.steps[i], DoorKind::Preview, name);
-    if d.opened_by.is_empty() {
-        d.opened_by.clone_from(&doing.workflow.owner);
+    if d.opened_by.member.is_empty() {
+        d.opened_by.member.clone_from(&doing.workflow.owner);
     }
     (d.port, d.minutes) = (p.port, p.hours.unwrap_or(HOURS) * 60);
     Ok(begin(tx, &mut d)?.map(|()| d.id))
@@ -369,7 +369,7 @@ impl Command for Again {
         if d.state != DoorState::Closed {
             return Err(Fault::conflict("It is not closed."));
         }
-        d.opened_by.clone_from(&tx.actor().member);
+        d.opened_by = tx.actor().author();
         tx.as_system("allowed above", |tx| match begin(tx, &mut d)? {
             Ok(()) => Ok(d),
             Err(why) => Err(Fault::conflict(why)),
@@ -402,7 +402,7 @@ impl Command for Terminal {
         }
         let mut d = new(tx, &run, &s, DoorKind::Terminal, s.name.clone());
         may(tx, &d, Level::Manage)?;
-        d.opened_by.clone_from(&tx.actor().member);
+        d.opened_by = tx.actor().author();
         (d.minutes, d.command_first) = (minutes, i.command_first);
         if !run.state.is_final() {
             return Err(Fault::conflict("This run has not ended. A terminal opens in a run that has."));

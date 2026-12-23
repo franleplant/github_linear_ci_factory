@@ -43,19 +43,29 @@ pub struct Side {
     pub clock: Arc<AtomicU64>,
 }
 
+/// What says that a person or a program did it, or is worked out from that: what people wrote counts
+/// for more in what is worth reading.
+const DIFFERS: [&str; 9] = [
+    "client",
+    "client_name",
+    "automatic",
+    "by_person",
+    "last_by_person",
+    "from_people",
+    "highlights",
+    "device",
+    "this",
+];
+
 /// An answer without what may differ: the route, and what it says of the program or device
 /// it was done with. A person in a browser acts themselves, and a token is a program acting
 /// for them (ACC-5).
 pub fn whoever_carried_it(answer: &Value) -> Value {
     fn without(v: Value) -> Value {
         match v {
-            Value::Object(o) => o
-                .into_iter()
-                .filter(|(k, _)| {
-                    !["client", "client_name", "automatic", "by_person", "device", "this"].contains(&k.as_str())
-                })
-                .map(|(k, v)| (k, without(v)))
-                .collect(),
+            Value::Object(o) => {
+                o.into_iter().filter(|(k, _)| !DIFFERS.contains(&k.as_str())).map(|(k, v)| (k, without(v))).collect()
+            }
             Value::Array(a) => a.into_iter().map(without).collect(),
             other => other,
         }

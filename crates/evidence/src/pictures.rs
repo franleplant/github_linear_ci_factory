@@ -41,7 +41,7 @@ pub struct Pictures {
     /// The file of the recording.
     pub of: String,
     pub repo: String,
-    pub by: String,
+    pub by: Author,
     /// They are still being taken.
     pub taking: bool,
     pub problem: Option<String>,

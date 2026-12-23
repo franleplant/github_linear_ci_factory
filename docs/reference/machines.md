@@ -224,7 +224,7 @@ It answers:
 | `contents` | {repo, commit} | Optional. |
 | `run` | text | The run that keeps it open. |
 | `port` | number | Where the step serves, for a preview. |
-| `opened_by` | text |  |
+| `opened_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number |  |
 | `started_seq` | number | When it was last started. Of the same, the one that was started last stays. |
@@ -439,7 +439,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `work` | {attempt, workflow, name, kind, command, setup, env, image, size, services, keep, take, cache, split, door, cases, secrets, reach, contents, until, hold_until} | Optional. |
+| `work` | {attempt, workflow, name, kind, command, setup, env, image, size, services, keep, take, cache, split, door, cases, secrets, reach, contents, only, until, hold_until} | Optional. |
 
 ```sh
 ATTEMPT=$(plumbline machines take $MACHINE $KEY --only work.attempt)

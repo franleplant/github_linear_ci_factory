@@ -1,8 +1,8 @@
 // How tickets look wherever they appear.
 import { Link } from "react-router";
-import type { Brief, Category, ProposalState, Ticket } from "../../api/ops.gen";
+import type { Brief, Category, FieldType, ProposalState, Ticket } from "../../api/ops.gen";
 import { useRead } from "../../api/client";
-import { plural, shortDate, t } from "../../text";
+import { plural, rich, shortDate, t } from "../../text";
 import { type Mark, Reference, Rows, StatusMark, Tag, Time, type Tone, Who, useNames } from "../../ui";
 import { Choose } from "./Choose";
 import type { Flow } from "./types";
@@ -79,6 +79,19 @@ const known = (x: Brief, field: string): boolean => has[field]?.(x) ?? own(x, fi
 export const hasMeta = (x: Brief, fields = usualFields): boolean => fields.some((f) => known(x, f));
 export const cycleName = (id: string): string => t("Cycle {n}", { n: Number(id.slice(id.lastIndexOf("-") + 1)) });
 
+/** What one of the team's own fields says. */
+export function OwnValue(p: { type: FieldType | undefined; value: unknown }) {
+  if (p.type === "member") return <Who id={String(p.value)} />;
+  if (p.type === "date") return dayName(String(p.value));
+  if (p.type === "flag") return p.value ? t("Yes") : t("No");
+  return <bdi>{String(p.value)}</bdi>;
+}
+/** In a list there is no heading above it, so it says which field it is. */
+function Own(p: { ticket: Brief; field: string }) {
+  const def = useFlow(p.ticket.team)?.fields.find((f) => f.id === p.field);
+  return <Tag>{rich("{field}: {value}", { field: <bdi key="field">{def?.name ?? p.field}</bdi>, value: <OwnValue key="value" type={def?.type} value={own(p.ticket, p.field)} /> })}</Tag>;
+}
+
 function Field(p: { ticket: Brief; field: string }) {
   const x = p.ticket;
   switch (p.field) {
@@ -105,11 +118,7 @@ function Field(p: { ticket: Brief; field: string }) {
     case "cycle":
       return <span>{cycleName(x.cycle ?? "")}</span>;
     default:
-      return (
-        <Tag>
-          <bdi>{String(own(x, p.field))}</bdi>
-        </Tag>
-      );
+      return <Own ticket={x} field={p.field} />;
   }
 }
 export function Meta(p: { ticket: Brief; fields?: string[] }) {

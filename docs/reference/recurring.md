@@ -3,6 +3,48 @@
 
 Everything that can be done with recurring. [The guide](../guide/recurring.md) explains how it fits together.
 
+## Repeating ticket
+
+One ticket that a team creates on a schedule: what it says, its days, the tickets it made, and why none came the last time if something has to be changed.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `recurring_get` |
+| Command line | `plumbline recurring get` |
+| API | `POST /api/v1/ORGANIZATION/recurring.get` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `schedule` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `team` | text |  |
+| `title` | text |  |
+| `set` | JSON |  |
+| `rhythm` | {days}\|{weeks}\|{months} |  |
+| `from` | text | The first day, from which the rhythm is counted. |
+| `next` | text | The next day on which a ticket is created. Days begin at midnight UTC. |
+| `wait` | yes or no | Skip a time while the ticket before is still open. |
+| `paused` | yes or no |  |
+| `owner` | text |  |
+| `made` | list of text | The tickets it made, latest first, 20 at most. |
+| `problem` | text | Optional. Why no ticket came the last time, if something has to be changed first. |
+| `origin` | {hash, untrusted} |  |
+
+```sh
+plumbline recurring get $BACKUP
+```
+
 ## Repeating tickets
 
 The tickets a team creates on a schedule, by when the next one comes.
