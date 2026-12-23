@@ -245,6 +245,44 @@ fn whoever_can_do_something_about_a_missed_target_is_told_until_it_is_met() {
     is(&ada, &[]);
 }
 
+/// PLAN-13: a repeating ticket that stops coming does not stop in silence.
+#[test]
+fn whoever_set_up_a_repeating_ticket_hears_that_it_no_longer_comes() {
+    let o = Org::new();
+    let (ada, bo, cy) = (o.member("Ada", "person"), o.member("Bo", "person"), o.member("Cy", "person"));
+    for m in [&ada, &bo, &cy] {
+        o.ok("access.add_to_team", json!({ "team": "core", "member": m.member }));
+    }
+    let set = |assignee: &str| json!({ "team": "core", "title": "Rota", "set": { "assignee": assignee }, "rhythm": { "days": 1 }, "wait": true });
+    let s = o.at(&ada, "recurring.save", set(&bo.member)).unwrap();
+    let about = format!("schedule:{}", text(&s["id"]));
+    let days = |n: u64| {
+        for _ in 0..n {
+            o.now.set(o.now.get() + DAY);
+            while o.engine.ring("r", "tickets.recurring", o.now.get()).unwrap() {}
+        }
+    };
+    let what = "This repeating ticket was not created. Something it says has to be changed first.";
+    let is = |who: &Actor, what: &[&str]| assert_eq!(o.told(who, &about), what, "{}", who.member);
+    // One that is skipped because the last is still open is as it should be.
+    days(3);
+    is(&ada, &[]);
+    let first = o.ok("recurring.get", json!({ "schedule": s["id"] }))["made"].clone();
+    assert_eq!(first.as_array().unwrap().len(), 1);
+    o.ok("tickets.cancel", json!({ "ticket": first[0], "reason": "Not this week." }));
+    o.ok("access.remove_member", json!({ "member": bo.member }));
+    // However many days go by, that is one notice, for who can do something about it.
+    days(3);
+    is(&ada, &[what]);
+    is(&o.me(), &[what]);
+    is(&cy, &[]);
+    let mut change = set(&ada.member);
+    change["schedule"] = s["id"].clone();
+    o.at(&ada, "recurring.save", change).unwrap();
+    is(&ada, &[]);
+    is(&o.me(), &[]);
+}
+
 #[test]
 fn those_a_review_waits_on_for_too_long_are_told() {
     let files = Files::memory();
