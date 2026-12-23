@@ -160,6 +160,7 @@ a.row-main:focus-visible { outline: none; }
 .page { --pad: var(--s5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-content: start; padding: 0 var(--pad) var(--s7); }
 .page > * { min-inline-size: 0; }
 .page:not([data-wide="true"]) > :not(header, .tabs) { max-inline-size: 1180px; }
+.page > .notice:not(.boxed, :has(> .rows)) { max-inline-size: 60ch; }
 /* The title and the views of a page are lines across it. What the page is about starts under them. */
 .page > header, .page > .tabs { margin-inline: calc(-1 * var(--pad)); padding-inline: var(--pad); border-block-end: 1px solid var(--line); }
 .page > header { padding-block: 10px; min-block-size: 52px; }
