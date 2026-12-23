@@ -3,14 +3,14 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-535 views and actions. 498 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+537 views and actions. 500 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
 | Add member | access | `access_add_member` | `plumbline access add-member` |
-| Add to team | access | `access_add_to_team` | `plumbline access add-to-team` |
+| Add to team | access, everywhere | `access_add_to_team` | `plumbline access add-to-team` |
 | Create access token | access | `access_add_token` | `plumbline access add-token` |
 | Audit log | access | `access_audit` | `plumbline access audit` |
 | Change organization | access | `access_change_organization` | `plumbline access change-organization` |
@@ -28,7 +28,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Picture | everywhere | `access_picture` | `plumbline access picture` |
 | Pictures | everywhere | `access_pictures` | `plumbline access pictures` |
 | Who has access | everywhere | `access_place` | `plumbline access place` |
-| Remove from team | access | `access_remove_from_team` | `plumbline access remove-from-team` |
+| Remove from team | access, everywhere | `access_remove_from_team` | `plumbline access remove-from-team` |
 | Remove from organization | access | `access_remove_member` | `plumbline access remove-member` |
 | Revoke access token | access | `access_revoke_token` | `plumbline access revoke-token` |
 | Edit profile | access | `access_set_profile` | `plumbline access set-profile` |
@@ -625,6 +625,8 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Ask a question | search | `search_ask` | `plumbline search ask` |
 | Search everything | search | `search_find` | `plumbline search find` |
 | Your questions | everywhere, search | `search_questions` | `plumbline search questions` |
+| Suggest an action | search | `search_suggest` | `plumbline search suggest` |
+| Suggested action | search | `search_suggestion` | `plumbline search suggestion` |
 
 ## secrets
 

@@ -135,3 +135,68 @@ It answers:
 ```sh
 plumbline search questions
 ```
+
+## Suggest an action
+
+Works out from your own words which one action you mean. A model picks it and Plumbline checks that you could do it. Nothing is carried out until you agree. Read what came of it with search.suggestion.
+
+| Through | Call |
+|---|---|
+| MCP | `search_suggest` |
+| Command line | `plumbline search suggest` |
+| API | `POST /api/v1/ORGANIZATION/search.suggest` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `words` | text | What you want done, as you would tell a colleague. |
+| `about` | text | Optional. The object you are looking at, such as `ticket:k3f9`, so that you can say "this". |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `words` | text |  |
+| `about` | text | Optional. The object you were looking at. |
+| `at` | number | Milliseconds since 1970. |
+| `state` | looking\|ready\|done\|{cannot} |  |
+| `action` | {op, input, title, says, happens, touches, names, destructive, needs_person, expect} | Optional. |
+
+```sh
+plumbline search suggest "Close the ticket about the crane" --about ticket:$CRANE # refused until someone connects a model
+```
+
+## Suggested action
+
+The action that was worked out from your words: the operation, its exact input, what would happen and what it touches, or why there is none. Nothing has changed until you carry it out.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `search_suggestion` |
+| Command line | `plumbline search suggestion` |
+| API | `POST /api/v1/ORGANIZATION/search.suggestion` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `suggestion` | text | The identifier that you were given for your words. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `words` | text |  |
+| `about` | text | Optional. The object you were looking at. |
+| `at` | number | Milliseconds since 1970. |
+| `state` | looking\|ready\|done\|{cannot} |  |
+| `action` | {op, input, title, says, happens, touches, names, destructive, needs_person, expect} | Optional. |
+
+```sh
+plumbline search suggestion k3f9a2 # refused, because nobody asked for this
+```
