@@ -1,0 +1,125 @@
+[[claim]]
+supports = ["G7", "EV-4", "EV-6", "EV-8"]
+claim = "The level shown for a claim was earned by evidence of that level that is current, passed, comes from a run or an accepted source, and is about the code or tied to it. Nothing stronger is left out."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/evidence.rs"
+check = "a_level_is_shown_only_if_evidence_earned_it"
+limits = "All cases with three pieces of evidence. The step to any number is checked separately. That the facts about each piece are true is for tests to show."
+
+[[claim]]
+supports = ["G7"]
+claim = "One more piece of evidence changes the answer only as it should, from any state, and the order makes no difference."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/evidence.rs"
+check = "one_more_piece_changes_only_what_it_should"
+limits = "All cases of one step and of swapping two."
+
+[[claim]]
+supports = ["EV-5"]
+claim = "A claim that current evidence contradicts is failing and never supported, whatever else supports it."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/evidence.rs"
+check = "a_contradicted_claim_is_failing_and_never_supported"
+limits = "All cases with three pieces of evidence. Showing it is not built yet."
+
+[[claim]]
+supports = ["EV-4"]
+claim = "Support takes more than an assertion, and more than a review by those who made the change."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/evidence.rs"
+check = "support_needs_more_than_the_producers_word"
+limits = "All cases with three pieces of evidence."
+
+[[claim]]
+supports = ["EV-21", "EV-26"]
+claim = "A policy that asks for a level, or for an accepted match, is met only by evidence that has it."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/evidence.rs"
+check = "a_policy_is_met_only_by_evidence_that_meets_it"
+limits = "All cases with three pieces of evidence. Policies are not connected to pull requests yet."
+
+[[claim]]
+supports = ["G6", "EV-9"]
+claim = "Evidence from other contents is current only if its inputs are known and the same."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/evidence.rs"
+check = "evidence_is_current_only_for_the_same_contents_or_inputs"
+limits = "All cases of the rule. That inputs are computed rightly is another matter."
+
+[[claim]]
+supports = ["EV-7", "EV-8"]
+claim = "Proved takes a known proof checker that finished with no step left out. Checked takes a known tool that saw every case. Nothing that did not finish passes."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/evidence.rs"
+check = "a_check_establishes_no_more_than_it_did"
+limits = "All cases of the rule."
+
+[[claim]]
+supports = ["EV-11", "MQ-5"]
+claim = "A check that failed on some contents counts as passed on them only through a retry that policy allows."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/evidence.rs"
+check = "a_failure_is_settled_only_by_a_retry_that_passes"
+limits = "All orders of four results."
+
+[[claim]]
+supports = ["MQ-2", "EV-9"]
+claim = "Evidence that a run can repeat is never carried into the merge queue from another version."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/evidence.rs"
+check = "repeatable_evidence_is_never_carried_into_the_queue"
+limits = "All cases of the rule. The queue is another area."
+
+[[claim]]
+supports = ["G7", "EV-7", "EV-19"]
+claim = "A Lean theorem with a missing step anywhere below it is not shown as proved, and every added axiom is listed."
+level = "tested"
+covers = "code"
+file = "crates/evidence/tests/adapters.rs"
+check = "lean_proofs_show_what_they_rest_on"
+limits = "Real output of one version of Lean. Code that prints words that look like Lean's own would be believed."
+
+[[claim]]
+supports = ["EV-16", "EV-19"]
+claim = "A failing TLA+ model gives a sequence of steps with what changed at each and where it broke."
+level = "tested"
+covers = "code"
+file = "crates/evidence/tests/adapters.rs"
+check = "a_tlc_trace_is_steps_with_what_changed"
+limits = "Real output of TLC 2.19 for one model, as text and with -tool. No screen shows it yet."
+
+[[claim]]
+supports = ["EV-16", "EV-19"]
+claim = "The smallest failing case of a property test is shown by name and value, for Rust, Python, TypeScript and Go."
+level = "tested"
+covers = "code"
+file = "crates/evidence/tests/adapters.rs"
+check = "property_tests_show_the_smallest_failing_case"
+limits = "Real output of proptest, quickcheck, Hypothesis, fast-check and rapid. Those for Java and Lean are read by their documentation only."
+
+[[claim]]
+supports = ["G7", "EV-4"]
+claim = "Output that is cut off anywhere never shows a pass that the whole of it does not have."
+level = "tested"
+covers = "code"
+file = "crates/evidence/tests/adapters.rs"
+check = "output_that_is_cut_off_never_shows_a_pass_that_was_not_there"
+limits = "60 places in each of 21 real files. Results are compared by name."
+
+[[claim]]
+supports = ["G7"]
+claim = "Passes in a report where something failed outside of any test do not count."
+level = "tested"
+covers = "code"
+file = "crates/evidence/tests/adapters.rs"
+check = "a_failure_outside_of_any_test_puts_the_passes_in_doubt"
+limits = "Two real mistakes, with Node and Vitest. Other runners report this in other ways."

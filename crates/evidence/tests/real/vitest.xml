@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="1" failures="1" errors="0" time="0.02006696">
+    <testsuite name="v.test.js" timestamp="2026-12-23T01:14:04.988Z" hostname="vm" tests="1" failures="1" errors="0" skipped="0" time="0.02006696">
+        <testcase classname="v.test.js" name="a total is never negative" time="0.014188619">
+            <failure message="Property failed after 1 tests
+{ seed: 42, path: &quot;0:1:0:0:0:0:0&quot;, endOnFailure: true }
+Counterexample: [[],1]
+Shrunk 6 time(s)
+
+Hint: Increase the verbosity level to see more details about the run" type="Error">
+Error: Property failed after 1 tests
+{ seed: 42, path: &quot;0:1:0:0:0:0:0&quot;, endOnFailure: true }
+Counterexample: [[],1]
+Shrunk 6 time(s)
+
+Hint: Increase the verbosity level to see more details about the run
+ ❯ throwError node_modules/fast-check/lib/fast-check.js:1055:9
+ ❯ reportRunDetails node_modules/fast-check/lib/fast-check.js:1057:44
+ ❯ Object.onAllRunsComplete node_modules/fast-check/lib/fast-check.js:1060:53
+ ❯ node_modules/fast-check/lib/fast-check.js:1143:115
+ ❯ runAllCallbacksAndReturn node_modules/fast-check/lib/fast-check.js:1093:15
+ ❯ runPluginCompletionCallbacks node_modules/fast-check/lib/fast-check.js:1143:9
+ ❯ runPropertyAndComplete node_modules/fast-check/lib/fast-check.js:1169:56
+ ❯ Module.assert node_modules/fast-check/lib/fast-check.js:1178:43
+ ❯ v.test.js:2:53
+
+Caused by: Error: Property failed by returning false
+ ❯ outputToPropertyAnswer node_modules/fast-check/lib/fast-check.js:333:80
+ ❯ PropertyImplem.run node_modules/fast-check/lib/fast-check.js:357:47
+ ❯ run node_modules/fast-check/lib/fast-check.js:1132:46
+ ❯ propertyRunner node_modules/fast-check/lib/fast-check.js:488:15
+ ❯ runPropertyAndComplete node_modules/fast-check/lib/fast-check.js:1168:28
+ ❯ Module.assert node_modules/fast-check/lib/fast-check.js:1178:43
+ ❯ v.test.js:2:53
+            </failure>
+        </testcase>
+    </testsuite>
+</testsuites>
