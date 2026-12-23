@@ -303,3 +303,54 @@ fn someone_who_took_part_does_not_approve_it() {
     let hers = d["approvals"].as_array().unwrap().iter().find(|a| a["by"]["member"] == json!(ada.member)).unwrap();
     assert_eq!(hers["not"], "contributed");
 }
+
+/// FAC-22: what became of the changes that a run made, the time people spent on them, and their cost.
+#[test]
+fn the_work_of_a_workflow_is_measured_by_what_became_of_it() {
+    const MINUTE: u64 = 60_000;
+    let o = Org::new();
+    let (ana, bo) = (o.add("Ana", "person", Some("write")), o.add("Bo", "person", None));
+    let repo = format!("repo:{}", o.repo);
+    let text = format!("name = 'Maker'\ninstructions = 'Make it.'\n[may]\nwrite = ['{repo}']\n");
+    let agent = o.ok(&o.boss, "agents.save", json!({ "text": text }))["agent"]["id"].as_str().unwrap().to_owned();
+    let text = "name = 'Make'\non = [{ by_hand = true }]\n[[steps]]\nid = 'go'\nrun = 'true'\n";
+    let w = o.ok(&o.boss, "workflows.save", json!({ "place": repo, "text": text }))["id"].clone();
+    o.ok(&o.boss, "workflows.turn_on", json!({ "workflow": w }));
+    let run = o.ok(&o.boss, "workflows.start", json!({ "workflow": w }))["id"].as_str().unwrap().to_owned();
+    let bot = Actor { run: Some(run), in_person: false, ..Actor::member(&agent, "run") };
+    let made: Vec<(u64, Oid)> = ["b1", "b2", "b3", "b4"].iter().map(|b| o.propose(&bot, b, json!({}))).collect();
+    // Not made by a run, so not its work.
+    o.propose(&ana, "own", json!({}));
+
+    let at = |minute: u64, who: &Actor, op: &str, input: Value| o.at(minute * MINUTE, who, op, input).unwrap();
+    let of = |n: usize, text: &str| json!({ "pull": made[n].0, "head": made[n].1, "text": text });
+    // Three things within 14 minutes, then one after a long break.
+    at(1, &ana, "pulls.request_changes", of(0, "Not yet."));
+    at(5, &ana, "pulls.request_changes", of(0, "Nor now."));
+    at(15, &ana, "pulls.approve", of(0, "Good."));
+    let landed = |n: usize| json!({ "pull": made[n].0, "head": made[n].1 });
+    at(60, &ana, "pulls.merge", landed(0));
+    at(60, &ana, "pulls.close", json!({ "pull": made[1].0 }));
+    at(60, &o.boss, "pulls.merge", landed(2));
+    let back = at(60, &ana, "pulls.revert", json!({ "pull": made[2].0, "reason": "It broke." }));
+    let back = (back["pull"]["id"].clone(), back["pull"]["head"].clone());
+    at(61, &ana, "pulls.merge", json!({ "pull": back.0, "head": back.1 }));
+
+    for of in [json!({ "workflow": w }), json!({ "agent": agent })] {
+        let q = o.at(100 * MINUTE, &ana, "agents.quality", of.clone()).unwrap();
+        let t = &q["total"];
+        let counted = ["merged", "reverted", "abandoned", "open", "sent_back"].map(|k| t[k].as_u64().unwrap());
+        assert_eq!(counted, [1, 1, 1, 1, 1], "{q}");
+        // 5 minutes for the first, 14 up to the third, 5 for merging. Then 5 for closing, 5 for Boss
+        // who merged, and 6 for Ana who took that back.
+        assert_eq!(t["human"], (5 + 14 + 5 + 5 + 5 + 6) * MINUTE, "{q}");
+        assert_eq!(q["changes"].as_array().unwrap().len(), 4);
+        assert!(!q.to_string().contains(ana.member.as_str()), "says who spent the time: {q}");
+        assert_eq!(q["weeks"].as_array().unwrap().last().unwrap()["quality"], *t);
+        assert_eq!(q["versions"][0]["quality"], *t);
+    }
+    // Whoever cannot read the repository learns nothing.
+    o.ok(&o.boss, "access.set_visibility", json!({ "place": repo, "visibility": "private" }));
+    let seen = o.at(100 * MINUTE, &bo, "agents.quality", json!({ "agent": agent })).unwrap();
+    assert_eq!((&seen["total"]["merged"], &seen["changes"]), (&json!(0), &json!([])));
+}
