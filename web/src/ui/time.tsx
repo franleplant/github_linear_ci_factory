@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { clock, duration, fullTime, relative, shortDate } from "../text";
+import { age, clock, duration, fullTime, relative, shortDate } from "../text";
 
 // One clock for every time on the page.
 let now = Date.now();
@@ -18,11 +18,12 @@ export const useNow = (): number =>
   );
 
 /** A moment, as how long ago. The exact time in the reader's own zone is in its title. */
-export function Time(p: { at: number; style?: "relative" | "clock" }) {
+export function Time(p: { at: number; style?: "relative" | "clock" | "age" }) {
   const at = useNow();
+  const then = Math.max(at, Math.min(Date.now(), p.at));
   return (
     <time dateTime={new Date(p.at).toISOString()} title={fullTime(p.at)}>
-      {p.style === "clock" ? clock(p.at) : relative(p.at, Math.max(at, Math.min(Date.now(), p.at)))}
+      {p.style === "clock" ? clock(p.at) : p.style === "age" ? age(p.at, then) : relative(p.at, then)}
     </time>
   );
 }

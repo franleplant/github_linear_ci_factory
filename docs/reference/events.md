@@ -765,6 +765,30 @@ Someone accepted that a change weakens a check.
 | `warning` | text |  |
 
 
+## flag.changed
+
+A person decided about a flag, or accepted a version after a problem.
+
+| Field | Value | |
+|---|---|---|
+| `flag` | text |  |
+
+
+## flag.raised
+
+Something that agents did was flagged for a person to look at.
+
+| Field | Value | |
+|---|---|---|
+| `flag` | text |  |
+| `about` | insisted\|reached\|claimed |  |
+
+
+## flag.watching
+
+A person changed what is flagged, or what a flag holds up.
+
+
 ## group.changed
 
 A group that can be mentioned was changed or deleted.
@@ -2058,6 +2082,17 @@ A run asked for a decision and waits for it.
 | `attempt` | number |  |
 
 
+## step.blocked
+
+A machine blocked a connection to an address that the step may not reach.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `at` | number |  |
+| `item` | number |  |
+
+
 ## step.changed
 
 A step of a run started, ended, or is waiting.
@@ -2417,6 +2452,17 @@ The holder wrote down where the work stands.
 | Field | Value | |
 |---|---|---|
 | `ticket` | text |  |
+
+
+## ticket.promise_kept
+
+What a ticket was flagged for happened, or is not wanted any more.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `promise` | answer\|resolve\|review |  |
+| `target` | text |  |
 
 
 ## ticket.ready

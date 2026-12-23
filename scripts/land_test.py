@@ -110,4 +110,5 @@ git(here, "fetch", "-q")
 (work / "late").write_text(others({"areas/d": ""}, push=False))
 said = land({"areas/e": ""})
 assert said.count("ran ") <= 1 and said.endswith("Merged.\n") and {"d", "e"} <= set(on_main()), said
+assert "ran " not in land({"areas/f": "", "crates/x": ""}, "none") and "f" in on_main()
 print("PASS  main moving meanwhile is brought in without checking again")

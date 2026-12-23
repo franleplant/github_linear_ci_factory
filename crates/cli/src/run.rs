@@ -224,12 +224,16 @@ pub(crate) fn random() -> Result<String> {
     Ok(hex(&random))
 }
 pub(crate) fn base64url(bytes: &[u8]) -> String {
-    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    base64(bytes).trim_end_matches('=').replace('+', "-").replace('/', "_")
+}
+pub(crate) fn base64(bytes: &[u8]) -> String {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::new();
     for three in bytes.chunks(3) {
         let n = three.iter().fold(0_usize, |n, b| n << 8 | usize::from(*b)) << (8 * (3 - three.len()));
         let letter = |i: usize| char::from(LETTERS[n >> (18 - 6 * i) & 63]);
         out.extend((0..=three.len()).map(letter));
+        out.extend((three.len()..3).map(|_| '='));
     }
     out
 }
@@ -258,10 +262,10 @@ pub(crate) fn unescaped(text: &str) -> String {
 pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
-fn read_all(input: &mut dyn BufRead) -> std::result::Result<String, String> {
-    let mut text = String::new();
-    input.read_to_string(&mut text).map_err(|e| e.to_string())?;
-    Ok(text)
+fn read_all(input: &mut dyn BufRead) -> std::result::Result<Vec<u8>, String> {
+    let mut all = Vec::new();
+    input.read_to_end(&mut all).map_err(|e| e.to_string())?;
+    Ok(all)
 }
 fn events(v: &Value) -> String {
     let of = |e: &Value| {

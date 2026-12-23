@@ -13,6 +13,7 @@ use ::inbox::tell::{managers, team, tell_quietly};
 use ::inbox::{Notice, Sources, news, over, settled, tell};
 use ::pulls::hand::{Handoff, Progress};
 use ::pulls::{Pull, State, change};
+use agents::flags::Flag;
 use kernel::tx::Happened;
 use kernel::*;
 use objects::{Source, diff};
@@ -21,6 +22,7 @@ use tickets::documents::{Doc, DocEdit};
 use tickets::model::Ticket;
 use tickets::projects::Project;
 use tickets::remarks::DocComment;
+use tickets::targets::Watch;
 use workflows::deploy::{self, Deployment};
 use workflows::model::{DeploymentState, Run, RunState, Workflow};
 
@@ -41,6 +43,7 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
         "pull" => id.parse().ok().map(|id| v.get::<Pull>(&id)).transpose()?.flatten().map(|p| p.title),
         "workflow" => v.get::<Workflow>(&id)?.map(|w| w.name),
         "run" => v.get::<Run>(&id)?.map(|r| r.name),
+        "flag" => v.get::<Flag>(&id)?.map(|f| f.kind.title().into()),
         "member" => v.get::<Member>(&id)?.map(|m| m.name),
         "deployment" => v.get::<Deployment>(&id)?.map(|d| format!("{} to {}", d.name, d.target)),
         "repo" => {
@@ -85,7 +88,7 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "pull" => pull(tx, h),
         "message" | "chat" => said(tx, h),
         "decision" => decision(tx, h),
-        "run" | "workflow" | "test" | "queue" | "agent" => automation(tx, h),
+        "run" | "workflow" | "test" | "queue" | "agent" | "flag" => automation(tx, h),
         "deployment" => deployment(tx, h),
         _ => Ok(()),
     }
@@ -162,6 +165,14 @@ fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             }
             _ => return Ok(()),
         },
+        "ticket.at_risk" => return flagged(tx, h, "This ticket is close to missing a target of its team."),
+        "ticket.late" => return flagged(tx, h, "This ticket missed a target of its team."),
+        "ticket.review_waits" => return review_waits(tx, h),
+        "ticket.promise_kept" => {
+            settled(tx, &e.subject, None, |w| w == target(h))?;
+            // Those asked for a review are told of that by the pull request itself.
+            return Ok(());
+        }
         "ticket.blocker_cancelled" => "Something this ticket waited for was cancelled.",
         "ticket.created" => "This ticket was created.",
         "ticket.submitter_wrote" => {
@@ -177,6 +188,67 @@ fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         _ => return Ok(()),
     };
     news(tx, h, &e.subject, &e.scope, what)
+}
+
+fn target(h: &Happened) -> String {
+    format!("target:{}", text(h, "promise"))
+}
+/// Tells whoever has the ticket, or those who manage its team while nobody has it (PLAN-12). Everyone
+/// else in the team sees it at the top of their list.
+fn flagged(tx: &mut Tx, h: &Happened, what: &str) -> Result<(), Fault> {
+    let Some(t) = tx.get::<Ticket>(&text(h, "ticket"))? else { return Ok(()) };
+    let promise = text(h, "promise");
+    // It may have happened since.
+    let key = (t.id.clone(), promise);
+    if tx.get::<Watch>(&key)?.is_none_or(|w| w.kept.is_some()) {
+        return Ok(());
+    }
+    // The later flag takes the place of the earlier one.
+    settled(tx, &h.event.subject, None, |w| w == target(h))?;
+    let n = asks(h, Kind::Outcome, what, &target(h));
+    match t.assignee {
+        Some(to) => tell(tx, h, &to, Why::Yours, &n),
+        None => {
+            for m in managers(tx, &h.event.scope)? {
+                tell(tx, h, &m, Why::Manages, &n)?;
+            }
+            Ok(())
+        }
+    }
+}
+/// The pull request of a ticket waited on others for too long: those it waits on are told, and
+/// those who manage the ticket's team (TKT-24).
+fn review_waits(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let Some(p) = text(h, "pull").parse().ok().map(|id| tx.get::<Pull>(&id)).transpose()?.flatten() else {
+        return Ok(());
+    };
+    let key = (text(h, "ticket"), format!("review {}", p.id));
+    if p.state.is_finished() || tx.get::<Watch>(&key)?.is_none_or(|w| w.kept.is_some()) {
+        return Ok(());
+    }
+    let what = "This pull request has waited for your review for longer than the team of its ticket wants.";
+    for asked in &p.reviewers {
+        let (to, why) = match &asked.who {
+            Subject::Member(m) => (vec![m.clone()], Why::Asked),
+            Subject::Team(t) => (team(tx, t)?, Why::Team(t.clone())),
+        };
+        let n = Notice {
+            about: p.subject(),
+            place: p.scope(),
+            what: what.into(),
+            kind: Kind::Request,
+            waits_for: Some(review(&asked.who)),
+        };
+        for m in to.into_iter().filter(|m| *m != p.author.member) {
+            tell(tx, h, &m, why.clone(), &n)?;
+        }
+    }
+    let what = "The pull request of this ticket has waited on others for longer than the team wants.";
+    let n = asks(h, Kind::Outcome, what, "target:review");
+    for m in managers(tx, &h.event.scope)? {
+        tell(tx, h, &m, Why::Manages, &n)?;
+    }
+    Ok(())
 }
 
 /// What an item about a conversation is called after. A thread is a page only through a message.
@@ -499,6 +571,25 @@ fn automation(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             let n = notice(h, Kind::Outcome, "You answer for this workflow now.");
             tell(tx, h, &text(h, "owner"), Why::Yours, &n)
         }
+        "flag.raised" => {
+            let Some(f) = tx.get::<Flag>(&text(h, "flag"))?.filter(Flag::is_open) else { return Ok(()) };
+            let n = asks(h, Kind::Request, "Agents did something that a person should look at.", "decide");
+            for a in &f.agents {
+                let Some(sponsor) = tx.get::<Member>(a)?.and_then(|m| m.sponsor) else { continue };
+                let (to, why) = match sponsor {
+                    Subject::Member(m) => (vec![m], Why::Yours),
+                    Subject::Team(t) => (team(tx, &t)?, Why::Team(t)),
+                };
+                for m in to {
+                    tell(tx, h, &m, why.clone(), &n)?;
+                }
+            }
+            for m in managers(tx, &e.scope)? {
+                tell(tx, h, &m, Why::Manages, &n)?;
+            }
+            Ok(())
+        }
+        "flag.changed" => settled(tx, &e.subject, None, |w| w == "decide"),
         "agent.sponsor_changed" => {
             let sponsor: Subject = serde_json::from_value(e.data["sponsor"].clone())?;
             let (to, why) = match &sponsor {

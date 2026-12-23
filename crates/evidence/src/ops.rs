@@ -3,6 +3,7 @@
 use crate::claims::{self, Done, Known, change};
 use crate::format::{Counterexample, Ended, Exit, Format, Item};
 use crate::intake::{New, check_name, links, load, take_in};
+use crate::links::Behind;
 use crate::model::*;
 use crate::policy::RepoIn;
 use crate::standing::{self, Judged, Pool, Shot};
@@ -103,6 +104,7 @@ impl Query for Get {
             head: b.commit,
             target: None,
             together: None,
+            stage: crate::links::Stage::Proposed,
             producers: vec![],
             open: false,
         };
@@ -204,37 +206,44 @@ impl Query for List {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct AboutIn {
-    /// `run:ID` or `ticket:ID`.
+    /// `run:ID`, `ticket:ID`, `deployment:ID`, `preview:ID` or `release:REPOSITORY/ID`.
     pub of: String,
 }
-/// What a pull request shows about the claims of one ticket.
+/// How claims stand on one pull request. For a ticket, only those that are its criteria.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "ClaimsOfChange")]
 pub struct Showing {
     /// Such as `pull:12`.
     pub on: String,
     pub repo: String,
+    /// One sentence about all of these claims.
+    pub summary: String,
     pub claims: Vec<crate::standing::Judged>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct AboutOut {
     /// What the tools of a run said, in order.
     pub reports: Vec<Batch>,
-    /// For a ticket, how its criteria stand on each pull request that addresses it.
+    /// The pull requests behind it, each with what shows its claims. For a ticket, those that address it.
     pub changes: Vec<Showing>,
+    /// How many more pull requests are in it. Open them for their evidence.
+    pub changes_not_shown: u32,
 }
-operation!(About: AboutIn => AboutOut, "evidence.about", "Evidence of a run or ticket", "What a run produced as evidence, or how the acceptance criteria of a ticket stand on the pull requests that address it.");
+operation!(About: AboutIn => AboutOut, "evidence.about", "Evidence behind something", "What a run produced as evidence, how the acceptance criteria of a ticket stand on the pull requests that address it, or what shows the claims of the pull requests in a deployment, preview or release.");
 impl Query for About {
     fn run(v: &View, i: AboutIn) -> Result<AboutOut, Fault> {
         const MANY: usize = 100;
         if let Some(run) = i.of.strip_prefix("run:") {
             let reports = v.by::<Batch>("run", &(run,), None, MANY)?.items;
-            return Ok(AboutOut { reports, changes: vec![] });
+            return Ok(AboutOut { reports, changes: vec![], changes_not_shown: 0 });
         }
         let Some(ticket) = i.of.strip_prefix("ticket:") else {
-            return Err(Fault::invalid(
-                "Name a run as `run:ID` or a ticket as `ticket:ID`. For a pull request, use evidence.view.",
-            ));
+            return match (links(v)?.behind)(v, &i.of)? {
+                Some(b) => behind(v, b, MANY),
+                None => Err(Fault::invalid(
+                    "Name it with its kind: `run:ID`, `ticket:ID`, `deployment:ID`, `preview:ID` or `release:REPOSITORY/ID`. For a pull request, use evidence.view.",
+                )),
+            };
         };
         let mut changes = Vec::new();
         for on in (links(v)?.addressing)(v, ticket)? {
@@ -245,10 +254,28 @@ impl Query for About {
             for known in claims::of_change(v, &c, &[])?.into_iter().filter(of) {
                 claims.push(crate::standing::judge(v, &pool, known)?);
             }
-            changes.push(Showing { on, repo: c.repo.clone(), claims });
+            changes.push(Showing { on, repo: c.repo.clone(), summary: crate::standing::summary(&claims), claims });
         }
-        Ok(AboutOut { reports: vec![], changes })
+        Ok(AboutOut { reports: vec![], changes, changes_not_shown: 0 })
     }
+}
+/// The evidence of what something was made from. Judging a change reads all that ran on it, so only
+/// the first few are.
+fn behind(v: &View, b: Behind, many: usize) -> Result<AboutOut, Fault> {
+    const FEW: usize = 10;
+    let mut reports = Vec::new();
+    for run in &b.runs {
+        reports.extend(v.by::<Batch>("run", &(run,), None, many)?.items);
+    }
+    let mut changes = Vec::new();
+    for on in b.changes.iter().take(FEW) {
+        let c = change(v, on)?;
+        let pool = Pool::open(v, &c)?;
+        let claims = crate::standing::of(v, &pool, &crate::standing::paths(&pool)?)?;
+        let summary = crate::standing::summary(&claims);
+        changes.push(Showing { on: on.clone(), repo: c.repo.clone(), summary, claims });
+    }
+    Ok(AboutOut { reports, changes_not_shown: b.changes.len().saturating_sub(FEW) as u32, changes })
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -495,7 +522,7 @@ impl Query for ClaimHistory {
 /// Marks everything a merge relied on, for good (EV-25). For the area that merges.
 pub fn merged(tx: &mut Tx, on: &str) -> Result<Done, Fault> {
     let c = change(tx, on)?;
-    let shown = crate::policy::lacks(tx, &c, false)?.shown;
+    let shown = crate::policy::lacks(tx, &c, false, vec![])?.shown;
     crate::intake::keep(tx, on, &shown)?;
     Ok(Done {})
 }

@@ -1,0 +1,150 @@
+//! An agent asks people to decide something (FAC-8). The question is a decision like any other, asked
+//! by the agent as itself. The agent waits for the answer, or goes on with other work and hears it.
+
+use crate::own::Awaited;
+use crate::talk::Use;
+use crate::work::{self, Heard, Session, Wish};
+use kernel::*;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use workflows::expr;
+use workflows::model::{Run, run_subject};
+
+/// The operation behind it, which belongs to chat.
+pub(crate) const ASK: &str = "decisions.ask";
+pub(crate) const TOOL: &str = "ask";
+pub(crate) const SILENCE: &str = "Nobody answered its question in time, so it stopped as it had said.";
+
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Silence {
+    #[default]
+    Wait,
+    Stop,
+    Recommended,
+}
+#[derive(Deserialize)]
+struct Question {
+    question: String,
+    options: Vec<Value>,
+    #[serde(default)]
+    recommended: Option<usize>,
+    #[serde(default)]
+    ask: Vec<String>,
+    #[serde(default)]
+    hours: Option<f64>,
+    #[serde(default)]
+    on_silence: Silence,
+}
+
+/// What the operation takes. The agent asks in the discussion of its own run, where nothing it was not
+/// given can be told, so asking is not an ability that a workflow has to list.
+pub(crate) fn question(v: &View, s: &Session, what: &Use) -> Result<Result<Value, String>, Fault> {
+    let q: Question = match serde_json::from_value(what.input.clone()) {
+        Ok(q) => q,
+        Err(e) => return Ok(Err(format!("This is not a question with options: {e}."))),
+    };
+    let run = v.get::<Run>(&s.run)?.ok_or_else(|| Fault::Broken("agents: no run".into()))?;
+    let on_silence = match (q.on_silence, q.recommended) {
+        (Silence::Wait, _) => json!("wait"),
+        (Silence::Stop, _) => json!("stop"),
+        (Silence::Recommended, Some(r)) => json!({ "take": r }),
+        (Silence::Recommended, None) => return Ok(Err("Say which option you recommend.".into())),
+    };
+    if q.hours.is_none() && !matches!(q.on_silence, Silence::Wait) {
+        return Ok(Err("Say after how many hours without an answer that happens.".into()));
+    }
+    // An option that approves something is for a person themselves, and never for another agent.
+    let approves = q.options.iter().any(|o| o["approves"] == true);
+    let mut ask = q.ask;
+    if ask.is_empty() {
+        ask = whoever(v, s, &run)?;
+    }
+    // It also shows at what the work is about, if that is an object.
+    let subject = run.cause.event["subject"].as_str().unwrap_or_default();
+    let plain = |c: char| c.is_ascii_alphanumeric() || c == '-';
+    let is_object = subject.split_once(':').is_some_and(|(kind, id)| {
+        !kind.is_empty() && !id.is_empty() && kind.chars().all(plain) && id.chars().all(plain)
+    });
+    let about: Vec<&str> = if is_object && subject != run_subject(&s.run) { vec![subject] } else { Vec::new() };
+    let deadline = q.hours.map(|h| v.now() + (h.clamp(0.0, 8760.0) * 3_600_000.0) as u64);
+    Ok(Ok(json!({
+        "conversation": run_subject(&s.run), "question": q.question, "options": q.options,
+        "recommended": q.recommended, "ask": ask, "needs_person": approves, "deadline": deadline,
+        "on_silence": on_silence, "about": about,
+    })))
+}
+/// With nobody named: the person who asked for the work, or else the people who answer for the agent.
+fn whoever(v: &View, s: &Session, run: &Run) -> Result<Vec<String>, Fault> {
+    if let Some(p) = &run.asked_by
+        && v.get::<Member>(p)?.is_some_and(|m| m.active && m.kind == MemberKind::Person)
+    {
+        return Ok(vec![p.clone()]);
+    }
+    Ok(match v.get::<Member>(&s.agent)?.and_then(|m| m.sponsor) {
+        Some(Subject::Member(m)) => vec![m],
+        Some(Subject::Team(t)) => {
+            let all = v.list::<kernel::access::TeamMember>(&(&t,), None, usize::MAX)?.items;
+            all.into_iter().map(|m| m.member).collect()
+        }
+        None => Vec::new(),
+    })
+}
+
+/// The question was asked. In the same commit, the agent waits for the answer or goes on.
+pub(crate) fn asked(tx: &mut Tx, w: &Wish, decision: &Value) -> Result<(), Fault> {
+    let Some((s, what)) = work::undone(tx, w)? else { return Ok(()) };
+    let id = format!("decision:{}", decision["id"].as_str().unwrap_or_default());
+    tx.put(&Awaited { id: id.clone(), session: s.key(), aside: 0 })?;
+    if what.input["wait"] == false {
+        return work::did(tx, w, "Asked. You will hear the answer. Go on with what does not depend on it.", false);
+    }
+    work::waits(tx, w, id)
+}
+
+/// How a question ended.
+pub enum Ended<'a> {
+    /// Someone chose this option, and perhaps said why. Also what was to be done without an answer.
+    Chosen {
+        option: &'a str,
+        comment: &'a str,
+        in_time: bool,
+    },
+    /// Nobody answered in time. `stop` says that the agent wanted to stop then.
+    Silence {
+        stop: bool,
+    },
+    Withdrawn,
+}
+/// Tells the agent that asked, if one did.
+pub fn answered(tx: &mut Tx, decision: &str, how: &Ended) -> Result<(), Fault> {
+    let id = format!("decision:{decision}");
+    let Some(w) = tx.get::<Awaited>(&id)? else { return Ok(()) };
+    tx.remove(&w)?;
+    let text = match how {
+        Ended::Chosen { option, comment: "", in_time: true } => {
+            format!("The answer to your question is: {option}.")
+        }
+        Ended::Chosen { option, comment, in_time: true } => {
+            format!("The answer to your question is: {option}. They added: {}", expr::cut(comment, 2000))
+        }
+        Ended::Chosen { option, .. } => {
+            format!("Nobody answered in time, so this was taken as you had said: {option}.")
+        }
+        Ended::Silence { .. } => "Nobody answered your question in time. That approves nothing. Go on without what \
+             needed the answer, ask again, or finish and say what is left."
+            .to_owned(),
+        Ended::Withdrawn => "Your question was withdrawn, so nobody will answer it.".to_owned(),
+    };
+    let failed = !matches!(how, Ended::Chosen { .. });
+    work::heard(
+        tx,
+        &w.session,
+        Heard { id, text, failed, aside: 0, spent: 0, stop: matches!(how, Ended::Silence { stop: true }) },
+    )
+}
+/// Whether the agent that asked this is done, so that the answer would change nothing.
+pub fn is_over(v: &View, decision: &str) -> Result<bool, Fault> {
+    let Some(w) = v.get::<Awaited>(&format!("decision:{decision}"))? else { return Ok(false) };
+    Ok(v.get::<Session>(&w.session)?.is_none_or(|s| s.phase == work::Phase::Ended))
+}

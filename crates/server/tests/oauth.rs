@@ -212,7 +212,7 @@ async fn what_it_does_is_shown_as_done_by_it_for_its_person_however_often_its_to
     let (_, next) = p.renew(PAGE, &refresh).await;
     p.tool(&pair(&next).0, "tickets_create", json!({ "team": "core", "title": "U" })).await;
     let mine = p.owner("programs.list", json!({})).await.unwrap()["items"][0].clone();
-    let history = p.s.history();
+    let history = p.s.log();
     let made: Vec<_> = history.iter().filter(|r| r.op == "tickets.create").collect();
     assert_eq!(made.len(), 2);
     for r in made {
@@ -383,7 +383,7 @@ async fn a_copied_refresh_token_is_found_out_and_a_lost_answer_is_not_mistaken_f
             let other = p.renew(PAGE, &copy.unwrap()).await.0 == StatusCode::OK;
             assert!(!(one && other), "seed {seed}: both still work");
         }
-        let log = serde_json::to_string(&p.s.history()).unwrap();
+        let log = serde_json::to_string(&p.s.log()).unwrap();
         assert!(secrets.iter().all(|s| !log.contains(s.as_str())), "seed {seed}: a secret was written down");
     }
     println!("{ended} connections ended because of a copy, {lost} answers lost");

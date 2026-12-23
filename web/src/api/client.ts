@@ -369,7 +369,6 @@ export function useLive(): boolean {
 }
 
 export async function signOut(): Promise<void> {
-  await send("/sign-out", {});
   await send("/auth/sign-out", {});
 }
 

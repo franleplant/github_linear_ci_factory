@@ -22,8 +22,11 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await signIn(page);
   await expect(page.getByRole("heading", { name: "Now", exact: true })).toBeVisible();
   const waiting = page.getByRole("list", { name: "Agents wait for you" }).getByRole("listitem").filter({ hasText: "Choose a winch" });
-  await expect(waiting).toContainText("Porter");
-  await expect(waiting).toContainText("1 ticket waits for it");
+  const open = page.getByRole("article");
+  // Whoever is held up first is open beside the list.
+  await expect(open.getByRole("heading")).toHaveText("Choose a winch for the jetty");
+  await expect(open).toContainText("Porter");
+  await expect(open).toContainText("1 ticket waits for it");
   await expect(page.getByRole("list", { name: "holding nobody up" }).getByRole("listitem").filter({ hasText: "storm flag" })).toContainText("Urgent");
   await say(page, "This is what needs Sam now. An agent, Porter, cannot go on without a decision about the winch, so that comes first.");
   await say(page, "The storm flag is urgent, but it holds nobody up, so it comes after.");
@@ -32,12 +35,15 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await page.keyboard.press("j");
   await expect(page.locator("main ul.rows > li").first().locator("a.row-main")).toBeFocused();
   await page.keyboard.press("j");
-  await expect(page.locator("main ul.rows > li").nth(1).locator("a.row-main")).toBeFocused();
+  const second = page.locator("main ul.rows > li").nth(1).locator("a.row-main");
+  await expect(second).toBeFocused();
+  await expect(open.getByRole("heading")).toHaveText((await second.textContent()) ?? "");
+  await page.keyboard.press("k");
 
   await say(page, "Sam chooses a winch, takes the ticket and finishes it, all from here.");
-  await waiting.getByRole("button", { name: "Claim Choose a winch for the jetty" }).click();
+  await open.getByRole("button", { name: "Claim" }).click();
   await expect(waiting).toContainText("You are working on this ticket.");
-  await waiting.getByRole("button", { name: "Finish Choose a winch for the jetty" }).click();
+  await open.getByRole("button", { name: "Finish" }).click();
   await expect(waiting).toHaveCount(0);
   await say(page, "It left the list by itself. Nothing has to be ticked off.");
 
@@ -54,19 +60,27 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
     ask: [me],
   });
   const asked = page.getByRole("list", { name: "Agents wait for you" }).locator(".home-row", { hasText: "The winch squeaks" });
-  await expect(asked).toContainText("Only you were asked to decide this.");
-  await expect(asked.getByRole("button").first()).toHaveAccessibleName(/^Grease it/);
-  await expect(asked).toContainText("Recommended. Done today, and again in spring");
-  await asked.scrollIntoViewIfNeeded();
+  await asked.getByRole("link").click();
+  await expect(open).toContainText("Only you were asked to decide this.");
+  // What Porter would do is chosen already, but nothing is answered until Sam says so.
+  const grease = open.getByRole("radio", { name: /^Grease it/ });
+  await expect(grease).toBeChecked();
+  await expect(open).toContainText("Recommended. Done today, and again in spring");
   await say(page, "Porter asks a question that only Sam can answer. The options are right here, with what happens for each.");
   await page.screenshot({ path: "../evidence-out/home-decision.png" });
-  await asked.getByRole("button", { name: /^Grease it/ }).click();
+  await say(page, "The keys 1 and 2 choose an option, and Enter gives the answer.");
+  await page.keyboard.press("2");
+  await expect(open.getByRole("radio", { name: /^Replace it/ })).toBeChecked();
+  await page.keyboard.press("1");
+  await expect(grease).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(asked).toHaveCount(0);
   await agent.use("chat_post", { conversation: `channel:${channel}`, text: `@member:${me} thank you, I am on it.` });
   const wrote = page.getByRole("list", { name: "holding nobody up" }).getByRole("listitem").filter({ hasText: "thank you, I am on it." });
   await expect(wrote).toContainText("You were mentioned here.");
   await say(page, "Porter answers. What is said to Sam is here too, until it is read.");
-  await wrote.getByRole("button", { name: /^Mark as read/ }).click();
+  await wrote.getByRole("link").click();
+  await open.getByRole("button", { name: /^Mark as read/ }).click();
   await expect(wrote).toHaveCount(0);
 
   const porter = page.locator(".home-agent").filter({ hasText: "Porter" });
@@ -86,8 +100,9 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   const review = page.getByRole("list", { name: "Agents wait for you" }).getByRole("listitem").filter({ hasText: "Fit the winch to the jetty" });
   await expect(review).toContainText("You were asked to review this pull request.");
   // It is looked at first, so nothing here approves it.
-  await expect(review.getByRole("button")).toHaveCount(0);
-  await review.scrollIntoViewIfNeeded();
+  await review.getByRole("link").click();
+  await expect(open.getByRole("link", { name: "Review" })).toBeVisible();
+  await expect(open.getByRole("button")).toHaveCount(0);
   await say(page, "Porter asks Sam for a review. A change is not approved from here, because Sam should look at it first.");
   await boss.use("pulls_merge", { pull: pull.id, head });
   const landed = page.getByRole("list", { name: "Landed since your last visit" }).getByRole("listitem").filter({ hasText: "Fit the winch to the jetty" });
@@ -104,6 +119,43 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await expect(side.getByRole("link", { name: /^What needs you/ }).locator(".badge")).toHaveText(String(needs - 1));
   await side.getByRole("link", { name: "Work" }).click();
   await expect(side.getByRole("link", { name: /^Now/ }).locator(".badge")).toHaveText(String(needs - 1));
+});
+
+test("on a phone what needs someone opens in place of the list, and answering leads back to it", async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  const me = (await boss.use("access_me", {})).id;
+  const agent = await Agent.join(request, "Stoker", "quay");
+  const { id: channel } = await boss.use("chat_create_channel", { name: "boiler", purpose: "Keep it warm" });
+  await boss.use("chat_add_members", { channel, members: [(await agent.use("access_me", {})).id] });
+  await agent.use("decisions_ask", {
+    conversation: `channel:${channel}`,
+    question: "Do we burn oil or wood this winter?",
+    options: [
+      { label: "Oil", consequence: "Costs more, and nobody has to carry it" },
+      { label: "Wood", consequence: "Someone fills the store every Monday" },
+    ],
+    recommended: 0,
+    ask: [me],
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  const row = page.locator(".home-row", { hasText: "Do we burn oil" });
+  const open = page.getByRole("article");
+  await expect(row).toBeVisible();
+  await expect(open).toBeHidden();
+  await row.getByRole("link").click();
+  await expect(open).toContainText("Someone fills the store every Monday");
+  await expect(row).toBeHidden();
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/home-phone.png" });
+  await open.getByRole("link", { name: "Back to the list" }).click();
+  await expect(row).toBeVisible();
+  await row.getByRole("link").click();
+  await open.getByRole("radio", { name: "Wood" }).check();
+  await open.getByRole("button", { name: "Answer Wood" }).click();
+  await expect(open).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Now", exact: true })).toBeVisible();
+  await expect(row).toHaveCount(0);
 });
 
 test("a new organization starts with its first team", async ({ page }) => {
