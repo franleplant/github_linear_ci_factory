@@ -176,6 +176,9 @@ const NOT_YET: &[(&str, &str)] = &[
     ("account.cancel_recovery", "needs someone recovering the account, and nobody is"),
     ("tickets.hand_back", "needs a pull request, and there are none yet"),
     ("tickets.guidance", "nothing reads these files from a repository yet"),
+    ("pulls.approve", "needs a change by someone else, and only one person is here"),
+    ("queue.allow_try", "needs a change that failed too often, and nothing fails here"),
+    ("queue.let_cases_go", "needs a test that failed and is gone, and nothing fails here"),
     ("programs.remove", "needs a connected program, and guides connect none"),
 ];
 
@@ -197,8 +200,6 @@ const OWED: &[&str] = &[
     "inbox.",
     "insights.",
     "intake.",
-    "pulls.",
-    "queue.",
     "recurring.",
     "targets.",
     "usage.",
