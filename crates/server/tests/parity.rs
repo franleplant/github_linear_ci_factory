@@ -1,127 +1,300 @@
 //! G15: whatever the route, the same request gives the same result, and every operation is
-//! reachable over MCP.
+//! reachable over MCP. These go through whatever is in the registry, so they cover an operation
+//! from the moment it is added.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use files::store::Files;
-use kernel::store::MemStore;
-use kernel::{Actor, Engine, Fault};
+mod common;
+
+use common::{How, NEW, OLD, Side, WAYS, Way};
 use serde_json::{Value, json};
-use server::mcp::{self, Caller};
-use sim::world;
-use std::sync::Arc;
+use server::mcp;
+use sim::inputs::{self, Seen};
+use sim::rng::Rng;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::Ordering;
 
-const NEW: &str = "2026-07-28";
+/// Each history has several servers of its own in memory, so not all of them at the same time.
+static AT_ONCE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(8);
 
-struct Side {
-    engine: Engine,
-    owner: String,
-}
-impl Side {
-    fn new() -> Self {
-        let engine = app::engine(Arc::new(MemStore::default()), Files::memory());
-        let owner = world::found(&engine, "r").owner;
-        Side { engine, owner }
-    }
-    fn mcp(&self, method: &str, mut params: Value, version: &str) -> Value {
-        params["_meta"]["io.modelcontextprotocol/protocolVersion"] = json!(version);
-        let actor = Actor::member(&self.owner, "mcp");
-        let caller = Caller { engine: &self.engine, realm: "r", actor, areas: vec![], now: 10 };
-        mcp::answer(&caller, &json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params })).unwrap()
-    }
-}
-
-#[test]
-fn every_operation_is_a_tool() {
-    let s = Side::new();
-    let tools = s.mcp("tools/list", json!({}), NEW)["result"]["tools"].as_array().unwrap().clone();
-    let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-    let expected: Vec<String> = s.engine.registry().ops.keys().map(|o| mcp::tool_name(o)).collect();
-    assert_eq!(names, expected);
-    for t in &tools {
-        assert!(t["name"].as_str().unwrap().chars().all(|c| c.is_ascii_alphanumeric() || c == '_'), "{}", t["name"]);
-        assert_eq!(t["inputSchema"]["type"], "object", "{}", t["name"]);
+#[tokio::test]
+async fn every_operation_is_a_tool() {
+    let s = Side::new().await;
+    for version in [NEW, OLD] {
+        let tools =
+            s.mcp("owner", version, "tools/list", json!({})).await["result"]["tools"].as_array().unwrap().clone();
+        let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
+        let expected: Vec<String> = s.engine.registry().ops.keys().map(|o| mcp::tool_name(o)).collect();
+        assert_eq!(names, expected);
+        assert_eq!(names.iter().collect::<BTreeSet<_>>().len(), names.len(), "two operations share a tool name");
+        for t in &tools {
+            let name = t["name"].as_str().unwrap();
+            // What common clients accept.
+            assert!(name.len() <= 64 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'), "{name}");
+            assert_eq!(t["inputSchema"]["type"], "object", "{name}");
+        }
     }
 }
 
-#[test]
-fn mcp_and_the_api_give_the_same_results() {
-    let (a, b) = (Side::new(), Side::new());
-    let id = |i: usize| {
-        // The same requests give the same identifiers on both sides.
-        let r = world::ask(
-            &a.engine,
-            "r",
-            &Actor::member(&a.owner, "api"),
-            "tickets.list",
-            json!({ "team": "core" }),
-            None,
-            10,
-        );
-        r.unwrap().output["items"][i]["id"].clone()
-    };
-    let mut steps: Vec<(&str, Value)> = vec![
-        ("tickets.create", json!({ "team": "core", "title": "First" })),
-        ("tickets.create", json!({ "team": "core", "title": "Second" })),
-        ("tickets.create", json!({ "team": "core", "title": "" })),
-        ("tickets.create", json!({ "team": "nowhere", "title": "Third" })),
-        ("tickets.create", json!({ "titel": "Misspelt" })),
-        ("access.members", json!({})),
-        ("tickets.ready", json!({ "team": "core" })),
-    ];
-    let mut at = 0;
-    while at < steps.len() {
-        let (op, input) = steps[at].clone();
-        let api = world::ask(&a.engine, "r", &Actor::member(&a.owner, "api"), op, input.clone(), None, 10);
-        let tool = b.mcp("tools/call", json!({ "name": mcp::tool_name(op), "arguments": input }), NEW);
-        let result = &tool["result"];
-        assert_eq!(result["resultType"], "complete");
-        match api {
-            Ok(r) => assert_eq!((&result["structuredContent"], &result["isError"]), (&r.output, &json!(false)), "{op}"),
-            Err(Fault::Refused(r)) => {
-                let said: Value = serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
-                assert_eq!((said, &result["isError"]), (json!(r), &json!(true)), "{op}");
+/// The same random requests, by three members, over every route.
+#[tokio::test(flavor = "multi_thread")]
+async fn every_route_gives_the_same_results() {
+    let mut runs = Vec::new();
+    for seed in 0..144 {
+        runs.push(tokio::spawn(async move {
+            let _turn = AT_ONCE.acquire().await.unwrap();
+            one_history(seed).await
+        }));
+    }
+    let mut met: BTreeMap<String, (u32, u32)> = BTreeMap::new();
+    for r in runs {
+        for (op, (yes, no)) in r.await.unwrap() {
+            let m = met.entry(op).or_default();
+            m.0 += yes;
+            m.1 += no;
+        }
+    }
+    let all = app::registry().ops.len();
+    let worked = met.values().filter(|(yes, _)| *yes > 0).count();
+    let (yes, no) = met.values().fold((0, 0), |(y, n), m| (y + m.0, n + m.1));
+    println!("{} operations, {worked} of them carried out at least once, {yes} yes, {no} no: {met:?}", met.len());
+    assert_eq!(met.len(), all, "some operations were never asked for");
+    assert!(yes > 500 && no > 500 && worked * 2 > all);
+}
+
+async fn one_history(seed: u64) -> BTreeMap<String, (u32, u32)> {
+    let mut rng = Rng(seed);
+    let mut sides = Vec::new();
+    for way in WAYS {
+        sides.push((way, Side::new().await));
+    }
+    let ops: Vec<_> = sides[0].1.engine.registry().ops.values().cloned().collect();
+    let mut seen = Seen::first();
+    for (_, side) in &sides {
+        side.begin(&mut seen).await;
+    }
+    let mut area = String::new();
+    let mut met: BTreeMap<String, (u32, u32)> = BTreeMap::new();
+    let mut keys: Vec<(String, String, Value)> = Vec::new();
+    // As many tries for each, however many operations there are.
+    for step in 0..ops.len() {
+        // Half of the time something in the area where the last request worked, because there is
+        // something there now to work with.
+        let near: Vec<_> = ops.iter().filter(|o| o.name.starts_with(&area)).collect();
+        let op = if rng.one_in(2) { near[rng.below(near.len())] } else { &ops[rng.below(ops.len())] };
+        let schema = Value::from(op.input.clone());
+        let (mut name, mut input) = (op.name.to_owned(), inputs::make(&mut rng, &seen, &schema, &schema, ""));
+        let mut how = How::default();
+        if !op.is_query() {
+            how.preview = rng.one_in(8);
+            if rng.one_in(3) {
+                how.key = Some(format!("k{step}"));
             }
-            Err(e) => panic!("{op}: {e:?}"),
+            if rng.one_in(8) {
+                how.expect = Some((
+                    format!(
+                        "ticket:{}",
+                        inputs::make(&mut rng, &seen, &json!({}), &json!({ "type": "string" }), "id")
+                            .as_str()
+                            .unwrap()
+                            .trim()
+                            .replace(|c: char| !c.is_ascii_alphanumeric(), "")
+                    ),
+                    rng.below(30) as u64,
+                ));
+            }
+            // An earlier request again, with its key.
+            if let Some((k, o, i)) = keys.get(rng.below(keys.len() * 6 + 1)) {
+                (how, name, input) = (How { key: Some(k.clone()), ..How::default() }, o.clone(), i.clone());
+            } else if let Some(k) = &how.key {
+                keys.push((k.clone(), name.clone(), input.clone()));
+            }
         }
-        at += 1;
-        if at == 7 {
-            let (first, second) = (id(0), id(1));
-            steps.extend([
-                ("tickets.link", json!({ "ticket": first, "kind": "blocked_by", "other": second })),
-                ("tickets.link", json!({ "ticket": second, "kind": "child_of", "other": first })),
-                ("tickets.claim", json!({ "ticket": first })),
-                ("tickets.claim_next", json!({ "team": "core" })),
-                ("tickets.finish", json!({ "ticket": second, "epoch": 1 })),
-                ("tickets.get", json!({ "ticket": first })),
-            ]);
+        let who = ["owner", "owner", "owner", "agent", "guest"][rng.below(5)];
+        let later = [0, 1, 60_000, 3_600_000][rng.below(4)];
+        let mut first: Option<Result<Value, Value>> = None;
+        for (way, side) in &sides {
+            side.clock.fetch_add(later, Ordering::SeqCst);
+            let answer = side.ask(*way, who, &name, &input, &how).await.map(|a| inputs::whatever_the_route(&a));
+            match &first {
+                None => first = Some(answer),
+                Some(f) => assert_eq!(
+                    *f, answer,
+                    "seed {seed}, step {step}: {way:?} differs for {who} asking {name} {input} {how:?}"
+                ),
+            }
+        }
+        let asked = name.clone();
+        let m = met.entry(name).or_default();
+        match first.unwrap() {
+            Ok(v) => {
+                m.0 += 1;
+                area = asked.split_inclusive('.').next().unwrap_or_default().to_owned();
+                seen.learn_from(
+                    &asked,
+                    &Value::from(sides[0].1.engine.registry().ops[asked.as_str()].output.clone()),
+                    &v,
+                );
+            }
+            Err(e) => {
+                m.1 += 1;
+                // They revoked the access token they were using.
+                if e["code"] == "sign_in" {
+                    let mut gone = false;
+                    for (way, side) in &sides {
+                        gone = side.ask(*way, "owner", "access.me", &json!({}), &How::default()).await.is_err();
+                    }
+                    if gone {
+                        break;
+                    }
+                }
+                assert!(e["message"].as_str().is_some_and(|m| m.ends_with('.')), "a refusal is a sentence: {e}");
+                assert!(
+                    ["no", "later", "after_a_change", "with_the_same_key"].contains(&e["try_again"].as_str().unwrap())
+                );
+            }
+        }
+    }
+    let history = sides[0].1.history();
+    for (way, side) in &sides[1..] {
+        assert_eq!(history, side.history(), "seed {seed}: {way:?} left a different history");
+    }
+    met
+}
+
+/// Every operation with every input built from a few values for each field, over every route, in
+/// one state. Nothing within those limits is left out.
+#[tokio::test(flavor = "multi_thread")]
+async fn no_input_within_limits_tells_the_routes_apart() {
+    const LIMIT: usize = 1500;
+    let registry = app::registry();
+    let mut runs = Vec::new();
+    for op in registry.ops.values() {
+        let (name, schema) = (op.name, Value::from(op.input.clone()));
+        runs.push(tokio::spawn(async move {
+            let _turn = AT_ONCE.acquire().await.unwrap();
+            let mut sides = Vec::new();
+            for way in WAYS {
+                let s = Side::new().await;
+                let t = s
+                    .ask(Way::Api, "owner", "tickets.create", &json!({ "team": "core", "title": "T" }), &How::default())
+                    .await;
+                sides.push((way, s, t.unwrap()["id"].as_str().unwrap().to_owned()));
+            }
+            let ticket = sides[0].2.clone();
+            let (all, whole) = inputs::every(&schema, &["core", &ticket, ""], LIMIT);
+            let mut asked = 0;
+            for input in &all {
+                for who in ["owner", "guest"] {
+                    // Changes are previewed, so that each is asked in the same state.
+                    let how = How { preview: true, ..How::default() };
+                    let mut first = None;
+                    for (way, side, _) in &sides {
+                        let query = side.engine.registry().ops[name].is_query();
+                        let how = if query { How::default() } else { how.clone() };
+                        let answer =
+                            side.ask(*way, who, name, input, &how).await.map(|a| inputs::whatever_the_route(&a));
+                        asked += 1;
+                        assert_eq!(*first.get_or_insert_with(|| answer.clone()), answer, "{way:?}: {name} {input}");
+                    }
+                }
+            }
+            (name, all.len(), whole, asked)
+        }));
+    }
+    let (mut total, mut sampled) = (0, Vec::new());
+    for r in runs {
+        let (name, _, whole, asked) = r.await.unwrap();
+        total += asked;
+        if !whole {
+            sampled.push(name);
+        }
+    }
+    println!("{total} requests. Too many inputs to try them all, so {LIMIT} spread over them: {sampled:?}");
+    assert!(sampled.len() * 3 < registry.ops.len(), "most operations should be gone through whole");
+}
+
+#[tokio::test]
+async fn a_preview_changes_nothing_and_a_repeat_changes_nothing_more() {
+    let mut rng = Rng(7);
+    let mut s = Side::new().await;
+    let mut seen = Seen::first();
+    s.begin(&mut seen).await;
+    let ops: Vec<_> = s.engine.registry().ops.values().filter(|o| !o.is_query()).cloned().collect();
+    let mut done = BTreeMap::new();
+    // As many tries for each, however many operations there are.
+    for step in 0..50 * ops.len() {
+        let op = &ops[step % ops.len()];
+        let schema = Value::from(op.input.clone());
+        let input = inputs::make(&mut rng, &seen, &schema, &schema, "");
+        let before = s.history();
+        let preview = s.ask(Way::Mcp, "owner", op.name, &input, &How { preview: true, ..How::default() }).await;
+        assert_eq!(before, s.history(), "{}: a preview changed something", op.name);
+        let how = How { key: Some(format!("k{step}")), ..How::default() };
+        let first = s.ask(Way::Mcp, "owner", op.name, &input, &how).await;
+        assert_eq!(preview, first, "{}: the preview said something else", op.name);
+        let after = s.history();
+        if let Ok(v) = &first {
+            // Whoever repeats it may write the same fields in another order.
+            let again = s.ask(Way::Mcp, "owner", op.name, &backwards(&input), &how).await;
+            // They revoked the access token they were using.
+            if again.as_ref().is_err_and(|e| e["code"] == "sign_in") {
+                (s, seen) = (Side::new().await, Seen::first());
+                s.begin(&mut seen).await;
+                continue;
+            }
+            assert_eq!(first, again, "{}", op.name);
+            assert_eq!(after, s.history(), "{}: a repeat changed something", op.name);
+            seen.learn_from(op.name, &Value::from(op.output.clone()), v);
+            *done.entry(op.name).or_insert(0) += 1;
+        }
+    }
+    let never: Vec<_> = ops.iter().map(|o| o.name).filter(|o| !done.contains_key(o)).collect();
+    println!("carried out: {done:?}\nalways refused: {never:?}");
+    assert!(done.len() * 2 > ops.len());
+}
+
+fn backwards(v: &Value) -> Value {
+    match v {
+        Value::Object(o) => o.iter().rev().map(|(k, v)| (k.clone(), backwards(v))).collect(),
+        Value::Array(a) => a.iter().map(backwards).collect(),
+        other => other.clone(),
+    }
+}
+
+#[tokio::test]
+async fn actions_with_consequences_say_so() {
+    // Clients offer a preview first for these (MCP-10), so an area has to mark them.
+    let telling = ["delete", "remove", "merge", "deploy", "revoke", "give", "purge", "transfer"];
+    for op in app::registry().ops.values() {
+        let verb = op.name.split_once('.').unwrap().1;
+        // These can be taken back, or change nothing that anyone would miss.
+        let mild = [
+            "pulls.auto_merge",
+            "pulls.try_merge",
+            "queue.remove",
+            "chat.remove_member",
+            "code.cancel_transfer",
+            "code.offered_transfer",
+        ];
+        if mild.contains(&op.name) {
+            continue;
+        }
+        if telling.iter().any(|t| verb.split('_').any(|w| w == *t)) && !op.is_query() {
+            assert!(op.destructive, "{} needs DESTRUCTIVE = true", op.name);
         }
     }
 }
 
-#[test]
-fn a_preview_changes_nothing_and_a_repeat_changes_nothing_more() {
-    let s = Side::new();
-    let call = |how: Value| {
-        let arguments = json!({ "team": "core", "title": "T", "_request": how });
-        s.mcp("tools/call", json!({ "name": "tickets_create", "arguments": arguments }), NEW)["result"].clone()
-    };
-    let count = || {
-        s.mcp("tools/call", json!({ "name": "tickets_list", "arguments": { "team": "core" } }), NEW)["result"]["structuredContent"]["items"].as_array().unwrap().len()
-    };
-    call(json!({ "preview": true }));
-    assert_eq!(count(), 0);
-    let first = call(json!({ "key": "k" }));
-    assert_eq!(first, call(json!({ "key": "k" })));
-    assert_eq!(count(), 1);
-}
-
-#[test]
-fn both_supported_versions_work_and_others_are_refused() {
-    let s = Side::new();
-    assert_eq!(s.mcp("server/discover", json!({}), NEW)["result"]["supportedVersions"], json!(mcp::VERSIONS));
-    let hello = s.mcp("initialize", json!({ "protocolVersion": "2025-11-25" }), "2025-11-25");
-    assert_eq!(hello["result"]["protocolVersion"], "2025-11-25");
+#[tokio::test]
+async fn both_supported_versions_work_and_others_are_refused() {
+    let s = Side::new().await;
+    assert_eq!(
+        s.mcp("owner", NEW, "server/discover", json!({})).await["result"]["supportedVersions"],
+        json!(mcp::VERSIONS)
+    );
+    let hello = s.mcp("owner", OLD, "initialize", json!({ "protocolVersion": OLD })).await;
+    assert_eq!(hello["result"]["protocolVersion"], OLD);
     assert!(hello["result"]["resultType"].is_null());
-    assert_eq!(s.mcp("tools/list", json!({}), "1999-01-01")["error"]["code"], -32022);
+    assert_eq!(s.mcp("owner", "1999-01-01", "tools/list", json!({})).await["error"]["code"], -32022);
 }

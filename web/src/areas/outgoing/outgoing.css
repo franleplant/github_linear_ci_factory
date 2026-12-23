@@ -1,0 +1,5 @@
+.request { padding-block: var(--s3); padding-inline: var(--s4); overflow: auto; border-radius: var(--radius); background: var(--sunk); font-family: var(--mono); font-size: var(--small); white-space: pre-wrap; overflow-wrap: anywhere; }
+.attempts { list-style: none; padding: 0; display: grid; }
+.attempts > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); padding-block: var(--s2); border-block-end: 1px solid var(--line); }
+.attempts time { color: var(--muted); font-size: var(--small); }
+.long { overflow-wrap: anywhere; }

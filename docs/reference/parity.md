@@ -1,0 +1,536 @@
+<!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
+# What agents can do
+
+Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
+
+308 views and actions. 191 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+
+## access
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Add member | access | `access_add_member` | `plumbline access add-member` |
+| Add to team | access | `access_add_to_team` | `plumbline access add-to-team` |
+| Create access token | access | `access_add_token` | `plumbline access add-token` |
+| Audit log | access | `access_audit` | `plumbline access audit` |
+| Change organization | access | `access_change_organization` | `plumbline access change-organization` |
+| Change team | access | `access_change_team` | `plumbline access change-team` |
+| New team | access, tickets | `access_create_team` | `plumbline access create-team` |
+| Why can they do this? | access | `access_explain` | `plumbline access explain` |
+| Give access | everywhere | `access_give` | `plumbline access give` |
+| What is held up | access | `access_held_up` | `plumbline access held-up` |
+| Invitations | access | `access_invitations` | `plumbline access invitations` |
+| Invite | access | `access_invite` | `plumbline access invite` |
+| Who am I | access, everywhere, tickets | `access_me` | `plumbline access me` |
+| Member | access | `access_member` | `plumbline access member` |
+| Members | access, everywhere | `access_members` | `plumbline access members` |
+| Organization | access, everywhere | `access_organization` | `plumbline access organization` |
+| Picture | everywhere | `access_picture` | `plumbline access picture` |
+| Pictures | everywhere | `access_pictures` | `plumbline access pictures` |
+| Who has access | everywhere | `access_place` | `plumbline access place` |
+| Remove from team | access | `access_remove_from_team` | `plumbline access remove-from-team` |
+| Remove from organization | access | `access_remove_member` | `plumbline access remove-member` |
+| Revoke access token | access | `access_revoke_token` | `plumbline access revoke-token` |
+| Edit profile | access | `access_set_profile` | `plumbline access set-profile` |
+| Let the provider manage members | access | `access_set_provisioning` | `plumbline access set-provisioning` |
+| Change role | access | `access_set_role` | `plumbline access set-role` |
+| Set up single sign-on | access | `access_set_single_sign_on` | `plumbline access set-single-sign-on` |
+| Become sponsor | access | `access_set_sponsor` | `plumbline access set-sponsor` |
+| Single sign-on | access | `access_single_sign_on` | `plumbline access single-sign-on` |
+| Team | access | `access_team` | `plumbline access team` |
+| Teams | access, everywhere, outgoing, plans, tickets | `access_teams` | `plumbline access teams` |
+| Access tokens | access | `access_tokens` | `plumbline access tokens` |
+| Who did this | access, everywhere | `access_who` | `plumbline access who` |
+| Withdraw invitation | access | `access_withdraw_invitation` | `plumbline access withdraw-invitation` |
+
+## account
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Stop recovery | account | `account_cancel_recovery` | `plumbline account cancel-recovery` |
+| New organization | account | `account_create_organization` | `plumbline account create-organization` |
+| Delete your account | account | `account_delete` | `plumbline account delete` |
+| Signed-in devices | account | `account_devices` | `plumbline account devices` |
+| Edit your name | account | `account_edit` | `plumbline account edit` |
+| Join organization | account | `account_join` | `plumbline account join` |
+| Your account | account | `account_me` | `plumbline account me` |
+| Your organizations | account, everywhere | `account_organizations` | `plumbline account organizations` |
+| Remove email address | account | `account_remove_email` | `plumbline account remove-email` |
+| Remove passkey | account | `account_remove_passkey` | `plumbline account remove-passkey` |
+| Remove password | account | `account_remove_password` | `plumbline account remove-password` |
+| Get a new recovery code | account | `account_set_recovery_code` | `plumbline account set-recovery-code` |
+| Sign out | account | `account_sign_out` | `plumbline account sign-out` |
+
+## activity
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Activity | activity | `activity_list` | `plumbline activity list` |
+
+## agents
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Check an agent | Not on screen | `agents_check` | `plumbline agents check` |
+| Agent | Not on screen | `agents_get` | `plumbline agents get` |
+| Lift emergency stop | Not on screen | `agents_lift_stop` | `plumbline agents lift-stop` |
+| Agents | Not on screen | `agents_list` | `plumbline agents list` |
+| Save agent | Not on screen | `agents_save` | `plumbline agents save` |
+| Change an agent's limit | Not on screen | `agents_set_limit` | `plumbline agents set-limit` |
+| Stop all agents | Not on screen | `agents_stop_all` | `plumbline agents stop-all` |
+| Tell a working agent | Not on screen | `agents_tell` | `plumbline agents tell` |
+| Record of an agent | Not on screen | `agents_transcript` | `plumbline agents transcript` |
+| Versions of an agent | Not on screen | `agents_versions` | `plumbline agents versions` |
+| Agent at work | Not on screen | `agents_work` | `plumbline agents work` |
+
+## budgets
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Budget | Not on screen | `budgets_get` | `plumbline budgets get` |
+| Set budget | Not on screen | `budgets_set` | `plumbline budgets set` |
+
+## checks
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Checks | Not on screen | `checks_list` | `plumbline checks list` |
+
+## code
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Who wrote each line | code | `code_blame` | `plumbline code blame` |
+| Branches | code | `code_branches` | `plumbline code branches` |
+| Commit | code | `code_commit` | `plumbline code commit` |
+| Lines changed by a commit | code | `code_commit_diff` | `plumbline code commit-diff` |
+| Commits | code | `code_commits` | `plumbline code commits` |
+| Compare | code | `code_compare` | `plumbline code compare` |
+| New repository | code | `code_create` | `plumbline code create` |
+| Changed lines | code | `code_diff` | `plumbline code diff` |
+| File | code | `code_file` | `plumbline code file` |
+| All files | code | `code_files` | `plumbline code files` |
+| Find a branch or tag | code | `code_find_version` | `plumbline code find-version` |
+| Folder | code | `code_folder` | `plumbline code folder` |
+| Move branches | code | `code_push` | `plumbline code push` |
+| Remove branch rule | code | `code_remove_rule` | `plumbline code remove-rule` |
+| Repositories | code | `code_repositories` | `plumbline code repositories` |
+| Repository | code | `code_repository` | `plumbline code repository` |
+| Rule history | Not on screen | `code_rule_history` | `plumbline code rule-history` |
+| Branch rules | code | `code_rules` | `plumbline code rules` |
+| Set branch rule | code | `code_set_rule` | `plumbline code set-rule` |
+| Tags | code | `code_tags` | `plumbline code tags` |
+
+## cycles
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Cycle | plans | `cycles_get` | `plumbline cycles get` |
+| Cycles | plans, tickets | `cycles_list` | `plumbline cycles list` |
+
+## docs
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Documentation | help | `docs_list` | `plumbline docs list` |
+| Read documentation | help | `docs_read` | `plumbline docs read` |
+| Search documentation | help | `docs_search` | `plumbline docs search` |
+
+## documents
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Put document away | documents | `documents_archive` | `plumbline documents archive` |
+| Comment on document | documents | `documents_comment` | `plumbline documents comment` |
+| Compare versions | documents | `documents_compare` | `plumbline documents compare` |
+| New document | documents | `documents_create` | `plumbline documents create` |
+| Edit document | documents | `documents_edit` | `plumbline documents edit` |
+| Document | documents | `documents_get` | `plumbline documents get` |
+| History of document | documents | `documents_history` | `plumbline documents history` |
+| Documents | documents, plans | `documents_list` | `plumbline documents list` |
+| New ticket from passage | documents | `documents_make_ticket` | `plumbline documents make-ticket` |
+| Reply to comment | documents | `documents_reply` | `plumbline documents reply` |
+| Settle comment | documents | `documents_resolve` | `plumbline documents resolve` |
+| Go back to version | documents | `documents_restore` | `plumbline documents restore` |
+| Edits since | documents | `documents_since` | `plumbline documents since` |
+| Type in document | documents | `documents_type` | `plumbline documents type` |
+
+## files
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Discard upload | Not on screen | `files_discard` | `plumbline files discard` |
+| File | Not on screen | `files_get` | `plumbline files get` |
+| Upload file | Not on screen | `files_put` | `plumbline files put` |
+
+## inbox
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Bring back | Not on screen | `inbox_bring_back` | `plumbline inbox bring-back` |
+| Clear | Not on screen | `inbox_clear` | `plumbline inbox clear` |
+| Count your inbox | Not on screen | `inbox_count` | `plumbline inbox count` |
+| Follow or mute | Not on screen | `inbox_follow` | `plumbline inbox follow` |
+| What you follow | Not on screen | `inbox_following` | `plumbline inbox following` |
+| Whether you follow it | Not on screen | `inbox_follows` | `plumbline inbox follows` |
+| Inbox | Not on screen | `inbox_list` | `plumbline inbox list` |
+| Put off | Not on screen | `inbox_put_off` | `plumbline inbox put-off` |
+
+## initiatives
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| New initiative | plans | `initiatives_create` | `plumbline initiatives create` |
+| Edit initiative | plans | `initiatives_edit` | `plumbline initiatives edit` |
+| Initiative | plans | `initiatives_get` | `plumbline initiatives get` |
+| Roadmap | plans | `initiatives_roadmap` | `plumbline initiatives roadmap` |
+
+## insights
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Insights | plans | `insights_team` | `plumbline insights team` |
+
+## intake
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Add to message | tickets | `intake_add` | `plumbline intake add` |
+| Public form | tickets | `intake_form` | `plumbline intake form` |
+| Receive email | Not on screen | `intake_receive_mail` | `plumbline intake receive-mail` |
+| How it stands | tickets | `intake_status` | `plumbline intake status` |
+| Send to team | tickets | `intake_submit` | `plumbline intake submit` |
+| Tell submitter | tickets | `intake_tell` | `plumbline intake tell` |
+
+## machines
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Attach machine | Not on screen | `machines_add` | `plumbline machines add` |
+| Find cache | Not on screen | `machines_cache` | `plumbline machines cache` |
+| Finish step | Not on screen | `machines_finish` | `plumbline machines finish` |
+| Machines | Not on screen | `machines_list` | `plumbline machines list` |
+| Detach machine | Not on screen | `machines_remove` | `plumbline machines remove` |
+| Still working | Not on screen | `machines_renew` | `plumbline machines renew` |
+| Write to the log | Not on screen | `machines_say` | `plumbline machines say` |
+| Secrets for a step | Not on screen | `machines_secrets` | `plumbline machines secrets` |
+| Take work | Not on screen | `machines_take` | `plumbline machines take` |
+| Is there work | Not on screen | `machines_waiting` | `plumbline machines waiting` |
+
+## memory
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Accept fact | tickets | `memory_accept` | `plumbline memory accept` |
+| Still holds | tickets | `memory_confirm` | `plumbline memory confirm` |
+| Correct fact | tickets | `memory_correct` | `plumbline memory correct` |
+| Restore fact | tickets | `memory_restore` | `plumbline memory restore` |
+| Retire fact | tickets | `memory_retire` | `plumbline memory retire` |
+| Remember | tickets | `memory_save` | `plumbline memory save` |
+| Memory | tickets | `memory_search` | `plumbline memory search` |
+
+## outgoing
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Outgoing address | outgoing | `outgoing_address` | `plumbline outgoing address` |
+| New outgoing address | outgoing | `outgoing_create` | `plumbline outgoing create` |
+| Deliveries | outgoing | `outgoing_deliveries` | `plumbline outgoing deliveries` |
+| Delivery | outgoing | `outgoing_delivery` | `plumbline outgoing delivery` |
+| Edit outgoing address | outgoing | `outgoing_edit` | `plumbline outgoing edit` |
+| Outgoing web requests | outgoing | `outgoing_list` | `plumbline outgoing list` |
+| Remove outgoing address | outgoing | `outgoing_remove` | `plumbline outgoing remove` |
+| Send again | outgoing | `outgoing_repeat` | `plumbline outgoing repeat` |
+| Send all that failed again | outgoing | `outgoing_repeat_failed` | `plumbline outgoing repeat-failed` |
+| Send a test | outgoing | `outgoing_try` | `plumbline outgoing try` |
+
+## projects
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| New project | plans | `projects_create` | `plumbline projects create` |
+| Edit project | plans | `projects_edit` | `plumbline projects edit` |
+| Project | plans | `projects_get` | `plumbline projects get` |
+| Projects | documents, plans, tickets | `projects_list` | `plumbline projects list` |
+| Post update | plans | `projects_post_update` | `plumbline projects post-update` |
+| Tickets of project | plans | `projects_tickets` | `plumbline projects tickets` |
+
+## proposals
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Break down a goal | tickets | `proposals_ask` | `plumbline proposals ask` |
+| New tickets from proposal | tickets | `proposals_create` | `plumbline proposals create` |
+| Drop proposal | tickets | `proposals_drop` | `plumbline proposals drop` |
+| Proposal | tickets | `proposals_get` | `plumbline proposals get` |
+| Proposals | tickets | `proposals_list` | `plumbline proposals list` |
+| Write proposal | tickets | `proposals_write` | `plumbline proposals write` |
+
+## providers
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Connect model provider | Not on screen | `providers_connect` | `plumbline providers connect` |
+| Disconnect model provider | Not on screen | `providers_disconnect` | `plumbline providers disconnect` |
+| Model providers | Not on screen | `providers_list` | `plumbline providers list` |
+
+## pulls
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Accept commits from outside | Not on screen | `pulls_accept_content` | `plumbline pulls accept-content` |
+| Accept change to rules | Not on screen | `pulls_accept_rules` | `plumbline pulls accept-rules` |
+| Approve | Not on screen | `pulls_approve` | `plumbline pulls approve` |
+| Ask for review | Not on screen | `pulls_ask_review` | `plumbline pulls ask-review` |
+| Merge when ready | Not on screen | `pulls_auto_merge` | `plumbline pulls auto-merge` |
+| Bring up to date | Not on screen | `pulls_catch_up` | `plumbline pulls catch-up` |
+| Changed files | Not on screen | `pulls_changes` | `plumbline pulls changes` |
+| Checks | Not on screen | `pulls_checks` | `plumbline pulls checks` |
+| Close | Not on screen | `pulls_close` | `plumbline pulls close` |
+| Commits | Not on screen | `pulls_commits` | `plumbline pulls commits` |
+| Conflicts | Not on screen | `pulls_conflicts` | `plumbline pulls conflicts` |
+| New pull request | Not on screen | `pulls_create` | `plumbline pulls create` |
+| Changed lines | Not on screen | `pulls_diff` | `plumbline pulls diff` |
+| Edit pull request | Not on screen | `pulls_edit` | `plumbline pulls edit` |
+| Pull request | queue | `pulls_get` | `plumbline pulls get` |
+| Ask an agent | Not on screen | `pulls_hand_over` | `plumbline pulls hand-over` |
+| History | Not on screen | `pulls_history` | `plumbline pulls history` |
+| Pull requests | queue | `pulls_list` | `plumbline pulls list` |
+| Mark as viewed | Not on screen | `pulls_mark_viewed` | `plumbline pulls mark-viewed` |
+| Merge | Not on screen | `pulls_merge` | `plumbline pulls merge` |
+| Mark ready | Not on screen | `pulls_ready` | `plumbline pulls ready` |
+| Review without a verdict | Not on screen | `pulls_remark` | `plumbline pulls remark` |
+| Reopen | Not on screen | `pulls_reopen` | `plumbline pulls reopen` |
+| Request changes | Not on screen | `pulls_request_changes` | `plumbline pulls request-changes` |
+| Requests to agents | Not on screen | `pulls_requests` | `plumbline pulls requests` |
+| Revert | Not on screen | `pulls_revert` | `plumbline pulls revert` |
+| Set review aside | Not on screen | `pulls_set_aside_review` | `plumbline pulls set-aside-review` |
+| Share reviews in a team | Not on screen | `pulls_set_team_reviews` | `plumbline pulls set-team-reviews` |
+| Settle conflicts | Not on screen | `pulls_settle_conflicts` | `plumbline pulls settle-conflicts` |
+| Stack | Not on screen | `pulls_stack` | `plumbline pulls stack` |
+| Suggest reviewers | Not on screen | `pulls_suggest_reviewers` | `plumbline pulls suggest-reviewers` |
+| Take request back | Not on screen | `pulls_take_back` | `plumbline pulls take-back` |
+| How a team shares reviews | Not on screen | `pulls_team_reviews` | `plumbline pulls team-reviews` |
+| Test with the latest version | Not on screen | `pulls_try_merge` | `plumbline pulls try-merge` |
+| Mark as draft | Not on screen | `pulls_unready` | `plumbline pulls unready` |
+| Versions | Not on screen | `pulls_versions` | `plumbline pulls versions` |
+| Files you viewed | Not on screen | `pulls_viewed` | `plumbline pulls viewed` |
+
+## queue
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Add to merge queue | queue | `queue_add` | `plumbline queue add` |
+| Allow one more try | queue | `queue_allow_try` | `plumbline queue allow-try` |
+| Queue entry | queue | `queue_entry` | `plumbline queue entry` |
+| Freeze merging | queue | `queue_freeze` | `plumbline queue freeze` |
+| Merge queue | queue | `queue_get` | `plumbline queue get` |
+| Queue history | queue | `queue_history` | `plumbline queue history` |
+| Accept lost tests | queue | `queue_let_cases_go` | `plumbline queue let-cases-go` |
+| Merge queues | queue | `queue_list` | `plumbline queue list` |
+| Queue measures | queue | `queue_measures` | `plumbline queue measures` |
+| Pause merge queue | queue | `queue_pause` | `plumbline queue pause` |
+| Try another priority | queue | `queue_preview` | `plumbline queue preview` |
+| Change queue priority | queue | `queue_prioritize` | `plumbline queue prioritize` |
+| Remove from merge queue | queue | `queue_remove` | `plumbline queue remove` |
+| Resume merge queue | queue | `queue_resume` | `plumbline queue resume` |
+| Change queue settings | queue | `queue_set` | `plumbline queue set` |
+| End freeze | queue | `queue_thaw` | `plumbline queue thaw` |
+
+## recurring
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Repeating tickets | tickets | `recurring_list` | `plumbline recurring list` |
+| Stop repeating | tickets | `recurring_remove` | `plumbline recurring remove` |
+| Repeat a ticket | tickets | `recurring_save` | `plumbline recurring save` |
+
+## runs
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Cancel run | Not on screen | `runs_cancel` | `plumbline runs cancel` |
+| Why it failed | Not on screen | `runs_explain` | `plumbline runs explain` |
+| Files of a run | Not on screen | `runs_files` | `plumbline runs files` |
+| Run | Not on screen | `runs_get` | `plumbline runs get` |
+| Runs | Not on screen | `runs_list` | `plumbline runs list` |
+| Log | Not on screen | `runs_log` | `plumbline runs log` |
+| Pause run | Not on screen | `runs_pause` | `plumbline runs pause` |
+| Say what happened | Not on screen | `runs_record_step` | `plumbline runs record-step` |
+| Run again | Not on screen | `runs_rerun` | `plumbline runs rerun` |
+| Resume run | Not on screen | `runs_resume` | `plumbline runs resume` |
+
+## secrets
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Secrets | Not on screen | `secrets_list` | `plumbline secrets list` |
+| Remove secret | Not on screen | `secrets_remove` | `plumbline secrets remove` |
+| Save secret | Not on screen | `secrets_set` | `plumbline secrets set` |
+
+## teams
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Change team workflow | plans, tickets | `teams_set_workflow` | `plumbline teams set-workflow` |
+| Team workflow | tickets | `teams_workflow` | `plumbline teams workflow` |
+
+## templates
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Template | tickets | `templates_get` | `plumbline templates get` |
+| Templates | tickets | `templates_list` | `plumbline templates list` |
+| Remove template | tickets | `templates_remove` | `plumbline templates remove` |
+| Save template | tickets | `templates_save` | `plumbline templates save` |
+| Save as template | tickets | `templates_save_ticket` | `plumbline templates save-ticket` |
+| Create from template | tickets | `templates_use` | `plumbline templates use` |
+
+## tests
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Assign test | Not on screen | `tests_assign` | `plumbline tests assign` |
+| History of a test | Not on screen | `tests_history` | `plumbline tests history` |
+| Test results | Not on screen | `tests_results` | `plumbline tests results` |
+| Set test aside | Not on screen | `tests_set_aside` | `plumbline tests set-aside` |
+| Count test again | Not on screen | `tests_take_back` | `plumbline tests take-back` |
+| Unreliable tests | Not on screen | `tests_unreliable` | `plumbline tests unreliable` |
+
+## tickets
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Accept text | tickets | `tickets_accept` | `plumbline tickets accept` |
+| Change many tickets | tickets | `tickets_apply` | `plumbline tickets apply` |
+| Cancel ticket | tickets | `tickets_cancel` | `plumbline tickets cancel` |
+| Claim | tickets | `tickets_claim` | `plumbline tickets claim` |
+| Claim next | Not on screen | `tickets_claim_next` | `plumbline tickets claim-next` |
+| Conflicts | tickets | `tickets_conflicts` | `plumbline tickets conflicts` |
+| Starting context | tickets | `tickets_context` | `plumbline tickets context` |
+| New ticket | tickets | `tickets_create` | `plumbline tickets create` |
+| Finish | tickets | `tickets_finish` | `plumbline tickets finish` |
+| Needs someone now | tickets | `tickets_flagged` | `plumbline tickets flagged` |
+| Ticket | tickets | `tickets_get` | `plumbline tickets get` |
+| Repository guidance | Not on screen | `tickets_guidance` | `plumbline tickets guidance` |
+| Hand back for review | tickets | `tickets_hand_back` | `plumbline tickets hand-back` |
+| Ticket history | tickets | `tickets_history` | `plumbline tickets history` |
+| Link tickets | tickets | `tickets_link` | `plumbline tickets link` |
+| Tickets | tickets | `tickets_list` | `plumbline tickets list` |
+| Move to another team | Not on screen | `tickets_move` | `plumbline tickets move` |
+| Write note | tickets | `tickets_note` | `plumbline tickets note` |
+| Notes | Not on screen | `tickets_notes` | `plumbline tickets notes` |
+| Get tickets for offline use | Not on screen | `tickets_pull` | `plumbline tickets pull` |
+| Put off | tickets | `tickets_put_off` | `plumbline tickets put-off` |
+| Ready work | tickets | `tickets_ready` | `plumbline tickets ready` |
+| Release | tickets | `tickets_release` | `plumbline tickets release` |
+| Renew hold | Not on screen | `tickets_renew` | `plumbline tickets renew` |
+| Reopen | tickets | `tickets_reopen` | `plumbline tickets reopen` |
+| Change status | tickets | `tickets_set_status` | `plumbline tickets set-status` |
+| Settle conflict | tickets | `tickets_settle_conflict` | `plumbline tickets settle-conflict` |
+| These tickets | plans | `tickets_some` | `plumbline tickets some` |
+| Suggestions | tickets | `tickets_suggest` | `plumbline tickets suggest` |
+| Summarize ticket | tickets | `tickets_summarize` | `plumbline tickets summarize` |
+| Send offline edits | Not on screen | `tickets_sync` | `plumbline tickets sync` |
+| Take over | tickets | `tickets_take_over` | `plumbline tickets take-over` |
+| Remove link | tickets | `tickets_unlink` | `plumbline tickets unlink` |
+| Edit ticket | tickets | `tickets_update` | `plumbline tickets update` |
+| Why not ready | tickets | `tickets_why` | `plumbline tickets why` |
+
+## views
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| View | tickets | `views_get` | `plumbline views get` |
+| Graph of tickets | tickets | `views_graph` | `plumbline views graph` |
+| Views | tickets | `views_list` | `plumbline views list` |
+| Pin view | tickets | `views_pin` | `plumbline views pin` |
+| Remove view | tickets | `views_remove` | `plumbline views remove` |
+| Save view | tickets | `views_save` | `plumbline views save` |
+| Look at tickets | plans, tickets | `views_show` | `plumbline views show` |
+
+## work
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Cancel lengthy work | activity | `work_cancel` | `plumbline work cancel` |
+| Lengthy work | activity | `work_get` | `plumbline work get` |
+| All lengthy work | activity | `work_list` | `plumbline work list` |
+
+## workflows
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Accept workflow | Not on screen | `workflows_accept` | `plumbline workflows accept` |
+| Check a workflow | Not on screen | `workflows_check` | `plumbline workflows check` |
+| Workflow | Not on screen | `workflows_get` | `plumbline workflows get` |
+| What it considered | Not on screen | `workflows_history` | `plumbline workflows history` |
+| Workflows in code | Not on screen | `workflows_in_code` | `plumbline workflows in-code` |
+| Workflows | Not on screen | `workflows_list` | `plumbline workflows list` |
+| Pause workflow | Not on screen | `workflows_pause` | `plumbline workflows pause` |
+| Receive a web request | Not on screen | `workflows_receive` | `plumbline workflows receive` |
+| Remove workflow | Not on screen | `workflows_remove` | `plumbline workflows remove` |
+| Replay event | Not on screen | `workflows_replay` | `plumbline workflows replay` |
+| Save workflow | Not on screen | `workflows_save` | `plumbline workflows save` |
+| Start | Not on screen | `workflows_start` | `plumbline workflows start` |
+| Take over | Not on screen | `workflows_take_over` | `plumbline workflows take-over` |
+| Turn on | Not on screen | `workflows_turn_on` | `plumbline workflows turn-on` |
+| Versions | Not on screen | `workflows_versions` | `plumbline workflows versions` |
+| Why it did or did not start | Not on screen | `workflows_why` | `plumbline workflows why` |
+
+## Left to a person
+
+An agent cannot do these. It is told what is needed and given a link for the person.
+
+- Enter or set up a person's own sign-in: a password, passkey, or second factor.
+- See the value of a new access token. Whoever creates a token makes its secret, and Plumbline never has it.
+- Let the provider manage members. Lets the identity provider add and remove members by itself, with SCIM, using a secret you give it.
+- Set up single sign-on. Lets members sign in through an identity provider, with OpenID Connect or SAML, and can require it.
+- Delete your account. Takes you out of every organization and deletes your account. What you wrote and made stays, under a neutral name.
+- Remove email address. Takes an address off your account. One has to stay, for getting the account back.
+- Remove passkey. Stops a passkey from signing you in.
+- Remove password. Stops your password from signing you in.
+- Get a new recovery code. Replaces the code that gives you your account back if you lose every other way in.
+- Accept commits from outside. Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.
+- Accept change to rules. Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.
+- Confirm what a policy reserves for a person.
+
+## Addresses that are not operations
+
+| Address | What it is | What an agent uses |
+|---|---|---|
+| `/mcp/{org}` | Model Context Protocol. | This is how agents reach every operation. |
+| `/api/v1/{org}/follow` | What happens, as it happens, for keeping a page current. | Follow a resource with subscriptions/listen. |
+| `/api/catalog` | Every operation and event. | tools/list and resources/templates/list. |
+| `/files/{org}` | Takes a file of any size. | files_put for up to 2 MB. For more, this same address with the agent's access token. |
+| `/files/{org}/{file}` | Gives a file, or a part of it. | files_get for up to 2 MB. For more, this same address with the agent's access token. |
+| `/raw/{org}/{repo}/{*path}` | Gives a file as it is in a repository. | code_file, or this same address with the agent's access token. |
+| `/hooks/{org}/{workflow}/{name}` | Another service starts a workflow with a web request it signs. | Start the workflow yourself with runs_start. This is for services that can only send web requests. |
+| `/machines/{org}/files` | A machine keeps a file or cache of the step it is running. | Only a machine that holds the step can use it, with its own key. An agent reads what was kept from the run. |
+| `/machines/{org}/files/{file}` | A machine gets a file or cache that its step uses. | Only a machine that holds the step can use it, with its own key. An agent reads what was kept from the run. |
+| `/sign-in/{org}` | Signs a person in, in their browser. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/sign-out` | Forgets the browser's sign-in. | Nothing to do: an agent is not signed in between requests. |
+| `/git/{org}/{repo}/info/refs` | Git over HTTPS, for git clone, fetch and push. | This same address, with the agent's access token as the password. |
+| `/git/{org}/{repo}/git-upload-pack` | Git over HTTPS, for git clone, fetch and push. | This same address, with the agent's access token as the password. |
+| `/git/{org}/{repo}/git-receive-pack` | Git over HTTPS, for git clone, fetch and push. | This same address, with the agent's access token as the password. |
+| `/auth/email` | Sends a code to an email address. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/email/check` | Takes the code from an email. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/email/add` | Adds a proven address to an account. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/passkey` | Asks a passkey to prove who is there. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/passkey/add` | Adds a passkey. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/passkey/check` | Signs in with a passkey. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/password` | Takes a password. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/password/code` | Takes a code from an authenticator app. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/password/new` | Starts setting a password. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/password/set` | Sets a password. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/recover` | Gets an account back. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/sign-out` | Signs a device out. | account_sign_out ends any of a person's devices. An agent is not signed in between requests. |
+| `/auth/sso/back` | Signs a person in through their organization's identity provider. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/sso/finish` | Signs a person in through their organization's identity provider. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/sso/{org}` | Signs a person in through their organization's identity provider. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
+| `/auth/sso/{org}/metadata` | What an identity provider needs to know about Plumbline. | The same address, which anyone can read. |
+| `/auth/sso/{org}/secret` | Keeps the secret that an identity provider gave for Plumbline. | Left to an administrator: it is a secret of the organization that must not pass through an agent. |
+| `/scim/{org}/ServiceProviderConfig` | An identity provider keeps the members of an organization current. | This same address with an access token, or the operations of access, such as access_members. |
+| `/scim/{org}/ResourceTypes` | An identity provider keeps the members of an organization current. | This same address with an access token, or the operations of access, such as access_members. |
+| `/scim/{org}/Users` | An identity provider keeps the members of an organization current. | This same address with an access token, or the operations of access, such as access_members. |
+| `/scim/{org}/Users/{id}` | An identity provider keeps the members of an organization current. | This same address with an access token, or the operations of access, such as access_members. |

@@ -24,7 +24,7 @@ test("a person signs up with a passkey, creates an organization, and a colleague
   await expect(page).toHaveURL(/\/night-shift\//);
   await expect(page.getByRole("button", { name: /Night Shift/ })).toBeVisible();
 
-  const answer = await page.request.post("/api/harbour-lights/access.invite", { data: { email: "ben@example.com" } });
+  const answer = await page.request.post("/api/v1/harbour-lights/access.invite", { data: { email: "ben@example.com" } });
   expect(answer.ok()).toBe(true);
   const invitation = await mail("ben@example.com", /invited you/);
   const link = /http\S+\/join\/\S+/.exec(invitation.body)?.[0] ?? "";
@@ -132,7 +132,7 @@ test("a password always goes with a code, and what matters asks for the person a
   await mail("dina@example.com", /password/i);
 
   // As if she had confirmed too long ago: the server's answer to whoever it is not sure of.
-  await page.route("**/api/-/account.delete", async (route) => {
+  await page.route("**/api/v1/-/account.delete", async (route) => {
     if (sure) return route.continue();
     await route.fulfill({ status: 403, json: { code: "needs_person", message: "A person has to confirm this in Plumbline with their own sign-in." } });
   });
