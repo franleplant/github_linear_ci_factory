@@ -279,21 +279,3 @@ covers = "code"
 file = "web/e2e/tools.spec.ts"
 check = "an edit made offline that no longer fits is decided on, and old tickets are short"
 limits = "The clone is played by requests to the server."
-
-[[claim]]
-supports = ["TKT-21"]
-claim = "What two people change in their offline copies is combined, and exactly the edits to a field that someone else changed meanwhile become conflicts, also when answers get lost and people go on working before they try again."
-level = "tested"
-covers = "code"
-file = "crates/cli/tests/offline.rs"
-check = "nothing_typed_offline_is_lost_and_only_true_conflicts_are_shown"
-limits = "12 random histories of 60 steps, with three tickets and three fields, compared with a small model. A machine that stops while the copy is being written is not simulated. The copy is written beside the old one and then takes its place."
-
-[[claim]]
-supports = ["TKT-21"]
-claim = "Tickets made and linked offline arrive with their links, and a link that would close a circle once combined is held back."
-level = "tested"
-covers = "code"
-file = "crates/cli/tests/offline.rs"
-check = "tickets_made_and_linked_offline_arrive_and_a_circle_is_held_back"
-limits = "Chosen cases."

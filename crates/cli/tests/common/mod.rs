@@ -55,7 +55,7 @@ impl Server {
             Ok(access::found(tx, "acme", "Sam", access::members::Founder::Token(hash))?.id.into())
         };
         engine.system("acme", "org.found", clock.load(Ordering::SeqCst), found).unwrap();
-        sim::world::account(&engine, "acme", "Sam", clock.load(Ordering::SeqCst));
+        sim::accounts::account(&engine, "acme", "Sam", clock.load(Ordering::SeqCst));
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
         let time = clock.clone();
         let router = server::http::router_at(engine.clone(), Arc::new(move || time.load(Ordering::SeqCst)), None);
