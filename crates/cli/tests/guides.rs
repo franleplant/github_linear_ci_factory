@@ -185,6 +185,8 @@ const NOT_YET: &[(&str, &str)] = &[
     ("programs.remove", "needs a connected program, and guides connect none"),
     ("search.ask", "needs a model, and guides connect none"),
     ("search.answer", "needs a question that was asked"),
+    ("search.suggest", "needs a model, and guides connect none"),
+    ("search.suggestion", "needs a suggestion that was asked for"),
     ("tickets.guidance", "needs a repository with files in it, and guides push nothing"),
 ];
 

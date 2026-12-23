@@ -53,6 +53,8 @@ export type ActivityChange = {
   by: string;
   /** Who asked an agent to do it. */
   asked_by?: string | null;
+  /** They agreed to do what a model suggested. */
+  suggested?: boolean;
   /** The program that acted for the member, for `access.who`. */
   client?: string | null;
   /** `web`, `mcp`, `api`, `cli`, `git`, `run`, or `system`. */
@@ -93,6 +95,8 @@ export type Actor = {
   in_person?: boolean;
   /** The person who approved exactly this operation with exactly this input, in a run that has to ask (FAC-9, FAC-27). Only set by Plumbline, on what it then carries out. */
   approved_by?: string | null;
+  /** The suggestion of a model that the member agreed to by doing this (NAV-12). Only set by Plumbline, once it has compared the two. */
+  suggested?: string | null;
 };
 /** An address as it is shown. */
 export type AddressView = {
@@ -388,6 +392,11 @@ export type Artifact = {
   about?: string | null;
   /** When it is removed. */
   until: number;
+};
+/** Send it as `Expect-Version`, so that nothing is done if this changed since. */
+export type AsSeen = {
+  subject: string;
+  version: number;
 };
 export type AskStep = {
   question: string;
@@ -3223,6 +3232,13 @@ export type MovedTo = {
   /** Milliseconds since 1970. */
   at: number;
 };
+/** What a value in the input stands for. */
+export type Named = {
+  /** As it is in the input, such as `k3f9`. */
+  value: string;
+  about: string;
+  title: string;
+};
 export type NamedFile = {
   path: string;
   line?: number | null;
@@ -4972,6 +4988,26 @@ export type Suggested = {
   of: number;
   because: (string)[];
 };
+export type SuggestedAction = {
+  /** The operation, such as `tickets.close`. */
+  op: string;
+  /** Exactly what it would be given. */
+  input: unknown;
+  /** What the operation is called. */
+  title: string;
+  /** What it does, in the words of Plumbline and not of a model. */
+  says: string;
+  /** What would happen, one line for each kind of event. */
+  happens: (string)[];
+  /** What is there already and would be touched. Once it is done, what was touched or made. */
+  touches: (Touched)[];
+  names: (Named)[];
+  /** It deletes, merges, deploys, or changes access. */
+  destructive: boolean;
+  /** A person has to confirm it with their own sign-in. */
+  needs_person: boolean;
+  expect?: AsSeen | null;
+};
 export type SuggestedReviewer = {
   member: string;
   /** Merged pull requests that changed the same files, which they wrote or approved. */
@@ -4982,6 +5018,9 @@ export type SuggestedReviewer = {
   owns: number;
   /** Open pull requests that wait for their review. */
   waiting: number;
+};
+export type SuggestionState = "looking" | "ready" | "done" | {
+  cannot: string;
 };
 /** When the daily summary goes out. */
 export type SummaryTime = {
@@ -5231,6 +5270,12 @@ export type ToolResult = {
   text: string;
   failed: boolean;
   picture?: Picture | null;
+};
+/** Something that the action touches, or that its input names. */
+export type Touched = {
+  /** The object, such as `ticket:k3f9`. */
+  about: string;
+  title: string;
 };
 /** Critical code that a change adds to, alters or takes away. */
 export type TouchedCode = {
@@ -13677,6 +13722,36 @@ export interface Ops {
   /** Someone connected a model, so questions can be answered. */
   ready: boolean;
 } };
+  /** Works out from your own words which one action you mean. A model picks it and Plumbline checks that you could do it. Nothing is carried out until you agree. Read what came of it with search.suggestion. */
+  "search.suggest": { input: {
+  /** What you want done, as you would tell a colleague. */
+  words: string;
+  /** The object you are looking at, such as `ticket:k3f9`, so that you can say "this". */
+  about?: string | null;
+}; output: {
+  id: string;
+  words: string;
+  /** The object you were looking at. */
+  about?: string | null;
+  /** Milliseconds since 1970. */
+  at: number;
+  state: SuggestionState;
+  action?: SuggestedAction | null;
+} };
+  /** The action that was worked out from your words: the operation, its exact input, what would happen and what it touches, or why there is none. Nothing has changed until you carry it out. */
+  "search.suggestion": { input: {
+  /** The identifier that you were given for your words. */
+  suggestion: string;
+}; output: {
+  id: string;
+  words: string;
+  /** The object you were looking at. */
+  about?: string | null;
+  /** Milliseconds since 1970. */
+  at: number;
+  state: SuggestionState;
+  action?: SuggestedAction | null;
+} };
   /** The secrets of a place, with their limits and when each was last used. Never their values. Of every place you can see, if you name none. */
   "secrets.list": { input: {
   place?: Scope | null;
@@ -16704,6 +16779,8 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "search.ask": { title: "Ask a question", about: "Asks a question in plain language about anything you can read, such as why something was changed. A model answers from what it finds, with its sources, or says that they do not answer it. Read the answer with search.answer.", query: false, destructive: false, needs: ["question"], fields: {"question":"text","about":"text"} },
   "search.find": { title: "Search everything", about: "Finds tickets, pull requests, documents, runs, people and everything else that you can read, by their words. What is written now is found within a minute.", query: true, destructive: false, needs: [], fields: {"text":"text","kinds":"texts","place":"text","who":"text","open":"flag","since":"json","about":"text","after":"text","limit":"json"} },
   "search.questions": { title: "Your questions", about: "What you asked in the last 90 days. Nobody else sees it.", query: true, destructive: false, needs: [], fields: {} },
+  "search.suggest": { title: "Suggest an action", about: "Works out from your own words which one action you mean. A model picks it and Plumbline checks that you could do it. Nothing is carried out until you agree. Read what came of it with search.suggestion.", query: false, destructive: false, needs: ["words"], fields: {"words":"text","about":"text"} },
+  "search.suggestion": { title: "Suggested action", about: "The action that was worked out from your words: the operation, its exact input, what would happen and what it touches, or why there is none. Nothing has changed until you carry it out.", query: true, destructive: false, needs: ["suggestion"], fields: {"suggestion":"text"} },
   "secrets.list": { title: "Secrets", about: "The secrets of a place, with their limits and when each was last used. Never their values. Of every place you can see, if you name none.", query: true, destructive: false, needs: [], fields: {"place":"text","after":"text"} },
   "secrets.remove": { title: "Remove secret", about: "Removes a secret and its value. Steps that name it fail from then on.", query: false, destructive: true, needs: ["place","name"], fields: {"place":"text","name":"text","target":"text"} },
   "secrets.set": { title: "Save secret", about: "Adds a secret for workflows to use, or replaces its value. Nobody can read the value back. Everyone who can change the code that runs with it, including scripts that a step calls, is trusted with it.", query: false, destructive: false, needs: ["place","name"], fields: {"place":"text","name":"text","value":"text","branches":"texts","only_for":"texts","target":"text"} },
@@ -16992,6 +17069,8 @@ export const events: Record<string, string> = {
   "run.finished": "A run succeeded, failed, or was cancelled.",
   "search.answered": "Looking for the answer to a question came further, or ended.",
   "search.asked": "Someone asked a question about what they can read.",
+  "search.suggested": "Working out an action from someone's words came further, or ended.",
+  "search.told": "Someone said in their own words what they want done.",
   "secret.removed": "A secret was removed.",
   "secret.set": "A secret was added, or its value or limits were changed.",
   "secret.used": "A step of a run was given a secret.",

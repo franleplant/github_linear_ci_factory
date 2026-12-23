@@ -50,7 +50,7 @@ function Told(p: { subject: string; changes: Change[] }) {
             {!named && c.route !== "system" && <Who id={c.by} client={c.client} />}
             <span className="sentence">{sentence}</span>
             {c.untrusted && <Tag tone="wait">{t("Untrusted")}</Tag>}
-            <Through route={c.route} askedBy={c.asked_by} />
+            <Through route={c.route} askedBy={c.asked_by} suggested={c.suggested} />
             <Time at={c.at} />
           </li>
         ))}

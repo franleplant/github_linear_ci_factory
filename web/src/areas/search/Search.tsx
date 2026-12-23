@@ -1,13 +1,15 @@
 // One search over everything (NAV-5). What is looked for is in the address, so it can be sent to
 // someone, who then sees what they can read of it.
-import { CircleHelp, MessageCircleQuestion, Search as SearchIcon, X } from "lucide-react";
+import { CircleHelp, Hand, MessageCircleQuestion, Search as SearchIcon, X } from "lucide-react";
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { Link, Route, Routes, useSearchParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FoundThing } from "../../api/ops.gen";
 import { t } from "../../text";
 import { Keys, Loaded, More, Notice, Page, Reference, RefusalText, Rows, Tag, Time, useCommand, useKind, useMembers, useTeams } from "../../ui";
+import { CodeResults, InCode } from "../code/Search";
 import { Answer, Before, useAsking } from "./Answer";
+import { Suggestion, useTelling } from "./Suggestion";
 import "./search.css";
 
 /** What people call each kind there is to look for, in the order they are offered. */
@@ -23,6 +25,7 @@ const kinds = (): [string, string][] => [
   ["document", t("Documents")],
   ["run", t("Runs")],
   ["workflow", t("Workflows")],
+  ["code", t("Code")],
   ["repo", t("Repositories")],
   ["member", t("Members")],
 ];
@@ -134,14 +137,20 @@ function Choose(p: { label: string; all: string; value: string; options: [string
 function AskThis(p: { question: string; onAsk: () => void }) {
   const { data } = useRead("search.questions", {});
   const asking = useAsking();
+  const telling = useTelling();
   const words = p.question.trim();
   // One word is something to look for, and not a question.
   const ask = () => {
     p.onAsk();
     asking.ask(words);
   };
+  const tell = () => {
+    p.onAsk();
+    telling.tell(words);
+  };
   const canAsk = data?.ready === true && words.includes(" ");
   useCommand(canAsk ? { id: "search:ask", name: t("Ask this as a question"), icon: <MessageCircleQuestion aria-hidden="true" />, run: ask } : null);
+  useCommand(canAsk ? { id: "search:suggest", name: t("Suggest an action"), icon: <Hand aria-hidden="true" />, run: tell } : null);
   if (!canAsk) return null;
   return (
     <div className="search-ask">
@@ -149,8 +158,12 @@ function AskThis(p: { question: string; onAsk: () => void }) {
         <MessageCircleQuestion aria-hidden="true" />
         {t("Ask this as a question")}
       </button>
-      <span className="muted small">{t("A model answers from what you can read, with its sources.")}</span>
-      <RefusalText error={asking.error} />
+      <button type="button" className="button" aria-busy={telling.busy} onClick={tell}>
+        <Hand aria-hidden="true" />
+        {t("Suggest an action")}
+      </button>
+      <span className="muted small">{t("A model answers from what you can read, with its sources, or finds the action you mean. Nothing is done until you agree.")}</span>
+      <RefusalText error={asking.error ?? telling.error} />
     </div>
   );
 }
@@ -160,6 +173,7 @@ export function Search() {
     <Routes>
       <Route index element={<Finding />} />
       <Route path="ask/:id" element={<Answer />} />
+      <Route path="do/:id" element={<Suggestion />} />
     </Routes>
   );
 }
@@ -196,6 +210,7 @@ function Finding() {
   };
   useCommand({ id: "search:focus", name: t("Change what you look for"), keys: "/", icon: <SearchIcon aria-hidden="true" />, run: focus });
   const asked: Asked = { text: get("q"), kind: get("kind"), open: get("open"), who: get("who"), days: get("days") };
+  const words = asked.text.trim();
   const asks = asked.text.trim() !== "" || asked.kind !== "" || asked.who !== "";
   const down = (e: React.KeyboardEvent) => {
     if (e.key !== "ArrowDown") return;
@@ -253,11 +268,16 @@ function Finding() {
         <AskThis question={text} onAsk={() => text !== get("q") && set("q", text)} />
       </search>
       {asks ? (
-        <Results key={JSON.stringify(asked)} asked={asked} />
+        <>
+          {asked.kind !== "code" && <Results key={JSON.stringify(asked)} asked={asked} />}
+          {/* Code has nobody who wrote it, is not open or closed, and is searched as it is now. */}
+          {asked.kind === "code" && words !== "" && <CodeResults key={words} query={words} />}
+          {asked.kind === "" && words !== "" && !asked.open && !asked.who && !asked.days && <InCode key={words} query={words} />}
+        </>
       ) : (
         <>
         <Notice title={t("Look through everything you can read")} icon={SearchIcon}>
-          <p>{t("Tickets, pull requests, messages, decisions, claims, releases, projects, runs, workflows, repositories and people, by any words in them.")}</p>
+          <p>{t("Code, tickets, pull requests, messages, decisions, claims, releases, projects, runs, workflows, repositories and people, by any words in them.")}</p>
         </Notice>
         <Before />
         </>
