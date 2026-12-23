@@ -147,14 +147,21 @@ fn apply(tx: &mut Tx, t: &mut Ticket, title: Option<String>, f: Fields) -> Resul
     {
         return Err(Fault::invalid("The start date is after the due date."));
     }
-    if f.project.is_some() {
-        t.project = f.project;
+    if let Some(p) = f.project
+        && t.project.as_ref() != Some(&p)
+    {
+        crate::projects::check(tx, &t.team, &p)?;
+        (t.project, t.milestone) = (Some(p), None);
     }
-    if f.milestone.is_some() {
-        t.milestone = f.milestone;
+    if let Some(m) = f.milestone {
+        crate::projects::check_milestone(tx, t.project.as_ref(), &m)?;
+        t.milestone = Some(m);
     }
-    if f.cycle.is_some() {
-        t.cycle = f.cycle;
+    if let Some(c) = f.cycle
+        && t.cycle.as_ref() != Some(&c)
+    {
+        crate::cycles::check(tx, &t.team, &c)?;
+        t.cycle = Some(c);
     }
     if let Some(mut r) = f.repositories {
         r.sort();
@@ -682,6 +689,18 @@ pub fn update(tx: &mut Tx, i: UpdateIn) -> Result<Ticket, Fault> {
     load(tx, &t.id)
 }
 
+/// A change that follows from something else and that nobody typed. Call as the system.
+pub fn edit(tx: &mut Tx, mut t: Ticket, f: impl FnOnce(&mut Ticket)) -> Result<(), Fault> {
+    let before = serde_json::to_value(&t)?;
+    f(&mut t);
+    let fields = differences(tx, &mut t, &before)?;
+    if fields.is_empty() {
+        return Ok(());
+    }
+    tx.put(&t)?;
+    tx.emit(&t.scope(), &t.subject(), &said::Changed { ticket: t.id.clone(), fields })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum LinkKind {
@@ -939,6 +958,11 @@ impl Command for Move {
         }
         t.fields.retain(|id, v| flow.check_field(id, v).is_ok());
         t.cycle = None;
+        if let Some(p) = t.project.clone()
+            && crate::projects::check(tx, &t.team, &p).is_err()
+        {
+            (t.project, t.milestone) = (None, None);
+        }
         t.updated_at = tx.now();
         t.changed.insert("team".into(), tx.seq());
         tx.put(&t)?;
