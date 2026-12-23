@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 kernel.workspace = true
 app.workspace = true
+files.workspace = true
 access.workspace = true
 serde_json.workspace = true
 proptest.workspace = true

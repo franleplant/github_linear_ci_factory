@@ -6,6 +6,7 @@ use crate::key::encode;
 use crate::log::{LogRecord, sha256_hex};
 use crate::op::{Fault, OpInfo, RefusalCode, Registry, Run};
 use crate::outbox::{self, Effect};
+use crate::service::Services;
 use crate::store::{Commit, Store, StoreError};
 use crate::tx::{State, Tx, View};
 use serde::{Deserialize, Serialize};
@@ -84,6 +85,7 @@ struct Line {
 pub struct Engine {
     registry: Registry,
     store: Arc<dyn Store>,
+    services: Services,
     lines: Mutex<BTreeMap<String, Arc<Mutex<Line>>>>,
 }
 
@@ -96,7 +98,12 @@ fn head(state: &State) -> Result<Head, Fault> {
 
 impl Engine {
     pub fn new(registry: Registry, store: Arc<dyn Store>) -> Self {
-        Engine { registry, store, lines: Mutex::default() }
+        Engine { registry, store, services: Services::default(), lines: Mutex::default() }
+    }
+    /// Lets operations reach `service` through [`View::service`]. See [`crate::service`].
+    pub fn with<S: Send + Sync + 'static>(mut self, service: S) -> Self {
+        self.services.add(service);
+        self
     }
     pub fn registry(&self) -> &Registry {
         &self.registry
@@ -169,7 +176,7 @@ impl Engine {
     ) -> Result<(T, u64), Fault> {
         let mut result = Err(Fault::Broken("the store did not read".into()));
         self.store.read(realm, &mut |snapshot| {
-            let state = State::new(snapshot);
+            let state = State::new(snapshot, &self.services);
             result = head(&state)
                 .and_then(|h| Ok((f(&View::new(&state, &self.registry, actor.clone(), now.max(h.clock)))?, h.seq)));
             Ok(())
@@ -205,6 +212,23 @@ impl Engine {
                 let run = |tx: &mut Tx| tx.as_system("work Plumbline does for itself", f);
                 engine.commit(name, actor, now, state, head, log, false, run)
             }),
+        )
+    }
+
+    /// Runs `f` as `actor`, checked like any operation, for a route that knows something no input
+    /// could be trusted to say, such as which bytes it just received. Everything else an actor can
+    /// do is a registered operation.
+    pub fn act(
+        &self,
+        realm: &str,
+        name: &'static str,
+        actor: Actor,
+        now: u64,
+        f: impl FnOnce(&mut Tx) -> Result<Value, Fault> + Send + 'static,
+    ) -> Answer {
+        self.line_up(
+            realm,
+            Box::new(move |engine, state, head, log| engine.commit(name, actor, now, state, head, log, false, f)),
         )
     }
 
@@ -319,7 +343,7 @@ impl Engine {
         let mut batch = Some(batch);
         let mut answers = Vec::new();
         let done = self.store.transact(realm, &mut |snapshot| {
-            let state = State::new(snapshot);
+            let state = State::new(snapshot, &self.services);
             let mut head = match head(&state) {
                 Ok(h) => Head { realm: realm.to_owned(), ..h },
                 Err(Fault::Store(e)) => return Err(e),

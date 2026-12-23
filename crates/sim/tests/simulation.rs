@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use kernel::Engine;
+use files::store::Files;
 use kernel::log::first_tampered;
 use kernel::store::MemStore;
 use kernel::{Actor, Level, Scope};
@@ -59,7 +59,7 @@ fn the_reference_store_keeps_its_own_contract() {
 
 #[test]
 fn any_change_to_history_shows() {
-    let engine = Engine::new(app::registry(), Arc::new(MemStore::default()));
+    let engine = app::engine(Arc::new(MemStore::default()), Files::memory());
     let w = world::found(&engine, "r");
     let boss = Actor::member(&w.owner, "api");
     for i in 0..5 {
@@ -84,7 +84,7 @@ fn any_change_to_history_shows() {
 #[test]
 fn an_outsider_cannot_tell_what_is_there() {
     let build = |secret: bool| {
-        let engine = Engine::new(app::registry(), Arc::new(MemStore::default()));
+        let engine = app::engine(Arc::new(MemStore::default()), Files::memory());
         let w = world::found(&engine, "r");
         let boss = Actor::member(&w.owner, "api");
         let ask = |op: &str, input, now| world::ask(&engine, "r", &boss, op, input, None, now).unwrap().output;
@@ -131,7 +131,7 @@ proptest! {
     /// G9 through the real lookup: an agent is never above its sponsor, its own grant, or a limit.
     #[test]
     fn an_agent_is_never_above_its_sponsor_or_its_limits(own in level(), sponsor in level(), cap in level()) {
-        let engine = Engine::new(app::registry(), Arc::new(MemStore::default()));
+        let engine = app::engine(Arc::new(MemStore::default()), Files::memory());
         let w = world::found(&engine, "r");
         let boss = Actor::member(&w.owner, "api");
         let ask = |op: &str, input| world::ask(&engine, "r", &boss, op, input, None, 1).unwrap().output;
