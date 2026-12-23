@@ -131,30 +131,35 @@ pub struct Proxy {
     folder: File,
     done: Arc<AtomicBool>,
     refused: Arc<Mutex<Vec<String>>>,
-    reached: Arc<Mutex<BTreeSet<String>>>,
 }
 impl Proxy {
-    /// Listens at `proxy` in the folder. `say` is told of each host that was refused, once.
-    pub fn serve(folder: &Path, reach: Reach, say: impl Fn(String) + Send + Sync + 'static) -> io::Result<Proxy> {
+    /// Listens at `proxy` in the folder. `say` is told of each host that was refused, once. `tell` is told of
+    /// each host other than the server before the first connection there, which is only made if it agrees.
+    pub fn serve(
+        folder: &Path,
+        reach: Reach,
+        say: impl Fn(String) + Send + Sync + 'static,
+        tell: impl Fn(&str) -> bool + Send + Sync + 'static,
+    ) -> io::Result<Proxy> {
         let folder = File::open(folder)?;
         let listener = UnixListener::bind(short(&folder))?;
         let done = Arc::new(AtomicBool::new(false));
         let refused = Arc::new(Mutex::new(Vec::new()));
-        let reached = Arc::new(Mutex::new(BTreeSet::new()));
-        let (over, list, known) = (done.clone(), refused.clone(), reached.clone());
-        let (reach, say) = (Arc::new(reach), Arc::new(say));
+        let known = Arc::new(Mutex::new(BTreeSet::new()));
+        let (over, list) = (done.clone(), refused.clone());
+        let (reach, say, tell) = (Arc::new(reach), Arc::new(say), Arc::new(tell));
         thread::spawn(move || {
             for c in listener.incoming() {
                 if over.load(Ordering::Relaxed) {
                     return;
                 }
                 let Ok(c) = c else { continue };
-                let (reach, say, list, known) = (reach.clone(), say.clone(), list.clone(), known.clone());
+                let (reach, list, known) = (reach.clone(), list.clone(), known.clone());
+                let (say, tell) = (say.clone(), tell.clone());
                 thread::spawn(move || {
                     let reached = |host: &str| {
-                        if let Ok(mut l) = known.lock() {
-                            l.insert(host.to_owned());
-                        }
+                        // Locked while it is told, so that nobody else goes there meanwhile.
+                        known.lock().is_ok_and(|mut l| l.contains(host) || (tell(host) && l.insert(host.to_owned())))
                     };
                     let _ = one(c, &reach, &reached, &|host| {
                         let new = list.lock().is_ok_and(|mut l| {
@@ -171,11 +176,7 @@ impl Proxy {
                 });
             }
         });
-        Ok(Proxy { folder, done, refused, reached })
-    }
-    /// The hosts that something in the step was connected to, without the server.
-    pub fn reached(&self) -> Vec<String> {
-        self.reached.lock().map(|l| l.iter().cloned().collect()).unwrap_or_default()
+        Ok(Proxy { folder, done, refused })
     }
     /// The hosts that were asked for and not allowed.
     pub fn refused(&self) -> Vec<String> {
@@ -198,7 +199,7 @@ fn answer(s: &mut UnixStream, status: &str, why: &str) -> io::Result<()> {
     )
 }
 
-fn one(mut from: UnixStream, reach: &Reach, reached: &dyn Fn(&str), refuse: &dyn Fn(String)) -> io::Result<()> {
+fn one(mut from: UnixStream, reach: &Reach, reached: &dyn Fn(&str) -> bool, refuse: &dyn Fn(String)) -> io::Result<()> {
     from.set_read_timeout(Some(PATIENCE))?;
     let (text, _) = head(&mut from)?;
     from.set_read_timeout(None)?;
@@ -221,8 +222,8 @@ fn one(mut from: UnixStream, reach: &Reach, reached: &dyn Fn(&str), refuse: &dyn
         return answer(&mut from, "403 Forbidden", &why);
     }
     // Before anything can come back from there.
-    if !reach.is_server(&host, port) {
-        reached(&host);
+    if !reach.is_server(&host, port) && !reached(&host) {
+        return answer(&mut from, "503 Service Unavailable", "Plumbline cannot be told of this connection.");
     }
     let mut to = match reach.connect(&host, port) {
         Ok(s) => s,

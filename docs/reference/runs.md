@@ -48,6 +48,7 @@ It answers:
 | `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
 | `under` | list of list | Optional. The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too. |
 | `untrusted` | yes or no | It has executed or read untrusted content. |
+| `began_untrusted` | yes or no | Optional. It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. |
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
@@ -157,11 +158,11 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `run` | {id, cases, deploys, behind, trial, workflow, version, place, name, state, note, cause, about, ahead, contents, inputs, output, depth, asked_by, audience, within, under, untrusted, edited, rehearsal, started, pause, created_at, created_seq, started_at, ended_at, worked, waited, since, limits, draws, cleanup_aside, has_agent, alarm} |  |
-| `steps` | list of {run, at, item, place, id, name, kind, state, note, each, items, attempt, failures, offered, offered_at, machines, size, also_pays, hold, runner, started_at, ended_at, until, output, awaits, child, deployment, door, rest, decision, aside, cost, reused_from, would} |  |
+| `run` | {id, cases, deploys, behind, trial, workflow, version, place, name, state, note, cause, about, ahead, contents, inputs, output, depth, asked_by, audience, within, under, untrusted, began_untrusted, edited, rehearsal, started, pause, created_at, created_seq, started_at, ended_at, worked, waited, since, limits, draws, cleanup_aside, has_agent, alarm} |  |
+| `steps` | list of {run, at, item, place, id, name, kind, state, note, each, items, attempt, failures, offered, offered_at, machines, size, also_pays, hold, runner, started_at, ended_at, reached, until, output, awaits, child, deployment, door, rest, decision, aside, cost, reused_from, would} |  |
 | `definition` | {name, about, help, on, when, inputs, subject, limits, may, environments, steps, outputs} |  |
 | `money` | {id, place, limit, spent, aside, period, since} | Optional. What it spent and what is set aside, in millionths of a dollar. |
-| `led_to` | list of {id, cases, deploys, behind, trial, workflow, version, place, name, state, note, cause, about, ahead, contents, inputs, output, depth, asked_by, audience, within, under, untrusted, edited, rehearsal, started, pause, created_at, created_seq, started_at, ended_at, worked, waited, since, limits, draws, cleanup_aside, has_agent, alarm} |  |
+| `led_to` | list of {id, cases, deploys, behind, trial, workflow, version, place, name, state, note, cause, about, ahead, contents, inputs, output, depth, asked_by, audience, within, under, untrusted, began_untrusted, edited, rehearsal, started, pause, created_at, created_seq, started_at, ended_at, worked, waited, since, limits, draws, cleanup_aside, has_agent, alarm} |  |
 | `led_by` | list of {run, name} | The runs that led to this one, the first of them first. |
 | `hidden` | yes or no | The run read something you cannot, so what its steps put out is left out here. |
 | `at` | number | Pass as `expect` when changing the run. |
@@ -230,7 +231,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, cases, deploys, behind, trial, workflow, version, place, name, state, note, cause, about, ahead, contents, inputs, output, depth, asked_by, audience, within, under, untrusted, edited, rehearsal, started, pause, created_at, created_seq, started_at, ended_at, worked, waited, since, limits, draws, cleanup_aside, has_agent, alarm} |  |
+| `items` | list of {id, cases, deploys, behind, trial, workflow, version, place, name, state, note, cause, about, ahead, contents, inputs, output, depth, asked_by, audience, within, under, untrusted, began_untrusted, edited, rehearsal, started, pause, created_at, created_seq, started_at, ended_at, worked, waited, since, limits, draws, cleanup_aside, has_agent, alarm} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -415,6 +416,7 @@ It answers:
 | `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
 | `under` | list of list | Optional. The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too. |
 | `untrusted` | yes or no | It has executed or read untrusted content. |
+| `began_untrusted` | yes or no | Optional. It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. |
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
@@ -486,6 +488,7 @@ It answers:
 | `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
 | `under` | list of list | Optional. The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too. |
 | `untrusted` | yes or no | It has executed or read untrusted content. |
+| `began_untrusted` | yes or no | Optional. It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. |
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
@@ -553,6 +556,7 @@ It answers:
 | `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
 | `under` | list of list | Optional. The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too. |
 | `untrusted` | yes or no | It has executed or read untrusted content. |
+| `began_untrusted` | yes or no | Optional. It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. |
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
@@ -620,6 +624,7 @@ It answers:
 | `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
 | `under` | list of list | Optional. The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too. |
 | `untrusted` | yes or no | It has executed or read untrusted content. |
+| `began_untrusted` | yes or no | Optional. It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. |
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
