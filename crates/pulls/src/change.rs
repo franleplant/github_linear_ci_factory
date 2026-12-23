@@ -70,11 +70,19 @@ pub(crate) fn refresh(tx: &mut Tx, p: &mut Pull) -> Result<(), Fault> {
         gate::keep(tx, &repo, &p.kept_as("merge"), t.commit)?;
         if let Some(commit) = t.commit {
             let e = Tried { pull: p.id, repo: repo.id.clone(), commit, tree, head: p.head, onto };
-            tx.emit(&repo.scope(), &p.subject(), &e)?;
+            tell(tx, p, &e)?;
         }
     }
     p.trial = Some(t);
     Ok(())
+}
+/// Says that something happened to a pull request. While nobody accepted what came from outside, it
+/// counts as from outside, whoever sets it off, so that what it starts is not trusted (ACC-14).
+pub(crate) fn tell<E: EventType>(tx: &mut Tx, p: &Pull, e: &E) -> Result<(), Fault> {
+    if tx.is_trusted(&p.scope(), &p.content)? {
+        return tx.emit(&p.scope(), &p.subject(), e);
+    }
+    tx.from_outside(|tx| tx.emit(&p.scope(), &p.subject(), e))
 }
 fn seconds(v: &View) -> i64 {
     i64::try_from(v.now() / 1000).unwrap_or(i64::MAX)
@@ -136,6 +144,7 @@ pub fn person(v: &View, member: &str) -> Result<Person, Fault> {
 /// The commit that merging makes, with everything new it needs.
 pub struct Landing {
     pub commit: Oid,
+    pub method: Method,
     pub made: Vec<Object>,
 }
 /// Makes what a branch would move to. `None` if the commits cannot be put on it one by one so
@@ -153,10 +162,20 @@ pub fn landing(v: &View, s: &Reader, p: &Pull, t: &Trial, method: Method, by: &s
         let rest = p.description.trim();
         if rest.is_empty() { format!("{first}\n") } else { format!("{first}\n\n{rest}\n") }
     };
+    // Once a branch has taken in another one, its commits do not stand by themselves any more.
+    // Then all of it lands as one.
+    let (mut own, mut method) = (Vec::new(), method);
+    if method == Method::Rebase {
+        let all = commits(s, t.onto, p.head, usize::MAX)?;
+        if all.iter().any(|c| c.1.parents.len() > 1) {
+            method = Method::Squash;
+        }
+        own = all.into_iter().map(|c| c.0).collect();
+    }
     let commit = match method {
         Method::Rebase => {
-            let own: Vec<Oid> = commits(s, t.onto, p.head, usize::MAX)?.into_iter().map(|c| c.0).collect();
-            let Ok(r) = merge::replay(s, &own, t.onto, &me).map_err(fault)? else { return Ok(None) };
+            let r = merge::replay(s, &own, t.onto, &me).map_err(fault)?.ok();
+            let Some(r) = r else { return Ok(None) };
             for o in r.made {
                 with.make(o);
             }
@@ -186,5 +205,5 @@ pub fn landing(v: &View, s: &Reader, p: &Pull, t: &Trial, method: Method, by: &s
             with.make(Object::from_commit(&Commit { tree, parents, author, committer: me, signature: None, message }))
         }
     };
-    Ok(Some(Landing { commit, made: with.made() }))
+    Ok(Some(Landing { commit, method, made: with.made() }))
 }

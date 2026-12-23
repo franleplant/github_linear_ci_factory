@@ -7,26 +7,12 @@ use crate::model::*;
 use crate::others::others;
 use crate::ready::{self, Asking, Counted, Item};
 use code::model::Method;
-use kernel::tx::Page;
+use kernel::tx::{Happened, Page};
 use kernel::*;
-use objects::Oid;
+use objects::{Oid, Source};
 use rules::pulls::Cause;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-
-macro_rules! operation {
-    ($name:ident: $in:ty => $out:ty, $op:literal, $title:literal, $about:literal $(, $flag:ident)*) => {
-        pub struct $name;
-        impl kernel::Operation for $name {
-            const NAME: &'static str = $op;
-            const TITLE: &'static str = $title;
-            const ABOUT: &'static str = $about;
-            $(const $flag: bool = true;)*
-            type In = $in;
-            type Out = $out;
-        }
-    };
-}
 
 pub fn register(r: Registry) -> Registry {
     r.command::<Create>()
@@ -34,6 +20,8 @@ pub fn register(r: Registry) -> Registry {
         .query::<List>()
         .query::<Versions>()
         .query::<Commits>()
+        .query::<Checks>()
+        .query::<History>()
         .command::<Edit>()
         .command::<Ready>()
         .command::<Unready>()
@@ -63,7 +51,7 @@ fn title(t: &str) -> Result<String, Fault> {
     Ok(t.to_owned())
 }
 /// People have to be able to tell what a change is for (PR-2).
-fn intent(description: &str, closes: &[String]) -> Result<(), Fault> {
+pub(crate) fn intent(description: &str, closes: &[String]) -> Result<(), Fault> {
     if description.trim().is_empty() && closes.is_empty() {
         return Err(Fault::invalid("Say what was asked and what this changes, or link the ticket it is for."));
     }
@@ -187,76 +175,81 @@ pub struct CreateIn {
 }
 impl Command for Create {
     fn run(tx: &mut Tx, i: CreateIn) -> Result<Detail, Fault> {
-        let repo = code::ops::find(tx, &i.repo)?;
-        let from = i.from_repo.as_deref().map(|r| code::ops::find(tx, r)).transpose()?.unwrap_or_else(|| repo.clone());
-        tx.allow(Action::Comment, &repo.scope())?;
-        if repo.state != code::model::RepoState::Active {
-            return Err(Fault::conflict("This repository is archived. Someone who manages it can open it again."));
-        }
-        let into = i.into.unwrap_or_else(|| repo.default_branch.clone());
-        let title = title(&i.title)?;
-        let closes = tickets(tx, i.closes)?;
-        intent(&i.description, &closes)?;
-        let head = change::tip(tx, &from, &i.branch)?
-            .ok_or_else(|| Fault::not_found("branch with that name to take the change from"))?;
-        if change::tip(tx, &repo, &into)?.is_none() {
-            return Err(Fault::not_found("branch with that name to merge into"));
-        }
-        if (&from.id, &i.branch) == (&repo.id, &into) {
-            return Err(Fault::invalid("A pull request goes from one branch to another. Choose a different one."));
-        }
-        alone(tx, &Branch { repo: from.id.clone(), branch: i.branch.clone() }, &repo.id, &into)?;
-        let after = i.after;
-        let origin = tx.origin(&repo.scope(), &[&title, &i.description], None)?;
-        let write = tx.level(&repo.scope())? >= Level::Write;
-        let who = tx.actor().clone();
-        let p = tx.as_system("whoever may comment here may propose a change", |tx| {
-            let mut p = Pull {
-                id: number(tx)?,
-                repo: repo.id.clone(),
-                title,
-                description: i.description,
-                content: origin.clone(),
-                origin,
-                author: who.author(),
-                asked_by: who.asked_by.clone(),
-                state: if i.draft { State::Draft } else { State::Open },
-                from: Branch { repo: from.id, branch: i.branch },
-                into,
-                head,
-                versions: 0,
-                contributors: Default::default(),
-                described: head,
-                closes,
-                links_count: write,
-                after: vec![],
-                reviewers: vec![],
-                auto: None,
-                needs_work: i.draft,
-                rules_accepted: None,
-                trial: None,
-                created_at: tx.now(),
-                updated_at: tx.now(),
-                closed_at: None,
-                landed: None,
-                reverts: None,
-            };
-            life::take_up(tx, &mut p, head, Why::Opened)?;
-            if p.trial.as_ref().is_some_and(|t| t.base == Some(head)) {
-                return Err(Fault::conflict(format!("{} already has every commit of this branch.", p.into)));
-            }
-            Ok(p)
-        })?;
-        let mut p = p;
-        p.after = waits(tx, &p, after)?;
-        save(tx, &mut p)?;
-        let e = Created { pull: p.id, repo: p.repo.clone(), into: p.into.clone(), draft: i.draft };
-        tx.emit(&p.scope(), &p.subject(), &e)?;
+        let p = open(tx, i, None)?;
         show(tx, p)
     }
 }
+/// Opens one, perhaps to take back another.
+pub(crate) fn open(tx: &mut Tx, i: CreateIn, reverts: Option<u64>) -> Result<Pull, Fault> {
+    let repo = code::ops::find(tx, &i.repo)?;
+    let from = i.from_repo.as_deref().map(|r| code::ops::find(tx, r)).transpose()?.unwrap_or_else(|| repo.clone());
+    tx.allow(Action::Comment, &repo.scope())?;
+    if repo.state != code::model::RepoState::Active {
+        return Err(Fault::conflict("This repository is archived. Someone who manages it can open it again."));
+    }
+    let into = i.into.unwrap_or_else(|| repo.default_branch.clone());
+    let title = title(&i.title)?;
+    let closes = tickets(tx, i.closes)?;
+    intent(&i.description, &closes)?;
+    let head = change::tip(tx, &from, &i.branch)?
+        .ok_or_else(|| Fault::not_found("branch with that name to take the change from"))?;
+    if change::tip(tx, &repo, &into)?.is_none() {
+        return Err(Fault::not_found("branch with that name to merge into"));
+    }
+    if (&from.id, &i.branch) == (&repo.id, &into) {
+        return Err(Fault::invalid("A pull request goes from one branch to another. Choose a different one."));
+    }
+    alone(tx, &Branch { repo: from.id.clone(), branch: i.branch.clone() }, &repo.id, &into)?;
+    let after = i.after;
+    let origin = tx.origin(&repo.scope(), &[&title, &i.description], None)?;
+    let write = tx.level(&repo.scope())? >= Level::Write;
+    let who = tx.actor().clone();
+    let p = tx.as_system("whoever may comment here may propose a change", |tx| {
+        let mut p = Pull {
+            id: number(tx)?,
+            repo: repo.id.clone(),
+            title,
+            description: i.description,
+            content: origin.clone(),
+            origin,
+            author: who.author(),
+            asked_by: who.asked_by.clone(),
+            state: if i.draft { State::Draft } else { State::Open },
+            from: Branch { repo: from.id, branch: i.branch },
+            into,
+            head,
+            versions: 0,
+            contributors: Default::default(),
+            described: head,
+            closes,
+            links_count: write,
+            after: vec![],
+            reviewers: vec![],
+            auto: None,
+            needs_work: i.draft,
+            rules_accepted: None,
+            trial: None,
+            created_at: tx.now(),
+            updated_at: tx.now(),
+            closed_at: None,
+            landed: None,
+            reverts,
+        };
+        life::take_up(tx, &mut p, head, Why::Opened)?;
+        if p.trial.as_ref().is_some_and(|t| t.base == Some(head)) {
+            return Err(Fault::conflict(format!("{} already has every commit of this branch.", p.into)));
+        }
+        Ok(p)
+    })?;
+    let mut p = p;
+    p.after = waits(tx, &p, after)?;
+    save(tx, &mut p)?;
+    let e = Created { pull: p.id, repo: p.repo.clone(), into: p.into.clone(), draft: i.draft };
+    tx.emit(&p.scope(), &p.subject(), &e)?;
+    Ok(p)
+}
 /// One open pull request for each pair of branches, so that nobody reviews the same thing twice.
-fn alone(v: &View, from: &Branch, repo: &str, into: &str) -> Result<(), Fault> {
+pub(crate) fn alone(v: &View, from: &Branch, repo: &str, into: &str) -> Result<(), Fault> {
     let open = v.by::<Pull>("from", &(&from.repo, &from.branch), None, usize::MAX)?.items;
     match open.iter().find(|p| p.repo == repo && p.into == into) {
         Some(p) => Err(Fault::conflict(format!("Pull request {} already proposes this branch for {into}.", p.id))
@@ -422,8 +415,89 @@ impl Query for Commits {
     }
 }
 
+/// How a check has settled on the contents that would land.
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "PullCheckState")]
+pub enum CheckState {
+    /// It has not settled on exactly these contents yet.
+    Waiting,
+    Passed,
+    Failed,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "PullCheck")]
+pub struct CheckView {
+    pub check: String,
+    pub state: CheckState,
+    /// A branch rule asks for it.
+    pub required: bool,
+    pub run: Option<String>,
+    /// Milliseconds since 1970.
+    pub at: Option<u64>,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct ChecksOut {
+    /// All the files as they would be on the target branch, or as they were when it merged. Absent
+    /// while the two sides do not go together.
+    pub tree: Option<Oid>,
+    /// Where the target branch was for that.
+    pub onto: Option<Oid>,
+    pub checks: Vec<CheckView>,
+}
+operation!(Checks: Which => ChecksOut, "pulls.checks", "Checks", "How each check settled on exactly what this pull request would leave on its target branch, and which ones are required.");
+impl Query for Checks {
+    fn run(v: &View, i: Which) -> Result<ChecksOut, Fault> {
+        let p = get(v, i.pull)?;
+        let repo = change::repo(v, &p.repo)?;
+        let (tree, onto) = match &p.landed {
+            Some(l) => (Some(repo.reader(v)?.commit(l.commit).map_err(code::packs::fault)?.tree), Some(l.before)),
+            None => {
+                // What it says is only about where the two are now.
+                let now = p.trial.as_ref().filter(|t| t.head == p.head);
+                (now.and_then(|t| t.tree), now.map(|t| t.onto))
+            }
+        };
+        let required: std::collections::BTreeSet<String> =
+            code::gate::rules_for(v, &repo, &p.into)?.into_iter().flat_map(|r| r.rule.checks).collect();
+        let settled = match tree {
+            Some(t) => v.list::<code::checks::CheckResult>(&(&repo.id, t.to_string()), None, usize::MAX)?.items,
+            None => vec![],
+        };
+        let waiting = required.iter().filter(|c| !settled.iter().any(|s| s.check == **c));
+        let mut checks: Vec<CheckView> = waiting
+            .map(|c| CheckView { check: c.clone(), state: CheckState::Waiting, required: true, run: None, at: None })
+            .collect();
+        checks.extend(settled.into_iter().map(|s| CheckView {
+            state: if s.passed { CheckState::Passed } else { CheckState::Failed },
+            required: required.contains(&s.check),
+            check: s.check,
+            run: Some(s.run),
+            at: Some(s.at),
+        }));
+        // What needs attention first.
+        checks.sort_by_key(|c| (c.state != CheckState::Failed, c.state != CheckState::Waiting, c.check.clone()));
+        Ok(ChecksOut { tree, onto, checks })
+    }
+}
+
+operation!(History: HistoryIn => Vec<Happened>, "pulls.history", "History", "Everything that happened to a pull request, latest first, with who did it, for whom, and through which route.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "PullHistoryIn")]
+pub struct HistoryIn {
+    pub pull: u64,
+    /// Continue before this log position, from the last one you saw.
+    #[serde(default)]
+    pub before: Option<u64>,
+}
+impl Query for History {
+    fn run(v: &View, i: HistoryIn) -> Result<Vec<Happened>, Fault> {
+        v.history(&get(v, i.pull)?.subject(), i.before, 50)
+    }
+}
+
 /// One the actor wrote, or could write to.
-fn mine(tx: &Tx, id: u64) -> Result<Pull, Fault> {
+pub(crate) fn mine(tx: &Tx, id: u64) -> Result<Pull, Fault> {
     let p = get(tx, id)?;
     if !p.is_author(&tx.actor().member) {
         tx.require(&p.scope(), Level::Write)?;
@@ -640,7 +714,7 @@ impl Command for SetAsideReview {
         if p.state.is_finished() {
             return Err(Fault::conflict("This pull request is finished, and its reviews stay as they were."));
         }
-        r.set_aside = Some(SetAside { by: tx.actor().member.clone(), reason: i.reason, at: tx.now() });
+        r.set_aside = Some(SetAside { by: tx.actor().author(), reason: i.reason, at: tx.now() });
         tx.as_system("their own review", |tx| tx.put(&r))?;
         tx.emit(&p.scope(), &p.subject(), &ReviewSetAside { pull: p.id, repo: p.repo.clone(), review: r.id })?;
         show(tx, p)
@@ -679,8 +753,24 @@ impl Command for AskReview {
                     tx.as_system("asking again answers what they said before", |tx| tx.put(&r))?;
                 }
             }
+            if let Subject::Team(t) = &who {
+                let some = tx.as_system("the team shares its reviews", |tx| crate::reviewers::chosen(tx, &p, t))?;
+                for m in some.into_iter().flatten() {
+                    let who = Subject::Member(m);
+                    p.reviewers.push(Asked {
+                        who: who.clone(),
+                        by: tx.actor().author(),
+                        at: tx.now(),
+                        team: Some(t.clone()),
+                    });
+                    tx.emit(&p.scope(), &p.subject(), &ReviewAsked { pull: p.id, repo: p.repo.clone(), who })?;
+                }
+                if p.reviewers.iter().any(|a| a.team.as_ref() == Some(t)) {
+                    continue;
+                }
+            }
             let e = ReviewAsked { pull: p.id, repo: p.repo.clone(), who: who.clone() };
-            p.reviewers.push(Asked { who, by: tx.actor().member.clone(), at: tx.now() });
+            p.reviewers.push(Asked { who, by: tx.actor().author(), at: tx.now(), team: None });
             tx.emit(&p.scope(), &p.subject(), &e)?;
         }
         save(tx, &mut p)?;
@@ -715,7 +805,7 @@ impl Command for AcceptRules {
     fn run(tx: &mut Tx, i: Exactly) -> Result<Detail, Fault> {
         let mut p = exactly(tx, &i)?;
         tx.allow(Action::AcceptRuleChange, &p.scope())?;
-        p.rules_accepted = Some(RulesAccepted { by: tx.actor().member.clone(), head: p.head, at: tx.now() });
+        p.rules_accepted = Some(RulesAccepted { by: tx.actor().author(), head: p.head, at: tx.now() });
         save(tx, &mut p)?;
         tx.emit(&p.scope(), &p.subject(), &Accepted { pull: p.id, repo: p.repo.clone(), head: p.head })?;
         show(tx, p)
@@ -761,9 +851,8 @@ impl Command for Merge {
                 ));
             }
             tx.allow(Action::AcceptRuleChange, &p.scope())?;
-            let by = tx.actor().member.clone();
-            asking.waived_by = Some(by.clone());
-            bypass = Some(Bypass { by, reason });
+            asking.waived_by = Some(tx.actor().member.clone());
+            bypass = Some(Bypass { by: tx.actor().author(), reason });
         }
         life::merge(tx, &mut p, &asking, bypass)?;
         show(tx, p)

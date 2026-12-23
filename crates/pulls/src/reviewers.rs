@@ -1,0 +1,166 @@
+//! Who should review (PR-7): suggestions with their reasons, and teams that hand reviews out by
+//! themselves.
+
+use crate::change;
+use crate::model::*;
+use crate::ops::Which;
+use code::packs::fault;
+use kernel::access::TeamMember;
+use kernel::*;
+use objects::{Oid, Source, diff};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub fn register(r: Registry) -> Registry {
+    r.query::<Suggest>().query::<GetSharing>().command::<Share>()
+}
+
+/// How many open pull requests wait for someone's review.
+fn load(v: &View, member: &str) -> Result<u32, Fault> {
+    let all = v.by::<Pull>("reviewer", &("member", member), None, 1000)?.items;
+    Ok(all.iter().filter(|p| p.state != State::Draft).count() as u32)
+}
+/// Whose approval could count: they can write, take part, and did not work on it.
+fn could(v: &View, p: &Pull, member: &str) -> Result<Option<Member>, Fault> {
+    let Some(m) = v.get::<Member>(&member.to_owned())?.filter(|m| m.active) else { return Ok(None) };
+    let worked = p.is_author(member) || p.contributors.iter().any(|c| c.member == member);
+    let write = v.level_for(&Actor::member(member, "system"), &p.scope())? >= Level::Write;
+    Ok((write && !worked).then_some(m))
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
+pub struct Suggested {
+    pub member: String,
+    /// Merged pull requests that changed the same files, which they wrote or approved.
+    pub knows: u32,
+    /// How many of the files that is.
+    pub files: u32,
+    /// Open pull requests that wait for their review.
+    pub waiting: u32,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct SuggestOut {
+    /// Best first, 5 at most.
+    pub reviewers: Vec<Suggested>,
+}
+operation!(Suggest: Which => SuggestOut, "pulls.suggest_reviewers", "Suggest reviewers", "People who know the files a pull request changes and are not too busy with other reviews, with the reasons.");
+impl Query for Suggest {
+    fn run(v: &View, i: Which) -> Result<SuggestOut, Fault> {
+        let p = get(v, i.pull)?;
+        let known = v.as_system("who knows the files, from this repository alone", |v| who_knows(v, &p))?;
+        let mut out = Vec::new();
+        for (member, (knows, files)) in known {
+            // Only members whom the reader can see.
+            if v.get::<Member>(&member)?.is_none() {
+                continue;
+            }
+            let s = v.as_system("how busy they are, as a number", |v| {
+                let fits = could(v, &p, &member)?.is_some_and(|m| !m.is_agent());
+                Ok(if fits { Some(load(v, &member)?) } else { None })
+            })?;
+            let asked = p.reviewers.iter().any(|a| a.who == Subject::Member(member.clone()));
+            if let Some(waiting) = s.filter(|_| !asked) {
+                out.push(Suggested { member, knows, files, waiting });
+            }
+        }
+        // Each review they still owe weighs as much as one file they know.
+        out.sort_by_key(|s| (i64::from(s.waiting) - i64::from(s.files), u32::MAX - s.knows, s.member.clone()));
+        out.truncate(5);
+        Ok(SuggestOut { reviewers: out })
+    }
+}
+/// Members with how often and in how many of the files they had a part, as author or approver of
+/// what was merged lately.
+fn who_knows(v: &View, p: &Pull) -> Result<BTreeMap<String, (u32, u32)>, Fault> {
+    /// Further back says little about who knows a file now.
+    const LATELY: usize = 100;
+    let Some(t) = &p.trial else { return Ok(BTreeMap::new()) };
+    let repo = change::repo(v, &p.repo)?;
+    let s = repo.reader(v)?;
+    let paths = |a: Option<Oid>, b: Oid| -> Result<BTreeSet<String>, Fault> {
+        let tree = |c| s.commit(c).map(|c| c.tree).map_err(fault);
+        let changes = diff::trees(&s, a.map(tree).transpose()?, Some(tree(b)?)).map_err(fault)?;
+        Ok(changes.into_iter().map(|c| c.path).collect())
+    };
+    let mine = paths(t.base, p.head)?;
+    let mut had: BTreeMap<String, (u32, BTreeSet<String>)> = BTreeMap::new();
+    for l in v.by::<Pull>("repo", &(&p.repo, true), None, LATELY)?.items {
+        let Some(landed) = &l.landed else { continue };
+        let both: Vec<String> = paths(Some(landed.before), landed.commit)?.intersection(&mine).cloned().collect();
+        if both.is_empty() {
+            continue;
+        }
+        let approved = crate::count::reviews(v, l.id)?.into_iter().filter(|r| r.verdict == Verdict::Approve);
+        let who: BTreeSet<String> = approved.map(|r| r.by.member).chain([l.author.member.clone()]).collect();
+        for m in who {
+            let e = had.entry(m).or_default();
+            e.0 += 1;
+            e.1.extend(both.iter().cloned());
+        }
+    }
+    Ok(had.into_iter().map(|(m, (n, files))| (m, (n, files.len() as u32))).collect())
+}
+
+/// A team that hands each review it is asked for to some of its members.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "TeamReviews")]
+pub struct Sharing {
+    pub team: String,
+    /// How many members review each pull request. `0` leaves it to the team as a whole.
+    pub each: u32,
+    /// Members who are not chosen for now.
+    pub skip: Vec<String>,
+}
+impl Record for Sharing {
+    const TABLE: &'static str = "team_reviews";
+    const WRITE: Level = Level::Manage;
+    type Key = String;
+    fn key(&self) -> String {
+        self.team.clone()
+    }
+    fn scope(&self) -> Scope {
+        Scope::team(&self.team)
+    }
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct WhichTeam {
+    pub team: String,
+}
+operation!(GetSharing: WhichTeam => Sharing, "pulls.team_reviews", "How a team shares reviews", "Whether a team hands reviews to its members by itself, and to how many.");
+impl Query for GetSharing {
+    fn run(v: &View, i: WhichTeam) -> Result<Sharing, Fault> {
+        v.require(&Scope::team(&i.team), Level::Read)?;
+        Ok(v.get::<Sharing>(&i.team)?.unwrap_or(Sharing { team: i.team, each: 0, skip: vec![] }))
+    }
+}
+operation!(Share: Sharing => Sharing, "pulls.set_team_reviews", "Share reviews in a team", "Hands each review a team is asked for to its members who have the fewest waiting.");
+impl Command for Share {
+    fn run(tx: &mut Tx, i: Sharing) -> Result<Sharing, Fault> {
+        tx.require(&i.scope(), Level::Manage)?;
+        if i.each > 10 {
+            return Err(Fault::invalid("At most 10 members review one pull request."));
+        }
+        tx.put(&i)?;
+        let e = SharingChanged { team: i.team.clone(), each: i.each };
+        tx.emit(&i.scope(), &format!("team:{}", i.team), &e)?;
+        Ok(i)
+    }
+}
+/// The members a team gives this review to (as the system). `None` if it does not do that, or if
+/// nobody in it could.
+pub(crate) fn chosen(v: &View, p: &Pull, team: &str) -> Result<Option<Vec<String>>, Fault> {
+    let Some(s) = v.get::<Sharing>(&team.to_owned())?.filter(|s| s.each > 0) else { return Ok(None) };
+    let mut all = Vec::new();
+    for m in v.list::<TeamMember>(&(team,), None, usize::MAX)?.items {
+        let asked = p.reviewers.iter().any(|a| a.who == Subject::Member(m.member.clone()));
+        if !s.skip.contains(&m.member) && !asked && could(v, p, &m.member)?.is_some_and(|m| !m.is_agent()) {
+            // Between equals, a different one for each pull request.
+            let turn = kernel::log::sha256_hex(format!("{}/{}", p.id, m.member).as_bytes());
+            all.push((load(v, &m.member)?, turn, m.member));
+        }
+    }
+    all.sort();
+    all.truncate(s.each as usize);
+    Ok((!all.is_empty()).then(|| all.into_iter().map(|a| a.2).collect()))
+}
