@@ -1,10 +1,10 @@
 import { BookCheck, FolderGit2 } from "lucide-react";
 import { useState } from "react";
-import { Link, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
 import { fileUrl, useRead } from "../../api/client";
 import type { ClaimPoint, Ops } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { Act, By, CheckField, Facts, Form, FormButton, Loaded, More, Notice, ObjectPage, Page, Picker, Reference, Row, Rows, Said, Section, Side, StatusMark, Tabs, Tag, TextField, Time, type Crumb, useMembers, Who } from "../../ui";
+import { Act, By, CheckField, Facts, Form, FormButton, Loaded, More, Notice, ObjectPage, Page, Picker, Reference, Row, Rows, Section, Side, StatusMark, Tabs, Tag, TextField, Time, type Crumb, useMembers, Who } from "../../ui";
 import { BatchRow } from "./Batch";
 import { Custom } from "./Custom";
 import { Claim, From } from "./Claim";
@@ -376,42 +376,10 @@ function Comparison() {
   );
 }
 
-/** The evidence of a pull request, with what it is for. */
+/** Links from before pull requests had a page of their own, where their evidence comes first. */
 function Change() {
   const { pull = "" } = useParams();
-  const read = useRead("pulls.get", { pull: Number(pull) });
-  return (
-    <Loaded read={read}>
-      {({ pull: p }) => (
-        <ObjectPage
-          subject={`pull:${p.id}`}
-          title={p.title}
-          crumbs={[home]}
-          facts={<span className="from">{rich("{who} wants to put {from} into {into}", { who: <By of={p.author} />, from: <span className="mono">{p.from.branch}</span>, into: <span className="mono">{p.into}</span> })}</span>}
-        >
-          <EvidenceView
-            subject={`pull:${p.id}`}
-            intent={
-              p.description || p.closes.length > 0 ? (
-                <>
-                  {p.description && <Said text={p.description} />}
-                  {p.closes.length > 0 && (
-                    <ul className="plain-list" aria-label={t("Tickets it closes")}>
-                      {p.closes.map((id) => (
-                        <li key={id}>
-                          <Reference subject={`ticket:${id}`} />
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </>
-              ) : undefined
-            }
-          />
-        </ObjectPage>
-      )}
-    </Loaded>
-  );
+  return <Navigate to={`/pulls/${pull}`} replace />;
 }
 /** What is proposed to a repository, as a way to its evidence. */
 function Proposed(p: { repo: string }) {
@@ -421,7 +389,7 @@ function Proposed(p: { repo: string }) {
     <Section title={t("Pull requests")}>
       <Rows label={t("Pull requests")}>
         {read.data.items.map(({ pull: x }) => (
-          <Row key={x.id} to={`/evidence/pull/${x.id}`} title={x.title} lead={<span className="mono muted">{x.id}</span>} meta={<Time at={x.updated_at} />} />
+          <Row key={x.id} to={`/pulls/${x.id}`} title={x.title} lead={<span className="mono muted">{x.id}</span>} meta={<Time at={x.updated_at} />} />
         ))}
       </Rows>
     </Section>

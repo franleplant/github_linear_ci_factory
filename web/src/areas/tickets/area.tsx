@@ -20,7 +20,7 @@ export const tickets: Area = {
       icon: CircleDot,
       to: (id) => `/tickets/t/${id}`,
       happened: (what) => sentence(what, what.event.subject.slice("ticket:".length)),
-      written: /(?<![\w&/#])#([0-9a-z]{5,12})\b/,
+      written: /(?<![\w&/#])#((?=\d*[a-z])[0-9a-z]{5,12})\b/,
       look: async (id) => {
         const { ticket } = await call("tickets.get", { ticket: id });
         return { title: ticket.title, status: <State ticket={ticket} /> };

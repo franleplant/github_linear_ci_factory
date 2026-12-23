@@ -470,7 +470,7 @@ It answers:
 ```sh
 plumbline code create web --description "The shop's website" --visibility private
 REPO=$(plumbline code create web --visibility private --only id)
-WEB=$(plumbline code create web --visibility private --only id)
+plumbline code create shop
 ```
 
 ## New release
@@ -1516,6 +1516,7 @@ It answers:
 
 ```sh
 plumbline code repository web
+SHOP=$(plumbline code repository shop --only id)
 ```
 
 ## Restore repository
