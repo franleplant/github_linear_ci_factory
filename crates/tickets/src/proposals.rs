@@ -106,10 +106,8 @@ impl Command for Ask {
         if i.goal.trim().is_empty() || i.goal.len() > 50_000 {
             return Err(Fault::invalid("Say what the goal is, in at most 50,000 bytes."));
         }
-        if let Some(w) = &i.writer
-            && !tx.get::<Member>(w)?.is_some_and(|m| m.active)
-        {
-            return Err(Fault::not_found("such active member"));
+        if let Some(w) = &i.writer {
+            crate::ops::check_member(tx, w, &team)?;
         }
         let p = Proposal {
             id: tx.new_id()[..8].to_owned(),

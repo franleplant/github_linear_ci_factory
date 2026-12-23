@@ -442,3 +442,20 @@ fn ready_work_is_exactly_what_fits_in_the_order_it_says() {
     }
     assert!(compared > 300, "the requests have to find something: {compared}");
 }
+
+#[test]
+fn an_agent_with_one_team_gives_its_tickets_to_those_who_work_there_and_to_nobody_else() {
+    let o = Org::new();
+    let (planner, builder) = (o.joins("Planner", "agent"), o.joins("Builder", "agent"));
+    // Someone of the same organization who cannot read this team.
+    let guest = text(&o.ok("access.add_member", json!({ "name": "Guest", "kind": "person" }))["id"]);
+    o.ok("access.set_role", json!({ "member": guest, "role": "guest" }));
+    let only = Caps { places: [(Scope::team("core"), Level::Write)].into(), ..Caps::only(Level::None) };
+    let planner = Actor { caps: vec![only], ..planner };
+    let t = o.ticket("Mend the scale", json!({}));
+    o.at(&planner, "tickets.update", json!({ "ticket": t, "assignee": builder.member })).unwrap();
+    assert_eq!(o.detail(&t)["ticket"]["assignee"], json!(builder.member));
+    // The same words as for someone who does not exist, so it tells nothing about them.
+    let said = |id: &str| o.at(&planner, "tickets.update", json!({ "ticket": t, "assignee": id })).unwrap_err().message;
+    assert_eq!(said(&guest), said("nobody"));
+}

@@ -1,7 +1,7 @@
 name = "Resolve a merge conflict"
 about = "When a pull request no longer fits its target branch, brings both changes together and tests the result."
 group = "code"
-asks = ["repo"]
+asks = ["team", "repo"]
 at = "repo"
 
 [[agents]]
@@ -24,6 +24,7 @@ Look for places that merged without a conflict but no longer go together, such a
 Run the tests, push, and say which conflicts there were and how you resolved each.
 """
 [may]
+read = ["<<team>>"]
 write = ["<<repo>>"]
 [limits]
 dollars = 4
@@ -41,6 +42,7 @@ overlap = "skip"
 per_hour = 10
 
 [may]
+read = ["<<team>>"]
 write = ["<<repo>>"]
 when_untrusted = []
 
