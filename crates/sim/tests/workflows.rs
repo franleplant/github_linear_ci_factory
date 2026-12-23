@@ -114,7 +114,7 @@ fn steps_of_each_kind_go_in_order_side_by_side_or_for_each_item() {
         r#"
 name = 'All'
 on = [{{ by_hand = true }}]
-may = {{ write = ['team:core'], reach = ['site.example'] }}
+may = {{ write = ['team:core'], reach = ['site.example'], when_untrusted = ['tickets.create'] }}
 [[steps]]
 id = 'first'
 run = 'first'
