@@ -94,6 +94,11 @@ impl Snapshot for Reader<'_, '_> {
         let rows = self.rows("select value from pair where realm = $1 and key = $2", &[&self.realm, &key])?;
         Ok(rows.first().map(|r| r.get(0)))
     }
+    fn get_many(&self, keys: &[Vec<u8>]) -> Result<Pairs, StoreError> {
+        let rows =
+            self.rows("select key, value from pair where realm = $1 and key = any($2)", &[&self.realm, &keys])?;
+        Ok(rows.iter().map(|r| (r.get(0), r.get(1))).collect())
+    }
     fn scan(&self, prefix: &[u8], after: Option<&[u8]>, limit: usize) -> Result<Pairs, StoreError> {
         let rows = self.rows(
             "select key, value from pair where realm = $1 and key >= $2 and ($3::bytea is null or key > $3)

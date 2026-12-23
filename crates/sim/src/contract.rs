@@ -49,9 +49,14 @@ pub fn check(store: &dyn Store, realm: &str) {
             seq -= 1;
         }
         let (key, prefix, after, limit) = (bytes(&mut rng), bytes(&mut rng), bytes(&mut rng), 1 + rng.below(5));
+        let several: Vec<Vec<u8>> = (0..rng.below(5)).map(|_| bytes(&mut rng)).collect();
         let see = |s: &dyn Snapshot| {
+            let mut many = s.get_many(&several)?;
+            many.sort();
+            many.dedup();
             Ok::<_, StoreError>((
                 s.get(&key)?,
+                many,
                 s.scan(&prefix, None, limit)?,
                 s.scan(&prefix, Some(&after), limit)?,
                 s.scan(&[], None, 1000)?,

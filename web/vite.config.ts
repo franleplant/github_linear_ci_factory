@@ -5,5 +5,5 @@ import { defineConfig } from "vite";
 const server = "http://localhost:8080";
 export default defineConfig({
   plugins: [react()],
-  server: { proxy: { "/api": server, "/mcp": server, "/sign-in": server, "/sign-out": server, "/auth": server, "/files": server, "/scim": server } },
+  server: { proxy: { "/api": server, "/mcp": server, "/sign-in": server, "/sign-out": server, "/auth": server, "/files": server, "/raw": server, "/git": server, "/scim": server } },
 });
