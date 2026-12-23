@@ -1,0 +1,37 @@
+use crate::access::Scope;
+use crate::key::{self, KeyPart};
+use rules::access::Level;
+use serde::{Serialize, de::DeserializeOwned};
+
+/// Something stored. Its place decides who can see it, and its indexes are kept in step by the
+/// kernel, so an area cannot save one without the other.
+pub trait Record: Serialize + DeserializeOwned + Clone {
+    const TABLE: &'static str;
+    /// The level needed on the record's place to save or remove it.
+    const WRITE: Level = Level::Write;
+    type Key: KeyPart;
+
+    fn key(&self) -> Self::Key;
+    fn scope(&self) -> Scope;
+    /// Named orders in which the record can also be found. See [`index`].
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        Vec::new()
+    }
+}
+
+/// One entry for [`Record::indexes`].
+pub fn index(name: &'static str, parts: impl KeyPart) -> (&'static str, Vec<u8>) {
+    (name, key::encode(&parts))
+}
+
+pub(crate) fn primary<R: Record>(k: &impl KeyPart) -> Vec<u8> {
+    key::encode(&("r", R::TABLE, k))
+}
+pub(crate) fn primary_prefix<R: Record>(p: &impl KeyPart) -> Vec<u8> {
+    key::encode(&("r", R::TABLE, p))
+}
+pub(crate) fn secondary<R: Record>(name: &str, parts: &[u8]) -> Vec<u8> {
+    let mut out = key::encode(&("i", R::TABLE, name));
+    out.extend(parts);
+    out
+}

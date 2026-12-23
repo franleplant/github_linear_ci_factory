@@ -1,0 +1,75 @@
+# Proof strategy
+
+Plumbline's own evidence follows the rules Plumbline applies to its users: say exactly how strong it is, tie it to the code, and make weakening visible (PRODUCT.md, section 9).
+
+## The ladder
+
+Each guarantee is supported from both ends: a proof that the rule is right, and evidence that the shipped code follows it.
+
+| Step | Question it answers | Tool | Where |
+|---|---|---|---|
+| 1. Protocol | Does it stay right when messages are lost, servers die, and things overlap? | TLA+ with TLC | `spec/tla` |
+| 2. Rule | Is the rule right for every size? | Lean, no `sorry`, no added axioms | `spec/lean` |
+| 3. Same rule in Rust | Does the shipped function hold for all inputs within a bound? | Kani, on the shipped code | `crates/rules` |
+| 4. Code against model | Does the product answer as the model does? | Random commands to both the Rust and the compiled Lean model | `crates/sim`, `spec` |
+| 5. Behaviour under failure | Does it hold with crashes, lost replies, repeats, and jumps in time? | Deterministic simulation, one seed per history | `crates/sim` |
+| 6. Real parts | Do Postgres, Git, and containers behave as simulated? | One contract run against both, and tests with real threads | `crates/store-pg` |
+| 7. Whole product | Does it work for a person and an agent? | Scripted recordings of the real product | `web/e2e` |
+
+Steps 3 to 7 are about the code. Steps 1 and 2 are about a model, and count only together with step 4.
+
+## Guarantees
+
+| | Rule lives in | Proved or checked by | Code is tied to it by |
+|---|---|---|---|
+| G1, G2 merges | `rules::queue` | Lean for one step, TLA+ for testing several entries at once and recovery | Oracle, simulation with real Git |
+| G3 leases | `rules::lease` | Kani, Lean, TLA+ for time and lost replies | Simulation, 1,000 real threads |
+| G4, G5 readiness | `rules::graph` | Lean: with no cycle and unfinished work, something is ready | Random graphs, oracle |
+| G6, G7 evidence | `rules::evidence` | Lean and Kani over all levels and results | Adapters tested on real tool output, including broken and cut-off output |
+| G8, G9 access | `rules::access`, `kernel::tx` | Kani and Lean for the rule | The types: areas cannot reach storage unchecked. The same question about hidden and missing things, asked of every operation |
+| G10, G11 runs | `rules::runs`, `kernel::outbox` | TLA+ | Simulation that kills workers and repeats results |
+| G12 chat | `kernel` log order | TLA+ for reconnecting | Simulation of clients that drop out |
+| G13 history | `kernel::log` | Lean for the chain | Altering every record in turn, database trigger |
+| G14 secrets | `rules::trust`, runner | Lean for who may get one | Planted secrets searched for in every output |
+| G15 parity | operation registry | By construction | The same requests over each route |
+| G16 budgets | `rules::budget` | Kani and Lean: set aside, spent, and left always add up | Simulation with runs in parallel |
+
+## Rules for everyone building
+
+1. **A rule that matters to a guarantee goes in `crates/rules`**, with a Kani proof. No copies in an area.
+2. **Every area adds a simulation** in `crates/sim`: a small model, written separately from the product, that predicts each answer. It has to count the interesting cases it reached, and fail if there were too few.
+3. **Show that a check can fail.** Break the code on purpose once, see the check catch it, and say so in the pull request.
+4. **A bug found later becomes a seed or a test** before it is fixed.
+5. **Anything visible gets a recording** from a script in `web/e2e`.
+6. **Weakening a check needs its own pull request** that says why: fewer cases, a smaller bound, a skipped test, a changed claim.
+
+## Claims
+
+`proof/claims/*.toml` lists what we claim, one file for each area so that threads do not collide.
+
+```toml
+[[claim]]
+supports = ["G3", "TKT-11"]          # ids in PRODUCT.md
+claim = "A claim never displaces a valid hold."
+level = "checked_within_limits"      # proved, checked_within_limits, tested, demonstrated
+covers = "code"                      # or "model"
+file = "crates/rules/src/lease.rs"
+check = "a_claim_never_displaces_a_valid_hold"   # its name in that file
+limits = "All inputs, for one step."  # required: there is always something
+completes = true                     # only when nothing is left to build or show
+```
+
+`cargo xtask evidence` checks that each points at a real requirement and a real check, and lists what is missing. `cargo xtask evidence --complete` fails until every requirement is complete and every guarantee has both ends. That command passing is part of the definition of done.
+
+It cannot tell whether a check shows what its claim says. That needs a reader, and is what review of a claims file is for.
+
+## The oracle
+
+`spec` builds a program from the Lean rules. It reads one JSON object per line and answers each:
+
+```text
+{"now":5,"actor":"s1","op":"ticket.claim","input":{"ticket":"t1"}}
+{"ok":true,"state":{...}}   or   {"ok":false,"refused":"not_ready","state":{...}}
+```
+
+A refusal leaves the state as it was, and `{"op":"reset"}` starts again. The simulation sends the same commands to Plumbline and to the oracle and compares both answers. TLA+ histories are exported as action lists under `spec/traces` and replayed the same way.

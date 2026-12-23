@@ -1,0 +1,384 @@
+// Written by `cargo xtask generate` from the operation registry. Do not edit.
+
+/** A limit on what a token or a run may do, whoever is behind it. */
+export type Caps = {
+  /** The limit for places not listed in `places`. */
+  elsewhere: LevelName;
+  places: Record<string, LevelName>;
+};
+/** A time-limited hold on a ticket. */
+export type Hold = {
+  /** Quote this to act as the holder. It goes up each time the ticket is claimed. */
+  epoch: number;
+  holder: string;
+  /** Milliseconds since 1970. Absent when the hold does not run out. */
+  until?: number | null;
+};
+export type LevelName = "none" | "read" | "write" | "manage";
+export type LinkKind = "blocked_by" | "child_of";
+export type Member = {
+  active: boolean;
+  id: string;
+  kind: MemberKind;
+  name: string;
+  role: RoleName;
+  /** The person accountable for an agent. An agent without one can do nothing (ACC-5). */
+  sponsor?: string | null;
+};
+export type MemberKind = "person" | "agent";
+/** A place and its visibility. */
+export type Place = {
+  name: string;
+  scope: Scope;
+  visibility: VisibilityName;
+};
+export type RoleName = "owner" | "admin" | "member" | "guest" | "outsider";
+/** A place with its own access: `org`, `team:…`, `repo:…`, `channel:…`, `member:…`. Everything stored is in exactly one, and access is never set on anything smaller. */
+export type Scope = string;
+export type Status = "backlog" | "not_started" | "in_progress" | "done" | "cancelled";
+export type Subject = {
+  member: string;
+} | {
+  team: string;
+};
+export type Ticket = {
+  /** How many times it has been claimed. */
+  claims: number;
+  created_at: number;
+  created_by: string;
+  /** The log position it was created at, which orders tickets of the same priority. */
+  created_seq: number;
+  description: string;
+  hold?: Hold | null;
+  id: string;
+  parent?: string | null;
+  /** 0 is urgent, 4 is lowest. */
+  priority: number;
+  status: Status;
+  team: string;
+  title: string;
+};
+export type VisibilityName = "public" | "organization" | "private" | "sealed";
+
+export interface Ops {
+  /** Adds a person, or an agent with a sponsor, to the organization. */
+  "access.add_member": { input: {
+  kind: MemberKind;
+  name: string;
+  /** `member` if left out. Only an owner can appoint owners and administrators. */
+  role?: RoleName | null;
+  /** The person accountable for an agent. You, if left out. */
+  sponsor?: string | null;
+}; output: {
+  active: boolean;
+  id: string;
+  kind: MemberKind;
+  name: string;
+  role: RoleName;
+  /** The person accountable for an agent. An agent without one can do nothing (ACC-5). */
+  sponsor?: string | null;
+} };
+  /** Creates a token for signing in from a program, limited to what you choose. */
+  "access.add_token": { input: {
+  caps?: Caps | null;
+  /** Milliseconds since 1970. */
+  expires?: number | null;
+  /** SHA-256, in lower-case hexadecimal, of a random secret of at least 32 bytes. Whoever makes the token keeps the secret; Plumbline never sees it. */
+  hash: string;
+  /** The member it signs in as: you, or an agent you sponsor. You, if left out. */
+  member?: string | null;
+  name: string;
+}; output: {
+  /** Its own limits, and those of the token it was made with, so a limited token cannot make a stronger one. */
+  caps: (Caps)[];
+  /** Milliseconds since 1970. */
+  expires?: number | null;
+  hash: string;
+  member: string;
+  name: string;
+} };
+  /** Creates a team, with you managing it. */
+  "access.create_team": { input: {
+  /** Short lower-case name used in addresses, such as `core`. Cannot be changed. */
+  handle: string;
+  name: string;
+  /** Who can read it without being invited. `organization` if left out. */
+  visibility?: VisibilityName | null;
+}; output: {
+  name: string;
+  scope: Scope;
+  visibility: VisibilityName;
+} };
+  /** Sets what a member or team can do in a team, repository or channel. */
+  "access.give": { input: {
+  /** `none` takes access away. */
+  level: LevelName;
+  place: Scope;
+  to: Subject;
+}; output: {
+  level: LevelName;
+  scope: Scope;
+  subject: Subject;
+} };
+  /** The member you are signed in as. */
+  "access.me": { input: Record<string, never>; output: {
+  active: boolean;
+  id: string;
+  kind: MemberKind;
+  name: string;
+  role: RoleName;
+  /** The person accountable for an agent. An agent without one can do nothing (ACC-5). */
+  sponsor?: string | null;
+} };
+  /** Everyone in the organization, people and agents. */
+  "access.members": { input: {
+  /** The `next` value of the page before. */
+  after?: string | null;
+}; output: {
+  items: (Member)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Stops an access token from working, at once. */
+  "access.revoke_token": { input: {
+  hash: string;
+}; output: Record<string, never> };
+  /** The teams you can see. */
+  "access.teams": { input: {
+  /** The `next` value of the page before. */
+  after?: string | null;
+}; output: {
+  items: (Place)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Closes a ticket without doing it. */
+  "tickets.cancel": { input: {
+  /** Needed when you hold it. */
+  epoch?: number | null;
+  ticket: string;
+}; output: {
+  /** How many times it has been claimed. */
+  claims: number;
+  created_at: number;
+  created_by: string;
+  /** The log position it was created at, which orders tickets of the same priority. */
+  created_seq: number;
+  description: string;
+  hold?: Hold | null;
+  id: string;
+  parent?: string | null;
+  /** 0 is urgent, 4 is lowest. */
+  priority: number;
+  status: Status;
+  team: string;
+  title: string;
+} };
+  /** Takes a ticket that is ready, so that nobody else works on it. The answer has the epoch to quote when changing it. */
+  "tickets.claim": { input: {
+  /** How long to hold it without renewing. For agents, 30 if left out. For people, no limit. */
+  minutes?: number | null;
+  ticket: string;
+}; output: {
+  /** How many times it has been claimed. */
+  claims: number;
+  created_at: number;
+  created_by: string;
+  /** The log position it was created at, which orders tickets of the same priority. */
+  created_seq: number;
+  description: string;
+  hold?: Hold | null;
+  id: string;
+  parent?: string | null;
+  /** 0 is urgent, 4 is lowest. */
+  priority: number;
+  status: Status;
+  team: string;
+  title: string;
+} };
+  /** Claims the first ready ticket of a team in one step. No ticket in the answer means nothing is ready. */
+  "tickets.claim_next": { input: {
+  minutes?: number | null;
+  team: string;
+}; output: {
+  ticket?: Ticket | null;
+} };
+  /** Creates a ticket in a team, ready to start unless you put it in the backlog. */
+  "tickets.create": { input: {
+  backlog?: boolean;
+  description?: string;
+  /** 0 is urgent, 4 is lowest. 2 if left out. */
+  priority?: number | null;
+  team: string;
+  title: string;
+}; output: {
+  /** How many times it has been claimed. */
+  claims: number;
+  created_at: number;
+  created_by: string;
+  /** The log position it was created at, which orders tickets of the same priority. */
+  created_seq: number;
+  description: string;
+  hold?: Hold | null;
+  id: string;
+  parent?: string | null;
+  /** 0 is urgent, 4 is lowest. */
+  priority: number;
+  status: Status;
+  team: string;
+  title: string;
+} };
+  /** Marks a ticket you hold as done. */
+  "tickets.finish": { input: {
+  /** From when you claimed it. */
+  epoch: number;
+  ticket: string;
+}; output: {
+  /** How many times it has been claimed. */
+  claims: number;
+  created_at: number;
+  created_by: string;
+  /** The log position it was created at, which orders tickets of the same priority. */
+  created_seq: number;
+  description: string;
+  hold?: Hold | null;
+  id: string;
+  parent?: string | null;
+  /** 0 is urgent, 4 is lowest. */
+  priority: number;
+  status: Status;
+  team: string;
+  title: string;
+} };
+  /** One ticket, what it waits on, and what waits on it. */
+  "tickets.get": { input: {
+  ticket: string;
+}; output: {
+  blocked_by: (Ticket)[];
+  blocks: (Ticket)[];
+  children: (Ticket)[];
+  ticket: Ticket;
+  /** Pass as `expect` when changing the ticket, to be refused if it changed in between. */
+  version: number;
+} };
+  /** Makes a ticket wait on another, or gives it a parent. Refused if work could then never be started. */
+  "tickets.link": { input: {
+  kind: LinkKind;
+  other: string;
+  ticket: string;
+}; output: Record<string, never> };
+  /** A team's tickets, most urgent first and then oldest first. */
+  "tickets.list": { input: {
+  after?: string | null;
+  /** Finished and cancelled tickets instead of open ones. */
+  finished?: boolean;
+  team: string;
+}; output: {
+  items: (Ticket)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Tickets that can be started now: not started, not held, and waiting on nothing. Most urgent first, then oldest. */
+  "tickets.ready": { input: {
+  /** 20 if left out, 100 at most. */
+  limit?: number | null;
+  team: string;
+}; output: {
+  tickets: (Ticket)[];
+} };
+  /** Gives a ticket you hold back, so that someone else can take it. */
+  "tickets.release": { input: {
+  /** From when you claimed it. */
+  epoch: number;
+  ticket: string;
+}; output: {
+  /** How many times it has been claimed. */
+  claims: number;
+  created_at: number;
+  created_by: string;
+  /** The log position it was created at, which orders tickets of the same priority. */
+  created_seq: number;
+  description: string;
+  hold?: Hold | null;
+  id: string;
+  parent?: string | null;
+  /** 0 is urgent, 4 is lowest. */
+  priority: number;
+  status: Status;
+  team: string;
+  title: string;
+} };
+  /** Keeps your hold on a ticket for longer. */
+  "tickets.renew": { input: {
+  epoch: number;
+  minutes?: number | null;
+  ticket: string;
+}; output: {
+  /** How many times it has been claimed. */
+  claims: number;
+  created_at: number;
+  created_by: string;
+  /** The log position it was created at, which orders tickets of the same priority. */
+  created_seq: number;
+  description: string;
+  hold?: Hold | null;
+  id: string;
+  parent?: string | null;
+  /** 0 is urgent, 4 is lowest. */
+  priority: number;
+  status: Status;
+  team: string;
+  title: string;
+} };
+  /** Opens a finished or cancelled ticket again. */
+  "tickets.reopen": { input: {
+  ticket: string;
+}; output: {
+  /** How many times it has been claimed. */
+  claims: number;
+  created_at: number;
+  created_by: string;
+  /** The log position it was created at, which orders tickets of the same priority. */
+  created_seq: number;
+  description: string;
+  hold?: Hold | null;
+  id: string;
+  parent?: string | null;
+  /** 0 is urgent, 4 is lowest. */
+  priority: number;
+  status: Status;
+  team: string;
+  title: string;
+} };
+  /** Removes a link between two tickets. */
+  "tickets.unlink": { input: {
+  kind: LinkKind;
+  other: string;
+  ticket: string;
+}; output: Record<string, never> };
+}
+export type OpName = keyof Ops;
+
+export const ops: Record<OpName, { title: string; about: string; query: boolean; destructive: boolean }> = {
+  "access.add_member": { title: "Add member", about: "Adds a person, or an agent with a sponsor, to the organization.", query: false, destructive: false },
+  "access.add_token": { title: "Create access token", about: "Creates a token for signing in from a program, limited to what you choose.", query: false, destructive: false },
+  "access.create_team": { title: "Create team", about: "Creates a team, with you managing it.", query: false, destructive: false },
+  "access.give": { title: "Give access", about: "Sets what a member or team can do in a team, repository or channel.", query: false, destructive: true },
+  "access.me": { title: "Who am I", about: "The member you are signed in as.", query: true, destructive: false },
+  "access.members": { title: "Members", about: "Everyone in the organization, people and agents.", query: true, destructive: false },
+  "access.revoke_token": { title: "Revoke access token", about: "Stops an access token from working, at once.", query: false, destructive: true },
+  "access.teams": { title: "Teams", about: "The teams you can see.", query: true, destructive: false },
+  "tickets.cancel": { title: "Cancel ticket", about: "Closes a ticket without doing it.", query: false, destructive: false },
+  "tickets.claim": { title: "Claim", about: "Takes a ticket that is ready, so that nobody else works on it. The answer has the epoch to quote when changing it.", query: false, destructive: false },
+  "tickets.claim_next": { title: "Claim next", about: "Claims the first ready ticket of a team in one step. No ticket in the answer means nothing is ready.", query: false, destructive: false },
+  "tickets.create": { title: "New ticket", about: "Creates a ticket in a team, ready to start unless you put it in the backlog.", query: false, destructive: false },
+  "tickets.finish": { title: "Finish", about: "Marks a ticket you hold as done.", query: false, destructive: false },
+  "tickets.get": { title: "Ticket", about: "One ticket, what it waits on, and what waits on it.", query: true, destructive: false },
+  "tickets.link": { title: "Link tickets", about: "Makes a ticket wait on another, or gives it a parent. Refused if work could then never be started.", query: false, destructive: false },
+  "tickets.list": { title: "Tickets", about: "A team's tickets, most urgent first and then oldest first.", query: true, destructive: false },
+  "tickets.ready": { title: "Ready work", about: "Tickets that can be started now: not started, not held, and waiting on nothing. Most urgent first, then oldest.", query: true, destructive: false },
+  "tickets.release": { title: "Release", about: "Gives a ticket you hold back, so that someone else can take it.", query: false, destructive: false },
+  "tickets.renew": { title: "Renew hold", about: "Keeps your hold on a ticket for longer.", query: false, destructive: false },
+  "tickets.reopen": { title: "Reopen", about: "Opens a finished or cancelled ticket again.", query: false, destructive: false },
+  "tickets.unlink": { title: "Remove link", about: "Removes a link between two tickets.", query: false, destructive: false },
+};

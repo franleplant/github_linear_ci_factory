@@ -1,0 +1,85 @@
+//! What every store has to do. Simulation results carry over to a store only because it passes
+//! this too.
+
+use crate::rng::Rng;
+use kernel::Actor;
+use kernel::log::LogRecord;
+use kernel::store::{Commit, MemStore, Snapshot, Store, StoreError};
+
+fn bytes(rng: &mut Rng) -> Vec<u8> {
+    // Few distinct values, with the awkward ones likely, so that keys collide and nest.
+    (0..1 + rng.below(3)).map(|_| [0x00, 0x01, 0x61, 0xfe, 0xff][rng.below(5)]).collect()
+}
+fn record(realm: &str, seq: u64) -> LogRecord {
+    LogRecord {
+        realm: realm.into(),
+        seq,
+        previous: String::new(),
+        at: seq,
+        actor: Actor::nobody("system"),
+        op: "test".into(),
+        events: vec![],
+        hash: format!("{seq}"),
+    }
+}
+
+/// Does the same random things to `store` and to the reference, and compares everything each says.
+pub fn check(store: &dyn Store, realm: &str) {
+    let reference = MemStore::default();
+    let mut rng = Rng(7);
+    let mut seq = 0;
+    for round in 0..150 {
+        let mut commit = Commit::default();
+        for _ in 0..rng.below(6) {
+            commit.writes.insert(bytes(&mut rng), (!rng.one_in(3)).then(|| bytes(&mut rng)));
+        }
+        seq += 1;
+        commit.records.push(record(realm, seq));
+        // One in five changes its mind, which must leave nothing behind.
+        let outcome = rng.below(5);
+        for s in [store, &reference as &dyn Store] {
+            let done = s.transact(realm, &mut |_| match outcome {
+                0 if round % 2 == 0 => Ok(None),
+                0 => Err(StoreError::Unavailable("changed its mind".into())),
+                _ => Ok(Some(commit.clone())),
+            });
+            assert_eq!(done.is_err(), outcome == 0 && round % 2 != 0);
+        }
+        if outcome == 0 {
+            seq -= 1;
+        }
+        let (key, prefix, after, limit) = (bytes(&mut rng), bytes(&mut rng), bytes(&mut rng), 1 + rng.below(5));
+        let see = |s: &dyn Snapshot| {
+            Ok::<_, StoreError>((
+                s.get(&key)?,
+                s.scan(&prefix, None, limit)?,
+                s.scan(&prefix, Some(&after), limit)?,
+                s.scan(&[], None, 1000)?,
+                s.log(seq.saturating_sub(3), 2)?,
+            ))
+        };
+        let mut seen = Vec::new();
+        for s in [store, &reference as &dyn Store] {
+            s.read(realm, &mut |snapshot| {
+                seen.push(see(snapshot)?);
+                Ok(())
+            })
+            .unwrap();
+            s.transact(realm, &mut |snapshot| {
+                seen.push(see(snapshot)?);
+                Ok(None)
+            })
+            .unwrap();
+        }
+        for other in &seen[..3] {
+            assert_eq!(other, &seen[3], "round {round}");
+        }
+    }
+    store
+        .read(&format!("{realm}-other"), &mut |s| {
+            assert_eq!(s.scan(&[], None, 10)?, vec![]);
+            assert_eq!(s.log(0, 10)?, vec![]);
+            Ok(())
+        })
+        .unwrap();
+}

@@ -1,0 +1,28 @@
+//! The one way anything in Plumbline is read or changed.
+//!
+//! An organization is one ordered log. A command runs alone against the state at position `n` and
+//! commits its events, its changes and its repeat key together as position `n + 1`, or leaves no
+//! trace. So a guarantee about Plumbline is an invariant of one sequential machine, whatever number of
+//! servers, retries and crashes surround it.
+//!
+//! Area crates see only [`Tx`] and [`View`]. Both check access on every read and write, so an
+//! area cannot forget to.
+
+pub mod access;
+pub mod engine;
+pub mod event;
+pub mod key;
+pub mod log;
+pub mod op;
+pub mod outbox;
+pub mod record;
+pub mod store;
+pub mod tx;
+
+pub use access::{Actor, Caps, Grant, Member, MemberKind, Place, Scope, Subject, Token};
+pub use engine::{Engine, Reply, Request};
+pub use event::{Event, EventType};
+pub use op::{Command, Fault, Operation, Query, Refusal, Registry};
+pub use record::Record;
+pub use rules::access::{Level, Role, Visibility};
+pub use tx::{Tx, View};

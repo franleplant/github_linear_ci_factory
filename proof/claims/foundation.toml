@@ -1,0 +1,127 @@
+# Claims about the kernel, access and the shared interface. The format is in docs/PROOF.md.
+
+[[claim]]
+supports = ["G8", "ACC-3"]
+claim = "Someone outside reads public things and nothing more, and sealed places open only by invitation."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/access.rs"
+check = "an_outsider_reads_public_things_and_no_more"
+limits = "All inputs of the rule. Does not cover how the kernel looks up roles and grants."
+
+[[claim]]
+supports = ["G8"]
+claim = "For every operation, a guest gets the same answer about a private team whether or not it exists."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "an_outsider_cannot_tell_what_is_there"
+limits = "One input per operation. Does not measure time taken."
+
+[[claim]]
+supports = ["G9", "ACC-12"]
+claim = "Authority passed through any chain of limits is never above any of them."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/access.rs"
+check = "narrowing_never_exceeds_any_limit"
+limits = "Chains of up to four limits, with all levels."
+
+[[claim]]
+supports = ["G9"]
+claim = "An agent's level, looked up as the product does, is the least of its own, its sponsor's and its token's."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "an_agent_is_never_above_its_sponsor_or_its_limits"
+limits = "200 random cases. No workflows yet."
+
+[[claim]]
+supports = ["G11", "MCP-9"]
+claim = "A request repeated with its key, at any later time and on another server, gives the first answer and changes nothing."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "tickets_agree_with_the_model_through_failures"
+limits = "400 seeds of 60 steps, with failed, lost and hidden commits. Ticket operations only."
+
+[[claim]]
+supports = ["G13", "ACC-8"]
+claim = "Changing or removing any past log record is detected."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "any_change_to_history_shows"
+limits = "Removing records from the end is not detected without a copy of the latest hash kept elsewhere."
+
+[[claim]]
+supports = ["G13"]
+claim = "Postgres refuses to change or delete a log record."
+level = "tested"
+covers = "code"
+file = "crates/store-pg/tests/postgres.rs"
+check = "history_cannot_be_rewritten"
+limits = "Someone who administers the database can remove the trigger. The hash chain is what shows it."
+
+[[claim]]
+supports = ["G15", "MCP-1"]
+claim = "Every operation is an MCP tool."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/parity.rs"
+check = "every_operation_is_a_tool"
+limits = "Operations are all the web app can use, because one file talks to the server and check.sh enforces that."
+
+[[claim]]
+supports = ["G15"]
+claim = "The same requests give the same results and refusals over MCP and the API."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/parity.rs"
+check = "mcp_and_the_api_give_the_same_results"
+limits = "13 fixed requests."
+
+[[claim]]
+supports = ["MCP-10"]
+claim = "A preview changes nothing."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/parity.rs"
+check = "a_preview_changes_nothing_and_a_repeat_changes_nothing_more"
+limits = "One operation. The kernel does it for all of them in one place."
+
+[[claim]]
+supports = ["MCP-14"]
+claim = "Both supported protocol versions are answered and others are refused."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/parity.rs"
+check = "both_supported_versions_work_and_others_are_refused"
+limits = "Not yet tried with the common clients."
+
+[[claim]]
+supports = ["QUAL-5"]
+claim = "Postgres behaves as the simulated store does, so simulation results carry over."
+level = "tested"
+covers = "code"
+file = "crates/store-pg/tests/postgres.rs"
+check = "keeps_the_store_contract"
+limits = "150 random commits. Durability itself is Postgres's, and the loss of a machine is not tried."
+
+[[claim]]
+supports = ["G11", "WF-16"]
+claim = "Work outside the log is taken over when a worker dies, and its result counts once."
+level = "tested"
+covers = "code"
+file = "crates/kernel/tests/kernel.rs"
+check = "work_outside_the_log_has_its_effect_once"
+limits = "One fixed history. There is no real worker yet."
+
+[[claim]]
+supports = ["MCP-9", "QUAL-10"]
+claim = "A change based on an old version of an object is refused."
+level = "tested"
+covers = "code"
+file = "crates/kernel/tests/kernel.rs"
+check = "a_change_based_on_an_old_version_is_refused"
+limits = "Only when the client says which version it read. The web app does not yet."

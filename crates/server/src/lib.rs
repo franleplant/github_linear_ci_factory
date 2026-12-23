@@ -1,0 +1,16 @@
+//! Plumbline over HTTP. Everything here is generated from the registry or carries bytes: a rule about
+//! the product does not belong in this crate.
+
+// The one place that knows the real time and real randomness.
+#![allow(clippy::disallowed_methods)]
+
+pub mod catalog;
+pub mod http;
+pub mod mcp;
+
+/// Milliseconds since 1970.
+pub fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
