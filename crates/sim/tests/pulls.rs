@@ -693,3 +693,153 @@ fn the_work_of_a_workflow_is_measured_by_what_became_of_it() {
     let seen = o.at(100 * MINUTE, &bo, "agents.quality", json!({ "agent": agent })).unwrap();
     assert_eq!((&seen["total"]["merged"], &seen["changes"]), (&json!(0), &json!([])));
 }
+
+impl Org {
+    fn policy(&self, limits: Value) -> Value {
+        self.ok(&self.boss, "pulls.set_unattended", json!({ "repo": self.repo, "policy": limits }))
+    }
+    fn state(&self, pull: u64) -> String {
+        self.settle();
+        self.get(pull)["pull"]["state"].as_str().unwrap().into()
+    }
+    /// Why the only policy does not cover it.
+    fn stops(&self, pull: u64) -> Vec<String> {
+        let w = self.ok(&self.boss, "pulls.why_unattended", json!({ "pull": pull }));
+        w["policies"][0]["why_not"].as_array().unwrap().iter().map(|w| w["what"].as_str().unwrap().into()).collect()
+    }
+    fn change(&self, who: &Actor, branch: &str, files: &[(&str, &str)]) -> u64 {
+        let all: Vec<_> = [("a", "1")].into_iter().filter(|a| files.iter().all(|f| f.0 != a.0)).collect();
+        self.push(who, branch, None, &[self.main], &[&all[..], files].concat());
+        self.open(who, branch, "main")
+    }
+}
+
+/// FAC-25: a policy merges what it covers, with nobody asking, and nothing else.
+#[test]
+fn a_policy_merges_only_what_it_covers_and_says_why() {
+    let o = Org::new();
+    let (bot, ana) = (o.add("Bot", "agent", Some("write")), o.add("Ana", "person", Some("write")));
+    // To begin with, nothing merges by itself.
+    let before = o.change(&bot, "before", &[("docs/x.md", "x")]);
+    assert_eq!(o.state(before), "open");
+    let limits = |mode: &str| {
+        json!({ "pattern": "main", "mode": mode, "paths": ["docs/**", "src/**"], "except": ["docs/legal/**"],
+                "files": 2, "lines": 3, "risk": "low", "authors": [{ "member": bot.member }] })
+    };
+    // Whoever does not manage the repository sets none, and a program turns none on.
+    for who in [&ana, &Actor { in_person: false, ..o.boss.clone() }] {
+        o.no(who, "pulls.set_unattended", json!({ "repo": o.repo, "policy": limits("on") }));
+    }
+    // One that reports merges nothing, and says that this is all that is in the way.
+    let set = o.policy(limits("report"));
+    assert_eq!((o.state(before), o.stops(before)), ("open".into(), vec!["report".into()]));
+    assert!(set["tried"]["consequences"].to_string().contains("no approval"));
+    let id = set["policy"]["id"].clone();
+    let turn = |mode: &str| {
+        let i = json!({ "repo": o.repo, "id": id, "policy": limits(mode) });
+        o.ok(&o.boss, "pulls.set_unattended", i)
+    };
+    turn("on");
+    assert_eq!(o.state(before), "merged");
+    let landed = o.get(before)["pull"]["landed"].clone();
+    let by = json!({ "unattended": { "policy": id, "version": 2, "set_by": o.boss.member } });
+    assert!(landed["met"].as_array().unwrap().iter().any(|m| m["what"] == by), "{landed}");
+    assert_eq!(landed["automatic"], true);
+
+    // Each limit by itself.
+    let long = "1\n2\n3\n4\n";
+    for (n, (who, files, stop)) in [
+        (&ana, vec![("docs/1", "x")], "author"),
+        (&bot, vec![("other.md", "x")], "path"),
+        (&bot, vec![("docs/legal/2.md", "x")], "path"),
+        (&bot, vec![("docs/3.md", "x"), ("docs/4.md", "x"), ("docs/5.md", "x")], "files"),
+        (&bot, vec![("docs/6.md", long)], "lines"),
+        (&bot, vec![("src/7.rs", "x")], "risk"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let p = o.change(who, &format!("b{n}"), &files);
+        assert_eq!((o.state(p), o.stops(p)), ("open".into(), vec![stop.to_owned()]), "{files:?}");
+    }
+    // What decides how changes are judged never merges like this, whatever the policy says.
+    let all = json!({ "pattern": "main", "mode": "on", "risk": "high" });
+    let i = json!({ "repo": o.repo, "id": id, "policy": all });
+    o.ok(&o.boss, "pulls.set_unattended", i.clone());
+    let rules = o.change(&bot, "rules", &[(".forge/owners", "* @x")]);
+    assert_eq!((o.state(rules), o.stops(rules)), ("open".into(), vec!["rules".into()]));
+
+    // It takes away nothing that the branch asks for, and goes on when that is there.
+    let rule = json!({ "repo": o.repo, "rule": { "pattern": "main", "approvals": 1 } });
+    o.ok(&o.boss, "code.set_rule", rule);
+    let p = o.change(&bot, "seen", &[("src/8.rs", "x")]);
+    assert_eq!((o.state(p), o.needs(p)), ("open".into(), vec!["approvals".into()]));
+    // Someone wants a person to merge it, and that holds.
+    o.ok(&ana, "pulls.auto_merge", json!({ "pull": p, "on": false }));
+    o.ok(&ana, "pulls.approve", json!({ "pull": p, "head": o.head(p) }));
+    assert_eq!(o.state(p), "open");
+
+    // When whoever set it no longer manages the repository, it counts for nothing.
+    let q = o.change(&bot, "late", &[("src/9.rs", "x")]);
+    let boss = o.add("Deputy", "person", Some("manage"));
+    o.ok(&boss, "pulls.set_unattended", i);
+    assert!(o.stops(q).is_empty());
+    let place = format!("repo:{}", o.repo);
+    let less = json!({ "place": place, "to": { "member": boss.member }, "level": "write" });
+    o.ok(&o.boss, "access.give", less);
+    assert_eq!(o.stops(q), ["set_by"]);
+    o.ok(&ana, "pulls.approve", json!({ "pull": q, "head": o.head(q) }));
+    assert_eq!(o.state(q), "open");
+    o.ok(&o.boss, "pulls.remove_unattended", json!({ "repo": o.repo, "id": id }));
+    assert_eq!(o.ok(&ana, "pulls.unattended", json!({ "repo": o.repo }))["items"], json!([]));
+}
+
+/// FAC-25, ACC-14: what came from outside waits for a person unless the policy says otherwise.
+#[test]
+fn a_policy_lets_in_what_came_from_outside_only_if_it_says_so() {
+    for allow in [false, true] {
+        let o = Org::new();
+        let out = o.add("Out", "person", Some("read"));
+        let fork = o.ok(&o.boss, "code.create", json!({ "name": "theirs" }))["id"].as_str().unwrap().to_owned();
+        let give = json!({ "place": format!("repo:{fork}"), "to": { "member": out.member }, "level": "write" });
+        o.ok(&o.boss, "access.give", give);
+        o.push_to(&fork, &o.boss, "main", None, &[], &[("a", "1")]);
+        o.push_to(&fork, &out, "fix", None, &[o.main], &[("a", "1"), ("README.md", "x")]);
+        o.policy(json!({ "pattern": "main", "mode": "on", "allow_untrusted": allow }));
+        let input = json!({ "repo": o.repo, "from_repo": fork, "branch": "fix", "title": "Fix", "description": "D" });
+        let p = o.ok(&out, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
+        assert_eq!(o.state(p), if allow { "merged" } else { "open" });
+        if !allow {
+            assert_eq!(o.stops(p), ["untrusted"]);
+        }
+        // Tried on what merged, it counts as what it was then.
+        if allow {
+            let strict = json!({ "repo": o.repo, "policy": { "pattern": "main" } });
+            let t = o.ok(&o.boss, "pulls.try_unattended", strict);
+            assert_eq!((&t["would"], &t["past"][0]["why_not"][0]["what"]), (&json!(0), &json!("untrusted")));
+        }
+    }
+}
+
+/// FAC-25: a policy tried on what merged before counts what it would have let through, and what of
+/// that was taken back.
+#[test]
+fn a_policy_can_be_tried_on_past_pull_requests() {
+    let o = Org::new();
+    let docs = o.change(&o.boss, "docs", &[("docs/1.md", "x")]);
+    let code = o.change(&o.boss, "code", &[("src/1.rs", "x")]);
+    for p in [docs, code] {
+        o.merge(&o.boss, p, o.head(p)).unwrap();
+    }
+    let back =
+        o.ok(&o.boss, "pulls.revert", json!({ "pull": docs, "reason": "Wrong." }))["pull"]["id"].as_u64().unwrap();
+    o.merge(&o.boss, back, o.head(back)).unwrap();
+    let seq = |o: &Org| o.engine.look("r", o.boss.clone(), 10, |_| Ok(())).unwrap().1;
+    let was = seq(&o);
+    let t = o.ok(&o.boss, "pulls.try_unattended", json!({ "repo": o.repo, "policy": { "pattern": "main" } }));
+    let past: Vec<_> =
+        t["past"].as_array().unwrap().iter().map(|p| (p["pull"].as_u64().unwrap(), p["would"] == true)).collect();
+    assert_eq!(past, [(back, true), (code, false), (docs, true)]);
+    assert_eq!((&t["would"], &t["reverted"]), (&json!(2), &json!(1)));
+    assert_eq!(seq(&o), was, "trying changes nothing");
+}

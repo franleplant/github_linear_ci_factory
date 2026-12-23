@@ -288,11 +288,9 @@ fn why_not(v: &View, l: &Policy, p: &Pull, t: &Touched, untrusted: bool) -> Resu
                 let about = if t.high.is_empty() { &t.medium } else { &t.high };
                 say(StoppedBy::Risk, "What it touches is riskier than the policy allows.", few(about))
             }
-            rule::Stop::Evidence => say(
-                StoppedBy::Evidence,
-                &unmet.iter().map(|u| u.text.as_str()).collect::<Vec<_>>().join(" "),
-                vec![],
-            ),
+            rule::Stop::Evidence => {
+                say(StoppedBy::Evidence, &unmet.iter().map(|u| u.text.as_str()).collect::<Vec<_>>().join(" "), vec![])
+            }
         })
         .collect())
 }

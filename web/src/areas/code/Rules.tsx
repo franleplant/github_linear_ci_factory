@@ -4,8 +4,9 @@ import { useRead } from "../../api/client";
 import { list, plural, t } from "../../text";
 import { Act, CheckField, FormButton, Loaded, Notice, SelectField, StatusMark, Tag, TextField, useNames } from "../../ui";
 import { RepoPage } from "./parts";
+import { Unattended } from "./Unattended";
 
-const strengths: [Strength, string][] = [
+export const strengths: [Strength, string][] = [
   ["proved", t("Proved")],
   ["checked_within_limits", t("Checked within limits")],
   ["tested", t("Tested")],
@@ -44,7 +45,7 @@ function useSentences(): (r: BranchRule) => string[] {
   };
 }
 
-const words = (x: FormDataEntryValue | null): string[] =>
+export const words = (x: FormDataEntryValue | null): string[] =>
   String(x ?? "")
     .split(/[\n,]/)
     .map((s) => s.trim())
@@ -146,6 +147,7 @@ export function Rules(p: { repo: RepoView }) {
           </div>
         )}
       </Loaded>
+      <Unattended repo={repo} />
     </RepoPage>
   );
 }

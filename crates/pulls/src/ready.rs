@@ -320,8 +320,7 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
             met.push(Met { rule: None, what, waived: false });
         }
         Some(Err(why)) => items.push(
-            item(What::Policy, Waits::Writer, why.clone())
-                .by("pulls.auto_merge", json!({ "pull": p.id, "on": true })),
+            item(What::Policy, Waits::Writer, why.clone()).by("pulls.auto_merge", json!({ "pull": p.id, "on": true })),
         ),
         None => {}
     }

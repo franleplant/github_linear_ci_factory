@@ -251,7 +251,8 @@ impl Query for Results {
             each(c.at, version, &|q| q.add(c));
         }
         out.cost_of_merged = out.total.cost.checked_div(out.total.merged);
-        out.versions = versions.into_iter().rev().map(|(version, quality)| QualityVersion { version, quality }).collect();
+        out.versions =
+            versions.into_iter().rev().map(|(version, quality)| QualityVersion { version, quality }).collect();
         changes.truncate(SHOWN);
         // Who looked at it when is for nobody else.
         changes.iter_mut().for_each(|c| c.seen.clear());
@@ -271,9 +272,8 @@ fn runs(v: &View, workflow: &str, from: u64) -> Result<Began, Fault> {
     Ok((out, cut))
 }
 fn tasks(v: &View, agent: &str, from: u64) -> Result<Began, Fault> {
-    let all = v.as_system("only of runs that they may see, below", |v| {
-        v.by::<Session>("agent", &(agent,), None, MOST)
-    })?;
+    let all =
+        v.as_system("only of runs that they may see, below", |v| v.by::<Session>("agent", &(agent,), None, MOST))?;
     let mut out = Vec::new();
     let mut last = u64::MAX;
     for s in all.items {
