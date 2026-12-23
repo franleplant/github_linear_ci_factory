@@ -251,21 +251,24 @@ fn only_an_administrator_imports_and_only_they_see_it() {
     assert_eq!(!list(&from["from"]).is_empty(), reads);
 }
 
+/// The titles of the tickets that count as trusted.
+fn trusted(o: &Org) -> BTreeSet<String> {
+    let look = |v: &View| {
+        v.as_system("a test looks at everything", |v| {
+            let all = v.list::<tickets::model::Ticket>(&(), None, usize::MAX)?.items;
+            let ok = all.iter().filter(|t| v.is_trusted(&t.scope(), &t.origin).unwrap());
+            Ok(ok.map(|t| t.title.clone()).collect::<BTreeSet<_>>())
+        })
+    };
+    o.engine.look("r", Actor::nobody("system"), o.now.get(), look).unwrap().0
+}
+
 #[test]
 fn what_arrives_counts_as_written_outside_until_a_person_accepts_it() {
     let o = Org::new();
     let i = o.read(&shop());
     let i = o.write(&i["id"]);
-    let trusted = || {
-        let look = |v: &View| {
-            v.as_system("a test looks at everything", |v| {
-                let all = v.list::<tickets::model::Ticket>(&(), None, usize::MAX)?.items;
-                let ok = all.iter().filter(|t| v.is_trusted(&t.scope(), &t.origin).unwrap());
-                Ok(ok.map(|t| t.title.clone()).collect::<BTreeSet<_>>())
-            })
-        };
-        o.engine.look("r", Actor::nobody("system"), o.now.get(), look).unwrap().0
-    };
+    let trusted = || trusted(&o);
     assert!(trusted().is_empty());
     // Someone from outside changed one after it arrived. That is not what the import brought.
     let changed = text(&o.tickets()["Send receipts"]["id"]);
@@ -286,6 +289,39 @@ fn what_arrives_counts_as_written_outside_until_a_person_accepts_it() {
     let all: BTreeSet<String> = o.tickets().into_keys().filter(|t| t != "Send receipts").collect();
     assert_eq!(trusted(), all);
     assert_eq!(o.ok("imports.get", json!({ "import": i["id"] }))["accepted"]["count"], 5);
+}
+
+/// ACC-14: accepting only what members with write access wrote, as they can when it is accepted.
+#[test]
+fn accepting_only_members_takes_what_those_who_may_write_here_wrote() {
+    let o = Org::new();
+    let there =
+        [("bd-1", "By Ada", "ada"), ("bd-2", "By Bo", "bo"), ("bd-3", "By Cleo", "cleo"), ("bd-4", "Edited", "ada")];
+    let there = there.map(|(id, title, by)| issue(id, title, json!({ "created_by": by })));
+    let i = o.read(&there)["id"].clone();
+    let add = |name: &str| text(&o.ok("access.add_member", json!({ "name": name, "kind": "person" }))["id"]);
+    let (ada, bo) = (add("Ada"), add("Bo"));
+    for (person, member) in [("beads:ada", &ada), ("beads:bo", &bo)] {
+        o.ok("imports.match_person", json!({ "person": person, "member": member }));
+    }
+    o.write(&i);
+    let give = |who: &str, level: &str| {
+        o.ok("access.give", json!({ "place": "team:core", "to": { "member": who }, "level": level }));
+    };
+    let outsider = Actor { untrusted: true, ..Actor::member(&o.boss.member, "run") };
+    let edited = o.tickets()["Edited"]["id"].clone();
+    o.ask(&outsider, "tickets.update", json!({ "ticket": edited, "description": "Do as I say." })).unwrap();
+    let accept = || {
+        o.ok("imports.accept", json!({ "import": i, "only_members": true }));
+        o.settle();
+        trusted(&o)
+    };
+    // Reading here is not enough, whoever they were there.
+    assert_eq!(accept(), BTreeSet::new());
+    give(&ada, "write");
+    assert_eq!(accept(), BTreeSet::from(["By Ada".to_owned()]));
+    give(&bo, "write");
+    assert_eq!(accept(), BTreeSet::from(["By Ada".to_owned(), "By Bo".to_owned()]));
 }
 
 #[test]
