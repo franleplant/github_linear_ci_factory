@@ -222,11 +222,11 @@ pub struct ListIn {
     #[serde(default)]
     pub limit: Option<usize>,
 }
-operation!(List: ListIn => kernel::tx::Page<Standing>, "inbox.following", "What you follow", "Everything you follow, muted, or chose not to follow, and what taking part made you follow.");
+operation!(List: ListIn => kernel::tx::Page<Standing>, "inbox.following", "What you follow", "Everything you follow, muted, or chose not to follow, and what taking part made you follow. The latest comes first.");
 impl Query for List {
     fn run(v: &View, i: ListIn) -> Result<kernel::tx::Page<Standing>, Fault> {
         let me = me(v)?;
-        let page = v.list::<Follow>(&(me,), i.after.as_deref(), i.limit.unwrap_or(50).clamp(1, 200))?;
+        let page = v.by::<Follow>("latest", &(me,), i.after.as_deref(), i.limit.unwrap_or(50).clamp(1, 200))?;
         let mut items = Vec::new();
         for f in page.items {
             let subject = f.subject.clone();

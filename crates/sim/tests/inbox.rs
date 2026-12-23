@@ -189,6 +189,42 @@ fn what_someone_cannot_read_never_reaches_them() {
 }
 
 #[test]
+fn what_someone_chose_last_is_first_among_all_they_follow() {
+    let o = Org::new();
+    let ada = o.add("Ada", "person");
+    o.ok(&o.boss, "access.create_team", json!({ "name": "Many", "handle": "many" }));
+    let choose = |s: &str, c: &str| {
+        o.now.set(o.now.get() + 1);
+        o.ok(&ada, "inbox.follow", json!({ "subject": s, "choice": c }))
+    };
+    // More than one page, so that what is far down is not seen at first.
+    let all: Vec<String> = (0..60)
+        .map(|n| {
+            let t = o.ok(&o.boss, "tickets.create", json!({ "team": "many", "title": format!("Number {n}") }));
+            let about = format!("ticket:{}", t["id"].as_str().unwrap());
+            choose(&about, "follow");
+            about
+        })
+        .collect();
+    let subjects = |page: &serde_json::Value| -> Vec<String> {
+        let items = page["items"].as_array().unwrap();
+        items.iter().map(|i| i["subject"].as_str().unwrap().to_owned()).collect()
+    };
+    let first = o.ok(&ada, "inbox.following", json!({}));
+    let rest = o.ok(&ada, "inbox.following", json!({ "after": first["next"] }));
+    let mut seen = subjects(&first);
+    assert_eq!(seen.len(), 50);
+    seen.extend(subjects(&rest));
+    assert_eq!(seen, all.iter().rev().cloned().collect::<Vec<_>>(), "each once, the latest first");
+
+    // What is chosen anew comes first again, and is still there once.
+    choose(&all[0], "mute");
+    let first = o.ok(&ada, "inbox.following", json!({ "limit": 200 }));
+    assert_eq!(first["items"].as_array().unwrap().len(), 60);
+    assert_eq!((&first["items"][0]["subject"], &first["items"][0]["following"]), (&json!(all[0]), &json!("muted")));
+}
+
+#[test]
 fn what_is_nearest_decides_what_someone_hears() {
     let o = Org::new();
     let (repo, main) = o.repo();

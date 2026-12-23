@@ -179,7 +179,7 @@ plumbline inbox follow ticket:$TICKET mute
 
 ## What you follow
 
-Everything you follow, muted, or chose not to follow, and what taking part made you follow.
+Everything you follow, muted, or chose not to follow, and what taking part made you follow. The latest comes first.
 
 Changes nothing.
 

@@ -189,7 +189,8 @@ impl Record for Follow {
         Scope::member(&self.member)
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
-        let mut all = vec![index("subject", (&self.subject, &self.member))];
+        let mut all =
+            vec![index("subject", (&self.subject, &self.member)), index("latest", (&self.member, u64::MAX - self.at))];
         if let Some((repo, _)) = self.path() {
             all.push(index("path", (repo, &self.member)));
         }

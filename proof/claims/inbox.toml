@@ -62,6 +62,15 @@ check = "a_document_tells_of_comments_and_of_changes_without_telling_every_keyst
 limits = "One story with three people."
 
 [[claim]]
+supports = ["NAV-11"]
+claim = "What someone chose last is first among all they follow, and going through the pages shows each thing once."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "what_someone_chose_last_is_first_among_all_they_follow"
+limits = "One person with 60 tickets. Nothing changes between one page and the next."
+
+[[claim]]
 supports = ["NAV-3"]
 claim = "What someone was asked to do leaves their inbox once it is done on another page, and all that happened to one object is one item."
 level = "tested"
