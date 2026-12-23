@@ -178,6 +178,9 @@ fn examples(text: &str) -> impl Iterator<Item = &str> {
 
 /// Shown only as refused, until what they need is there. Take them out then, and show them working.
 const NOT_YET: &[(&str, &str)] = &[
+    ("chat.connect_channel", "needs a second organization, and guides have one"),
+    ("chat.disconnect_channel", "needs a channel of a second organization"),
+    ("chat.set_shared_members", "needs a channel of a second organization"),
     ("account.cancel_recovery", "needs someone recovering the account, and nobody is"),
     ("tickets.hand_back", "needs a pull request, and there are none yet"),
     ("checks.report", "needs a repository with files in it, and guides push nothing"),
@@ -198,17 +201,10 @@ const NOT_YET: &[(&str, &str)] = &[
     ("agents.correct_memory", "needs something that an agent remembers"),
     ("search.ask", "needs a model, and guides connect none"),
     ("search.answer", "needs a question that was asked"),
+    ("search.suggest", "needs a model, and guides connect none"),
+    ("search.suggestion", "needs a suggestion that was asked for"),
     ("tickets.guidance", "needs a repository with files in it, and guides push nothing"),
 ];
-
-/// What arrived before its guide was written: an operation, or a whole area when it ends with a
-/// dot. The guides are not complete until this is empty, and an entry goes as soon as it has an
-/// example. New areas do not belong here.
-const OWED: &[&str] = &["chat.", "decisions."];
-
-fn owed(op: &str) -> bool {
-    OWED.iter().any(|o| *o == op || (o.ends_with('.') && op.starts_with(o)))
-}
 
 #[test]
 fn every_example_in_the_guides_works() {
@@ -267,13 +263,11 @@ fn every_example_in_the_guides_works() {
     if std::env::var("GUIDE").is_ok() {
         return;
     }
-    let missing: Vec<&&str> = registry.ops.keys().filter(|o| !shown.contains(**o) && !owed(o)).collect();
+    let missing: Vec<&&str> = registry.ops.keys().filter(|o| !shown.contains(**o)).collect();
     assert!(
         missing.is_empty(),
         "No example of {missing:?}. Add one that works to docs/guide/AREA.md, in a ```sh block, then run `cargo xtask generate`."
     );
-    let paid: Vec<&&str> = OWED.iter().filter(|o| shown.contains(**o)).collect();
-    assert!(paid.is_empty(), "{paid:?} have examples now: take them out of OWED");
 }
 
 #[test]
@@ -281,10 +275,6 @@ fn every_area_has_a_guide_that_starts_by_saying_what_it_is() {
     let pages: BTreeMap<&str, &str> = docs::PAGES.iter().copied().collect();
     let areas: BTreeSet<&str> = app::registry().ops.keys().map(|o| o.split('.').next().unwrap()).collect();
     for area in areas {
-        let whole = format!("{area}.");
-        if OWED.contains(&whole.as_str()) && !pages.contains_key(format!("guide/{area}").as_str()) {
-            continue;
-        }
         for page in [format!("guide/{area}"), format!("reference/{area}")] {
             let text = pages.get(page.as_str());
             assert!(

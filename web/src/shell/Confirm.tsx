@@ -5,7 +5,7 @@ import { useLocation, useParams } from "react-router";
 import { titleOf } from "../api/client";
 import { type OpName, type Ops, ops } from "../api/ops.gen";
 import { t } from "../text";
-import { Act, Facts, Notice, Page } from "../ui";
+import { Act, Given, Notice, Page } from "../ui";
 
 type Asked = { input: Record<string, unknown>; key: string | null };
 
@@ -18,13 +18,6 @@ function read(hash: string): Asked | null {
     return null;
   }
 }
-
-/** `single_sign_on` as people read it. */
-const nameOf = (field: string): string => {
-  const words = field.replaceAll("_", " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
-const written = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value, null, 2));
 
 export function Confirm() {
   const { op = "" } = useParams();
@@ -40,7 +33,6 @@ export function Confirm() {
       </Page>
     );
   const name = op as OpName;
-  const facts = Object.entries(asked.input).filter(([, value]) => value !== null);
   return (
     <Page title={titleOf(name)}>
       {done ? (
@@ -51,7 +43,7 @@ export function Confirm() {
         <div className="confirm">
           <p>{t("An agent or a program asks for this and may not do it without you.")}</p>
           <p>{t(ops[name].about)}</p>
-          {facts.length > 0 && <Facts facts={facts.map(([field, value]) => [nameOf(field), <bdi key={field}>{written(value)}</bdi>])} />}
+          <Given input={asked.input} />
           <p className="muted">{t("Go on only if you know who asks and why. If you do not, close this page, and nothing happens.")}</p>
           <Act op={name} input={asked.input as Ops[OpName]["input"]} {...(asked.key ? { asKey: asked.key } : {})} primary onDone={() => setDone(true)} />
         </div>

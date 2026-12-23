@@ -39,7 +39,7 @@ It answers:
 ```sh
 GRACE=$(plumbline access add-member "Grace" person --only id)
 ADA=$(plumbline access add-member "Ada" agent --about "Fixes what users report" --only id)
-ADA=$(plumbline access add-member "Ada" agent --only id)
+HELPER=$(plumbline access add-member Helper agent --about "Answers questions" --only id)
 ```
 
 ## Add to team
@@ -270,6 +270,7 @@ It answers:
 | `because` | text | The answer in one sentence, with the rule that decided it. |
 | `place` | text |  |
 | `level` | none\|read\|write\|manage |  |
+| `taken` | {scope, from, had, out_of_team, by, at, why, origin} | Optional. Who took it away and why, if someone did and it was not given back. |
 | `steps` | list of {reason, level, through} | What gives them access, and then everything that limits it. |
 
 ```sh
@@ -295,6 +296,7 @@ It takes:
 | `place` | text |  |
 | `to` | {member}\|{team} |  |
 | `level` | none\|read\|write\|manage | `none` takes access away. |
+| `why` | text | Optional. Why, if they get less than they had. They are shown it. An agent has to say. |
 
 It answers:
 
@@ -459,6 +461,7 @@ It answers:
 | `paused` | yes or no | The agent can do nothing until someone becomes its sponsor. |
 | `teams` | list of text | The teams they are in that you can see. |
 | `access` | list of {scope, subject, level} | What they were given, where you can see it. |
+| `taken` | {scope, from, had, out_of_team, by, at, why, origin} | Optional. Who took away what their role gave them, and why, for themselves and those who manage members. |
 | `sponsors` | list of {id, name, kind, role, sponsor, created_by, account, active} | The agents they answer for. |
 | `can` | {edit, change_role, remove, sponsor} | What you can do here. |
 
@@ -593,6 +596,7 @@ It answers:
 |---|---|---|
 | `place` | {scope, name, visibility} |  |
 | `given` | list of {scope, subject, level} |  |
+| `taken` | list of {scope, from, had, out_of_team, by, at, why, origin} | Access that was taken away and not given back, for those who can give it. |
 | `can_manage` | yes or no |  |
 
 ```sh
@@ -617,6 +621,7 @@ It takes:
 |---|---|---|
 | `team` | text |  |
 | `member` | text |  |
+| `why` | text | Optional. Why. They are shown it. An agent has to say, unless it leaves itself. |
 
 ```sh
 plumbline access remove-from-team payments $GRACE
@@ -639,6 +644,7 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `member` | text |  |
+| `why` | text | Optional. Why. It stays on their page here. An agent has to say, unless it leaves itself. |
 
 It answers:
 
@@ -751,6 +757,7 @@ It takes:
 |---|---|---|
 | `member` | text |  |
 | `role` | owner\|admin\|member\|guest\|outsider |  |
+| `why` | text | Optional. Why, if they can do less with it. They are shown it. An agent has to say. |
 
 It answers:
 
