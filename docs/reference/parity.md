@@ -793,7 +793,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Remove workflow | workflows | `workflows_remove` | `plumbline workflows remove` |
 | Replay event | workflows | `workflows_replay` | `plumbline workflows replay` |
 | Ask for a second person | workflows | `workflows_review` | `plumbline workflows review` |
-| Change a workflow as data | agents | `workflows_rewrite` | `plumbline workflows rewrite` |
+| Change a workflow as data | agents, workflows | `workflows_rewrite` | `plumbline workflows rewrite` |
 | Save workflow | agents, workflows | `workflows_save` | `plumbline workflows save` |
 | Start | workflows | `workflows_start` | `plumbline workflows start` |
 | Take over | workflows | `workflows_take_over` | `plumbline workflows take-over` |
