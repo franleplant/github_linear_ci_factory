@@ -26,7 +26,7 @@ test("a person writes a ticket, sees an agent take it, and finds it again", asyn
   const agent = await Agent.join(request, `Ada in ${info.project.name}`, "core");
   const title = `Written in ${info.project.name}`;
   await signIn(page);
-  await open(page, "tickets");
+  await open(page, "tickets/core");
   await page.getByRole("button", { name: "New ticket" }).click();
   await page.getByRole("textbox", { name: "Title" }).fill(title);
   await page.getByRole("button", { name: "Create ticket" }).click();
