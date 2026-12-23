@@ -1,6 +1,7 @@
 # Lists that every area adds a line to. When two add at the same place, both lines are kept.
 .gitattributes merge=union
 Cargo.toml merge=union
+crates/objects/src/lib.rs merge=union
 crates/rules/src/lib.rs merge=union
 crates/sim/src/lib.rs merge=union
 web/src/areas.ts merge=union
