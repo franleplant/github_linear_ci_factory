@@ -86,7 +86,10 @@ export async function fits(page: Page, where: string): Promise<void> {
   // What sticks out, so that nobody has to look for it.
   const what = wide <= 0 ? "" : await page.evaluate(() => {
     const edge = document.documentElement.clientWidth;
-    const out = [...document.querySelectorAll("#main *")].filter((x) => x.getBoundingClientRect().right > edge + 1 && ![...x.children].some((c) => c.getBoundingClientRect().right > edge + 1));
+    // What is in a part that scrolls or cuts by itself does not widen the page.
+    const held = (x: Element): boolean => x.parentElement !== null && x.parentElement !== document.body && (getComputedStyle(x.parentElement).overflowX !== "visible" || held(x.parentElement));
+    const over = (x: Element) => x.getBoundingClientRect().right > edge + 1 && !held(x);
+    const out = [...document.querySelectorAll("body *")].filter((x) => over(x) && ![...x.children].some(over));
     return out.slice(0, 3).map((x) => `${x.tagName.toLowerCase()}.${x.className} "${x.textContent?.slice(0, 40)}"`).join(", ");
   });
   expect.soft(wide, `${where} scrolls sideways: ${what}`).toBeLessThanOrEqual(0);

@@ -76,6 +76,7 @@
 .change-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); padding: 0 var(--s3) var(--s2); }
 /* One mark beside critical lines, although two numbers stand there. */
 .critical-notes { display: grid; gap: var(--s1); padding: 0 var(--s3) var(--s2); list-style: none; font-size: var(--small); }
+.critical-notes .status { white-space: normal; align-items: baseline; }
 .change:not([open]) > .change-tools { display: none; }
 .viewed { display: inline-flex; align-items: center; gap: var(--s2); min-block-size: 24px; font-size: var(--small); cursor: pointer; }
 .viewed input { inline-size: 16px; block-size: 16px; accent-color: var(--chalk); }

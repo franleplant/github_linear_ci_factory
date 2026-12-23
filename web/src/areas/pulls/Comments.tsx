@@ -60,7 +60,7 @@ export const partOfThread = (x: PullThreadView): string | undefined => {
 function Words(p: { m: MessageShown | undefined }) {
   if (!p.m) return <p className="muted">{t("What was said is not available.")}</p>;
   if (p.m.deleted_by) return <p className="muted">{t("This was deleted.")}</p>;
-  return <Said text={p.m.text} />;
+  return <Said text={p.m.text} lines />;
 }
 
 export function Replies(p: { thread: string }) {

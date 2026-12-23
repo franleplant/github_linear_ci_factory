@@ -252,6 +252,9 @@ a.code-number:hover, button.code-number:hover { color: var(--text); }
 
 .said { display: grid; gap: var(--s3); max-inline-size: 72ch; overflow-wrap: anywhere; line-height: 1.6; }
 .said > * { min-inline-size: 0; }
+.said[data-lines="true"] p { white-space: pre-line; }
+/* The line end after it is shown already. */
+.said[data-lines="true"] br { display: none; }
 .said ul, .said ol { padding-inline-start: var(--s5); }
 .said li + li { margin-block-start: var(--s1); }
 .said code { font-family: var(--mono); font-size: 0.88em; padding: 1px 4px; border-radius: 3px; background: var(--sunk); }
@@ -288,8 +291,8 @@ img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit
   .row > :not(.row-main, .row-end) { margin-inline-end: var(--s3); }
   .row > .row-main, .row > .row-end { grid-column: 2; }
   /* With two things before the name, such as a box to choose it and its id. */
-  .row:has(> :nth-child(2):not(.row-main, .row-end)) { grid-template-columns: auto auto minmax(0, 1fr); }
-  .row:has(> :nth-child(2):not(.row-main, .row-end)) > :is(.row-main, .row-end) { grid-column: 3; }
+  .row:has(> .row-main:nth-child(3)) { grid-template-columns: auto auto minmax(0, 1fr); }
+  .row:has(> .row-main:nth-child(3)) > :is(.row-main, .row-end) { grid-column: 3; }
   .row-end { flex-wrap: wrap; row-gap: var(--s1); }
   .tabs + .rows { margin-block-start: calc(-1 * var(--s4)); }
   .toasts { inset-block-end: calc(68px + env(safe-area-inset-bottom)); }
