@@ -77,8 +77,11 @@ async function drawNow(page: Page, drawing: Drawing): Promise<void> {
     part("pointer").style.transform = `translate(${d.x}px,${d.y}px)`;
     part("ring").className = d.pressed ? "on" : "";
     part("caption").textContent = d.caption;
-    // A dialog has its buttons and messages low on the screen, and nothing above it.
-    part("caption").style.cssText = document.querySelector(".overlay .modal:not(.wide)") ? "top:16px;bottom:auto" : "";
+    // A dialog has its buttons and messages low on the screen, and nothing above it. Nor may a
+    // caption hide what the page just said is wrong.
+    const low = (e: Element) => e.getBoundingClientRect().bottom > innerHeight - 220 && e.getBoundingClientRect().top < innerHeight && e.textContent !== "";
+    const above = document.querySelector(".overlay .modal:not(.wide)") ?? [...document.querySelectorAll('[role="alert"]')].find(low);
+    part("caption").style.cssText = above ? "top:16px;bottom:auto" : "";
     const menu = part("menu");
     menu.replaceChildren(
       ...(d.menu?.options ?? []).map((name) => {

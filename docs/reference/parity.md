@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-360 views and actions. 243 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+407 views and actions. 285 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -53,7 +53,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Edit your name | account | `account_edit` | `plumbline account edit` |
 | Join organization | account | `account_join` | `plumbline account join` |
 | Your account | account | `account_me` | `plumbline account me` |
-| Your organizations | account, everywhere | `account_organizations` | `plumbline account organizations` |
+| Your organizations | account, code, everywhere | `account_organizations` | `plumbline account organizations` |
 | Remove email address | account | `account_remove_email` | `plumbline account remove-email` |
 | Remove passkey | account | `account_remove_passkey` | `plumbline account remove-passkey` |
 | Remove password | account | `account_remove_password` | `plumbline account remove-password` |
@@ -152,26 +152,73 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
+| Who owns a file | code | `code_about_path` | `plumbline code about-path` |
+| Accept change to rules | Not on screen | `code_accept` | `plumbline code accept` |
+| Add key | code | `code_add_key` | `plumbline code add-key` |
+| Allow credential | code | `code_allow_secret` | `plumbline code allow-secret` |
+| Archive repository | code | `code_archive` | `plumbline code archive` |
+| Repositories on their way | code | `code_arrivals` | `plumbline code arrivals` |
 | Who wrote each line | code | `code_blame` | `plumbline code blame` |
 | Branches | code | `code_branches` | `plumbline code branches` |
+| Cancel transfer | code | `code_cancel_transfer` | `plumbline code cancel-transfer` |
 | Commit | code | `code_commit` | `plumbline code commit` |
 | Lines changed by a commit | code | `code_commit_diff` | `plumbline code commit-diff` |
 | Commits | code | `code_commits` | `plumbline code commits` |
 | Compare | code | `code_compare` | `plumbline code compare` |
+| Compare with original | code | `code_compare_fork` | `plumbline code compare-fork` |
 | New repository | code | `code_create` | `plumbline code create` |
+| New release | code | `code_create_release` | `plumbline code create-release` |
+| Critical code | code | `code_critical` | `plumbline code critical` |
+| Delete repository | code | `code_delete` | `plumbline code delete` |
+| Delete release | code | `code_delete_release` | `plumbline code delete-release` |
+| Deleted repositories | code | `code_deleted` | `plumbline code deleted` |
+| Dependencies | code | `code_dependencies` | `plumbline code dependencies` |
 | Changed lines | code | `code_diff` | `plumbline code diff` |
+| Dismiss vulnerability | code | `code_dismiss_vulnerability` | `plumbline code dismiss-vulnerability` |
+| Draft release notes | code | `code_draft_notes` | `plumbline code draft-notes` |
+| Edit files | code | `code_edit` | `plumbline code edit` |
+| Edit release | code | `code_edit_release` | `plumbline code edit-release` |
+| Edit repository | code | `code_edit_repository` | `plumbline code edit-repository` |
 | File | code | `code_file` | `plumbline code file` |
+| Locked files | Not on screen | `code_file_locks` | `plumbline code file-locks` |
 | All files | code | `code_files` | `plumbline code files` |
 | Find a branch or tag | code | `code_find_version` | `plumbline code find-version` |
 | Folder | code | `code_folder` | `plumbline code folder` |
+| Fork repository | code | `code_fork` | `plumbline code fork` |
+| Forks | code | `code_forks` | `plumbline code forks` |
+| One release | Not on screen | `code_get_release` | `plumbline code get-release` |
+| What a change of visibility means | code | `code_if_visibility` | `plumbline code if-visibility` |
+| Keys | code | `code_keys` | `plumbline code keys` |
+| Lock file | Not on screen | `code_lock_file` | `plumbline code lock-file` |
+| Look up name | code | `code_look_up` | `plumbline code look-up` |
+| Mirror now | code | `code_mirror_now` | `plumbline code mirror-now` |
+| Mirrors | code | `code_mirrors` | `plumbline code mirrors` |
+| Transfer repository | code | `code_offer_transfer` | `plumbline code offer-transfer` |
+| Offered transfer | code | `code_offered_transfer` | `plumbline code offered-transfer` |
+| Code owners | code | `code_owners` | `plumbline code owners` |
 | Move branches | code | `code_push` | `plumbline code push` |
+| Releases | code | `code_releases` | `plumbline code releases` |
+| Remove key | code | `code_remove_key` | `plumbline code remove-key` |
 | Remove branch rule | code | `code_remove_rule` | `plumbline code remove-rule` |
 | Repositories | code | `code_repositories` | `plumbline code repositories` |
 | Repository | code | `code_repository` | `plumbline code repository` |
+| Restore repository | code | `code_restore` | `plumbline code restore` |
 | Rule history | Not on screen | `code_rule_history` | `plumbline code rule-history` |
 | Branch rules | code | `code_rules` | `plumbline code rules` |
+| Search code | code | `code_search` | `plumbline code search` |
+| Credentials in code | code | `code_secrets` | `plumbline code secrets` |
+| Set mirror | code | `code_set_mirror` | `plumbline code set-mirror` |
 | Set branch rule | code | `code_set_rule` | `plumbline code set-rule` |
+| Change visibility | code | `code_set_visibility` | `plumbline code set-visibility` |
+| Git over SSH | code | `code_ssh` | `plumbline code ssh` |
+| Stop mirror | code | `code_stop_mirror` | `plumbline code stop-mirror` |
+| Sync fork | code | `code_sync_fork` | `plumbline code sync-fork` |
 | Tags | code | `code_tags` | `plumbline code tags` |
+| Take over repository | code | `code_take_over` | `plumbline code take-over` |
+| Open archived repository | code | `code_unarchive` | `plumbline code unarchive` |
+| Take back dismissal | code | `code_undismiss_vulnerability` | `plumbline code undismiss-vulnerability` |
+| Unlock file | Not on screen | `code_unlock_file` | `plumbline code unlock-file` |
+| Known vulnerabilities | code | `code_vulnerabilities` | `plumbline code vulnerabilities` |
 
 ## cycles
 
@@ -553,6 +600,9 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Remove passkey. Stops a passkey from signing you in.
 - Remove password. Stops your password from signing you in.
 - Get a new recovery code. Replaces the code that gives you your account back if you lose every other way in.
+- Accept change to rules. Accepts exactly one change to a file that decides what automation may do, such as a workflow that asks for more than it had. A person who manages the repository has to do this. Until then the earlier version stays in force.
+- Transfer repository. Makes a code with which someone in another organization can take a repository over, within 7 days. Once they do, it is theirs: code, branches, releases and rules move, old addresses lead there, and nobody here can change it. Pull requests and tickets stay here, and open pull requests are closed.
+- Take over repository. Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here.
 - Accept commits from outside. Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.
 - Accept change to rules. Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.
 - Confirm what a policy reserves for a person.

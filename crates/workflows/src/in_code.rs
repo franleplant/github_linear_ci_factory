@@ -45,6 +45,8 @@ pub trait Code: Send + Sync {
     fn fingerprint(&self, v: &View, repo: &str, commit: &str, patterns: &[String]) -> Result<Option<String>, Fault>;
     /// The files that differ from `base`, or from the version before if there is none.
     fn changed(&self, v: &View, repo: &str, base: Option<&str>, commit: &str) -> Result<Vec<String>, Fault>;
+    /// Whether nothing starts in this place for now, because it is an archived repository.
+    fn is_at_rest(&self, v: &View, place: &Scope) -> Result<bool, Fault>;
     /// What failed before in this workflow and has to pass on this version, because a merge queue
     /// tests a pull request that it failed for (MQ-5).
     fn cases(&self, _: &View, _workflow: &str, _: &Contents) -> Result<Vec<FailedCase>, Fault> {

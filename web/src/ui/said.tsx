@@ -101,6 +101,16 @@ export function Emoji(p: { of: string }) {
   const image = useEmoji().get(p.of.replaceAll(":", ""));
   return image ? <img className="emoji" src={image} alt={p.of} title={p.of} /> : <span className="emoji">{p.of}</span>;
 }
+type Written = { type: string; depth?: number; children?: Written[] };
+/** Headings go down one level at a time, also where whoever wrote them started at the second or skipped one. Many find their way by them. */
+const headings = () => (tree: Written): void => {
+  let last = 0;
+  const walk = (n: Written): void => {
+    if (n.type === "heading") n.depth = last = Math.min(n.depth ?? 1, last + 1);
+    n.children?.forEach(walk);
+  };
+  walk(tree);
+};
 
 type Resolve = (href: string, kind: "link" | "image") => string;
 /** What the parts below need. It is not passed to them through functions made on every draw. */
@@ -168,7 +178,7 @@ export function Said(p: {
 }) {
   const kinds = useKinds();
   const pictures = [...useEmoji().keys()];
-  const plugins = useMemo(() => [remarkGfm, linkReferences(kinds, new Set(pictures))], [kinds.map((k) => k.kind).join(), pictures.join()]);
+  const plugins = useMemo(() => [remarkGfm, headings, linkReferences(kinds, new Set(pictures))], [kinds.map((k) => k.kind).join(), pictures.join()]);
   return (
     <Around value={p.resolve ? { kinds, resolve: p.resolve } : { kinds }}>
       <div className="said">
