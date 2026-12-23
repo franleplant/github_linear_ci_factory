@@ -1,0 +1,27 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { StrictMode } from "react";
+import { I18nProvider } from "react-aria-components";
+import { createRoot } from "react-dom/client";
+import { BrowserRouter } from "react-router";
+import { lastOrg, org } from "./api/client";
+import { Shell } from "./shell/Shell";
+import { language } from "./text";
+import "./ui/tokens.css";
+import "./ui/parts.css";
+
+export function start(): void {
+  if (org() === "" && lastOrg() !== "") history.replaceState(null, "", `/${encodeURIComponent(lastOrg())}/`);
+  const root = document.getElementById("root");
+  if (!root) return;
+  createRoot(root).render(
+    <StrictMode>
+      <QueryClientProvider client={new QueryClient()}>
+        <I18nProvider locale={language() === "ar-XB" ? "ar" : language()}>
+          <BrowserRouter basename={`/${encodeURIComponent(org())}`}>
+            <Shell />
+          </BrowserRouter>
+        </I18nProvider>
+      </QueryClientProvider>
+    </StrictMode>,
+  );
+}

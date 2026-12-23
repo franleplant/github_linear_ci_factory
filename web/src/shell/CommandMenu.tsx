@@ -1,0 +1,130 @@
+import { useQueries } from "@tanstack/react-query";
+import { Search } from "lucide-react";
+import { type ReactNode, useDeferredValue, useEffect, useId, useState } from "react";
+import { useNavigate } from "react-router";
+import { t } from "../text";
+import { Dialog, Keys } from "../ui";
+import { useCommands } from "../ui/commands";
+import { useKinds } from "../ui/things";
+
+type Line = { id: string; group: string; name: string; icon?: ReactNode; keys?: string | undefined; end?: ReactNode; run: () => void };
+
+/** Every word has to appear, in any order. */
+const fits = (name: string, words: string[]): boolean => words.every((w) => name.toLowerCase().includes(w));
+
+/** Reaches any page, action and object (NAV-7). */
+export function CommandMenu(p: { open: boolean; onClose: () => void }) {
+  return (
+    <Dialog open={p.open} label={t("Command menu")} onClose={p.onClose} bare>
+      <Inside onClose={p.onClose} />
+    </Dialog>
+  );
+}
+
+function Inside(p: { onClose: () => void }) {
+  const go = useNavigate();
+  const id = useId();
+  const commands = useCommands();
+  const kinds = useKinds();
+  const [text, setText] = useState("");
+  const [at, setAt] = useState(0);
+  const wanted = useDeferredValue(text.trim());
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+
+  const answers = useQueries({
+    queries: kinds
+      .filter((k) => k.find)
+      .map((k) => ({
+        queryKey: ["find", k.kind, wanted],
+        queryFn: async () => (await k.find?.(wanted)) ?? [],
+        enabled: wanted.length > 1,
+        staleTime: 10_000,
+      })),
+  });
+  const searching = answers.some((a) => a.isFetching);
+
+  const seen = new Set<string>();
+  const lines: Line[] = [...commands]
+    .reverse()
+    .filter((c) => fits(c.name, words) && !seen.has(c.name) && seen.add(c.name))
+    .map((c) => ({ ...c, group: c.id.startsWith("go:") ? t("Go to") : c.id.startsWith("set:") ? t("Settings") : t("On this page") }));
+  const order = [t("On this page"), t("Go to"), t("Settings")];
+  lines.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
+  for (const f of answers.flatMap((a) => a.data ?? [])) {
+    const kind = kinds.find((k) => f.subject.startsWith(`${k.kind}:`));
+    if (!kind) continue;
+    const name = f.subject.slice(kind.kind.length + 1);
+    lines.push({ id: f.subject, group: t("Found"), name: f.title, icon: <kind.icon aria-hidden="true" />, end: f.status, run: () => void go(kind.to(name)) });
+  }
+  const chosen = Math.min(at, lines.length - 1);
+  useEffect(() => {
+    document.getElementById(`${id}-${chosen}`)?.scrollIntoView({ block: "nearest" });
+  }, [chosen, id]);
+
+  const run = (line: Line | undefined) => {
+    if (!line) return;
+    p.onClose();
+    // After the menu has given back the focus, so that what opens next can take it.
+    setTimeout(line.run, 0);
+  };
+  return (
+    <div className="command-menu">
+      <div className="find">
+        <Search aria-hidden="true" />
+        <input
+          autoFocus
+          role="combobox"
+          aria-expanded="true"
+          aria-controls={`${id}-list`}
+          aria-activedescendant={lines.length ? `${id}-${chosen}` : undefined}
+          aria-label={t("Find a page, action or object")}
+          placeholder={t("Find a page, action or object")}
+          value={text}
+          dir="auto"
+          onChange={(e) => {
+            setText(e.target.value);
+            setAt(0);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown") setAt((chosen + 1) % Math.max(lines.length, 1));
+            else if (e.key === "ArrowUp") setAt((chosen - 1 + lines.length) % Math.max(lines.length, 1));
+            else if (e.key === "Enter" && !e.nativeEvent.isComposing) run(lines[chosen]);
+            else return;
+            e.preventDefault();
+          }}
+        />
+      </div>
+      <div role="listbox" id={`${id}-list`} aria-label={t("Results")} className="results">
+        {lines.map((line, i) => (
+          <div key={line.id}>
+            {line.group !== lines[i - 1]?.group && (
+              <p className="group" aria-hidden="true">
+                {line.group}
+              </p>
+            )}
+            <div
+              role="option"
+              id={`${id}-${i}`}
+              aria-selected={i === chosen}
+              className="option"
+              onPointerMove={() => i !== chosen && setAt(i)}
+              onClick={() => run(line)}
+            >
+              {line.icon ?? <span className="no-icon" />}
+              <span dir="auto">{line.name}</span>
+              <span className="small">
+                {line.end}
+                {line.keys && <Keys keys={line.keys} />}
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+      {lines.length === 0 && (
+        <p className="nothing" role="status">
+          {searching ? t("Looking") : t("Nothing matches. Try fewer or other words.")}
+        </p>
+      )}
+    </div>
+  );
+}

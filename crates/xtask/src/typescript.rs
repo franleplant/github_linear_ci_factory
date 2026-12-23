@@ -104,8 +104,9 @@ pub fn client(r: &Registry) -> Result<String, String> {
             op.destructive
         );
     }
+    let events: String = r.events.values().map(|e| format!("  {:?}: {:?},\n", e.kind, e.about)).collect();
     let types: String = names.into_values().collect();
     Ok(format!(
-        "// Written by `cargo xtask generate` from the operation registry. Do not edit.\n\n{types}\nexport interface Ops {{\n{ops}}}\nexport type OpName = keyof Ops;\n\nexport const ops: Record<OpName, {{ title: string; about: string; query: boolean; destructive: boolean }}> = {{\n{facts}}};\n"
+        "// Written by `cargo xtask generate` from the operation registry. Do not edit.\n\n{types}\nexport interface Ops {{\n{ops}}}\nexport type OpName = keyof Ops;\n\nexport const ops: Record<OpName, {{ title: string; about: string; query: boolean; destructive: boolean }}> = {{\n{facts}}};\n\n/** What each kind of event says happened. */\nexport const events: Record<string, string> = {{\n{events}}};\n"
     ))
 }

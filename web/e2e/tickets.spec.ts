@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { Agent, signIn } from "./product";
+import { Agent, open, signIn } from "./product";
 
 test("a person plans work, and an agent claims and finishes it over MCP while they watch", async ({ page, request }) => {
   await signIn(page);
@@ -9,8 +9,8 @@ test("a person plans work, and an agent claims and finishes it over MCP while th
   const add = async (title: string, description: string) => {
     await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Tickets" }).click();
     await page.getByRole("button", { name: "New ticket" }).click();
-    await page.getByLabel("Title").fill(title);
-    await page.getByLabel("Description").fill(description);
+    await page.getByRole("textbox", { name: "Title" }).fill(title);
+    await page.getByRole("textbox", { name: "Description" }).fill(description);
     await page.getByRole("button", { name: "Create ticket" }).click();
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
     return page.url().split("/").pop() ?? "";
@@ -19,7 +19,8 @@ test("a person plans work, and an agent claims and finishes it over MCP while th
   const second = await add("Show the retry on the receipt", "Say that the payment was retried, and when.");
 
   // The second waits on the first, so only the first is ready.
-  await page.getByLabel("Wait on another ticket").selectOption(first);
+  await page.getByRole("combobox", { name: "Wait on another ticket" }).fill("Retry");
+  await page.getByRole("option", { name: /Retry failed payments once/ }).click();
   await expect(page.getByRole("heading", { name: "Waits on" })).toBeVisible();
   await page.getByRole("button", { name: "Claim" }).click();
   await expect(page.getByRole("alert")).toContainText("waits on other work");
@@ -48,20 +49,21 @@ test("a person plans work, and an agent claims and finishes it over MCP while th
 test("a circle of waits is refused, and work can be found from the keyboard", async ({ page }) => {
   await signIn(page);
   await page.keyboard.press("Control+k");
-  await page.getByLabel("Find a page or action").fill("mem");
+  await page.getByRole("combobox", { name: "Find a page, action or object" }).fill("mem");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Members" })).toBeVisible();
 
-  await page.goto("/tickets/finished");
+  await open(page, "tickets/finished");
   await page.getByText("Retry failed payments once").click();
   await page.getByRole("button", { name: "Reopen" }).click();
-  await page.getByLabel("Wait on another ticket").selectOption({ label: "Show the retry on the receipt" });
+  await page.getByRole("combobox", { name: "Wait on another ticket" }).click();
+  await page.getByRole("option", { name: /Show the retry on the receipt/ }).click();
   await expect(page.getByRole("alert")).toContainText("in a circle");
   await page.screenshot({ path: "../evidence-out/tickets-circle.png" });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.screenshot({ path: "../evidence-out/tickets-dark.png" });
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.goto("/tickets/open");
+  await open(page, "tickets/open");
   await expect(page.locator(".row").first()).toBeVisible();
   await page.screenshot({ path: "../evidence-out/tickets-phone.png" });
 });

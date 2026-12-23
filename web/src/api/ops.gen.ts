@@ -382,3 +382,19 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.reopen": { title: "Reopen", about: "Opens a finished or cancelled ticket again.", query: false, destructive: false },
   "tickets.unlink": { title: "Remove link", about: "Removes a link between two tickets.", query: false, destructive: false },
 };
+
+/** What each kind of event says happened. */
+export const events: Record<string, string> = {
+  "access.given": "A member or team was given a new access level to a place, higher or lower.",
+  "member.added": "Someone joined the organization, or an agent was created.",
+  "team.created": "A team was created.",
+  "ticket.claimed": "Someone claimed a ticket and holds it.",
+  "ticket.closed": "A ticket was finished or cancelled.",
+  "ticket.created": "A ticket was created.",
+  "ticket.linked": "A ticket was made to wait on another, or was given a parent.",
+  "ticket.released": "The holder gave a ticket back.",
+  "ticket.reopened": "A finished or cancelled ticket was opened again.",
+  "ticket.unlinked": "A link between two tickets was removed.",
+  "token.added": "A member created an access token.",
+  "token.revoked": "An access token was revoked.",
+};

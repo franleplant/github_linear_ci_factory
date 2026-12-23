@@ -1,0 +1,201 @@
+// How every page is laid out, so that the same thing is in the same place in all areas (NAV-1).
+import { useQueries } from "@tanstack/react-query";
+import { ChevronRight, Link2 } from "lucide-react";
+import { type ReactNode, useEffect } from "react";
+import { Link, useLocation } from "react-router";
+import { org } from "../api/client";
+import { t } from "../text";
+import { useCommand } from "./commands";
+import { type Connection, Reference, addressOf, useAreas } from "./things";
+import { toast } from "./toast";
+
+export type Crumb = { name: string; to: string };
+
+function useTitle(title: string): void {
+  useEffect(() => {
+    document.title = `${title} · ${org()} · Plumbline`;
+  }, [title]);
+}
+
+function Crumbs(p: { crumbs: Crumb[] }) {
+  return (
+    <nav className="crumbs" aria-label={t("Where this is")}>
+      {p.crumbs.map((c) => (
+        <span key={c.to}>
+          <Link to={c.to} dir="auto">
+            {c.name}
+          </Link>
+          <ChevronRight aria-hidden="true" className="flip" />
+        </span>
+      ))}
+    </nav>
+  );
+}
+
+/** A page of an area: a list, settings, or anything that is not one object. */
+export function Page(p: { title: string; crumbs?: Crumb[]; actions?: ReactNode; tabs?: ReactNode; wide?: boolean; children: ReactNode }) {
+  useTitle(p.title);
+  return (
+    <div className="page" data-wide={p.wide}>
+      <header>
+        <div>
+          {p.crumbs && <Crumbs crumbs={p.crumbs} />}
+          <h1 dir="auto">{p.title}</h1>
+        </div>
+        {p.actions && <div className="actions">{p.actions}</div>}
+      </header>
+      {p.tabs}
+      {p.children}
+    </div>
+  );
+}
+
+export async function copyLink(subject: string, part?: string): Promise<void> {
+  await navigator.clipboard.writeText(addressOf(org(), subject, part));
+  toast({ text: t("Link copied") });
+}
+
+/** What other areas know is connected: the ticket of a pull request, its runs, its messages. */
+function Connected(p: { subject: string }) {
+  const sources = useAreas().flatMap((a) => (a.connected ? [{ area: a.path, get: a.connected }] : []));
+  const answers = useQueries({
+    queries: sources.map((s) => ({ queryKey: ["connected", s.area, p.subject], queryFn: () => s.get(p.subject), retry: false })),
+  });
+  const all: Connection[] = answers.flatMap((a) => a.data ?? []);
+  if (all.length === 0) return null;
+  const groups = [...new Set(all.map((c) => c.how))];
+  return (
+    <Side title={t("Connected")}>
+      {groups.map((how) => (
+        <div key={how} className="connected">
+          <span className="muted small">{how}</span>
+          {all
+            .filter((c) => c.how === how)
+            .map((c) => (
+              <Reference key={c.subject} subject={c.subject} />
+            ))}
+        </div>
+      ))}
+    </Side>
+  );
+}
+
+/**
+ * The page of one object. Its state is under its title, what can be done with it is at the top
+ * end, facts and connections are at the side, and its conversation is at the bottom.
+ */
+export function ObjectPage(p: {
+  /** As in events: `ticket:k3f9`. */
+  subject: string;
+  title: string;
+  crumbs: Crumb[];
+  status?: ReactNode;
+  /** Short facts beside the state. */
+  facts?: ReactNode;
+  actions?: ReactNode;
+  tabs?: ReactNode;
+  side?: ReactNode;
+  children?: ReactNode;
+}) {
+  useTitle(p.title);
+  const Discussion = useAreas().find((a) => a.discussion)?.discussion;
+  const copy = () => void copyLink(p.subject);
+  useCommand({ id: "copy-link", name: t("Copy link"), keys: "y", icon: <Link2 aria-hidden="true" />, run: copy });
+  return (
+    <article className="page object">
+      <header>
+        <div>
+          <Crumbs crumbs={p.crumbs} />
+          <h1 dir="auto">{p.title}</h1>
+          <div className="facts">
+            {p.status}
+            <button type="button" className="subject mono" onClick={copy} title={t("Copy link")}>
+              {p.subject.slice(p.subject.indexOf(":") + 1)}
+              <Link2 aria-hidden="true" />
+              <span className="unseen">{t("Copy link")}</span>
+            </button>
+            {p.facts}
+          </div>
+        </div>
+        {p.actions && <div className="actions">{p.actions}</div>}
+      </header>
+      {p.tabs}
+      <div className="columns">
+        <div className="main">
+          {p.children}
+          {Discussion && (
+            <Section title={t("Discussion")}>
+              <Discussion subject={p.subject} />
+            </Section>
+          )}
+        </div>
+        <aside aria-label={t("Details")}>
+          {p.side}
+          <Connected subject={p.subject} />
+        </aside>
+      </div>
+    </article>
+  );
+}
+
+export function Section(p: { title: string; actions?: ReactNode; children: ReactNode }) {
+  return (
+    <section>
+      <header>
+        <h2>{p.title}</h2>
+        {p.actions}
+      </header>
+      {p.children}
+    </section>
+  );
+}
+
+/** A block at the side of an object. */
+export function Side(p: { title: string; children: ReactNode }) {
+  return (
+    <section className="side-block">
+      <h2>{p.title}</h2>
+      {p.children}
+    </section>
+  );
+}
+
+/** Names and values, such as "Priority: High". */
+export function Facts(p: { facts: [string, ReactNode][] }) {
+  return (
+    <dl className="fact-list">
+      {p.facts.map(([name, value]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * A part of an object with its own permanent address: a comment, an evidence item, a log line
+ * (NAV-9). Opening the address scrolls to it and marks it.
+ */
+export function Anchored(p: { subject: string; part: string; label: string; children: ReactNode }) {
+  const here = decodeURIComponent(useLocation().hash.slice(1)) === p.part;
+  return (
+    <div
+      id={p.part}
+      className="anchored"
+      data-here={here}
+      ref={(e) => {
+        if (here && e && !e.dataset.shown) {
+          e.dataset.shown = "yes";
+          e.scrollIntoView({ block: "center" });
+        }
+      }}
+    >
+      {p.children}
+      <button type="button" className="icon-button anchor" aria-label={t("Copy link to {what}", { what: p.label })} onClick={() => void copyLink(p.subject, p.part)}>
+        <Link2 aria-hidden="true" />
+      </button>
+    </div>
+  );
+}

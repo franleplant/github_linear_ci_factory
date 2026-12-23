@@ -2,6 +2,7 @@
 // every operation is also an MCP tool (G15). `scripts/check.sh` fails if another file calls fetch.
 import { type QueryKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { t } from "../text";
 import { type OpName, type Ops, ops } from "./ops.gen";
 
 export type Refusal = { code: string; message: string; detail?: unknown };
@@ -14,7 +15,7 @@ export class Refused extends Error {
   }
 }
 
-const OFFLINE: Refusal = { code: "offline", message: "Plumbline cannot be reached. It will be tried again." };
+const offline = (): Refusal => ({ code: "offline", message: t("Plumbline cannot be reached. Check your connection. It is tried again by itself.") });
 
 async function send(path: string, body: unknown, headers: Record<string, string> = {}): Promise<unknown> {
   let response: Response;
@@ -22,7 +23,7 @@ async function send(path: string, body: unknown, headers: Record<string, string>
     const init = { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) };
     response = await fetch(path, init);
   } catch {
-    throw new Refused(OFFLINE);
+    throw new Refused(offline());
   }
   const text = await response.text();
   let answer: unknown;
@@ -35,42 +36,90 @@ async function send(path: string, body: unknown, headers: Record<string, string>
   return answer;
 }
 
-export async function call<O extends OpName>(org: string, op: O, input: Ops[O]["input"], key?: string): Promise<Ops[O]["output"]> {
-  const answer = await send(`/api/${org}/${op}`, input, key ? { "idempotency-key": key } : {});
-  return (answer as { output: Ops[O]["output"] }).output;
+/** How to make a change. */
+export type Asking = {
+  /** Repeating it with the same key has no further effect. */
+  key?: string;
+  /** Refuse if this object, such as `ticket:k3f9`, changed since this version. */
+  expect?: { subject: string; version: number };
+};
+export type Happening = { kind: string; subject: string };
+
+async function ask(op: OpName, input: unknown, asking: Asking & { preview?: boolean }): Promise<{ output: unknown; events: Happening[] }> {
+  const headers: Record<string, string> = {};
+  if (asking.key) headers["idempotency-key"] = asking.key;
+  if (asking.expect) headers["expect-version"] = `${asking.expect.subject}@${asking.expect.version}`;
+  if (asking.preview) headers.preview = "true";
+  return (await send(`/api/${org()}/${op}`, input, headers)) as { output: unknown; events: Happening[] };
+}
+
+export async function call<O extends OpName>(op: O, input: Ops[O]["input"], asking: Asking = {}): Promise<Ops[O]["output"]> {
+  return (await ask(op, input, asking)).output as Ops[O]["output"];
 }
 
 const again = (e: unknown) => e instanceof Refused && ["offline", "unavailable"].includes(e.refusal.code);
 
-export const org = (): string => localStorage.getItem("org") ?? "";
+/** The organization on screen. It is the first part of every address, so a link says where it leads. */
+export const org = (): string => decodeURIComponent(location.pathname.split("/")[1] ?? "");
+/** The one used last in this browser, for an address that names none. */
+export const lastOrg = (): string => localStorage.getItem("org") ?? "";
 
 /** What a view shows. It stays current by itself while `useLive` is mounted. */
 export function useRead<O extends OpName>(op: O, input: Ops[O]["input"], enabled = true) {
   return useQuery<Ops[O]["output"], Refused>({
     queryKey: [op, input] as QueryKey,
-    queryFn: () => call(org(), op, input),
-    retry: (n, e) => again(e) && n < 5,
+    queryFn: () => call(op, input),
+    retry: (_, e) => again(e),
+    retryDelay: (n) => Math.min(500 * 2 ** n, 5000),
+    networkMode: "always",
     enabled,
   });
 }
 
-/** An action. A lost reply is retried with the same key, so it never happens twice. */
-export function useAct<O extends OpName>(op: O) {
+/** Carries out any action. A lost reply is retried with the same key, so it never happens twice. */
+export function useStart(): <O extends OpName>(op: O, input: Ops[O]["input"], asking?: Asking) => Promise<Ops[O]["output"]> {
   const client = useQueryClient();
-  return useMutation<Ops[O]["output"], Refused, Ops[O]["input"]>({
-    mutationFn: async (input) => {
-      const key = crypto.randomUUID();
+  return async (op, input, asking = {}) => {
+    const key = asking.key ?? crypto.randomUUID();
+    try {
       for (let n = 0; ; n++) {
         try {
-          return await call(org(), op, input, key);
+          return await call(op, input, { ...asking, key });
         } catch (e) {
           if (!again(e) || n === 4) throw e;
           await new Promise((r) => setTimeout(r, 200 * 2 ** n));
         }
       }
-    },
-    onSettled: () => client.invalidateQueries(),
+    } finally {
+      void client.invalidateQueries();
+    }
+  };
+}
+
+/** One action, and how it is going. */
+export function useAct<O extends OpName>(op: O, asking: Pick<Asking, "expect"> = {}) {
+  const start = useStart();
+  return useMutation<Ops[O]["output"], Refused, Ops[O]["input"]>({ mutationFn: (input) => start(op, input, asking), networkMode: "always" });
+}
+
+/** What an action would do, without doing it (MCP-10). */
+export function usePreview<O extends OpName>(op: O, input: Ops[O]["input"], enabled: boolean) {
+  return useQuery<Happening[], Refused>({
+    queryKey: ["preview", op, input] as QueryKey,
+    queryFn: async () => (await ask(op, input, { preview: true })).events,
+    retry: false,
+    networkMode: "always",
+    enabled,
   });
+}
+
+/** The reads behind what is on screen now, for showing an agent how to make them (MCP-4). */
+export function useReadsOnScreen(): { op: OpName; input: unknown }[] {
+  const cache = useQueryClient().getQueryCache();
+  return cache
+    .findAll({ type: "active" })
+    .map((q) => ({ op: q.queryKey[0] as OpName, input: q.queryKey[1] }))
+    .filter((q) => q.op in ops);
 }
 
 /** Follows what happens and refreshes what is on screen (PR-18, MCP-5). */
@@ -105,12 +154,11 @@ export async function signIn(name: string, token: string): Promise<void> {
 }
 export async function signOut(): Promise<void> {
   await send("/sign-out", {});
-  localStorage.removeItem("org");
 }
 
 /** The same request for an agent (MCP-4). */
-export function asMcp<O extends OpName>(op: O, input: Ops[O]["input"]): string {
-  const params = { name: op.replace(".", "_"), arguments: input };
+export function asMcp(op: OpName, input: unknown): string {
+  const params = { name: op.replaceAll(".", "_"), arguments: input };
   return JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params }, null, 2);
 }
-export const titleOf = (op: OpName): string => ops[op].title;
+export const titleOf = (op: OpName): string => t(ops[op].title);
