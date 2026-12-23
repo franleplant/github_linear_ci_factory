@@ -5,7 +5,7 @@ import { Link, useNavigate } from "react-router";
 import { Refused, fileUrl, useRead, useStart } from "../../api/client";
 import type { Card, OpName, Ops, MessageShown } from "../../api/ops.gen";
 import { clock, plural, rich, t } from "../../text";
-import { Asked, Avatar, type Choice, Dialog, Emoji, Form, Menu, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, type Tone, copyLink, toast, useEmoji } from "../../ui";
+import { Asked, Avatar, type Choice, Dialog, Emoji, Form, Menu, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, type Tone, copyLink, toast, useEmoji, useKinds } from "../../ui";
 import { AskDecision, DecisionCard } from "./Decision";
 import { EMOJI, QUICK } from "./emoji";
 import { useMe } from "./talk";
@@ -173,6 +173,7 @@ const states = {
 
 /** What a message says: its text, files, decision, and what it links to. */
 export function Content(p: { m: MessageShown }) {
+  const seesRuns = useKinds().some((k) => k.kind === "run");
   const { m } = p;
   const cards = useContext(Cards);
   if (m.deleted_by)
@@ -203,6 +204,11 @@ export function Content(p: { m: MessageShown }) {
         <StatusMark mark={progress[0]} tone={progress[1]}>
           <span dir="auto">{m.progress?.note || progress[2]}</span>
         </StatusMark>
+      )}
+      {progress && m.run && seesRuns && (
+        <Link className="small" to={`/at/run:${m.run}`}>
+          {t("See the work")}
+        </Link>
       )}
       {m.attached && <Files m={m} />}
       {linked.map((o) => {
@@ -235,8 +241,7 @@ export function Byline(p: { m: MessageShown }) {
   return (
     <>
       <bdi className="author">{m.author.name}</bdi>
-      {m.author.kind === "agent" && !m.run && <Tag>{t("Agent")}</Tag>}
-      {m.run && <Tag>{t("Workflow")}</Tag>}
+      {m.author.kind === "agent" ? <Tag>{t("Agent")}</Tag> : m.run && <Tag>{t("Workflow")}</Tag>}
       {posted(m) && m.client_name && <span className="muted small">{rich("with {program}", { program: <bdi key="p">{m.client_name}</bdi> })}</span>}
       {asked && <span className="muted small">{rich("for {person}", { person: <bdi key="p">{asked.name}</bdi> })}</span>}
       {m.urgent && <Tag tone="wait">{t("Urgent")}</Tag>}

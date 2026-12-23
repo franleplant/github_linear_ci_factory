@@ -67,8 +67,15 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await landed.scrollIntoViewIfNeeded();
   await say(page, "Once it merged, it is among what landed since Sam last looked.");
   await page.screenshot({ path: "../evidence-out/home-landed.png", fullPage: true });
+  // The number in the menu counts what needs Sam. On Now it is beside the page, and elsewhere beside Now.
+  const { needs } = await boss.use("home_count", {});
+  const side = page.locator(".side");
+  await expect(side.getByRole("link", { name: /^Home/ }).locator(".badge")).toHaveText(String(needs));
   await boss.use("tickets_cancel", { ticket: flag, reason: "The storm is over." });
   await expect(page.getByText("Hoist the storm flag")).toHaveCount(0);
+  await expect(side.getByRole("link", { name: /^Home/ }).locator(".badge")).toHaveText(String(needs - 1));
+  await side.getByRole("link", { name: "Work" }).click();
+  await expect(side.getByRole("link", { name: /^Now/ }).locator(".badge")).toHaveText(String(needs - 1));
 });
 
 test("a new organization starts with its first team", async ({ page }) => {

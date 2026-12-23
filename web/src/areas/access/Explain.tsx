@@ -31,6 +31,7 @@ const reasons: Record<Step["reason"], string> = {
   paused: t("Paused, without a sponsor"),
   helps: t("Not more than whom it helps"),
   asked_by: t("Not more than who asked"),
+  audience: t("Not more than everyone who reads the answer may see"),
   owner: t("Not more than who answers for the workflow"),
   limit: t("Limited by the token or run"),
 };

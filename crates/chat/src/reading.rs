@@ -537,7 +537,7 @@ impl<O: Objects> Query for CatchUp<O> {
             .as_system("the actor's own", |v| v.list::<Alert>(&(&my, &s.id), None, 1000))?
             .items
             .into_iter()
-            .filter(|a| matches!(a.why, Why::Mention | Why::Decision))
+            .filter(|a| matches!(a.why, Why::Mention | Why::Decision | Why::Answer))
             .map(|a| a.n)
             .collect();
         let mut by = Vec::new();
