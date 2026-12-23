@@ -61,7 +61,7 @@ function Numbers(p: { flow: FlowOut }) {
     [t("Cost"), dollars(sum("cost")), undefined],
   ];
   return (
-    <dl className="numbers">
+    <dl className="agents-numbers">
       {all.map(([name, value, tone]) => (
         <div key={name} data-tone={tone}>
           <dt>{name}</dt>

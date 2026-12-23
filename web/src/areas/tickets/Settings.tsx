@@ -33,7 +33,7 @@ const identified = (form: FormData): { id: string; name: string }[] => {
 function Lines<T>(p: { rows: T[]; blank: T; add: string; remove: (n: number) => string; children: (row: T, n: number) => ReactNode }) {
   const [rows, setRows] = useState(p.rows.map((row, key) => ({ row, key })));
   return (
-    <div className="lines">
+    <div className="tickets-lines">
       {rows.map(({ row, key }, i) => (
         <div key={key} className="milestone-row" role="group" aria-label={t("Number {n}", { n: i + 1 })}>
           {p.children(row, i + 1)}
