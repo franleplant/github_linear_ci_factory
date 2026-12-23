@@ -391,6 +391,18 @@ impl<'a> View<'a> {
             return Ok(());
         }
         let has = self.decided(scope)?.standing;
+        // Whoever can read can comment, but a workflow says beforehand what it changes (WF-9).
+        let says_so = self.actor.run.is_none() || self.actor.caps.iter().all(|c| c.at(scope) >= Level::Write);
+        if action == Action::Comment && has.level > Level::None && !says_so {
+            return Err(Fault::refuse(
+                RefusalCode::Forbidden,
+                format!(
+                    "This workflow only said that it reads {}. Add {} to may.write.",
+                    self.place_name(scope)?,
+                    scope.0
+                ),
+            ));
+        }
         match rule::allowed(action, has, !self.actor.member.is_empty(), self.actor.in_person) {
             Ok(()) => Ok(()),
             Err(missing) => Err(self.refusal(missing, scope)?),

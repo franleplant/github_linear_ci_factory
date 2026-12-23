@@ -116,7 +116,7 @@ function Thread(p: { subject: string; comment: DocComment; here: string | undefi
             <bdi>{c.quote}</bdi>
           </button>
         )}
-        <Said text={c.text} />
+        <Said text={c.text} lines />
         <p className="muted small by">
           <By of={c.by} /> <Time at={c.at} />
         </p>
@@ -124,7 +124,7 @@ function Thread(p: { subject: string; comment: DocComment; here: string | undefi
           <ul className="replies">
             {c.replies.map((r) => (
               <li key={`${r.at} ${r.by.member} ${r.text}`}>
-                <Said text={r.text} />
+                <Said text={r.text} lines />
                 <p className="muted small by">
                   <By of={r.by} /> <Time at={r.at} />
                 </p>

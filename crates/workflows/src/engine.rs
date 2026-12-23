@@ -3,16 +3,20 @@
 //! by `rules::runs` and the money by `rules::budget`.
 
 use crate::definition::{After, Definition, IfUnknown, Kind, Size, Step};
+use crate::deploy::{self, PartOf};
+use crate::doors::{self, Behind, Door};
 use crate::expr;
 use crate::hands::{self, Closing};
 use crate::in_code::Repositories;
 use crate::model::*;
+use crate::trial::{self, Instead, Trial};
+use crate::trouble;
 use kernel::access::{ForRun, Token};
-use kernel::{Actor, Event, Fault, Level, Member, Scope, Tx, View};
+use kernel::{Actor, Author, Event, Fault, Level, Member, Scope, Tx, View};
 use rules::budget;
 use rules::runs::{self, Admit, RunFacts, RunMove, StepFacts, StepMove};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Rings to look for queued runs of a workflow that can start.
 pub const QUEUE: &str = "workflows.queue";
@@ -57,7 +61,7 @@ pub fn actor_of(w: &Workflow, d: &Definition, run: &Run) -> Actor {
         run: Some(run.id.clone()),
         untrusted: run.untrusted,
         when_untrusted: Some(when_untrusted),
-        ..Actor::member(&w.owner, "run")
+        ..Actor::member(run.trial.as_ref().map_or(&w.owner, |t| &t.by), "run")
     }
 }
 pub fn version(v: &View, workflow: &str, number: u64) -> Result<Version, Fault> {
@@ -65,7 +69,7 @@ pub fn version(v: &View, workflow: &str, number: u64) -> Result<Version, Fault> 
 }
 
 /// Whether agent activity in this place is stopped (FAC-17).
-fn stopped(v: &View, place: &Scope) -> Result<bool, Fault> {
+pub fn stopped(v: &View, place: &Scope) -> Result<bool, Fault> {
     Ok(v.get::<Stop>(&place.0)?.is_some() || v.get::<Stop>(&Scope::org().0)?.is_some())
 }
 /// Whether someone is accountable for what `owner` owns: they are a member, and an agent has a sponsor.
@@ -171,6 +175,8 @@ pub struct Start {
     pub untrusted: bool,
     /// Of a version that only a branch has. See [`crate::in_code`].
     pub edited: bool,
+    /// Nothing else starts because of it. Whoever starts it keeps its steps from changing anything.
+    pub rehearsal: bool,
     /// It is help for this agent.
     pub within: Option<Within>,
     /// The run that led to this one.
@@ -181,6 +187,12 @@ pub struct Start {
     pub most: Option<u64>,
     /// Failures of earlier runs that this one has to try again (MQ-5).
     pub cases: Vec<FailedCase>,
+    /// The run does only one step, for a deployment.
+    pub deploys: Option<PartOf>,
+    /// The run does only one step, for as long as people use it.
+    pub behind: Option<Behind>,
+    /// Only a test, of this text.
+    pub trial: Option<(Trial, Definition)>,
 }
 impl Start {
     pub fn new(cause: Cause) -> Self {
@@ -192,11 +204,15 @@ impl Start {
             audience: None,
             untrusted: false,
             edited: false,
+            rehearsal: false,
             within: None,
             parent: None,
             draws: Vec::new(),
             most: None,
             cases: Vec::new(),
+            deploys: None,
+            behind: None,
+            trial: None,
         }
     }
 }
@@ -222,13 +238,17 @@ pub const EDITED: &str = "#edited";
 /// Makes a run and puts it in line, or gives the reason it was not (G10).
 pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<Run, (Reason, String)>, Fault> {
     const HOUR: u64 = 3_600_000;
-    let d = version(tx, &w.id, number)?.definition;
+    let d = match &s.trial {
+        Some((_, d)) => d.clone(),
+        None => version(tx, &w.id, number)?.definition,
+    };
     let Some(depth) = runs::next_depth(s.parent.as_ref().map(|r| r.depth)) else {
         let why =
             format!("Workflows started each other {} times in a row, so this looks like a loop.", runs::DEPTH + 1);
         return Ok(Err((Reason::Loop, why)));
     };
-    let has_agent = d.steps.iter().any(|s| s.kind() == Kind::Agent);
+    let alone = s.deploys.is_some() || s.behind.is_some();
+    let has_agent = !alone && d.steps.iter().any(|s| s.kind() == Kind::Agent);
     if has_agent && stopped(tx, &w.place)? {
         return Ok(Err((Reason::Emergency, "All agent activity here is stopped.".into())));
     }
@@ -239,7 +259,9 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     }
     let per_hour = usize::try_from(d.limits.per_hour()).unwrap_or(usize::MAX);
     let latest = tx.by::<Run>("workflow", &(&w.id,), None, per_hour)?.items;
-    if latest.len() == per_hour && latest.last().is_some_and(|r| tx.now().saturating_sub(r.created_at) < HOUR) {
+    let counts = !alone && s.trial.is_none();
+    if counts && latest.len() == per_hour && latest.last().is_some_and(|r| tx.now().saturating_sub(r.created_at) < HOUR)
+    {
         return Ok(Err((Reason::TooMany, format!("It already started {per_hour} times in the last hour."))));
     }
     let about = match &d.subject {
@@ -250,8 +272,13 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
             Err(why) => return Ok(Err((Reason::Broken, why))),
         },
     };
+    let about = s.deploys.as_ref().map_or(about, |p| format!("deployment:{}", p.deployment));
+    let about = s.behind.as_ref().map_or(about, |b| format!("preview:{}", b.door));
     // The branch's version and the one in force run side by side, and do not wait for each other.
     let about = if s.edited { format!("{about}{EDITED}") } else { about };
+    let id = tx.new_id();
+    // A test waits for nothing, and nothing waits for it.
+    let about = if s.trial.is_some() { format!("test:{id}") } else { about };
     let untrusted = s.untrusted || !s.contents.as_ref().map_or(Ok(true), |c| is_trusted(tx, c))?;
     let mut cases = s.cases;
     if let (Some(c), Ok(r)) = (&s.contents, tx.service::<Repositories>()) {
@@ -259,12 +286,12 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         cases.sort();
         cases.dedup();
     }
-    let overlap = d.limits.overlap.into();
+    let overlap = if alone { runs::Overlap::Wait } else { d.limits.overlap.into() };
     let older = tx.by::<Run>("unfinished", &(&w.id, &about), None, usize::MAX)?.items;
     match runs::admit(overlap, !older.is_empty()) {
         Admit::Queue => {}
         Admit::Refuse => {
-            let why = format!("Another run about {} has not ended, and this workflow skips those.", named(&about));
+            let why = format!("Another run{} has not ended, and this workflow skips those.", on_what(&about));
             return Ok(Err((Reason::Overlap, why)));
         }
         Admit::StopOlderAndQueue => {
@@ -273,7 +300,6 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
             }
         }
     }
-    let id = tx.new_id();
     let mut draws = vec![format!("run:{id}"), format!("workflow:{}", w.id), w.place.0.clone()];
     if w.place != Scope::org() {
         draws.push(Scope::org().0);
@@ -299,6 +325,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         note: String::new(),
         cause: s.cause,
         about,
+        ahead: None,
         contents: s.contents,
         inputs: s.inputs,
         output: Value::Null,
@@ -308,7 +335,11 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         within: s.within,
         untrusted,
         edited: s.edited,
+        rehearsal: s.rehearsal,
         cases,
+        deploys: s.deploys,
+        behind: s.behind,
+        trial: s.trial.as_ref().map(|(t, _)| t.clone()),
         started: false,
         pause: None,
         created_at: tx.now(),
@@ -316,6 +347,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         started_at: None,
         ended_at: None,
         worked: 0,
+        waited: 0,
         since: None,
         limits: limits.clone(),
         draws,
@@ -334,18 +366,31 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     };
     tx.put(&money)?;
     tx.put(&run)?;
+    if run.trial.as_ref().is_some_and(|t| t.changed) {
+        trial::keep(tx, &run, d.clone())?;
+    }
     if run.untrusted {
         tx.mark_untrusted(&run.id);
     }
     note_reads(tx, &run)?;
-    for (at, step) in (0..).zip(&d.steps) {
-        tx.put(&fresh(&run, at, 0, step, None))?;
+    let door = run.behind.as_ref().map(|b| doors::load(tx, &b.door)).transpose()?;
+    for (at, step) in (0..).zip(&d.steps).filter(|(at, _)| run.only().is_none_or(|only| only == *at)) {
+        let step = match (&run.deploys, &door) {
+            (Some(p), _) => &deploy::step_for(p, step),
+            (None, Some(d)) => &doors::step_for(d, step),
+            (None, None) => step,
+        };
+        tx.put(&fresh(&run, at, 0, step, door.as_ref().and_then(|d| d.each.clone())))?;
     }
     moved(tx, &run)?;
     // Started a moment later, in a commit of its own, so that whoever caused the event does not
     // wait for it, and nothing in a workflow can make what they did fail (QUAL-4).
     tx.at(QUEUE, &w.place, json!({ "workflow": w.id }), tx.now())?;
     Ok(Ok(run))
+}
+/// What later steps see of one that ended.
+fn seen(s: &StepRun) -> (String, Value) {
+    (s.id.clone(), json!({ "state": s.state, "output": s.output, "note": s.note }))
 }
 /// Notes what a new run was given to read, which decides where it can put its results (FAC-27).
 fn note_reads(tx: &mut Tx, run: &Run) -> Result<(), Fault> {
@@ -378,8 +423,12 @@ fn label(each: &Value) -> String {
         v => plain(v),
     }
 }
-fn named(about: &str) -> &str {
-    if about.is_empty() { "the same thing" } else { about }
+/// ` about ticket:k3f9`, or nothing if all runs of the workflow are about the same.
+fn on_what(about: &str) -> String {
+    match about.trim_end_matches(EDITED) {
+        a if a.is_empty() || a.starts_with("workflow:") => String::new(),
+        a => format!(" about {a}"),
+    }
 }
 fn fresh(run: &Run, at: u64, item: u64, step: &Step, each: Option<Value>) -> StepRun {
     StepRun {
@@ -397,6 +446,7 @@ fn fresh(run: &Run, at: u64, item: u64, step: &Step, each: Option<Value>) -> Ste
         attempt: 0,
         failures: 0,
         offered: None,
+        offered_at: None,
         machines: step.machines.clone().unwrap_or_default(),
         hold: None,
         runner: None,
@@ -407,12 +457,15 @@ fn fresh(run: &Run, at: u64, item: u64, step: &Step, each: Option<Value>) -> Ste
         awaits: None,
         child: None,
         decision: None,
+        deployment: None,
+        door: None,
         size: None,
         also_pays: None,
         rest: None,
         aside: 0,
         cost: 0,
         reused_from: None,
+        would: None,
     }
 }
 fn moved(tx: &mut Tx, run: &Run) -> Result<(), Fault> {
@@ -432,22 +485,41 @@ pub fn start_queued(tx: &mut Tx, workflow: &str) -> Result<(), Fault> {
         for run in page.items {
             let at_once = run.limits.at_once();
             let most = usize::try_from(at_once).unwrap_or(usize::MAX);
-            if tx.by::<Run>("active", &(workflow,), None, most)?.items.len() >= most {
+            // Those for deployments come first in line, and need no place of their own.
+            if run.only().is_none()
+                && run.trial.is_none()
+                && tx.by::<Run>("active", &(workflow,), None, most)?.items.len() >= most
+            {
                 return Ok(());
             }
             let first = tx.by::<Run>("unfinished", &(workflow, &run.about), None, 1)?.items.into_iter().next();
             let ahead = first.filter(|f| f.id != run.id);
-            let d = version(tx, workflow, run.version)?.definition;
-            if !runs::may_start(d.limits.overlap.into(), ahead.is_some()) {
+            let d = trial::definition(tx, &run)?;
+            // What a deployment stopped has to end before it does the next thing.
+            let overlap = if run.only().is_some() { runs::Overlap::Wait } else { d.limits.overlap.into() };
+            if !runs::may_start(overlap, ahead.is_some()) {
                 let paused = ahead.as_ref().is_some_and(|a| a.state == RunState::Paused);
                 let what = if paused { "is paused" } else { "has not ended" };
-                let note = format!("Waiting its turn: an earlier run about {} {what}.", named(&run.about));
+                let note = format!("Waiting its turn: an earlier run{} {what}.", on_what(&run.about));
+                let Some(ahead) = ahead else { continue };
+                if let Some(p) = ahead.pause.as_ref().filter(|p| !p.told) {
+                    let owner = tx.get::<Workflow>(&ahead.workflow)?.map(|w| w.owner).unwrap_or_default();
+                    let held = HeldUp {
+                        workflow: ahead.workflow.clone(),
+                        run: ahead.id.clone(),
+                        waiting: run.id.clone(),
+                        owner,
+                    };
+                    tx.emit(&ahead.place, &run_subject(&ahead.id), &held)?;
+                    tx.put(&Run { pause: Some(Pause { told: true, ..p.clone() }), ..ahead.clone() })?;
+                }
                 if run.note != note {
-                    tx.put(&Run { note, ..run })?;
+                    tx.put(&Run { note, ahead: Some(ahead.id), ..run })?;
                 }
                 continue;
             }
             let mut doing = Doing::load(tx, &run.id)?;
+            doing.run.ahead = None;
             doing.begin(tx)?;
             doing.save(tx)?;
         }
@@ -493,13 +565,16 @@ pub fn stop(tx: &mut Tx, run: &str, why: &str) -> Result<bool, Fault> {
 }
 
 /// Pauses a run. What was being done stops, and is done again later if that is safe.
-pub fn pause(tx: &mut Tx, run: &str, cause: PauseCause, by: Option<String>) -> Result<bool, Fault> {
+pub fn pause(tx: &mut Tx, run: &str, cause: PauseCause, by: Option<Author>) -> Result<bool, Fault> {
     let mut doing = Doing::load(tx, run)?;
     if !doing.pause(tx, cause, by)? {
         return Ok(false);
     }
     let children = doing.children();
+    let (workflow, place) = (doing.run.workflow.clone(), doing.run.place.clone());
     doing.save(tx)?;
+    // Those in line behind it say what they wait for.
+    tx.at(QUEUE, &place, json!({ "workflow": workflow }), tx.now())?;
     for child in children {
         pause(tx, &child, PauseCause::Parent, None)?;
     }
@@ -634,6 +709,37 @@ pub fn decided(tx: &mut Tx, decision: &str, answer: Result<&str, &str>) -> Resul
     }
     Ok(())
 }
+/// The deployment that a step waits for came to an end.
+pub(crate) fn deployed(
+    tx: &mut Tx,
+    run: &str,
+    at: u64,
+    deployment: &str,
+    ok: bool,
+    output: Value,
+    note: &str,
+) -> Result<(), Fault> {
+    let mut doing = Doing::load(tx, run)?;
+    let Some(i) = doing.find(at, 0) else { return Ok(()) };
+    if doing.steps[i].deployment.as_deref() != Some(deployment) || doing.steps[i].state != StepState::Waiting {
+        return Ok(());
+    }
+    doing.wake(tx, i, ok, output, note)?;
+    doing.go(tx)?;
+    doing.save(tx)
+}
+/// Ends the step that waits until a preview can be visited.
+pub(crate) fn shown(tx: &mut Tx, d: &Door, ok: bool, note: &str) -> Result<(), Fault> {
+    let mut doing = Doing::load(tx, &d.from)?;
+    let Some(i) = doing.find(d.at, d.item) else { return Ok(()) };
+    if doing.steps[i].door.as_deref() != Some(&d.id) || doing.steps[i].state != StepState::Waiting {
+        return Ok(());
+    }
+    let output = json!({ "preview": d.id });
+    doing.wake(tx, i, ok, output, note)?;
+    doing.go(tx)?;
+    doing.save(tx)
+}
 /// The question of a step could not be asked, so the step fails.
 pub fn cannot_ask(tx: &mut Tx, a: &Attempt, why: &str) -> Result<(), Fault> {
     let mut doing = Doing::load(tx, &a.run)?;
@@ -716,6 +822,8 @@ pub struct Doing {
     pub workflow: Workflow,
     pub d: Definition,
     pub steps: Vec<StepRun>,
+    /// For a deployment, what the steps before it gave in the run that asked for it.
+    before: Value,
     stored: Vec<StepRun>,
     stored_run: Run,
     /// Runs that help an agent of this one.
@@ -726,11 +834,40 @@ impl Doing {
         // A machine can name any run, so this is not a defect.
         let run = tx.get::<Run>(&run.to_owned())?.ok_or_else(|| Fault::not_found("such run"))?;
         let workflow = tx.get::<Workflow>(&run.workflow)?.ok_or_else(|| broken("a workflow is missing"))?;
-        let d = version(tx, &run.workflow, run.version)?.definition;
+        let mut d = trial::definition(tx, &run)?;
         let steps = tx.list::<StepRun>(&(&run.id,), None, usize::MAX)?.items;
+        let mut before = Value::Null;
+        if let Some(p) = &run.deploys {
+            // The others belong to the run that asked for the deployment.
+            for (at, s) in (0..).zip(&mut d.steps) {
+                *s = if at == p.at { deploy::step_for(p, s) } else { Step { cleanup: false, ..s.clone() } };
+            }
+            d.outputs.clear();
+            before = deploy::given(tx, p)?.1;
+        }
+        if let Some(b) = &run.behind {
+            let door = doors::load(tx, &b.door)?;
+            for (at, s) in (0..).zip(&mut d.steps) {
+                *s = if at == b.at { doors::step_for(&door, s) } else { Step { cleanup: false, ..s.clone() } };
+            }
+            d.outputs.clear();
+            let ended = tx.list::<StepRun>(&(&door.from,), None, usize::MAX)?.items;
+            let ended = ended.iter().filter(|s| s.item == 0 && s.ended_at.is_some());
+            before = Value::Object(ended.map(seen).collect());
+        }
+        for s in d.steps.iter_mut().filter(|s| s.deploy.is_some()) {
+            // Trying again is for the runs that it starts.
+            s.retries = 0;
+        }
+        if let Some(t) = &run.trial {
+            // What was not done fails the same way again.
+            for s in d.steps.iter_mut().filter(|s| t.steps.get(&s.id) != Some(&trial::How::Act)) {
+                s.retries = 0;
+            }
+        }
         let led_to = tx.by::<Run>("cause", &(&run.id,), None, usize::MAX)?.items;
         let helpers = led_to.into_iter().filter(|r| r.within.is_some() && !r.state.is_final()).map(|r| r.id).collect();
-        Ok(Doing { helpers, stored: steps.clone(), stored_run: run.clone(), run, workflow, d, steps })
+        Ok(Doing { helpers, stored: steps.clone(), stored_run: run.clone(), run, workflow, d, steps, before })
     }
     /// The same for a run that a machine named, which may not exist.
     pub fn named(tx: &View, a: &Attempt) -> Result<Self, Fault> {
@@ -763,10 +900,29 @@ impl Doing {
         (s.attempt == a.attempt && s.state == StepState::Running).then_some(i)
     }
 
-    /// What conditions and `{{ }}` can read.
+    /// What the values of a step can read. A shared step reads what it is given, and nothing else of
+    /// the workflow it is in.
     pub fn about(&self, i: Option<usize>) -> Value {
-        let of = |s: &StepRun| (s.id.clone(), json!({ "state": s.state, "output": s.output, "note": s.note }));
-        let steps: serde_json::Map<_, _> = self.steps.iter().filter(|s| s.item == 0).map(of).collect();
+        let outer = self.around(i);
+        let shared = i.and_then(|i| self.step(i).ok()).filter(|s| s.uses.is_some());
+        match shared.map(|s| expr::fill(&json!(s.with), &outer)) {
+            None => outer,
+            // Said by `given` before the step starts.
+            Some(Err(_)) => json!({ "inputs": {}, "run": outer["run"] }),
+            Some(Ok(inputs)) => json!({ "inputs": inputs, "run": outer["run"] }),
+        }
+    }
+    /// Why what a shared step is given does not fit, if so.
+    fn given(&self, step: &Step, outer: &Value) -> Result<(), String> {
+        if step.uses.is_none() {
+            return Ok(());
+        }
+        expr::fill(&json!(step.with), outer).map(|_| ())
+    }
+    /// What conditions, lists, and the values of a step that is not shared can read.
+    fn around(&self, i: Option<usize>) -> Value {
+        let mut steps = self.before.as_object().cloned().unwrap_or_default();
+        steps.extend(self.steps.iter().filter(|s| s.item == 0).map(seen));
         json!({
             "event": self.run.cause.event, "inputs": self.run.inputs, "steps": steps,
             "each": i.and_then(|i| self.steps[i].each.clone()),
@@ -845,6 +1001,24 @@ impl Doing {
     }
     fn is_group(&self, i: usize) -> Result<bool, Fault> {
         Ok(self.steps[i].item == 0 && self.step(i)?.is_many())
+    }
+    /// Whether it was skipped and something before it failed, however many others were skipped between.
+    fn follows_a_failure(&self, i: usize) -> Result<bool, Fault> {
+        let mut look = vec![i];
+        let mut seen = BTreeSet::new();
+        while let Some(j) = look.pop() {
+            let s = &self.steps[j];
+            if matches!(s.state, StepState::Failed | StepState::Unknown) && !self.step(j)?.may_fail {
+                return Ok(true);
+            }
+            if s.state == StepState::Skipped && seen.insert(j) {
+                let needs = self.d.needs(usize::try_from(s.at).unwrap_or(usize::MAX));
+                look.extend(
+                    self.steps.iter().enumerate().filter(|(_, s)| s.item == 0 && needs.contains(&s.id)).map(|(k, _)| k),
+                );
+            }
+        }
+        Ok(false)
     }
     /// Nothing will move it any more by itself, and a person will not be asked.
     fn is_settled(&self, i: usize) -> bool {
@@ -978,6 +1152,9 @@ impl Doing {
 
     /// Records the result of a step that is a check.
     fn report(&self, tx: &mut Tx, i: usize) -> Result<(), Fault> {
+        if self.run.trial.is_some() {
+            return Ok(());
+        }
         let s = &self.steps[i];
         let (Some(name), Some(contents), 0) = (&self.step(i)?.check, &self.run.contents, s.item) else {
             return Ok(());
@@ -993,6 +1170,7 @@ impl Doing {
             workflow: None,
             run: None,
             reported_by: None,
+            link: None,
         });
         // A run that has been overtaken by a newer one for the same contents adds its result but
         // does not decide the state.
@@ -1001,7 +1179,6 @@ impl Doing {
         if starting || c.run.is_none() {
             c.run = Some(self.run.id.clone());
             c.workflow = Some((self.run.workflow.clone(), self.run.version));
-            c.reported_by = None;
         }
         let passed = match s.state {
             StepState::Succeeded => Some(true),
@@ -1053,13 +1230,19 @@ impl Doing {
         self.go(tx)
     }
 
-    fn pause(&mut self, tx: &mut Tx, cause: PauseCause, by: Option<String>) -> Result<bool, Fault> {
+    fn pause(&mut self, tx: &mut Tx, cause: PauseCause, by: Option<Author>) -> Result<bool, Fault> {
         let Some(to) = self.would(tx, RunMove::Pause)? else { return Ok(false) };
         let was_cancelling = self.run.state == RunState::Cancelling;
         self.set(tx, to)?;
         let now = tx.now();
-        self.run.pause =
-            Some(Pause { cause, by, at: now, until: now.saturating_add(self.run.limits.paused()), was_cancelling });
+        self.run.pause = Some(Pause {
+            cause,
+            by,
+            at: now,
+            until: now.saturating_add(self.run.limits.paused()),
+            was_cancelling,
+            told: false,
+        });
         self.run.note = match cause {
             PauseCause::Person => "Paused by hand.",
             PauseCause::Budget => "Paused, because its budget cannot cover the next step.",
@@ -1313,7 +1496,7 @@ impl Doing {
             } else {
                 let needs = self.d.needs(usize::try_from(at).unwrap_or(usize::MAX));
                 let mut all_good = true;
-                let mut any_bad = None;
+                let mut any_bad = false;
                 for n in &needs {
                     let Some(j) = self.steps.iter().position(|s| s.id == *n && s.item == 0) else { continue };
                     if !self.is_settled(j) {
@@ -1322,13 +1505,13 @@ impl Doing {
                     let failed = matches!(self.steps[j].state, StepState::Failed | StepState::Unknown);
                     let good = self.steps[j].state == StepState::Succeeded || (failed && self.step(j)?.may_fail);
                     all_good &= good;
-                    if failed {
-                        any_bad = Some(n.clone());
+                    if failed || self.follows_a_failure(j)? {
+                        any_bad = true;
                     }
                 }
                 let goes = match step.after {
                     After::Success => all_good,
-                    After::Failure => any_bad.is_some(),
+                    After::Failure => any_bad,
                     After::Any => true,
                 };
                 if !goes {
@@ -1344,12 +1527,41 @@ impl Doing {
         } else if self.find(at, 0).is_none_or(|g| self.steps[g].state != StepState::Running) {
             return Ok(false);
         }
-        let about = self.about(Some(i));
+        let around = self.around(Some(i));
         // With `each`, the condition is about each item.
         if let Some(when) = step.when.as_ref().filter(|_| item > 0 || !step.is_many()) {
-            let why = expr::parse(when).map_or_else(Some, |e| expr::why_not(&e, &about));
+            let why = expr::parse(when).map_or_else(Some, |e| expr::why_not(&e, &around));
             if let Some(why) = why {
                 self.skip(tx, i, &why)?;
+                return Ok(true);
+            }
+        }
+        // The list is about where the step is, and each item about the step itself.
+        let about = if step.is_many() && item == 0 { around.clone() } else { self.about(Some(i)) };
+        if let Err(why) = self.given(&step, &around) {
+            self.launch(tx, i)?;
+            self.end(tx, i, false, Value::Null, &why)?;
+            return Ok(true);
+        }
+        match trial::instead(tx, self, i, &step, &about)? {
+            Instead::Nothing => {}
+            Instead::Refuse(why) => {
+                self.launch(tx, i)?;
+                self.end(tx, i, false, Value::Null, &why)?;
+                return Ok(true);
+            }
+            Instead::End { ok, output, note, would, from } => {
+                self.launch(tx, i)?;
+                self.end(tx, i, ok, output, note)?;
+                (self.steps[i].would, self.steps[i].reused_from) = (would, from);
+                return Ok(true);
+            }
+            Instead::Rehearse(would) => {
+                self.launch(tx, i)?;
+                self.steps[i].would = Some(would);
+                if let Err(why) = self.perform(tx, i, &step, &about)? {
+                    self.end(tx, i, false, Value::Null, &why)?;
+                }
                 return Ok(true);
             }
         }
@@ -1371,12 +1583,13 @@ impl Doing {
         }
         self.launch(tx, i)?;
         let started = if item == 0 && step.is_many() {
-            if step.split.is_some() {
+            let key = (self.run.id.clone(), self.steps[i].at);
+            if step.split.is_some() && tx.get::<crate::results::Took>(&key)?.is_none() {
                 let files = crate::results::took(tx, &self.run.workflow, &step.id)?;
                 let (run, at, place) = (self.run.id.clone(), self.steps[i].at, self.run.place.clone());
                 tx.put(&crate::results::Took { run, at, place, files })?;
             }
-            self.expand(i, &step, &about)
+            self.expand(tx, i, &step, &about)?
         } else {
             self.perform(tx, i, &step, &about)?
         };
@@ -1426,6 +1639,7 @@ impl Doing {
         let s = &mut self.steps[i];
         s.aside = most;
         s.offered = Some(tx.seq());
+        s.offered_at = Some(tx.now());
         s.note = "Waiting for a machine.".into();
         Ok(true)
     }
@@ -1450,6 +1664,8 @@ impl Doing {
             self.launch(tx, i)?;
         }
         self.steps[i].offered = None;
+        let asked = self.steps[i].offered_at.take();
+        self.run.waited += asked.map_or(0, |at| tx.now().saturating_sub(at));
         self.steps[i].runner = Some(runner.into());
         self.steps[i].hold = Some(Hold { runner: runner.into(), until, since: tx.now(), client: None });
         Ok(())
@@ -1487,24 +1703,38 @@ impl Doing {
         tx.put(&t)
     }
 
-    fn expand(&mut self, i: usize, step: &Step, about: &Value) -> Result<(), String> {
+    fn expand(&mut self, tx: &mut Tx, i: usize, step: &Step, about: &Value) -> Result<Result<(), String>, Fault> {
         let list = match &step.each {
-            Some(each) => expr::fill(each, about)?,
+            Some(each) => match expr::fill(each, about) {
+                Ok(list) => list,
+                Err(why) => return Ok(Err(why)),
+            },
             None => step.combinations().into(),
         };
-        let Value::Array(list) = list else { return Err("What each goes through is not a list.".into()) };
+        let Value::Array(list) = list else { return Ok(Err("What each goes through is not a list.".into())) };
         if list.len() > crate::definition::MOST || self.steps.len() + list.len() > MOST_STEPS {
-            return Err(format!("There are too many items: {}.", list.len()));
+            return Ok(Err(format!("There are too many items: {}.", list.len())));
         }
         let at = self.steps[i].at;
+        // Items that a repeat kept. They are only good for the same item of the same list.
+        let mut kept = BTreeMap::new();
+        for s in self.steps.iter().filter(|s| s.at == at && s.item > 0) {
+            let same = usize::try_from(s.item - 1).ok().and_then(|n| list.get(n)) == s.each.as_ref();
+            if !same {
+                tx.remove(s)?;
+            }
+            kept.insert(s.item, same);
+        }
+        self.steps.retain(|s| s.at != at || s.item == 0 || kept.get(&s.item) == Some(&true));
+        let i = self.find(at, 0).unwrap_or(i);
         self.steps[i].items = Some(list.len() as u64);
-        for (item, each) in (1..).zip(list) {
+        for (item, each) in (1..).zip(list).filter(|(item, _)| kept.get(item) != Some(&true)) {
             let label = label(&each);
             let mut s = fresh(&self.run, at, item, step, Some(each));
             s.name = format!("{} ({})", step.title(), expr::cut(&label, 60));
             self.steps.push(s);
         }
-        Ok(())
+        Ok(Ok(()))
     }
     /// Starts a step that Plumbline does itself.
     fn perform(&mut self, tx: &mut Tx, i: usize, step: &Step, about: &Value) -> Result<Result<(), String>, Fault> {
@@ -1543,11 +1773,33 @@ impl Doing {
                 Ok(v) => serde_json::from_value(v)?,
                 Err(why) => return Ok(Err(why)),
             };
-            return match self.child(tx, &c.id, inputs)? {
+            return match self.child(tx, c, inputs)? {
                 Ok(run) => {
                     self.shift(tx, i, StepMove::Wait)?;
                     let s = &mut self.steps[i];
                     (s.child, s.until) = (Some(run), None);
+                    Ok(Ok(()))
+                }
+                Err(why) => Ok(Err(why)),
+            };
+        }
+        if let Some(d) = &step.deploy {
+            return match deploy::ask(tx, self, i, d)? {
+                Ok(id) => {
+                    self.shift(tx, i, StepMove::Wait)?;
+                    let s = &mut self.steps[i];
+                    (s.deployment, s.until) = (Some(id), None);
+                    Ok(Ok(()))
+                }
+                Err(why) => Ok(Err(why)),
+            };
+        }
+        if let Some(p) = &step.preview {
+            return match doors::ask(tx, self, i, p)? {
+                Ok(id) => {
+                    self.shift(tx, i, StepMove::Wait)?;
+                    let s = &mut self.steps[i];
+                    (s.door, s.until) = (Some(id), None);
                     Ok(Ok(()))
                 }
                 Err(why) => Ok(Err(why)),
@@ -1559,9 +1811,14 @@ impl Doing {
         }
         Err(broken("a step that does nothing"))
     }
-    fn child(&self, tx: &mut Tx, id: &str, given: BTreeMap<String, Value>) -> Result<Result<String, String>, Fault> {
+    fn child(
+        &self,
+        tx: &mut Tx,
+        c: &crate::definition::Child,
+        given: BTreeMap<String, Value>,
+    ) -> Result<Result<String, String>, Fault> {
         let missing = || Ok(Err("There is no such workflow, or this one has no access to it.".into()));
-        let Some(w) = tx.get::<Workflow>(&id.to_owned())? else { return missing() };
+        let Some(w) = tx.get::<Workflow>(&c.id)? else { return missing() };
         let me = self.actor();
         // The same access as someone starting it by hand (ACC-13).
         if tx.level_for(&me, &w.place)? < Level::Write {
@@ -1571,6 +1828,23 @@ impl Doing {
         if w.status != Status::On || !d.on.iter().any(|t| t.called) {
             return Ok(Err(format!("{} is not on, or does not let other workflows run it.", w.name)));
         }
+        let n = c.version.unwrap_or(w.version);
+        let d = if n == w.version {
+            d
+        } else {
+            let old = (n < w.version).then(|| tx.get::<Version>(&(w.id.clone(), n))).transpose()?.flatten();
+            let Some(old) = old.filter(|o| o.definition.on.iter().any(|t| t.called)) else {
+                return Ok(Err(format!("{} has no version {n} that other workflows can run.", w.name)));
+            };
+            // Its owner may have taken something away from it for a reason.
+            if !crate::in_code::widens(Some(&d), &old.definition, &w.place).is_empty() {
+                return Ok(Err(format!(
+                    "Version {n} of {} could do more than the one in force. Use version {}.",
+                    w.name, w.version
+                )));
+            }
+            old.definition
+        };
         let inputs = match crate::definition::inputs(&d, &given) {
             Ok(i) => i,
             Err(why) => return Ok(Err(why)),
@@ -1578,7 +1852,7 @@ impl Doing {
         let cause = Cause {
             by: StartedBy::Workflow,
             event: self.run.cause.event.clone(),
-            member: None,
+            author: None,
             run: Some(self.run.id.clone()),
             repeats: None,
             replays: None,
@@ -1594,13 +1868,14 @@ impl Doing {
             draws: self.run.draws.clone(),
             ..Start::new(cause)
         };
-        Ok(start(tx, &w, w.version, s)?.map(|r| r.id).map_err(|(_, why)| why))
+        Ok(start(tx, &w, n, s)?.map(|r| r.id).map_err(|(_, why)| why))
     }
 
     /// The run ended. Gives back what was set aside, and lets others know.
     fn finish(&mut self, tx: &mut Tx) -> Result<(), Fault> {
         self.run.ended_at = Some(tx.now());
         let rest = std::mem::take(&mut self.run.cleanup_aside);
+        crate::usage::count(tx, &self.run, &self.steps)?;
         settle(tx, &self.run.draws, rest, 0)
     }
 
@@ -1651,6 +1926,12 @@ impl Doing {
                     tx.remove(&t)?;
                 }
             }
+            if let Some(d) = s.deployment.as_ref().filter(|_| s.state != StepState::Waiting)
+                && before.is_some_and(|b| b.state == StepState::Waiting)
+            {
+                let note = if s.note.is_empty() { "The run that asked for it was cancelled." } else { &s.note };
+                deploy::left(tx, d, note)?;
+            }
             if before.is_none_or(|b| b.state != s.state || b.offered.is_some() != s.offered.is_some()) {
                 let e = StepMoved { run: s.run.clone(), step: s.id.clone(), item: s.item, state: s.state };
                 tx.emit(&self.run.place, &run_subject(&self.run.id), &e)?;
@@ -1669,6 +1950,14 @@ impl Doing {
                 let queue = json!({ "workflow": self.run.workflow });
                 tx.at(QUEUE, &self.run.place, queue, now)?;
                 child_ended(tx, &self.run)?;
+                let fatal = |at| self.d.steps.get(at as usize).is_some_and(|s| !s.may_fail);
+                trouble::run_ended(tx, &self.run, &self.steps, fatal)?;
+                if let Some(p) = &self.run.deploys {
+                    deploy::run_ended(tx, &self.run, p)?;
+                }
+                if let Some(b) = &self.run.behind {
+                    doors::run_ended(tx, &self.run, b)?;
+                }
             }
         }
         Ok(())
@@ -1741,11 +2030,24 @@ pub fn keep_successes(tx: &mut Tx, old: &Run, new: &Run) -> Result<(), Fault> {
     let before = tx.list::<StepRun>(&(&old.id,), None, usize::MAX)?.items;
     let d = version(tx, &old.workflow, old.version)?.definition;
     let kept = |at: u64| before.iter().any(|s| s.at == at && s.item == 0 && s.state == StepState::Succeeded);
-    for s in before.iter().filter(|s| kept(s.at)) {
+    let position = |id: &String| d.steps.iter().position(|s| s.id == *id).and_then(|at| u64::try_from(at).ok());
+    for s in &before {
         let at = usize::try_from(s.at).unwrap_or(usize::MAX);
         // Cleanup belongs to the run it cleans up after.
         if d.steps.get(at).is_none_or(|s| s.cleanup) {
             continue;
+        }
+        if !kept(s.at) {
+            // Of a step that goes through a list, only the items that did not succeed are done
+            // again, if what the list was made of stays as it is.
+            let same = d.needs(at).iter().all(|n| position(n).is_some_and(kept));
+            if s.item == 0 || s.state != StepState::Succeeded || !same {
+                continue;
+            }
+            // The test files stay divided as they were, or some would be left out.
+            if let Some(t) = tx.get::<crate::results::Took>(&(old.id.clone(), s.at))? {
+                tx.put(&crate::results::Took { run: new.id.clone(), ..t })?;
+            }
         }
         let from = s.reused_from.clone().unwrap_or_else(|| old.id.clone());
         let s = StepRun { run: new.id.clone(), cost: 0, aside: 0, reused_from: Some(from), ..s.clone() };

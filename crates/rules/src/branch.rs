@@ -57,6 +57,22 @@ pub enum Kind {
     Delete,
 }
 
+/// Where the result of a check comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// A run of ours.
+    Run,
+    /// Another service sent it in (CI-19).
+    Reported {
+        /// The rule for the branch names exactly this service for exactly this check.
+        named: bool,
+    },
+}
+/// Whether a result satisfies a check that a rule requires, on the contents it is about.
+pub fn result_counts(passed: bool, source: Source) -> bool {
+    passed && !matches!(source, Source::Reported { named: false })
+}
+
 /// A move someone asks for, and what is true about it at that moment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Move {
@@ -205,5 +221,14 @@ mod proofs {
         if missing(d, m).is_nothing() && m.changes_rules && m.kind != Kind::Delete {
             assert!(m.rules_accepted);
         }
+    }
+
+    /// G1, CI-19. All cases: a result that failed never counts, and what a service reports counts only
+    /// if the rule names it.
+    #[kani::proof]
+    fn a_reported_result_counts_only_if_the_rule_names_the_service() {
+        let named = kani::any();
+        assert!(!result_counts(false, Source::Run) && !result_counts(false, Source::Reported { named }));
+        assert!(result_counts(true, Source::Run) && result_counts(true, Source::Reported { named }) == named);
     }
 }

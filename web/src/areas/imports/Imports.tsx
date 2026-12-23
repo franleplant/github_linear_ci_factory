@@ -261,8 +261,12 @@ function Detail(p: { of: Import; tab: string }) {
             <span>
               <Reference subject={c.subject} /> <span className="muted">{c.field}</span>
             </span>
-            <blockquote dir="auto">{plain(c.ours)}</blockquote>
-            <blockquote dir="auto">{plain(c.theirs)}</blockquote>
+            <Facts
+              facts={[
+                [t("Here"), <span key="ours" dir="auto">{plain(c.ours)}</span>],
+                [t("There"), <span key="theirs" dir="auto">{plain(c.theirs)}</span>],
+              ]}
+            />
             <span className="actions">
               <Act op="imports.settle_conflict" input={{ import: i.id, key: c.key, field: c.field, take: "ours" }} label={t("Keep ours")} done={t("It stays as it is here")} />
               <Act op="imports.settle_conflict" input={{ import: i.id, key: c.key, field: c.field, take: "theirs" }} label={t("Use theirs")} done={t("Changed here")} />

@@ -12,7 +12,9 @@ mod import;
 mod inbox;
 mod pulls;
 mod queue;
+mod subjects;
 mod trace;
+mod unreliable;
 pub use evidence::links;
 mod waits;
 
@@ -40,6 +42,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(Ssh(None))
         .with(pulls::merged())
         .with(Repositories(Arc::new(checks::Trust)))
+        .with(workflows::triggers::Subjects(Arc::new(subjects::Subjects)))
         .with(Library(Arc::new(guides::InCode)))
         .with(links())
         .with(pulls::others())
@@ -70,6 +73,12 @@ pub fn registry() -> Registry {
     let r = tickets::register(r);
     let r = code::register(r);
     let r = pulls::connect(::pulls::register(r));
+    let r = r
+        .reaction(checks::on_branch)
+        .reaction(checks::on_check)
+        .reaction(checks::on_reported)
+        .reaction(unreliable::on_unreliable);
+    let r = r.reaction(checks::on_branch).reaction(checks::on_check);
     let r = evidence::connect(::evidence::register(r));
     let r = r.reaction(checks::on_branch).reaction(checks::on_repository).reaction(checks::on_check);
     // Before the queue hears that a run ended and starts it again.
