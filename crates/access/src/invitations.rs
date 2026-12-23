@@ -1,3 +1,4 @@
+use crate::account::model::{Mail, send};
 use crate::members::check_role;
 use crate::model::*;
 use kernel::access::{Place, names};
@@ -89,6 +90,15 @@ impl Command for Invite {
             expires: tx.now() + days * DAY,
         };
         tx.put(&v)?;
+        if let Some(to) = &v.email {
+            let name = tx.as_system("they are invited to it", |v| {
+                Ok(v.list::<Organization>(&(), None, 1)?.items.into_iter().next().map(|o| o.name))
+            })?;
+            let org = tx.realm().to_owned();
+            let name = name.unwrap_or_else(|| org.clone());
+            let by = me(tx)?.map(|m| m.name).unwrap_or_default();
+            send(tx, to, Mail::Invitation { org, name, by, invitation: v.id.clone() })?;
+        }
         tx.emit(&v.scope(), &format!("invitation:{}", v.id), &Invited { invitation: v.id.clone(), role: role.into() })?;
         Ok(v)
     }

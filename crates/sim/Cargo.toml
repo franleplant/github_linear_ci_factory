@@ -16,6 +16,7 @@ code.workspace = true
 objects.workspace = true
 access.workspace = true
 tickets.workspace = true
+identity.workspace = true
 workflows.workspace = true
 serde_json.workspace = true
 serde.workspace = true
