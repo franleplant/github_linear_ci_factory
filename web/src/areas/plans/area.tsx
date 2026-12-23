@@ -1,9 +1,9 @@
 import { CalendarRange, Rocket, Target } from "lucide-react";
+import { lazy } from "react";
 import { call } from "../../api/client";
 import { t } from "../../text";
 import type { Area } from "../../ui";
 import { cycleName } from "../tickets/state";
-import { Plans } from "./Plans";
 import { Standing } from "./state";
 
 export const plans: Area = {
@@ -11,7 +11,7 @@ export const plans: Area = {
   name: t("Plans"),
   icon: Rocket,
   key: "l",
-  page: Plans,
+  page: lazy(() => import("./Plans").then((m) => ({ default: m.Plans }))),
   kinds: [
     {
       kind: "project",

@@ -3,27 +3,11 @@ import { Pencil, Split } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
-import type { Proposal, ProposalState } from "../../api/ops.gen";
+import type { Proposal } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Act, Facts, Form, FormButton, Loaded, type Mark, Notice, ObjectPage, Reference, Row, Rows, Said, Section, SelectField, Side, StatusMark, TextField, Time, type Tone, Who, useMembers } from "../../ui";
+import { Act, Facts, Form, FormButton, Loaded, Notice, ObjectPage, Reference, Row, Rows, Said, Section, SelectField, Side, TextField, Time, Who, useMembers } from "../../ui";
 import { PlanFields, PlanView, stepsOf, typed, usePlan } from "./plan";
-
-const states: Record<ProposalState, { mark: Mark; name: string; tone?: Tone }> = {
-  asked: { mark: "dashed", name: t("Waiting for a proposal"), tone: "wait" },
-  written: { mark: "half", name: t("Ready to look at"), tone: "active" },
-  created: { mark: "done", name: t("Created"), tone: "good" },
-  dropped: { mark: "crossed", name: t("Dropped") },
-};
-export function ProposalMark(p: { state: ProposalState }) {
-  const { mark, name, tone } = states[p.state];
-  return (
-    <StatusMark mark={mark} {...(tone ? { tone } : {})}>
-      {name}
-    </StatusMark>
-  );
-}
-/** The first line of the goal is its title. */
-export const titleOfGoal = (goal: string): string => goal.trim().split("\n")[0]?.slice(0, 200) ?? "";
+import { ProposalMark, titleOfGoal } from "./state";
 
 export function AskForTickets(p: { team: string; ticket?: { id: string; title: string }; primary?: boolean }) {
   const go = useNavigate();

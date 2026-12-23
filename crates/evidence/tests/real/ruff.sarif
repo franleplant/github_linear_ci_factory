@@ -1,0 +1,343 @@
+{
+ "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+ "runs": [
+  {
+   "results": [
+    {
+     "level": "error",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "file:///tmp/real/py/bad.py"
+        },
+        "region": {
+         "endColumn": 1,
+         "endLine": 1,
+         "startColumn": 1,
+         "startLine": 1
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Missing docstring in public module"
+     },
+     "ruleId": "D100"
+    },
+    {
+     "fixes": [
+      {
+       "artifactChanges": [
+        {
+         "artifactLocation": {
+          "uri": "file:///tmp/real/py/bad.py"
+         },
+         "replacements": [
+          {
+           "deletedRegion": {
+            "endColumn": 1,
+            "endLine": 2,
+            "startColumn": 1,
+            "startLine": 1
+           },
+           "insertedContent": {
+            "text": "import os\n\n"
+           }
+          }
+         ]
+        }
+       ],
+       "description": {
+        "text": "Organize imports"
+       }
+      }
+     ],
+     "level": "error",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "file:///tmp/real/py/bad.py"
+        },
+        "region": {
+         "endColumn": 10,
+         "endLine": 1,
+         "startColumn": 1,
+         "startLine": 1
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Import block is un-sorted or un-formatted"
+     },
+     "ruleId": "I001"
+    },
+    {
+     "level": "error",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "file:///tmp/real/py/bad.py"
+        },
+        "region": {
+         "endColumn": 1,
+         "endLine": 1,
+         "startColumn": 1,
+         "startLine": 1
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Missing copyright notice at top of file"
+     },
+     "ruleId": "CPY001"
+    },
+    {
+     "fixes": [
+      {
+       "artifactChanges": [
+        {
+         "artifactLocation": {
+          "uri": "file:///tmp/real/py/bad.py"
+         },
+         "replacements": [
+          {
+           "deletedRegion": {
+            "endColumn": 1,
+            "endLine": 2,
+            "startColumn": 1,
+            "startLine": 1
+           }
+          }
+         ]
+        }
+       ],
+       "description": {
+        "text": "Remove unused import: `os`"
+       }
+      }
+     ],
+     "level": "error",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "file:///tmp/real/py/bad.py"
+        },
+        "region": {
+         "endColumn": 10,
+         "endLine": 1,
+         "startColumn": 8,
+         "startLine": 1
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "`os` imported but unused"
+     },
+     "ruleId": "F401"
+    },
+    {
+     "level": "error",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "file:///tmp/real/py/bad.py"
+        },
+        "region": {
+         "endColumn": 14,
+         "endLine": 2,
+         "startColumn": 5,
+         "startLine": 2
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Use of possibly insecure function; consider using `ast.literal_eval`"
+     },
+     "ruleId": "S307"
+    },
+    {
+     "fixes": [
+      {
+       "artifactChanges": [
+        {
+         "artifactLocation": {
+          "uri": "file:///tmp/real/py/bad.py"
+         },
+         "replacements": [
+          {
+           "deletedRegion": {
+            "endColumn": 8,
+            "endLine": 3,
+            "startColumn": 8,
+            "startLine": 3
+           },
+           "insertedContent": {
+            "text": " -> None"
+           }
+          }
+         ]
+        }
+       ],
+       "description": {
+        "text": "Add return type annotation: `None`"
+       }
+      }
+     ],
+     "level": "error",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "file:///tmp/real/py/bad.py"
+        },
+        "region": {
+         "endColumn": 6,
+         "endLine": 3,
+         "startColumn": 5,
+         "startLine": 3
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Missing return type annotation for public function `f`"
+     },
+     "ruleId": "ANN201"
+    }
+   ],
+   "tool": {
+    "driver": {
+     "informationUri": "https://github.com/astral-sh/ruff",
+     "name": "ruff",
+     "rules": [
+      {
+       "fullDescription": {
+        "text": "## What it does\nChecks that public functions and methods have return type annotations.\n\n## Why is this bad?\nType annotations are a good way to document the return types of functions. They also\nhelp catch bugs, when used alongside a type checker, by ensuring that the types of\nany returned values, and the types expected by callers, match expectation.\n\n## Example\n```python\ndef add(a, b):\n    return a + b\n```\n\nUse instead:\n```python\ndef add(a: int, b: int) -> int:\n    return a + b\n```\n\n## Availability\n\nBecause this rule relies on the third-party `typing_extensions` module for some Python versions,\nits diagnostic will not be emitted, and no fix will be offered, if `typing_extensions` imports\nhave been disabled by the [`lint.typing-extensions`] linter option.\n\n## Options\n\n- `lint.typing-extensions`\n"
+       },
+       "help": {
+        "text": "Missing return type annotation for public function `{name}`"
+       },
+       "helpUri": "https://docs.astral.sh/ruff/rules/missing-return-type-undocumented-public-function",
+       "id": "ANN201",
+       "properties": {
+        "id": "ANN201",
+        "kind": "flake8-annotations",
+        "name": "missing-return-type-undocumented-public-function",
+        "problem.severity": "error"
+       },
+       "shortDescription": {
+        "text": "Missing return type annotation for public function `{name}`"
+       }
+      },
+      {
+       "fullDescription": {
+        "text": "## What it does\nChecks for the absence of copyright notices within Python files.\n\nNote that this check only searches within the first 4096 bytes of the file.\n\n## Why is this bad?\nIn some codebases, it's common to have a license header at the top of every\nfile. This rule ensures that the license header is present.\n\n## Options\n- `lint.flake8-copyright.author`\n- `lint.flake8-copyright.min-file-size`\n- `lint.flake8-copyright.notice-rgx`\n"
+       },
+       "help": {
+        "text": "Missing copyright notice at top of file"
+       },
+       "helpUri": "https://docs.astral.sh/ruff/rules/missing-copyright-notice",
+       "id": "CPY001",
+       "properties": {
+        "id": "CPY001",
+        "kind": "flake8-copyright",
+        "name": "missing-copyright-notice",
+        "problem.severity": "error"
+       },
+       "shortDescription": {
+        "text": "Missing copyright notice at top of file"
+       }
+      },
+      {
+       "fullDescription": {
+        "text": "## What it does\nChecks for undocumented public module definitions.\n\n## Why is this bad?\nPublic modules should be documented via docstrings to outline their purpose\nand contents.\n\nGenerally, module docstrings should describe the purpose of the module and\nlist the classes, exceptions, functions, and other objects that are exported\nby the module, alongside a one-line summary of each.\n\nIf the module is a script, the docstring should be usable as its \"usage\"\nmessage.\n\nIf the codebase adheres to a standard format for module docstrings, follow\nthat format for consistency.\n\n## Example\n\n```python\nclass FasterThanLightError(ZeroDivisionError): ...\n\n\ndef calculate_speed(distance: float, time: float) -> float: ...\n```\n\nUse instead:\n\n```python\n\"\"\"Utility functions and classes for calculating speed.\n\nThis module provides:\n- FasterThanLightError: exception when FTL speed is calculated;\n- calculate_speed: calculate speed given distance and time.\n\"\"\"\n\n\nclass FasterThanLightError(ZeroDivisionError): ...\n\n\ndef calculate_speed(distance: float, time: float) -> float: ...\n```\n\n## Notebook behavior\nThis rule is ignored for Jupyter Notebooks.\n\n## Options\n\n- `lint.pydocstyle.ignore-decorators`\n\n## References\n- [PEP 257 \u2013 Docstring Conventions](https://peps.python.org/pep-0257/)\n- [PEP 287 \u2013 reStructuredText Docstring Format](https://peps.python.org/pep-0287/)\n- [NumPy Style Guide](https://numpydoc.readthedocs.io/en/latest/format.html)\n- [Google Python Style Guide - Docstrings](https://google.github.io/styleguide/pyguide.html#38-comments-and-docstrings)\n"
+       },
+       "help": {
+        "text": "Missing docstring in public module"
+       },
+       "helpUri": "https://docs.astral.sh/ruff/rules/undocumented-public-module",
+       "id": "D100",
+       "properties": {
+        "id": "D100",
+        "kind": "pydocstyle",
+        "name": "undocumented-public-module",
+        "problem.severity": "error"
+       },
+       "shortDescription": {
+        "text": "Missing docstring in public module"
+       }
+      },
+      {
+       "fullDescription": {
+        "text": "## What it does\nChecks for unused imports.\n\n## Why is this bad?\nUnused imports add a performance overhead at runtime, and risk creating\nimport cycles. They also increase the cognitive load of reading the code.\n\nIf an import statement is used to check for the availability or existence\nof a module, consider using `importlib.util.find_spec` instead.\n\nIf an import statement is used to re-export a symbol as part of a module's\npublic interface, consider using a \"redundant\" import alias, which\ninstructs Ruff (and other tools) to respect the re-export, and avoid\nmarking it as unused, as in:\n\n```python\nfrom module import member as member\n```\n\nAlternatively, you can use `__all__` to declare a symbol as part of the module's\ninterface, as in:\n\n```python\n# __init__.py\nimport some_module\n\n__all__ = [\"some_module\"]\n```\n\n## Preview\nWhen [preview] is enabled (and certain simplifying assumptions\nare met), we analyze all import statements for a given module\nwhen determining whether an import is used, rather than simply\nthe last of these statements. This can result in both different and\nmore import statements being marked as unused.\n\nFor example, if a module consists of\n\n```python\nimport a\nimport a.b\n```\n\nthen both statements are marked as unused under [preview], whereas\nonly the second is marked as unused under stable behavior.\n\nAs another example, if a module consists of\n\n```python\nimport a.b\nimport a\n\na.b.foo()\n```\n\nthen a diagnostic will be emitted for the second line under [preview],\nwhereas no diagnostic is emitted under stable behavior.\n\nNote that this behavior is somewhat subjective and is designed\nto conform to the developer's intuition rather than Python's actual\nexecution. To wit, the statement `import a.b` automatically executes\n`import a`, so in some sense `import a` is _always_ redundant\nin the presence of `import a.b`.\n\n\n## Fix safety\n\nFixes to remove unused imports are safe, except in `__init__.py` files.\n\nApplying fixes to `__init__.py` files is currently in preview. The fix offered depends on the\ntype of the unused import. Ruff will suggest a safe fix to export first-party imports with\neither a redundant alias or, if already present in the file, an `__all__` entry. If multiple\n`__all__` declarations are present, Ruff will not offer a fix. Ruff will suggest an unsafe fix\nto remove third-party and standard library imports -- the fix is unsafe because the module's\ninterface changes.\n\nSee [this FAQ section](https://docs.astral.sh/ruff/faq/#how-does-ruff-determine-which-of-my-imports-are-first-party-third-party-etc)\nfor more details on how Ruff\ndetermines whether an import is first or third-party.\n\n## Example\n\n```python\nimport numpy as np  # unused import\n\n\ndef area(radius):\n    return 3.14 * radius**2\n```\n\nUse instead:\n\n```python\ndef area(radius):\n    return 3.14 * radius**2\n```\n\nTo check the availability of a module, use `importlib.util.find_spec`:\n\n```python\nfrom importlib.util import find_spec\n\nif find_spec(\"numpy\") is not None:\n    print(\"numpy is installed\")\nelse:\n    print(\"numpy is not installed\")\n```\n\n## Options\n- `lint.ignore-init-module-imports`\n- `lint.pyflakes.allowed-unused-imports`\n\n## References\n- [Python documentation: `import`](https://docs.python.org/3/reference/simple_stmts.html#the-import-statement)\n- [Python documentation: `importlib.util.find_spec`](https://docs.python.org/3/library/importlib.html#importlib.util.find_spec)\n- [Typing documentation: interface conventions](https://typing.python.org/en/latest/spec/distributing.html#library-interface-public-and-private-symbols)\n\n[preview]: https://docs.astral.sh/ruff/preview/\n"
+       },
+       "help": {
+        "text": "`{name}` imported but unused; consider using `importlib.util.find_spec` to test for availability"
+       },
+       "helpUri": "https://docs.astral.sh/ruff/rules/unused-import",
+       "id": "F401",
+       "properties": {
+        "id": "F401",
+        "kind": "Pyflakes",
+        "name": "unused-import",
+        "problem.severity": "error"
+       },
+       "shortDescription": {
+        "text": "`{name}` imported but unused; consider using `importlib.util.find_spec` to test for availability"
+       }
+      },
+      {
+       "fullDescription": {
+        "text": "## What it does\nDe-duplicates, groups, and sorts imports based on the provided `isort` settings.\n\n## Why is this bad?\nConsistency is good. Use a common convention for imports to make your code\nmore readable and idiomatic.\n\n## Example\n```python\nimport pandas\nimport numpy as np\n```\n\nUse instead:\n```python\nimport numpy as np\nimport pandas\n```\n\n"
+       },
+       "help": {
+        "text": "Import block is un-sorted or un-formatted"
+       },
+       "helpUri": "https://docs.astral.sh/ruff/rules/unsorted-imports",
+       "id": "I001",
+       "properties": {
+        "id": "I001",
+        "kind": "isort",
+        "name": "unsorted-imports",
+        "problem.severity": "error"
+       },
+       "shortDescription": {
+        "text": "Import block is un-sorted or un-formatted"
+       }
+      },
+      {
+       "fullDescription": {
+        "text": "## What it does\nChecks for uses of the builtin `eval()` function.\n\n## Why is this bad?\nThe `eval()` function is insecure as it enables arbitrary code execution.\n\nIf you need to evaluate an expression from a string, consider using\n`ast.literal_eval()` instead, which will raise an exception if the\nexpression is not a valid Python literal.\n\nIn [preview], this rule will also flag references to `eval`.\n\n## Example\n```python\nx = eval(input(\"Enter a number: \"))\n```\n\nUse instead:\n```python\nfrom ast import literal_eval\n\nx = literal_eval(input(\"Enter a number: \"))\n```\n\n## References\n- [Python documentation: `eval`](https://docs.python.org/3/library/functions.html#eval)\n- [Python documentation: `literal_eval`](https://docs.python.org/3/library/ast.html#ast.literal_eval)\n- [_Eval really is dangerous_ by Ned Batchelder](https://nedbatchelder.com/blog/201206/eval_really_is_dangerous.html)\n\n[preview]: https://docs.astral.sh/ruff/preview/\n"
+       },
+       "help": {
+        "text": "Use of possibly insecure function; consider using `ast.literal_eval`"
+       },
+       "helpUri": "https://docs.astral.sh/ruff/rules/suspicious-eval-usage",
+       "id": "S307",
+       "properties": {
+        "id": "S307",
+        "kind": "flake8-bandit",
+        "name": "suspicious-eval-usage",
+        "problem.severity": "error"
+       },
+       "shortDescription": {
+        "text": "Use of possibly insecure function; consider using `ast.literal_eval`"
+       }
+      }
+     ],
+     "version": "0.16.9"
+    }
+   }
+  }
+ ],
+ "version": "2.1.0"
+}

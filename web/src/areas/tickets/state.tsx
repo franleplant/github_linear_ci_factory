@@ -1,5 +1,5 @@
 // How tickets look wherever they appear.
-import type { Brief, Category, Ticket } from "../../api/ops.gen";
+import type { Brief, Category, ProposalState, Ticket } from "../../api/ops.gen";
 import { useRead } from "../../api/client";
 import { plural, shortDate, t } from "../../text";
 import { type Mark, Reference, Row, Rows, StatusMark, Tag, type Tone, Who, useNames } from "../../ui";
@@ -131,3 +131,20 @@ export function TicketRows(p: { label: string; tickets: Brief[]; fields?: string
     </Rows>
   );
 }
+
+const proposalStates: Record<ProposalState, { mark: Mark; name: string; tone?: Tone }> = {
+  asked: { mark: "dashed", name: t("Waiting for a proposal"), tone: "wait" },
+  written: { mark: "half", name: t("Ready to look at"), tone: "active" },
+  created: { mark: "done", name: t("Created"), tone: "good" },
+  dropped: { mark: "crossed", name: t("Dropped") },
+};
+export function ProposalMark(p: { state: ProposalState }) {
+  const { mark, name, tone } = proposalStates[p.state];
+  return (
+    <StatusMark mark={mark} {...(tone ? { tone } : {})}>
+      {name}
+    </StatusMark>
+  );
+}
+/** The first line of the goal is its title. */
+export const titleOfGoal = (goal: string): string => goal.trim().split("\n")[0]?.slice(0, 200) ?? "";

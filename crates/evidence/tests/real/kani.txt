@@ -1,0 +1,248 @@
+Kani Rust Verifier 0.69.0 (cargo plugin)
+CBMC 6.11.0
+   Compiling shop v0.1.0 (/tmp/real/rust)
+warning: use of an unstable feature
+ --> <crate attribute>:1:12
+  |
+1 | #![feature(register_tool)]
+  |            ^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `--force-warn unstable-features`
+
+    Finished `dev` profile [unoptimized + full debuginfo] target(s) in 0.19s
+Checking harness proofs::covers...
+CBMC 6.11.0 (cbmc-6.11.0)
+CBMC version 6.11.0 (cbmc-6.11.0) 64-bit x86_64 linux
+Reading GOTO program from file /tmp/real/kt/kani/x86_64-unknown-linux-gnu/debug/build/shop/08fef40f81ea1870/out/shop-08fef40f81ea1870__RNvNtCs2Fw2FLcfPf1_4shop6proofs6covers.out
+Generating GOTO Program
+Adding CPROVER library (x86_64)
+Removal of function pointers and virtual functions
+Generic Property Instrumentation
+Running with 16 object bits, 48 offset bits (user-specified)
+Starting Bounded Model Checking
+Runtime Symex: 0.00218347s
+size of program expression: 114 steps
+slicing removed 52 assignments
+Generated 4 VCC(s), 4 remaining after simplification
+Runtime Postprocess Equation: 6.9469e-05s
+Passing problem to propositional reduction
+converting SSA
+Runtime Convert SSA: 0.000331834s
+Running propositional reduction
+Post-processing
+Runtime Post-process: 1.3728e-05s
+Solving with CaDiCaL 3.0.0
+31 variables, 45 clauses
+SAT checker: instance is SATISFIABLE
+Runtime Solver: 9.2035e-05s
+Runtime decision procedure: 0.000569586s
+Running propositional reduction
+Solving with CaDiCaL 3.0.0
+32 variables, 46 clauses
+SAT checker: instance is SATISFIABLE
+Runtime Solver: 6.9868e-05s
+Runtime decision procedure: 0.000105358s
+Running propositional reduction
+Solving with CaDiCaL 3.0.0
+33 variables, 47 clauses
+SAT checker: instance is UNSATISFIABLE
+Runtime Solver: 3.7835e-05s
+Runtime decision procedure: 6.5281e-05s
+
+RESULTS:
+Check 1: proofs::covers.cover.1
+	 - Status: SATISFIED
+	 - Description: "large"
+	 - Location: src/lib.rs:31:44 in function proofs::covers
+
+Check 2: proofs::covers.panic.1
+	 - Status: SUCCESS
+	 - Description: "assertion failed: x < 2"
+	 - Location: src/lib.rs:31:95 in function proofs::covers
+
+
+SUMMARY:
+ ** 0 of 1 failed
+
+ ** 1 of 1 cover properties satisfied
+
+
+VERIFICATION:- SUCCESSFUL
+Verification Time: 0.03518701s
+
+Checking harness proofs::sums...
+CBMC 6.11.0 (cbmc-6.11.0)
+CBMC version 6.11.0 (cbmc-6.11.0) 64-bit x86_64 linux
+Reading GOTO program from file /tmp/real/kt/kani/x86_64-unknown-linux-gnu/debug/build/shop/08fef40f81ea1870/out/shop-08fef40f81ea1870__RNvNtCs2Fw2FLcfPf1_4shop6proofs4sums.out
+Generating GOTO Program
+Adding CPROVER library (x86_64)
+Removal of function pointers and virtual functions
+Generic Property Instrumentation
+Running with 16 object bits, 48 offset bits (user-specified)
+Starting Bounded Model Checking
+Unwinding loop _RNvNtCs2Fw2FLcfPf1_4shop6proofs4sums.0 iteration 1 file src/lib.rs line 29 column 81 function proofs::sums thread 0
+Unwinding loop _RNvNtCs2Fw2FLcfPf1_4shop6proofs4sums.0 iteration 2 file src/lib.rs line 29 column 81 function proofs::sums thread 0
+Not unwinding loop _RNvNtCs2Fw2FLcfPf1_4shop6proofs4sums.0 iteration 3 file src/lib.rs line 29 column 81 function proofs::sums thread 0
+Runtime Symex: 0.00705367s
+size of program expression: 293 steps
+slicing removed 172 assignments
+Generated 22 VCC(s), 12 remaining after simplification
+Runtime Postprocess Equation: 8.5603e-05s
+Passing problem to propositional reduction
+converting SSA
+Runtime Convert SSA: 0.000517046s
+Running propositional reduction
+Post-processing
+Runtime Post-process: 1.4501e-05s
+Solving with CaDiCaL 3.0.0
+75 variables, 217 clauses
+SAT checker: instance is SATISFIABLE
+Runtime Solver: 9.3424e-05s
+Runtime decision procedure: 0.000758048s
+Running propositional reduction
+Solving with CaDiCaL 3.0.0
+76 variables, 218 clauses
+SAT checker: instance is UNSATISFIABLE
+Runtime Solver: 3.3219e-05s
+Runtime decision procedure: 0.000101736s
+
+RESULTS:
+Check 1: proofs::sums.panic.1
+	 - Status: UNDETERMINED
+	 - Description: "index out of bounds: the length is less than or equal to the given index"
+	 - Location: src/lib.rs:29:107 in function proofs::sums
+
+Check 2: proofs::sums.panic.2
+	 - Status: UNDETERMINED
+	 - Description: "attempt to add with overflow"
+	 - Location: src/lib.rs:29:102 in function proofs::sums
+
+Check 3: proofs::sums.panic.3
+	 - Status: UNDETERMINED
+	 - Description: "attempt to add with overflow"
+	 - Location: src/lib.rs:29:121 in function proofs::sums
+
+Check 4: proofs::sums.panic.4
+	 - Status: UNDETERMINED
+	 - Description: "assertion failed: s <= 1275"
+	 - Location: src/lib.rs:29:131 in function proofs::sums
+
+Check 5: proofs::sums.array_bounds.1
+	 - Status: UNDETERMINED
+	 - Description: "index out of bounds: the length is less than or equal to the given index"
+	 - Location: src/lib.rs:29:107 in function proofs::sums
+
+Check 6: proofs::sums.unwind.0
+	 - Status: FAILURE
+	 - Description: "unwinding assertion loop 0"
+	 - Location: src/lib.rs:29:81 in function proofs::sums
+
+
+SUMMARY:
+ ** 1 of 6 failed (5 undetermined)
+Failed Checks: unwinding assertion loop 0
+ File: "src/lib.rs", line 29, in proofs::sums
+
+VERIFICATION:- FAILED
+[Kani] info: Verification output shows one or more unwinding failures.
+[Kani] tip: Consider increasing the unwinding value or disabling `--unwinding-assertions`.
+Verification Time: 0.036611937s
+
+Checking harness proofs::a_cap_changes_nothing...
+CBMC 6.11.0 (cbmc-6.11.0)
+CBMC version 6.11.0 (cbmc-6.11.0) 64-bit x86_64 linux
+Reading GOTO program from file /tmp/real/kt/kani/x86_64-unknown-linux-gnu/debug/build/shop/08fef40f81ea1870/out/shop-08fef40f81ea1870__RNvNtCs2Fw2FLcfPf1_4shop6proofs21a_cap_changes_nothing.out
+Generating GOTO Program
+Adding CPROVER library (x86_64)
+Removal of function pointers and virtual functions
+Generic Property Instrumentation
+Running with 16 object bits, 48 offset bits (user-specified)
+Starting Bounded Model Checking
+Runtime Symex: 0.00165692s
+size of program expression: 129 steps
+slicing removed 48 assignments
+Generated 2 VCC(s), 2 remaining after simplification
+Runtime Postprocess Equation: 4.4005e-05s
+Passing problem to propositional reduction
+converting SSA
+Runtime Convert SSA: 0.000201656s
+Running propositional reduction
+Post-processing
+Runtime Post-process: 1.1376e-05s
+Solving with CaDiCaL 3.0.0
+64 variables, 150 clauses
+SAT checker: instance is SATISFIABLE
+Runtime Solver: 8.2573e-05s
+Runtime decision procedure: 0.000340575s
+Running propositional reduction
+Solving with CaDiCaL 3.0.0
+65 variables, 151 clauses
+SAT checker: instance is SATISFIABLE
+Runtime Solver: 2.8982e-05s
+Runtime decision procedure: 4.8758e-05s
+
+RESULTS:
+Check 1: proofs::a_cap_changes_nothing.panic.1
+	 - Status: FAILURE
+	 - Description: ""the number stays""
+	 - Location: src/lib.rs:26:75 in function proofs::a_cap_changes_nothing
+
+
+SUMMARY:
+ ** 1 of 1 failed
+Failed Checks: "the number stays"
+ File: "src/lib.rs", line 26, in proofs::a_cap_changes_nothing
+
+VERIFICATION:- FAILED
+Verification Time: 0.021478068s
+
+Checking harness proofs::a_cap_holds...
+CBMC 6.11.0 (cbmc-6.11.0)
+CBMC version 6.11.0 (cbmc-6.11.0) 64-bit x86_64 linux
+Reading GOTO program from file /tmp/real/kt/kani/x86_64-unknown-linux-gnu/debug/build/shop/08fef40f81ea1870/out/shop-08fef40f81ea1870__RNvNtCs2Fw2FLcfPf1_4shop6proofs11a_cap_holds.out
+Generating GOTO Program
+Adding CPROVER library (x86_64)
+Removal of function pointers and virtual functions
+Generic Property Instrumentation
+Running with 16 object bits, 48 offset bits (user-specified)
+Starting Bounded Model Checking
+Runtime Symex: 0.00250709s
+size of program expression: 163 steps
+slicing removed 65 assignments
+Generated 2 VCC(s), 2 remaining after simplification
+Runtime Postprocess Equation: 6.9745e-05s
+Passing problem to propositional reduction
+converting SSA
+Runtime Convert SSA: 0.000389791s
+Running propositional reduction
+Post-processing
+Runtime Post-process: 1.4076e-05s
+Solving with CaDiCaL 3.0.0
+63 variables, 141 clauses
+SAT checker: instance is SATISFIABLE
+Runtime Solver: 8.5551e-05s
+Runtime decision procedure: 0.000657165s
+Running propositional reduction
+Solving with CaDiCaL 3.0.0
+64 variables, 142 clauses
+SAT checker: instance is UNSATISFIABLE
+Runtime Solver: 0.000357655s
+Runtime decision procedure: 0.000398819s
+
+RESULTS:
+Check 1: proofs::a_cap_holds.panic.1
+	 - Status: SUCCESS
+	 - Description: "assertion failed: capped(x, m) <= m"
+	 - Location: src/lib.rs:24:65 in function proofs::a_cap_holds
+
+
+SUMMARY:
+ ** 0 of 1 failed
+
+VERIFICATION:- SUCCESSFUL
+Verification Time: 0.024423745s
+
+Manual Harness Summary:
+Verification failed for - proofs::sums
+Verification failed for - proofs::a_cap_changes_nothing
+Complete - 2 successfully verified harnesses, 2 failures, 4 total.

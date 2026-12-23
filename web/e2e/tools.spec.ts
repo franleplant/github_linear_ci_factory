@@ -93,7 +93,7 @@ test("what an agent learns reaches the next agent, and people can correct it", {
   await page.getByRole("button", { name: "Correct" }).click();
   await page.getByRole("textbox", { name: "What holds" }).fill("The payment tests reset the test database themselves since May.");
   await page.getByRole("dialog").getByRole("button", { name: "Correct fact" }).click();
-  await expect(page.getByText("themselves since May")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Memory" }).getByText("themselves since May")).toBeVisible();
   await expect(page.getByText("Said something else before")).toBeVisible();
   await page.screenshot({ path: "../evidence-out/memory.png", fullPage: true });
   await say(page, "This is what any agent gets when it starts on a ticket about those tests.");
