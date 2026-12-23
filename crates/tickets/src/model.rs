@@ -2,7 +2,7 @@
 
 use kernel::record::index;
 use kernel::trust::Origin;
-use kernel::{Record, Scope};
+use kernel::{Author, Record, Scope};
 use rules::lease::{self, Lease};
 use rules::tickets as rule;
 use schemars::JsonSchema;
@@ -130,7 +130,7 @@ pub struct Ticket {
     pub fields: BTreeMap<String, Value>,
     pub criteria: Vec<Criterion>,
     pub proof: Proof,
-    pub created_by: String,
+    pub created_by: Author,
     pub created_at: u64,
     /// The log position it was created at, which orders tickets of the same priority.
     pub created_seq: u64,
@@ -539,7 +539,7 @@ pub struct Note {
     pub team: String,
     pub seq: u64,
     pub at: u64,
-    pub author: String,
+    pub author: Author,
     /// What has been done.
     pub progress: String,
     /// What was learned, including what did not work.

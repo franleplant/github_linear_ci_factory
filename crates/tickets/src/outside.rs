@@ -4,10 +4,10 @@
 //! Call them as the system: the person who merged may not be able to see every ticket it affects.
 
 use crate::life;
-use crate::links::{On, check, ripple};
+use crate::links::{On, Stored, check, ripple};
 use crate::model::*;
 use kernel::*;
-use rules::graph::Change;
+use rules::graph::{self, Change, Item};
 use std::collections::BTreeSet;
 
 /// A pull request is new, or something about it changed. `opened_by` is set when it has just been
@@ -56,6 +56,22 @@ pub fn pull_changed(tx: &mut Tx, mut new: Pull, opened_by: Option<&Actor>) -> Re
         ripple(tx, On::Outside(OutsideKind::PullRequest, new.id))?;
     }
     Ok(())
+}
+
+/// What a pull request waits on through the tickets it closes: whatever holds them up, apart from
+/// each other (TKT-7).
+pub fn holds_up(v: &View, pull: &str) -> Result<BTreeSet<On>, Fault> {
+    let own = v.get::<Pull>(&pull.to_owned())?.filter(|p| p.counts).map(|p| p.closes).unwrap_or_default();
+    let mut all = BTreeSet::new();
+    for t in &own {
+        let waits = graph::waiting_on(t, &mut Stored(v))?.into_iter().map(|w| w.on);
+        all.extend(waits.filter_map(|on| match on {
+            Item::Ticket(t) if own.contains(&t) => None,
+            Item::Ticket(t) => Some(On::Ticket(t)),
+            Item::Pull(p) => Some(On::Outside(OutsideKind::PullRequest, p)),
+        }));
+    }
+    Ok(all)
 }
 
 /// A merged pull request was reverted, so what it closed is open again (PLAN-10).

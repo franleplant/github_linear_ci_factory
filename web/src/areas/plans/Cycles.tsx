@@ -33,7 +33,7 @@ export function SetUpCycles(p: { team: string; primary?: boolean }) {
       primary={p.primary ?? false}
       icon={<CalendarSync aria-hidden="true" />}
       submit={t("Save")}
-      editing={{ subject: `team:${p.team}`, version: flow.version }}
+      editing={`team:${p.team}`}
       input={(form) => ({
         ...flow,
         cycles: form.get("stop") ? null : { first_day: String(form.get("first")), weeks: Number(form.get("weeks")), capacity: form.get("capacity") ? Number(form.get("capacity")) : null },

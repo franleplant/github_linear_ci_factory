@@ -2,6 +2,7 @@
 
 mod checks;
 mod guides;
+mod pulls;
 
 use agents::hands::Library;
 use files::store::Files;
@@ -18,6 +19,7 @@ pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
         .with(files)
         .with(Repositories(Arc::new(checks::Trust)))
         .with(Library(Arc::new(guides::InCode)))
+        .with(pulls::others())
 }
 
 pub fn registry() -> Registry {
@@ -26,6 +28,7 @@ pub fn registry() -> Registry {
     let r = files::register(r);
     let r = tickets::register(r);
     let r = code::register(r);
+    let r = pulls::connect(::pulls::register(r));
     let r = r.reaction(checks::on_branch).reaction(checks::on_check);
     let r = workflows::register(r);
     agents::register(r)

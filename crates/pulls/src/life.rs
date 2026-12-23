@@ -1,0 +1,402 @@
+//! How pull requests move (LIFE-1), and what makes them move by themselves.
+
+use crate::change;
+use crate::model::*;
+use crate::others::others;
+use crate::ready::{self, Asking, Standing};
+use code::Repo;
+use code::gate::{self, Move, Through};
+use code::model::HEADS;
+use kernel::*;
+use objects::{Oid, walk};
+use rules::pulls::{self as rule, Cause, Moving, Refused};
+use serde_json::json;
+use std::collections::BTreeSet;
+
+/// What the actor may do with a pull request, for the table in LIFE-1.
+fn moving(tx: &Tx, p: &Pull, s: Option<&Standing>) -> Result<Moving, Fault> {
+    let level = tx.level(&p.scope())?;
+    Ok(Moving {
+        author: p.is_author(&tx.actor().member) && level >= Level::Read,
+        write: level >= Level::Write,
+        system: false,
+        nothing_missing: s.is_some_and(|s| s.items.is_empty()),
+        needs_queue: s.is_some_and(|s| s.needs_queue),
+        branch_exists: true,
+    })
+}
+pub(crate) fn refuse(why: Refused, p: &Pull, cause: Cause) -> Fault {
+    let word = match p.state {
+        State::Draft => "a draft",
+        State::Open => "open",
+        State::Queued => "in the merge queue",
+        State::Merged => "merged",
+        State::Closed => "closed",
+    };
+    match why {
+        Refused::NotFromHere if p.state == State::Merged => {
+            Fault::conflict("This pull request is merged, which is final. To take it back, revert it.")
+        }
+        Refused::NotFromHere if p.state == State::Queued && matches!(cause, Cause::MergedDirectly) => {
+            Fault::conflict("This is in the merge queue already, and merges from there.")
+        }
+        Refused::NotFromHere => Fault::conflict(format!("This pull request is {word}, so this cannot be done now.")),
+        Refused::NotAllowed => Fault::refuse(
+            kernel::op::RefusalCode::Forbidden,
+            "Only its author or someone with write access to the repository can do this.",
+        ),
+        Refused::NotReady => Fault::conflict("Something is still needed before this can merge."),
+        Refused::NeedsQueue => {
+            Fault::conflict(format!("{} changes only through the merge queue. Add this to the queue.", p.into))
+        }
+        Refused::NoBranch => {
+            Fault::conflict(format!("The branch {} no longer exists. Push it again, then reopen this.", p.from.branch))
+        }
+    }
+    .with(json!({ "state": p.state }))
+}
+
+/// Saves a pull request that is allowed to change.
+pub(crate) fn save(tx: &mut Tx, p: &mut Pull) -> Result<(), Fault> {
+    p.updated_at = tx.now();
+    tx.as_system("an author without write access can change their own", |tx| tx.put(p))
+}
+
+fn enter(tx: &mut Tx, p: &mut Pull, to: State, reason: Option<String>) -> Result<(), Fault> {
+    let from = std::mem::replace(&mut p.state, to);
+    if to.is_finished() || to == State::Draft {
+        p.auto = None;
+    }
+    p.closed_at = to.is_finished().then(|| tx.now());
+    save(tx, p)?;
+    let e = Moved { pull: p.id, repo: p.repo.clone(), from, to, reason };
+    tx.emit(&p.scope(), &p.subject(), &e)
+}
+/// Moves it because the actor asks for that. Merging has a function of its own.
+pub(crate) fn act(tx: &mut Tx, p: &mut Pull, cause: Cause, s: Option<&Standing>) -> Result<(), Fault> {
+    let mut m = moving(tx, p, s)?;
+    m.branch_exists = head_of(tx, p)?.is_some();
+    let to = rule::moved(p.state.rule(), cause, m).map_err(|e| refuse(e, p, cause))?;
+    enter(tx, p, to.into(), None)
+}
+/// Moves it as a consequence of something else, such as an entry leaving the queue.
+pub(crate) fn by_itself(tx: &mut Tx, p: &mut Pull, cause: Cause, reason: Option<String>) -> Result<(), Fault> {
+    let m = Moving {
+        author: false,
+        write: false,
+        system: true,
+        nothing_missing: matches!(cause, Cause::Queued),
+        needs_queue: true,
+        branch_exists: true,
+    };
+    let to = rule::moved(p.state.rule(), cause, m).map_err(|e| refuse(e, p, cause))?;
+    enter(tx, p, to.into(), reason)
+}
+
+/// Where its branch is now. Nothing if the branch is gone.
+pub(crate) fn head_of(v: &View, p: &Pull) -> Result<Option<Oid>, Fault> {
+    v.as_system("the author pushed it, whoever looks now", |v| {
+        Ok(match v.get::<Repo>(&p.from.repo)? {
+            Some(r) => change::tip(v, &r, &p.from.branch)?,
+            None => None,
+        })
+    })
+}
+
+/// Whether commits can be relied on where they are going (ACC-14), and who made them.
+fn provenance(tx: &mut Tx, p: &Pull, from: &Repo, own: &[Oid]) -> Result<(Origin, BTreeSet<Contributor>), Fault> {
+    let at = gate::current(tx, from, &format!("{HEADS}{}", p.from.branch))?;
+    let at = at.ok_or_else(|| Fault::Broken("a pull request from a branch that is not there".into()))?;
+    let content = at.target().to_string();
+    let scope = p.scope();
+    let mut origin = tx.origin(&scope, &[&content], None)?;
+    if from.id == p.repo {
+        origin = at.origin().clone();
+    } else if origin.untrusted.is_none() {
+        // Whoever opens it may be trusted here without having made the commits.
+        let pusher = Actor::member(at.moved_by(), "git");
+        let known = tx.level_for(&pusher, &scope)? >= Level::Write;
+        origin.untrusted = at.origin().untrusted.or((!known).then_some(kernel::trust::Untrusted::Author));
+    }
+    let mut who = BTreeSet::new();
+    for c in own {
+        let by = tx.get::<Pushed>(&(from.id.clone(), c.to_string()))?.map(|p| p.by);
+        who.insert(by.unwrap_or_else(|| Contributor { member: at.moved_by().into(), run: None, asked_by: None }));
+    }
+    Ok((origin, who))
+}
+
+/// How many commits of one change are looked at one by one. Beyond that, whoever pushed last
+/// answers for the rest.
+const MANY: usize = 2000;
+
+/// Takes up the commits its branch has now, as a new version. Called as the system.
+pub(crate) fn take_up(tx: &mut Tx, p: &mut Pull, head: Oid, why: Why) -> Result<(), Fault> {
+    let into = change::repo(tx, &p.repo)?;
+    let from = change::repo(tx, &p.from.repo)?;
+    let mut s = into.reader(tx)?;
+    if from.id != into.id {
+        let new = change::bring(&from.reader(tx)?, &s, head)?;
+        change::store(tx, &into, &new)?;
+        s = into.reader(tx)?;
+    }
+    let onto = change::tip(tx, &into, &p.into)?;
+    let own: Vec<Oid> = match onto {
+        Some(o) => change::commits(&s, o, head, MANY)?.into_iter().map(|c| c.0).collect(),
+        None => vec![head],
+    };
+    p.head = head;
+    let (content, who) = provenance(tx, p, &from, &own)?;
+    p.content = content;
+    p.contributors.extend(who);
+    p.versions += 1;
+    gate::keep(tx, &into, &p.kept_as("head"), Some(head))?;
+    change::refresh(tx, p)?;
+    let base = match (&p.trial, onto) {
+        (Some(t), _) => t.base,
+        (None, Some(o)) => walk::merge_bases(&s, o, head).map_err(code::packs::fault)?.first().copied(),
+        _ => None,
+    };
+    tx.put(&Version {
+        pull: p.id,
+        repo: p.repo.clone(),
+        number: p.versions,
+        head,
+        base,
+        by: tx.actor().author(),
+        why,
+        at: tx.now(),
+    })
+}
+
+/// Merges it, or refuses with what is missing (G2). The branch and the pull request move in one
+/// commit of the log, so neither is ever there without the other.
+pub(crate) fn merge(tx: &mut Tx, p: &mut Pull, asking: &Asking, bypass: Option<Bypass>) -> Result<(), Fault> {
+    let s = tx.as_system("what is missing does not depend on who asks", |tx| ready::standing(tx, p, asking))?;
+    let automatic = asking.unattended;
+    let mut m = moving(tx, p, Some(&s))?;
+    if let (true, Some(a)) = (automatic, &p.auto) {
+        // It is still whoever asked for this who merges, with what they may do now.
+        m.write = tx.level_for(&a.by, &p.scope())? >= Level::Write;
+    }
+    let Standing { items, landing, trial, repo, rules, merge, met, method, .. } = s;
+    let cause = Cause::MergedDirectly;
+    if let Err(e) = rule::moved(p.state.rule(), cause, m) {
+        let refusal = refuse(e, p, cause);
+        if e != Refused::NotReady {
+            return Err(refusal);
+        }
+        let items = ready::visible(tx, items)?;
+        let text: Vec<&str> = items.iter().map(|i| i.text.as_str()).collect();
+        return Err(
+            Fault::conflict(format!("This cannot merge yet. {}", text.join(" "))).with(json!({ "needed": items }))
+        );
+    }
+    let (Some(l), Some(t)) = (landing, trial) else {
+        return Err(Fault::Broken("nothing is missing, and there is nothing to merge".into()));
+    };
+    if automatic && merge.untrusted.is_none() && !tx.is_trusted(&p.scope(), &p.content)? {
+        let set_by =
+            rules.iter().find(|r| r.rule.review.allow_untrusted && !r.rule.report_only).map(|r| r.set_by.clone());
+        tx.accept_by_policy(&p.scope(), &p.content, set_by.is_some(), &set_by.unwrap_or_default())?;
+    }
+    change::store(tx, &repo, &l.made)?;
+    let name = format!("{HEADS}{}", p.into);
+    let to = Move { name, from: Some(t.onto), to: Some(l.commit) };
+    tx.as_system("whether it may merge was decided just before", |tx| {
+        gate::move_ref(tx, &repo, &to, &Through::Merge(merge))
+    })?;
+    let landed = Landed {
+        commit: l.commit,
+        before: t.onto,
+        method,
+        by: p.auto.as_ref().filter(|_| automatic).map_or_else(|| tx.actor().author(), |a| a.by.author()),
+        automatic,
+        at: tx.now(),
+        rules: rules
+            .iter()
+            .filter(|r| !r.rule.report_only)
+            .map(|r| RuleUsed { id: r.id.clone(), version: r.version })
+            .collect(),
+        met,
+        bypass,
+    };
+    land(tx, p, landed)
+}
+
+/// Records that the target branch has it. The queue calls this too, in the commit that moves the
+/// branch.
+pub fn land(tx: &mut Tx, p: &mut Pull, l: Landed) -> Result<(), Fault> {
+    let e = Merged {
+        pull: p.id,
+        repo: p.repo.clone(),
+        into: p.into.clone(),
+        commit: l.commit,
+        automatic: l.automatic,
+        bypassed: l.bypass.is_some(),
+    };
+    p.landed = Some(l);
+    enter(tx, p, State::Merged, None)?;
+    tx.emit(&p.scope(), &p.subject(), &e)?;
+    if let Some(original) = p.reverts {
+        let e = Reverted { pull: original, repo: p.repo.clone(), by: p.id };
+        tx.emit(&p.scope(), &subject(original), &e)?;
+    }
+    Ok(())
+}
+/// The queue says that its entry is gone, with the reason.
+pub fn left_queue(tx: &mut Tx, id: u64, reason: &str) -> Result<(), Fault> {
+    let Some(mut p) = tx.get::<Pull>(&id)?.filter(|p| p.state == State::Queued) else { return Ok(()) };
+    by_itself(tx, &mut p, Cause::LeftQueue, Some(reason.into()))
+}
+
+/// Something about it changed. Notes whether it waits on its author now, and merges or queues it
+/// if someone asked for that and nothing is missing. Other areas call this when evidence or
+/// tickets change.
+pub fn touched(tx: &mut Tx, id: u64) -> Result<(), Fault> {
+    let Some(mut p) = tx.get::<Pull>(&id)?.filter(|p| matches!(p.state, State::Draft | State::Open)) else {
+        return Ok(());
+    };
+    let auto = p.auto.clone();
+    if auto.is_some() {
+        // Checks have to run on what will land, and nobody is there to ask for that.
+        change::refresh(tx, &mut p)?;
+        tx.put(&p)?;
+    } else if let t @ Some(_) = change::trial(tx, &p)?
+        && t != p.trial
+    {
+        // Checks that report on this find the pull request by it.
+        p.trial = t;
+        tx.put(&p)?;
+    }
+    let asking = Asking { unattended: auto.is_some(), ..Asking::default() };
+    let s = ready::standing(tx, &p, &asking)?;
+    if s.needs_work() != p.needs_work {
+        p.needs_work = s.needs_work();
+        tx.put(&p)?;
+        let e = WorkNeeded { pull: p.id, repo: p.repo.clone(), needs_work: p.needs_work };
+        tx.emit(&p.scope(), &p.subject(), &e)?;
+    }
+    let Some(auto) = auto.filter(|_| s.items.is_empty()) else { return Ok(()) };
+    if tx.level_for(&auto.by, &p.scope())? < Level::Write {
+        return Ok(());
+    }
+    match others(tx)?.enqueue {
+        Some(enqueue) if s.needs_queue => {
+            by_itself(tx, &mut p, Cause::Queued, None)?;
+            enqueue(tx, &p, &auto.by)
+        }
+        _ if s.needs_queue => Ok(()),
+        _ => merge(tx, &mut p, &asking, None),
+    }
+}
+/// The same, right after this commit. A busy branch has many pull requests, and whoever moves it
+/// should not wait for all of them to be looked at.
+fn touch_soon(tx: &mut Tx, p: &Pull) -> Result<(), Fault> {
+    tx.at("pulls.look", &p.scope(), json!({ "pull": p.id }), tx.now()).map(drop)
+}
+pub(crate) fn look_now(tx: &mut Tx, payload: &serde_json::Value) -> Result<(), Fault> {
+    if let Some(id) = payload["pull"].as_u64() {
+        return touched(tx, id);
+    }
+    for p in tx.by::<Pull>("all", &(false,), None, usize::MAX)?.items {
+        touch_soon(tx, &p)?;
+    }
+    Ok(())
+}
+
+/// Takes it out of the queue because it is no longer what was queued (MQ-14).
+pub(crate) fn unqueue(tx: &mut Tx, p: &mut Pull, reason: &str) -> Result<(), Fault> {
+    if p.state == State::Queued { by_itself(tx, p, Cause::LeftQueue, Some(reason.into())) } else { Ok(()) }
+}
+
+/// Which open pull requests come from a branch, or go into it.
+fn at(v: &View, index: &str, repo: &str, branch: &str) -> Result<Vec<Pull>, Fault> {
+    Ok(v.by::<Pull>(index, &(repo, branch), None, usize::MAX)?.items)
+}
+
+/// What pull requests do when something happens elsewhere, in the same commit.
+pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let text = |k: &str| e.data[k].as_str().unwrap_or_default().to_owned();
+    match e.kind.as_str() {
+        "branch.moved" => {
+            let (repo, branch) = (text("repo"), text("branch"));
+            let Ok(to) = text("to").parse::<Oid>() else { return Ok(()) };
+            remember(tx, &repo, &branch, text("from").parse().ok(), to)?;
+            for mut p in at(tx, "from", &repo, &branch)? {
+                unqueue(tx, &mut p, "It has new commits.")?;
+                let why = if e.data["rewritten"] == true { Why::Rewritten } else { Why::Pushed };
+                take_up(tx, &mut p, to, why)?;
+                save(tx, &mut p)?;
+                let e = Updated { pull: p.id, repo: p.repo.clone(), version: p.versions, head: to };
+                tx.emit(&p.scope(), &p.subject(), &e)?;
+            }
+            for p in at(tx, "into", &repo, &branch)? {
+                touch_soon(tx, &p)?;
+            }
+        }
+        "branch.deleted" => {
+            for p in at(tx, "into", &text("repo"), &text("branch"))? {
+                touch_soon(tx, &p)?;
+            }
+        }
+        "branch_rule.changed" => {
+            for p in tx.by::<Pull>("repo", &(text("repo"), false), None, usize::MAX)?.items {
+                touch_soon(tx, &p)?;
+            }
+        }
+        // Whoever approved or asked for changes may count now, or not any more.
+        "access.given"
+        | "member.changed"
+        | "member.role_changed"
+        | "member.removed"
+        | "agent.sponsor_changed"
+        | "team.joined"
+        | "team.left" => {
+            tx.at("pulls.look", &Scope::org(), json!({}), tx.now())?;
+        }
+        "check.reported" => {
+            for p in tx.by::<Pull>("tree", &(text("repo"), text("tree")), None, usize::MAX)?.items {
+                touched(tx, p.id)?;
+            }
+        }
+        "pull.created"
+        | "pull.updated"
+        | "pull.edited"
+        | "pull.moved"
+        | "pull.reviewed"
+        | "pull.review_set_aside"
+        | "pull.accepted"
+        | "pull.review_asked"
+        | "pull.auto_merge" => {
+            if let Some(id) = e.data["pull"].as_u64() {
+                touched(tx, id)?;
+            }
+        }
+        "pull.merged" => {
+            for p in tx.by::<Pull>("after", &(e.data["pull"].as_u64().unwrap_or_default(),), None, usize::MAX)?.items {
+                touched(tx, p.id)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Keeps who brought commits to a branch that people work on. What reaches the default branch was
+/// brought to it by a pull request or is nobody's proposal.
+fn remember(tx: &mut Tx, repo: &str, branch: &str, from: Option<Oid>, to: Oid) -> Result<(), Fault> {
+    let repo = change::repo(tx, repo)?;
+    if branch == repo.default_branch {
+        return Ok(());
+    }
+    let hidden: Vec<Oid> = from.into_iter().chain(change::tip(tx, &repo, &repo.default_branch)?).collect();
+    let by = Contributor::from(tx.actor());
+    let s = repo.reader(tx)?;
+    for (commit, _) in walk::log(&s, &[to], &hidden, 0, MANY).map_err(code::packs::fault)? {
+        if tx.get::<Pushed>(&(repo.id.clone(), commit.to_string()))?.is_none() {
+            tx.put(&Pushed { repo: repo.id.clone(), commit, by: by.clone() })?;
+        }
+    }
+    Ok(())
+}

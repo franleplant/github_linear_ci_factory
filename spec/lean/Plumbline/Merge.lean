@@ -62,6 +62,10 @@ structure State where
   /-- Failing cases recorded in runs of a pull request, as pairs of the pull
   request and the check that runs the case again (MQ-5). -/
   cases : List (Nat × Nat) := []
+  /-- Cases that can no longer be run for a pull request, accepted as such. -/
+  accepted : List (Nat × Nat) := []
+  /-- Which files were pushed to which pull request, oldest first. -/
+  had : List (Nat × Files) := []
   /-- How many results there were when a pull request was last queued. The later
   ones belong to its present entry. -/
   since : Nat → Nat := fun _ => 0
@@ -144,12 +148,24 @@ def mayMerge (s : State) (c : Change) : Bool :=
 
 def upd {β : Type} (f : Nat → β) (k : Nat) (v : β) : Nat → β := fun x => if x = k then v else f x
 
+/-- Whether `p` had the files that `q` has now, before `q` had them. -/
+def earlier (s : State) (p q : Nat) : Bool :=
+  p ≠ q && s.files q ≠ .first q && (s.files q = .first p || (s.had.takeWhile (· ≠ (q, s.files q))).contains (p, s.files q))
+
+/-- MQ-5: a pull request with the same files as an earlier one takes over the
+failing cases recorded there, except those accepted as no longer possible in it. -/
+def inherited (s : State) (q : Nat) : List (Nat × Nat) :=
+  (s.cases.filter fun k => earlier s k.1 q && !s.cases.contains (q, k.2) && !s.accepted.contains (q, k.2)).map
+    fun k => (q, k.2)
+
+def takeOver (s : State) (q : Nat) : State := { s with cases := s.cases ++ inherited s q }
+
 def step (s : State) : Cmd → Except Refusal State
   | .require checks => .ok { s with required := checks }
   | .push p files =>
     if isMerged s p then .error .merged
-    else .ok { s with
-      head := upd s.head p (s.head p + 1), files := upd s.files p files, approved := upd s.approved p none,
+    else .ok <| takeOver (q := p) { s with
+      head := upd s.head p (s.head p + 1), had := s.had ++ [(p, files)], files := upd s.files p files, approved := upd s.approved p none,
       waived := upd s.waived p false, queue := s.queue.filter (·.pr ≠ p) }
   | .approve p ver =>
     if isMerged s p then .error .merged
@@ -167,7 +183,7 @@ def step (s : State) : Cmd → Except Refusal State
     else if isQueued s p then .error .queued
     else if !mayMerge s c then .error .notApproved
     else if tooOften s p then .error .tooOften
-    else .ok { s with
+    else .ok <| takeOver (q := p) { s with
       queue := s.queue ++ [c], since := upd s.since p s.results.length }
   | .remove p failed =>
     if !isQueued s p then .error .notQueued
@@ -182,7 +198,7 @@ def step (s : State) : Cmd → Except Refusal State
     else .ok { s with cases := if s.cases.contains (p, case) then s.cases else s.cases ++ [(p, case)] }
   | .retire p case =>
     if !s.cases.contains (p, case) then .error .badInput
-    else .ok { s with cases := s.cases.filter (· ≠ (p, case)) }
+    else .ok { s with cases := s.cases.filter (· ≠ (p, case)), accepted := s.accepted ++ [(p, case)] }
   | .setLimit limit => .ok { s with limit }
   | .allowTry p =>
     if !tooOften s p then .error .badInput
@@ -342,6 +358,24 @@ def newFailure (s : State) : Cmd → List (Nat × Files)
   | .remove p true => [(p, s.files p)]
   | _ => []
 
+theorem takeOver_all {s : State} {p q k : Nat} (hk : (p, k) ∈ s.cases) (he : earlier s p q = true)
+    (ha : (q, k) ∉ s.accepted) : (q, k) ∈ (takeOver s q).cases := by
+  by_cases h : (q, k) ∈ s.cases
+  · exact List.mem_append_left _ h
+  · refine List.mem_append_right _ (List.mem_map.2 ⟨(p, k), List.mem_filter.2 ⟨hk, ?_⟩, rfl⟩)
+    simp [he, h, ha]
+
+/-- MQ-5: whenever a pull request enters the queue, it has every failing case
+recorded for an earlier one with the same files. With `recorded_cases_pass` and
+`case_stays`, it cannot merge past them, now or with other files later. -/
+theorem cases_taken_over {s s' : State} {p q k : Nat} (hs : step s (.enqueue q) = .ok s')
+    (hk : (p, k) ∈ s.cases) (he : earlier s p q = true) (ha : (q, k) ∉ s.accepted) :
+    (q, k) ∈ s'.cases := by
+  simp only [step] at hs
+  repeat (split at hs; · cases hs)
+  cases hs
+  exact takeOver_all hk he ha
+
 /-- MQ-5: exactly the removals for a failed check are counted, each for the files
 the pull request had, and nothing takes one back. -/
 theorem failures_counted {s s' : State} {c : Cmd} (hs : step s c = .ok s') :
@@ -349,7 +383,7 @@ theorem failures_counted {s s' : State} {c : Cmd} (hs : step s c = .ok s') :
   cases c <;> simp only [step] at hs <;> repeat' split at hs
   all_goals first
     | (cases hs; done)
-    | (cases hs; simp [newFailure]; done)
+    | (cases hs; simp [newFailure, takeOver]; done)
     | (cases hs; simp_all [newFailure]; done)
 
 theorem atLimit_grows {s s' : State} {p : Nat} (hl : limitFor s' p = limitFor s p)
@@ -385,7 +419,7 @@ theorem refusal_lasts {s s' : State} {c : Cmd} {p : Nat} (hs : step s c = .ok s'
       | (cases hs; exact ⟨rfl, rfl, rfl, fun h => (List.mem_filter.1 h).1⟩)
       | (cases hs
          refine ⟨rfl, ?_, rfl, id⟩
-         simp only [upd]
+         simp only [takeOver, upd]
          split
          · rename_i he; subst he; exact hp _ rfl
          · rfl)
@@ -491,6 +525,18 @@ def thrice : List Cmd := again ++ [.remove 1 true, .enqueue 1, .remove 1 true]
 #guard refused (run (thrice ++ [.push 1 (.named 1), .approve 1 2, .enqueue 1])) = none
 -- The same files are refused when they come back.
 #guard refused (run (thrice ++ [.push 1 (.named 1), .push 1 (.first 1), .approve 1 3, .enqueue 1])) = some .tooOften
+-- A second pull request with the same files takes over the case, and keeps it when its files change.
+def copied : List Cmd := again ++ [.push 2 (.first 1)]
+def landSecond (v : Nat) : List Cmd :=
+  [.approve 2 v, .enqueue 2, .remove 1 false, .result [⟨2, v⟩] 7 true 9, .land 1]
+#guard refused (run (copied ++ landSecond 2)) = some .caseUntested
+#guard refused (run (copied ++ .push 2 (.named 1) :: landSecond 3)) = some .caseUntested
+#guard refused (run (copied ++ .push 2 (.named 1) :: .retire 2 8 :: landSecond 3)) = none
+-- Also one recorded there after it was opened. Other files, or an earlier pull request, take over nothing.
+#guard refused (run (copied ++ .retire 2 8 :: .record 1 9 :: landSecond 2)) = some .caseUntested
+#guard refused (run (again ++ .push 2 (.named 1) :: landSecond 2)) = none
+#guard refused (run ([.require [7], .push 2 (.first 1), .record 2 8, .approve 1 1, .enqueue 1,
+  .result [⟨1, 1⟩] 7 true 1, .land 1])) = none
 -- One more try is one, and only for what is refused.
 #guard refused (run (thrice ++ [.allowTry 1, .enqueue 1])) = none
 #guard refused (run (thrice ++ [.allowTry 1, .enqueue 1, .remove 1 false, .enqueue 1])) = none
