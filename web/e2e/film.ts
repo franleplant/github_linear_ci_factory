@@ -19,7 +19,7 @@ const pace = {
   read: (text: string) => Math.max(2200, 900 + text.length * 60),
 };
 
-type Stage = { x: number; y: number; caption: string; captions: { at: number; text: string }[]; began: number };
+type Stage = { x: number; y: number; caption: string; captions: { at: number; text: string }[]; began: number; /** When the first page opened. */ opened?: number };
 const stages = new WeakMap<Page, Stage>();
 const stageOf = (page: Page): Stage => {
   const stage = stages.get(page) ?? { x: 640, y: 420, caption: "", captions: [], began: Date.now() };
@@ -190,6 +190,7 @@ function slowDown(page: Page): void {
   };
   const goto = page.goto.bind(page);
   page.goto = async (url, options) => {
+    stageOf(page).opened ??= Date.now();
     const response = await goto(url, options);
     await look(page);
     return response;
@@ -198,7 +199,8 @@ function slowDown(page: Page): void {
 
 /** What a film shows, in the evidence format (docs/EVIDENCE.md), so that the product can play it with its captions. */
 function described(page: Page, title: string, file: string): { evidence: 1; tool: string; results: { name: string; kind: EvidenceKind; ended: "passed"; recording: EvidenceRecording }[] } {
-  const { captions, began } = stageOf(page);
+  const { began, opened = began } = stageOf(page);
+  const captions = stageOf(page).captions.map((c) => ({ ...c, at: Math.max(0, c.at - (opened - began)) }));
   const scene = title.replace("@film", "").trim();
   // SIDE=before is for filming the version before a change with the same script.
   const side = process.env.SIDE === "before" ? "before" : "after";
@@ -206,7 +208,7 @@ function described(page: Page, title: string, file: string): { evidence: 1; tool
     scene,
     side,
     file: "film.mp4",
-    length: Date.now() - began,
+    length: Date.now() - opened,
     captions,
     account: captions.map((c) => c.text).join(" "),
     script: `web/${relative(process.cwd(), file)}`,
@@ -228,6 +230,9 @@ export const test = base.extend({
       const words = info.title.replace("@film", "").toLowerCase().match(/[a-z0-9]+/g) ?? ["film"];
       const name = words.slice(0, 12).join("-");
       writeFileSync(info.outputPath("name.txt"), name);
+      // What was prepared before the first page opened is an empty screen, and is cut.
+      const { began, opened = began } = stageOf(page);
+      writeFileSync(info.outputPath("cut.txt"), String((opened - began) / 1000));
       writeFileSync(info.outputPath("film.json"), JSON.stringify(described(page, info.title, info.file), null, 2).replace("film.mp4", `${name}.mp4`));
     }
   },

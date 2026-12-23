@@ -12,7 +12,7 @@ find evidence-out/web -name video.webm | while read -r video; do
   # Only a script that passed says what its film shows.
   [ -f "$made/film.json" ] || continue
   name=$(cat "$made/name.txt")
-  ffmpeg -nostdin -v error -y -i "$video" -c:v libx264 -crf 20 -pix_fmt yuv420p -movflags +faststart "evidence-out/films/$name.mp4"
+  ffmpeg -nostdin -v error -y -ss "$(cat "$made/cut.txt")" -i "$video" -c:v libx264 -crf 20 -pix_fmt yuv420p -movflags +faststart "evidence-out/films/$name.mp4"
   cp "$made/film.json" "evidence-out/films/$name.json"
   echo "evidence-out/films/$name.mp4"
 done
