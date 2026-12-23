@@ -316,7 +316,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `result` | {id, check, tool, version, name, kind, ended, why, statement, limits, cases, states, partial, generated, seed, assumes, counterexample, measured, findings, all_findings, recording, place, claims, strength, says, source, by, at, commit, current, same_inputs, together, after_retry, inconsistent, repeats, kept_for} |  |
+| `result` | {id, check, tool, version, name, kind, ended, why, statement, limits, cases, states, partial, generated, seed, assumes, counterexample, measured, findings, all_findings, recording, place, claims, strength, says, source, by, at, commit, current, same_inputs, together, carried, after_retry, inconsistent, repeats, kept_for} |  |
 | `repo` | text |  |
 | `files` | list of {id, place, name, media, size, hash, by, at} | The output it was read from and what came with it. |
 | `claims` | list of {claim, link} | The claims it is linked to in this repository. |
@@ -735,7 +735,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `change` | {subject, repo, base, head, target, together, producers, open} |  |
+| `change` | {subject, repo, base, head, target, together, stage, producers, open} |  |
 | `summary` | text | One sentence about all of it, worked out from the evidence. |
 | `warnings` | list of {id, kind, path, line, about, before, after, accepted} |  |
 | `claims` | list of {claim, state, standing, support, reviews} |  |

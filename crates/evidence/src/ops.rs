@@ -104,6 +104,7 @@ impl Query for Get {
             head: b.commit,
             target: None,
             together: None,
+            stage: crate::links::Stage::Proposed,
             producers: vec![],
             open: false,
         };

@@ -355,7 +355,7 @@ pub(crate) fn on_heard(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
         _ => (format!("{} did not do it. {}", r.name, r.note), true),
     };
     let spent = tx.get::<Money>(&id)?.map_or(0, |m| m.spent);
-    work::heard(tx, &w.session, Heard { id, text, failed, aside: w.aside, spent })
+    work::heard(tx, &w.session, Heard { id, text, failed, aside: w.aside, spent, stop: false })
 }
 
 /// Rings when a step ended that perhaps had helpers.
