@@ -34,6 +34,9 @@ async fn every_operation_is_a_tool() {
             assert_eq!(t["inputSchema"]["type"], "object", "{name}");
             // One tool that promises something else makes a strict client refuse them all.
             let out = &t["outputSchema"];
+            for (field, f) in [&t["inputSchema"], out].iter().filter_map(|s| s["properties"].as_object()).flatten() {
+                assert!(f.is_object(), "{name}: {field}");
+            }
             assert!(if version == OLD { out.is_null() || out["type"] == "object" } else { out.is_object() }, "{name}");
         }
     }
