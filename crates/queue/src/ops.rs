@@ -139,6 +139,10 @@ fn reasons(v: &View, w: &Working) -> Result<Vec<String>, Fault> {
             all => format!("what is on {} and {}", l.branch, line::named(all)),
         };
         let why = match g.verdict(retries) {
+            Verdict::Testing if g.checks.iter().all(|c| c.verdict(retries) == Verdict::Passed) => format!(
+                "Its checks passed on top of {on}. Evidence that {} asks for is still being made again on that version.",
+                l.branch
+            ),
             Verdict::Testing => {
                 let left = g.checks.iter().filter(|c| c.verdict(retries) == Verdict::Testing).count();
                 let again = g.checks.iter().any(|c| c.verdict(retries) == Verdict::Testing && !c.tries.is_empty());
@@ -610,7 +614,8 @@ impl Command for Add {
 }
 /// Refuses an entry that something is missing for, and says what.
 fn missing(tx: &mut Tx, e: &Entry) -> Result<(), Fault> {
-    let asking = Asking { waived_by: e.bypass.as_ref().map(|b| b.by.member.clone()), unattended: false, queue: true };
+    let waived_by = e.bypass.as_ref().map(|b| b.by.member.clone());
+    let asking = Asking { waived_by, queue: true, ..Asking::default() };
     let mut all = Vec::new();
     for q in &e.pulls {
         let p = build::as_queued(tx, e, q)?;
