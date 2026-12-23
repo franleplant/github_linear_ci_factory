@@ -212,9 +212,8 @@ export function Form<O extends OpName>(p: FormProps<O>) {
   const [overtaken, setOvertaken] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const saving = useRef(false);
-  // The reader was asked what to keep while a save was under way. Then only they save again.
-  const asked = useRef(false);
-  const again = useRef(false);
+  // Counts the times it was asked to save. One that led to a question ends there.
+  const turn = useRef(0);
   const current = useCurrent();
   // What cannot take in changes by itself is saved only over what it showed when it opened.
   const opened = useRef<number | undefined>(undefined);
@@ -224,8 +223,12 @@ export function Form<O extends OpName>(p: FormProps<O>) {
 
   const look = (): Clash[] => {
     const left = form.current ? bringIn(form.current) : [];
-    if (left.length > 0) asked.current = true;
     setClashes((before) => (same(before, left) ? before : left));
+    if (left.length > 0) {
+      // The person chooses now, and saves again when they have.
+      turn.current++;
+      saving.current = false;
+    }
     return left;
   };
   useEffect(() => {
@@ -241,11 +244,11 @@ export function Form<O extends OpName>(p: FormProps<O>) {
     look();
     c.control.focus();
   };
-  const save = async (): Promise<void> => {
+  const save = async (mine: number): Promise<void> => {
     for (let tries = 0; form.current && tries < 5; tries++) {
       const version = whole(form.current) ? current.at() : opened.current;
       await drawn();
-      if (!form.current || look().length > 0 || asked.current) return;
+      if (!form.current || turn.current !== mine || look().length > 0) return;
       expect.current = subject && version !== undefined ? { subject, version } : undefined;
       try {
         const output = await act.mutateAsync(p.input(new FormData(form.current)));
@@ -255,10 +258,11 @@ export function Form<O extends OpName>(p: FormProps<O>) {
         if (!(e instanceof Refused && e.refusal.code === "stale")) return;
       }
       // It changed a moment ago. Take that in, and save again if it clashes with nothing typed here.
-      if (tries < 4) act.reset();
+      if (tries < 4 || turn.current !== mine) act.reset();
+      if (turn.current !== mine) return;
       await current.refresh();
       await drawn();
-      if (!form.current) return;
+      if (!form.current || turn.current !== mine) return;
       if (!whole(form.current)) {
         opened.current = current.at();
         look();
@@ -269,21 +273,13 @@ export function Form<O extends OpName>(p: FormProps<O>) {
   };
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (clashes.length > 0) return;
-    if (saving.current) {
-      again.current = asked.current;
-      return;
-    }
+    if (saving.current || clashes.length > 0) return;
     saving.current = true;
-    try {
-      do {
-        again.current = asked.current = false;
-        setOvertaken(false);
-        await save();
-      } while (again.current);
-    } finally {
-      saving.current = false;
-    }
+    setOvertaken(false);
+    const mine = ++turn.current;
+    await save(mine).finally(() => {
+      if (turn.current === mine) saving.current = false;
+    });
   };
   return (
     <form
