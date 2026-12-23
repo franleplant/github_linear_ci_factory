@@ -9,7 +9,6 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Read, Write};
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -200,7 +199,11 @@ impl Shelf for Directory {
             getrandom::fill(&mut key).map_err(|e| io::Error::other(e.to_string()))?;
             let aside = self.at.join("new").join(format!("key-{}", std::process::id()));
             let _ = fs::remove_file(&aside);
-            let mut file = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&aside)?;
+            let mut how = fs::OpenOptions::new();
+            how.write(true).create_new(true);
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut how, 0o600);
+            let mut file = how.open(&aside)?;
             file.write_all(&key)?;
             file.sync_all()?;
             let linked = fs::hard_link(&aside, &path);
@@ -231,7 +234,11 @@ impl Contents for OnDisk {
         self.size
     }
     fn read_at(&self, at: u64, into: &mut [u8]) -> io::Result<usize> {
-        std::os::unix::fs::FileExt::read_at(&self.file, into, at)
+        // Servers run on Unix. This is for the command line program's tests, which run a server.
+        #[cfg(unix)]
+        return std::os::unix::fs::FileExt::read_at(&self.file, into, at);
+        #[cfg(windows)]
+        return std::os::windows::fs::FileExt::seek_read(&self.file, into, at);
     }
 }
 
