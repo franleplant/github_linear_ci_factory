@@ -70,7 +70,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `workflow` | {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, uses, shared, repairs, missed, created_at, created_by} |  |
+| `workflow` | {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, uses, shared, held, repairs, missed, created_at, created_by} |  |
 | `agents` | list of {id, version, definition} | The agents that work in it. Those there already that could do the work are used again. |
 | `waits_for` | list of text | Places its agents cannot reach yet, because you do not manage them. Someone who does can give them access. |
 
@@ -125,6 +125,7 @@ It answers:
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
 | `audience` | text | Optional. Where its result will be read, if it sees only what everyone there may see. |
 | `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
+| `under` | list of list | Optional. The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too. |
 | `untrusted` | yes or no | It has executed or read untrusted content. |
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |

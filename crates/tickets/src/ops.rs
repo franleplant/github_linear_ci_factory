@@ -47,7 +47,8 @@ pub(crate) fn check_member(tx: &Tx, id: &str, team: &str) -> Result<(), Fault> {
     if tx.get::<Member>(&id.to_owned())?.is_some_and(|m| m.active) {
         return Ok(());
     }
-    let reads = tx.as_system("whether someone works in the team whose ticket this is", |v| {
+    let view: &View = tx;
+    let reads = view.as_system("whether someone works in the team whose ticket this is", |v| {
         let active = v.get::<Member>(&id.to_owned())?.is_some_and(|m| m.active);
         Ok(active && v.explain(&Actor::member(id, "web"), &Scope::team(team))?.standing.level >= Level::Read)
     })?;

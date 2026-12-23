@@ -153,6 +153,10 @@ pub(crate) fn answers_for(v: &View, agent: &Member) -> Result<bool, Fault> {
 }
 /// Whether the actor may change what an agent is. Never an agent for itself or one it made
 /// (ACC-12), and never a run that read something from outside.
+/// What an agent is limited to by what it is now, for the workflows that it had a part in (CODE-18).
+pub fn limits(v: &View, agent: &str) -> Result<Option<Caps>, Fault> {
+    Ok(v.get::<Agent>(&agent.to_owned())?.map(|a| a.definition.caps()))
+}
 fn may_change(v: &View, agent: &Member) -> Result<bool, Fault> {
     let actor = v.actor();
     let Some(me) = v.get::<Member>(&actor.member)?.filter(|m| m.active) else { return Ok(false) };

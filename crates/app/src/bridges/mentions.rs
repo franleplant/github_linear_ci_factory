@@ -118,7 +118,7 @@ fn acting(v: &View, run: &str) -> Result<Option<(Actor, Doing)>, Fault> {
     let doing = Doing::load(v, run)?;
     let Some(agent) = doing.workflow.of_agent.clone() else { return Ok(None) };
     let who = doing.agent(&agent, kernel::Caps::only(Level::Manage));
-    Ok(Some((Actor { caps: Vec::new(), ..who }, doing)))
+    Ok(Some((Actor { caps: doing.whoever().caps, ..who }, doing)))
 }
 
 /// A run went on or ended. If it answers someone, that shows.
