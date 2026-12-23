@@ -37,21 +37,25 @@ fn params(ask: &Ask) -> MessageCreateParams {
     let tool = |t: &agents::talk::Tool| {
         ToolUnion::from_raw(json!({ "name": t.name, "description": t.about, "input_schema": t.input }))
     };
-    MessageCreateParams::new(ask.model.as_str(), messages(&ask.turns), i64::try_from(ask.most).unwrap_or(i64::MAX))
-        .system([system])
-        .cache_control(CacheControl::ephemeral())
-        .tools(ask.tools.iter().map(tool).collect::<Vec<_>>())
-        .thinking(ThinkingConfigAdaptive::new().display(ThinkingDisplayMode::Summarized))
-        .output_config(OutputConfig::new().effort(match ask.effort {
-            Effort::Low => EffortLevel::Low,
-            Effort::Medium => EffortLevel::Medium,
-            Effort::High => EffortLevel::High,
-            Effort::Xhigh => EffortLevel::XHigh,
-            Effort::Max => EffortLevel::Max,
-        }))
+    MessageCreateParams::new(
+        ask.model.as_str(),
+        messages(&ask.turns, ask.sees),
+        i64::try_from(ask.most).unwrap_or(i64::MAX),
+    )
+    .system([system])
+    .cache_control(CacheControl::ephemeral())
+    .tools(ask.tools.iter().map(tool).collect::<Vec<_>>())
+    .thinking(ThinkingConfigAdaptive::new().display(ThinkingDisplayMode::Summarized))
+    .output_config(OutputConfig::new().effort(match ask.effort {
+        Effort::Low => EffortLevel::Low,
+        Effort::Medium => EffortLevel::Medium,
+        Effort::High => EffortLevel::High,
+        Effort::Xhigh => EffortLevel::XHigh,
+        Effort::Max => EffortLevel::Max,
+    }))
 }
 /// What people and tools said between two answers is one message.
-fn messages(turns: &[Turn]) -> Vec<MessageParam> {
+fn messages(turns: &[Turn], sees: bool) -> Vec<MessageParam> {
     let mut out: Vec<(&str, Vec<Value>)> = Vec::new();
     for t in turns {
         let (role, blocks) = match t {
@@ -60,7 +64,14 @@ fn messages(turns: &[Turn]) -> Vec<MessageParam> {
                 "user",
                 all.iter()
                     .map(|d| {
-                        json!({ "type": "tool_result", "tool_use_id": d.id, "content": d.text, "is_error": d.failed })
+                        let content = match &d.picture {
+                            Some(p) if sees => json!([
+                                { "type": "text", "text": d.text },
+                                { "type": "image", "source": { "type": "base64", "media_type": p.media, "data": p.data } },
+                            ]),
+                            _ => json!(d.text),
+                        };
+                        json!({ "type": "tool_result", "tool_use_id": d.id, "content": content, "is_error": d.failed })
                     })
                     .collect(),
             ),

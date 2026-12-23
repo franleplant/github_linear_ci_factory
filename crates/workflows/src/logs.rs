@@ -252,6 +252,7 @@ pub struct ReadOut {
 impl Query for Read {
     fn run(v: &View, i: ReadIn) -> Result<ReadOut, Fault> {
         let s = v.get::<StepRun>(&(i.run.clone(), i.at, i.item))?.ok_or_else(|| Fault::not_found("such step"))?;
+        crate::ops::may_know(v, &i.run)?;
         let attempt = i.attempt.unwrap_or(s.attempt);
         let more_may_come = attempt == s.attempt && !runs_ended(s.state);
         let key = (i.run, i.at, i.item, attempt);

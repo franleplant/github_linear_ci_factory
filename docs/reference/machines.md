@@ -72,6 +72,64 @@ It answers:
 plumbline machines cache $MACHINE $KEY "$ATTEMPT" objects 5f2c
 ```
 
+## Next errand
+
+For the runner program: what the agent of a step it holds wants done next.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `machines_errand` |
+| Command line | `plumbline machines errand` |
+| API | `POST /api/v1/ORGANIZATION/machines.errand` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `machine` | text |  |
+| `key` | text | The key its hash was given for. |
+| `attempt` | {run, at, item, attempt} |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `errand` | {number, what} | Optional. Nothing for now if absent. Ask again soon. |
+| `done` | yes or no | The agent is done. Keep what the step keeps, and finish it. |
+
+
+## Errand done
+
+For the runner program: what came of something an agent wanted done.
+
+| Through | Call |
+|---|---|
+| MCP | `machines_errand_done` |
+| Command line | `plumbline machines errand-done` |
+| API | `POST /api/v1/ORGANIZATION/machines.errand_done` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `machine` | text |  |
+| `key` | text | The key its hash was given for. |
+| `attempt` | {run, at, item, attempt} |  |
+| `number` | number |  |
+| `text` | text |  |
+| `failed` | yes or no | Optional. |
+| `picture` | {media, data} | Optional. |
+| `reached` | list of text | Optional. The addresses outside that programs on the machine have connected to by now. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `counted` | yes or no | False if nobody waits for this answer any more. |
+
+
 ## Finish step
 
 For the runner program: says how a step went. Only the current holder's answer counts.
@@ -268,7 +326,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `work` | {attempt, workflow, name, kind, command, agent, env, image, size, services, keep, take, cache, split, cases, secrets, reach, contents, until, hold_until} | Optional. |
+| `work` | {attempt, workflow, name, kind, command, env, image, size, services, keep, take, cache, split, cases, secrets, reach, contents, until, hold_until} | Optional. |
 
 ```sh
 ATTEMPT=$(plumbline machines take $MACHINE $KEY --only work.attempt)

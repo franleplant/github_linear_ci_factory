@@ -111,9 +111,36 @@ pub fn may_use(granted: bool, changes: bool, untrusted_run: bool, listed_for_unt
     granted && (!changes || !untrusted_run || listed_for_untrusted)
 }
 
+/// Something an agent kept from an earlier task (FAC-18).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub struct Kept {
+    /// Everyone this is for can read everything it came from.
+    pub all_can_read: bool,
+    /// It was written after reading something from outside that nobody accepted.
+    pub untrusted: bool,
+    /// A person accepted it since.
+    pub accepted: bool,
+}
+/// Whether an agent may use it in a run now.
+pub fn may_recall(kept: Kept, untrusted_run: bool) -> bool {
+    kept.all_can_read && (!kept.untrusted || kept.accepted || untrusted_run)
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    /// FAC-18. All cases: what someone may not read is never used for them, and a trusted run never
+    /// uses what came from outside before a person accepted it.
+    #[kani::proof]
+    fn memory_does_not_leak_or_mislead() {
+        let (kept, untrusted_run): (Kept, bool) = (kani::any(), kani::any());
+        if may_recall(kept, untrusted_run) {
+            assert!(kept.all_can_read);
+            assert!(untrusted_run || !kept.untrusted || kept.accepted);
+        }
+    }
 
     /// G16, FAC-16. All cases: one request is out at a time, so money is set aside for one.
     #[kani::proof]
