@@ -9,4 +9,5 @@ pub mod contract;
 pub mod faults;
 pub mod rng;
 pub mod tickets;
+pub mod trust;
 pub mod world;

@@ -16,4 +16,6 @@ code.workspace = true
 objects.workspace = true
 access.workspace = true
 serde_json.workspace = true
+serde.workspace = true
+schemars.workspace = true
 proptest.workspace = true

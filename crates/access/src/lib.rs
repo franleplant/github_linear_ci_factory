@@ -4,6 +4,7 @@
 use kernel::access::{Place, TeamMember, names};
 use kernel::tx::Page;
 use kernel::*;
+use rules::access as rule;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -29,14 +30,7 @@ pub fn found(tx: &mut Tx, owner: &str, token_hash: &str) -> Result<Member, Fault
         return Err(Fault::conflict("This organization already has an owner."));
     }
     let id = tx.new_id();
-    let m = Member {
-        id: id.clone(),
-        name: owner.into(),
-        kind: MemberKind::Person,
-        role: Role::Owner,
-        sponsor: None,
-        active: true,
-    };
+    let m = Member::new(id.clone(), owner.into(), MemberKind::Person, Role::Owner);
     tx.put(&m)?;
     let token = Token {
         hash: token_hash.into(),
@@ -135,9 +129,9 @@ pub struct AddMemberIn {
     /// `member` if left out. Only an owner can appoint owners and administrators.
     #[serde(default)]
     pub role: Option<names::RoleName>,
-    /// The person accountable for an agent. You, if left out.
+    /// The person or team accountable for an agent. You, if left out.
     #[serde(default)]
-    pub sponsor: Option<String>,
+    pub sponsor: Option<Subject>,
 }
 impl Operation for AddMember {
     const NAME: &'static str = "access.add_member";
@@ -151,27 +145,25 @@ impl Command for AddMember {
         let name = named(&i.name)?;
         tx.require(&Scope::org(), Level::Manage)?;
         let role: Role = i.role.unwrap_or(names::RoleName::Member).into();
-        if matches!(role, Role::Owner | Role::Admin) {
-            let mine: Option<Member> = tx.get(&tx.actor().member.clone())?;
-            if mine.is_none_or(|m| m.role != Role::Owner) {
-                return Err(Fault::refuse(
-                    op::RefusalCode::Forbidden,
-                    "Only an owner can appoint owners and administrators.",
+        let me = tx.get::<Member>(&tx.actor().member.clone())?;
+        let mine = me.as_ref().map_or(Role::Outsider, |m| m.role);
+        if !rule::may_set_role(mine, me.as_ref().is_some_and(Member::is_agent), false, Role::Outsider, role) {
+            return Err(Fault::refuse(
+                op::RefusalCode::Forbidden,
+                "Only an owner can appoint owners and administrators.",
+            ));
+        }
+        let mut m = Member::new(tx.new_id(), name, i.kind, role);
+        m.created_by = me.map(|m| m.id);
+        if m.is_agent() {
+            let sponsor = i.sponsor.unwrap_or_else(|| Subject::Member(tx.actor().member.clone()));
+            m.sponsor = Some(sponsor);
+            if tx.is_paused(&m)? {
+                return Err(Fault::invalid(
+                    "An agent's sponsor has to be a person in the organization, or a team with a person in it.",
                 ));
             }
         }
-        let sponsor = match i.kind {
-            MemberKind::Person => None,
-            MemberKind::Agent => {
-                let id = i.sponsor.unwrap_or_else(|| tx.actor().member.clone());
-                let person: Option<Member> = tx.get(&id)?;
-                if person.is_none_or(|p| p.kind != MemberKind::Person || !p.active) {
-                    return Err(Fault::invalid("An agent's sponsor has to be a person in the organization."));
-                }
-                Some(id)
-            }
-        };
-        let m = Member { id: tx.new_id(), name, kind: i.kind, role, sponsor, active: true };
         tx.put(&m)?;
         tx.emit(&Scope::org(), &format!("member:{}", m.id), &MemberAdded { member: m.id.clone() })?;
         Ok(m)
@@ -233,6 +225,8 @@ impl Command for CreateTeam {
         tx.as_system("a new team is managed by whoever created it", |tx| {
             tx.put(&place)?;
             tx.put(&TeamMember { team: i.handle.clone(), member: me.clone() })?;
+            let members = Subject::Team(i.handle.clone());
+            tx.put(&Grant { scope: scope.clone(), subject: members, level: Level::Write })?;
             tx.put(&Grant { scope: scope.clone(), subject: Subject::Member(me), level: Level::Manage })
         })?;
         tx.emit(&scope, &scope.0, &TeamCreated { team: i.handle })?;
@@ -258,16 +252,41 @@ impl Operation for GiveAccess {
 }
 impl Command for GiveAccess {
     fn run(tx: &mut Tx, i: GiveAccessIn) -> Result<Grant, Fault> {
-        // An agent managing a place must not raise itself (ACC-12). Raising needs manage access,
-        // which is already the most there is, so for its own row this can only be lowering.
         tx.require(&i.place, Level::Manage)?;
         if tx.get::<Place>(&i.place.0)?.is_none() {
             return Err(Fault::not_found("such place"));
         }
         let g = Grant { scope: i.place, subject: i.to, level: i.level.into() };
+        may_give(tx, &g)?;
         tx.put(&g)?;
         tx.emit(&g.scope, &g.scope.0, &AccessGiven { to: g.subject.clone(), level: i.level })?;
         Ok(g)
+    }
+}
+
+/// Whether the actor may make this change to who has access (ACC-12).
+fn may_give(tx: &Tx, g: &Grant) -> Result<(), Fault> {
+    let me = tx.actor().member.clone();
+    let agent = tx.get::<Member>(&me)?.is_some_and(|m| m.is_agent());
+    let to_itself = match &g.subject {
+        Subject::Member(m) if *m == me => true,
+        Subject::Member(m) => tx.get::<Member>(m)?.is_some_and(|m| m.is_agent() && m.created_by.as_ref() == Some(&me)),
+        Subject::Team(t) => tx.is_taken::<TeamMember>(&(t.clone(), me))?,
+    };
+    let giving = rule::Giving {
+        giver: tx.level(&g.scope)?,
+        giver_is_agent: agent,
+        to_itself,
+        before: tx.get::<Grant>(&g.key())?.map_or(Level::None, |g| g.level),
+        after: g.level,
+    };
+    match rule::may_give(giving) {
+        Ok(()) => Ok(()),
+        Err(rule::NotGiven::NeedsManage) => tx.require(&g.scope, Level::Manage),
+        Err(rule::NotGiven::AgentRaisingItself) => Err(Fault::refuse(
+            op::RefusalCode::Forbidden,
+            "An agent cannot give more access to itself, to a team it is in, or to an agent it created. Ask a person who manages this place.",
+        )),
     }
 }
 
@@ -314,7 +333,7 @@ impl Command for AddToken {
         let member = i.member.unwrap_or_else(|| me.member.clone());
         if member != me.member {
             let agent: Option<Member> = tx.get(&member)?;
-            if agent.is_none_or(|a| a.sponsor.as_ref() != Some(&me.member)) {
+            if agent.is_none_or(|a| a.sponsor != Some(Subject::Member(me.member.clone()))) {
                 return Err(Fault::refuse(
                     op::RefusalCode::Forbidden,
                     "You can create tokens for yourself and for agents you sponsor.",

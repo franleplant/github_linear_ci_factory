@@ -308,6 +308,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
             }
             How::Merge { queue, approvals, waive, rules_accepted } => {
                 let merge = Merge {
+                    untrusted: None,
                     queue: *queue,
                     approvals: *approvals,
                     evidenced: true,

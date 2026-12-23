@@ -1,4 +1,5 @@
 use kernel::record::index;
+use kernel::trust::Origin;
 use kernel::{EventType, Fault, Record, Scope, Subject, View};
 use objects::Oid;
 use schemars::JsonSchema;
@@ -85,9 +86,9 @@ pub struct Ref {
     pub(crate) moved_by: String,
     /// Milliseconds since 1970.
     pub(crate) moved_at: u64,
-    /// It was last moved by a run that had executed or read untrusted content (ACC-14).
-    #[serde(default)]
-    pub(crate) untrusted: bool,
+    /// Whether what it points at can be relied on (ACC-14). A run that looks at a branch which
+    /// cannot be is marked.
+    pub(crate) origin: Origin,
 }
 impl Ref {
     pub fn name(&self) -> &str {
@@ -108,8 +109,8 @@ impl Ref {
     pub fn moved_at(&self) -> u64 {
         self.moved_at
     }
-    pub fn untrusted(&self) -> bool {
-        self.untrusted
+    pub fn origin(&self) -> &Origin {
+        &self.origin
     }
 }
 impl Record for Ref {
@@ -120,6 +121,9 @@ impl Record for Ref {
     }
     fn scope(&self) -> Scope {
         Scope::repo(&self.repo)
+    }
+    fn origins(&self) -> Vec<&Origin> {
+        vec![&self.origin]
     }
 }
 

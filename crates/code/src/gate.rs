@@ -5,6 +5,7 @@ use crate::checks;
 use crate::model::*;
 use crate::packs::{Reader, fault};
 use kernel::access::TeamMember;
+use kernel::trust::Untrusted;
 use kernel::*;
 use objects::{Kind as ObjectKind, Mode, Oid, Source, names, walk};
 use rules::branch::{self, Demands, Kind, Missing, Route};
@@ -57,6 +58,9 @@ pub struct Merge {
     pub waived_by: Option<String>,
     /// A person who manages the repository accepted exactly this change to its rules.
     pub rules_accepted: bool,
+    /// Why the pull request cannot be relied on, if it cannot (ACC-14). Someone who approves it
+    /// accepts it, and then this is empty.
+    pub untrusted: Option<Untrusted>,
     /// The change edits the definition of a check that the branch requires (CODE-17).
     pub changes_checks: bool,
 }
@@ -377,7 +381,7 @@ pub fn move_ref(tx: &mut Tx, repo: &Repo, m: &Move, through: &Through) -> Result
         }
         rewritten = verdict.kind == Kind::Rewrite;
     }
-    save(tx, repo, &m.name, m.to)?;
+    save(tx, repo, &m.name, m.to, through)?;
     let (repo_id, from, name) = (repo.id.clone(), at, short.to_owned());
     let (scope, about) = (repo.scope(), subject(repo, &m.name));
     match (branch.is_some(), from, m.to) {
@@ -402,15 +406,22 @@ pub fn keep(tx: &mut Tx, repo: &Repo, name: &str, to: Option<Oid>) -> Result<(),
     if !name.starts_with("refs/pull/") && !name.starts_with("refs/queue/") {
         return Err(Fault::Broken(format!("{name} is not a name to keep commits under")));
     }
-    save(tx, repo, name, to)
+    save(tx, repo, name, to, &Through::Push)
 }
 
-fn save(tx: &mut Tx, repo: &Repo, name: &str, to: Option<Oid>) -> Result<(), Fault> {
-    let old = current(tx, repo, name)?;
-    let (moved_by, moved_at, untrusted) = (tx.actor().member.clone(), tx.now(), tx.actor().untrusted);
+fn save(tx: &mut Tx, repo: &Repo, name: &str, to: Option<Oid>, through: &Through) -> Result<(), Fault> {
+    let old =
+        tx.as_system("what it replaces decides whether the new can be relied on", |tx| current(tx, repo, name))?;
+    let (moved_by, moved_at) = (tx.actor().member.clone(), tx.now());
+    let content = to.map(|t| t.to_string()).unwrap_or_default();
+    let mut origin = tx.origin(&repo.scope(), &[&content], old.as_ref().map(|o| &o.origin))?;
+    if let Through::Merge(m) = through {
+        // Who presses the button says nothing about who wrote it.
+        origin.untrusted = origin.untrusted.or(m.untrusted);
+    }
     tx.as_system("judged above, by the rules for the branch", |tx| match (to, old) {
         (Some(target), _) => {
-            tx.put(&Ref { repo: repo.id.clone(), name: name.into(), target, moved_by, moved_at, untrusted })
+            tx.put(&Ref { repo: repo.id.clone(), name: name.into(), target, moved_by, moved_at, origin })
         }
         (None, Some(old)) => tx.remove(&old),
         (None, None) => Ok(()),

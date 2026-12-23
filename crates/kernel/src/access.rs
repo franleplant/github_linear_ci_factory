@@ -1,10 +1,10 @@
 //! Members, places, and who may do what where (G8, G9, ACC-3 to ACC-6).
 
-use crate::op::Fault;
+use crate::op::{Fault, RefusalCode};
 use crate::record::{Record, index};
 use crate::tx::State;
 use rules::access as rule;
-use rules::access::Level;
+use rules::access::{Level, Standing};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -49,9 +49,28 @@ pub struct Member {
     #[serde(with = "names::role")]
     #[schemars(with = "names::RoleName")]
     pub role: rule::Role,
-    /// The person accountable for an agent. An agent without one can do nothing (ACC-5).
-    pub sponsor: Option<String>,
+    /// The person or team accountable for an agent. While there is none, or they have left, the
+    /// agent can do nothing (ACC-5).
+    pub sponsor: Option<Subject>,
+    /// The agent or person that created this agent. An agent cannot raise one it created (ACC-12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_by: Option<String>,
+    /// The person's account, which is how they sign in. Agents have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+    /// False once they left or were removed. They stay on record, because what they did does.
     pub active: bool,
+}
+impl Member {
+    pub fn new(id: String, name: String, kind: MemberKind, role: rule::Role) -> Self {
+        Member { id, name, kind, role, sponsor: None, created_by: None, account: None, active: true }
+    }
+    pub fn is_agent(&self) -> bool {
+        self.kind == MemberKind::Agent
+    }
+    pub fn is_active_person(&self) -> bool {
+        self.active && !self.is_agent()
+    }
 }
 impl Record for Member {
     const TABLE: &'static str = "member";
@@ -60,6 +79,40 @@ impl Record for Member {
     fn key(&self) -> String {
         self.id.clone()
     }
+    fn scope(&self) -> Scope {
+        Scope::org()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        let mut all = Vec::new();
+        if self.active {
+            // Owners first.
+            all.push(index("role", (u64::from(u8::MAX - rule::rank(self.role)), self.is_agent())));
+        }
+        if let Some(s) = &self.sponsor {
+            let (kind, id) = s.parts();
+            all.push(index("sponsor", (kind, id)));
+        }
+        if let Some(a) = &self.account {
+            all.push(index("account", (a,)));
+        }
+        all
+    }
+}
+
+/// What holds for a whole organization. There is one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Organization {
+    pub name: String,
+    /// Content by any member counts as trusted, and not only by those who can write where it is
+    /// (ACC-14).
+    #[serde(default)]
+    pub trusts_members: bool,
+}
+impl Record for Organization {
+    const TABLE: &'static str = "organization";
+    const WRITE: Level = Level::Manage;
+    type Key = ();
+    fn key(&self) {}
     fn scope(&self) -> Scope {
         Scope::org()
     }
@@ -92,6 +145,14 @@ pub enum Subject {
     Member(String),
     Team(String),
 }
+impl Subject {
+    pub fn parts(&self) -> (&'static str, &str) {
+        match self {
+            Subject::Member(m) => ("member", m),
+            Subject::Team(t) => ("team", t),
+        }
+    }
+}
 
 /// Access given to a member or a team.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -113,12 +174,9 @@ impl Record for Grant {
         self.scope.clone()
     }
 }
-fn grant_key(scope: &Scope, subject: &Subject) -> (String, String, String) {
-    let (kind, id) = match subject {
-        Subject::Member(m) => ("member", m),
-        Subject::Team(t) => ("team", t),
-    };
-    (scope.0.clone(), kind.into(), id.clone())
+pub(crate) fn grant_key(scope: &Scope, subject: &Subject) -> (String, String, String) {
+    let (kind, id) = subject.parts();
+    (scope.0.clone(), kind.into(), id.into())
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -151,10 +209,20 @@ pub struct Caps {
     #[serde(with = "names::level_map")]
     #[schemars(with = "BTreeMap<Scope, names::LevelName>")]
     pub places: BTreeMap<Scope, Level>,
+    /// The only operations allowed: names such as `tickets.claim`, or `tickets.*` for a whole
+    /// area. Every operation, if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operations: Option<BTreeSet<String>>,
 }
 impl Caps {
     pub fn only(level: Level) -> Self {
-        Caps { elsewhere: level, places: BTreeMap::new() }
+        Caps { elsewhere: level, places: BTreeMap::new(), operations: None }
+    }
+    pub fn allows(&self, operation: &str) -> bool {
+        let area = operation.split_once('.').map_or(operation, |(a, _)| a);
+        self.operations
+            .as_ref()
+            .is_none_or(|all| all.contains(operation) || all.iter().any(|o| o.strip_suffix(".*") == Some(area)))
     }
     fn at(&self, scope: &Scope) -> Level {
         self.places.get(scope).copied().unwrap_or(self.elsewhere)
@@ -227,56 +295,239 @@ impl Actor {
     }
 }
 
-fn own_level(state: &State, member: &str, scope: &Scope) -> Result<Level, Fault> {
-    let found: Option<Member> = state.get(&member.to_owned())?;
-    let role = match &found {
+/// Why someone has the level they have, one step for each thing that decided it (ACC-7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Reason {
+    /// Their role in the organization.
+    Role,
+    /// Anyone, or any member, can read this place.
+    Visibility,
+    /// They were given it directly.
+    Given,
+    /// A team they are in was given it.
+    Team,
+    /// It is their own.
+    Own,
+    /// They are not in the organization, or no longer.
+    NotMember,
+    /// Nothing gives them any.
+    Nothing,
+    /// An agent never has more than its sponsor.
+    Sponsor,
+    /// The agent is paused, because it has no sponsor or its sponsor left.
+    Paused,
+    /// An agent never does more for someone than they could do.
+    AskedBy,
+    /// The access token, workflow or run is limited.
+    Limit,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Step {
+    pub reason: Reason,
+    #[serde(with = "names::level")]
+    #[schemars(with = "names::LevelName")]
+    pub level: Level,
+    /// The team, sponsor or person it comes through.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub through: Option<Subject>,
+}
+
+/// A standing and the steps behind it. The first step is the largest thing that gives access.
+/// Each later one is a limit, and the result is the least of them all.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Decided {
+    pub standing: Standing,
+    pub steps: Vec<Step>,
+}
+
+fn visibility_of(state: &State, scope: &Scope) -> Result<rule::Visibility, Fault> {
+    if *scope == Scope::org() {
+        return Ok(rule::Visibility::Organization);
+    }
+    // A place nobody described is sealed: forgetting to create it fails closed.
+    Ok(state.get::<Place>(&scope.0)?.map_or(rule::Visibility::Sealed, |p| p.visibility))
+}
+
+pub(crate) fn role_of(state: &State, member: &str) -> Result<rule::Role, Fault> {
+    Ok(match state.get::<Member>(&member.to_owned())? {
         Some(m) if m.active => m.role,
         _ => rule::Role::Outsider,
-    };
-    let visibility = if *scope == Scope::member(member) && role != rule::Role::Outsider {
-        return Ok(Level::Manage);
-    } else if *scope == Scope::org() {
-        rule::Visibility::Organization
-    } else {
-        // A place nobody described is sealed: forgetting to create it fails closed.
-        state.get::<Place>(&scope.0)?.map_or(rule::Visibility::Sealed, |p| p.visibility)
-    };
-    let mut granted = Level::None;
+    })
+}
+
+fn own(state: &State, member: &str, scope: &Scope) -> Result<(Standing, Step), Fault> {
+    let role = role_of(state, member)?;
+    if *scope == Scope::member(member) && role != rule::Role::Outsider {
+        let level = Level::Manage;
+        return Ok((Standing { level, inside: true }, Step { reason: Reason::Own, level, through: None }));
+    }
     let mut subjects = vec![Subject::Member(member.to_owned())];
     for t in state.by::<TeamMember>("member", &(member,), None, usize::MAX)?.items {
         subjects.push(Subject::Team(t.team));
     }
+    from_grants(state, role, &subjects, scope)
+}
+
+fn from_grants(
+    state: &State,
+    role: rule::Role,
+    subjects: &[Subject],
+    scope: &Scope,
+) -> Result<(Standing, Step), Fault> {
+    let visibility = visibility_of(state, scope)?;
+    let mut granted = Level::None;
+    let mut through = None;
     for s in subjects {
-        if let Some(g) = state.get::<Grant>(&grant_key(scope, &s))? {
-            granted = granted.max(g.level);
+        if let Some(g) = state.get::<Grant>(&grant_key(scope, s))?
+            && g.level > granted
+        {
+            (granted, through) = (g.level, Some(s.clone()));
         }
     }
-    Ok(rule::own_level(role, visibility, granted))
+    let standing = Standing {
+        level: rule::own_level(role, visibility, granted),
+        inside: rule::is_inside(role, visibility, granted),
+    };
+    let without = rule::own_level(role, visibility, Level::None);
+    let (reason, through) = match through {
+        _ if standing.level == Level::None && role == rule::Role::Outsider => (Reason::NotMember, None),
+        _ if standing.level == Level::None => (Reason::Nothing, None),
+        Some(Subject::Member(_)) if standing.level > without => (Reason::Given, None),
+        Some(team) if standing.level > without => (Reason::Team, Some(team)),
+        _ if standing.level == Level::Manage => (Reason::Role, None),
+        _ => (Reason::Visibility, None),
+    };
+    Ok((standing, Step { reason, level: standing.level, through }))
+}
+
+/// What an agent's sponsor has, or nothing if the agent is paused (ACC-5).
+fn sponsor_of(state: &State, agent: &Member, scope: &Scope) -> Result<(Standing, Step), Fault> {
+    if is_paused(state, agent)? {
+        let step = Step { reason: Reason::Paused, level: Level::None, through: agent.sponsor.clone() };
+        return Ok((Standing { level: Level::None, inside: false }, step));
+    }
+    let (standing, _) = match &agent.sponsor {
+        // The agent's own things, such as its inbox, are nobody else's to limit.
+        Some(_) if *scope == Scope::member(&agent.id) => own(state, &agent.id, scope)?,
+        Some(Subject::Member(m)) => own(state, m, scope)?,
+        Some(team) => from_grants(state, rule::Role::Member, std::slice::from_ref(team), scope)?,
+        None => return Err(Fault::Broken("an agent without a sponsor was not paused".into())),
+    };
+    let step = Step { reason: Reason::Sponsor, level: standing.level, through: agent.sponsor.clone() };
+    Ok((standing, step))
+}
+
+/// Whether nobody is accountable for an agent now: its sponsor left, or the sponsoring team has no
+/// person in it.
+pub(crate) fn is_paused(state: &State, m: &Member) -> Result<bool, Fault> {
+    let person = |id: &String| Ok::<_, Fault>(state.get::<Member>(id)?.is_some_and(|p| p.is_active_person()));
+    Ok(m.is_agent()
+        && match &m.sponsor {
+            None => true,
+            Some(Subject::Member(id)) => !person(id)?,
+            Some(Subject::Team(t)) => {
+                for x in state.list::<TeamMember>(&(t,))? {
+                    if person(&x.member)? {
+                        return Ok(false);
+                    }
+                }
+                true
+            }
+        })
 }
 
 /// What `actor` may do in `scope`: their own standing, narrowed by their sponsor, whoever asked,
 /// and every token, workflow and run limit.
-pub(crate) fn level(state: &State, actor: &Actor, scope: &Scope) -> Result<Level, Fault> {
-    let own = own_level(state, &actor.member, scope)?;
-    let mut limits: Vec<Level> = actor.caps.iter().map(|c| c.at(scope)).collect();
-    let mut people = BTreeSet::new();
+pub(crate) fn decide(state: &State, actor: &Actor, scope: &Scope) -> Result<Decided, Fault> {
+    let (mut standing, first) = own(state, &actor.member, scope)?;
+    let mut steps = vec![first];
+    let mut limits = Vec::new();
+    let mut limit = |s: Standing, step: Step| {
+        standing.inside &= s.inside;
+        limits.push(s.level);
+        steps.push(step);
+    };
     for id in [Some(&actor.member), actor.asked_by.as_ref()].into_iter().flatten() {
         if *id != actor.member {
-            limits.push(own_level(state, id, scope)?);
+            let (s, step) = own(state, id, scope)?;
+            limit(s, Step { reason: Reason::AskedBy, through: Some(Subject::Member(id.clone())), ..step });
         }
-        if let Some(Member { kind: MemberKind::Agent, sponsor, .. }) = state.get(id)? {
-            people.insert(sponsor.unwrap_or_default());
+        if let Some(agent) = state.get::<Member>(id)?.filter(Member::is_agent) {
+            let (s, step) = sponsor_of(state, &agent, scope)?;
+            limit(s, step);
         }
     }
-    for sponsor in people {
-        limits.push(if *scope == Scope::member(&actor.member) {
-            // An agent's own uploads and inbox are its own. Its sponsor only has to be here still.
-            own_level(state, &sponsor, &Scope::member(&sponsor))?
-        } else {
-            own_level(state, &sponsor, scope)?
-        });
+    for c in &actor.caps {
+        let level = c.at(scope);
+        limit(Standing { level, inside: true }, Step { reason: Reason::Limit, level, through: None });
     }
-    Ok(rule::narrowed(own, &limits))
+    standing.level = rule::narrowed(standing.level, &limits);
+    standing.inside &= standing.level > Level::None;
+    Ok(Decided { standing, steps })
+}
+
+/// Refuses someone who cannot act at all now, or whose token does not cover the operation.
+pub(crate) fn may_run(state: &State, actor: &Actor, operation: &str) -> Result<(), Fault> {
+    if let Some(m) = state.get::<Member>(&actor.member)?
+        && is_paused(state, &m)?
+    {
+        return Err(Fault::refuse(
+            RefusalCode::Forbidden,
+            format!(
+                "{} is paused, because nobody is accountable for it. Someone who manages members can become its sponsor.",
+                m.name
+            ),
+        ));
+    }
+    if actor.caps.iter().any(|c| !c.allows(operation)) {
+        return Err(Fault::refuse(
+            RefusalCode::Forbidden,
+            format!("This access token or run is limited, and {operation} is not among what it may do."),
+        ));
+    }
+    Ok(())
+}
+
+/// Up to three people who can give access to a place, best known first: those who manage it, then
+/// owners and administrators where they have a say.
+pub(crate) fn who_can_give(state: &State, scope: &Scope) -> Result<Vec<Member>, Fault> {
+    const ENOUGH: usize = 3;
+    let mut found: Vec<Member> = Vec::new();
+    let mut add = |m: Option<Member>| {
+        if let Some(m) = m.filter(Member::is_active_person)
+            && !found.iter().any(|f| f.id == m.id)
+        {
+            found.push(m);
+        }
+        found.len() >= ENOUGH
+    };
+    for g in state.list::<Grant>(&(&scope.0,))?.into_iter().filter(|g| g.level == Level::Manage) {
+        match g.subject {
+            Subject::Member(m) => {
+                if add(state.get(&m)?) {
+                    return Ok(found);
+                }
+            }
+            Subject::Team(t) => {
+                for x in state.list::<TeamMember>(&(t,))? {
+                    if add(state.get(&x.member)?) {
+                        return Ok(found);
+                    }
+                }
+            }
+        }
+    }
+    if visibility_of(state, scope)? != rule::Visibility::Sealed {
+        for role in [rule::Role::Owner, rule::Role::Admin] {
+            for m in state.by::<Member>("role", &(u64::from(u8::MAX - rule::rank(role)), false), None, ENOUGH)?.items {
+                if add(Some(m)) {
+                    return Ok(found);
+                }
+            }
+        }
+    }
+    Ok(found)
 }
 
 /// How the rule types, which know nothing of JSON, are written down.

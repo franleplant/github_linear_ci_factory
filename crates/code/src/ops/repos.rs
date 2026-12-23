@@ -92,8 +92,8 @@ pub(crate) fn start(
         let name = give_name(tx, &id, name)?;
         tx.put(&Place { scope: scope.clone(), name: name.clone(), visibility: visibility.into() })?;
         // An agent can do no more than its sponsor, so the sponsor manages it as well.
-        for who in [Some(me.id.clone()), me.sponsor.clone()].into_iter().flatten() {
-            tx.put(&Grant { scope: scope.clone(), subject: Subject::Member(who), level: Level::Manage })?;
+        for subject in [Some(Subject::Member(me.id.clone())), me.sponsor.clone()].into_iter().flatten() {
+            tx.put(&Grant { scope: scope.clone(), subject, level: Level::Manage })?;
         }
         let r = Repo {
             id: id.clone(),
