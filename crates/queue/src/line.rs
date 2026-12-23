@@ -171,8 +171,11 @@ impl Working {
                 continue;
             }
             g.checks.retain(|c| needs.contains(&c.name));
-            if needs.len() != g.checks.len() {
-                self.dissolve(tx, i, "The branch needs another check now.")?;
+            let more = needs.len() != g.checks.len();
+            // It failed a check that does not count any more, and the others were stopped.
+            let fewer = g.passed == Some(false) && g.verdict(self.line.settings.retries) != Verdict::Failed;
+            if more || fewer {
+                self.dissolve(tx, i, "The branch needs other checks now.")?;
                 break;
             }
         }
@@ -265,7 +268,7 @@ impl Working {
         let needs = build::required(&build::rules(tx, &self.repo, &self.line.branch)?);
         let minutes = u64::from(self.line.settings.test_minutes.max(1));
         let g = &mut self.groups[i];
-        g.checks = build::checks_for(tx, &self.repo, g.tree, needs)?;
+        g.checks = build::checks_for(tx, g, needs)?;
         g.begun = true;
         g.at = tx.now();
         g.until = tx.now().saturating_add(minutes * MINUTE);
@@ -386,7 +389,10 @@ impl Working {
         let ev = Removed { repo: e.repo.clone(), branch: e.branch.clone(), entry: e.id.clone(), pulls: e.ids(), cause };
         tx.emit(&Scope::repo(&e.repo), &e.subject(), &ev)?;
         for p in &e.pulls {
-            pulls::life::left_queue(tx, p.pull, &text)?;
+            // Unless it is in line again already.
+            if entry_of(tx, p.pull)?.is_none() {
+                pulls::life::left_queue(tx, p.pull, &text)?;
+            }
         }
         Ok(())
     }
@@ -882,13 +888,22 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     match e.kind.as_str() {
         // It left because of what someone did to it (MQ-14), and says why itself.
         "pull.moved" if e.data["from"] == "queued" && e.data["to"] != "merged" => {
-            let Some(entry) = entry_of(tx, e.data["pull"].as_u64().unwrap_or_default())? else { return Ok(()) };
-            let why = match e.data["to"].as_str() {
+            let Some(p) = tx.get::<Pull>(&e.data["pull"].as_u64().unwrap_or_default())? else { return Ok(()) };
+            let why: String = match e.data["to"].as_str() {
                 Some("closed") => "It was closed.".into(),
                 _ => text("reason"),
             };
             let by = Some(tx.actor().member.clone()).filter(|m| !m.is_empty());
-            drop_entry(tx, &entry, Removal { by, ..removal(Cause::Changed, why) })
+            for old in tx.by::<Entry>("pull", &(p.id, false), None, usize::MAX)?.items {
+                // It may be in line again already, with its new commits.
+                let as_queued = old.pulls.iter().any(|q| q.pull == p.id && q.head == p.head);
+                let there = old.pulls.first().is_some_and(|q| q.pull != p.id) || old.branch == p.into;
+                if p.state != pulls::State::Queued || !as_queued || !there {
+                    let why = Removal { by: by.clone(), ..removal(Cause::Changed, why.clone()) };
+                    drop_entry(tx, &old, why)?;
+                }
+            }
+            Ok(())
         }
         "branch.moved" | "branch.deleted" => {
             if tx
@@ -905,12 +920,10 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             }
             Ok(())
         }
-        "pull.reviewed" | "pull.review_set_aside" | "pull.updated" => {
-            match entry_of(tx, e.data["pull"].as_u64().unwrap_or_default())? {
-                Some(e) => recheck(tx, &e),
-                None => Ok(()),
-            }
-        }
+        "pull.reviewed" | "pull.review_set_aside" => match entry_of(tx, e.data["pull"].as_u64().unwrap_or_default())? {
+            Some(e) => recheck(tx, &e),
+            None => Ok(()),
+        },
         "check.finished" => {
             let Some(run) = e.data["run"].as_str() else { return Ok(()) };
             result(tx, &text("repo"), &text("commit"), &text("name"), e.data["passed"] == true, run)

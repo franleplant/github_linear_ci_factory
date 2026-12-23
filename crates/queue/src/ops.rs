@@ -331,16 +331,18 @@ pub struct CheckShown {
 fn shown(v: &View, t: Test, retries: u32) -> Result<Shown, Fault> {
     let earlier = v.by::<Test>("tree", &(&t.repo, t.tree.to_string()), None, 100)?.items;
     let root = t.rest_of.clone().unwrap_or_else(|| t.id.clone());
-    let failed = |name: &str| {
+    let failed = |c: &Check| {
         let other = earlier.iter().filter(|o| o.id != root && o.id != t.id && o.rest_of.is_none() && o.at <= t.at);
-        let checks = other.flat_map(|o| &o.checks).filter(|c| c.name == name);
-        checks.flat_map(|c| &c.tries).filter(|t| !t.passed).count() as u32
+        let checks = other.flat_map(|o| &o.checks).filter(|o| o.name == c.name);
+        let failures = checks.flat_map(|c| c.tries.iter().skip(c.carried as usize)).filter(|t| !t.passed).count();
+        let known = c.tries.iter().take(c.carried as usize).filter(|t| !t.passed).count();
+        failures.saturating_sub(known) as u32
     };
     let checks = t.checks.iter().map(|c| CheckShown {
         name: c.name.clone(),
         verdict: c.verdict(retries),
         unreliable: c.is_unreliable(),
-        failed_before: failed(&c.name),
+        failed_before: failed(c),
     });
     let checks = checks.collect();
     let runs = v.as_system("runs are named here, and shown only to those who can see them", |v| {

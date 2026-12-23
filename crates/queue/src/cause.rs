@@ -169,9 +169,10 @@ fn begin(tx: &mut Tx, w: &Working, s: &Search, with: usize) -> Result<Option<Tes
     }
     let Some(commit) = parts.last().map(|p| p.commit) else { return Ok(None) };
     let t = w.test(tx, vec![e.id.clone()], onto, parts, commit, untrusted)?;
+    let checks = build::checks_for(tx, &Test { asks: true, ..t.clone() }, s.checks.clone())?;
     let t = Test {
         ahead: s.ahead[..with].iter().map(|a| a.0).collect(),
-        checks: build::checks_for(tx, &w.repo, t.tree, s.checks.clone())?,
+        checks,
         asks: true,
         begun: true,
         until: tx.now().saturating_add(u64::from(w.line.settings.test_minutes.max(1)) * line::MINUTE),

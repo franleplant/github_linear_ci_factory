@@ -22,12 +22,26 @@ pub fn rules(v: &View, repo: &Repo, branch: &str) -> Result<Vec<Rule>, Fault> {
 pub fn required(rules: &[Rule]) -> Vec<String> {
     rules.iter().flat_map(|r| r.rule.checks.clone()).collect::<BTreeSet<_>>().into_iter().collect()
 }
-/// The checks a version still has to pass, with those it passed before.
-pub fn checks_for(v: &View, repo: &Repo, tree: Oid, names: Vec<String>) -> Result<Vec<Check>, Fault> {
+/// The checks a test still has to pass, with those that passed before on the same contents. Tries
+/// count for as long as an entry is in line, so an entry that is tested again on contents it was
+/// tested on before does not start over (MQ-5).
+pub fn checks_for(v: &View, t: &Test, names: Vec<String>) -> Result<Vec<Check>, Fault> {
+    let tree = t.tree.to_string();
+    let earlier = v.by::<Test>("tree", &(&t.repo, &tree), None, usize::MAX)?.items;
+    let same = |o: &&Test| o.id != t.id && o.asks == t.asks && o.entries.last() == t.entries.last();
+    let last = earlier.iter().filter(same).max_by_key(|o| o.at);
     let mut out = Vec::new();
     for name in names {
-        let known = v.get::<checks::CheckResult>(&(repo.id.clone(), tree.to_string(), name.clone()))?;
-        out.push(Check { before: known.filter(|k| k.passed).map(|k| k.run), name, tries: vec![], over: false });
+        let known = v.get::<checks::CheckResult>(&(t.repo.clone(), tree.clone(), name.clone()))?;
+        let tries = last.and_then(|o| o.checks.iter().find(|c| c.name == name)).map(|c| c.tries.clone());
+        let tries = tries.unwrap_or_default();
+        out.push(Check {
+            before: known.filter(|k| k.passed).map(|k| k.run),
+            name,
+            carried: tries.len() as u32,
+            tries,
+            over: false,
+        });
     }
     Ok(out)
 }

@@ -345,6 +345,9 @@ pub struct Check {
     /// It passed before on exactly these contents, in this run.
     pub before: Option<String>,
     pub tries: Vec<Try>,
+    /// How many of them are from an earlier test of the same contents, for the same entry.
+    #[serde(default)]
+    pub carried: u32,
     /// It cannot be tried again, although the limit would allow it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub over: bool,
