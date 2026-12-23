@@ -27,12 +27,14 @@ fn record(realm: &str, seq: u64) -> LogRecord {
 
 // Listening takes real time, and nothing it decides depends on it.
 #[allow(clippy::disallowed_methods)]
-/// Does the same random things to `store` and to the reference, and compares everything each says.
-pub fn check(store: &dyn Store, realm: &str) {
+/// Does the same random things to a store and to the reference, and compares everything each says.
+/// Several `stores` are several servers on the same storage: any of them may commit, and all of
+/// them have to see it.
+pub fn check(stores: &[&dyn Store], realm: &str) {
     let reference = MemStore::default();
     let mut rng = Rng(7);
     let mut seq = 0;
-    for round in 0..150 {
+    for round in 0..300 {
         let mut commit = Commit::default();
         for _ in 0..rng.below(6) {
             commit.writes.insert(bytes(&mut rng), (!rng.one_in(3)).then(|| bytes(&mut rng)));
@@ -41,7 +43,8 @@ pub fn check(store: &dyn Store, realm: &str) {
         commit.records.push(record(realm, seq));
         // One in five changes its mind, which must leave nothing behind.
         let outcome = rng.below(5);
-        for s in [store, &reference as &dyn Store] {
+        let server = stores[rng.below(stores.len())];
+        for s in [server, &reference as &dyn Store] {
             let done = s.transact(realm, &mut |_| match outcome {
                 0 if round % 2 == 0 => Ok(None),
                 0 => Err(StoreError::Unavailable("changed its mind".into())),
@@ -68,7 +71,7 @@ pub fn check(store: &dyn Store, realm: &str) {
             ))
         };
         let mut seen = Vec::new();
-        for s in [store, &reference as &dyn Store] {
+        for s in stores.iter().copied().chain([&reference as &dyn Store]) {
             s.read(realm, &mut |snapshot| {
                 seen.push(see(snapshot)?);
                 Ok(())
@@ -80,10 +83,12 @@ pub fn check(store: &dyn Store, realm: &str) {
             })
             .unwrap();
         }
-        for other in &seen[..3] {
-            assert_eq!(other, &seen[3], "round {round}");
+        let expected = seen.pop();
+        for other in seen {
+            assert_eq!(Some(other), expected, "round {round}");
         }
     }
+    let store = stores[0];
     // Whoever listens hears of each commit, and of nothing that was not committed.
     let (tell, told) = std::sync::mpsc::channel();
     let tell = std::sync::Mutex::new(tell);
