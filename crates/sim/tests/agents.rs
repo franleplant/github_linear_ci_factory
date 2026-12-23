@@ -152,7 +152,13 @@ fn an_event_starts_an_agent_that_works_with_its_own_access_and_reports() {
     assert_eq!((&work["work"]["plan"][0]["text"], &work["work"]["phase"]), (&json!("Look"), &json!("ended")));
     // 3 requests of 1000 tokens in and 100 out.
     assert_eq!(work["work"]["cost"], 3 * 1500);
-    assert_eq!(run["run"]["cost"].as_u64().unwrap_or(4500), 4500);
+    assert_eq!(step["cost"], 3 * 1500);
+    let made = o.ok(&o.owner, "runs.made", json!({ "run": run["run"]["id"] }))["items"].clone();
+    let one = &made[0];
+    assert_eq!((made.as_array().unwrap().len(), &one["new"], &one["place"]), (1, &json!(true), &json!("team:core")));
+    let ticket =
+        o.ok(&o.owner, "tickets.get", json!({ "ticket": one["subject"].as_str().unwrap()["ticket:".len()..] }));
+    assert!(ticket.to_string().contains("Found by the agent"), "{made} {ticket}");
 }
 
 #[test]
