@@ -152,7 +152,7 @@ test("a rule keeps an unchecked change off the main branch, and other branches s
   await shot(page, "rules");
   await page.getByRole("button", { name: "Add a rule" }).click();
   await page.getByRole("textbox", { name: "Branches" }).fill("release/*");
-  await page.getByRole("combobox", { name: "Evidence" }).selectOption({ label: "Tested" });
+  await page.getByRole("combobox", { name: "Evidence", exact: true }).selectOption({ label: "Tested" });
   await page.getByRole("checkbox", { name: "Critical code" }).check();
   await page.getByRole("checkbox", { name: "Stored data" }).check();
   await look(page);
