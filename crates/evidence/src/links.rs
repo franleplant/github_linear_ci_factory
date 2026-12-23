@@ -105,6 +105,15 @@ pub struct Marked {
     pub why: String,
 }
 
+/// What is behind something that was made from changes, such as a deployment.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Behind {
+    /// The runs whose tools speak about it.
+    pub runs: Vec<String>,
+    /// The subjects of the pull requests in it, newest first, as far as the reader may see them.
+    pub changes: Vec<String>,
+}
+
 type Answer<T> = Result<T, Fault>;
 /// The name of a test, and who set it aside and why.
 type SetAside = (String, Said);
@@ -126,6 +135,8 @@ pub struct Links {
     pub addressing: fn(&View, &str) -> Answer<Vec<String>>,
     /// Whose evidence counts for a ticket. Nothing once it is finished.
     pub counting: fn(&View, &str) -> Answer<Option<Counting>>,
+    /// What is behind a deployment, preview or release. Absent for anything else.
+    pub behind: fn(&View, &str) -> Answer<Option<Behind>>,
     /// The subjects of open pull requests in a repository.
     pub open: fn(&View, &str) -> Answer<Vec<String>>,
     /// The acceptance criteria a pull request addresses.

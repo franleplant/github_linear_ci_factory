@@ -562,3 +562,21 @@ covers = "code"
 file = "web/e2e/what-holds.spec.ts"
 check = "evidence is shared in a conversation, and read and played there"
 limits = "One recording and one failing case in Chromium. A link to a moment opens the recording from its start in a conversation. Claims from tickets have no card."
+
+[[claim]]
+supports = ["EV-24", "CI-13", "CI-14", "CODE-12"]
+claim = "A deployment, a preview and a release show how the claims of the changes in them stand, and only to those who may read the code."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "what_was_made_from_changes_shows_their_evidence"
+limits = "One change with one claim. The deployment and the preview are records written by the test, and not made by a run. Of a longer list, the first 10 changes are judged and the rest counted."
+
+[[claim]]
+supports = ["EV-24", "CI-14", "CODE-12"]
+claim = "An open preview is offered beside the evidence of its pull request, and a release says what shows each change in it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "a change is tried beside its evidence, and its release says what shows that it works"
+limits = "One pull request, in Chromium. A script stands in for the machine that serves the preview."

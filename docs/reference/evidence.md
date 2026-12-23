@@ -3,9 +3,9 @@
 
 Everything that can be done with evidence.
 
-## Evidence of a run or ticket
+## Evidence behind something
 
-What a run produced as evidence, or how the acceptance criteria of a ticket stand on the pull requests that address it.
+What a run produced as evidence, how the acceptance criteria of a ticket stand on the pull requests that address it, or what shows the claims of the pull requests in a deployment, preview or release.
 
 Changes nothing.
 
@@ -19,14 +19,15 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `of` | text | `run:ID` or `ticket:ID`. |
+| `of` | text | `run:ID`, `ticket:ID`, `deployment:ID`, `preview:ID` or `release:REPOSITORY/ID`. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
 | `reports` | list of {id, repo, commit, tree, tool, version, source, inputs, report, files, results, failed, undecided, by, at, seq, origin, kept_for} | What the tools of a run said, in order. |
-| `changes` | list of {on, repo, claims} | For a ticket, how its criteria stand on each pull request that addresses it. |
+| `changes` | list of {on, repo, summary, claims} | The pull requests behind it, each with what shows its claims. For a ticket, those that address it. |
+| `changes_not_shown` | number | How many more pull requests are in it. Open them for their evidence. |
 
 
 ## Accept match

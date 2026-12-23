@@ -2,12 +2,13 @@
 
 use ::evidence::format::{Exit, Format};
 use ::evidence::intake::Produced;
-use ::evidence::links::{Affected, Change, Counting, Criterion, Demand, Does, Links, Marked, Repository};
+use ::evidence::links::{Affected, Behind, Change, Counting, Criterion, Demand, Does, Links, Marked, Repository};
 use ::evidence::model::{Made, Said, Strength};
 use ::evidence::{standing, uses};
 use ::pulls::Pull;
 use ::pulls::others::{Evidence as Shown, Unmet};
 use code::model::{ChangeKind, HEADS, Ref, Repo, Rule};
+use code::ops::releases::{GetRelease, WhichRelease};
 use files::store::Kept;
 use kernel::*;
 use objects::{Mode, Oid, Source, diff};
@@ -18,6 +19,7 @@ use workflows::engine::Doing;
 use workflows::kept::Artifact;
 use workflows::ops::{Repeat, RepeatIn};
 use workflows::results::{Aside, Unsteady};
+use workflows::{deploy, doors};
 
 pub fn links() -> Links {
     Links {
@@ -26,6 +28,7 @@ pub fn links() -> Links {
         resolve,
         change,
         open,
+        behind,
         addressing: |v, ticket| {
             let all = v.by::<tickets::model::Pull>("closes", &(ticket,), None, usize::MAX)?.items;
             let all = all.into_iter().filter(|p| p.counts && p.state != tickets::model::PullState::Closed);
@@ -123,6 +126,35 @@ fn of(v: &View, p: &Pull) -> Result<Change, Fault> {
         producers,
         open: !p.state.is_finished(),
     })
+}
+/// Each of these can bring pull requests that the reader has no access to. Those stay out.
+fn behind(v: &View, of: &str) -> Result<Option<Behind>, Fault> {
+    let (runs, all) = match of.split_once(':') {
+        Some(("deployment", id)) => {
+            let d = deploy::Get::run(v, deploy::WhichDeployment { deployment: id.into() })?;
+            let runs = std::iter::once(d.deployment.run).chain(d.deployment.runs.into_iter().map(|r| r.run));
+            (runs.collect(), d.brings.into_iter().map(|b| b.pull).collect())
+        }
+        Some(("preview", id)) => {
+            let d = doors::Get::run(v, doors::WhichDoor { preview: id.into() })?;
+            (vec![d.from], vec![d.about])
+        }
+        Some(("release", id)) => {
+            let (repo, release) = id.split_once('/').ok_or_else(|| Fault::not_found("such release"))?;
+            let which = WhichRelease { repo: repo.into(), release: release.into() };
+            (vec![], GetRelease::run(v, which)?.pulls.into_iter().map(|p| p.subject).collect::<Vec<_>>())
+        }
+        _ => return Ok(None),
+    };
+    let mut changes = Vec::new();
+    for on in all {
+        if let Some(id) = pull(&on)
+            && v.get::<Pull>(&id)?.is_some()
+        {
+            changes.push(on);
+        }
+    }
+    Ok(Some(Behind { runs, changes }))
 }
 fn open(v: &View, repo: &str) -> Result<Vec<String>, Fault> {
     let all = v.by::<Pull>("repo", &(repo, false), None, usize::MAX)?.items;
