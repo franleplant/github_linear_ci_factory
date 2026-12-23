@@ -172,9 +172,20 @@ impl Side {
             made.push((op, self.must(op, input).await));
         }
         let flow = json!({ "workflow": made[1].1["id"] });
-        for op in ["workflows.turn_on", "workflows.start"] {
-            made.push((op, self.must(op, flow.clone()).await));
-        }
+        // It gets a secret, so a person has just confirmed that it is them, whatever the route.
+        let now = self.clock.load(Ordering::SeqCst);
+        let owner = self.engine.sign_in("r", &self::secret("owner"), "api", now).unwrap().member;
+        let actor = kernel::Actor { in_person: true, ..kernel::Actor::member(&owner, "web") };
+        let on = kernel::Request {
+            actor,
+            op: "workflows.turn_on".into(),
+            input: flow.clone(),
+            key: None,
+            expect: None,
+            preview: false,
+        };
+        made.push(("workflows.turn_on", self.engine.run("r", on, now).unwrap().output));
+        made.push(("workflows.start", self.must("workflows.start", flow).await));
         made.push(("code.create", self.must("code.create", json!({ "name": "site" })).await));
         let mut from = Value::Null;
         for (path, branch) in [("README.md", Value::Null), ("next.md", json!("next"))] {

@@ -1116,9 +1116,9 @@ export type CoinedTerm = {
   meaning: string;
   /** The message that used it first, and who wrote that. */
   first: string;
-  by: string;
+  by: Author;
   /** The person who corrected the explanation. Otherwise a model wrote it. */
-  corrected_by?: string | null;
+  corrected_by?: Author | null;
 };
 export type CommitView = {
   id: Oid;
@@ -2023,8 +2023,7 @@ export type ExchangeLine = {
   kind: ExchangeKind;
   /** Where it was written, or what it is about, such as `pull:12`. */
   talk: string;
-  by: string;
-  run?: string | null;
+  by: Author;
   at: number;
   /** Absent if it is gone from where it was written, or came from something you cannot read. */
   text?: string | null;
