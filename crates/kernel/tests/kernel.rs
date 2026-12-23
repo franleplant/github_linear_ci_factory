@@ -197,6 +197,35 @@ fn work_outside_the_log_has_its_effect_once() {
     assert_eq!(take("c", 1000), None);
 }
 
+/// A command and the bookkeeping around it happen together or not at all, and the command itself
+/// has no more access than its actor.
+#[test]
+fn a_command_within_something_larger_shares_its_commit() {
+    let w = world();
+    let go = |member: &str, id: &str, then: &str, called_off: bool| {
+        let actor = Actor::member(member, "run");
+        let input = json!({ "id": id, "then": then });
+        let r = Request { actor, op: "notes.write".into(), input, key: None, expect: None, preview: false };
+        let note = |id: String| Note { id, text: String::new() };
+        let (before, after) = (note(format!("{id}-before")), note(format!("{id}-after")));
+        w.engine.run_within(
+            "r",
+            r,
+            1,
+            move |tx| if called_off { Err(Fault::conflict("The run was stopped.")) } else { tx.put(&before) },
+            move |tx, _| tx.put(&after),
+        )
+    };
+    let seq = go("me", "a", "", false).unwrap().seq;
+    assert!(go("me", "b", "refuse", false).is_err());
+    assert!(go("me", "c", "", true).is_err());
+    assert!(go("stranger", "d", "", false).is_err(), "bookkeeping does not lend its access");
+    assert_eq!(w.notes(), json!(["a", "a-after", "a-before"]));
+    let (log, _) = w.engine.look("r", Actor::member("me", "api"), 1, |v| v.log(seq - 1, 9)).unwrap();
+    assert_eq!(log.len(), 1);
+    assert_eq!((log[0].actor.member.as_str(), log[0].op.as_str()), ("me", "notes.write"));
+}
+
 /// A timer rings once, not early, and one that fails does not hold up the others.
 #[test]
 fn a_timer_rings_once_and_a_broken_one_is_put_off() {
@@ -230,4 +259,59 @@ fn a_change_based_on_an_old_version_is_refused() {
     };
     assert!(with(seq).is_ok());
     assert!(matches!(with(seq), Err(Fault::Refused(r)) if r.code == kernel::op::RefusalCode::Stale));
+}
+
+#[test]
+fn the_history_of_one_object_is_newest_first_and_in_pages() {
+    let w = world();
+    let mut wrote = Vec::new();
+    for _ in 0..5 {
+        wrote.push(w.write("n", "").unwrap().seq);
+        w.write("other", "").unwrap();
+    }
+    let page = |before| {
+        let (seen, _) = w.engine.look("r", Actor::member("me", "api"), 1, |v| v.history("note:n", before, 2)).unwrap();
+        seen.into_iter().map(|h| h.seq).collect::<Vec<_>>()
+    };
+    let (first, second) = (page(None), page(Some(wrote[3])));
+    assert_eq!((first, second), (vec![wrote[4], wrote[3]], vec![wrote[2], wrote[1]]));
+    assert_eq!(page(Some(wrote[0])), Vec::<u64>::new());
+    let (hidden, _) = w.engine.look("r", Actor::nobody("api"), 1, |v| v.history("note:n", None, 9)).unwrap();
+    assert!(hidden.is_empty());
+}
+
+/// Reading through the changes of the commands before it in the same commit gives what a plain
+/// map would: nothing removed comes back, nothing is skipped, and the order holds.
+#[test]
+fn a_scan_sees_stored_and_changed_notes_in_order() {
+    let w = world();
+    for i in 0..300 {
+        w.write(&format!("{i:03}"), "").unwrap();
+    }
+    let seen = w
+        .engine
+        .system("r", "scan", 1, |tx| {
+            // Enough removals in front to use up more than one block of what is stored.
+            for i in 0..200 {
+                tx.remove(&Note { id: format!("{i:03}"), text: String::new() })?;
+            }
+            tx.put(&Note { id: "150".into(), text: String::new() })?;
+            tx.put(&Note { id: "250x".into(), text: String::new() })?;
+            let mut all = Vec::new();
+            let mut after = None;
+            loop {
+                let page = tx.list::<Note>(&(), after.as_deref(), 7)?;
+                all.extend(page.items.into_iter().map(|n| n.id));
+                after = page.next;
+                if after.is_none() {
+                    return Ok(json!(all));
+                }
+            }
+        })
+        .unwrap()
+        .output;
+    let mut expected: Vec<String> = (200..300).map(|i| format!("{i:03}")).collect();
+    expected.extend(["150".into(), "250x".into()]);
+    expected.sort();
+    assert_eq!(seen, json!(expected));
 }
