@@ -107,7 +107,9 @@ fn batches(
         let b = batch(engine, realm, i, after.as_deref(), now)?;
         left -= 1;
         match b {
-            Ok(b) if left > 0 && b.next.is_some() && b.items.is_empty() && b.missed.is_empty() && b.people.is_empty() => {
+            Ok(b)
+                if left > 0 && b.next.is_some() && b.items.is_empty() && b.missed.is_empty() && b.people.is_empty() =>
+            {
                 after = b.next;
             }
             // What was read until here need not be read again.
@@ -292,7 +294,8 @@ pub fn on_read(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), Fault
         // What comes after the address itself can change, and can be a key.
         let url = place_of(&file.url).to_owned();
         let from = Some(file.url);
-        let c = Carried { import: i.id.clone(), url, from, name: file.name, size: file.size, of, wanted: true, kept: None };
+        let c =
+            Carried { import: i.id.clone(), url, from, name: file.name, size: file.size, of, wanted: true, kept: None };
         if tx.get::<Carried>(&c.key())?.is_none_or(|c| c.kept.is_none()) {
             tx.put(&c)?;
         }

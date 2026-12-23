@@ -114,7 +114,9 @@ impl Hub {
             return repository(json!({ "it": one(&self.pulls, n) }));
         }
         if q.contains("hasWikiEnabled") {
-            return repository(json!({ "name": "shop", "description": "Sells bread", "url": format!("{at}/shop"), "createdAt": NEVER, "isPrivate": true, "isArchived": false, "isEmpty": false, "hasWikiEnabled": false, "discussions": { "totalCount": 0 } }));
+            return repository(
+                json!({ "name": "shop", "description": "Sells bread", "url": format!("{at}/shop"), "createdAt": NEVER, "isPrivate": true, "isArchived": false, "isEmpty": false, "hasWikiEnabled": false, "discussions": { "totalCount": 0 } }),
+            );
         }
         repository(match () {
             () if q.contains("milestones(first") => json!({ "milestones": page(vec![]) }),
@@ -129,7 +131,12 @@ impl Site {
     fn until_so(&self, what: &str, so: impl Fn() -> bool) {
         let began = Instant::now();
         while !so() {
-            assert!(began.elapsed() < Duration::from_secs(100), "not {what}: {} {}", self.ask("imports.list", json!({})), json!(self.all::<import::model::Line>()));
+            assert!(
+                began.elapsed() < Duration::from_secs(100),
+                "not {what}: {} {}",
+                self.ask("imports.list", json!({})),
+                json!(self.all::<import::model::Line>())
+            );
             let r = self.engine.registry();
             let mut did = self.mirrors.work("acme").unwrap();
             for w in r.workers.keys().filter(|w| w.starts_with("imports: ")) {

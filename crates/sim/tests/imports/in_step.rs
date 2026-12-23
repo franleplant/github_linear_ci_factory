@@ -1,8 +1,9 @@
 //! An import that is kept in step while people work on both sides (ADM-7).
 
-use super::services::{Service, eng, linear as before, said, started};
+use super::services::{Service, eng, jira as before_jira, linear as before, said, started};
 use super::*;
 use std::sync::atomic::Ordering;
+use workflows::outside::Ask;
 
 fn at(ms: u64) -> String {
     ::import::services::moment(ms).replace('Z', ".500Z")
@@ -41,7 +42,9 @@ pub fn linear(s: &Service, query: &str, v: &Value) -> Option<Value> {
                 "assigneeId" => i["assignee"] = if new.is_null() { Value::Null } else { ada.clone() },
                 "teamId" => i["team"] = json!("ENG"),
                 "issueId" => i["issue"] = json!({ "id": new }),
-                "title" | "description" | "priority" | "estimate" | "dueDate" | "body" | "id" | "parentId" => i[k] = new.clone(),
+                "title" | "description" | "priority" | "estimate" | "dueDate" | "body" | "id" | "parentId" => {
+                    i[k] = new.clone()
+                }
                 k => panic!("Linear knows no {k}"),
             }
         }
@@ -49,7 +52,8 @@ pub fn linear(s: &Service, query: &str, v: &Value) -> Option<Value> {
     };
     let input = &v["input"];
     // An identifier that is taken is refused there.
-    let free = |there: &Value, part: &str| assert!(list(&there[part]).iter().all(|x| x["id"] != input["id"]), "made twice");
+    let free =
+        |there: &Value, part: &str| assert!(list(&there[part]).iter().all(|x| x["id"] != input["id"]), "made twice");
     Some(match () {
         _ if query.contains("issueCreate(") => {
             free(&there, "issues");
@@ -78,7 +82,9 @@ pub fn linear(s: &Service, query: &str, v: &Value) -> Option<Value> {
             set(find(&mut there, "comments", &v["id"]), input);
             json!({ "commentUpdate": done })
         }
-        _ if query.contains("issueLabels(") => json!({ "issueLabels": { "nodes": [{ "id": format!("l-{}", text(&v["name"])) }] } }),
+        _ if query.contains("issueLabels(") => {
+            json!({ "issueLabels": { "nodes": [{ "id": format!("l-{}", text(&v["name"])) }] } })
+        }
         // Whether something was made though the answer was lost.
         _ if query.contains("(filter: { id: { eq: $id } }") => {
             let part = if query.contains("{ issues(") { "issues" } else { "comments" };
@@ -89,7 +95,77 @@ pub fn linear(s: &Service, query: &str, v: &Value) -> Option<Value> {
             let state = |(n, (kind, name)): (usize, &(&str, &str))| json!({ "id": format!("s{n}"), "type": kind, "name": name, "position": n });
             let states: Vec<_> = STATES.iter().enumerate().map(state).collect();
             let team = json!({ "id": "t-eng", "states": { "nodes": states }, "labels": { "nodes": [] } });
-            if query.contains("issue(id") { json!({ "issue": { "team": team } }) } else { json!({ "teams": { "nodes": [team] } }) }
+            if query.contains("issue(id") {
+                json!({ "issue": { "team": team } })
+            } else {
+                json!({ "teams": { "nodes": [team] } })
+            }
+        }
+        _ => return None,
+    })
+}
+
+/// What Jira does, the same way. Its workflow leads from any status to the three it has.
+pub fn jira(s: &Service, path: &str, ask: &Ask) -> Option<(u16, Value)> {
+    const WAYS: [(&str, &str, &str); 3] =
+        [("11", "new", "To Do"), ("21", "indeterminate", "In Progress"), ("31", "done", "Done")];
+    let mut there = s.there.lock().unwrap();
+    let body: Value = ask.body.as_deref().and_then(|b| serde_json::from_str(b).ok()).unwrap_or_default();
+    let (method, path) = (ask.method.as_str(), path.split('?').next().unwrap());
+    let rest = path.strip_prefix("/rest/api/3/issue")?;
+    let parts: Vec<&str> = rest.split('/').skip(1).collect();
+    let now = at(s.clock.load(Ordering::Relaxed));
+    let n = list(&there["issues"]).len();
+    Some(match (method, &parts[..]) {
+        ("GET", ["createmeta", "SHOP", "issuetypes"]) => (
+            200,
+            json!({ "issueTypes": [{ "id": "1", "name": "Epic", "hierarchyLevel": 1 }, { "id": "2", "name": "Task", "hierarchyLevel": 0 }] }),
+        ),
+        ("POST", []) => {
+            assert_eq!(
+                (&body["fields"]["project"]["key"], &body["fields"]["issuetype"]["id"]),
+                (&json!("SHOP"), &json!("2"))
+            );
+            let mut i = find(&mut there, "issues", &json!("103")).clone();
+            let id = (200 + n).to_string();
+            (i["id"], i["key"]) = (json!(id), json!(format!("SHOP-{}", 200 + n)));
+            let f = json!({ "created": now, "resolution": null, "resolutiondate": null, "status": { "name": "To Do", "statusCategory": { "key": "new" } } });
+            i["fields"].as_object_mut().unwrap().extend(f.as_object().unwrap().clone());
+            i["fields"].as_object_mut().unwrap().extend(body["fields"].as_object().unwrap().clone());
+            there["issues"].as_array_mut().unwrap().push(i);
+            (201, json!({ "id": id }))
+        }
+        ("PUT", [id]) => {
+            let i = find(&mut there, "issues", &json!(id));
+            i["fields"].as_object_mut().unwrap().extend(body["fields"].as_object().unwrap().clone());
+            (204, Value::Null)
+        }
+        ("GET", [id]) => (200, find(&mut there, "issues", &json!(id)).clone()),
+        ("GET", [_, "transitions"]) => {
+            let ways: Vec<_> = WAYS
+                .iter()
+                .map(|w| json!({ "id": w.0, "to": { "name": w.2, "statusCategory": { "key": w.1 } } }))
+                .collect();
+            (200, json!({ "transitions": ways }))
+        }
+        ("POST", [id, "transitions"]) => {
+            let w = WAYS.iter().find(|w| body["transition"]["id"] == w.0).unwrap();
+            find(&mut there, "issues", &json!(id))["fields"]["status"] =
+                json!({ "name": w.2, "statusCategory": { "key": w.1 } });
+            (204, Value::Null)
+        }
+        ("POST", [id, "comment"]) => {
+            let c = &mut find(&mut there, "issues", &json!(id))["fields"]["comment"];
+            let k = c["comments"].as_array().unwrap().len();
+            let author = json!({ "accountId": "1", "displayName": "Ada" });
+            let new = json!({ "id": format!("{id}{k}"), "author": author, "created": now, "body": body["body"] });
+            c["comments"].as_array_mut().unwrap().push(new);
+            c["total"] = json!(k + 1);
+            (201, json!({ "id": format!("{id}{k}") }))
+        }
+        ("GET", [id, "comment", key]) => {
+            let c = &find(&mut there, "issues", &json!(id))["fields"]["comment"];
+            (200, list(&c["comments"]).iter().find(|c| c["id"] == *key).unwrap().clone())
         }
         _ => return None,
     })
@@ -102,9 +178,12 @@ struct Both {
 }
 impl Both {
     fn new(store: Arc<dyn Store>) -> Self {
-        let s = Service::new(before(), false);
+        Both::with(store, before(), eng())
+    }
+    fn with(store: Arc<dyn Store>, there: Value, start: Value) -> Self {
+        let s = Service::new(there, false);
         let o = s.on(store);
-        let i = started(&o, eng());
+        let i = started(&o, start);
         let import = o.write(&i["id"])["id"].clone();
         let b = Both { s, o, import };
         b.tick(0);
@@ -146,7 +225,8 @@ impl Both {
         panic!("it never rests: {}", self.state());
     }
     fn all<R: Record>(&self) -> Vec<R> {
-        let look = |v: &View| v.as_system("a test looks at everything", |v| Ok(v.list::<R>(&(), None, usize::MAX)?.items));
+        let look =
+            |v: &View| v.as_system("a test looks at everything", |v| Ok(v.list::<R>(&(), None, usize::MAX)?.items));
         loop {
             match self.o.engine.look("r", Actor::nobody("system"), self.o.now.get(), look) {
                 Ok((all, _)) => return all,
@@ -184,17 +264,27 @@ fn what_changes_on_one_side_changes_on_the_other() {
     // From here to there: a field, a status, a comment, an answer, and a new ticket with a comment.
     b.o.ok("tickets.update", json!({ "ticket": cost, "title": "Show the price", "priority": 0 }));
     b.o.ok("tickets.set_status", json!({ "ticket": cost, "status": "in_progress" }));
-    let c = b.o.ok("chat.post", json!({ "conversation": format!("ticket:{cost}"), "text": format!("Is ticket:{cost} ours? Ask @ada") }));
-    let made = b.o.ok("tickets.create", json!({ "team": "core", "title": "Print a receipt", "description": format!("After ticket:{cost}.") }));
+    let c = b.o.ok(
+        "chat.post",
+        json!({ "conversation": format!("ticket:{cost}"), "text": format!("Is ticket:{cost} ours? Ask @ada") }),
+    );
+    let made = b.o.ok(
+        "tickets.create",
+        json!({ "team": "core", "title": "Print a receipt", "description": format!("After ticket:{cost}.") }),
+    );
     let made = text(&made["id"]);
     b.o.ok("chat.post", json!({ "conversation": format!("ticket:{made}"), "text": "On paper." }));
     b.quiet();
     let there = b.there("issues", "i-2");
-    assert_eq!((&there["title"], &there["priority"], &there["state"]["name"]), (&json!("Show the price"), &json!(1), &json!("Doing")));
+    assert_eq!(
+        (&there["title"], &there["priority"], &there["state"]["name"]),
+        (&json!("Show the price"), &json!(1), &json!("Doing"))
+    );
     let all = b.s.there.lock().unwrap().clone();
     let new = list(&all["issues"]).iter().find(|i| i["title"] == "Print a receipt").expect("it is there");
     assert_eq!(new["description"], "After ENG-2.");
-    let said_there: Vec<String> = list(&all["comments"]).iter().filter(|c| c["issue"]["id"] == new["id"]).map(|c| text(&c["body"])).collect();
+    let said_there: Vec<String> =
+        list(&all["comments"]).iter().filter(|c| c["issue"]["id"] == new["id"]).map(|c| text(&c["body"])).collect();
     assert!(said_there.len() == 1 && said_there[0].ends_with("** in Plumbline:\n\nOn paper."), "{said_there:?}");
     let question = list(&all["comments"]).iter().find(|c| c["issue"]["id"] == "i-2").unwrap();
     assert!(text(&question["body"]).ends_with("Is ENG-2 ours? Ask @\u{200b}ada"), "{question}");
@@ -243,11 +333,58 @@ fn what_changes_on_one_side_changes_on_the_other() {
     assert!(b.o.tickets().contains_key("Pay in one step"));
 }
 
+#[test]
+fn tickets_go_both_ways_with_jira() {
+    let start = json!({
+        "from": "jira", "team": "core", "address": "shop.atlassian.net", "user": "ada@shop.example", "key": "a key", "within": ["SHOP"],
+    });
+    let b = Both::with(Arc::new(MemStore::default()), before_jira(), start);
+    let cost = text(&b.o.tickets()["Show what it costs"]["id"]);
+    b.o.ok(
+        "tickets.update",
+        json!({ "ticket": cost, "title": "Show the price", "description": "As a **list**:\n\n- one\n- two" }),
+    );
+    b.o.ok("chat.post", json!({ "conversation": format!("ticket:{cost}"), "text": "See `prices`" }));
+    b.o.ok("tickets.set_status", json!({ "ticket": cost, "status": "in_progress" }));
+    b.o.ok(
+        "tickets.create",
+        json!({ "team": "core", "title": "Print a receipt", "description": format!("After ticket:{cost}.") }),
+    );
+    b.quiet();
+    let there = b.there("issues", "102");
+    let f = &there["fields"];
+    assert_eq!(
+        (&f["summary"], &f["status"]["name"]),
+        (&json!("Show the price"), &json!("In Progress")),
+        "{:?} {}",
+        b.o.missed(&b.import),
+        b.o.tickets()["Show the price"]
+    );
+    assert_eq!(
+        (&f["description"]["type"], &f["description"]["content"][1]["type"]),
+        (&json!("doc"), &json!("bulletList"))
+    );
+    assert!(f["comment"]["comments"][0]["body"].to_string().contains("in Plumbline:"), "{f}");
+    let all = b.s.there.lock().unwrap()["issues"].clone();
+    let new = list(&all).iter().find(|i| i["fields"]["summary"] == "Print a receipt").expect("it is there");
+    assert!(new["fields"]["description"].to_string().contains("After SHOP-2."));
+
+    let mut f = there["fields"].clone();
+    f["summary"] = json!("Show the whole price");
+    b.change("issues", "102", json!({ "fields": f }));
+    b.quiet();
+    let t = b.o.tickets();
+    assert_eq!((t.len(), &t["Show the whole price"]["id"]), (4, &json!(cost)));
+    assert_eq!(said(&b.o, &format!("ticket:{cost}")), ["See `prices`"]);
+    assert!(b.conflicts().is_empty(), "{:?}", b.conflicts());
+}
+
 /// What each side says about every ticket, field by field.
 fn differences(b: &Both) -> BTreeSet<(String, String)> {
     let arrived = b.all::<::import::model::Arrived>();
     let there = b.s.there.lock().unwrap().clone();
-    let here: BTreeMap<String, Value> = b.o.tickets().into_values().map(|t| (format!("ticket:{}", text(&t["id"])), t)).collect();
+    let here: BTreeMap<String, Value> =
+        b.o.tickets().into_values().map(|t| (format!("ticket:{}", text(&t["id"])), t)).collect();
     let mut out = BTreeSet::new();
     let mut seen = 0;
     for a in arrived.iter().filter(|a| a.what == ::import::item::What::Ticket) {
@@ -269,8 +406,11 @@ fn differences(b: &Both) -> BTreeSet<(String, String)> {
             }
         }
         let of = |c: &&Value| c["issue"]["id"] == theirs["id"];
-        let mut said_there: Vec<String> =
-            list(&there["comments"]).iter().filter(of).map(|c| ::import::services::send::unsigned(&text(&c["body"]))).collect();
+        let mut said_there: Vec<String> = list(&there["comments"])
+            .iter()
+            .filter(of)
+            .map(|c| ::import::services::send::unsigned(&text(&c["body"])))
+            .collect();
         said_here.sort();
         said_there.sort();
         if a.key.starts_with("i-") && a.key != "i-1" || !a.key.starts_with("i-") {
@@ -287,26 +427,34 @@ fn differences(b: &Both) -> BTreeSet<(String, String)> {
 
 #[test]
 fn whatever_people_do_on_both_sides_both_say_the_same_or_it_is_shown() {
-    for seed in 0..std::env::var("SEEDS").map_or(16, |s| s.parse().unwrap()) {
+    for seed in 0..24 {
         let mut r = Rng(seed);
-        let b = Both::new(if seed % 2 == 0 { Arc::new(MemStore::default()) } else { Arc::new(FaultyStore::new(seed, 5)) });
+        let b =
+            Both::new(if seed % 2 == 0 { Arc::new(MemStore::default()) } else { Arc::new(FaultyStore::new(seed, 5)) });
         b.s.faults.store(if seed % 4 > 1 { 20 } else { 0 }, Ordering::Relaxed);
         for n in 0..40 {
             let all: Vec<Value> = b.o.tickets().into_values().collect();
             let ticket = all[r.below(all.len())]["id"].clone();
             let issue = {
                 let there = b.s.there.lock().unwrap();
-                let mine: Vec<&Value> = list(&there["issues"]).iter().filter(|i| i["team"] == "ENG" && i["trashed"] != true).collect();
+                let mine: Vec<&Value> =
+                    list(&there["issues"]).iter().filter(|i| i["team"] == "ENG" && i["trashed"] != true).collect();
                 text(&mine[r.below(mine.len())]["id"])
             };
             let now = at(b.o.now.get());
             match r.below(9) {
                 0 => drop(b.o.ok("tickets.update", json!({ "ticket": ticket, "title": format!("Ours {n}") }))),
                 1 => drop(b.o.ok("tickets.update", json!({ "ticket": ticket, "priority": r.below(4) }))),
-                2 => drop(b.o.ok("chat.post", json!({ "conversation": format!("ticket:{}", text(&ticket)), "text": format!("Said here {n}") }))),
+                2 => drop(b.o.ok(
+                    "chat.post",
+                    json!({ "conversation": format!("ticket:{}", text(&ticket)), "text": format!("Said here {n}") }),
+                )),
                 3 => {
                     let t = b.o.ok("tickets.create", json!({ "team": "core", "title": format!("Made here {n}") }));
-                    b.o.ok("chat.post", json!({ "conversation": format!("ticket:{}", text(&t["id"])), "text": format!("With it {n}") }));
+                    b.o.ok(
+                        "chat.post",
+                        json!({ "conversation": format!("ticket:{}", text(&t["id"])), "text": format!("With it {n}") }),
+                    );
                 }
                 4 | 5 => b.change("issues", &issue, json!({ "title": format!("Theirs {n}") })),
                 6 => b.change("issues", &issue, json!({ "priority": 1 + r.below(4) })),
@@ -332,7 +480,10 @@ fn whatever_people_do_on_both_sides_both_say_the_same_or_it_is_shown() {
         assert_eq!(differences(&b), shown, "seed {seed}: {}", b.state());
         for c in b.conflicts() {
             let take = if r.one_in(2) { "ours" } else { "theirs" };
-            b.o.ok("imports.settle_conflict", json!({ "import": b.import, "key": c["key"], "field": c["field"], "take": take }));
+            b.o.ok(
+                "imports.settle_conflict",
+                json!({ "import": b.import, "key": c["key"], "field": c["field"], "take": take }),
+            );
         }
         b.quiet();
         assert!(differences(&b).is_empty() && b.conflicts().is_empty(), "seed {seed}");

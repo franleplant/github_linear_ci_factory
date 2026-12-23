@@ -95,7 +95,8 @@ fn ticket(o: &Out, order: &Order, t: &TicketChange) -> Result<String, Trouble> {
     }
     let repo = &order.within;
     if order.again {
-        let last = rest(o, "GET", &format!("/repos/{repo}/issues?state=all&sort=created&direction=desc&per_page=50"), None)?;
+        let last =
+            rest(o, "GET", &format!("/repos/{repo}/issues?state=all&sort=created&direction=desc&per_page=50"), None)?;
         let mark = mark(&order.token);
         if let Some(i) = list(&last).find(|i| text(&i["body"]).contains(&mark)) {
             return Ok(format!("{repo}#{}", i["number"]));
@@ -166,7 +167,8 @@ fn answer(o: &Out, order: &Order, under: &str, body: &str) -> Result<String, Tro
         return Err(Trouble::Never("The comment that this answers is no longer on GitHub.".into()));
     }
     if order.again {
-        let last = rest(o, "GET", &format!("/repos/{repo}/pulls/{n}/comments?sort=created&direction=desc&per_page=50"), None)?;
+        let last =
+            rest(o, "GET", &format!("/repos/{repo}/pulls/{n}/comments?sort=created&direction=desc&per_page=50"), None)?;
         let mark = mark(&order.token);
         if let Some(c) = list(&last).find(|c| text(&c["body"]).contains(&mark)) {
             return made(&c["node_id"]);
@@ -174,7 +176,8 @@ fn answer(o: &Out, order: &Order, under: &str, body: &str) -> Result<String, Tro
     }
     // A large number comes as text.
     let to = c["fullDatabaseId"].as_str().map_or_else(|| c["fullDatabaseId"].to_string(), Into::into);
-    let done = rest(o, "POST", &format!("/repos/{repo}/pulls/{n}/comments/{to}/replies"), Some(&json!({ "body": body })))?;
+    let done =
+        rest(o, "POST", &format!("/repos/{repo}/pulls/{n}/comments/{to}/replies"), Some(&json!({ "body": body })))?;
     made(&done["node_id"])
 }
 fn review(o: &Out, order: &Order, on: &str, verdict: Verdict, body: &str, commit: &str) -> Result<String, Trouble> {

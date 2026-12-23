@@ -114,7 +114,8 @@ impl Command for SetMirror {
         if i.branches.len() > 100 || i.branches.iter().any(|b| b.trim().is_empty() || b.len() > 200) {
             return Err(Fault::invalid("Name at most 100 branches or patterns, such as main or release/*."));
         }
-        let new = NewMirror { direction: i.direction, url, user, secret, branches: i.branches, pulls: None, beside: false };
+        let new =
+            NewMirror { direction: i.direction, url, user, secret, branches: i.branches, pulls: None, beside: false };
         let me = tx.actor().member.clone();
         let m = mirror::set(tx, &r, &me, new)?;
         let e = crate::model::MirrorSet { repo: r.id.clone(), direction: i.direction };

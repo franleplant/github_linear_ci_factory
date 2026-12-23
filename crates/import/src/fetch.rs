@@ -55,9 +55,9 @@ pub fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
             let (from, size) = c.map_or((None, None), |c| (c.from, c.size));
             let from = from.unwrap_or_else(|| w.url.clone());
             match bring(&out(engine, realm, &i, now)?, &from, size, engine.service::<Files>()?)? {
-            Ok(k) => json!({ "hash": k.hash, "size": k.size, "media": k.media }),
-            Err(Trouble::Later(_)) if w.tries + 1 < TRIES => json!({ "later": true }),
-            Err(Trouble::Later(why) | Trouble::Never(why)) => json!({ "failed": why }),
+                Ok(k) => json!({ "hash": k.hash, "size": k.size, "media": k.media }),
+                Err(Trouble::Later(_)) if w.tries + 1 < TRIES => json!({ "later": true }),
+                Err(Trouble::Later(why) | Trouble::Never(why)) => json!({ "failed": why }),
             }
         }
     };

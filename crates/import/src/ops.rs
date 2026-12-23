@@ -520,6 +520,9 @@ operation!(Stop: WhichImport => Import, "imports.stop", "Stop import", "Stops an
 impl Command for Stop {
     fn run(tx: &mut Tx, w: WhichImport) -> Result<Import, Fault> {
         let mut i = mine(tx, &w.import)?;
+        if i.looks() {
+            return Err(Fault::conflict("It is kept in step. Turn that off to stop it."));
+        }
         match i.state {
             State::Writing => enter(tx, &mut i, State::Stopped)?,
             // Nothing is here yet, so there is nothing to go on with.
@@ -546,7 +549,7 @@ pub struct RepeatImport {
 impl Command for Repeat {
     fn run(tx: &mut Tx, r: RepeatImport) -> Result<Import, Fault> {
         let mut i = mine(tx, &r.import)?;
-        if matches!(i.state, State::Reading | State::Writing) {
+        if matches!(i.state, State::Reading | State::Writing) && !i.looks() {
             return Err(Fault::conflict("It is still going on. Stop it first, or wait until it is done."));
         }
         if let Some(f) = r.file {
@@ -585,7 +588,8 @@ impl Command for KeepInStep {
         match (k.on, i.step.is_some()) {
             (true, false) => {
                 if !crate::services::send::can(i.from) {
-                    let m = format!("{} cannot be kept in step. Repeat the import to bring in what is new.", i.from.name());
+                    let m =
+                        format!("{} cannot be kept in step. Repeat the import to bring in what is new.", i.from.name());
                     return Err(Fault::invalid(m));
                 }
                 if i.state != State::Done {
@@ -594,9 +598,8 @@ impl Command for KeepInStep {
                 step::begin(tx, &mut i)?;
             }
             (false, true) => {
-                let going = i.since.is_some() && i.state != State::Done;
-                if going {
-                    // What was read is written the next time someone repeats it.
+                if i.looks() {
+                    // What was read and not written yet comes when someone repeats it.
                     write::clear(tx, &i)?;
                     i.state = State::Done;
                 }

@@ -49,7 +49,11 @@ pub fn write(o: &Out, method: &str, path: &str, body: &Value) -> Result<Value, T
         201 => serde_json::from_str(&a.body).map_err(|_| Trouble::Later("Jira did not say what it made.".into())),
         400 => {
             let said: Value = serde_json::from_str(&a.body).unwrap_or_default();
-            let more = said["errors"].as_object().into_iter().flatten().filter_map(|(k, v)| Some(format!("{k}: {}", v.as_str()?)));
+            let more = said["errors"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter_map(|(k, v)| Some(format!("{k}: {}", v.as_str()?)));
             let all: Vec<String> = list(&said["errorMessages"]).map(text).chain(more).collect();
             Err(Trouble::Never(format!("Jira does not take this change. {}", all.join(" "))))
         }

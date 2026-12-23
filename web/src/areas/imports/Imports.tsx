@@ -1,5 +1,5 @@
 // Bringing in what the organization has in other services: read it, look at it, then import it (ADM-4, ADM-6).
-import { Paperclip, Pause, Play, Plus, RefreshCw } from "lucide-react";
+import { ArrowLeftRight, Paperclip, Pause, Play, Plus, RefreshCw } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { Refused, upload, useRead } from "../../api/client";
@@ -28,7 +28,7 @@ import {
   Who,
   useSubjects,
 } from "../../ui";
-import { ImportState } from "./state";
+import { ImportState, inStep } from "./state";
 import "./imports.css";
 
 const whats: Record<ImportedWhat, string> = {
@@ -43,7 +43,7 @@ const whats: Record<ImportedWhat, string> = {
   review: t("Reviews"),
   link: t("Links between tickets"),
 };
-const busy = (i: Pick<Import, "state">): boolean => i.state === "reading" || i.state === "writing";
+const busy = (i: Pick<Import, "state" | "step" | "since">): boolean => i.since == null && (i.state === "reading" || i.state === "writing");
 
 /** One file, sent as soon as it is chosen. The form gets its identifier. */
 function FileField(p: { label: string; hint?: string; accept: string[] }) {
@@ -340,6 +340,8 @@ function Actions(p: { of: Import }) {
       {i.state === "ready" && <Act op="imports.begin" input={{ ...input, twice: i.elsewhere != null && i.round === 1 }} icon={Play} primary />}
       {i.state === "stopped" && <Act op="imports.begin" input={input} label={t("Go on")} icon={Play} primary />}
       {busy(i) && <Act op="imports.stop" input={input} label={t("Stop")} icon={Pause} />}
+      {i.state === "done" && !i.step && (i.from === "github" || i.from === "linear" || i.from === "jira") && <Act op="imports.keep_in_step" input={{ ...input, on: true }} icon={ArrowLeftRight} />}
+      {i.step && <Act op="imports.keep_in_step" input={{ ...input, on: false }} label={t("End keeping in step")} done={t("The two are no longer kept in step")} />}
       {!busy(i) && i.state !== "ready" && (
         <FormButton
           op="imports.repeat"
@@ -360,9 +362,38 @@ function Actions(p: { of: Import }) {
   );
 }
 
+/** How both sides are kept the same, and what is in the way if they are not. */
+function InStep(p: { of: Import }) {
+  const s = p.of.step;
+  if (!s || !inStep(p.of)) return null;
+  return (
+    <Section title={t("In step")}>
+      <p>{t("What changes in one place changes in the other within about a minute. What changed in both places waits under Conflicts.")}</p>
+      {s.problem && (
+        <div className="notice boxed" role="status">
+          <strong>{t("It does not work at the moment")}</strong>
+          <p>{t(s.problem)}</p>
+          {s.next_at && (
+            <p className="muted">
+              {t("It is tried again:")} <Time at={s.next_at} />
+            </p>
+          )}
+        </div>
+      )}
+      <Facts
+        facts={[
+          [t("Turned on by"), <Who key="by" id={s.by} />],
+          [t("Since"), <Time key="at" at={s.at} />],
+          [t("Last looked"), s.looked_at ? <Time key="looked" at={s.looked_at} /> : t("Not yet")],
+        ]}
+      />
+    </Section>
+  );
+}
+
 function Acceptance(p: { of: Import }) {
   const i = p.of;
-  if (i.state !== "done") return null;
+  if (i.state !== "done" && !inStep(i)) return null;
   const a = i.accepted;
   if (a && a.round === i.round)
     return (
@@ -388,7 +419,7 @@ function Acceptance(p: { of: Import }) {
 
 function One() {
   const { id = "", tab = "" } = useParams();
-  const read = useRead("imports.get", { import: id }, true, (i) => busy(i) || i.accepted?.going === true);
+  const read = useRead("imports.get", { import: id }, true, (i) => busy(i) || i.accepted?.going === true || i.step != null);
   const conflicts = useRead("imports.conflicts", { import: id });
   return (
     <Loaded read={read}>
@@ -405,7 +436,7 @@ function One() {
                 facts={[
                   ...(i.team ? [[t("Into"), <Reference key="team" subject={`team:${i.team}`} />] as [string, ReactNode]] : []),
                   [t("Started by"), <Who key="by" id={i.by} />],
-                  [t("Times read"), String(i.round)],
+                  ...(i.step ? [] : [[t("Times read"), String(i.round)] as [string, ReactNode]]),
                 ]}
               />
             </Side>
@@ -431,7 +462,8 @@ function One() {
               <progress max={i.total} value={i.written} aria-label={t("Imported so far")} /> <span className="tabular muted">{t("{n} of {all}", { n: i.written, all: i.total })}</span>
             </p>
           )}
-          <Counts of={i} />
+          {!inStep(i) && <Counts of={i} />}
+          <InStep of={i} />
           <Acceptance of={i} />
           <Section title={t("Look closer")}>
             <Tabs
@@ -444,7 +476,7 @@ function One() {
                 { to: `/imports/${i.id}/conflicts`, name: t("Conflicts"), count: conflicts.data?.items.length },
               ]}
             />
-            <Detail key={`${tab}:${i.round}:${i.state}`} of={i} tab={tab} />
+            <Detail key={inStep(i) ? tab : `${tab}:${i.round}:${i.state}`} of={i} tab={tab} />
           </Section>
         </ObjectPage>
       )}

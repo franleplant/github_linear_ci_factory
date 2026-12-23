@@ -25,7 +25,13 @@ fn site(o: &Out) -> String {
 }
 
 /// `known` are people whose address was asked for before.
-pub fn read(o: &Out, repos: &[String], known: &BTreeSet<String>, only: Only, after: Option<&str>) -> Result<Batch, Trouble> {
+pub fn read(
+    o: &Out,
+    repos: &[String],
+    known: &BTreeSet<String>,
+    only: Only,
+    after: Option<&str>,
+) -> Result<Batch, Trouble> {
     let mut at = after.unwrap_or_default().splitn(3, ' ');
     let n: usize = at.next().and_then(|n| n.parse().ok()).unwrap_or(0);
     let part = at.next().unwrap_or(PARTS[0]);
@@ -65,7 +71,11 @@ pub fn one(o: &Out, what: What, key: &str, on: Option<&str>) -> Result<Batch, Tr
         }
     };
     let fields = if what == What::Ticket { issue_fields() } else { pull_fields() };
-    let it = r.ask(&format!("it: {kind}(number: {number}) {{ {fields} }} n: issues(first: $n, after: $after) {{ totalCount }}"), "", 1)?;
+    let it = r.ask(
+        &format!("it: {kind}(number: {number}) {{ {fields} }} n: issues(first: $n, after: $after) {{ totalCount }}"),
+        "",
+        1,
+    )?;
     if !it["it"].is_null() {
         if what == What::Ticket { r.issue(&it["it"])? } else { r.pull(&it["it"])? }
     }
@@ -105,7 +115,9 @@ fn answered(a: &Answer) -> Result<Value, Trouble> {
         (200..=299, Some(b)) => Ok(b),
         (200..=299, None) => Err(Trouble::Later("GitHub did not answer in full.".into())),
         (401, _) => Err(Trouble::Never("GitHub does not accept this key any more. Give another one.".into())),
-        (422 | 410 | 404, Some(b)) => Err(Trouble::Never(format!("GitHub does not take this change: {}.", text(&b["message"])))),
+        (422 | 410 | 404, Some(b)) => {
+            Err(Trouble::Never(format!("GitHub does not take this change: {}.", text(&b["message"]))))
+        }
         _ => Err(Trouble::of(a, "GitHub")),
     }
 }
@@ -414,7 +426,8 @@ impl Read<'_> {
 
     fn pulls(&mut self, cursor: &str) -> Result<Option<String>, Trouble> {
         // They cannot be asked for by time, so the ones that changed last are looked at first.
-        let order = if self.only.since.is_some() { "UPDATED_AT, direction: DESC" } else { "CREATED_AT, direction: ASC" };
+        let order =
+            if self.only.since.is_some() { "UPDATED_AT, direction: DESC" } else { "CREATED_AT, direction: ASC" };
         let q = format!(
             "pullRequests(first: $n, after: $after, orderBy: {{ field: {order} }}) \
              {{ nodes {{ updatedAt {} }} pageInfo {{ hasNextPage endCursor }} }}",
@@ -468,9 +481,7 @@ impl Read<'_> {
             merged,
             closed_at: time(&p["closedAt"]),
             closes: closes.collect(),
-            reviewers: list(&p["reviewRequests"]["nodes"])
-                .filter_map(|r| self.who(&r["requestedReviewer"]))
-                .collect(),
+            reviewers: list(&p["reviewRequests"]["nodes"]).filter_map(|r| self.who(&r["requestedReviewer"])).collect(),
         }));
         let item = self.item(key.clone(), p, &body, data);
         self.out.items.push(item);
@@ -531,7 +542,14 @@ impl Read<'_> {
                     let id = text(&c["id"]);
                     let settled = root.is_none() && t["isResolved"] == true;
                     let under = root.clone();
-                    let data = Data::Comment(Comment { on: on.into(), under, text: body.clone(), lines, settled, ..Comment::default() });
+                    let data = Data::Comment(Comment {
+                        on: on.into(),
+                        under,
+                        text: body.clone(),
+                        lines,
+                        settled,
+                        ..Comment::default()
+                    });
                     root.get_or_insert(id.clone());
                     let item = self.item(id, c, &body, data);
                     self.out.items.push(item);

@@ -551,7 +551,9 @@ pub(crate) fn direct(tx: &mut Tx, by: &str, at: u64, members: &[String]) -> Resu
     let c = between(tx, by, at, members.iter().cloned().collect(), sponsors)?;
     // What is older would be shown after it.
     if crate::reading::line(tx, &c.subject())?.is_some_and(|l| l.last > 0) {
-        return Err(Fault::conflict("These people have written to each other here already, and older messages would come after those."));
+        return Err(Fault::conflict(
+            "These people have written to each other here already, and older messages would come after those.",
+        ));
     }
     Ok(c.id)
 }

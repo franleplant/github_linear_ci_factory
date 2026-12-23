@@ -14,10 +14,10 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-#[path = "imports/services.rs"]
-mod services;
 #[path = "imports/in_step.rs"]
 mod in_step;
+#[path = "imports/services.rs"]
+mod services;
 #[path = "imports/slack.rs"]
 mod slack;
 
@@ -67,7 +67,8 @@ impl Org {
     }
     /// One worker does one thing. A server that lost its answer leaves the work for later.
     fn work(&self) -> bool {
-        let reading = ["imports: reading", "imports: files", "imports: writing", "imports: accepting", "imports: sending"];
+        let reading =
+            ["imports: reading", "imports: files", "imports: writing", "imports: accepting", "imports: sending"];
         reading.iter().any(|w| match self.engine.registry().workers[w](&self.engine, "r", self.now.get()) {
             Ok(did) => did,
             Err(Fault::Store(_)) => true,

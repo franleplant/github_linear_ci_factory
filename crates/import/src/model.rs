@@ -24,7 +24,8 @@ pub enum Service {
     Beads,
 }
 impl Service {
-    pub const ALL: [Service; 6] = [Service::GitHub, Service::GitLab, Service::Linear, Service::Jira, Service::Slack, Service::Beads];
+    pub const ALL: [Service; 6] =
+        [Service::GitHub, Service::GitLab, Service::Linear, Service::Jira, Service::Slack, Service::Beads];
     pub fn name(self) -> &'static str {
         match self {
             Service::GitHub => "GitHub",
@@ -191,6 +192,12 @@ impl Import {
     }
     pub fn count(&mut self, w: What) -> &mut Count {
         self.counts.entry(w).or_default()
+    }
+}
+impl Import {
+    /// It only looks at what is new there, by itself.
+    pub fn looks(&self) -> bool {
+        self.since.is_some() && matches!(self.state, State::Reading | State::Writing)
     }
 }
 impl Record for Import {

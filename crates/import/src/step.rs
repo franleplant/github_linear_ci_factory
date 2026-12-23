@@ -94,7 +94,14 @@ pub fn sweep(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
 pub fn due(tx: &mut Tx, import: &str, subject: &str) -> Result<(), Fault> {
     let old = tx.get::<Due>(&(import.to_owned(), subject.to_owned()))?;
     let n = tx.seq();
-    tx.put(&Due { import: import.into(), subject: subject.into(), first: old.map_or(n, |d| d.first), wait: 0, waited: 0, n })
+    tx.put(&Due {
+        import: import.into(),
+        subject: subject.into(),
+        first: old.map_or(n, |d| d.first),
+        wait: 0,
+        waited: 0,
+        n,
+    })
 }
 
 /// Something happened here. If an import that is kept in step has to do with it, it is remembered.
@@ -111,7 +118,8 @@ pub fn noticed(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             due(tx, &i.id, subject)?;
         }
         // While it reads, writes or sends, this one's turn comes by itself.
-        let resting = i.state == State::Done && i.step.as_ref().and_then(|s| s.next_at).is_some_and(|at| at > tx.now() + SOON);
+        let resting =
+            i.state == State::Done && i.step.as_ref().and_then(|s| s.next_at).is_some_and(|at| at > tx.now() + SOON);
         // What does not work is not tried more often because of it.
         if resting && i.step.as_ref().is_some_and(|s| s.failures == 0) {
             let at = tx.now() + SOON;
@@ -230,7 +238,10 @@ fn order(v: &View, i: &Import, subject: &str) -> Result<Ordered, Fault> {
 #[serde(rename_all = "snake_case")]
 enum Outcome {
     /// As it is there, before anything is told.
-    Found { key: String, there: Batch },
+    Found {
+        key: String,
+        there: Batch,
+    },
     Sent(Sent),
     Failed(String),
     Wait,
@@ -251,7 +262,9 @@ pub fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
     let s: Sending = serde_json::from_value(e.payload.clone())?;
     let look = |v: &View| {
         v.as_system("what an administrator keeps in step is told to that service", |v| {
-            let Some(i) = v.get::<Import>(&s.import)?.filter(|i| i.step.is_some() && i.round == s.round) else { return Ok(None) };
+            let Some(i) = v.get::<Import>(&s.import)?.filter(|i| i.step.is_some() && i.round == s.round) else {
+                return Ok(None);
+            };
             Ok(Some((order(v, &i, &s.subject)?, i)))
         })
     };
@@ -281,7 +294,9 @@ pub fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
 }
 pub fn on_sent(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), Fault> {
     let s: Sending = serde_json::from_value(payload.clone())?;
-    let Some(mut i) = tx.get::<Import>(&s.import)?.filter(|i| i.step.is_some() && i.round == s.round) else { return Ok(()) };
+    let Some(mut i) = tx.get::<Import>(&s.import)?.filter(|i| i.step.is_some() && i.round == s.round) else {
+        return Ok(());
+    };
     let outcome: Option<Outcome> = serde_json::from_value(result.clone())?;
     if let Some(Outcome::Found { key, there }) = outcome {
         let Some(item) = there.items.iter().find(|x| x.key == key) else {
@@ -322,7 +337,9 @@ pub fn on_sent(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), Fault
     }
     settled(tx, &s)?;
     if let Some(Outcome::Sent(sent)) = outcome {
-        tx.as_system("what came of a change is remembered", |tx| write::sent(tx, &i, &s.subject, sent.what, sent.key, sent.ours, sent.there))?;
+        tx.as_system("what came of a change is remembered", |tx| {
+            write::sent(tx, &i, &s.subject, sent.what, sent.key, sent.ours, sent.there)
+        })?;
     }
     next(tx, i)
 }

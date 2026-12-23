@@ -59,7 +59,8 @@ impl Build {
         let mut node = json!({ "type": "text", "text": text });
         // Code goes with a link and with nothing else.
         let code = more.is_some();
-        let marks: Vec<Value> = self.marks.iter().filter(|m| !code || m["type"] == "link").cloned().chain(more).collect();
+        let marks: Vec<Value> =
+            self.marks.iter().filter(|m| !code || m["type"] == "link").cloned().chain(more).collect();
         if !marks.is_empty() && self.open.last().is_some_and(|o| o.0 != "codeBlock") {
             node["marks"] = marks.into();
         }
@@ -120,7 +121,11 @@ impl Build {
             Event::Text(t) => self.text(&t, None),
             Event::Code(t) => self.text(&t, Some(json!({ "type": "code" }))),
             Event::InlineHtml(t) | Event::Html(t) | Event::InlineMath(t) | Event::DisplayMath(t) => {
-                if &*t == "<br>" { self.put(json!({ "type": "hardBreak" })) } else { self.text(&t, None) }
+                if &*t == "<br>" {
+                    self.put(json!({ "type": "hardBreak" }))
+                } else {
+                    self.text(&t, None)
+                }
             }
             Event::FootnoteReference(t) => self.text(&format!("[{t}]"), None),
             // Here one line after another is shown that way.
@@ -324,7 +329,9 @@ mod tests {
         assert_eq!(markdown(&json!("Plain")), "Plain");
         // What was read can be written, and says the same.
         assert_eq!(markdown(&document(&markdown(&doc))), want);
-        for same in ["a\nb", "`x` and [`y`](https://y.org) ~~z~~", "1. a\n2. b\n   - c", "> q\n>\n> r", "---", "<b>x</b>", ""] {
+        for same in
+            ["a\nb", "`x` and [`y`](https://y.org) ~~z~~", "1. a\n2. b\n   - c", "> q\n>\n> r", "---", "<b>x</b>", ""]
+        {
             assert_eq!(markdown(&document(same)), same);
         }
         assert_eq!(markdown(&Value::Null), "");

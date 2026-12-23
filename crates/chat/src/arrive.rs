@@ -129,7 +129,8 @@ pub fn with(
         tx.put(&m)?;
     }
     for (emoji, member) in reactions {
-        let r = Reaction { message: m.id.clone(), emoji: emoji.clone(), member: member.clone(), place: m.place.clone() };
+        let r =
+            Reaction { message: m.id.clone(), emoji: emoji.clone(), member: member.clone(), place: m.place.clone() };
         tx.put(&r)?;
     }
     Ok(())
@@ -155,7 +156,13 @@ pub enum Seen {
 }
 pub fn channel(v: &View, id: &str) -> Result<Option<ArrivingChannel>, Fault> {
     let c = v.get::<Channel>(&id.to_owned())?;
-    Ok(c.map(|c| ArrivingChannel { by: c.created_by, name: c.name, purpose: c.purpose, topic: c.topic, archived: c.archived }))
+    Ok(c.map(|c| ArrivingChannel {
+        by: c.created_by,
+        name: c.name,
+        purpose: c.purpose,
+        topic: c.topic,
+        archived: c.archived,
+    }))
 }
 /// Makes a channel with `members` in it, or changes one that arrived before.
 pub fn save_channel(

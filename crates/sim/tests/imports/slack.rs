@@ -30,19 +30,38 @@ fn export(general: &[Value]) -> Vec<u8> {
     let user = |id: &str, name: &str, email: &str| json!({ "id": id, "name": name.to_lowercase(), "profile": { "real_name": name, "email": email } });
     let secret = |ts: &str, by: &str, text: &str| json!({ "type": "message", "user": by, "ts": ts, "text": text });
     let files = [
-        ("users.json", json!([user("U1", "Ada", "Ada@shop.example"), user("U2", "Bo", "bo@shop.example"), user("U3", "Cy", "cy@else.example")])),
-        ("channels.json", json!([
-            { "id": "C1", "name": "general", "created": 1_760_000_000, "creator": "U1", "is_archived": false, "members": ["U1", "U2", "U3"], "topic": { "value": "Hi <@U2>" }, "purpose": { "value": "Everything" } },
-            { "id": "C2", "name": "old", "created": 1_750_000_000, "creator": "U3", "is_archived": true, "members": [], "topic": { "value": "" }, "purpose": { "value": "" } },
-        ])),
-        ("groups.json", json!([
-            { "id": "G1", "name": "pay", "created": 1_760_000_000, "creator": "U1", "members": ["U1", "U3"] },
-            { "id": "G2", "name": "strangers", "created": 1_760_000_000, "creator": "U3", "members": ["U3"] },
-        ])),
-        ("dms.json", json!([{ "id": "D1", "created": 1_760_000_000, "members": ["U1", "U2"] }, { "id": "D2", "created": 1_760_000_000, "members": ["U1", "U3"] }])),
+        (
+            "users.json",
+            json!([
+                user("U1", "Ada", "Ada@shop.example"),
+                user("U2", "Bo", "bo@shop.example"),
+                user("U3", "Cy", "cy@else.example")
+            ]),
+        ),
+        (
+            "channels.json",
+            json!([
+                { "id": "C1", "name": "general", "created": 1_760_000_000, "creator": "U1", "is_archived": false, "members": ["U1", "U2", "U3"], "topic": { "value": "Hi <@U2>" }, "purpose": { "value": "Everything" } },
+                { "id": "C2", "name": "old", "created": 1_750_000_000, "creator": "U3", "is_archived": true, "members": [], "topic": { "value": "" }, "purpose": { "value": "" } },
+            ]),
+        ),
+        (
+            "groups.json",
+            json!([
+                { "id": "G1", "name": "pay", "created": 1_760_000_000, "creator": "U1", "members": ["U1", "U3"] },
+                { "id": "G2", "name": "strangers", "created": 1_760_000_000, "creator": "U3", "members": ["U3"] },
+            ]),
+        ),
+        (
+            "dms.json",
+            json!([{ "id": "D1", "created": 1_760_000_000, "members": ["U1", "U2"] }, { "id": "D2", "created": 1_760_000_000, "members": ["U1", "U3"] }]),
+        ),
         ("general/2025-10-10.json", json!(general)),
         ("pay/2025-10-10.json", json!([secret("1760090000.000100", "U1", "Between us")])),
-        ("strangers/2025-10-10.json", json!([secret("1760090000.000100", "U3", "Hidden"), secret("1760090001.000100", "U3", "Hidden too")])),
+        (
+            "strangers/2025-10-10.json",
+            json!([secret("1760090000.000100", "U3", "Hidden"), secret("1760090001.000100", "U3", "Hidden too")]),
+        ),
         ("D1/2025-10-10.json", json!([secret("1760090000.000100", "U2", "Lunch?")])),
         ("integration_logs.json", json!([])),
     ];
@@ -62,7 +81,12 @@ fn general() -> Vec<Value> {
     let file = |id: &str, name: &str| json!({ "id": id, "name": name, "size": 6, "url_private_download": format!("https://files.slack.example/{id}/{name}?t=xoxe-secret") });
     vec![
         m("1760090000.000100", "U1", "<@U1> has joined the channel", json!({ "subtype": "channel_join" })),
-        m("1760090001.000200", "U3", "*Hello* <@U1> and <@U3>, see <#C2|old>", json!({ "thread_ts": "1760090001.000200", "reactions": [{ "name": "tada", "users": ["U1", "U2"], "count": 2 }] })),
+        m(
+            "1760090001.000200",
+            "U3",
+            "*Hello* <@U1> and <@U3>, see <#C2|old>",
+            json!({ "thread_ts": "1760090001.000200", "reactions": [{ "name": "tada", "users": ["U1", "U2"], "count": 2 }] }),
+        ),
         m("1760090002.000300", "U1", "Welcome &amp; hi", json!({ "thread_ts": "1760090001.000200" })),
         m("1760090003.000400", "U2", "", json!({ "files": [file("F1", "plan.txt"), file("F2", "gone.txt")] })),
         json!({ "type": "message", "subtype": "bot_message", "bot_id": "B1", "username": "Deploys", "ts": "1760090004.000500", "text": "", "attachments": [{ "title": "Shipped", "title_link": "https://ci.example/1", "text": "All good" }] }),
@@ -96,7 +120,11 @@ fn channels_messages_and_files_arrive_from_slack_for_those_who_were_there() {
     let i = o.ok("imports.start", start(&export(&general())));
     o.settle();
     let i = o.ok("imports.get", json!({ "import": i["id"] }));
-    assert_eq!((&i["state"], &i["counts"]["channel"]["found"], &i["counts"]["comment"]["found"]), (&json!("ready"), &json!(6), &json!(8)), "{i}");
+    assert_eq!(
+        (&i["state"], &i["counts"]["channel"]["found"], &i["counts"]["comment"]["found"]),
+        (&json!("ready"), &json!(6), &json!(8)),
+        "{i}"
+    );
     for (key, who) in [("slack:U1", &ada), ("slack:U2", &bo)] {
         o.ok("imports.match_person", json!({ "import": i["id"], "person": key, "member": who.member }));
     }
@@ -105,7 +133,10 @@ fn channels_messages_and_files_arrive_from_slack_for_those_who_were_there() {
     // There was a channel with that name.
     let all = channels(&o, &bo);
     let general = &all["general-2"];
-    assert_eq!((&general["purpose"], &general["topic"]), (&json!("Everything"), &json!(format!("Hi @member:{}", bo.member))));
+    assert_eq!(
+        (&general["purpose"], &general["topic"]),
+        (&json!("Everything"), &json!(format!("Hi @member:{}", bo.member)))
+    );
     assert!(all["old"]["archived"].as_bool().unwrap());
     assert!(!all.contains_key("pay"));
     let read = |who: &Actor, c: &str| o.ask(who, "chat.read", json!({ "conversation": c }));
@@ -116,7 +147,10 @@ fn channels_messages_and_files_arrive_from_slack_for_those_who_were_there() {
     assert_eq!(texts, [hello, String::new(), "> [Shipped](https://ci.example/1)\n> All good".into()]);
     let first = &talk["messages"][0];
     assert_eq!(first["at"], 1_760_090_001_000u64);
-    assert_eq!((&first["reactions"][0]["emoji"], &first["reactions"][0]["names"]), (&json!("🎉"), &json!(["Bo", "Ada"])));
+    assert_eq!(
+        (&first["reactions"][0]["emoji"], &first["reactions"][0]["names"]),
+        (&json!("🎉"), &json!(["Bo", "Ada"]))
+    );
     let answers = read(&bo, &format!("thread:{}", first["id"].as_str().unwrap())).unwrap();
     assert_eq!(answers["messages"][0]["text"], "Welcome & hi");
 

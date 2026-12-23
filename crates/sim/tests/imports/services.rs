@@ -21,7 +21,12 @@ pub struct Service {
     pub clock: AtomicU64,
 }
 fn answer(status: u16, body: &Value) -> Answer {
-    Answer { status, media: "application/json".into(), body: body.to_string(), ..Answer::default() }
+    Answer {
+        status,
+        media: "application/json".into(),
+        body: if body.is_null() { String::new() } else { body.to_string() },
+        ..Answer::default()
+    }
 }
 impl Service {
     pub fn new(there: Value, faults: bool) -> Arc<Self> {
@@ -62,12 +67,20 @@ impl Service {
         json!({ "data": { *part: { "nodes": nodes, "pageInfo": info } } })
     }
     fn jira(&self, path: &str, ask: &Ask) -> (u16, Value) {
+        if let Some(a) = in_step::jira(self, path, ask) {
+            return a;
+        }
         let there = self.there.lock().unwrap();
         if path == "/rest/api/3/search/jql" {
             let body: Value = serde_json::from_str(ask.body.as_deref().unwrap()).unwrap();
-            assert_eq!(body["jql"], "project in (\"SHOP\") ORDER BY created ASC, key ASC");
+            let jql = text(&body["jql"]);
             let from: usize = body["nextPageToken"].as_str().map_or(0, |s| s.parse().unwrap());
-            let all = list(&there["issues"]);
+            let mut all = list(&there["issues"]).clone();
+            match jql.strip_suffix(" ORDER BY created ASC, key ASC").expect("an order").split_once(" = ") {
+                Some((_, id)) => all.retain(|i| i["id"] == id),
+                // What did not change does no harm.
+                None => assert!(jql.starts_with("project in (\"SHOP\")"), "{jql}"),
+            }
             let next = (from + 2 < all.len()).then(|| (from + 2).to_string());
             let issues: Vec<_> = all.iter().skip(from).take(2).collect();
             return (200, json!({ "issues": issues, "nextPageToken": next }));
@@ -275,7 +288,7 @@ fn a_key_goes_only_to_its_service_and_nobody_reads_it_back() {
     assert!(text(&i["problem"]).contains("does not accept this key"), "{i}");
 }
 
-fn jira() -> Value {
+pub fn jira() -> Value {
     let ada = json!({ "accountId": "1", "displayName": "Ada", "emailAddress": "Ada@shop.example" });
     let words = |t: &str| json!({ "type": "doc", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": t }] }] });
     let issue = |id: &str, key: &str, title: &str, status: (&str, &str), more: Value| {

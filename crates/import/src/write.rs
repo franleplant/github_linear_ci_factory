@@ -131,7 +131,13 @@ impl Into {
             let within = out.chars().last().is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '/' | '`'));
             if c == '`' {
                 let marks = rest.len() - rest.trim_start_matches('`').len();
-                code = if code == 0 { marks } else if code == marks { 0 } else { code };
+                code = if code == 0 {
+                    marks
+                } else if code == marks {
+                    0
+                } else {
+                    code
+                };
                 out.push_str(&rest[..marks]);
                 rest = &rest[marks..];
                 continue;
@@ -282,7 +288,8 @@ fn step(tx: &mut Tx, n: &Next, few: usize, left: Option<&(usize, String)>) -> Re
         }
         return gone(tx, i);
     }
-    let needed = i.since.is_none() || !tx.list::<Chunk>(&(&i.id, u64::from(What::Pull.phase())), None, 1)?.items.is_empty();
+    let needed =
+        i.since.is_none() || !tx.list::<Chunk>(&(&i.id, u64::from(What::Pull.phase())), None, 1)?.items.is_empty();
     if (chunk, from) == (0, 0) && pass == What::Pull.phase() && needed {
         let wait = match tx.service::<Targets>()?.0.ready(tx, &Into { import: i.clone() })? {
             Ready::Yes => None,

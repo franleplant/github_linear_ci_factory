@@ -132,3 +132,39 @@ covers = "code"
 file = "crates/import/src/services/slack.rs"
 check = "text_becomes_markdown"
 limits = "The examples in the test. An organization's own emoji stay as their name."
+
+[[claim]]
+supports = ["ADM-7"]
+claim = "Tickets that are kept in step with Linear say the same on both sides after people changed titles and priorities and wrote tickets and comments on both, or the difference is listed as a conflict. Nothing is lost or made twice, also when servers stop and calls to the service fail or lose their answer."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/sim/tests/imports/in_step.rs"
+check = "whatever_people_do_on_both_sides_both_say_the_same_or_it_is_shown"
+limits = "24 random histories of 40 changes each time this runs, and 3,000 once by hand, with a made-up Linear that answers as its published schema says. Someone changing a field there in the seconds between the last look at it and our change to the same field is overwritten."
+
+[[claim]]
+supports = ["ADM-7"]
+claim = "A changed field, a status, a comment, an answer and a new ticket go from each side to the other, a field that changed on both waits until someone decides, and nothing is sent after it is turned off."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/imports/in_step.rs"
+check = "what_changes_on_one_side_changes_on_the_other"
+limits = "One example with a made-up Linear. Not tried with the real service."
+
+[[claim]]
+supports = ["ADM-7"]
+claim = "Tickets go both ways with Jira too, as far as the workflow there allows."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/imports/in_step.rs"
+check = "tickets_go_both_ways_with_jira"
+limits = "One example with a made-up Jira that answers as its documentation says. Not tried with the real service."
+
+[[claim]]
+supports = ["ADM-7", "CODE-15"]
+claim = "A repository is worked on here and on GitHub at once: a branch and a pull request that begin here are there as well, what someone adds there comes here, a merge there is a merge here, and a branch that GitHub decides cannot be changed here. The same name with other commits on both sides is left alone and shown."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/moving_in/beside.rs"
+check = "a_repository_is_worked_on_here_and_on_github_at_once"
+limits = "One repository. The commits go over HTTP through Git's own server, and the rest through a made-up GitHub. Not tried with the real service."

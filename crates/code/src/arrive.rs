@@ -84,7 +84,15 @@ pub fn fetch(tx: &mut Tx, repo: &str, me: &str, since: u64, from: Source) -> Res
         Some(m) if m.set_at >= since => Ok(Fetched::No(m.problem)),
         _ => {
             let Source { url, user, secret, pulls } = from;
-            let new = NewMirror { direction: Direction::From, url, user, secret, branches: vec![], pulls: Some(pulls), beside: false };
+            let new = NewMirror {
+                direction: Direction::From,
+                url,
+                user,
+                secret,
+                branches: vec![],
+                pulls: Some(pulls),
+                beside: false,
+            };
             mirror::set(tx, &r, me, new)?;
             Ok(Fetched::No(None))
         }

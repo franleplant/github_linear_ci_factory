@@ -9,7 +9,9 @@ pub fn send(o: &Out, order: &Order) -> Result<String, Trouble> {
     match &order.change {
         Change::Ticket(t) => ticket(o, order, t),
         Change::Comment { on, under, text } => comment(o, order, on, under.as_deref(), text),
-        Change::Pull { .. } | Change::Open(_) | Change::Review { .. } => Err(Trouble::Never("Linear has no pull requests.".into())),
+        Change::Pull { .. } | Change::Open(_) | Change::Review { .. } => {
+            Err(Trouble::Never("Linear has no pull requests.".into()))
+        }
     }
 }
 /// Linear takes an identifier of ours for what is new, so that asking twice makes one.
@@ -19,7 +21,9 @@ fn own(token: &str) -> String {
     format!("{}-{}-4{}-8{}-{}", &h[..8], &h[8..12], &h[13..16], &h[17..20], &h[20..32])
 }
 fn there(o: &Out, what: &str, id: &str) -> Result<bool, Trouble> {
-    let q = format!("query($id: ID!) {{ {what}(filter: {{ id: {{ eq: $id }} }}, includeArchived: true) {{ nodes {{ id }} }} }}");
+    let q = format!(
+        "query($id: ID!) {{ {what}(filter: {{ id: {{ eq: $id }} }}, includeArchived: true) {{ nodes {{ id }} }} }}"
+    );
     Ok(list(&call(o, &q, &json!({ "id": id }))?[what]["nodes"]).next().is_some())
 }
 
@@ -32,7 +36,8 @@ fn ticket(o: &Out, order: &Order, t: &TicketChange) -> Result<String, Trouble> {
             call(o, &q, &json!({ "id": key }))?["issue"]["team"].clone()
         }
         None => {
-            let q = format!("query($key: String!) {{ teams(filter: {{ key: {{ eq: $key }} }}) {{ nodes {{ {TEAM} }} }} }}");
+            let q =
+                format!("query($key: String!) {{ teams(filter: {{ key: {{ eq: $key }} }}) {{ nodes {{ {TEAM} }} }} }}");
             call(o, &q, &json!({ "key": order.within }))?["teams"]["nodes"][0].clone()
         }
     };
@@ -52,7 +57,15 @@ fn ticket(o: &Out, order: &Order, t: &TicketChange) -> Result<String, Trouble> {
     }
     if let Some(p) = t.priority {
         // As it is read: ours begin with the most urgent.
-        set("priority", json!(match p { 0 => 1, 1 => 2, 2 => 3, _ => 4 }));
+        set(
+            "priority",
+            json!(match p {
+                0 => 1,
+                1 => 2,
+                2 => 3,
+                _ => 4,
+            }),
+        );
     }
     if let Some(a) = &t.assignee {
         set("assigneeId", json!(a.as_deref().map(|a| a.trim_start_matches("linear:"))));
@@ -99,7 +112,9 @@ fn state(team: &Value, stage: Stage, name: Option<&str>) -> Result<String, Troub
     let review = |s: &&&Value| (stage == Stage::InReview) == text(&s["name"]).to_lowercase().contains("review");
     let found = all.iter().find(called).or(all.iter().find(review)).or(all.first());
     // Not every team has triage.
-    found.and_then(|s| some(&s["id"])).ok_or_else(|| Trouble::Never(format!("This team in Linear has no status for it ({kind}).")))
+    found
+        .and_then(|s| some(&s["id"]))
+        .ok_or_else(|| Trouble::Never(format!("This team in Linear has no status for it ({kind}).")))
 }
 fn label(o: &Out, team: &Value, name: &str) -> Result<String, Trouble> {
     let same = |l: &&Value| text(&l["name"]).eq_ignore_ascii_case(name);
@@ -113,11 +128,13 @@ fn label(o: &Out, team: &Value, name: &str) -> Result<String, Trouble> {
     }
     let q = "mutation($input: IssueLabelCreateInput!) { issueLabelCreate(input: $input) { issueLabel { id } } }";
     let made = call(o, q, &json!({ "input": { "name": name, "teamId": team["id"] } }))?;
-    some(&made["issueLabelCreate"]["issueLabel"]["id"]).ok_or_else(|| Trouble::Later("Linear did not make a label.".into()))
+    some(&made["issueLabelCreate"]["issueLabel"]["id"])
+        .ok_or_else(|| Trouble::Later("Linear did not make a label.".into()))
 }
 fn comment(o: &Out, order: &Order, on: &str, under: Option<&str>, body: &str) -> Result<String, Trouble> {
     if let Some(key) = &order.key {
-        let q = "mutation($id: String!, $input: CommentUpdateInput!) { commentUpdate(id: $id, input: $input) { success } }";
+        let q =
+            "mutation($id: String!, $input: CommentUpdateInput!) { commentUpdate(id: $id, input: $input) { success } }";
         call(o, q, &json!({ "id": key, "input": { "body": body } }))?;
         return Ok(key.clone());
     }

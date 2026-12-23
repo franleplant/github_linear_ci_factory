@@ -8,7 +8,9 @@ pub fn send(o: &Out, order: &Order) -> Result<String, Trouble> {
     match &order.change {
         Change::Ticket(t) => ticket(o, order, t),
         Change::Comment { on, text, .. } => comment(o, order, on, text),
-        Change::Pull { .. } | Change::Open(_) | Change::Review { .. } => Err(Trouble::Never("Jira has no pull requests.".into())),
+        Change::Pull { .. } | Change::Open(_) | Change::Review { .. } => {
+            Err(Trouble::Never("Jira has no pull requests.".into()))
+        }
     }
 }
 
@@ -73,13 +75,18 @@ fn kind(o: &Out, project: &str) -> Result<String, Trouble> {
     let level = |t: &&Value| t["subtask"] != true && t["hierarchyLevel"].as_i64().unwrap_or(0) == 0;
     let all: Vec<&Value> = list(&all["issueTypes"]).filter(level).collect();
     let task = all.iter().find(|t| t["name"] == "Task").or(all.first());
-    task.map(|t| id(&t["id"])).ok_or_else(|| Trouble::Never(format!("Jira lets nobody create an issue in {project} with this key.")))
+    task.map(|t| id(&t["id"]))
+        .ok_or_else(|| Trouble::Never(format!("Jira lets nobody create an issue in {project} with this key.")))
 }
 /// Jira cannot be told twice without making two, so what was made before is looked for: by this
 /// account, lately, with this name.
 fn before(o: &Out, order: &Order, t: &TicketChange) -> Result<Option<String>, Trouble> {
-    let jql = format!("project = \"{}\" AND creator = currentUser() AND created >= \"-1d\"", order.within.replace(['"', '\\'], ""));
-    let found = write(o, "POST", "/rest/api/3/search/jql", &json!({ "jql": jql, "maxResults": 100, "fields": ["summary"] }))?;
+    let jql = format!(
+        "project = \"{}\" AND creator = currentUser() AND created >= \"-1d\"",
+        order.within.replace(['"', '\\'], "")
+    );
+    let found =
+        write(o, "POST", "/rest/api/3/search/jql", &json!({ "jql": jql, "maxResults": 100, "fields": ["summary"] }))?;
     let same = |i: &&Value| some(&i["fields"]["summary"]) == t.title;
     Ok(list(&found["issues"]).find(same).map(|i| id(&i["id"])))
 }
@@ -114,19 +121,31 @@ fn course(o: &Out, key: &str, stage: Stage, name: Option<&str>) -> Result<(), Tr
     }
     let all = get(o, &format!("/rest/api/3/issue/{key}/transitions"))?;
     let all: Vec<&Value> = list(&all["transitions"]).collect();
-    let to = all.iter().find(|t| called(&t["to"])).or_else(|| if fits(status) { None } else { all.iter().find(|t| fits(&t["to"])) });
+    let to = all
+        .iter()
+        .find(|t| called(&t["to"]))
+        .or_else(|| if fits(status) { None } else { all.iter().find(|t| fits(&t["to"])) });
     let to = to.or_else(|| if near(status) { None } else { all.iter().find(|t| near(&t["to"])) });
     match to {
         Some(t) => {
-            write(o, "POST", &format!("/rest/api/3/issue/{key}/transitions"), &json!({ "transition": { "id": id(&t["id"]) } }))?;
+            write(
+                o,
+                "POST",
+                &format!("/rest/api/3/issue/{key}/transitions"),
+                &json!({ "transition": { "id": id(&t["id"]) } }),
+            )?;
             Ok(())
         }
         None if near(status) => Ok(()),
-        None => Err(Trouble::Never("The workflow in Jira allows no way to this status from where the issue is.".into())),
+        None => {
+            Err(Trouble::Never("The workflow in Jira allows no way to this status from where the issue is.".into()))
+        }
     }
 }
 fn comment(o: &Out, order: &Order, on: &str, body: &str) -> Result<String, Trouble> {
-    let doc = json!({ "body": adf::document(body) });
+    // Where customers write in, they would otherwise read what the team says among itself here.
+    let inside = json!([{ "key": "sd.public.comment", "value": { "internal": true } }]);
+    let doc = json!({ "body": adf::document(body), "properties": inside });
     if let Some(key) = &order.key {
         write(o, "PUT", &format!("/rest/api/3/issue/{on}/comment/{}", key.trim_start_matches("comment ")), &doc)?;
         return Ok(key.clone());

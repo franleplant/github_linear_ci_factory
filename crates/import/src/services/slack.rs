@@ -13,9 +13,25 @@ const MANY: usize = 1000;
 const LARGEST: u64 = 256 << 20;
 /// What Slack itself says in a channel when something about it changes.
 const NOTICES: [&str; 20] = [
-    "channel_join", "channel_leave", "channel_topic", "channel_purpose", "channel_name", "channel_archive",
-    "channel_unarchive", "channel_convert_to_private", "group_join", "group_leave", "group_topic", "group_purpose",
-    "group_name", "group_archive", "group_unarchive", "pinned_item", "unpinned_item", "tombstone", "bot_add",
+    "channel_join",
+    "channel_leave",
+    "channel_topic",
+    "channel_purpose",
+    "channel_name",
+    "channel_archive",
+    "channel_unarchive",
+    "channel_convert_to_private",
+    "group_join",
+    "group_leave",
+    "group_topic",
+    "group_purpose",
+    "group_name",
+    "group_archive",
+    "group_unarchive",
+    "pinned_item",
+    "unpinned_item",
+    "tombstone",
+    "bot_add",
     "bot_remove",
 ];
 
@@ -43,7 +59,8 @@ pub fn read(file: impl Read + Seek, after: Option<&str>) -> Result<Batch, String
     // Some programs put everything in one more folder.
     let users = names.iter().filter(|n| *n == "users.json" || n.ends_with("/users.json")).min_by_key(|n| n.len());
     let top = users.ok_or(not)?.trim_end_matches("users.json").to_owned();
-    let mut e = Export { zip: &mut zip, top, channels: BTreeMap::new(), people: BTreeMap::new(), out: Batch::default() };
+    let mut e =
+        Export { zip: &mut zip, top, channels: BTreeMap::new(), people: BTreeMap::new(), out: Batch::default() };
     e.lists(after.is_none())?;
     let days: Vec<&String> = names.iter().filter(|n| e.channel_of(n).is_some()).collect();
     let mut at: usize = after.and_then(|a| a.parse().ok()).unwrap_or(0);
@@ -71,7 +88,8 @@ struct Export<'a, F> {
 impl<F: Read + Seek> Export<'_, F> {
     fn channel_of(&self, file: &str) -> Option<&(String, String)> {
         let (folder, day) = file.strip_prefix(&self.top)?.split_once('/')?;
-        let is_day = day.strip_suffix(".json").is_some_and(|d| d.len() == 10 && d.starts_with(|c: char| c.is_ascii_digit()));
+        let is_day =
+            day.strip_suffix(".json").is_some_and(|d| d.len() == 10 && d.starts_with(|c: char| c.is_ascii_digit()));
         if is_day { self.channels.get(folder) } else { None }
     }
     /// Nothing if there is no such file, because Slack only writes some of them for some plans.
@@ -88,7 +106,8 @@ impl<F: Read + Seek> Export<'_, F> {
     fn lists(&mut self, first: bool) -> Result<(), String> {
         for u in list(&self.json(&format!("{}users.json", self.top))?) {
             let p = &u["profile"];
-            let name = some(&p["real_name"]).or(some(&p["display_name"])).or(some(&u["real_name"])).or(some(&u["name"]));
+            let name =
+                some(&p["real_name"]).or(some(&p["display_name"])).or(some(&u["real_name"])).or(some(&u["name"]));
             let id = text(&u["id"]);
             let person = Person {
                 key: format!("slack:{id}"),
@@ -166,7 +185,11 @@ impl<F: Read + Seek> Export<'_, F> {
         let id = some(&m["user"]).or(some(&m["bot_id"]))?;
         let name = some(&about["real_name"]).or(some(&m["username"])).or(some(&m["bot_profile"]["name"]));
         // Someone of another workspace, or a program.
-        Some(self.met(Person { key: format!("slack:{id}"), name: name.unwrap_or_else(|| "A program".into()), email: None }))
+        Some(self.met(Person {
+            key: format!("slack:{id}"),
+            name: name.unwrap_or_else(|| "A program".into()),
+            email: None,
+        }))
     }
 
     fn day(&mut self, file: &str) -> Result<(), String> {
@@ -194,11 +217,9 @@ impl<F: Read + Seek> Export<'_, F> {
                     Some(url) if f["is_external"] == true => {
                         body = format!("{body}\n\n[{}]({url})", name.replace(['[', ']'], "")).trim().to_owned();
                     }
-                    Some(url) if url.starts_with("https://") => files.push(Attached {
-                        url,
-                        name: some(&f["name"]).unwrap_or(name),
-                        size: f["size"].as_u64(),
-                    }),
+                    Some(url) if url.starts_with("https://") => {
+                        files.push(Attached { url, name: some(&f["name"]).unwrap_or(name), size: f["size"].as_u64() })
+                    }
                     _ => self.out.missed.push(Missed {
                         key: format!("#{channel}"),
                         part: Some(name),
@@ -409,8 +430,14 @@ mod tests {
         for (slack, want) in [
             ("*Ship it* now, 2*3*4", "**Ship it** now, 2*3*4"),
             ("~old~ a ~ b", "~~old~~ a ~ b"),
-            ("<https://x.example/a?b=1&amp;c=2|here> and <https://x.example>", "[here](https://x.example/a?b=1&c=2) and https://x.example"),
-            ("<@U1><@U1> in <#C1|ops>, <#C9|old> <!channel> <@U9>", "@slack:U1 @slack:U1 in #slack:C1, #old channel someone"),
+            (
+                "<https://x.example/a?b=1&amp;c=2|here> and <https://x.example>",
+                "[here](https://x.example/a?b=1&c=2) and https://x.example",
+            ),
+            (
+                "<@U1><@U1> in <#C1|ops>, <#C9|old> <!channel> <@U9>",
+                "@slack:U1 @slack:U1 in #slack:C1, #old channel someone",
+            ),
             (":tada: at 10:30, :shipit-x:", "🎉 at 10:30, :shipit-x:"),
             (":+1::skin-tone-2: ok", "👍 ok"),
             ("run `a *b* &lt;c&gt;` ```x &amp; y``` done", "run `a *b* <c>`\n```\nx & y\n```\n done"),

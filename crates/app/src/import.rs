@@ -5,8 +5,8 @@ use ::import::item::{Course, Data, Item, Link, PullCourse, Stage, Verdict, What}
 use ::import::services::send::{self, Change, Opening, Telling, TicketChange};
 use ::import::write::Into;
 use ::import::{Ready, Target, Targets};
-use chat::model::Message;
 use chat::arrive::Seen;
+use chat::model::Message;
 use code::arrive::{self as repositories, ArrivingRelease, Fetched, Source};
 use kernel::*;
 use pulls::arrive::{self as proposals, ArrivingReview, LinesThere, MergedThere};
@@ -139,7 +139,9 @@ fn belongs(v: &View, to: &Into, subject: &str) -> Result<bool, Fault> {
 /// key of that repository.
 fn begun(v: &View, to: &Into, id: u64) -> Result<Option<(pulls::Pull, String)>, Fault> {
     let since = to.import.step.as_ref().map(|s| s.at);
-    let Some(p) = v.get::<pulls::Pull>(&id)?.filter(|p| since.is_some_and(|s| p.created_at >= s)) else { return Ok(None) };
+    let Some(p) = v.get::<pulls::Pull>(&id)?.filter(|p| since.is_some_and(|s| p.created_at >= s)) else {
+        return Ok(None);
+    };
     if p.from.repo != p.repo || !matches!(p.state, pulls::State::Open | pulls::State::Draft) {
         return Ok(None);
     }
@@ -591,7 +593,10 @@ impl Target for Areas {
                     // Someone who is not there cannot be chosen there.
                     "assignee" => assignee.is_some() || a.assignee.is_none(),
                     "due" => a.due.is_some() || !new,
-                    f => matches!(f, "title" | "description" | "category" | "status" | "priority" | "labels" | "estimate"),
+                    f => matches!(
+                        f,
+                        "title" | "description" | "category" | "status" | "priority" | "labels" | "estimate"
+                    ),
                 });
                 let has = |f: &str| fields.contains_key(f);
                 Ok(Telling::Tell(Change::Ticket(Box::new(TicketChange {
@@ -643,14 +648,21 @@ impl Target for Areas {
             }
             What::Review => {
                 let (p, r) = review(subject)?;
-                let Some(r) = v.get::<pulls::model::Review>(&(p, r))?.filter(|_| new) else { return Ok(Telling::Nothing) };
+                let Some(r) = v.get::<pulls::model::Review>(&(p, r))?.filter(|_| new) else {
+                    return Ok(Telling::Nothing);
+                };
                 let Some(on) = key(&pulls::model::subject(p))? else { return Ok(Telling::Nothing) };
                 let verdict = match r.verdict {
                     pulls::model::Verdict::Approve => Verdict::Approve,
                     pulls::model::Verdict::RequestChanges => Verdict::RequestChanges,
                     pulls::model::Verdict::Comment => Verdict::Comment,
                 };
-                Ok(Telling::Tell(Change::Review { on, verdict, text: signed(&r.by.member, &r.text)?, commit: r.head.to_string() }))
+                Ok(Telling::Tell(Change::Review {
+                    on,
+                    verdict,
+                    text: signed(&r.by.member, &r.text)?,
+                    commit: r.head.to_string(),
+                }))
             }
             _ => Ok(Telling::Nothing),
         }
