@@ -134,3 +134,12 @@ covers = "code"
 file = "crates/kernel/tests/kernel.rs"
 check = "a_timer_rings_once_and_a_broken_one_is_put_off"
 limits = "One fixed history. The loop in the server that rings them is only exercised by the recordings."
+
+[[claim]]
+supports = ["G11", "WF-15"]
+claim = "A command carried out for a run shares one commit with the run's own record of it, and has no more access than the run."
+level = "tested"
+covers = "code"
+file = "crates/kernel/tests/kernel.rs"
+check = "a_command_within_something_larger_shares_its_commit"
+limits = "Four fixed cases."
