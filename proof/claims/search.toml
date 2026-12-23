@@ -69,6 +69,7 @@ covers = "code"
 file = "web/e2e/your-trace.spec.ts"
 check = "a ticket shows who asked for it and what came of it"
 limits = "One story, in one browser."
+completes = true
 
 [[claim]]
 supports = ["NAV-6", "G8"]
@@ -123,6 +124,7 @@ covers = "code"
 file = "web/e2e/work-questions.spec.ts"
 check = "a question is answered from what someone can read, with its sources, or not at all"
 limits = "One story in one browser, with a stand-in that plays the model."
+completes = true
 
 [[claim]]
 supports = ["NAV-8", "CHAT-7", "CODE-12", "G8"]
@@ -186,6 +188,7 @@ covers = "code"
 file = "web/e2e/your-search.spec.ts"
 check = "code is found beside everything else"
 limits = "One story in one browser, with one small repository. Agents look through code with an operation of its own. Filters for state, person and time leave code out."
+completes = true
 
 [[claim]]
 supports = ["NAV-12"]
