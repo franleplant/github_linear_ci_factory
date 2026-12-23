@@ -13,7 +13,7 @@ import { AskForTickets } from "./Proposals";
 import { Suggestions } from "./Triage";
 import { TicketFields, cleared, fieldsOf } from "./fields";
 import { sentence } from "./history";
-import { State, TicketRows, categories, cycleName, dayName, isClosed, priorities, useFlow } from "./state";
+import { OwnValue, State, TicketRows, categories, cycleName, dayName, isClosed, priorities, useFlow } from "./state";
 import type { Detail, Ticket } from "./types";
 
 const kinds: [LinkKind, string][] = [
@@ -385,6 +385,7 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
           ...(x.labels.length ? [[t("Labels"), <span key="labels" className="ticket-meta">{x.labels.map((l) => <Tag key={l}><bdi>{l}</bdi></Tag>)}</span>] as [string, ReactNode]] : []),
           ...(x.due ? [[t("Due"), dayName(x.due)] as [string, ReactNode]] : []),
           ...(x.estimate != null ? [[t("Estimate"), String(x.estimate)] as [string, ReactNode]] : []),
+          ...(flow?.fields ?? []).filter((f) => x.fields[f.id] != null).map((f): [string, ReactNode] => [f.name, <OwnValue key={f.id} type={f.type} value={x.fields[f.id]} />]),
           ...(x.hold?.until ? [[t("Held until"), <Time key="until" at={x.hold.until} style="clock" />] as [string, ReactNode]] : []),
           ...(x.put_off ? [[t("Put off until"), <Time key="off" at={x.put_off} />] as [string, ReactNode]] : []),
           [t("Added by"), x.created_by.member ? <By key="who" of={x.created_by} /> : t("Someone outside")],
@@ -425,7 +426,7 @@ function Actions(p: { detail: Detail; mine: number | undefined }) {
         submit={t("Save")}
         icon={<Pencil aria-hidden="true" />}
         editing={`ticket:${x.id}`}
-        input={(form) => ({ ticket: x.id, ...fieldsOf(form), clear: cleared(form) })}
+        input={(form) => ({ ticket: x.id, ...fieldsOf(form, flow, x.fields), clear: cleared(form) })}
       >
         <TicketFields flow={flow} ticket={x} />
       </FormButton>
@@ -563,7 +564,7 @@ export function One() {
                 <ul className="plain">
                   {d.pulls.map((pull) => (
                     <li key={pull.id}>
-                      <Reference subject={`pull:${pull.id}`} /> <Stands state={pull.state} />
+                      <Reference subject={`pull:${pull.id}`} plain /> <Stands state={pull.state} />
                     </li>
                   ))}
                 </ul>

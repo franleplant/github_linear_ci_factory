@@ -61,6 +61,7 @@ covers = "code"
 file = "crates/rules/src/tickets.rs"
 check = "events_only_make_listed_moves"
 limits = "All inputs, for one event. Moves that people make by hand are held to the same table when they are saved."
+completes = true
 
 [[claim]]
 supports = ["PLAN-10", "TKT-3"]
@@ -544,7 +545,8 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/upkeep.rs"
 check = "a_fact_is_shown_only_to_those_who_can_read_everything_it_came_from"
-limits = "The places are those named when it is saved. Places that were removed since hide the fact from everyone."
+limits = "The places are those named when it is saved. Once one of them is removed nobody can read it any more, so the fact is hidden from everyone."
+completes = true
 
 [[claim]]
 supports = ["PLAN-12"]
@@ -598,7 +600,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/documents.rs"
 check = "a_comment_stays_on_its_words_and_can_be_settled"
-limits = "One document. Nobody is told about a reply yet."
+limits = "One document. Who is told about an answer is checked with the inbox."
 
 [[claim]]
 supports = ["PLAN-11", "PLAN-6"]
@@ -854,7 +856,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/upkeep.rs"
 check = "a_repeating_ticket_that_can_no_longer_be_created_says_why_and_comes_back_when_it_is_put_right"
-limits = "An assignee who left. Projects, cycles and types that are gone go the same way and are not in the test. The team sees it where schedules are listed, and nobody is sent a message."
+limits = "An assignee who left. Projects, cycles and types that are gone go the same way and are not in the test."
 
 [[claim]]
 supports = ["PLAN-12", "NAV-3"]
@@ -912,3 +914,31 @@ file = "crates/sim/tests/pulls.rs"
 check = "a_stack_and_its_tickets_never_wait_for_each_other_in_a_circle"
 limits = "A stack of two in one repository, with one link between the two tickets."
 completes = true
+
+[[claim]]
+supports = ["PLAN-13", "NAV-3"]
+claim = "When a repeating ticket no longer comes, whoever set it up and those who manage the team get one notice, however many days go by, and it clears itself once the schedule is changed. One that is skipped because the last is still open tells nobody."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_talk.rs"
+check = "whoever_set_up_a_repeating_ticket_hears_that_it_no_longer_comes"
+limits = "One schedule, whose assignee left. That its owner lost access is told the same way and is not in the test."
+
+[[claim]]
+supports = ["TKT-1", "PLAN-11", "NAV-8"]
+claim = "A ticket's page has what it asks for, what it waited on, its pull request, the runs it started, its evidence, conversation and history. A document shows the pull request and the ticket it names by where they stand now, and follows them."
+level = "tested"
+covers = "code"
+file = "web/e2e/work-evidence.spec.ts"
+check = "a ticket shows all that came of it, and a document follows the pull request it names"
+limits = "One ticket and one document. It looks for each part once and not at every state a part can be in."
+completes = true
+
+[[claim]]
+supports = ["TKT-1"]
+claim = "A team adds typed fields of its own on screen. Its people fill them in when they add or edit a ticket, and the ticket shows them. An edit changes only the fields that were touched."
+level = "tested"
+covers = "code"
+file = "web/e2e/work-evidence.spec.ts"
+check = "a team adds fields of its own, and its tickets have them from then on"
+limits = "A choice, a number, a yes or no and a member. Text and dates use the same parts and are not in the script."

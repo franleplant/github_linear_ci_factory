@@ -2862,6 +2862,8 @@ export type MachineWork = {
   reach: (string)[];
   /** The contents to work on. */
   contents?: RepoContents | null;
+  /** The only files of those contents that the command is given, because its result is used again while they stay the same. All of them, if empty. */
+  only?: (string)[];
   /** When it has to have ended, in milliseconds since 1970. */
   until: number;
   /** Say something before this, or the step is given to another machine. */
@@ -6046,7 +6048,7 @@ export type WorkflowStep = {
   deploy?: StepDeploy | null;
   /** Keeps the command running for people to try, such as the shop as a pull request changes it. The step ends once the port answers. The copy is closed when a newer one is ready, and when the pull request or branch is. */
   preview?: StepPreview | null;
-  /** Files in the repository that the command depends on, such as `src/**`. If they and everything else it is given are as in an earlier run, that result is used again. Name all of them: the command can read others, but a change to those is not noticed. */
+  /** Files in the repository that the command depends on, such as `src/**`. If they and everything else it is given are as in an earlier run, that result is used again. Name all of them: the command is given these files and no others, and no Git history. Evidence that it makes stays current while they are the same. */
   reuse?: (string)[];
   /** A step that is shared: `NAME@VERSION` from the catalog, such as `node-test@1`. It takes the place of what this step does. What it needs has to be in `may`. */
   uses?: string | null;
@@ -13467,6 +13469,29 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
+  /** One ticket that a team creates on a schedule: what it says, its days, the tickets it made, and why none came the last time if something has to be changed. */
+  "recurring.get": { input: {
+  schedule: string;
+}; output: {
+  id: string;
+  team: string;
+  title: string;
+  set: unknown;
+  rhythm: Rhythm;
+  /** The first day, from which the rhythm is counted. */
+  from: string;
+  /** The next day on which a ticket is created. Days begin at midnight UTC. */
+  next: string;
+  /** Skip a time while the ticket before is still open. */
+  wait: boolean;
+  paused: boolean;
+  owner: string;
+  /** The tickets it made, latest first, 20 at most. */
+  made: (string)[];
+  /** Why no ticket came the last time, if something has to be changed first. */
+  problem?: string | null;
+  origin: Origin;
+} };
   /** The tickets a team creates on a schedule, by when the next one comes. */
   "recurring.list": { input: {
   team: string;
@@ -17275,6 +17300,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "queue.resume": { title: "Resume merge queue", about: "Lets a paused queue go on where it was.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
   "queue.set": { title: "Change queue settings", about: "Sets how many entries are tested together, how long they wait for company, how often a failed check is tried again, and the other limits. Leave out what stays.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text","most":"json","least":"json","wait_minutes":"json","at_once":"json","retries":"json","overtakes":"json","failures":"json","test_minutes":"json"} },
   "queue.thaw": { title: "End freeze", about: "Lets the queue merge again before the freeze would have ended.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
+  "recurring.get": { title: "Repeating ticket", about: "One ticket that a team creates on a schedule: what it says, its days, the tickets it made, and why none came the last time if something has to be changed.", query: true, destructive: false, needs: ["schedule"], fields: {"schedule":"text"} },
   "recurring.list": { title: "Repeating tickets", about: "The tickets a team creates on a schedule, by when the next one comes.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "recurring.remove": { title: "Stop repeating", about: "Removes a schedule. The tickets it created stay.", query: false, destructive: true, needs: ["schedule"], fields: {"schedule":"text"} },
   "recurring.save": { title: "Repeat a ticket", about: "Creates a ticket like this one again and again, on the days you say. Give the identifier of a schedule to change it.", query: false, destructive: false, needs: ["team","title","rhythm"], fields: {"schedule":"text","team":"text","title":"text","set":"json","rhythm":"json","from":"text","wait":"flag","paused":"flag"} },

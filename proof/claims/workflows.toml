@@ -376,7 +376,7 @@ level = "tested"
 covers = "code"
 file = "crates/server/tests/git.rs"
 check = "results_are_used_again_tried_again_and_explained"
-limits = "Files that a step reads without naming them are not noticed. Explanations go by signs of common tools, and are marked as suggestions. The merge queue does not pass cases on yet."
+limits = "Explanations go by signs of common tools, and are marked as suggestions. The merge queue does not pass cases on yet."
 
 [[claim]]
 supports = ["CI-4", "ACC-14"]
@@ -1019,7 +1019,7 @@ level = "tested"
 covers = "code"
 file = "crates/server/tests/git.rs"
 check = "results_are_used_again_tried_again_and_explained"
-limits = "The author names the files. A command that reads others is not noticed."
+limits = "The author names the files. That the command is given no others is tried with the real runner."
 
 [[claim]]
 supports = ["CI-5"]
