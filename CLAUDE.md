@@ -16,5 +16,6 @@ Rules that are easy to miss:
 - No clock, randomness, threads, or unordered maps in product crates.
 - The web app talks to the server only through `web/src/api/client.ts`. After changing an operation, run `cargo xtask generate`.
 - New operations are visible to people and agents. Write `TITLE`, `ABOUT`, and refusals in plain words that say what to do next.
+- Recordings for people are made with `scripts/record.sh`, at a human pace and with captions, never at test speed. See Recordings in `docs/BUILD.md`.
 - Say what a check does not cover. `limits` in a claim is never "none".
 - While fixing a failure, run only the stage that failed: `scripts/check.sh rust`, `postgres`, `kani`, `web`, `e2e`, `spec`, `evidence`.

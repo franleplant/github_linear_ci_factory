@@ -1,12 +1,14 @@
 // What a recording needs: signing in, and an agent that works only through MCP.
 import { createHash, randomBytes } from "node:crypto";
-import { type APIRequestContext, type Page, expect } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
+import { expect, say } from "./film";
 
 export const org = process.env.E2E_ORG ?? "acme";
 const owner = process.env.E2E_TOKEN ?? "";
 
 export async function signIn(page: Page): Promise<void> {
   await page.goto("/");
+  await say(page, "Signing in.");
   await page.getByLabel("Organization").fill(org);
   await page.getByLabel("Access token").fill(owner);
   await page.getByRole("button", { name: "Sign in" }).click();

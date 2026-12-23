@@ -30,6 +30,9 @@ jobs:
           key: ${{ matrix.stage }}-${{ hashFiles('Cargo.lock', 'flake.lock', 'rust-toolchain.toml') }}
           restore-keys: ${{ matrix.stage }}-
       - run: scripts/check.sh ${{ matrix.stage }}
+      # Films take minutes, so they are made once for each change that reached main.
+      - if: github.ref == 'refs/heads/main' && matrix.stage == 'e2e'
+        run: scripts/record.sh
       - if: always() && matrix.stage == 'e2e'
         uses: actions/upload-artifact@v4
         with:

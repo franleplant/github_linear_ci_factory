@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Records the web app against the real server and a real, empty Postgres. Recordings and
-# screenshots go to evidence-out/. Arguments go to Playwright.
+# Runs the browser scripts at full speed against the real server and a real, empty Postgres.
+# Screenshots go to evidence-out/. Arguments go to Playwright. To make films, use record.sh.
 set -euo pipefail
 . "$(dirname "$0")/env.sh"
 cd "$(dirname "$0")/.."
