@@ -44,7 +44,7 @@ operation!(Set: SetIn => Policy, "evidence.set_policy", "Change evidence setting
 impl Command for Set {
     fn run(tx: &mut Tx, i: SetIn) -> Result<Policy, Fault> {
         let repo = (links(tx)?.repository)(tx, &i.repo)?.id;
-        tx.allow(Action::ChangePolicy, &Scope::repo(&repo))?;
+        tx.allow(Action::ChangeRules, &Scope::repo(&repo))?;
         for t in &i.settings.trusted {
             if tx.get::<Member>(&t.member)?.is_none() {
                 return Err(Fault::not_found("such member to accept reports from"));
