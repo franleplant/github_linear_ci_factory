@@ -7,12 +7,14 @@ use files::store::Files;
 use kernel::log::sha256_hex;
 use kernel::store::MemStore;
 use kernel::*;
+use objects::Oid;
 use serde_json::{Value, json};
 use sim::world;
 use std::sync::Arc;
 
 struct Org {
     engine: Engine,
+    files: Files,
     owner: String,
     /// It manages the team `core`, and uses workflows and tickets.
     agent: String,
@@ -22,9 +24,10 @@ const AGENT: &str =
 
 impl Org {
     fn new() -> Self {
-        let engine = app::engine(Arc::new(MemStore::default()), Files::memory());
+        let files = Files::memory();
+        let engine = app::engine(Arc::new(MemStore::default()), files.clone());
         let owner = world::found(&engine, "r").owner;
-        let mut o = Org { engine, owner, agent: String::new() };
+        let mut o = Org { engine, files, owner, agent: String::new() };
         o.ok("access.create_team", json!({ "name": "Other", "handle": "other" }));
         o.ok("machines.add", json!({ "place": "org", "name": "M", "hash": sha256_hex(b"key") }));
         o.agent = id(&o.ok("agents.save", json!({ "text": AGENT }))["agent"]);
@@ -250,4 +253,107 @@ fn a_workflow_pauses_with_the_agent_that_made_it_and_goes_on_with_it() {
     o.ok("agents.stop_all", json!({ "place": "team:core" }));
     assert_eq!(o.state(&run), "paused");
     assert!(o.ask(&o.owner, "workflows.start", json!({ "workflow": kept })).is_err());
+}
+
+/// A repository whose workflow makes tickets in the teams that its text names.
+struct Site {
+    o: Org,
+    repo: String,
+}
+impl Site {
+    /// With what the owner pushed.
+    fn new(teams: &[&str]) -> (Self, Oid) {
+        let o = Org::new();
+        let repo = id(&o.ok("code.create", json!({ "name": "site" })));
+        let s = Site { o, repo };
+        let first = s.push(&s.o.owner, "main", None, &tickets(teams));
+        if let Some(waits) = s.waits() {
+            s.o.accept(&s.o.owner, &s.workflow(), waits["version"].as_u64().unwrap()).unwrap();
+        }
+        assert_eq!(s.waits(), None);
+        (s, first)
+    }
+    fn push(&self, who: &str, branch: &str, onto: Option<Oid>, text: &str) -> Oid {
+        let files = [(".forge/workflows/tickets.toml", text)];
+        let (from, parents) = (if branch == "main" { onto } else { None }, Vec::from_iter(onto));
+        let p = world::Pushing { repo: &self.repo, branch, from, parents: &parents, files: &files };
+        world::push(&self.o.engine, &self.o.files, "r", &Actor::member(who, "git"), &p, 10).unwrap()
+    }
+    fn kept(&self) -> Value {
+        self.o.ok("workflows.in_code", json!({ "repo": self.repo }))["files"][0].clone()
+    }
+    fn workflow(&self) -> String {
+        self.kept()["workflow"].as_str().unwrap().to_owned()
+    }
+    fn waits(&self) -> Option<Value> {
+        Some(self.kept()["waits"].clone()).filter(|w| !w.is_null())
+    }
+    fn write(&self, who: &str) {
+        let to = json!({ "member": who });
+        self.o.ok("access.give", json!({ "place": format!("repo:{}", self.repo), "to": to, "level": "write" }));
+    }
+    /// Has someone change the text on a branch and open a pull request for it.
+    fn propose(&self, who: &str, onto: Oid, text: &str) -> (Value, Oid) {
+        let head = self.push(who, "try", Some(onto), text);
+        let input =
+            json!({ "repo": self.repo, "branch": "try", "title": "Say it differently", "description": "Shorter." });
+        (self.o.by(who, "pulls.create", input)["pull"]["id"].clone(), head)
+    }
+}
+
+/// The same holds for a workflow in a repository, by who pushed what is in it.
+#[test]
+fn a_change_in_the_code_waits_if_its_author_may_do_less_than_the_workflow() {
+    let (s, first) = Site::new(&["core", "other"]);
+    let (o, w) = (&s.o, s.workflow());
+    let ana = o.person("Ana", &[("core", "write")]);
+    s.write(&ana);
+    let text = tickets(&["core", "other"]).replace("From it", "By Ana");
+    // It widens nothing, and would still make tickets for Ana where she cannot.
+    s.push(&ana, "main", Some(first), &text);
+    let waits = s.waits().unwrap();
+    assert_eq!((&waits["widens"], &waits["beyond"]), (&json!([]), &json!(["Change things in team:other"])), "{waits}");
+    assert_eq!(o.page(&w)["workflow"]["version"], 1);
+    o.accept(&o.owner, &w, waits["version"].as_u64().unwrap()).unwrap();
+    assert_eq!((s.waits(), &o.page(&w)["workflow"]["version"]), (None, &waits["version"]));
+    // One that can do no more than she can goes through, and stays within her from then on.
+    let (s, first) = Site::new(&["core"]);
+    let (o, w) = (&s.o, s.workflow());
+    let ana = o.person("Ana", &[("core", "write")]);
+    s.write(&ana);
+    let second = s.push(&ana, "main", Some(first), &tickets(&["core"]).replace("From it", "By Ana"));
+    assert_eq!(s.waits(), None);
+    s.push(&o.owner, "main", Some(second), &tickets(&["core", "other"]));
+    let waits = s.waits().unwrap();
+    assert_eq!(waits["widens"], json!(["It could change things in team:other."]));
+    o.accept(&o.owner, &w, waits["version"].as_u64().unwrap()).unwrap();
+    assert_eq!(o.held_back(&w), Vec::<String>::new());
+}
+
+/// Whoever wrote it on a branch counts, and not only whoever merges it. Approving the pull request does not
+/// lend the workflow what the approver may do, because nothing there says that it would.
+#[test]
+fn an_agent_counts_for_what_it_wrote_on_a_branch_until_a_person_accepts_it() {
+    let (s, first) = Site::new(&["core", "other"]);
+    let (o, w) = (&s.o, s.workflow());
+    s.write(&o.agent);
+    let text = tickets(&["core", "other"]).replace("From it", "By an agent");
+    let (pull, head) = s.propose(&o.agent, first, &text);
+    o.ok("pulls.approve", json!({ "pull": pull, "head": head }));
+    o.ok("pulls.merge", json!({ "pull": pull, "head": head }));
+    let waits = s.waits().unwrap();
+    assert_eq!(waits["beyond"], json!(["Change things in team:other"]));
+    assert_eq!(o.page(&w)["workflow"]["version"], 1);
+    o.accept(&o.owner, &w, waits["version"].as_u64().unwrap()).unwrap();
+    let page = o.page(&w);
+    assert_eq!((s.waits(), &page["authors"]["agents"]), (None, &json!([])));
+    assert!(page["version"]["text"].as_str().unwrap().contains("By an agent"));
+    // One that does nothing that the agent may not goes through, and pauses with it.
+    let (s, first) = Site::new(&["core"]);
+    let o = &s.o;
+    s.write(&o.agent);
+    let (pull, head) = s.propose(&o.agent, first, &tickets(&["core"]).replace("From it", "By an agent"));
+    o.ok("pulls.merge", json!({ "pull": pull, "head": head }));
+    let page = o.page(&s.workflow());
+    assert_eq!((s.waits(), &page["authors"]["agents"]), (None, &json!([o.agent])));
 }
