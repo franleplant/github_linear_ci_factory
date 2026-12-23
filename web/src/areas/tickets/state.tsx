@@ -2,7 +2,7 @@
 import type { Brief, Category, ProposalState, Ticket } from "../../api/ops.gen";
 import { useRead } from "../../api/client";
 import { plural, shortDate, t } from "../../text";
-import { type Mark, Row, Rows, StatusMark, Tag, type Tone, useNames } from "../../ui";
+import { type Mark, Reference, Row, Rows, StatusMark, Tag, type Tone, Who, useNames } from "../../ui";
 import type { Flow } from "./types";
 
 export const priorities = [t("Urgent"), t("High"), t("Normal"), t("Low"), t("Lowest")];
@@ -23,6 +23,8 @@ export const isClosed = (c: Category): boolean => c === "done" || c === "cancell
 export function useFlow(team: string) {
   return useRead("teams.workflow", { team }, team !== "").data as Flow | undefined;
 }
+
+export const useMe = (): string | undefined => useRead("access.me", {}).data?.id;
 
 export type Any = Pick<Brief, "category" | "status" | "team"> & { waiting?: boolean; holder?: string | null; hold?: Ticket["hold"] };
 
@@ -56,33 +58,75 @@ export function State(p: { ticket: Any }) {
 const today = (): string => new Date().toISOString().slice(0, 10);
 export const dayName = (day: string): string => shortDate(new Date(`${day}T12:00:00`).getTime());
 
-/** What is worth knowing about a ticket in a list, and nothing that is as usual. */
-function Meta(p: { ticket: Brief }) {
+/** Shown of each ticket unless someone chose otherwise, and only where it is not as usual. */
+export const usualFields = ["priority", "labels", "criteria", "rolled_over", "due"];
+
+const has: Record<string, (x: Brief) => boolean> = {
+  priority: (x) => x.priority < 2,
+  labels: (x) => x.labels.length > 0,
+  criteria: (x) => x.criteria > 0,
+  rolled_over: (x) => x.rolled_over > 0,
+  due: (x) => Boolean(x.due) && !isClosed(x.category),
+  assignee: (x) => Boolean(x.assignee) && !x.holder,
+  estimate: (x) => x.estimate != null,
+  project: (x) => Boolean(x.project),
+  cycle: (x) => Boolean(x.cycle),
+};
+const own = (x: Brief, field: string): unknown => (x.fields as Record<string, unknown>)[field];
+const known = (x: Brief, field: string): boolean => has[field]?.(x) ?? own(x, field) !== undefined;
+export const hasMeta = (x: Brief, fields = usualFields): boolean => fields.some((f) => known(x, f));
+export const cycleName = (id: string): string => t("Cycle {n}", { n: Number(id.slice(id.lastIndexOf("-") + 1)) });
+
+function Field(p: { ticket: Brief; field: string }) {
   const x = p.ticket;
-  return (
-    <span className="ticket-meta">
-      {x.priority < 2 && <Tag {...(x.priority === 0 ? { tone: "bad" as const } : {})}>{priorities[x.priority]}</Tag>}
-      {x.labels.map((l) => (
+  switch (p.field) {
+    case "priority":
+      return <Tag {...(x.priority === 0 ? { tone: "bad" as const } : {})}>{priorities[x.priority]}</Tag>;
+    case "labels":
+      return x.labels.map((l) => (
         <Tag key={l}>
           <bdi>{l}</bdi>
         </Tag>
-      ))}
-      {x.criteria > 0 && (
-        <span className="tabular">{t("{supported} of {n} supported", { supported: x.supported, n: x.criteria })}</span>
-      )}
-      {x.rolled_over > 0 && <Tag tone="wait">{plural(x.rolled_over, { one: "Rolled over once", other: "Rolled over {n} times" })}</Tag>}
-      {x.due && !isClosed(x.category) && <Tag {...(x.due < today() ? { tone: "bad" as const } : {})}>{t("Due {day}", { day: dayName(x.due) })}</Tag>}
+      ));
+    case "criteria":
+      return <span className="tabular">{t("{supported} of {n} supported", { supported: x.supported, n: x.criteria })}</span>;
+    case "rolled_over":
+      return <Tag tone="wait">{plural(x.rolled_over, { one: "Rolled over once", other: "Rolled over {n} times" })}</Tag>;
+    case "due":
+      return <Tag {...((x.due ?? "") < today() ? { tone: "bad" as const } : {})}>{t("Due {day}", { day: dayName(x.due ?? "") })}</Tag>;
+    case "assignee":
+      return <Who id={x.assignee ?? ""} />;
+    case "estimate":
+      return <span className="tabular">{t("Estimated at {n}", { n: x.estimate ?? 0 })}</span>;
+    case "project":
+      return <Reference subject={`project:${x.project}`} plain />;
+    case "cycle":
+      return <span>{cycleName(x.cycle ?? "")}</span>;
+    default:
+      return (
+        <Tag>
+          <bdi>{String(own(x, p.field))}</bdi>
+        </Tag>
+      );
+  }
+}
+export function Meta(p: { ticket: Brief; fields?: string[] }) {
+  return (
+    <span className="ticket-meta">
+      {(p.fields ?? usualFields)
+        .filter((f) => known(p.ticket, f))
+        .map((f) => (
+          <Field key={f} ticket={p.ticket} field={f} />
+        ))}
     </span>
   );
 }
 
-const hasMeta = (x: Brief): boolean => x.priority < 2 || x.labels.length > 0 || x.criteria > 0 || x.rolled_over > 0 || (Boolean(x.due) && !isClosed(x.category));
-
-export function TicketRows(p: { label: string; tickets: Brief[] }) {
+export function TicketRows(p: { label: string; tickets: Brief[]; fields?: string[] }) {
   return (
     <Rows label={p.label}>
       {p.tickets.map((x) => (
-        <Row key={x.id} id={x.id} title={x.title} to={`/tickets/t/${x.id}`} meta={hasMeta(x) && <Meta ticket={x} />} status={<State ticket={x} />} />
+        <Row key={x.id} id={x.id} title={x.title} to={`/tickets/t/${x.id}`} meta={hasMeta(x, p.fields) && <Meta ticket={x} {...(p.fields ? { fields: p.fields } : {})} />} status={<State ticket={x} />} />
       ))}
     </Rows>
   );

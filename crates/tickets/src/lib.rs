@@ -7,6 +7,7 @@
 pub mod bulk;
 pub mod compact;
 pub mod context;
+pub mod cycles;
 pub mod dates;
 pub mod flow;
 pub mod life;
@@ -16,9 +17,11 @@ pub mod model;
 pub mod offline;
 pub mod ops;
 pub mod outside;
+pub mod projects;
 pub mod proposals;
 pub mod templates;
 pub mod temporary;
+pub mod views;
 pub mod work;
 
 use kernel::Registry;
@@ -94,10 +97,31 @@ pub fn register(r: Registry) -> Registry {
         .command::<memory::Restore>()
         .command::<memory::Accept>()
         .query::<memory::Find>()
+        .query::<views::Show>()
+        .query::<views::ShowGraph>()
+        .command::<views::Save>()
+        .query::<views::Get>()
+        .query::<views::List>()
+        .command::<views::PinView>()
+        .command::<views::Remove>()
+        .query::<cycles::List>()
+        .query::<cycles::Get>()
+        .command::<projects::Create>()
+        .command::<projects::Edit>()
+        .command::<projects::Post>()
+        .query::<projects::Get>()
+        .query::<projects::List>()
+        .query::<projects::TicketsOf>()
+        .command::<projects::CreateInitiative>()
+        .command::<projects::EditInitiative>()
+        .query::<projects::GetInitiative>()
+        .query::<projects::Roadmap>()
+        .timer("tickets.cycle", cycles::ring)
         .timer("tickets.compact", compact::ring)
         .timer("tickets.hold", life::hold_may_end)
         .timer("tickets.date", links::date_came)
         .timer("tickets.temporary", temporary::over);
+    let r = projects::register_events(cycles::register_events(views::register_events(r)));
     let r = memory::register_events(proposals::register_events(templates::register_events(r)));
     flow::said::register_events(model::said::register_events(r))
 }

@@ -1,0 +1,16 @@
+.project-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
+.figures { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s5); color: var(--muted); }
+.forecast { font-size: var(--large); }
+.delays { display: grid; gap: var(--s2); padding-inline-start: var(--s5); }
+.milestones, .updates { list-style: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.milestones > li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--s4); align-items: center; min-block-size: var(--row); border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
+.updates > li { display: grid; gap: var(--s2); padding-block: var(--s3); border-block-end: 1px solid var(--line); min-inline-size: 0; }
+.updates header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); font-size: var(--small); }
+.updates time { color: var(--muted); }
+.several { display: grid; gap: var(--s2); }
+.milestone-fields { display: grid; gap: var(--s3); justify-items: start; padding: 0; border: 0; min-inline-size: 0; }
+.milestone-fields legend { font-size: var(--small); font-weight: 560; padding: 0; }
+.milestone-row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s2) var(--s3); inline-size: 100%; }
+.milestone-row > .field:first-of-type { flex: 1 1 180px; }
+.cycle-when { inline-size: 64px; flex: none; }
+@media (max-width: 720px) { .milestones > li { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; padding-block: var(--s2); } }

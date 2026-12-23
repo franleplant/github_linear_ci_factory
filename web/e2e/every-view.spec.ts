@@ -17,7 +17,7 @@ async function accessible(page: Page, where: string): Promise<void> {
 }
 const prefer = (page: Page, prefs: object) => page.addInitScript((p) => localStorage.setItem("prefs", JSON.stringify(p)), prefs);
 
-test.describe.configure({ mode: "parallel", timeout: 300_000 });
+test.describe.configure({ mode: "parallel", timeout: 600_000 });
 test.use({ video: "off", contextOptions: { reducedMotion: "reduce" } });
 
 test("every view meets WCAG 2.2 AA as far as a program can tell, light and dark", async ({ page }) => {
@@ -90,10 +90,11 @@ const failures = [
   { name: "a defect", state: "error", answer: refusal("broken", 500) },
   { name: "offline", state: "offline", answer: null },
 ];
-test("every view says so when it is loading, offline, broken or closed to the reader", async ({ page }) => {
+// In shares, side by side, because it opens each view many times, and there are ever more views.
+for (const share of [0, 1, 2]) test(`every view says so when it is loading, offline, broken or closed to the reader, share ${share + 1} of 3`, async ({ page }) => {
   const defects: string[] = [];
   page.on("pageerror", (e) => defects.push(`${page.url()}: ${e.message}`));
-  for (const { path, reads } of await views(page)) {
+  for (const { path, reads } of (await views(page)).filter((_, n) => n % 3 === share)) {
     const failing = async (ops: string[], answer: (typeof failures)[number]["answer"] | "never") => {
       await page.unrouteAll({ behavior: "ignoreErrors" });
       await page.route(new RegExp(`/api/${org}/(${ops.join("|").replaceAll(".", "\\.")})$`), async (route) => {
