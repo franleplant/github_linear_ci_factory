@@ -197,7 +197,7 @@ function Channel() {
                 }
               : {})}
             empty={
-              <Notice title={c.channel.kind === "direct" ? t("Only you can see this") : t("The beginning of {channel}", { channel: `#${c.name}` })}>
+              <Notice title={c.channel.kind === "direct" ? t("Nothing said yet") : t("The beginning of {channel}", { channel: `#${c.name}` })}>
                 <p>{c.channel.kind === "direct" ? (c.sponsors.length > 0 ? t("What is written here is seen by those in it, and by whoever answers for the agents.") : t("What is written here is seen by the people in it and nobody else.")) : c.channel.purpose ? <bdi>{c.channel.purpose}</bdi> : t("Write the first message below.")}</p>
               </Notice>
             }
