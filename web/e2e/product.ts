@@ -147,7 +147,8 @@ export class Agent {
 /** A second person, at another screen: invited by email, joins, and may write in a team. */
 export async function joinAs(page: Page, request: APIRequestContext, name: string, team: string): Promise<void> {
   const boss = Agent.owner(request);
-  const email = `${name.toLowerCase()}@example.com`;
+  // Other scripts may invite someone of the same name.
+  const email = `${name.toLowerCase()}.${randomBytes(4).toString("hex")}@example.com`;
   await boss.use("access_invite", { email });
   const link = /http\S+\/join\/\S+/.exec((await mail(email, /invited you/)).body)?.[0] ?? "";
   await Keys.on(page);
@@ -155,7 +156,6 @@ export async function joinAs(page: Page, request: APIRequestContext, name: strin
   await signUp(page, name, email);
   await page.getByRole("button", { name: `Join ${org}` }).click();
   await expect(page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true })).toBeVisible();
-  const { items } = await boss.use("access_members", {});
-  const member = items.find((m: { name: string }) => m.name === name);
-  await boss.use("access_give", { place: `team:${team}`, to: { member: member.id }, level: "write" });
+  const { output } = await (await page.request.post(`/api/v1/${org}/access.me`, { data: {} })).json();
+  await boss.use("access_give", { place: `team:${team}`, to: { member: output.id }, level: "write" });
 }

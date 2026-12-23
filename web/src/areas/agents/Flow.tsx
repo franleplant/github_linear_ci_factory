@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FlowDay, FlowItem, FlowLane, FlowStage, Ops } from "../../api/ops.gen";
-import { Act, By, Dialog, FormButton, Loaded, Menu, Notice, Reference, SelectField, Time, Who, usePlaces } from "../../ui";
+import { Act, By, Dialog, FormButton, Loaded, Menu, Notice, Reference, SelectField, Time, Who, useKind, usePlaces } from "../../ui";
 import { duration, fromServer, fullTime, number, plural, shortDate, t } from "../../text";
 import { AreaPage } from "./Agents";
 import { OpenFlags } from "./Flags";
@@ -73,16 +73,24 @@ function Numbers(p: { flow: FlowOut }) {
   );
 }
 
+/** What a run is about, by its name. What has neither a page nor a name people know is left out. */
+function About(p: { subject: string }) {
+  const { kind, id } = useKind(p.subject);
+  if (kind) return <Reference subject={p.subject} plain />;
+  const branch = p.subject.startsWith("ref:") && id.split("/refs/heads/")[1];
+  return branch ? <bdi className="mono small">{branch}</bdi> : null;
+}
+
 function Item(p: { item: FlowItem }) {
   const x = p.item;
   const agent = x.agents[0];
   return (
-    <li className="work" data-stage={x.stage}>
+    <li className="work finger" data-stage={x.stage}>
       <Link to={`/agents/run/${x.run}`} className="work-open">
         <RunMark state={x.state} />
-        <Time at={x.since} />
+        <Time at={x.since} style="age" />
       </Link>
-      {x.about && <Reference subject={x.about} plain />}
+      {x.about && !x.about.startsWith("workflow:") && <About subject={x.about} />}
       {agent && (
         <span className="small">
           <Who id={agent.agent} /> {agent.at && <span dir="auto">{agent.at}</span>}
@@ -94,6 +102,8 @@ function Item(p: { item: FlowItem }) {
   );
 }
 
+const busy = (l: FlowLane): boolean => l.items.some((i) => i.stage !== "done");
+
 function Lane(p: { lane: FlowLane }) {
   const { lane } = p;
   const done = lane.ended.succeeded + lane.ended.failed + lane.ended.cancelled;
@@ -101,10 +111,11 @@ function Lane(p: { lane: FlowLane }) {
     done > 0 && plural(done, { one: "{n} ended", other: "{n} ended" }),
     lane.ended.failed > 0 && plural(lane.ended.failed, { one: "{n} failed", other: "{n} failed" }),
     lane.usual_time != null && t("usually takes {time}", { time: duration(lane.usual_time) }),
-    lane.ended.cost > 0 && dollars(lane.ended.cost),
+    lane.ended.cost >= 500 && dollars(lane.ended.cost),
   ].filter(Boolean);
+  // Not a region of the page: there can be many, and two workflows can have the same name.
   return (
-    <section className="lane" aria-label={lane.place_name ? t("Work of {name} in {place}", { name: lane.name, place: lane.place_name }) : t("Work of {name}", { name: lane.name })}>
+    <article className="lane" aria-label={lane.place_name ? t("Work of {name} in {place}", { name: lane.name, place: lane.place_name }) : t("Work of {name}", { name: lane.name })}>
       <header>
         <h2>
           <Link to={lane.agent ? `/agents/a/${lane.agent}` : `/agents/w/${lane.workflow}`}>
@@ -116,10 +127,11 @@ function Lane(p: { lane: FlowLane }) {
       </header>
       <div className="stages">
         {stages.map(([stage, name]) => {
-          const items = lane.items.filter((i) => i.stage === stage);
+          // What ended is counted beside the name. The last few are enough to open one.
+          const items = lane.items.filter((i) => i.stage === stage).slice(0, stage === "done" ? 3 : undefined);
           return (
             <div key={stage} data-empty={items.length === 0}>
-              <h3 className="small muted">
+              <h3>
                 {name} {items.length > 0 && <span className="tabular">{number(stage === "done" ? done : items.length)}</span>}
               </h3>
               {items.length > 0 && (
@@ -133,7 +145,7 @@ function Lane(p: { lane: FlowLane }) {
           );
         })}
       </div>
-    </section>
+    </article>
   );
 }
 
@@ -211,9 +223,18 @@ export function Flow() {
                   <Days days={flow.days} />
                 </div>
                 {flow.cut && <p className="small muted">{t("There is more than can be counted here, so these numbers are too low. Choose a shorter period.")}</p>}
-                {flow.lanes.map((l) => (
-                  <Lane key={l.workflow} lane={l} />
-                ))}
+                <div className="lanes">
+                  <div className="lanes-head small muted" aria-hidden="true">
+                    <span>{t("Workflow")}</span>
+                    {stages.map(([stage, name]) => (
+                      <span key={stage}>{name}</span>
+                    ))}
+                  </div>
+                  {/* Those with work going on come first, and otherwise their order stays. */}
+                  {[...flow.lanes.filter(busy), ...flow.lanes.filter((l) => !busy(l))].map((l) => (
+                    <Lane key={l.workflow} lane={l} />
+                  ))}
+                </div>
               </>
             )}
           </div>

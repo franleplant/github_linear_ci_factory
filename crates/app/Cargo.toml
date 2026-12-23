@@ -30,4 +30,5 @@ evidence.workspace = true
 objects.workspace = true
 queue.workspace = true
 inbox.workspace = true
+exchanges.workspace = true
 find.workspace = true

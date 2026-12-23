@@ -85,4 +85,5 @@ It answers:
 ```sh
 FILE=$(plumbline files put prices.toml - --only id < prices.toml)
 FILE=$(PLUMBLINE_TOKEN=$SECRET plumbline files put tests.xml - --only id < tests.xml)
+STEPS=$(printf %s "$FILM" | PLUMBLINE_TOKEN=$SECRET plumbline files put film.json - --only id)
 ```

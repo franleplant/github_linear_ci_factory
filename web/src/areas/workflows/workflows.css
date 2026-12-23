@@ -3,7 +3,22 @@
 .run-meta { display: inline-flex; max-inline-size: 100%; flex-wrap: wrap; align-items: center; gap: 2px var(--s3); }
 .run-meta > span { display: inline-flex; flex-wrap: wrap; min-inline-size: 0; max-inline-size: 100%; align-items: center; gap: 0 0.35em; white-space: pre-wrap; overflow-wrap: anywhere; }
 .run-meta .workflows-about { display: block; min-inline-size: 0; max-inline-size: min(48ch, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.workflows-lead { min-inline-size: 104px; }
+.workflows-lead { display: inline-flex; align-items: center; min-inline-size: 104px; }
+/* In a list of runs the same fact stands in the same place on every line. */
+.row-end:has(> .meta > .run-columns) { flex: none; inline-size: min(68%, 780px); min-inline-size: 0; }
+.meta:has(> .run-columns) { inline-size: 100%; min-inline-size: 0; }
+.run-columns { display: grid; inline-size: 100%; grid-template-columns: minmax(0, 1fr) 72px 64px 72px; align-items: center; gap: 0 var(--s4); }
+.run-columns[data-place] { grid-template-columns: minmax(0, 1fr) 72px minmax(0, 120px) 64px 72px; }
+.run-columns > * { min-inline-size: 0; }
+.run-columns > .run-cause { display: flex; align-items: center; gap: 0.35em; white-space: pre-wrap; }
+.run-columns .workflows-about { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-columns > .run-place { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-columns > .run-took, .run-columns > time { text-align: end; white-space: nowrap; }
+@media (max-width: 1000px) {
+  .row-end:has(> .meta > .run-columns) { flex: 0 1 auto; inline-size: auto; max-inline-size: 100%; }
+  .run-columns, .run-columns[data-place] { display: flex; flex-wrap: wrap; gap: 2px var(--s3); }
+  .run-columns > :empty { display: none; }
+}
 .brings { list-style: none; padding: 0; display: grid; gap: var(--s2); }
 .brings > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s3); overflow-wrap: anywhere; }
 .workflows-plain, .workflows-steps, .workflows-files, .tests, .workflows-causes, .signs, .earlier, .approvals, .secrets, .budgets, .considered-list, .test-history { list-style: none; padding: 0; }
@@ -251,3 +266,9 @@
 .workflows-chain { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); margin: 0; padding: 0; list-style: none; color: var(--muted); }
 .workflows-chain li + li::before { content: "›"; margin-inline-end: var(--s2); }
 .workflows-chain li:last-child { color: var(--text); font-weight: 500; }
+
+.workflows-members {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}

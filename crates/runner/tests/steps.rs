@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use server::doors::Doors;
 use server::front::Front;
 use server::mail::Post;
+use server::pictures::Camera;
 use sim::script::Script;
 use sim::world;
 use std::path::{Path, PathBuf};
@@ -68,12 +69,12 @@ impl Site {
         let engine = Arc::new(
             engine.with(Vault::new(vec![[1; 32]]).unwrap()).with(front).with(doors).with(Minds(model.clone())),
         );
-        let boss = Actor::member(&world::found(&engine, "acme").owner, "api");
+        let boss = Actor { in_person: true, ..Actor::member(&world::found(&engine, "acme").owner, "api") };
         let host = Host::new(engine.clone(), &folder.join("copies")).unwrap();
         let app = server::http::router(engine.clone(), None).merge(server::git::routes(engine.clone(), Arc::new(host)));
         let app = app.layer(axum::middleware::from_fn_with_state(engine.clone(), server::doors::before));
         runtime.spawn(async { axum::serve(listener, app).await.unwrap() });
-        server::upkeep::start(&engine, Post::new(None, None, None).unwrap().into());
+        server::upkeep::start(&engine, Post::new(None, None, None).unwrap().into(), Camera::new(Some("off")));
         let machine = json!({ "place": "org", "name": "M", "hash": sha256_hex(KEY.as_bytes()) });
         let machine = world::ask(&engine, "acme", &boss, "machines.add", machine, None, server::now()).unwrap();
         let machine = machine.output["id"].as_str().unwrap().to_owned();
@@ -276,6 +277,7 @@ cat src/a.txt
 mkdir -p out/deep
 sh build.sh
 echo two > out/deep/two
+echo "The key is $TOKEN" > out/report.txt
 echo "$GREETING as $(id -u) on $COMMIT"
 echo "secret $TOKEN and $(echo -n "x$TOKEN" | base64)"
 echo "also $TOKEN" >&2
@@ -315,7 +317,10 @@ exit 3
     assert_eq!(step(&r, 0)["output"], json!({ "made": "out/app", "leak": "***" }));
     let files = s.must("runs.files", json!({ "run": run }));
     let names: Vec<_> = files["items"].as_array().unwrap().iter().map(|f| f["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["out/app", "out/deep/two"]);
+    assert_eq!(names, ["out/app", "out/deep/two", "out/report.txt"]);
+    // What a step keeps can be read by more people than may use its secrets.
+    let hidden = json!({ "hash": sha256_hex(b"The key is ***\n") });
+    assert_eq!(s.must("origin.find", hidden)["items"].as_array().unwrap().len(), 1);
 
     // CI-11: anyone who has the file can find out what made it, and check that with other tools.
     let hash = sha256_hex(b"built\n");

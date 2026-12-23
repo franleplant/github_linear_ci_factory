@@ -577,15 +577,40 @@ fn why_not(e: Option<rule::Evidence>, settled: Settled) -> Option<WhyNot> {
     })
 }
 
-/// One sentence about where a change stands (EV-2).
-pub fn summary(claims: &[Judged]) -> String {
+/// How many claims of a change come from tickets that the reader may not see. Only the number is told.
+pub fn hidden(v: &View, c: &Change, paths: &[String]) -> Result<u32, Fault> {
+    let count = |v: &View| -> Result<usize, Fault> {
+        let mut n = 0;
+        for k in claims::of_change(v, c, paths)? {
+            n += usize::from(claims::state(v, &c.repo, &k.id)?.withdrawn.is_none());
+        }
+        Ok(n)
+    };
+    let all = v.as_system("only how many there are is shown", |v| count(v))?;
+    Ok(all.saturating_sub(count(v)?) as u32)
+}
+
+/// Where a change stands, in a sentence or a few (EV-2). `hidden` is how many more claims it has that
+/// the reader may not see.
+pub fn summary(claims: &[Judged], hidden: u32) -> String {
     let said = |c: &Judged| Said {
         failing: c.standing.failing,
         supported: c.standing.supported,
         matched: c.standing.matched,
         disputed: c.state.disputed.is_some(),
     };
-    sentence(&claims.iter().map(said).collect::<Vec<_>>())
+    let said = claims.iter().map(said).collect::<Vec<_>>();
+    match (said.len(), hidden) {
+        (_, 0) => sentence(&said),
+        (0, n) => beyond(n),
+        (_, n) => format!("{} {}", sentence(&said), beyond(n)),
+    }
+}
+fn beyond(hidden: u32) -> String {
+    match hidden {
+        1 => "1 claim comes from a ticket that you cannot see, so ask someone who can how it stands.".into(),
+        n => format!("{n} claims come from tickets that you cannot see, so ask someone who can how they stand."),
+    }
 }
 /// What the sentence needs to know of a claim.
 #[derive(Clone, Copy, Debug)]

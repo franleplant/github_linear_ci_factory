@@ -370,6 +370,11 @@ impl<'a> View<'a> {
     pub fn level_for(&self, actor: &Actor, scope: &Scope) -> Result<Level, Fault> {
         Ok(access::decide(self.state, actor, scope)?.standing.level)
     }
+    /// Everything that whoever acts may do at this moment, to limit later what they leave behind, such
+    /// as a workflow. Only for keeping: it says where they have access.
+    pub fn could(&self, also: &[Scope]) -> Result<access::Caps, Fault> {
+        access::could(self.state, &self.actor, also)
+    }
     /// Refuses what a member may not do now with this operation, for something that is carried out
     /// after they asked. It counts as a change, also for a run that read something from outside.
     pub fn may_do(&self, actor: &Actor, operation: &str) -> Result<(), Fault> {
@@ -607,6 +612,11 @@ impl<'a> View<'a> {
     /// Records in key order.
     pub fn list<R: Record>(&self, prefix: &impl KeyPart, after: Option<&str>, limit: usize) -> Result<Page<R>, Fault> {
         self.state.pages(primary_prefix::<R>(prefix), after, limit, false, &|r| self.can_see(r))
+    }
+    /// Like [`View::list`] of everything, beginning at the first record whose key comes after `from`.
+    pub fn list_from<R: Record>(&self, from: &impl KeyPart, limit: usize) -> Result<Page<R>, Fault> {
+        let from = hex(&primary_prefix::<R>(from));
+        self.state.pages(primary_prefix::<R>(&()), Some(&from), limit, false, &|r| self.can_see(r))
     }
     /// Whether anything has this key, seen or not. Only for choosing a new identifier.
     pub fn is_taken<R: Record>(&self, key: &R::Key) -> Result<bool, Fault> {

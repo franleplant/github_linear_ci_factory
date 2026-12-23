@@ -169,6 +169,51 @@ fn a_run_that_read_from_outside_is_held_to_what_its_workflow_lists() {
     }
 }
 
+/// CODE-18: what an agent writes in a run reaches no further than that run did, and once the run has read
+/// something from outside, it only takes effect with a person.
+#[test]
+fn a_workflow_that_an_agent_wrote_in_a_run_stays_within_that_run() {
+    let writes = |on: bool| {
+        let text = "name = 'Made'\non = [{ by_hand = true }]\nmay = { write = ['team:core'], reach = ['news.example.com'] }\n[[steps]]\nid = 'read'\ncall = { url = 'https://news.example.com/' }\n";
+        ("use", json!({ "operation": "workflows.save", "input": { "place": "team:core", "text": text, "on": on } }))
+    };
+    let tools = "tools = ['workflows.*']\nmay = { manage = ['team:core'] }";
+    let made = |o: &Org| {
+        let all = o.ok(&o.owner, "workflows.list", json!({ "place": "team:core" }))["items"].clone();
+        all.as_array().unwrap().iter().find(|w| w["name"] == "Made").cloned()
+    };
+    // `workflow` gives write access, and this needs more.
+    let manages = |o: &Org, w: &str| {
+        let page = o.ok(&o.owner, "workflows.get", json!({ "workflow": w }));
+        let text = page["version"]["text"].as_str().unwrap().replace("write = ['team:core']", "manage = ['team:core']");
+        o.ok(&o.owner, "workflows.save", json!({ "workflow": w, "text": text }));
+    };
+
+    let o = Org::new().with_a_model();
+    let agent = o.agent(&o.owner, tools).unwrap()["agent"]["id"].clone();
+    manages(&o, &o.workflow("", ""));
+    o.says(vec![vec![writes(true)], finish()]);
+    assert_eq!(o.run()["run"]["state"], "succeeded");
+    let w = made(&o).unwrap();
+    assert_eq!((&w["status"], &w["owner"]), (&json!("on"), &json!(o.owner)));
+    let page = o.ok(&o.owner, "workflows.get", json!({ "workflow": w["id"] }));
+    assert_eq!(page["authors"]["agents"], json!([agent]));
+    assert_eq!(page["authors"]["held_back"], json!(["Reach news.example.com"]));
+    let run = o.ok(&o.owner, "workflows.start", json!({ "workflow": w["id"] }));
+    o.settle();
+    let run = o.ok(&o.owner, "runs.get", json!({ "run": run["id"] }));
+    assert!(run["steps"][0]["note"].as_str().unwrap().contains("may not reach news.example.com"), "{run}");
+
+    let o = Org::new().with_a_model();
+    o.agent(&o.owner, tools).unwrap();
+    let call = "[[steps]]\nid = 'read'\n[steps.call]\nurl = 'https://news.example.com/'";
+    let listed = "reach = ['news.example.com']\nwhen_untrusted = ['workflows.*']";
+    manages(&o, &o.workflow(call, listed));
+    o.says(vec![vec![writes(false)], vec![writes(true)], finish()]);
+    assert_eq!(o.run()["run"]["state"], "succeeded");
+    assert_eq!(made(&o).unwrap()["status"], "draft");
+}
+
 #[test]
 fn without_a_provider_or_an_agent_the_step_says_what_is_missing() {
     let o = Org::new();
@@ -266,7 +311,8 @@ fn an_agent_given_a_task_gets_help_within_what_it_may_do_itself() {
     );
     let list = ("use", json!({ "operation": "tickets.list", "input": { "team": "core" } }));
     o.script.says_as("Maker", vec![vec![create("By the maker"), list, helper("Lead")], done("Made it.")]);
-    o.script.says_as("Looker", vec![done("Saw it.")]);
+    let refused = ("use", json!({ "operation": "access.create_team", "input": { "name": "Mine" } }));
+    o.script.says_as("Looker", vec![vec![refused; 4], done("Saw it.")]);
     let run = o.ok(&ana, "agents.assign", give);
     o.settle();
     let run = o.ok(&ana, "runs.get", json!({ "run": run["id"] }));
@@ -296,6 +342,24 @@ fn an_agent_given_a_task_gets_help_within_what_it_may_do_itself() {
     assert_eq!(all["items"].as_array().unwrap().len(), 3, "{all}");
     let hidden = o.ok(&ana, "workflows.list", json!({ "place": "team:core" }));
     assert_eq!(hidden["items"], json!([]));
+    drop(heard);
+    // People read what they asked of each other and what came back (FAC-29).
+    let told = o.ok(&ana, "exchanges.list", json!({}))["items"].clone();
+    assert_eq!((told.as_array().unwrap().len(), &told[0]["messages"]), (1, &json!(4)), "{told}");
+    // What a helper did that a person should look at is shown with it, whatever they wrote.
+    let flags = o.flags(&ana, json!({}));
+    assert_eq!(
+        (flags.len(), &told[0]["flags"]),
+        (1, &json!([format!("flag:{}", flags[0]["id"].as_str().unwrap())])),
+        "{told}"
+    );
+    let x = o.ok(&ana, "exchanges.get", json!({ "exchange": told[0]["id"] }));
+    let says = |l: &Value| (l["kind"].as_str().unwrap().to_owned(), l["text"].as_str().unwrap_or("nothing").to_owned());
+    let mut says: Vec<_> = x["lines"].as_array().unwrap().iter().map(says).collect();
+    says.sort();
+    assert_eq!((&*says[0].0, &*says[1].0), ("asked", "asked"), "{says:?}");
+    assert!(says[2].0 == "reported" && says[2].1.contains("Made it."), "{says:?}");
+    assert!(says[3].0 == "reported" && says[3].1.contains("Saw it."), "{says:?}");
 }
 
 #[test]

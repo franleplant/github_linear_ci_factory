@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import type { Locator, Page } from "@playwright/test";
 import { expect, look, say, test } from "./film";
 import { Machine } from "./stand-in";
-import { Agent, goTo, open, signIn } from "./product";
+import { Agent, goTo, inPerson, open, signIn } from "./product";
 import { Repository } from "./repository";
 
 /** A workflow is a drawing first, and text for whoever prefers that. */
@@ -158,7 +158,7 @@ test("a deployment waits for approval, goes out in parts, and goes back", { tag:
   const workflow = items[0].id;
   // Deploying is more than a workflow in the code may do by itself.
   const { files } = await owner.use("workflows_in_code", { repo: repo.id });
-  if (files[0].waits) await owner.use("workflows_accept", { workflow, version: files[0].waits.version });
+  if (files[0].waits) await inPerson(page, "workflows_accept", { workflow, version: files[0].waits.version });
 
   await signIn(page);
   const deploy = async () => {
@@ -616,7 +616,7 @@ test("a change to a workflow waits for a second person", { tag: "@film" }, async
   await expect(page.getByText("No mistakes found")).toBeVisible();
   await rewrite(page.getByRole("textbox", { name: "The workflow as text" }), text("--limit 9000"));
   await page.getByRole("button", { name: "Save workflow" }).click();
-  await expect(page.getByText("Version 2 waits for a second person")).toBeVisible();
+  await expect(page.getByText("Version 2 waits to be accepted")).toBeVisible();
   await expect(page.getByRole("button", { name: "Accept workflow" })).toHaveCount(0);
   await say(page, "The change is saved, and does nothing yet. Whoever made it cannot accept it.");
   await look(page);
@@ -625,14 +625,53 @@ test("a change to a workflow waits for a second person", { tag: "@film" }, async
   await expect(page.getByText("--limit 9000")).toBeVisible();
   await look(page);
   await page.getByRole("button", { name: "Decline change" }).click();
-  await expect(page.getByText("Version 2 waits for a second person")).toHaveCount(0);
+  await expect(page.getByText("Version 2 waits to be accepted")).toHaveCount(0);
   await say(page, "Sam sees the mistake and declines it. The version before stays in force.");
+});
+
+test("a person sees what an agent had a part in, and accepts it", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  await owner.use("access_create_team", { name: "Harbour", handle: "harbour" });
+  await owner.use("access_create_team", { name: "Customs", handle: "customs" });
+  const pilot = await Agent.join(request, "Pilot", "harbour");
+  await owner.use("access_give", { place: "team:harbour", to: { member: pilot.id }, level: "manage" });
+  const ticket = (team: string) => `[[steps]]\nid = "${team}"\nact = { op = "tickets.create", input = { team = "${team}", title = "A ship is here" } }\n`;
+  const text = (teams: string[]) => `name = "Greet ships"\non = [{ by_hand = true }]\nmay = { write = [${teams.map((x) => `"team:${x}"`).join(", ")}] }\n${teams.map(ticket).join("")}`;
+  const w = await pilot.use("workflows_save", { place: "team:harbour", text: text(["harbour"]), on: true });
+  await owner.use("workflows_save", { workflow: w.id, text: text(["harbour", "customs"]) });
+  await signIn(page);
+  await open(page, `workflows/w/${w.id}`);
+  const made = page.getByRole("status").filter({ hasText: "Agents had a part in this" });
+  await expect(made.getByText("Pilot")).toBeVisible();
+  await expect(made.getByText("Change things in Customs")).toBeVisible();
+  await say(page, "An agent added this workflow. So it can do no more than that agent, whatever its text says.");
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/made-by-an-agent.png", fullPage: true });
+  await made.getByRole("button", { name: "Accept as it stands" }).click();
+  const all = page.getByRole("dialog");
+  await expect(all.getByText("Change things in Customs")).toBeVisible();
+  await say(page, "Sam reads what it does, and what it may do from now on, and accepts it.");
+  await look(page);
+  await all.getByRole("button", { name: "Accept workflow" }).click();
+  await expect(made).toHaveCount(0);
+
+  // The agent may change it no longer by itself.
+  const change = await pilot.use("workflows_save", { workflow: w.id, text: text(["harbour", "customs"]).replace("is here", "has come") });
+  expect(change.version).toBe(2);
+  const waits = page.getByRole("status").filter({ hasText: "Version 3 waits to be accepted" });
+  await expect(waits.getByText("Whoever changed it may not do this themselves")).toBeVisible();
+  await say(page, "It can do more than the agent now. What the agent changes waits for a person.");
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/agent-change-waits.png", fullPage: true });
+  await waits.getByRole("button", { name: "Accept workflow" }).click();
+  await expect(waits).toHaveCount(0);
 });
 
 test("what is written is completed with what exists, and an earlier version is compared and restored", { tag: "@film" }, async ({ page, request }) => {
   const owner = Agent.owner(request);
   const secret = { place: "org", name: "BAKERY_KEY", value: "flour-and-water" };
   await owner.use("secrets_set", secret);
+  const ovens = await owner.use("chat_create_channel", { name: "ovens", purpose: "What is baking" });
   const text = (when: string) => `name = "Bake at night"\non = [{ schedule = "${when}", zone = "Etc/UTC" }]\n[[steps]]\nid = "bake"\nrun = "./bake"\n`;
   const w = await owner.use("workflows_save", { place: "org", text: text("0 3 * * *"), on: true });
   await owner.use("workflows_save", { workflow: w.id, text: text("0 5 * * *") });
@@ -650,6 +689,11 @@ test("what is written is completed with what exists, and an earlier version is c
   await say(page, "It also says at once what is still missing.");
   await look(page);
   await page.screenshot({ path: "../evidence-out/suggestions.png", fullPage: true });
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText('\n[[steps]]\nid = "tell"\nact = { op = "chat.post", input = { conversation = ');
+  await page.keyboard.type('"');
+  await page.getByRole("option", { name: /#ovens/ }).click();
+  await expect(box).toContainText(`"channel:${ovens.id}`);
   await page.getByRole("button", { name: "Undo all changes" }).click();
   await page.getByRole("link", { name: "Versions", exact: true }).click();
   await expect(page.getByText("What version 2 changed")).toBeVisible();

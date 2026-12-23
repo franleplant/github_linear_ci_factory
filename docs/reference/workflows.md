@@ -5,7 +5,11 @@ Everything that can be done with workflows. [The guide](../guide/workflows.md) e
 
 ## Accept workflow
 
-Accepts a change to a workflow that waits: one in a repository that lets it do more than before, or any change where a second person is asked for. Until then the earlier version runs.
+Accepts a change to a workflow that waits, and until then the earlier version runs. Where nothing waits, it accepts the version in force as it stands: the agents and people who made it no longer limit it, and what you may do at this moment does.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -33,19 +37,20 @@ It answers:
 | `version` | number | The version that runs. Versions count from 1. |
 | `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
 | `reviewed` | yes or no | Optional. A change to it waits until someone else accepts it. |
-| `waits` | {version, widens, by} | Optional. The version that waits, if it is not kept in a repository. |
+| `waits` | {version, widens, beyond, outside, accepted, by} | Optional. The version that waits, if it is not kept in a repository. |
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
+| `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
 | `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
 | `created_by` | {member, client, run} |  |
 
 ```sh
-plumbline workflows accept $PUBLISH $VERSION
+plumbline workflows accept $PUBLISH $VERSION   # refused, so do it on its page
 ```
 
 ## Allow publishing
@@ -53,6 +58,8 @@ plumbline workflows accept $PUBLISH $VERSION
 Lets one workflow put what it reads in a restricted place where people can see it who cannot read that place, or stops letting it. For whoever manages the restricted place.
 
 Has consequences that are hard to undo. Preview it first.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -86,6 +93,8 @@ Finds the mistakes in a workflow's text without saving it, and says in words wha
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_check` |
@@ -115,6 +124,8 @@ plumbline workflows check team:core - < follow-up.toml
 
 Turns down a change to a workflow that waits. The version in force stays, and the text of the change can still be read among the versions.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_decline` |
@@ -141,12 +152,13 @@ It answers:
 | `version` | number | The version that runs. Versions count from 1. |
 | `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
 | `reviewed` | yes or no | Optional. A change to it waits until someone else accepts it. |
-| `waits` | {version, widens, by} | Optional. The version that waits, if it is not kept in a repository. |
+| `waits` | {version, widens, beyond, outside, accepted, by} | Optional. The version that waits, if it is not kept in a repository. |
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
+| `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
 | `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
@@ -161,6 +173,8 @@ plumbline workflows decline $FLOW 3
 One workflow: its text, the same as data, what it may do, and what it may do in words.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -179,9 +193,10 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `workflow` | {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, uses, shared, repairs, missed, created_at, created_by} |  |
+| `workflow` | {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, uses, shared, held, repairs, missed, created_at, created_by} |  |
 | `version` | {workflow, number, place, text, definition, by, at} |  |
 | `abilities` | list of text |  |
+| `authors` | {agents, held_back, beyond_you} | Who made it what it is, and what it cannot do because of them. |
 | `next_at` | number | Optional. When its next schedule is due, if it has one and is on. |
 | `at` | number | Give this back when saving, to not undo what someone else changed meanwhile. |
 
@@ -194,6 +209,8 @@ plumbline workflows get $FLOW --version 1
 The events a workflow looked at, newest first, with the run each started or the reason it did not.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -227,6 +244,8 @@ The workflows that a repository keeps in its code: which wait to be accepted, wh
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_in_code` |
@@ -259,6 +278,8 @@ Everything that the text of a workflow can have, with what each part is for, as 
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_language` |
@@ -281,6 +302,8 @@ The workflows of a team, a repository or the organization, by name. All that you
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_list` |
@@ -298,7 +321,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, uses, shared, repairs, missed, created_at, created_by} |  |
+| `items` | list of {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, uses, shared, held, repairs, missed, created_at, created_by} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -310,6 +333,8 @@ plumbline workflows list --place team:core
 What happened lately that a workflow listens for, newest first, to test it with.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -338,6 +363,8 @@ plumbline workflows past $FLOW
 
 Stops a workflow from starting runs. Runs already started go on. Events it misses are kept, and can be replayed.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_pause` |
@@ -363,12 +390,13 @@ It answers:
 | `version` | number | The version that runs. Versions count from 1. |
 | `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
 | `reviewed` | yes or no | Optional. A change to it waits until someone else accepts it. |
-| `waits` | {version, widens, by} | Optional. The version that waits, if it is not kept in a repository. |
+| `waits` | {version, widens, beyond, outside, accepted, by} | Optional. The version that waits, if it is not kept in a repository. |
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
+| `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
 | `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
@@ -383,6 +411,8 @@ plumbline workflows pause $FLOW
 Steps of workflows that failed when they last ran, each with since when and in how many runs. Whoever is accountable for a workflow is told once when a problem begins, and not again for each run.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -414,6 +444,8 @@ plumbline workflows problems --place team:core
 Looks at the files of a repository and proposes a workflow that tests it. Nothing is saved: to accept it, save the text with `on` set.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -447,6 +479,8 @@ The workflows that may put what they read in a place where people can see it who
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_publishing` |
@@ -472,6 +506,8 @@ plumbline workflows publishing team:core
 ## Receive a web request
 
 For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -504,6 +540,8 @@ Removes a workflow and stops its runs. The record of its runs is kept.
 
 Has consequences that are hard to undo. Preview it first.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_remove` |
@@ -523,6 +561,8 @@ plumbline workflows remove $FLOW
 ## Replay event
 
 Starts a workflow on purpose from an event it considered before, such as one it missed while paused.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -561,6 +601,7 @@ It answers:
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
 | `audience` | text | Optional. Where its result will be read, if it sees only what everyone there may see. |
 | `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
+| `under` | list of list | Optional. The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too. |
 | `untrusted` | yes or no | It has executed or read untrusted content. |
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
@@ -586,6 +627,8 @@ plumbline workflows replay $MISSED
 ## Ask for a second person
 
 Decides whether changes to a workflow that is on wait until someone other than their author accepts them. For workflows that are not kept in a repository, where pull requests do this.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -613,12 +656,13 @@ It answers:
 | `version` | number | The version that runs. Versions count from 1. |
 | `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
 | `reviewed` | yes or no | Optional. A change to it waits until someone else accepts it. |
-| `waits` | {version, widens, by} | Optional. The version that waits, if it is not kept in a repository. |
+| `waits` | {version, widens, beyond, outside, accepted, by} | Optional. The version that waits, if it is not kept in a repository. |
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
+| `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
 | `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
@@ -634,6 +678,8 @@ plumbline workflows review $FLOW true
 Gives the text of a workflow that was changed as data, such as on the canvas. Only what changed is written again, so comments and order stay. Saves nothing.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -663,6 +709,8 @@ plumbline workflows rewrite team:core - --definition '{"name": "Tell everyone", 
 
 Creates a workflow, or saves a new version of one. A new one does nothing until it is turned on.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_save` |
@@ -691,12 +739,13 @@ It answers:
 | `version` | number | The version that runs. Versions count from 1. |
 | `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
 | `reviewed` | yes or no | Optional. A change to it waits until someone else accepts it. |
-| `waits` | {version, widens, by} | Optional. The version that waits, if it is not kept in a repository. |
+| `waits` | {version, widens, beyond, outside, accepted, by} | Optional. The version that waits, if it is not kept in a repository. |
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
+| `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
 | `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
@@ -711,6 +760,8 @@ plumbline workflows save --workflow $FLOW - < follow-up.toml
 ## Start
 
 Starts a workflow by hand with values for its inputs, if the workflow allows that.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -751,6 +802,7 @@ It answers:
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
 | `audience` | text | Optional. Where its result will be read, if it sees only what everyone there may see. |
 | `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
+| `under` | list of list | Optional. The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too. |
 | `untrusted` | yes or no | It has executed or read untrusted content. |
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
@@ -779,6 +831,8 @@ plumbline workflows start $FLOW --contents "{\"repo\": \"$SHOP\", \"commit\": \"
 
 Makes you accountable for a workflow. From then on it can do no more than you can.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_take_over` |
@@ -804,12 +858,13 @@ It answers:
 | `version` | number | The version that runs. Versions count from 1. |
 | `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
 | `reviewed` | yes or no | Optional. A change to it waits until someone else accepts it. |
-| `waits` | {version, widens, by} | Optional. The version that waits, if it is not kept in a repository. |
+| `waits` | {version, widens, beyond, outside, accepted, by} | Optional. The version that waits, if it is not kept in a repository. |
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
+| `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
 | `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
@@ -824,6 +879,8 @@ plumbline workflows take-over $FLOW
 The tests of a workflow, newest first. They are not among its runs.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -842,7 +899,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, cases, deploys, behind, trial, workflow, version, place, name, state, note, cause, about, ahead, contents, inputs, output, depth, asked_by, audience, within, untrusted, edited, rehearsal, started, pause, created_at, created_seq, started_at, ended_at, worked, waited, since, limits, draws, cleanup_aside, has_agent, alarm} |  |
+| `items` | list of {id, cases, deploys, behind, trial, workflow, version, place, name, state, note, cause, about, ahead, contents, inputs, output, depth, asked_by, audience, within, under, untrusted, edited, rehearsal, started, pause, created_at, created_seq, started_at, ended_at, worked, waited, since, limits, draws, cleanup_aside, has_agent, alarm} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -852,6 +909,8 @@ plumbline workflows tests $FLOW
 ## Test workflow
 
 Shows what a workflow would do for a past or a made-up event, without doing it. Each step only says what it would do and cost, unless you let it act or give it a result.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -895,6 +954,7 @@ It answers:
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
 | `audience` | text | Optional. Where its result will be read, if it sees only what everyone there may see. |
 | `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
+| `under` | list of list | Optional. The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too. |
 | `untrusted` | yes or no | It has executed or read untrusted content. |
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
@@ -921,6 +981,8 @@ plumbline workflows try $FLOW --inputs '{"what": "the new checkout"}'
 
 Lets a workflow start runs. Whoever first turns it on becomes accountable for it.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_turn_on` |
@@ -946,19 +1008,20 @@ It answers:
 | `version` | number | The version that runs. Versions count from 1. |
 | `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
 | `reviewed` | yes or no | Optional. A change to it waits until someone else accepts it. |
-| `waits` | {version, widens, by} | Optional. The version that waits, if it is not kept in a repository. |
+| `waits` | {version, widens, beyond, outside, accepted, by} | Optional. The version that waits, if it is not kept in a repository. |
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
+| `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
 | `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
 | `created_by` | {member, client, run} |  |
 
 ```sh
-plumbline workflows turn-on $HOOK
+plumbline workflows turn-on $HOOK   # refused, so do it on its page
 plumbline workflows turn-on $FLOW
 plumbline workflows turn-on $GREET
 ```
@@ -968,6 +1031,8 @@ plumbline workflows turn-on $GREET
 Every saved version of a workflow, oldest first. To restore one, save its text again.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -998,6 +1063,8 @@ plumbline workflows versions $FLOW
 For one event, given by its log position: which workflows considered it, and what stopped each that did not run.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

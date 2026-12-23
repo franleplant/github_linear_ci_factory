@@ -252,6 +252,16 @@ fn find(v: &View, run: &Run, name: &str) -> Result<Option<Target>, Fault> {
     Ok(None)
 }
 
+/// Where a target belongs that a workflow of this place names.
+pub(crate) fn target(v: &View, place: &Scope, name: &str) -> Result<Option<Scope>, Fault> {
+    for at in [place, &Scope::org()] {
+        if let Some(t) = v.get::<Target>(&(at.0.clone(), name.to_owned()))? {
+            return Ok(Some(t.place));
+        }
+    }
+    Ok(None)
+}
+
 /// A step asks for a deployment. Gives its identifier, or in words why there is none.
 pub(crate) fn ask(tx: &mut Tx, doing: &Doing, i: usize, d: &Deploy) -> Result<Result<String, String>, Fault> {
     let run = &doing.run;
@@ -266,8 +276,7 @@ pub(crate) fn ask(tx: &mut Tx, doing: &Doing, i: usize, d: &Deploy) -> Result<Re
         return Ok(Err(why.into()));
     }
     // Its owner has to be able to change the target's place (ACC-13).
-    let me = doing.actor();
-    if tx.level_for(&Actor { caps: Vec::new(), ..me.clone() }, &t.place)? < Level::Write {
+    if tx.level_for(&doing.whoever(), &t.place)? < Level::Write {
         return Ok(Err(format!("The workflow's owner cannot deploy to {}, which belongs to {}.", t.name, t.place.0)));
     }
     if !t.policy.branches.is_empty() {
@@ -506,6 +515,7 @@ impl Site {
                 from: from.id.clone(),
                 at: from.at,
             }),
+            under: parent.as_ref().map(|r| r.under.clone()).unwrap_or_default(),
             parent,
             ..Start::new(cause)
         };
@@ -871,9 +881,9 @@ pub fn detail(v: &View, d: Deployment) -> Result<Detail, Fault> {
 
 fn may_approve(v: &View, t: &Target, d: &Deployment) -> Result<(), Fault> {
     let me = v.actor();
-    let person = v.get::<Member>(&me.member)?.is_some_and(|m| m.kind == MemberKind::Person);
-    if !person || me.run.is_some() {
-        return Err(Fault::refuse(RefusalCode::NeedsPerson, "A person has to approve deployments."));
+    if !me.in_person {
+        let why = "A person has to approve deployments, signed in themselves.";
+        return Err(Fault::refuse(RefusalCode::NeedsPerson, why));
     }
     if t.policy.approvers.is_empty() {
         v.require(&t.place, Level::Manage)?;
@@ -962,7 +972,7 @@ fn cannot(what: &str, d: &Deployment) -> Fault {
     Fault::conflict(format!("It cannot be {what} now, because it is {state}."))
 }
 
-operation!(Approve: ApproveIn => Deployment, "deployments.approve", "Approve deployment", "Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.");
+operation!(Approve: ApproveIn => Deployment, "deployments.approve", "Approve deployment", "Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.", NEEDS_PERSON);
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "DeploymentApproveIn")]
 pub struct ApproveIn {

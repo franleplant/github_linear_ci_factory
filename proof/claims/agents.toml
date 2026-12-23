@@ -555,3 +555,58 @@ covers = "code"
 file = "web/e2e/working-rules.spec.ts"
 check = "an agent proposes a rule, a person reads what would change and agrees, and the rule keeps its reason"
 limits = "One branch rule, in Chrome."
+
+[[claim]]
+supports = ["FAC-29"]
+claim = "A statement of a retelling that names no message, or one the model was not given, is never shown, and a retelling is shown only if every message it was made from can be read."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/ask.rs"
+check = "nothing_is_said_without_a_source_that_can_be_read"
+limits = "The decision alone, for up to four messages. That a statement says what its messages say is not checked by anything: it is a model's, and marked so."
+
+[[claim]]
+supports = ["FAC-29"]
+claim = "What agents told each other is grouped and counted as a separately written model has it, and nobody is shown a message, or a retelling of one, that they cannot read where it was written, while tickets are made from messages and messages are deleted."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "what_agents_told_each_other_is_counted_right_and_shown_only_to_those_who_can_read_it"
+limits = "150 random histories of 60 steps with three agents and three people, with a store that fails, for direct messages and comments. Access does not change meanwhile. The model is a stand-in."
+
+[[claim]]
+supports = ["FAC-29"]
+claim = "Messages, notes and shared facts about the same ticket are one exchange, one that led to nothing is listed too, and what agents say in channels or to people is not in it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/exchanges.rs"
+check = "what_agents_wrote_is_grouped_by_what_came_of_it_and_people_and_channels_are_not_in_it"
+limits = "One organization, with one exchange of each sort. Without a model, the groups and messages are there and it says why nothing is retold."
+
+[[claim]]
+supports = ["FAC-29"]
+claim = "A retelling says which messages it leaves out and who used a made up word first, keeps what a person corrected, and goes when a message it was made from is deleted."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/exchanges.rs"
+check = "a_retelling_rests_on_messages_and_goes_with_them_and_is_only_for_those_who_can_read_them"
+limits = "One exchange and a stand-in model. A message that gets too old is found once a day, and is not shown before that either, but this is not tried here."
+
+[[claim]]
+supports = ["FAC-29"]
+claim = "What an agent asked its helpers and what they reported can be read as one exchange, and an open flag on their work is shown with it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_given_a_task_gets_help_within_what_it_may_do_itself"
+limits = "One run with two helpers, one of which did something that is flagged. Messages to a run at work from people are not part of it."
+
+[[claim]]
+supports = ["FAC-29"]
+claim = "A person finds what came of a conversation, has it retold, goes from a statement to its message, and corrects a made up word."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-between.spec.ts"
+check = "a person reads what agents told each other in plain words, with the messages behind each statement"
+limits = "Three agents, a stand-in model that follows a script, in Chrome."
+completes = true

@@ -101,6 +101,16 @@ pub fn doors() -> Vec<Door> {
             get(|State(s): State<Shared>| async move { Json(catalog::catalog(s.engine.registry())) })
         }),
         Door::new(
+            "/api/catalog/{area}",
+            "The operations of one area, for a program that carries out one command.",
+            "tools/list with the areas it wants in the address.",
+            || {
+                get(|State(s): State<Shared>, Path(area): Path<String>| async move {
+                    Json(catalog::area(s.engine.registry(), &area))
+                })
+            },
+        ),
+        Door::new(
             "/api/openapi.json",
             "The HTTP API in the form that tools for programmers read.",
             "tools/list, which describes the same operations.",
