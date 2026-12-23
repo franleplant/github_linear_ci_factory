@@ -564,7 +564,7 @@ impl<'a> View<'a> {
                 let seq: u64 = serde_json::from_slice(&seq)?;
                 // A record of the commit now being made is not in the log yet.
                 for r in self.state.snapshot.log(seq.saturating_sub(1), 1)?.into_iter().filter(|r| r.seq == seq) {
-                    for event in r.events.into_iter().filter(|e| e.subject == subject) {
+                    for event in r.events.into_iter().rev().filter(|e| e.subject == subject) {
                         if self.shows(&event.scope)? {
                             seen.push(Happened { seq, at: r.at, actor: r.actor.clone(), event });
                         }

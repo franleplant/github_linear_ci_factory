@@ -1,9 +1,5 @@
 // Written by `cargo xtask generate` from the operation registry. Do not edit.
 
-export type AcceptedBy = {
-  at: number;
-  member: string;
-};
 export type ActStep = {
   input?: unknown;
   /** Any operation, such as `tickets.create`. */
@@ -12,8 +8,6 @@ export type ActStep = {
 export type ActionName = "view" | "comment" | "view_transcript" | "edit" | "approve" | "start_workflow" | "answer_decision" | "accept_untrusted" | "change_workflow" | "manage_secrets" | "control_runs" | "change_policy" | "accept_rule_change";
 /** Who is asking, and every limit their authority passed through on the way here. */
 export type Actor = {
-  /** The person who approved exactly this operation with exactly this input, in a run that has to ask (FAC-9, FAC-27). Only set by Plumbline, on what it then carries out. */
-  approved_by?: string | null;
   /** The person who asked an agent to do this. The agent then cannot do what they could not (FAC-26), unless its workflow offers the action to people like them, in which case the workflow leaves this empty and records who asked in the run. */
   asked_by?: string | null;
   /** From the token, the workflow and the run. */
@@ -22,8 +16,6 @@ export type Actor = {
   client?: string | null;
   /** The signed-in device the person used (ACC-9). */
   device?: string | null;
-  /** The members whose work this is a part of: an agent that asked another one for help, and who answers for its workflow. A helper never does more than any of them could (FAC-10). */
-  helps?: (string)[];
   /** The person confirmed this themselves with their own sign-in (ACC-11). Never set for a token, a connected client or an agent. */
   in_person?: boolean;
   /** Empty for someone who has not signed in. */
@@ -36,8 +28,6 @@ export type Actor = {
   run?: string | null;
   /** This run has executed or read untrusted content, so what it produces is untrusted (ACC-14). */
   untrusted?: boolean;
-  /** The only operations with which its run can still change anything once it is untrusted (FAC-14), as in [`Caps::operations`]. There is no such limit if this is absent. */
-  when_untrusted?: (string)[] | null;
 };
 export type Age = {
   /** Open for at least this many days, and less than the next. */
@@ -63,40 +53,15 @@ export type AgentDefinition = {
   effort?: Effort;
   /** The model to use when the first one does not answer, or refuses. */
   fallback?: string | null;
-  /** What it can do on a machine of its own. It gets one only while it uses it. */
-  hands?: (AgentHand)[];
-  /** The agents it can ask for help, by name. They work for it, and can do no more than it can. */
-  helpers?: (string)[];
   /** How it should work. It reads this before every task. */
   instructions?: string;
   limits?: AgentLimits;
-  /** What that machine is like. */
-  machine?: AgentMachine;
   may?: AgentPermissions;
-  /** Keeps what it learns for later tasks. Its sponsor, and whoever can read what that came from, can see, correct and remove it. */
-  memory?: boolean;
   /** The model it thinks with, such as `claude-opus-5-6`. The organization's first one if left out. */
   model?: string | null;
   name: string;
-  /** What it can use: operations such as `tickets.comment`, or `tickets.*` for a whole area. Tools of a connected service are written `@sentry.get_issue` or `@sentry.*`. */
+  /** What it can use: operations such as `tickets.comment`, or `tickets.*` for a whole area. */
   tools?: (string)[];
-};
-/** A file in a repository that says how to work there. */
-export type AgentGuide = {
-  /** The version it was read from. */
-  commit: string;
-  path: string;
-  repo: string;
-};
-export type AgentHand = "read" | "change" | "run";
-/** Another agent at work on a part of it. */
-export type AgentHelp = {
-  agent: string;
-  /** In millionths of a dollar. */
-  cost: number;
-  run: string;
-  state: RunState;
-  task: string;
 };
 export type AgentLimits = {
   /** The most one task may cost. What the workflow's step says counts too. */
@@ -114,11 +79,6 @@ export type AgentListed = {
   outside: boolean;
   /** Nobody answers for it now, so it can do nothing. */
   paused: boolean;
-};
-export type AgentMachine = {
-  /** The container image with the programs it needs. The runner's own if left out. A workflow's step can name another. */
-  image?: string | null;
-  size?: MachineSize;
 };
 /** One part of an agent's plan, which people watch it by (FAC-6). */
 export type AgentMilestone = {
@@ -144,8 +104,6 @@ export type AgentPermissions = {
   manage?: (Scope)[];
   /** Places it can read, such as `repo:site`. */
   read?: (Scope)[];
-  /** What it can still change after it has read something from outside that nobody accepted, when it was given a task directly: operations such as `tickets.comment`. In a workflow, that says. */
-  when_untrusted?: (string)[];
   /** Places it can change. */
   write?: (Scope)[];
 };
@@ -165,12 +123,6 @@ export type AgentStep = {
   /** What it should do. `{{ }}` values are given to it as information, not as instructions. */
   task: string;
 };
-/** The emergency stop of a place (FAC-17). */
-export type AgentStop = {
-  at: number;
-  by: string;
-  place: Scope;
-};
 export type AgentVersionLine = {
   at: number;
   by: string;
@@ -180,22 +132,16 @@ export type AgentWork = {
   agent: string;
   agent_version: number;
   can_steer: boolean;
-  /** In millionths of a dollar, with what its helpers cost or may still cost. */
+  /** In millionths of a dollar. */
   cost: number;
   ended_at?: number | null;
   /** How many lines its record has. */
   entries: number;
-  /** The files in repositories that told it how to work there. */
-  guidance: (AgentGuide)[];
-  /** Other agents that it asked for help, in the order it did. */
-  helpers: (AgentHelp)[];
   limit: number;
   /** The model it uses now, as people call it. */
   model: string;
   /** What it is doing now, in a few words. */
   now: string;
-  /** How it went, once it ended. */
-  outcome?: AgentOutcome | null;
   phase: AgentPhase;
   /** Its plan, which is what to watch it by. */
   plan: (AgentMilestone)[];
@@ -328,7 +274,7 @@ export type Brief = {
   cycle?: string | null;
   due?: string | null;
   estimate?: number | null;
-  fields: Record<string, unknown>;
+  fields: Record<string, never>;
   holder?: string | null;
   id: string;
   labels: (string)[];
@@ -376,7 +322,7 @@ export type Budget = {
 };
 /** Someone whom the rules name let it through without approvals or evidence. */
 export type Bypass = {
-  by: string;
+  by: Author;
   reason: string;
 };
 export type CallStep = {
@@ -404,6 +350,11 @@ export type Caps = {
 };
 /** The fixed categories. A team's own statuses each belong to one (PLAN-1). */
 export type Category = "triage" | "backlog" | "not_started" | "in_progress" | "in_review" | "done" | "cancelled" | "duplicate";
+export type Cause = {
+  by: Author;
+  pull: number;
+  title: string;
+};
 export type CauseKind = "change" | "before" | "unreliable" | "settings" | "unclear";
 /** One change to tickets. Wherever a ticket is named, `$name` means one created earlier in the same list. */
 export type Change = {
@@ -422,6 +373,23 @@ export type Change = {
   cancel: CancelIn;
 } | {
   reopen: Which;
+};
+/** A file that differs between two versions. */
+export type Changed = {
+  /** Absent if the file is gone. */
+  after?: What | null;
+  /** Absent if the file is new. */
+  before?: What | null;
+  id_after?: Oid | null;
+  /** The same for the same contents, wherever they are. Absent like `before` and `after`. */
+  id_before?: Oid | null;
+  kind: FileKind;
+  /** Absent if it is not text, or there were too many files to count. */
+  lines_added?: number | null;
+  lines_removed?: number | null;
+  /** Where it was, if it moved. */
+  moved_from?: string | null;
+  path: string;
 };
 export type Changes = {
   files: (FileChange)[];
@@ -449,6 +417,9 @@ export type CheckResult = {
   run?: string | null;
 };
 export type CheckState = "running" | "passed" | "failed" | "none";
+export type Choice = {
+  text: string;
+} | "here" | "there";
 export type CommitView = {
   author: Person;
   /** The rest of its message. */
@@ -476,38 +447,17 @@ export type Conflict = {
   /** Why it was held back. */
   why: string;
 };
-/** What can be seen of a connection. Its key and its secret cannot be read back by anyone. */
-export type Connection = {
-  /** Where it is reached. Nothing for email. */
-  address?: string | null;
-  at: number;
-  connected_by: string;
-  has_key: boolean;
-  /** The last time it sent something, if it ever did. */
-  heard_at?: number | null;
-  /** Its short name, as in `@sentry.get_issue` and `connection:sentry`. */
-  id: string;
-  /** Only those who can read the connection can read what is in the service. Agents may then tell it what all of them can read. If not, a run that read something that is not public can tell it nothing. */
-  inside: boolean;
-  name: string;
-  /** Which kind of service it is, such as `sentry`. */
-  service: string;
-  tools: (ConnectionTool)[];
-  /** The last thing that went wrong with it, in words, until it works again. */
-  trouble?: string | null;
+/** Some lines of a file, in order. */
+export type ConflictPart = {
+  same: string;
+} | {
+  open: {
+  before: string;
+  here: string;
+  there: string;
 };
-export type ConnectionTool = {
-  about: string;
-  /** Agents can use it. */
-  allowed: boolean;
-  /** It changes something there. For an MCP server, this is what the server says. */
-  changes: boolean;
-  /** The server describes it differently than when it was allowed, so that has to be done again. */
-  differs?: boolean;
-  /** What it takes, as a JSON schema. */
-  input: unknown;
-  name: string;
 };
+export type ConflictWhy = "lines" | "not_text" | "deleted_here" | "deleted_there" | "moved_apart" | "in_the_way" | "kind";
 export type ConsideredEvent = {
   at: number;
   /** The event as conditions saw it. */
@@ -559,7 +509,7 @@ export type CreateIn = {
   due?: string | null;
   estimate?: number | null;
   /** The team's own fields. `null` clears one. */
-  fields?: Record<string, unknown> | null;
+  fields?: Record<string, never> | null;
   /** The ticket someone was working on when they found this. Worked out from what you hold if left out. */
   found_while?: string | null;
   /** All of its labels. */
@@ -818,7 +768,7 @@ export type Fields = {
   due?: string | null;
   estimate?: number | null;
   /** The team's own fields. `null` clears one. */
-  fields?: Record<string, unknown> | null;
+  fields?: Record<string, never> | null;
   /** All of its labels. */
   labels?: (string)[] | null;
   milestone?: string | null;
@@ -860,6 +810,9 @@ export type FileChange = {
   after?: What | null;
   /** Absent if the file is new. */
   before?: What | null;
+  id_after?: Oid | null;
+  /** The same for the same contents, wherever they are. Absent like `before` and `after`. */
+  id_before?: Oid | null;
   /** Absent if it is not text, or there were too many files to count. */
   lines_added?: number | null;
   lines_removed?: number | null;
@@ -867,6 +820,8 @@ export type FileChange = {
   moved_from?: string | null;
   path: string;
 };
+/** What a file is for, those worth reading first at the top. */
+export type FileKind = "code" | "settings" | "test" | "docs" | "rules" | "generated";
 /** What to leave out of a list. Everything given has to match. */
 export type Filter = {
   assignee?: string | null;
@@ -902,54 +857,6 @@ export type Flagged = {
   target: string;
   ticket: Brief;
 };
-export type FlowAgent = {
-  agent: string;
-  at?: string | null;
-};
-export type FlowCount = {
-  cancelled: number;
-  /** In millionths of a dollar. */
-  cost: number;
-  failed: number;
-  succeeded: number;
-};
-export type FlowDay = {
-  ended: FlowCount;
-  /** The end of these 24 hours. The last one ends now. */
-  until: number;
-};
-export type FlowItem = {
-  /** What it is about, such as `ticket:k3f9`. */
-  about?: string | null;
-  /** The agents working on it now, and what each is at, if you may see that. */
-  agents: (FlowAgent)[];
-  /** In millionths of a dollar. */
-  cost: number;
-  /** Why it is where it is, in words. */
-  note: string;
-  place: Scope;
-  run: string;
-  /** Since when it is at this stage, or when it was created. */
-  since: number;
-  stage: FlowStage;
-  state: RunState;
-};
-export type FlowLane = {
-  /** The agent, if this is what one was asked to do directly. */
-  agent?: string | null;
-  /** What ended in the period. */
-  ended: FlowCount;
-  /** Open work, oldest first, then the latest that ended. */
-  items: (FlowItem)[];
-  name: string;
-  place: Scope;
-  /** What the place is called. Left out for the whole organization. */
-  place_name?: string | null;
-  /** Half of what ended in the period took no longer than this, in milliseconds. */
-  usual_time?: number | null;
-  workflow: string;
-};
-export type FlowStage = "running" | "done" | "waiting" | "blocked";
 /** When it is likely to be done (PLAN-9). */
 export type Forecast = {
   /** What this rests on, in a sentence. */
@@ -998,6 +905,35 @@ export type Grant = {
 };
 export type GroupBy = "status" | "assignee" | "priority" | "type" | "label" | "project" | "milestone" | "cycle" | "parent" | "team" | {
   field: string;
+};
+/** What the agent should settle. */
+export type HandedOver = {
+  review: number;
+} | {
+  check: string;
+} | {
+  evidence: string;
+} | "conflicts" | "everything";
+export type HandedOverState = "asked" | "taken_back" | "answered" | "over";
+export type Handoff = {
+  about: HandedOver;
+  /** Milliseconds since 1970. */
+  at: number;
+  by: Author;
+  /** The last commit at that time. */
+  head: Oid;
+  /** The log position it was asked at. */
+  id: number;
+  /** In the words of whoever asked. */
+  note: string;
+  origin: Origin;
+  pull: number;
+  repo: string;
+  state: HandedOverState;
+  /** The agent that was asked. */
+  to: string;
+  /** The version that answered it. */
+  version?: number | null;
 };
 /** An event with when, by whom and where in the log it happened. */
 export type Happened = {
@@ -1100,6 +1036,21 @@ export type Lane = {
   /** The average of its projects, by how many tickets they have. */
   percent: number;
   projects: (ProjectBrief)[];
+};
+/** One pull request in a stack. */
+export type Layer = {
+  /** It does not have everything that is below it. */
+  behind: boolean;
+  /** Files that do not go together with what is below. */
+  conflicts: (string)[];
+  /** The branch it goes into. */
+  into: string;
+  needs_work: boolean;
+  /** The pull request right below it. Absent for the lowest one. */
+  on?: number | null;
+  pull: number;
+  state: PullRequestState;
+  title: string;
 };
 export type Layout = "list" | "board" | "timeline" | "graph";
 /** Something that did not fit, or that a trusted run should not see by accident. */
@@ -1212,43 +1163,6 @@ export type Machine = {
   /** When it last took, reported or asked for work. */
   seen_at: number;
 };
-/** Something to be done on the machine of a step. Paths are inside the step's folder. */
-export type MachineErrand = {
-  run: {
-  command: string;
-  /** When it is ended if it still runs. */
-  seconds: number;
-};
-} | {
-  read: {
-  /** The first line, counted from 1. */
-  from: number;
-  lines: number;
-  path: string;
-};
-} | {
-  search: {
-  /** Only in files that this pattern names. */
-  files: string;
-  text: string;
-};
-} | {
-  write: {
-  path: string;
-  text: string;
-};
-} | {
-  edit: {
-  all: boolean;
-  new: string;
-  old: string;
-  path: string;
-};
-};
-export type MachineErrandNumbered = {
-  number: number;
-  what: MachineErrand;
-};
 export type MachineList = {
   /** It was heard from in the last two minutes. */
   answering: boolean;
@@ -1267,11 +1181,13 @@ export type MachineSplit = {
 };
 /** Everything a machine needs to carry out a step. */
 export type MachineWork = {
+  /** For an agent, with its task's values filled in. */
+  agent?: AgentStep | null;
   attempt: StepAttempt;
   cache: (StepCache)[];
   /** Failures of earlier attempts and runs that have to be tried again. */
   cases?: (FailedCase)[];
-  /** For a command. What an agent wants done is asked for with `machines.errand`. */
+  /** For a command. */
   command?: string | null;
   /** The contents to work on. */
   contents?: RepoContents | null;
@@ -1342,7 +1258,7 @@ export type MergeCondition = {
 };
 } | {
   rules_accepted: {
-  by: string;
+  by: Author;
 };
 } | {
   content_accepted: {
@@ -1406,8 +1322,6 @@ export type Model = {
   name: string;
   /** How many tokens it can write in one answer. */
   output: number;
-  /** Whether it can look at pictures, such as screenshots. */
-  sees?: boolean;
   /** What people read. The name if left out. */
   title?: string;
 };
@@ -1482,6 +1396,16 @@ export type MovedFrom = {
   at: Oid;
   path: string;
 };
+/** Lines that were taken out in one place and put in at another, apart from their indentation. */
+export type MovedLines = {
+  from: string;
+  /** The first line as it was, counted from 1. */
+  from_line: number;
+  lines: number;
+  to: string;
+  /** The first line as it is now, counted from 1. */
+  to_line: number;
+};
 export type NamedFile = {
   /** Whether this version changed it. */
   changed: boolean;
@@ -1524,7 +1448,7 @@ export type NewTicket = {
   due?: string | null;
   estimate?: number | null;
   /** The team's own fields. `null` clears one. */
-  fields?: Record<string, unknown> | null;
+  fields?: Record<string, never> | null;
   /** All of its labels. */
   labels?: (string)[] | null;
   milestone?: string | null;
@@ -1573,25 +1497,6 @@ export type Origin = {
   /** Absent when it was trusted from the start. */
   untrusted?: Untrusted | null;
 };
-export type OutsideService = {
-  about: string;
-  /** Where it is reached, if everyone uses the same address. */
-  address?: string | null;
-  /** Some of what it can say that happened. */
-  examples: (string)[];
-  /** The service makes the secret for that. If not, you make one. */
-  gives_secret: boolean;
-  id: string;
-  /** What to give as key, and where to get it. Nothing if it needs none. */
-  key?: string | null;
-  key_optional: boolean;
-  name: string;
-  /** What to give as address, if you have the service to yourself. */
-  own_address?: string | null;
-  /** How to make it start workflows, if it can. */
-  setup?: string | null;
-  tools: (ConnectionTool)[];
-};
 /** Something to fill in when the template is used. Texts have it as `{{name}}`. */
 export type Parameter = {
   about?: string;
@@ -1621,13 +1526,6 @@ export type Person = {
   at: number;
   email: string;
   name: string;
-};
-/** A picture that a machine made, for a model that can see. */
-export type Picture = {
-  /** In base 64. */
-  data: string;
-  /** `image/png`, `image/jpeg`, `image/gif` or `image/webp`. */
-  media: string;
 };
 /** Lines next to each other that came from the same commit. */
 export type Piece = {
@@ -1760,6 +1658,27 @@ export type Pull = {
 export type PullBranch = {
   branch: string;
   repo: string;
+};
+export type PullCheck = {
+  /** Milliseconds since 1970. */
+  at?: number | null;
+  check: string;
+  /** A branch rule asks for it. */
+  required: boolean;
+  run?: string | null;
+  state: PullCheckState;
+};
+/** How a check has settled on the contents that would land. */
+export type PullCheckState = "passed" | "failed" | "waiting";
+export type PullConflict = {
+  /** Merged pull requests that changed this file on the target branch since the two parted. */
+  causes: (Cause)[];
+  /** The file piece by piece. Empty if it is not about lines. */
+  parts: (ConflictPart)[];
+  path: string;
+  /** It can be settled here. Otherwise it needs Git, or an agent. */
+  simple: boolean;
+  why: ConflictWhy;
 };
 /** A proposed change to a branch. */
 export type PullRequest = {
@@ -2123,29 +2042,8 @@ export type QueuedPull = {
   own: string;
   pull: number;
 };
-export type ReadyMadeAgent = {
-  about: string;
-  /** The most one task may cost, in dollars. */
-  dollars?: number | null;
-  name: string;
-};
-/** What it has to be told before it can be used. */
-export type ReadyMadeAsks = "team" | "repo" | "channel";
-export type ReadyMadeGroup = "code" | "review" | "tickets" | "upkeep" | "operations";
-export type ReadyMadeWorkflow = {
-  about: string;
-  /** The agents that work in it. */
-  agents: (ReadyMadeAgent)[];
-  /** What has to be given to add it. */
-  asks: (ReadyMadeAsks)[];
-  group: ReadyMadeGroup;
-  id: string;
-  name: string;
-  /** What starts it, in words. */
-  starts: (string)[];
-};
 /** Why someone has the level they have, one step for each thing that decided it (ACC-7). */
-export type Reason = "role" | "visibility" | "given" | "team" | "own" | "not_member" | "nothing" | "sponsor" | "paused" | "asked_by" | "owner" | "helps" | "limit";
+export type Reason = "role" | "visibility" | "given" | "team" | "own" | "not_member" | "nothing" | "sponsor" | "paused" | "asked_by" | "owner" | "limit";
 export type Recurring = {
   /** The first day, from which the rhythm is counted. */
   from: string;
@@ -2181,27 +2079,6 @@ export type Related = {
 };
 /** A link that carries information and holds nothing up. */
 export type RelationKind = "related_to" | "found_while" | "replaces" | "duplicates";
-export type Remembered = {
-  accepted?: AcceptedBy | null;
-  agent: string;
-  at: number;
-  /** You can correct and accept it. Anyone who sees it can remove it. */
-  can_change: boolean;
-  /** The person who last changed what it says, if one did. */
-  corrected_by?: string | null;
-  /** The names of the places it came from. */
-  from: (string)[];
-  /** Trusted runs do not use it until a person accepts it. */
-  held_back: boolean;
-  id: string;
-  /** The run it was learned in. */
-  run: string;
-  seq: number;
-  sources: (Source)[];
-  text: string;
-  /** Written after reading something from outside that nobody had accepted. */
-  untrusted: boolean;
-};
 export type Replace = {
   /** A passage exactly as it is in the text. It has to be there once. */
   find: string;
@@ -2263,7 +2140,9 @@ export type Review = {
 export type ReviewAsked = {
   /** Milliseconds since 1970. */
   at: number;
-  by: string;
+  by: Author;
+  /** The team that was asked, and gave it to them. */
+  team?: string | null;
   who: Subject;
 };
 /** Which approvals count, and what else has to be settled in review (PR-5, PR-6, PR-11). */
@@ -2335,7 +2214,7 @@ export type RuleUsed = {
 /** A person who manages the repository accepted what this change does to how changes are judged. */
 export type RulesAccepted = {
   at: number;
-  by: string;
+  by: Author;
   head: Oid;
 };
 export type Run = {
@@ -2364,7 +2243,7 @@ export type Run = {
   /** Has a step run by an agent, so an emergency stop covers it. */
   has_agent: boolean;
   id: string;
-  inputs: Record<string, unknown>;
+  inputs: Record<string, never>;
   limits: WorkflowLimits;
   name: string;
   /** In words, why it is where it is: what it waits for, or how it ended. */
@@ -2381,8 +2260,6 @@ export type Run = {
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
-  /** It is help for another run, and stays within what that could do (FAC-10). */
-  within?: RunWithin | null;
   /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
   worked: number;
   workflow: string;
@@ -2412,17 +2289,6 @@ export type RunPause = {
 export type RunPauseCause = "person" | "budget" | "emergency" | "owner" | "parent";
 export type RunStartedBy = "event" | "schedule" | "request" | "hand" | "workflow" | "plumbline";
 export type RunState = "running" | "paused" | "succeeded" | "failed" | "cancelled" | "queued" | "waiting" | "cancelling";
-/** What the agent could do that asked for help. */
-export type RunWithin = {
-  /** Which step of the run that caused this one asked for it. */
-  at: number;
-  caps: (Caps)[];
-  /** That agent, and everyone who limited it. */
-  helps: (string)[];
-  item: number;
-  /** What could still be changed after reading something untrusted. */
-  when_untrusted: (string)[];
-};
 /** A place with its own access: `org`, `team:…`, `repo:…`, `channel:…`, `member:…`. Everything stored is in exactly one, and access is never set on anything smaller. */
 export type Scope = string;
 /** How the plan changed after it began. */
@@ -2461,7 +2327,7 @@ export type Section = {
 /** It no longer holds anything up, and no longer counts. */
 export type SetAside = {
   at: number;
-  by: string;
+  by: Author;
   reason: string;
 };
 export type SetStatusIn = {
@@ -2475,6 +2341,10 @@ export type SetStatusIn = {
 export type Settled = {
   at: number;
   by: Author;
+};
+export type SettledFile = {
+  choice: Choice;
+  path: string;
 };
 /** A wait, as shown to someone. */
 export type Shown = {
@@ -2498,12 +2368,6 @@ export type Sitting = {
   to: number;
 };
 export type SortBy = "priority" | "created" | "updated" | "due" | "title" | "estimate";
-/** A place that was read before something was remembered. */
-export type Source = {
-  /** Once the place was removed: who could read it at that moment. */
-  left?: (string)[] | null;
-  place: Scope;
-};
 export type StatusDef = {
   category: Category;
   /** Lower case, such as `ready_for_design`. Permanent, unlike the name. */
@@ -2556,8 +2420,6 @@ export type StepHold = {
   /** The access token the step works with. It ends with the hold. */
   client?: string | null;
   runner: string;
-  /** When the machine was given to the step. It is paid for from then on. */
-  since?: number;
   /** When another runner may take the step if this one says nothing. */
   until: number;
 };
@@ -2574,16 +2436,8 @@ export type StepKeep = {
   path: string;
 };
 export type StepKind = "command" | "agent" | "ask" | "act" | "call" | "wait" | "workflow";
-export type StepRest = {
-  /** Milliseconds it still had to work when it began to wait. */
-  left: number;
-  /** What it waited for happened, so it goes on as soon as its run does. */
-  over: boolean;
-};
 /** A step of a run, or one item of a step with `each`. */
 export type StepRun = {
-  /** A budget that pays for its machine besides the run's: that of the agent that wanted it. */
-  also_pays?: string | null;
   /** Set aside for the current attempt, in millionths of a dollar. */
   aside: number;
   /** The step's position in the workflow, from 0. */
@@ -2619,15 +2473,11 @@ export type StepRun = {
   /** What it answered, read by later steps as `steps.id.output`. */
   output?: unknown;
   place: Scope;
-  /** It is an agent's, and waits until people or other agents are done. */
-  rest?: StepRest | null;
   /** The run whose result this is, when a repeat kept what had succeeded. */
   reused_from?: string | null;
   run: string;
   /** The machine that has or had the current attempt. */
   runner?: string | null;
-  /** How large its machine is, if its agent wanted a larger one than the step names. */
-  size?: MachineSize | null;
   started_at?: number | null;
   state: StepState;
   /** When its attempt, its wait, or the delay before trying again is over. */
@@ -2671,6 +2521,15 @@ export type Suggested = {
   /** How many of the similar tickets speak for it, out of `of`. */
   speaks: number;
   value: string;
+};
+export type SuggestedReviewer = {
+  /** How many of the files that is. */
+  files: number;
+  /** Merged pull requests that changed the same files, which they wrote or approved. */
+  knows: number;
+  member: string;
+  /** Open pull requests that wait for their review. */
+  waiting: number;
 };
 export type TagView = {
   /** Milliseconds since 1970. */
@@ -2767,7 +2626,7 @@ export type Ticket = {
   /** In whatever unit the team uses. */
   estimate?: number | null;
   /** The team's own fields. */
-  fields: Record<string, unknown>;
+  fields: Record<string, never>;
   hold?: Hold | null;
   /** The status to go back to when a hold ends. */
   home?: string;
@@ -2854,7 +2713,6 @@ export type Told = {
 export type ToolResult = {
   failed: boolean;
   id: string;
-  picture?: Picture | null;
   text: string;
 };
 export type TranscriptEntry = {
@@ -2936,7 +2794,7 @@ export type UpdateIn = {
   due?: string | null;
   estimate?: number | null;
   /** The team's own fields. `null` clears one. */
-  fields?: Record<string, unknown> | null;
+  fields?: Record<string, never> | null;
   /** All of its labels. */
   labels?: (string)[] | null;
   milestone?: string | null;
@@ -2958,6 +2816,11 @@ export type UpdateIn = {
 };
 export type Verdict = "approve" | "request_changes" | "comment";
 export type VersionWhy = "opened" | "pushed" | "rewritten" | "reopened";
+export type Viewed = {
+  /** What was in it, as `code.compare` names it. Absent if the pull request deletes it. */
+  id?: Oid | null;
+  path: string;
+};
 export type VisibilityName = "public" | "organization" | "private" | "sealed";
 /** `minutes`, or `event` with an optional condition. */
 export type WaitStep = {
@@ -3011,8 +2874,6 @@ export type Workflow = {
   /** Events that matched while it was paused. */
   missed: number;
   name: string;
-  /** The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. */
-  of_agent?: string | null;
   /** Accountable for what it does. It can never do more than they can (ACC-12). */
   owner: string;
   /** The file in its repository that says what it is, if it is kept there. */
@@ -3026,7 +2887,7 @@ export type Workflow = {
 export type WorkflowAsStep = {
   /** The workflow's identifier. */
   id: string;
-  inputs?: Record<string, unknown>;
+  inputs?: Record<string, never>;
 };
 export type WorkflowDefinition = {
   /** What it is for, in a sentence. */
@@ -3040,7 +2901,7 @@ export type WorkflowDefinition = {
   /** What starts it. Without any, it never starts. */
   on?: (WorkflowTrigger)[];
   /** What a workflow that runs this one gets back, such as `{ link = "{{ steps.build.output }}" }`. */
-  outputs?: Record<string, unknown>;
+  outputs?: Record<string, never>;
   steps?: (WorkflowStep)[];
   /** What runs are about, for `limits.overlap`. The event's subject if left out, such as `ticket:k3f9`. */
   subject?: string | null;
@@ -3179,7 +3040,7 @@ export type WorkflowStep = {
   /** A condition. The step is skipped if it does not hold. */
   when?: string | null;
   /** Combinations to leave out. One setting is enough to leave out all that have it. */
-  without?: (Record<string, unknown>)[];
+  without?: (Record<string, never>)[];
   workflow?: WorkflowAsStep | null;
 };
 /** Exactly one of `event`, `schedule`, `request`, `by_hand` and `called`. */
@@ -3696,109 +3557,8 @@ export interface Ops {
   /** One of your devices. All but the one you ask from, if left out. */
   device?: string | null;
 }; output: Record<string, never> };
-  /** Says that something an agent learned from outside can be relied on. Until a person does this, trusted runs do not use it. */
-  "agents.accept_memory": { input: {
-  agent: string;
-  memory: string;
-}; output: {
-  accepted?: AcceptedBy | null;
-  agent: string;
-  at: number;
-  /** The person who last changed what it says, if one did. */
-  corrected_by?: string | null;
-  id: string;
-  /** The run it was learned in. */
-  run: string;
-  seq: number;
-  sources: (Source)[];
-  text: string;
-  /** Written after reading something from outside that nobody had accepted. */
-  untrusted: boolean;
-} };
-  /** Creates a workflow that comes with the product, and the agents that work in it. You answer for both. It starts nothing until it is turned on. */
-  "agents.add_ready_made": { input: {
-  channel?: Scope | null;
-  /** Which one, by its `id`. */
-  ready_made: string;
-  /** Such as `repo:site`. */
-  repo?: Scope | null;
-  /** Such as `team:core`. */
-  team?: Scope | null;
-  /** Turn it on at once. If not, you can look at it and change it first. */
-  turn_on?: boolean;
-  /** The time zone of its schedule, such as `America/Argentina/Buenos_Aires`. UTC if left out. */
-  zone?: string | null;
-}; output: {
-  /** The agents that work in it. Those there already that could do the work are used again. */
-  agents: (Agent)[];
-  /** Places its agents cannot reach yet, because you do not manage them. Someone who does can give them access. */
-  waits_for: (Scope)[];
-  workflow: Workflow;
-} };
-  /** Starts an agent on a task of its own. It can do no more for you than you could, and tells how it went when it is done. */
-  "agents.assign": { input: {
-  /** What the task is about, such as `ticket:k3f9`. */
-  about?: string | null;
-  /** Its identifier or its name. */
-  agent: string;
-  /** The most this may cost. */
-  dollars?: number | null;
-  /** The team or repository to work for. That of what it is about, if left out. */
-  place?: Scope | null;
-  /** What it should do, in plain words. */
-  task: string;
-}; output: {
-  /** Runs about the same subject take turns (WF-11). */
-  about: string;
-  /** When it next looks at its own time limits. */
-  alarm?: number | null;
-  /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
-  asked_by?: string | null;
-  /** Failures of earlier runs that this one has to try again (MQ-5). */
-  cases?: (FailedCase)[];
-  cause: RunCause;
-  /** Set aside for cleanup and not used yet, in millionths of a dollar. */
-  cleanup_aside: number;
-  /** The contents its checks speak about. */
-  contents?: RepoContents | null;
-  created_at: number;
-  created_seq: number;
-  /** How many runs led to this one (WF-13). */
-  depth: number;
-  /** The budgets it draws on, its own first. */
-  draws: (string)[];
-  /** Its version is one that only a branch has, and not the one in force. */
-  edited?: boolean;
-  ended_at?: number | null;
-  /** Has a step run by an agent, so an emergency stop covers it. */
-  has_agent: boolean;
-  id: string;
-  inputs: Record<string, unknown>;
-  limits: WorkflowLimits;
-  name: string;
-  /** In words, why it is where it is: what it waits for, or how it ended. */
-  note: string;
-  /** What it gives back to a run that started it. */
-  output?: unknown;
-  pause?: RunPause | null;
-  place: Scope;
-  since?: number | null;
-  /** Any step was started, so stopping it cleans up. */
-  started: boolean;
-  started_at?: number | null;
-  state: RunState;
-  /** It has executed or read untrusted content (ACC-14). */
-  untrusted: boolean;
-  version: number;
-  /** It is help for another run, and stays within what that could do (FAC-10). */
-  within?: RunWithin | null;
-  /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
-  worked: number;
-  workflow: string;
-} };
   /** Finds the mistakes in the description of an agent without saving it, and turns its text into a form or a form into text. */
   "agents.check": { input: {
-  /** If `text` is given too, it is changed to say this, and its comments stay. */
   definition?: AgentDefinition | null;
   text?: string | null;
 }; output: {
@@ -3806,49 +3566,6 @@ export interface Ops {
   definition?: AgentDefinition | null;
   problems: (AgentProblem)[];
   text: string;
-} };
-  /** Changes one thing that an agent remembers. It works by your words from its next task on. */
-  "agents.correct_memory": { input: {
-  agent: string;
-  memory: string;
-  text: string;
-}; output: {
-  accepted?: AcceptedBy | null;
-  agent: string;
-  at: number;
-  /** The person who last changed what it says, if one did. */
-  corrected_by?: string | null;
-  id: string;
-  /** The run it was learned in. */
-  run: string;
-  seq: number;
-  sources: (Source)[];
-  text: string;
-  /** Written after reading something from outside that nobody had accepted. */
-  untrusted: boolean;
-} };
-  /** All work of all workflows at once: what is waiting, running, blocked on a person and done, with how much ended, what failed and what it cost. */
-  "agents.flow": { input: {
-  /** How many days back to count what was done, up to 90. 7 if left out. */
-  days?: number | null;
-  /** Only this team or repository. Everything you can see if left out. */
-  place?: Scope | null;
-}; output: {
-  /** There was more than could be counted, so the numbers are too low. */
-  cut: boolean;
-  /** Oldest first. */
-  days: (FlowDay)[];
-  lanes: (FlowLane)[];
-  /** Emergency stops in force. */
-  stops: (AgentStop)[];
-} };
-  /** Removes one thing that an agent remembers, or everything that you can see of it. It cannot be brought back. */
-  "agents.forget": { input: {
-  agent: string;
-  /** One entry. Everything you can see of its memory, if left out. */
-  memory?: string | null;
-}; output: {
-  removed: number;
 } };
   /** One agent: how it should work, its model, what it may use and where, its limits, and who answers for it. */
   "agents.get": { input: {
@@ -3858,8 +3575,6 @@ export interface Ops {
 }; output: {
   /** Absent for an agent that works outside Plumbline. */
   agent?: Agent | null;
-  /** Pass as `expect` for `member:` and its identifier when changing it. */
-  at: number;
   can_change: boolean;
   member: Member;
   paused: boolean;
@@ -3881,32 +3596,13 @@ export interface Ops {
   can_think: boolean;
   items: (AgentListed)[];
 } };
-  /** What an agent keeps from one task to the next, and where each thing came from. You see what came only from places that you can read. */
-  "agents.memory": { input: {
-  after?: number | null;
-  agent: string;
-  /** Only entries with these words. */
-  search?: string | null;
-}; output: {
-  /** Latest first. */
-  items: (Remembered)[];
-  /** Give this as `after` for more. */
-  next?: number | null;
-} };
-  /** Workflows that you can add as they are, with the agents that work in them. Once added, they are yours to change. */
-  "agents.ready_made": { input: Record<string, never>; output: {
-  items: (ReadyMadeWorkflow)[];
-} };
-  /** Creates an agent from its text or its form, or saves a new version of one. You answer for an agent you create, and it can never do more than you can. Where you manage a place it asks for, it is given access there. */
+  /** Creates an agent from its text, or saves a new version of one. You answer for an agent you create, and it can never do more than you can. Where you manage a place it asks for, it is given access there. */
   "agents.save": { input: {
   /** To change an agent there is. A new one if left out. */
   agent?: string | null;
-  /** The agent as data. If `text` is given too, that is changed to say this, and what else is written there stays. */
-  definition?: AgentDefinition | null;
   /** Who answers for a new agent. You, if left out. */
   sponsor?: Subject | null;
-  /** The agent as text. */
-  text?: string | null;
+  text: string;
 }; output: {
   agent: Agent;
   /** Places the agent asks for and cannot reach yet, because you do not manage them. Someone who does can give it access. */
@@ -4326,148 +4022,6 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
-  /** Says which tools of a connected service agents can use. */
-  "connections.allow": { input: {
-  connection: string;
-  /** All that agents can use from now on, by name. The others are not allowed. */
-  tools: (string)[];
-}; output: {
-  /** Where it is reached. Nothing for email. */
-  address?: string | null;
-  at: number;
-  connected_by: string;
-  has_key: boolean;
-  /** The last time it sent something, if it ever did. */
-  heard_at?: number | null;
-  /** Its short name, as in `@sentry.get_issue` and `connection:sentry`. */
-  id: string;
-  /** Only those who can read the connection can read what is in the service. Agents may then tell it what all of them can read. If not, a run that read something that is not public can tell it nothing. */
-  inside: boolean;
-  name: string;
-  /** Which kind of service it is, such as `sentry`. */
-  service: string;
-  tools: (ConnectionTool)[];
-  /** The last thing that went wrong with it, in words, until it works again. */
-  trouble?: string | null;
-} };
-  /** Connects an outside service with a key of yours, or changes one that is connected. The key is sealed and nobody can read it back. Agents can use the tools you allow, and workflows can start from what happens there. */
-  "connections.connect": { input: {
-  /** Where it is reached, if not where everyone reaches it. */
-  address?: string | null;
-  /** To change one that is connected, its short name. A new one if left out. */
-  connection?: string | null;
-  /** For a new one: its short name in tools and workflows, such as `sentry`. The service's if left out. Cannot be changed. */
-  id?: string | null;
-  /** Whether only those who can use this connection can read what is in the service. */
-  inside?: boolean | null;
-  /** What lets agents in there. Leave out to keep the one there is. */
-  key?: string | null;
-  name?: string | null;
-  /** Only for those you give access. Everyone in the organization can use it if left out. */
-  private?: boolean | null;
-  /** What the service signs with when it says that something happened. Either the service made it, or you make one, of at least 16 random characters, and give it to the service too. */
-  secret?: string | null;
-  /** Which service, such as `github`, from `connections.services`. `mcp` for any MCP server. */
-  service?: string | null;
-  /** Which tools agents can use. Those that only read, if left out for a new one. */
-  tools?: (string)[] | null;
-}; output: {
-  /** Where it is reached. Nothing for email. */
-  address?: string | null;
-  at: number;
-  connected_by: string;
-  has_key: boolean;
-  /** The last time it sent something, if it ever did. */
-  heard_at?: number | null;
-  /** Its short name, as in `@sentry.get_issue` and `connection:sentry`. */
-  id: string;
-  /** Only those who can read the connection can read what is in the service. Agents may then tell it what all of them can read. If not, a run that read something that is not public can tell it nothing. */
-  inside: boolean;
-  name: string;
-  /** Which kind of service it is, such as `sentry`. */
-  service: string;
-  tools: (ConnectionTool)[];
-  /** The last thing that went wrong with it, in words, until it works again. */
-  trouble?: string | null;
-} };
-  /** Removes a connection with its key. Agents can no longer use its tools, and it starts no more workflows. */
-  "connections.disconnect": { input: {
-  connection: string;
-}; output: {
-  /** Where it is reached. Nothing for email. */
-  address?: string | null;
-  at: number;
-  connected_by: string;
-  has_key: boolean;
-  /** The last time it sent something, if it ever did. */
-  heard_at?: number | null;
-  /** Its short name, as in `@sentry.get_issue` and `connection:sentry`. */
-  id: string;
-  /** Only those who can read the connection can read what is in the service. Agents may then tell it what all of them can read. If not, a run that read something that is not public can tell it nothing. */
-  inside: boolean;
-  name: string;
-  /** Which kind of service it is, such as `sentry`. */
-  service: string;
-  tools: (ConnectionTool)[];
-  /** The last thing that went wrong with it, in words, until it works again. */
-  trouble?: string | null;
-} };
-  /** Asks a connected MCP server which tools it has now. New tools, and those it describes differently, have to be allowed before agents can use them. */
-  "connections.find_tools": { input: {
-  connection: string;
-}; output: {
-  /** Where it is reached. Nothing for email. */
-  address?: string | null;
-  at: number;
-  connected_by: string;
-  has_key: boolean;
-  /** The last time it sent something, if it ever did. */
-  heard_at?: number | null;
-  /** Its short name, as in `@sentry.get_issue` and `connection:sentry`. */
-  id: string;
-  /** Only those who can read the connection can read what is in the service. Agents may then tell it what all of them can read. If not, a run that read something that is not public can tell it nothing. */
-  inside: boolean;
-  name: string;
-  /** Which kind of service it is, such as `sentry`. */
-  service: string;
-  tools: (ConnectionTool)[];
-  /** The last thing that went wrong with it, in words, until it works again. */
-  trouble?: string | null;
-} };
-  /** One connected service: its tools, which of them agents can use, and how it starts workflows. */
-  "connections.get": { input: {
-  connection: string;
-}; output: {
-  can_manage: boolean;
-  connection: Connection;
-  examples: (string)[];
-  gives_secret: boolean;
-  /** The end of the address to which it sends what happens, after your organization's own. */
-  hook?: string | null;
-  /** Whether it has a secret, without which nothing it sends is accepted. */
-  listens: boolean;
-  setup?: string | null;
-} };
-  /** The outside services that are connected and that you can use, with the tools each gives agents. Never their keys. */
-  "connections.list": { input: Record<string, never>; output: {
-  items: (Connection)[];
-} };
-  /** For connected services: says that something happened there, which can start workflows. It is let in by its signature and needs no account. */
-  "connections.receive": { input: {
-  /** The request's body, exactly as it was signed. */
-  body: string;
-  connection: string;
-  /** The request's headers, with names in lower case. */
-  headers: Record<string, string>;
-}; output: {
-  /** What Slack wants to have back, to see that the address is ours. */
-  challenge?: string | null;
-  received: boolean;
-} };
-  /** The outside services that can be connected, what each needs, and which tools agents then have. */
-  "connections.services": { input: Record<string, never>; output: {
-  items: (OutsideService)[];
-} };
   /** One cycle of a team, and how much is planned and finished in it. Use tickets.list with the cycle in the filter for its tickets. */
   "cycles.get": { input: {
   cycle: string;
@@ -4658,7 +4212,7 @@ export interface Ops {
   /** In whatever unit the team uses. */
   estimate?: number | null;
   /** The team's own fields. */
-  fields: Record<string, unknown>;
+  fields: Record<string, never>;
   hold?: Hold | null;
   /** The status to go back to when a hold ends. */
   home?: string;
@@ -4964,34 +4518,6 @@ export interface Ops {
   exact: boolean;
   /** To download with the machine's key. */
   file?: string | null;
-} };
-  /** For the runner program: what the agent of a step it holds wants done next. */
-  "machines.errand": { input: {
-  attempt: StepAttempt;
-  /** The key its hash was given for. */
-  key: string;
-  machine: string;
-}; output: {
-  /** The agent is done. Keep what the step keeps, and finish it. */
-  done: boolean;
-  /** Nothing for now if absent. Ask again soon. */
-  errand?: MachineErrandNumbered | null;
-} };
-  /** For the runner program: what came of something an agent wanted done. */
-  "machines.errand_done": { input: {
-  attempt: StepAttempt;
-  failed?: boolean;
-  /** The key its hash was given for. */
-  key: string;
-  machine: string;
-  number: number;
-  picture?: Picture | null;
-  /** The addresses outside that programs on the machine have connected to by now. */
-  reached?: (string)[];
-  text: string;
-}; output: {
-  /** False if nobody waits for this answer any more. */
-  counted: boolean;
 } };
   /** For the runner program: says how a step went. Only the current holder's answer counts. */
   "machines.finish": { input: {
@@ -5657,6 +5183,41 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
+  /** Takes what is new on the target branch into the branch of a pull request, with a commit that joins the two. */
+  "pulls.catch_up": { input: {
+  pull: number;
+}; output: {
+  /** The last commit of the pull request now. */
+  head: Oid;
+} };
+  /** The files a pull request changes, most worth reading first, or only what changed since one of its versions. */
+  "pulls.changes": { input: {
+  pull: number;
+  /** Only what changed after this version, such as the one that a review was about. */
+  since?: number | null;
+}; output: {
+  /** Most worth reading first. */
+  files: (Changed)[];
+  /** The commit on the target branch that the files are compared with. With `since`, the last commit of that version. */
+  from?: Oid | null;
+  /** The last commit of the pull request. */
+  head: Oid;
+  /** With `since`: what came from the target branch meanwhile could not be told apart in these files, so some of it may be shown too. */
+  mixed: (string)[];
+  moved: (MovedLines)[];
+  /** How many files changed in all, if not all are listed. */
+  total: number;
+} };
+  /** How each check settled on exactly what this pull request would leave on its target branch, and which ones are required. */
+  "pulls.checks": { input: {
+  pull: number;
+}; output: {
+  checks: (PullCheck)[];
+  /** Where the target branch was for that. */
+  onto?: Oid | null;
+  /** All the files as they would be on the target branch, or as they were when it merged. Absent while the two sides do not go together. */
+  tree?: Oid | null;
+} };
   /** Closes a pull request without merging it. It can be reopened while its branch exists. */
   "pulls.close": { input: {
   pull: number;
@@ -5691,6 +5252,15 @@ export interface Ops {
 }; output: {
   /** Oldest first, 500 at most. */
   commits: (Brought)[];
+} };
+  /** What a pull request and its target branch both changed in ways that do not go together, and which merged pull requests that comes from. */
+  "pulls.conflicts": { input: {
+  pull: number;
+}; output: {
+  conflicts: (PullConflict)[];
+  /** The last commit of each side that this is about. Give both back when settling it. */
+  head: Oid;
+  onto?: Oid | null;
 } };
   /** Proposes the commits of a branch for another branch. Say what was asked and what changes, or link the ticket. */
   "pulls.create": { input: {
@@ -5734,6 +5304,25 @@ export interface Ops {
   untrusted: boolean;
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
+} };
+  /** The lines of one file that a pull request changes, or only what changed since one of its versions. */
+  "pulls.diff": { input: {
+  /** How many lines to show around each change. 3 if left out. */
+  around?: number | null;
+  /** Do not show lines where only spaces changed. */
+  ignore_space?: boolean;
+  /** Where the file is now, or was if it is gone. */
+  path: string;
+  pull: number;
+  /** Only what changed after this version. */
+  since?: number | null;
+}; output: {
+  /** Not all changed lines are here. */
+  cut: boolean;
+  moved_from?: string | null;
+  /** Groups of lines that changed, each with some around it. Absent if the file is not text or too large. */
+  parts?: ((Line)[])[] | null;
+  path: string;
 } };
   /** Changes what a pull request says, the branch it goes into, the tickets it closes, or what it waits for. Leave out what stays. Sending the description again confirms that it fits the latest commits. */
   "pulls.edit": { input: {
@@ -5797,6 +5386,40 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
+  /** Asks an agent to settle what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits. */
+  "pulls.hand_over": { input: {
+  about: HandedOver;
+  /** Anything it should know. */
+  note?: string;
+  pull: number;
+  /** The agent to ask. */
+  to: string;
+}; output: {
+  about: HandedOver;
+  /** Milliseconds since 1970. */
+  at: number;
+  by: Author;
+  /** The last commit at that time. */
+  head: Oid;
+  /** The log position it was asked at. */
+  id: number;
+  /** In the words of whoever asked. */
+  note: string;
+  origin: Origin;
+  pull: number;
+  repo: string;
+  state: HandedOverState;
+  /** The agent that was asked. */
+  to: string;
+  /** The version that answered it. */
+  version?: number | null;
+} };
+  /** Everything that happened to a pull request, latest first, with who did it, for whom, and through which route. */
+  "pulls.history": { input: {
+  /** Continue before this log position, from the last one you saw. */
+  before?: number | null;
+  pull: number;
+}; output: (Happened)[] };
   /** Pull requests you can see, newest first: open ones, or finished ones. Narrow them by repository, author or reviewer. */
   "pulls.list": { input: {
   after?: string | null;
@@ -5812,6 +5435,16 @@ export interface Ops {
   items: (Listed)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** Notes for yourself that you have looked at a file as it is now. The mark goes when the file changes. */
+  "pulls.mark_viewed": { input: {
+  /** What was in it, as `code.compare` names it. Absent if the pull request deletes it. */
+  id?: Oid | null;
+  path: string;
+  pull: number;
+  viewed: boolean;
+}; output: {
+  files: (Viewed)[];
 } };
   /** Merges a pull request into its branch, if nothing is missing any more. Where the branch has a merge queue, add it to that instead. */
   "pulls.merge": { input: {
@@ -5963,6 +5596,43 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
+  /** What agents were asked to settle on a pull request, and what came of it. */
+  "pulls.requests": { input: {
+  pull: number;
+}; output: {
+  /** Oldest first. */
+  requests: (Handoff)[];
+} };
+  /** Opens a pull request that takes back what a merged one did, and nothing that came after it. Say why. */
+  "pulls.revert": { input: {
+  pull: number;
+  /** Why it has to go. The new pull request says so. */
+  reason: string;
+}; output: {
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Approvals, and whether they count. */
+  approvals: (Counted)[];
+  /** The description was written for an earlier version. */
+  description_is_old: boolean;
+  /** How many tickets and pull requests it is linked to that you cannot see. */
+  hidden_links: number;
+  /** How its commits will be put on the branch. */
+  method: Method;
+  /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
+  needed: (Needed)[];
+  /** It merges through the queue. */
+  needs_queue: boolean;
+  pull: PullRequest;
+  /** Pull requests that take this one back. */
+  reverted_by: (number)[];
+  /** Reviews, oldest first. */
+  reviews: (Review)[];
+  /** The commits come from outside and nobody has accepted them. */
+  untrusted: boolean;
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
   /** Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any. */
   "pulls.set_aside_review": { input: {
   pull: number;
@@ -5992,6 +5662,80 @@ export interface Ops {
   untrusted: boolean;
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
+} };
+  /** Hands each review a team is asked for to its members who have the fewest waiting. */
+  "pulls.set_team_reviews": { input: {
+  /** How many members review each pull request. `0` leaves it to the team as a whole. */
+  each: number;
+  /** Members who are not chosen for now. */
+  skip: (string)[];
+  team: string;
+}; output: {
+  /** How many members review each pull request. `0` leaves it to the team as a whole. */
+  each: number;
+  /** Members who are not chosen for now. */
+  skip: (string)[];
+  team: string;
+} };
+  /** Decides what each file in conflict should have in it, and commits that to the pull request's branch, joined with the target branch. */
+  "pulls.settle_conflicts": { input: {
+  /** An answer for every conflict. */
+  files: (SettledFile)[];
+  /** Both as `pulls.conflicts` gave them. Refused if either side moved since. */
+  head: Oid;
+  onto: Oid;
+  pull: number;
+}; output: {
+  /** The last commit of the pull request now. */
+  head: Oid;
+} };
+  /** The pull requests that build on each other around one of them, in the order in which they have to merge. */
+  "pulls.stack": { input: {
+  pull: number;
+}; output: {
+  /** From the lowest up. One layer if nothing is stacked. */
+  layers: (Layer)[];
+} };
+  /** People who know the files a pull request changes and are not too busy with other reviews, with the reasons. */
+  "pulls.suggest_reviewers": { input: {
+  pull: number;
+}; output: {
+  /** Best first, 5 at most. */
+  reviewers: (SuggestedReviewer)[];
+} };
+  /** Tells an agent that it does not have to settle this any more. */
+  "pulls.take_back": { input: {
+  pull: number;
+  request: number;
+}; output: {
+  about: HandedOver;
+  /** Milliseconds since 1970. */
+  at: number;
+  by: Author;
+  /** The last commit at that time. */
+  head: Oid;
+  /** The log position it was asked at. */
+  id: number;
+  /** In the words of whoever asked. */
+  note: string;
+  origin: Origin;
+  pull: number;
+  repo: string;
+  state: HandedOverState;
+  /** The agent that was asked. */
+  to: string;
+  /** The version that answered it. */
+  version?: number | null;
+} };
+  /** Whether a team hands reviews to its members by itself, and to how many. */
+  "pulls.team_reviews": { input: {
+  team: string;
+}; output: {
+  /** How many members review each pull request. `0` leaves it to the team as a whole. */
+  each: number;
+  /** Members who are not chosen for now. */
+  skip: (string)[];
+  team: string;
 } };
   /** Puts the pull request together with its target branch as that is now, so that checks run on exactly what would land. */
   "pulls.try_merge": { input: {
@@ -6055,6 +5799,12 @@ export interface Ops {
 }; output: {
   /** Oldest first. */
   versions: (PullVersion)[];
+} };
+  /** Which files of a pull request you have marked as viewed, and what was in them then. */
+  "pulls.viewed": { input: {
+  pull: number;
+}; output: {
+  files: (Viewed)[];
 } };
   /** Puts a pull request in line to merge, once nothing else is missing. It is tested exactly as it will land, together with everything ahead of it. */
   "queue.add": { input: {
@@ -6483,7 +6233,7 @@ export interface Ops {
   /** Has a step run by an agent, so an emergency stop covers it. */
   has_agent: boolean;
   id: string;
-  inputs: Record<string, unknown>;
+  inputs: Record<string, never>;
   limits: WorkflowLimits;
   name: string;
   /** In words, why it is where it is: what it waits for, or how it ended. */
@@ -6500,8 +6250,6 @@ export interface Ops {
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
-  /** It is help for another run, and stays within what that could do (FAC-10). */
-  within?: RunWithin | null;
   /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
   worked: number;
   workflow: string;
@@ -6532,8 +6280,6 @@ export interface Ops {
   /** Pass as `expect` when changing the run. */
   at: number;
   definition: WorkflowDefinition;
-  /** The run read something you cannot, so what its steps put out is left out here. */
-  hidden: boolean;
   led_to: (Run)[];
   /** What it spent and what is set aside, in millionths of a dollar. */
   money?: Budget | null;
@@ -6605,7 +6351,7 @@ export interface Ops {
   /** Has a step run by an agent, so an emergency stop covers it. */
   has_agent: boolean;
   id: string;
-  inputs: Record<string, unknown>;
+  inputs: Record<string, never>;
   limits: WorkflowLimits;
   name: string;
   /** In words, why it is where it is: what it waits for, or how it ended. */
@@ -6622,8 +6368,6 @@ export interface Ops {
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
-  /** It is help for another run, and stays within what that could do (FAC-10). */
-  within?: RunWithin | null;
   /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
   worked: number;
   workflow: string;
@@ -6661,7 +6405,7 @@ export interface Ops {
   /** Has a step run by an agent, so an emergency stop covers it. */
   has_agent: boolean;
   id: string;
-  inputs: Record<string, unknown>;
+  inputs: Record<string, never>;
   limits: WorkflowLimits;
   name: string;
   /** In words, why it is where it is: what it waits for, or how it ended. */
@@ -6678,8 +6422,6 @@ export interface Ops {
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
-  /** It is help for another run, and stays within what that could do (FAC-10). */
-  within?: RunWithin | null;
   /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
   worked: number;
   workflow: string;
@@ -6715,7 +6457,7 @@ export interface Ops {
   /** Has a step run by an agent, so an emergency stop covers it. */
   has_agent: boolean;
   id: string;
-  inputs: Record<string, unknown>;
+  inputs: Record<string, never>;
   limits: WorkflowLimits;
   name: string;
   /** In words, why it is where it is: what it waits for, or how it ended. */
@@ -6732,8 +6474,6 @@ export interface Ops {
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
-  /** It is help for another run, and stays within what that could do (FAC-10). */
-  within?: RunWithin | null;
   /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
   worked: number;
   workflow: string;
@@ -6767,7 +6507,7 @@ export interface Ops {
   /** Has a step run by an agent, so an emergency stop covers it. */
   has_agent: boolean;
   id: string;
-  inputs: Record<string, unknown>;
+  inputs: Record<string, never>;
   limits: WorkflowLimits;
   name: string;
   /** In words, why it is where it is: what it waits for, or how it ended. */
@@ -6784,8 +6524,6 @@ export interface Ops {
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
-  /** It is help for another run, and stays within what that could do (FAC-10). */
-  within?: RunWithin | null;
   /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
   worked: number;
   workflow: string;
@@ -7134,7 +6872,7 @@ export interface Ops {
   /** In whatever unit the team uses. */
   estimate?: number | null;
   /** The team's own fields. */
-  fields: Record<string, unknown>;
+  fields: Record<string, never>;
   hold?: Hold | null;
   /** The status to go back to when a hold ends. */
   home?: string;
@@ -7219,7 +6957,7 @@ export interface Ops {
   /** In whatever unit the team uses. */
   estimate?: number | null;
   /** The team's own fields. */
-  fields: Record<string, unknown>;
+  fields: Record<string, never>;
   hold?: Hold | null;
   /** The status to go back to when a hold ends. */
   home?: string;
@@ -7291,7 +7029,7 @@ export interface Ops {
   /** In whatever unit the team uses. */
   estimate?: number | null;
   /** The team's own fields. */
-  fields: Record<string, unknown>;
+  fields: Record<string, never>;
   hold?: Hold | null;
   /** The status to go back to when a hold ends. */
   home?: string;
@@ -7388,7 +7126,7 @@ export interface Ops {
   due?: string | null;
   estimate?: number | null;
   /** The team's own fields. `null` clears one. */
-  fields?: Record<string, unknown> | null;
+  fields?: Record<string, never> | null;
   /** The ticket someone was working on when they found this. Worked out from what you hold if left out. */
   found_while?: string | null;
   /** All of its labels. */
@@ -7438,7 +7176,7 @@ export interface Ops {
   /** In whatever unit the team uses. */
   estimate?: number | null;
   /** The team's own fields. */
-  fields: Record<string, unknown>;
+  fields: Record<string, never>;
   hold?: Hold | null;
   /** The status to go back to when a hold ends. */
   home?: string;
@@ -7512,7 +7250,7 @@ export interface Ops {
   /** In whatever unit the team uses. */
   estimate?: number | null;
   /** The team's own fields. */
-  fields: Record<string, unknown>;
+  fields: Record<string, never>;
   hold?: Hold | null;
   /** The status to go back to when a hold ends. */
   home?: string;
@@ -7635,7 +7373,7 @@ export interface Ops {
   /** In whatever unit the team uses. */
   estimate?: number | null;
   /** The team's own fields. */
-  fields: Record<string, unknown>;
+  fields: Record<string, never>;
   hold?: Hold | null;
   /** The status to go back to when a hold ends. */
   home?: string;
@@ -7739,7 +7477,7 @@ export interface Ops {
   /** In whatever unit the team uses. */
   estimate?: number | null;
   /** The team's own fields. */
-  fields: Record<string, unknown>;
+  fields: Record<string, never>;
   hold?: Hold | null;
   /** The status to go back to when a hold ends. */
   home?: string;
@@ -7862,7 +7600,7 @@ export interface Ops {
   /** In whatever unit the team uses. */
   estimate?: number | null;
   /** The team's own fields. */
-  fields: Record<string, unknown>;
+  fields: Record<string, never>;
   hold?: Hold | null;
   /** The status to go back to when a hold ends. */
   home?: string;
@@ -7952,7 +7690,7 @@ export interface Ops {
   /** In whatever unit the team uses. */
   estimate?: number | null;
   /** The team's own fields. */
-  fields: Record<string, unknown>;
+  fields: Record<string, never>;
   hold?: Hold | null;
   /** The status to go back to when a hold ends. */
   home?: string;
@@ -8024,7 +7762,7 @@ export interface Ops {
   /** In whatever unit the team uses. */
   estimate?: number | null;
   /** The team's own fields. */
-  fields: Record<string, unknown>;
+  fields: Record<string, never>;
   hold?: Hold | null;
   /** The status to go back to when a hold ends. */
   home?: string;
@@ -8094,7 +7832,7 @@ export interface Ops {
   /** In whatever unit the team uses. */
   estimate?: number | null;
   /** The team's own fields. */
-  fields: Record<string, unknown>;
+  fields: Record<string, never>;
   hold?: Hold | null;
   /** The status to go back to when a hold ends. */
   home?: string;
@@ -8169,7 +7907,7 @@ export interface Ops {
   /** In whatever unit the team uses. */
   estimate?: number | null;
   /** The team's own fields. */
-  fields: Record<string, unknown>;
+  fields: Record<string, never>;
   hold?: Hold | null;
   /** The status to go back to when a hold ends. */
   home?: string;
@@ -8266,7 +8004,7 @@ export interface Ops {
   /** In whatever unit the team uses. */
   estimate?: number | null;
   /** The team's own fields. */
-  fields: Record<string, unknown>;
+  fields: Record<string, never>;
   hold?: Hold | null;
   /** The status to go back to when a hold ends. */
   home?: string;
@@ -8353,7 +8091,7 @@ export interface Ops {
   /** In whatever unit the team uses. */
   estimate?: number | null;
   /** The team's own fields. */
-  fields: Record<string, unknown>;
+  fields: Record<string, never>;
   hold?: Hold | null;
   /** The status to go back to when a hold ends. */
   home?: string;
@@ -8419,7 +8157,7 @@ export interface Ops {
   due?: string | null;
   estimate?: number | null;
   /** The team's own fields. `null` clears one. */
-  fields?: Record<string, unknown> | null;
+  fields?: Record<string, never> | null;
   /** All of its labels. */
   labels?: (string)[] | null;
   milestone?: string | null;
@@ -8461,7 +8199,7 @@ export interface Ops {
   /** In whatever unit the team uses. */
   estimate?: number | null;
   /** The team's own fields. */
-  fields: Record<string, unknown>;
+  fields: Record<string, never>;
   hold?: Hold | null;
   /** The status to go back to when a hold ends. */
   home?: string;
@@ -8608,8 +8346,6 @@ export interface Ops {
   /** Events that matched while it was paused. */
   missed: number;
   name: string;
-  /** The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. */
-  of_agent?: string | null;
   /** Accountable for what it does. It can never do more than they can (ACC-12). */
   owner: string;
   /** The file in its repository that says what it is, if it is kept there. */
@@ -8639,8 +8375,6 @@ export interface Ops {
   workflow: string;
 }; output: {
   abilities: (string)[];
-  /** Give this back when saving, to not undo what someone else changed meanwhile. */
-  at: number;
   /** When its next schedule is due, if it has one and is on. */
   next_at?: number | null;
   version: WorkflowVersion;
@@ -8690,8 +8424,6 @@ export interface Ops {
   /** Events that matched while it was paused. */
   missed: number;
   name: string;
-  /** The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. */
-  of_agent?: string | null;
   /** Accountable for what it does. It can never do more than they can (ACC-12). */
   owner: string;
   /** The file in its repository that says what it is, if it is kept there. */
@@ -8749,7 +8481,7 @@ export interface Ops {
   /** Has a step run by an agent, so an emergency stop covers it. */
   has_agent: boolean;
   id: string;
-  inputs: Record<string, unknown>;
+  inputs: Record<string, never>;
   limits: WorkflowLimits;
   name: string;
   /** In words, why it is where it is: what it waits for, or how it ended. */
@@ -8766,21 +8498,9 @@ export interface Ops {
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
-  /** It is help for another run, and stays within what that could do (FAC-10). */
-  within?: RunWithin | null;
   /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
   worked: number;
   workflow: string;
-} };
-  /** Gives the text of a workflow that was changed as data, such as on the canvas. Only what changed is written again, so comments and order stay. Saves nothing. */
-  "workflows.rewrite": { input: {
-  /** What the workflow should be. */
-  definition: WorkflowDefinition;
-  place: Scope;
-  /** The text as it was. Empty for a new workflow. */
-  text: string;
-}; output: {
-  text: string;
 } };
   /** Creates a workflow, or saves a new version of one. A new one does nothing until it is turned on. */
   "workflows.save": { input: {
@@ -8802,8 +8522,6 @@ export interface Ops {
   /** Events that matched while it was paused. */
   missed: number;
   name: string;
-  /** The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. */
-  of_agent?: string | null;
   /** Accountable for what it does. It can never do more than they can (ACC-12). */
   owner: string;
   /** The file in its repository that says what it is, if it is kept there. */
@@ -8818,7 +8536,7 @@ export interface Ops {
   "workflows.start": { input: {
   /** The exact version its checks are about, if it has any. */
   contents?: RepoContents | null;
-  inputs?: Record<string, unknown>;
+  inputs?: Record<string, never>;
   workflow: string;
 }; output: {
   /** Runs about the same subject take turns (WF-11). */
@@ -8846,7 +8564,7 @@ export interface Ops {
   /** Has a step run by an agent, so an emergency stop covers it. */
   has_agent: boolean;
   id: string;
-  inputs: Record<string, unknown>;
+  inputs: Record<string, never>;
   limits: WorkflowLimits;
   name: string;
   /** In words, why it is where it is: what it waits for, or how it ended. */
@@ -8863,8 +8581,6 @@ export interface Ops {
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
-  /** It is help for another run, and stays within what that could do (FAC-10). */
-  within?: RunWithin | null;
   /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
   worked: number;
   workflow: string;
@@ -8884,8 +8600,6 @@ export interface Ops {
   /** Events that matched while it was paused. */
   missed: number;
   name: string;
-  /** The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. */
-  of_agent?: string | null;
   /** Accountable for what it does. It can never do more than they can (ACC-12). */
   owner: string;
   /** The file in its repository that says what it is, if it is kept there. */
@@ -8911,8 +8625,6 @@ export interface Ops {
   /** Events that matched while it was paused. */
   missed: number;
   name: string;
-  /** The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. */
-  of_agent?: string | null;
   /** Accountable for what it does. It can never do more than they can (ACC-12). */
   owner: string;
   /** The file in its repository that says what it is, if it is kept there. */
@@ -8987,19 +8699,11 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "account.remove_password": { title: "Remove password", about: "Stops your password from signing you in.", query: false, destructive: true },
   "account.set_recovery_code": { title: "Get a new recovery code", about: "Replaces the code that gives you your account back if you lose every other way in.", query: false, destructive: true },
   "account.sign_out": { title: "Sign out", about: "Signs out one device, or every other device, at once.", query: false, destructive: true },
-  "agents.accept_memory": { title: "Accept what an agent remembers", about: "Says that something an agent learned from outside can be relied on. Until a person does this, trusted runs do not use it.", query: false, destructive: false },
-  "agents.add_ready_made": { title: "Add ready-made workflow", about: "Creates a workflow that comes with the product, and the agents that work in it. You answer for both. It starts nothing until it is turned on.", query: false, destructive: false },
-  "agents.assign": { title: "Assign a task to an agent", about: "Starts an agent on a task of its own. It can do no more for you than you could, and tells how it went when it is done.", query: false, destructive: false },
   "agents.check": { title: "Check an agent", about: "Finds the mistakes in the description of an agent without saving it, and turns its text into a form or a form into text.", query: true, destructive: false },
-  "agents.correct_memory": { title: "Correct what an agent remembers", about: "Changes one thing that an agent remembers. It works by your words from its next task on.", query: false, destructive: false },
-  "agents.flow": { title: "Flow of work", about: "All work of all workflows at once: what is waiting, running, blocked on a person and done, with how much ended, what failed and what it cost.", query: true, destructive: false },
-  "agents.forget": { title: "Make an agent forget", about: "Removes one thing that an agent remembers, or everything that you can see of it. It cannot be brought back.", query: false, destructive: true },
   "agents.get": { title: "Agent", about: "One agent: how it should work, its model, what it may use and where, its limits, and who answers for it.", query: true, destructive: false },
   "agents.lift_stop": { title: "Lift emergency stop", about: "Lets agents work again. Runs that were paused stay paused unless you choose to continue them all.", query: false, destructive: false },
   "agents.list": { title: "Agents", about: "The agents of the organization: what each is for, the model it thinks with, and who answers for it.", query: true, destructive: false },
-  "agents.memory": { title: "What an agent remembers", about: "What an agent keeps from one task to the next, and where each thing came from. You see what came only from places that you can read.", query: true, destructive: false },
-  "agents.ready_made": { title: "Ready-made workflows", about: "Workflows that you can add as they are, with the agents that work in them. Once added, they are yours to change.", query: true, destructive: false },
-  "agents.save": { title: "Save agent", about: "Creates an agent from its text or its form, or saves a new version of one. You answer for an agent you create, and it can never do more than you can. Where you manage a place it asks for, it is given access there.", query: false, destructive: false },
+  "agents.save": { title: "Save agent", about: "Creates an agent from its text, or saves a new version of one. You answer for an agent you create, and it can never do more than you can. Where you manage a place it asks for, it is given access there.", query: false, destructive: false },
   "agents.set_limit": { title: "Change an agent's limit", about: "Changes the most a working agent may cost in this step. The budgets of its run, workflow, team and organization still hold.", query: false, destructive: false },
   "agents.stop_all": { title: "Stop all agents", about: "Stops all agent activity in a place at once. Every agent run there pauses, nothing is cleaned up, and no new one starts until it is lifted.", query: false, destructive: true },
   "agents.tell": { title: "Tell a working agent", about: "Sends a message to an agent while it works. It reads it before it goes on thinking, and treats it as part of its task.", query: false, destructive: false },
@@ -9029,14 +8733,6 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.rules": { title: "Branch rules", about: "What has to be true before branches change: who can push, checks, approvals, evidence, and the merge queue.", query: true, destructive: false },
   "code.set_rule": { title: "Set branch rule", about: "Adds a rule for branches, or changes one. All rules that cover a branch apply together. Every change is recorded.", query: false, destructive: true },
   "code.tags": { title: "Tags", about: "A repository's tags, by name.", query: true, destructive: false },
-  "connections.allow": { title: "Choose tools", about: "Says which tools of a connected service agents can use.", query: false, destructive: false },
-  "connections.connect": { title: "Connect a service", about: "Connects an outside service with a key of yours, or changes one that is connected. The key is sealed and nobody can read it back. Agents can use the tools you allow, and workflows can start from what happens there.", query: false, destructive: false },
-  "connections.disconnect": { title: "Disconnect a service", about: "Removes a connection with its key. Agents can no longer use its tools, and it starts no more workflows.", query: false, destructive: true },
-  "connections.find_tools": { title: "Look for tools again", about: "Asks a connected MCP server which tools it has now. New tools, and those it describes differently, have to be allowed before agents can use them.", query: false, destructive: false },
-  "connections.get": { title: "Connection", about: "One connected service: its tools, which of them agents can use, and how it starts workflows.", query: true, destructive: false },
-  "connections.list": { title: "Connections", about: "The outside services that are connected and that you can use, with the tools each gives agents. Never their keys.", query: true, destructive: false },
-  "connections.receive": { title: "Receive from a service", about: "For connected services: says that something happened there, which can start workflows. It is let in by its signature and needs no account.", query: false, destructive: false },
-  "connections.services": { title: "Services to connect", about: "The outside services that can be connected, what each needs, and which tools agents then have.", query: true, destructive: false },
   "cycles.get": { title: "Cycle", about: "One cycle of a team, and how much is planned and finished in it. Use tickets.list with the cycle in the filter for its tickets.", query: true, destructive: false },
   "cycles.list": { title: "Cycles", about: "The cycles of a team, latest first: the ones to come, the current one, and those before it, with how much is planned and finished in each.", query: true, destructive: false },
   "documents.archive": { title: "Put document away", about: "Takes a document out of the lists, or brings it back. Nobody can write in it meanwhile, and links to it still work.", query: false, destructive: false },
@@ -9069,8 +8765,6 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "intake.tell": { title: "Tell submitter", about: "Writes to whoever sent a ticket from outside. They see it with their link, and get it by email if they left an address.", query: false, destructive: false },
   "machines.add": { title: "Attach machine", about: "Attaches one of your own machines to run commands and agents. Then start the runner program on it with the same key.", query: false, destructive: false },
   "machines.cache": { title: "Find cache", about: "For the runner program: the cache to start a step from, and whether it is exactly the one asked for.", query: true, destructive: false },
-  "machines.errand": { title: "Next errand", about: "For the runner program: what the agent of a step it holds wants done next.", query: true, destructive: false },
-  "machines.errand_done": { title: "Errand done", about: "For the runner program: what came of something an agent wanted done.", query: false, destructive: false },
   "machines.finish": { title: "Finish step", about: "For the runner program: says how a step went. Only the current holder's answer counts.", query: false, destructive: false },
   "machines.list": { title: "Machines", about: "The machines attached to a place, whether each is answering, and what it is doing.", query: true, destructive: false },
   "machines.remove": { title: "Detach machine", about: "Detaches a machine. What it was doing is given to another.", query: false, destructive: false },
@@ -9106,21 +8800,38 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.approve": { title: "Approve", about: "Says that a version of a pull request should merge. It counts if you have write access and did not work on it yourself, unless the branch's rules say otherwise.", query: false, destructive: false },
   "pulls.ask_review": { title: "Ask for review", about: "Asks members or teams to review a pull request, or to look again after changes. Can also take a request back.", query: false, destructive: false },
   "pulls.auto_merge": { title: "Merge when ready", about: "Merges a pull request, or adds it to the merge queue, as soon as nothing is missing any more. New commits do not stop it.", query: false, destructive: false },
+  "pulls.catch_up": { title: "Bring up to date", about: "Takes what is new on the target branch into the branch of a pull request, with a commit that joins the two.", query: false, destructive: false },
+  "pulls.changes": { title: "Changed files", about: "The files a pull request changes, most worth reading first, or only what changed since one of its versions.", query: true, destructive: false },
+  "pulls.checks": { title: "Checks", about: "How each check settled on exactly what this pull request would leave on its target branch, and which ones are required.", query: true, destructive: false },
   "pulls.close": { title: "Close", about: "Closes a pull request without merging it. It can be reopened while its branch exists.", query: false, destructive: false },
   "pulls.commits": { title: "Commits", about: "The commits of a pull request that its target branch does not have, oldest first.", query: true, destructive: false },
+  "pulls.conflicts": { title: "Conflicts", about: "What a pull request and its target branch both changed in ways that do not go together, and which merged pull requests that comes from.", query: true, destructive: false },
   "pulls.create": { title: "New pull request", about: "Proposes the commits of a branch for another branch. Say what was asked and what changes, or link the ticket.", query: false, destructive: false },
+  "pulls.diff": { title: "Changed lines", about: "The lines of one file that a pull request changes, or only what changed since one of its versions.", query: true, destructive: false },
   "pulls.edit": { title: "Edit pull request", about: "Changes what a pull request says, the branch it goes into, the tickets it closes, or what it waits for. Leave out what stays. Sending the description again confirms that it fits the latest commits.", query: false, destructive: false },
   "pulls.get": { title: "Pull request", about: "One pull request: what it is for, its reviews, and everything it still needs before it can merge.", query: true, destructive: false },
+  "pulls.hand_over": { title: "Ask an agent", about: "Asks an agent to settle what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits.", query: false, destructive: false },
+  "pulls.history": { title: "History", about: "Everything that happened to a pull request, latest first, with who did it, for whom, and through which route.", query: true, destructive: false },
   "pulls.list": { title: "Pull requests", about: "Pull requests you can see, newest first: open ones, or finished ones. Narrow them by repository, author or reviewer.", query: true, destructive: false },
+  "pulls.mark_viewed": { title: "Mark as viewed", about: "Notes for yourself that you have looked at a file as it is now. The mark goes when the file changes.", query: false, destructive: false },
   "pulls.merge": { title: "Merge", about: "Merges a pull request into its branch, if nothing is missing any more. Where the branch has a merge queue, add it to that instead.", query: false, destructive: true },
   "pulls.ready": { title: "Mark ready", about: "Says that a draft is ready for review.", query: false, destructive: false },
   "pulls.remark": { title: "Review without a verdict", about: "Says what you think of a version without approving it or asking for changes.", query: false, destructive: false },
   "pulls.reopen": { title: "Reopen", about: "Opens a closed pull request again, with whatever its branch has now.", query: false, destructive: false },
   "pulls.request_changes": { title: "Request changes", about: "Says what has to change first. If you have write access, this holds up the merge until you approve or someone who manages the repository sets it aside.", query: false, destructive: false },
+  "pulls.requests": { title: "Requests to agents", about: "What agents were asked to settle on a pull request, and what came of it.", query: true, destructive: false },
+  "pulls.revert": { title: "Revert", about: "Opens a pull request that takes back what a merged one did, and nothing that came after it. Say why.", query: false, destructive: false },
   "pulls.set_aside_review": { title: "Set review aside", about: "Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any.", query: false, destructive: false },
+  "pulls.set_team_reviews": { title: "Share reviews in a team", about: "Hands each review a team is asked for to its members who have the fewest waiting.", query: false, destructive: false },
+  "pulls.settle_conflicts": { title: "Settle conflicts", about: "Decides what each file in conflict should have in it, and commits that to the pull request's branch, joined with the target branch.", query: false, destructive: false },
+  "pulls.stack": { title: "Stack", about: "The pull requests that build on each other around one of them, in the order in which they have to merge.", query: true, destructive: false },
+  "pulls.suggest_reviewers": { title: "Suggest reviewers", about: "People who know the files a pull request changes and are not too busy with other reviews, with the reasons.", query: true, destructive: false },
+  "pulls.take_back": { title: "Take request back", about: "Tells an agent that it does not have to settle this any more.", query: false, destructive: false },
+  "pulls.team_reviews": { title: "How a team shares reviews", about: "Whether a team hands reviews to its members by itself, and to how many.", query: true, destructive: false },
   "pulls.try_merge": { title: "Test with the latest version", about: "Puts the pull request together with its target branch as that is now, so that checks run on exactly what would land.", query: false, destructive: false },
   "pulls.unready": { title: "Mark as draft", about: "Says that a pull request is not ready after all. It leaves the merge queue if it is in it.", query: false, destructive: false },
   "pulls.versions": { title: "Versions", about: "Every version of a pull request's commits, with who pushed it and when.", query: true, destructive: false },
+  "pulls.viewed": { title: "Files you viewed", about: "Which files of a pull request you have marked as viewed, and what was in them then.", query: true, destructive: false },
   "queue.add": { title: "Add to merge queue", about: "Puts a pull request in line to merge, once nothing else is missing. It is tested exactly as it will land, together with everything ahead of it.", query: false, destructive: false },
   "queue.allow_try": { title: "Allow one more try", about: "Lets a pull request into the merge queue once more although it failed too often with the same contents, for example because the machines that run checks had failed. If that try fails too, it is refused again.", query: false, destructive: false },
   "queue.entry": { title: "Queue entry", about: "One entry of a merge queue: where it stands and why, every test it was in, and everything that happened to it.", query: true, destructive: false },
@@ -9219,7 +8930,6 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "workflows.receive": { title: "Receive a web request", about: "For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account.", query: false, destructive: false },
   "workflows.remove": { title: "Remove workflow", about: "Removes a workflow and stops its runs. The record of its runs is kept.", query: false, destructive: true },
   "workflows.replay": { title: "Replay event", about: "Starts a workflow on purpose from an event it considered before, such as one it missed while paused.", query: false, destructive: false },
-  "workflows.rewrite": { title: "Change a workflow as data", about: "Gives the text of a workflow that was changed as data, such as on the canvas. Only what changed is written again, so comments and order stay. Saves nothing.", query: true, destructive: false },
   "workflows.save": { title: "Save workflow", about: "Creates a workflow, or saves a new version of one. A new one does nothing until it is turned on.", query: false, destructive: false },
   "workflows.start": { title: "Start", about: "Starts a workflow by hand with values for its inputs, if the workflow allows that.", query: false, destructive: false },
   "workflows.take_over": { title: "Take over", about: "Makes you accountable for a workflow. From then on it can do no more than you can.", query: false, destructive: false },
@@ -9240,7 +8950,6 @@ export const events: Record<string, string> = {
   "account.signed_out": "A device was signed out.",
   "account.way_in_added": "A passkey, password or email address was added to an account.",
   "account.way_in_removed": "A passkey, password or email address was removed from an account.",
-  "agent.memory_changed": "Something that an agent remembers was added, changed or removed.",
   "agent.saved": "An agent was described, or its description was changed.",
   "agent.sponsor_changed": "Someone else became accountable for an agent.",
   "agent.steered": "Someone told a working agent something, or changed what it may spend.",
@@ -9252,10 +8961,6 @@ export const events: Record<string, string> = {
   "budget.set": "Someone changed how much may be spent.",
   "check.finished": "A check gave a result about an exact version.",
   "check.reported": "A check passed or failed on an exact version of the code.",
-  "connection.changed": "An outside service was connected, or its connection was changed.",
-  "connection.received": "A connected service said that something happened there.",
-  "connection.removed": "An outside service was disconnected.",
-  "connection.used": "An agent used a tool of a connected service.",
   "cycle.ended": "A cycle of a team ended, and its unfinished tickets went on to the next.",
   "cycle.planned": "The coming cycles of a team were laid out, or changed.",
   "cycle.started": "A cycle of a team began.",
@@ -9301,9 +9006,12 @@ export const events: Record<string, string> = {
   "pull.auto_merge": "Someone asked for a pull request to merge once it is ready, or took that back.",
   "pull.created": "A pull request was opened, perhaps as a draft.",
   "pull.edited": "A pull request's title, description, links or target branch changed.",
+  "pull.handed_over": "Someone asked an agent to settle something about a pull request.",
   "pull.merged": "A pull request was merged.",
   "pull.moved": "A pull request was marked ready or not ready, queued, taken out of the queue, closed, or reopened.",
   "pull.needs_work": "Something a pull request still needs waits on its author, or nothing does any more.",
+  "pull.request_ended": "An agent answered what it was asked on a pull request, or does not have to any more.",
+  "pull.retargeted": "What a pull request built on has merged, so it goes into the same branch as that did.",
   "pull.reverted": "A merged pull request was taken back by another one.",
   "pull.review_asked": "Someone was asked to review a pull request.",
   "pull.review_set_aside": "A review no longer counts.",
@@ -9335,13 +9043,13 @@ export const events: Record<string, string> = {
   "step.agent": "A run handed a step to an agent, or handed it back after a pause.",
   "step.asks": "A run asked for a decision and waits for it.",
   "step.changed": "A step of a run started, ended, or is waiting.",
-  "step.errand": "A machine did what an agent wanted done on it.",
   "tag.deleted": "A tag was deleted.",
   "tag.moved": "A tag was created or moved.",
   "team.changed": "A team's name or visibility changed.",
   "team.created": "A team was created.",
   "team.joined": "A member was added to a team.",
   "team.left": "A member left a team or was taken out of it.",
+  "team.reviews_changed": "A team changed how it shares reviews among its members.",
   "team.workflow_changed": "Someone changed how a team works.",
   "template.removed": "A ticket template was removed.",
   "template.saved": "A ticket template was saved.",

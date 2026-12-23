@@ -1807,6 +1807,7 @@ dependencies = [
  "code",
  "kernel",
  "objects",
+ "proptest",
  "rules",
  "schemars",
  "serde",
