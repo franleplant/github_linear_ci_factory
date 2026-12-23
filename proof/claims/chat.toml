@@ -431,3 +431,12 @@ covers = "code"
 file = "web/e2e/work-chat.spec.ts"
 check = "two companies talk in one channel, and each decides who of its own is there"
 limits = "One story with one person of the other organization, seen on that person's screen, on one server."
+
+[[claim]]
+supports = ["CHAT-11", "NAV-4"]
+claim = "In someone's quiet time, what is said to them goes to their inbox, and no email or browser notification calls them to it before that time is over. Other notices are not held back with it."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/notice_mail.rs"
+check = "an_email_about_a_message_waits_until_its_reader_wants_to_be_disturbed"
+limits = "One story. The daily summary comes at the time that its reader chose, quiet or not. What is not said in Talk, such as a request for a review, does not wait."

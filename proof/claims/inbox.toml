@@ -131,7 +131,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/inbox.rs"
 check = "home_puts_whoever_is_held_up_first_and_forgets_what_is_done"
-limits = "One story. Unread conversations are not there yet. More than 200 of one kind are not all looked at."
+limits = "One story. More than 200 of one kind are not all looked at."
 
 [[claim]]
 supports = ["NAV-2"]
@@ -140,7 +140,16 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/inbox.rs"
 check = "everything_home_offers_to_do_can_be_done_as_it_says"
-limits = "One ticket, from claiming to finishing. Putting a pull request back into the merge queue is offered too and not tried here. Decisions are not there yet."
+limits = "One ticket, from claiming to finishing. Putting a pull request back into the merge queue is offered too and not tried here."
+
+[[claim]]
+supports = ["NAV-2", "CHAT-9", "G8"]
+claim = "A decision that names someone is on their Home with its options until it is answered, withdrawn or too late, and so is a conversation with a mention or direct message they have not read. What Home offers settles each, and without access neither is shown or counted."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "a_decision_is_answered_and_a_message_read_from_home"
+limits = "One story. A decision that names nobody is on nobody's Home, although anyone who can write there may answer it. Mentions of a group and direct messages are shown too and not tried here. Only the first 1,000 unread are looked at."
 
 [[claim]]
 supports = ["NAV-2", "NAV-11", "G8"]
@@ -186,3 +195,12 @@ covers = "code"
 file = "web/e2e/your-inbox.spec.ts"
 check = "the browser shows what someone chose to see there, unless they are looking at Plumbline"
 limits = "Only while a tab of Plumbline is open. The notification of the browser is replaced by one that the script can read."
+
+[[claim]]
+supports = ["NAV-3", "CHAT-9"]
+claim = "What is said to someone is one item for each conversation until they read it or it is deleted, and a decision is one until it is answered or withdrawn. Whoever asked hears how it ended."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "what_was_said_and_asked_is_in_the_inbox_until_it_is_read_or_decided"
+limits = "One story. Direct messages, mentions of a group, and a decision whose deadline passed go the same way and are not tried here."

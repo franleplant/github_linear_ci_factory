@@ -3,6 +3,11 @@
 .home-kind { flex: none; inline-size: 16px; block-size: 16px; margin-block-start: 3px; color: var(--muted); }
 .home-main { flex: 1; min-inline-size: 0; display: grid; gap: 2px; }
 .home-what { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s3); color: var(--muted); font-size: var(--small); }
+.home-said { margin: 0; overflow-wrap: anywhere; }
+.home-options { list-style: none; padding: 0; margin-block-start: var(--s2); display: grid; gap: var(--s2); }
+/* Above the link that covers the whole line. */
+.home-options .act, .home-said a { position: relative; }
+.home-options li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
 .home-row .row-end { flex: none; align-items: center; }
 .home-agents { list-style: none; padding: 0; display: grid; gap: var(--s5); }
 .home-agent h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); font-size: var(--body); font-weight: 560; padding-block-end: var(--s2); }

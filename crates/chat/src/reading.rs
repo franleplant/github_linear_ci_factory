@@ -371,6 +371,44 @@ fn waiting(v: &View, my: &str) -> Result<BTreeMap<String, u64>, Fault> {
     Ok(found)
 }
 
+/// A conversation with something in it that was meant for the actor, and that they have not read.
+pub struct ToYou {
+    pub conversation: String,
+    pub place: Scope,
+    /// What it is called, for them.
+    pub name: String,
+    /// The oldest first, with what was said.
+    pub alerts: Vec<(Alert, Message)>,
+}
+/// What was said to the actor and is unread, apart from decisions, which have a list of their own.
+/// What is held back while they are off is left out.
+pub fn to_you<O: Objects>(v: &View) -> Result<Vec<ToYou>, Fault> {
+    let my = me(v)?;
+    let all = v.as_system("the actor's own", |v| v.by::<Alert>("unread", &(&my,), None, 1000))?;
+    let mut by_place: BTreeMap<String, Vec<(Alert, Message)>> = BTreeMap::new();
+    for a in all.items {
+        if a.deliver_at > v.now() || a.why == Why::Decision {
+            continue;
+        }
+        // It may be gone, or they may have lost access.
+        if let Ok(m) = spot::message(v, &a.message)
+            && m.deleted_by.is_none()
+        {
+            by_place.entry(a.conversation.clone()).or_default().push((a, m));
+        }
+    }
+    let mut found = Vec::new();
+    for (conversation, alerts) in by_place {
+        let Ok(s) = spot::spot::<O>(v, v.actor(), &conversation) else { continue };
+        let name = match (&s.root, &s.channel) {
+            (None, None) => O::card(v, &s.id)?.map_or(s.id.clone(), |c| c.title),
+            _ => about(v, &s)?.name,
+        };
+        found.push(ToYou { conversation, place: s.place, name, alerts });
+    }
+    Ok(found)
+}
+
 fn unread(v: &View, c: &Channel, j: Option<&Joined>, my: &str) -> Result<(u64, u64), Fault> {
     let id = c.subject();
     let Some(l) = line(v, &id)? else { return Ok((0, 0)) };

@@ -481,6 +481,143 @@ fn everything_home_offers_to_do_can_be_done_as_it_says() {
     assert_eq!(o.ok(&o.boss, "home.count", json!({})), json!({ "needs": 0 }));
 }
 
+#[test]
+fn a_decision_is_answered_and_a_message_read_from_home() {
+    let o = Org::new();
+    let [ada, bo] = ["Ada", "Bo"].map(|n| o.add(n, "person"));
+    let bot = o.add("Scout", "agent");
+    o.ok(&o.boss, "access.create_team", json!({ "name": "Den", "handle": "den", "visibility": "private" }));
+    for a in [&ada, &bo, &bot] {
+        o.give("team:core", a, "write");
+        o.give("team:den", a, "write");
+    }
+    let shown = |who: &Actor| o.ok(who, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+    let t = o.ticket(json!({ "team": "den" }));
+    let ask = |ask: &[&Actor], more: Value| {
+        let mut input = json!({
+            "conversation": format!("ticket:{t}"),
+            "question": "Refund them?",
+            "options": [{ "label": "Wait" }, { "label": "Refund", "consequence": "Two refunds" }],
+            "recommended": 1,
+            "ask": ask.iter().map(|a| a.member.clone()).collect::<Vec<_>>(),
+        });
+        input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        o.ok(&bot, "decisions.ask", input)["id"].as_str().unwrap().to_owned()
+    };
+
+    // It names both, the agent waits, and what is recommended comes first.
+    let d = ask(&[&ada, &bo], json!({}));
+    let n = shown(&ada).remove(0);
+    assert_eq!((&n["about"], &n["kind"]), (&json!(format!("decision:{d}")), &json!("decision")));
+    assert_eq!((&n["title"], &n["holds_up"]), (&json!("Refund them?"), &json!([bot.member])));
+    assert_eq!(n["work"], 1);
+    let first = json!({
+        "label": "Refund", "op": "decisions.answer", "input": { "decision": d, "option": 1 },
+        "then": "Two refunds", "recommended": true,
+    });
+    assert_eq!((&n["actions"][0], &n["actions"][1]["label"]), (&first, &json!("Wait")));
+    assert_eq!(shown(&ada).len(), 1, "the message with the question is not shown as well");
+    o.ok(&ada, "decisions.answer", first["input"].clone());
+    assert!(shown(&ada).is_empty() && shown(&bo).is_empty(), "the first answer counts for both");
+
+    // One that nobody was named for, was withdrawn or is too late needs nobody.
+    ask(&[], json!({}));
+    assert!(shown(&ada).is_empty());
+    let gone = ask(&[&ada], json!({}));
+    assert_eq!(shown(&ada).len(), 1);
+    o.ok(&bot, "decisions.withdraw", json!({ "decision": gone }));
+    assert!(shown(&ada).is_empty());
+    ask(&[&ada], json!({ "deadline": o.now.get() + 1000 }));
+    let n = shown(&ada).remove(0);
+    assert_eq!((&n["urgent"], &n["due"]), (&json!(true), &json!("1970-01-01")));
+    o.now.set(o.now.get() + 1000);
+    assert!(shown(&ada).is_empty());
+
+    // Bo writes to her in three places. What is not meant for her in particular is left out.
+    let input = json!({ "name": "payments", "purpose": "Charging" });
+    let channel = o.ok(&o.boss, "chat.create_channel", input)["id"].as_str().unwrap().to_owned();
+    o.ok(&o.boss, "chat.add_members", json!({ "channel": channel, "members": [ada.member, bo.member] }));
+    let say = |who: &Actor, at: &str, text: String| {
+        o.now.set(o.now.get() + 1);
+        o.ok(who, "chat.post", json!({ "conversation": at, "text": text }))["message"].clone()
+    };
+    let at = format!("channel:{channel}");
+    let root = say(&bo, &at, "The bank is slow today.".into());
+    assert!(shown(&ada).is_empty());
+    say(&bo, &at, format!("@member:{} can you look?", ada.member));
+    let reply =
+        say(&bo, &format!("thread:{}", root["id"].as_str().unwrap()), format!("@member:{} here too", ada.member));
+    say(&bo, &format!("ticket:{t}"), format!("@member:{} and this", ada.member));
+    let all = shown(&ada);
+    let abouts: Vec<&str> = all.iter().map(|n| n["about"].as_str().unwrap()).collect();
+    let thread = format!("message:{}", reply["id"].as_str().unwrap());
+    assert_eq!(abouts, [at.as_str(), thread.as_str(), &format!("ticket:{t}")]);
+    let n = &all[0];
+    assert_eq!((&n["kind"], &n["title"]), (&json!("conversation"), &json!("payments")));
+    assert_eq!((&n["what"], &n["holds_up"]), (&json!("You were mentioned here."), &json!([bo.member])));
+    assert!(n["said"].as_str().unwrap().ends_with("can you look?"));
+
+    // Without access to the ticket there is nothing of it to see, or to count (G8).
+    o.give("team:den", &ada, "none");
+    assert_eq!(o.ok(&ada, "home.count", json!({})), json!({ "needs": 2 }));
+    for left in [1, 0] {
+        let a = shown(&ada).remove(0)["actions"][0].clone();
+        o.ok(&ada, a["op"].as_str().unwrap(), a["input"].clone());
+        assert_eq!(shown(&ada).len(), left);
+    }
+}
+
+#[test]
+fn what_was_said_and_asked_is_in_the_inbox_until_it_is_read_or_decided() {
+    let o = Org::new();
+    let ada = o.add("Ada", "person");
+    let new = json!({ "name": "payments", "purpose": "Charging", "members": [ada.member] });
+    let channel = format!("channel:{}", o.ok(&o.boss, "chat.create_channel", new)["id"].as_str().unwrap());
+    let say = |at: &str, text: String| {
+        o.now.set(o.now.get() + 1);
+        let m = o.ok(&o.boss, "chat.post", json!({ "conversation": at, "text": text }))["message"]["id"].clone();
+        m.as_str().unwrap().to_owned()
+    };
+    let to_ada = |text: &str| format!("@member:{} {text}", ada.member);
+    const HERE: &str = "You were mentioned here.";
+
+    // What everyone can read is no news. What is said to her is one item, however often.
+    let root = say(&channel, "The bank is slow.".into());
+    assert!(o.inbox(&ada).is_empty());
+    let first = say(&channel, to_ada("one"));
+    let second = say(&channel, to_ada("two"));
+    assert_eq!(o.inbox(&ada), [is(&channel, &[HERE])]);
+    let item = o.part(&ada, "open").remove(0);
+    assert_eq!((&item["title"], &item["notifications"][0]["times"]), (&json!("payments"), &json!(2)));
+    // It leaves with the last of them, whether that was read or deleted.
+    o.ok(&o.boss, "chat.delete", json!({ "message": second }));
+    assert_eq!(o.inbox(&ada).len(), 1);
+    o.ok(&o.boss, "chat.delete", json!({ "message": first }));
+    assert!(o.inbox(&ada).is_empty());
+    let thread = format!("thread:{root}");
+    say(&thread, to_ada("three"));
+    assert_eq!(o.inbox(&ada), [is(&format!("message:{root}"), &[HERE])]);
+    o.ok(&ada, "chat.mark_read", json!({ "conversation": thread }));
+    assert!(o.inbox(&ada).is_empty());
+
+    // Whoever is asked hears of it once, and whoever asked hears the answer.
+    let ask = json!({
+        "conversation": channel, "question": "Refund them?", "ask": [ada.member],
+        "options": [{ "label": "Yes" }, { "label": "No" }],
+    });
+    let d = o.ok(&o.boss, "decisions.ask", ask.clone())["id"].as_str().unwrap().to_owned();
+    let about = format!("decision:{d}");
+    assert_eq!(o.inbox(&ada), [is(&about, &["You were asked to decide this."])]);
+    assert_eq!(o.part(&ada, "open")[0]["title"], "Refund them?");
+    o.ok(&ada, "decisions.answer", json!({ "decision": d, "option": 0 }));
+    assert!(o.inbox(&ada).is_empty());
+    assert_eq!(o.inbox(&o.boss), [is(&about, &["Your question was answered."])]);
+    let gone = o.ok(&o.boss, "decisions.ask", ask)["id"].clone();
+    assert_eq!(o.inbox(&ada).len(), 1);
+    o.ok(&o.boss, "decisions.withdraw", json!({ "decision": gone }));
+    assert!(o.inbox(&ada).is_empty());
+}
+
 /// Each part of a trace: which it is, the object, and how it stands.
 fn trace(o: &Org, who: &Actor, of: &str) -> Vec<(String, String, String)> {
     let all = o.ok(who, "trace.show", json!({ "of": of }))["items"].clone();
