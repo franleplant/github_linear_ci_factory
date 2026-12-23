@@ -4,7 +4,7 @@ import { Agent, open, signIn } from "./product";
 
 test("an agent proposes a rule, a person reads what would change and agrees, and the rule keeps its reason", { tag: "@film" }, async ({ page, request }) => {
   const owner = Agent.owner(request);
-  const code = await Code.create(owner, "till", { "hours.txt": "9 to 17\n" });
+  const code = await Code.create(owner, "checkout-desk", { "hours.txt": "9 to 17\n" });
   const repo = code.id;
   const bot = await Agent.at(request, "Watcher", `repo:${repo}`);
   const rule = { pattern: "main", approvals: 1, checks: ["test"] };
@@ -15,7 +15,7 @@ test("an agent proposes a rule, a person reads what would change and agrees, and
 
   await signIn(page);
   await open(page, "agents/rules");
-  const proposed = page.getByRole("region", { name: "Branch main of till" });
+  const proposed = page.getByRole("region", { name: "Branch main of checkout-desk" });
   await expect(proposed).toContainText("One approval is needed.");
   await say(page, "An agent proposed a rule. It says what the rule would ask for, and why. So far it binds nobody.");
   await page.screenshot({ path: "../evidence-out/rules-proposed.png", fullPage: true });
@@ -28,12 +28,12 @@ test("an agent proposes a rule, a person reads what would change and agrees, and
   await expect(proposed).toHaveCount(0);
   expect((await owner.use("code_rules", { repo })).rules[0].approvals).toBe(2);
 
-  await page.getByRole("link", { name: "Branch main of till" }).click();
+  await page.getByRole("link", { name: "Branch main of checkout-desk" }).click();
   await expect(page.getByText("Two changes broke the till last week. One person had read them.").first()).toBeVisible();
   await say(page, "Now it counts. Whoever it stops can read why it is there, who proposed it, and which person agreed.");
   await page.screenshot({ path: "../evidence-out/rules-one.png", fullPage: true });
 
-  await bot.use("rules_question", { rule: (await owner.use("rules_list", {})).rules.find((r: { reads: { title: string } }) => r.reads.title === "Branch main of till").id, text: "Does this hold for the opening hours too?" });
+  await bot.use("rules_question", { rule: (await owner.use("rules_list", {})).rules.find((r: { reads: { title: string } }) => r.reads.title === "Branch main of checkout-desk").id, text: "Does this hold for the opening hours too?" });
   await expect(page.getByText("Does this hold for the opening hours too?")).toBeVisible();
   await say(page, "An agent that the rule stopped asks about it, right there.");
   await page.getByRole("button", { name: "Answer" }).click();
@@ -54,6 +54,6 @@ test("an agent proposes a rule, a person reads what would change and agrees, and
   await say(page, "On the pull request, what is missing comes with the reason for the rule that asks for it.");
   await page.screenshot({ path: "../evidence-out/rules-on-pull.png", fullPage: true });
   await page.getByRole("link", { name: "Open the rule" }).first().click();
-  await expect(page.getByRole("heading", { name: "Branch main of till" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Branch main of checkout-desk" })).toBeVisible();
   await look(page);
 });

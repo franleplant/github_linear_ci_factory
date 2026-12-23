@@ -615,6 +615,11 @@ impl<'a> View<'a> {
     pub fn list<R: Record>(&self, prefix: &impl KeyPart, after: Option<&str>, limit: usize) -> Result<Page<R>, Fault> {
         self.state.pages(primary_prefix::<R>(prefix), after, limit, false, &|r| self.can_see(r))
     }
+    /// Like [`View::list`] of everything, beginning at the first record whose key comes after `from`.
+    pub fn list_from<R: Record>(&self, from: &impl KeyPart, limit: usize) -> Result<Page<R>, Fault> {
+        let from = hex(&primary_prefix::<R>(from));
+        self.state.pages(primary_prefix::<R>(&()), Some(&from), limit, false, &|r| self.can_see(r))
+    }
     /// Whether anything has this key, seen or not. Only for choosing a new identifier.
     pub fn is_taken<R: Record>(&self, key: &R::Key) -> Result<bool, Fault> {
         Ok(self.state.get::<R>(key)?.is_some())
