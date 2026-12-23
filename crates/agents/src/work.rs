@@ -8,6 +8,7 @@
 use crate::compare;
 use crate::definition::{Definition, Hand, millionths};
 use crate::event;
+use crate::flags;
 use crate::hands::{self, Guide};
 use crate::memory;
 use crate::ops::{self, Agent};
@@ -171,6 +172,9 @@ pub struct Session {
     /// The number of what is being done for it there now.
     #[serde(default)]
     pub errand: Option<u64>,
+    /// How many commands ran for it there.
+    #[serde(default)]
+    pub commands: u64,
     /// It used a machine in this attempt.
     #[serde(default)]
     pub on_machine: bool,
@@ -247,6 +251,18 @@ pub struct Outcome {
     /// What a person should look at.
     #[serde(default)]
     pub attention: Vec<String>,
+    /// Whether it ran tests, and how they went. Compared with what was recorded (FAC-30).
+    #[serde(default)]
+    pub tests: Tests,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "AgentTests")]
+pub enum Tests {
+    #[default]
+    NotRun,
+    Passed,
+    Failed,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -514,6 +530,7 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
         news: Vec::new(),
         hands: g.definition.hands.clone(),
         errand: None,
+        commands: 0,
         on_machine: false,
         guidance,
         failures: 0,
@@ -650,6 +667,7 @@ pub fn tools(hands: &[Hand], helped: bool, memory: bool) -> Vec<Tool> {
                     "produced": texts("What you made, such as ticket:k3f9."),
                     "not_done": texts("What was asked for and not done, and why."),
                     "attention": texts("What a person should look at."),
+                    "tests": { "type": "string", "enum": ["not_run", "passed", "failed"], "description": "Whether you ran tests yourself, and how they went. Say passed only if you saw them pass." },
                 },
             }),
         ),
@@ -987,6 +1005,7 @@ fn act(tx: &mut Tx, mut s: Session) -> Result<(), Fault> {
             "finish" => match serde_json::from_value::<Outcome>(what.input.clone()) {
                 Ok(o) => {
                     s.wanted[n].result = done("Reported.".into(), false);
+                    flags::reported(tx, &s, &o)?;
                     return end(tx, s, o);
                 }
                 Err(e) => done(format!("This is not a report: {e}."), true),
@@ -1087,9 +1106,11 @@ fn on_machine(tx: &mut Tx, mut s: Session, what: What) -> Result<(), Fault> {
         return save(tx, &s);
     }
     let a = s.attempt();
+    let is_command = matches!(what, What::Run { .. });
     match engine_hands::ask(tx, &a, lent, what)? {
         Asked::Number(n) => {
             s.errand = Some(n);
+            s.commands += u64::from(is_command);
             s.on_machine = true;
             save(tx, &s)
         }

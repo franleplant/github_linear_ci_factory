@@ -856,8 +856,9 @@ pub(crate) fn drop_entry(tx: &mut Tx, e: &Entry, why: Removal) -> Result<(), Fau
     look_soon(tx, &e.repo, &e.branch)
 }
 
-/// Takes an entry out as soon as it could not land any more, instead of when its turn comes.
-fn recheck(tx: &mut Tx, e: &Entry) -> Result<(), Fault> {
+/// Takes an entry out as soon as it could not land any more, instead of when its turn comes. Other
+/// areas call this when something they hold a pull request up for changes.
+pub fn recheck(tx: &mut Tx, e: &Entry) -> Result<(), Fault> {
     match build::confirm(tx, e)? {
         Ok(_) => Ok(()),
         Err(why) => drop_entry(tx, e, removal(Cause::Policy, why)),

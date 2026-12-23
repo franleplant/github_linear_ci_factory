@@ -9,6 +9,7 @@ use ::inbox::model::{Kind, Why};
 use ::inbox::tell::{managers, team};
 use ::inbox::{Notice, Sources, news, over, settled, tell};
 use ::pulls::{Pull, State, change};
+use agents::flags::Flag;
 use kernel::tx::Happened;
 use kernel::*;
 use objects::{Source, diff};
@@ -30,6 +31,7 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
         "pull" => id.parse().ok().map(|id| v.get::<Pull>(&id)).transpose()?.flatten().map(|p| p.title),
         "workflow" => v.get::<Workflow>(&id)?.map(|w| w.name),
         "run" => v.get::<Run>(&id)?.map(|r| r.name),
+        "flag" => v.get::<Flag>(&id)?.map(|f| f.kind.title().into()),
         "member" => v.get::<Member>(&id)?.map(|m| m.name),
         "repo" => {
             let (id, path) = id.split_once('#').map_or((id.as_str(), None), |(r, p)| (r, Some(p)));
@@ -69,7 +71,7 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     match area {
         "ticket" | "project" => ticket(tx, h),
         "pull" => pull(tx, h),
-        "run" | "workflow" | "test" | "queue" | "agent" => automation(tx, h),
+        "run" | "workflow" | "test" | "queue" | "agent" | "flag" => automation(tx, h),
         _ => Ok(()),
     }
 }
@@ -275,6 +277,25 @@ fn automation(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             let n = notice(h, Kind::Outcome, "You answer for this workflow now.");
             tell(tx, h, &text(h, "owner"), Why::Yours, &n)
         }
+        "flag.raised" => {
+            let Some(f) = tx.get::<Flag>(&text(h, "flag"))?.filter(Flag::is_open) else { return Ok(()) };
+            let n = asks(h, Kind::Request, "Agents did something that a person should look at.", "decide");
+            for a in &f.agents {
+                let Some(sponsor) = tx.get::<Member>(a)?.and_then(|m| m.sponsor) else { continue };
+                let (to, why) = match sponsor {
+                    Subject::Member(m) => (vec![m], Why::Yours),
+                    Subject::Team(t) => (team(tx, &t)?, Why::Team(t)),
+                };
+                for m in to {
+                    tell(tx, h, &m, why.clone(), &n)?;
+                }
+            }
+            for m in managers(tx, &e.scope)? {
+                tell(tx, h, &m, Why::Manages, &n)?;
+            }
+            Ok(())
+        }
+        "flag.changed" => settled(tx, &e.subject, None, |w| w == "decide"),
         "agent.sponsor_changed" => {
             let sponsor: Subject = serde_json::from_value(e.data["sponsor"].clone())?;
             let (to, why) = match &sponsor {

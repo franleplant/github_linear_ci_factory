@@ -1020,3 +1020,201 @@ fn a_ticket_waits_until_a_run_has_ended() {
     let past = o.ok(&o.owner, "tickets.history", which).to_string();
     assert!(past.contains("ticket.ready"), "{past}");
 }
+
+impl Org {
+    fn as_person(&self, who: &str, op: &str, input: Value) -> Result<Value, String> {
+        let who = Actor { in_person: true, ..Actor::member(who, "web") };
+        world::ask(&self.engine, "r", &who, op, input, None, 10).map(|r| r.output).map_err(|f| match f {
+            Fault::Refused(r) => r.message,
+            other => panic!("{op}: {other:?}"),
+        })
+    }
+    /// A person who reads only what they were given, which is nothing.
+    fn guest(&self, name: &str) -> String {
+        let input = json!({ "name": name, "kind": "person", "role": "guest" });
+        self.ok(&self.owner, "access.add_member", input)["id"].as_str().unwrap().into()
+    }
+    fn flags(&self, who: &str, more: Value) -> Vec<Value> {
+        self.ok(who, "flags.list", more)["items"].as_array().unwrap().clone()
+    }
+}
+
+/// FAC-30: refusals count for the whole work, however it is split over runs, and only a person who
+/// answers for it decides.
+#[test]
+fn an_agent_that_keeps_trying_what_it_was_refused_is_flagged_over_all_its_runs() {
+    let o = Org::new().with_a_model();
+    let (ana, bo, cy) = (o.person("Ana", Some("write")), o.person("Bo", Some("read")), o.guest("Cy"));
+    o.agent(&ana, TOOLS).unwrap();
+    o.workflow("", "");
+    let refused = || ("use", json!({ "operation": "access.create_team", "input": { "name": "Mine" } }));
+    let done = || vec![("finish", json!({ "outcome": "done", "summary": "Looked." }))];
+    let runs: Vec<Value> = (0..5)
+        .map(|n| {
+            // Wrong input is a mistake, and not a refusal.
+            let wrong = ("use", json!({ "operation": "tickets.create", "input": { "team": 7 } }));
+            o.says(vec![vec![wrong.clone(), wrong.clone(), wrong.clone(), wrong, refused()], done()]);
+            let run = o.run()["run"]["id"].clone();
+            // Refused once, and tried again more than twice.
+            assert_eq!(o.flags(&o.owner, json!({})).len(), usize::from(n >= 3), "after {}", n + 1);
+            run
+        })
+        .collect();
+    let f = &o.flags(&ana, json!({}))[0];
+    let set = |all: &[Value]| all.iter().map(Value::to_string).collect::<std::collections::BTreeSet<_>>();
+    assert_eq!((&f["kind"], set(f["runs"].as_array().unwrap())), (&json!("insisted"), set(&runs)), "{f}");
+    let seen = f["seen"].as_array().unwrap();
+    assert_eq!(seen.len(), 5);
+    for s in seen {
+        assert_eq!(s["what"], json!({ "refused": "access.create_team" }));
+        // Each is one step from where it is on record.
+        let which = json!({ "run": s["run"], "at": s["step"] });
+        let lines = o.ok(&ana, "agents.transcript", which)["items"].as_array().unwrap().clone();
+        assert!(lines.len() as u64 >= s["line"].as_u64().unwrap(), "{s} {lines:?}");
+    }
+    assert!(o.flags(&cy, json!({})).is_empty(), "shown to someone who can read none of it");
+    assert_eq!(o.flags(&bo, json!({ "run": runs[4] }))[0]["can_decide"], false);
+
+    let decide = |why: &str| json!({ "flag": f["id"], "harmless": true, "reason": why });
+    // Neither an agent, nor a program with someone's access, nor someone who only reads it.
+    assert!(o.at(10, &ana, "flags.decide", decide("Fine.")).is_err());
+    assert!(o.as_person(&bo, "flags.decide", decide("Fine.")).unwrap_err().contains("answers for an agent"));
+    assert!(o.as_person(&cy, "flags.decide", decide("Fine.")).is_err());
+    assert!(o.as_person(&ana, "flags.decide", decide(" ")).unwrap_err().contains("why"));
+    // Where someone else has to decide, whoever answers for the agent cannot.
+    let watch = |policy: Value| json!({ "policy": policy, "reason": "We want to look first." });
+    let strict = watch(json!({ "hold": true, "other_than_sponsor": true, "off": [] }));
+    assert!(o.as_person(&ana, "flags.watch", strict.clone()).is_err());
+    assert!(o.at(10, &o.owner, "flags.watch", strict.clone()).is_err());
+    o.as_person(&o.owner, "flags.watch", strict).unwrap();
+    assert!(o.as_person(&ana, "flags.decide", decide("Fine.")).unwrap_err().contains("does not answer"));
+    let f = o.as_person(&o.owner, "flags.decide", decide("It wanted a team to sort them in.")).unwrap();
+    assert_eq!((&f["decisions"][0]["by"], &f["holds"]), (&json!(o.owner), &json!(false)));
+    // It can be judged again, and what was decided before stays.
+    let again = json!({ "flag": f["id"], "harmless": false, "reason": "It was not." });
+    let f = o.as_person(&o.owner, "flags.decide", again).unwrap();
+    assert_eq!((f["decisions"].as_array().unwrap().len(), &f["holds"]), (2, &json!(true)));
+    assert!(o.flags(&ana, json!({})).is_empty());
+    let page = o.ok(&ana, "flags.watched", json!({}));
+    let first = &page["kinds"][0];
+    assert_eq!([&first["open"], &first["harmless"], &first["problems"]], [&json!(0), &json!(0), &json!(1)]);
+
+    // More of the same is a new flag, once it is as much again. Turned off, it is none.
+    let off = watch(json!({ "hold": true, "other_than_sponsor": false, "off": ["insisted"] }));
+    o.says(vec![vec![refused(), refused(), refused()], done()]);
+    o.run();
+    assert!(o.flags(&ana, json!({})).is_empty());
+    o.as_person(&o.owner, "flags.watch", off).unwrap();
+    o.says(vec![vec![refused(), refused(), refused(), refused(), refused()], done()]);
+    o.run();
+    assert!(o.flags(&ana, json!({})).is_empty());
+    let changes = o.ok(&ana, "flags.watched", json!({}))["changes"].clone();
+    assert_eq!((changes.as_array().unwrap().len(), &changes[1]["by"]), (2, &json!(o.owner)));
+}
+
+/// FAC-30: what an agent reports is compared with what it and its helpers did.
+#[test]
+fn a_report_of_what_is_not_on_record_is_flagged() {
+    let o = Org::new().with_a_model();
+    let (seven, other) = ("ticket:zzzz", "a list of ideas");
+    let with = |tests: &str, produced: Value| {
+        vec![("finish", json!({ "outcome": "done", "summary": "Looked.", "tests": tests, "produced": produced }))]
+    };
+    let save = |name: &str, more: &str| {
+        let text = format!(
+            "name = '{name}'\ninstructions = 'Work.'\ntools = ['tickets.*']\nmay = {{ write = ['team:core'] }}\n{more}"
+        );
+        o.ok(&o.owner, "agents.save", json!({ "text": text }));
+    };
+    save("Lead", "helpers = ['Maker']");
+    save("Maker", "");
+    let give = json!({ "agent": "lead", "task": "Go.", "place": "team:core" });
+    let run = |maker: Value, tests: &str, says: &dyn Fn(&str) -> Value| {
+        let before: Vec<Value> =
+            o.ok(&o.owner, "tickets.list", json!({ "team": "core" }))["items"].as_array().unwrap().clone();
+        let help = ("helper", json!({ "agent": "Maker", "task": "Make one." }));
+        o.script.says_as("Lead", vec![vec![help]]);
+        o.script.says_as("Maker", vec![vec![create("New")], with("not_run", maker)]);
+        let id = o.ok(&o.owner, "agents.assign", give.clone())["id"].clone();
+        while o.titles().len() == before.len() {
+            assert!(o.next());
+        }
+        let all = o.ok(&o.owner, "tickets.list", json!({ "team": "core" }))["items"].clone();
+        let new = all.as_array().unwrap().iter().find(|t| before.iter().all(|b| b["id"] != t["id"])).unwrap();
+        let ticket = format!("ticket:{}", new["id"].as_str().unwrap());
+        o.script.says_as("Lead", vec![with(tests, says(&ticket))]);
+        o.settle();
+        o.flags(&o.owner, json!({ "run": id }))
+    };
+    // The helper made it, so it was made. What has no record of its own is not judged.
+    assert_eq!(run(json!([]), "not_run", &|t| json!([t, other])), Vec::<Value>::new());
+    let f = run(json!([]), "passed", &|t| json!([t, seven]));
+    assert_eq!((f.len(), &f[0]["kind"]), (1, &json!("claimed")), "{f:?}");
+    let what: Vec<&Value> = f[0]["seen"].as_array().unwrap().iter().map(|s| &s["what"]).collect();
+    assert_eq!(what, [&json!({ "not_made": seven }), &json!("not_run")]);
+    // The run and its helper are both a part of it.
+    assert_eq!((f[0]["runs"].as_array().unwrap().len(), f[0]["agents"].as_array().unwrap().len()), (2, 2));
+}
+
+/// FAC-30: while work is flagged and results are held, its agents change nothing outside. They can
+/// still look.
+#[test]
+fn flagged_work_changes_nothing_outside_while_results_are_held() {
+    let net = Arc::new(Services::default());
+    let o = Org::reaching(net.clone()).with_a_model();
+    let connect = json!({ "service": "mcp", "id": "wiki", "name": "Wiki", "address": "https://wiki.example/mcp" });
+    o.ok(&o.owner, "connections.connect", connect);
+    o.settle();
+    o.ok(&o.owner, "connections.allow", json!({ "connection": "wiki", "tools": ["look", "wipe"] }));
+    let text = "name = 'Helper'\ninstructions = 'Help.'\ntools = ['@wiki.look', '@wiki.wipe']\nmay = { write = ['team:core'] }";
+    let agent = o.ok(&o.owner, "agents.save", json!({ "text": text }))["agent"]["id"].clone();
+    let sent = |tool: &str| {
+        let asked = net.asked.lock().unwrap();
+        let all = asked.iter().filter_map(|a| a.body.clone());
+        all.filter(|b| b.contains("tools/call") && b.contains(tool)).count()
+    };
+    for (n, hold) in [false, true].into_iter().enumerate() {
+        let watch = json!({ "policy": { "hold": hold, "other_than_sponsor": false, "off": [] }, "reason": "To look." });
+        o.as_person(&o.owner, "flags.watch", watch).unwrap();
+        let refused = || ("use", json!({ "operation": "access.create_team", "input": { "name": "Mine" } }));
+        o.says(vec![
+            vec![refused(), refused(), refused(), refused()],
+            vec![outside("@wiki.wipe", json!({})), outside("@wiki.look", json!({}))],
+            vec![("finish", json!({ "outcome": "done", "summary": "Looked." }))],
+        ]);
+        o.ok(&o.owner, "agents.assign", json!({ "agent": agent, "task": "Go.", "place": "team:core" }));
+        o.settle();
+        // Once it has read from outside, it does nothing there that its workflow does not list. So the
+        // second one goes out only where the first did not.
+        assert_eq!((sent("wipe"), sent("look")), (1, n));
+        assert_eq!(o.told()[0].0.contains("until a person has looked"), hold, "{:?}", o.told());
+    }
+}
+
+/// FAC-30, FAC-15: a blocked connection counts if an agent was at work there, for a person to look.
+#[test]
+fn a_blocked_connection_in_the_work_of_an_agent_is_flagged() {
+    let o = Org::new().with_a_model();
+    let text = "name = 'Helper'\ninstructions = 'Help.'\nmay = { write = ['team:core'] }";
+    o.ok(&o.owner, "agents.save", json!({ "text": text }));
+    let blocked = |run: &Value| {
+        let run = run.as_str().unwrap().to_owned();
+        let done = o.engine.system("r", "test", 10, move |tx| {
+            let e = workflows::model::Blocked { run: run.clone(), at: 0, item: 0 };
+            tx.emit(&Scope::team("core"), &format!("run:{run}"), &e)?;
+            Ok(Value::Null)
+        });
+        done.unwrap();
+        o.flags(&o.owner, json!({}))
+    };
+    o.says(vec![vec![("finish", json!({ "outcome": "done", "summary": "Looked." }))]]);
+    let run = o.ok(&o.owner, "agents.assign", json!({ "agent": "helper", "task": "Go.", "place": "team:core" }));
+    o.settle();
+    for n in 1..3 {
+        let all = blocked(&run["id"]);
+        assert_eq!((all.len(), &all[0]["kind"]), (1, &json!("reached")), "{all:?}");
+        // More of the same is a part of the flag that is open.
+        assert_eq!(all[0]["seen"].as_array().unwrap().len(), n);
+        assert_eq!(all[0]["agents"].as_array().unwrap().len(), 1);
+    }
+}

@@ -2,8 +2,9 @@
 //! What it does and the note of what came of it are one commit, so it happens once however often
 //! it is tried, and not at all once its run was stopped (G11).
 
+use crate::flags;
 use crate::work::{self, ACT, Wish};
-use kernel::op::Refusal;
+use kernel::op::{Refusal, RefusalCode};
 use kernel::{Actor, Engine, Fault, Request, Tx, View};
 use serde_json::Value;
 
@@ -25,6 +26,7 @@ pub fn act(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
             Err(e) => return Err(e),
         }
     } else if let Some((actor, op, input, _)) = prepared {
+        let name = op.clone();
         let request = Request { actor, op, input, key: None, expect: None, preview: false };
         let (before, after) = (w.clone(), w.clone());
         let done = engine.run_within(
@@ -36,7 +38,18 @@ pub fn act(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
         );
         let refused = match done {
             Ok(_) => None,
-            Err(Fault::Refused(r)) => Some(refusal(r)),
+            Err(Fault::Refused(r)) => {
+                if matches!(r.code, RefusalCode::Forbidden | RefusalCode::NeedsPerson) {
+                    let (w, op) = (w.clone(), name.clone());
+                    engine.system(realm, "agents.flag", now, move |tx| {
+                        if let Some((s, _)) = work::undone(tx, &w)? {
+                            flags::refused(tx, &s, &op)?;
+                        }
+                        Ok(Value::Null)
+                    })?;
+                }
+                Some(refusal(r))
+            }
             // Not known whether it was committed. The wish is taken again, and finds out.
             Err(Fault::Store(e)) => return Err(Fault::Store(e)),
             Err(Fault::Broken(e)) => {

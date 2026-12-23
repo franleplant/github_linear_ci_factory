@@ -12,7 +12,13 @@ use tickets::links::On;
 use tickets::model::{Pull as Known, PullState, Ticket};
 
 pub fn others() -> Others {
-    Others { waits, evidence: crate::evidence::lacks, enqueue: Some(::queue::enqueue), ..Others::default() }
+    Others {
+        waits,
+        flagged,
+        evidence: crate::evidence::lacks,
+        enqueue: Some(::queue::enqueue),
+        ..Others::default()
+    }
 }
 
 fn waits(v: &View, p: &Pull) -> Result<Vec<Wait>, Fault> {
@@ -63,7 +69,42 @@ fn about(v: &View, subject: &str) -> Result<Option<Included>, Fault> {
 }
 
 pub fn connect(r: Registry) -> Registry {
-    r.reaction(react).reaction(count)
+    r.reaction(react).reaction(count).reaction(flags)
+}
+
+/// The flags on the work behind a pull request that keep this version from merging (FAC-30).
+fn flagged(v: &View, p: &Pull) -> Result<Vec<String>, Fault> {
+    let known = p.author.run.iter().chain(p.contributors.iter().filter_map(|c| c.run.as_ref())).cloned();
+    let runs = agents::flags::runs_on(v, &p.subject(), known)?;
+    agents::flags::holding(v, &runs, &p.head.to_string())
+}
+/// A flag, or a decision about one, may stop a pull request or let it go on.
+fn flags(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let about = match e.kind.as_str() {
+        "flag.raised" | "flag.changed" => {
+            let id = e.data["flag"].as_str().unwrap_or_default().to_owned();
+            tx.get::<agents::flags::Flag>(&id)?.into_iter().collect()
+        }
+        "flag.watching" => agents::flags::unsettled(tx)?,
+        _ => return Ok(()),
+    };
+    let mut pulls = std::collections::BTreeSet::new();
+    for f in about {
+        let known = agents::flags::reaches(tx, &f.runs)?;
+        pulls.extend(known.iter().filter_map(|s| s.strip_prefix("pull:")?.parse::<u64>().ok()));
+    }
+    for id in pulls {
+        match tx.get::<Pull>(&id)? {
+            Some(p) if p.state == State::Queued => {
+                if let Some(e) = ::queue::line::entry_of(tx, id)? {
+                    ::queue::line::recheck(tx, &e)?;
+                }
+            }
+            Some(_) => ::pulls::life::touched(tx, id)?,
+            None => {}
+        }
+    }
+    Ok(())
 }
 
 /// Tells the agents' area what became of a change that a run made (FAC-22).

@@ -11,6 +11,7 @@ pub mod compare;
 pub mod connections;
 pub mod definition;
 pub mod draft;
+pub mod flags;
 pub mod flow;
 pub mod hands;
 pub mod mcp;
@@ -65,6 +66,7 @@ pub fn register(r: Registry) -> Registry {
     let r = connections::register(r);
     let r = transcript::register(r);
     let r = flow::register(r);
+    let r = flags::register(r);
     r.reaction(work::on_event)
         .timer(work::BEGIN, work::on_begin)
         .timer(work::BACK, work::on_back)

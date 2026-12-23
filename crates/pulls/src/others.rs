@@ -40,6 +40,9 @@ pub struct Others {
     pub evidence: fn(&View, &Pull, &[Rule]) -> Result<Evidence, Fault>,
     /// What it waits on through the tickets it closes (TKT-7).
     pub waits: fn(&View, &Pull) -> Result<Vec<Wait>, Fault>,
+    /// Whether something about the work behind it was flagged, so that this version has to wait for a
+    /// person (FAC-30). The flags, by their identifiers.
+    pub flagged: fn(&View, &Pull) -> Result<Vec<String>, Fault>,
     /// The run that started a run, if one did.
     pub started_by: fn(&View, &str) -> Result<Option<String>, Fault>,
     /// Puts it in the merge queue, for whoever asked.
@@ -48,7 +51,13 @@ pub struct Others {
 impl Default for Others {
     /// While nobody answers, no evidence is there.
     fn default() -> Self {
-        Others { evidence: none_yet, waits: |_, _| Ok(vec![]), started_by: |_, _| Ok(None), enqueue: None }
+        Others {
+            evidence: none_yet,
+            waits: |_, _| Ok(vec![]),
+            flagged: |_, _| Ok(vec![]),
+            started_by: |_, _| Ok(None),
+            enqueue: None,
+        }
     }
 }
 fn none_yet(_: &View, _: &Pull, rules: &[Rule]) -> Result<Evidence, Fault> {

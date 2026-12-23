@@ -1,5 +1,6 @@
 // An agent at work: its plan, what it is doing, what it cost, its record, and how to steer it
 // (FAC-6, FAC-7, FAC-11, FAC-13). `AgentStep` is also part of the page of a run.
+import { useLocation } from "react-router";
 import { ArrowRight, Wrench } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { titleOf, useRead } from "../../api/client";
@@ -179,9 +180,16 @@ function Line(p: { entry: TranscriptEntry }) {
   return <OutcomeOf outcome={part.ended} />;
 }
 
+/** The line of the record that the address points at, as in `#line-12`. */
+function useLine(): number | undefined {
+  const n = /^#line-(\d+)$/.exec(useLocation().hash)?.[1];
+  return n === undefined ? undefined : Number(n);
+}
+
 /** Everything it was told, said, did and got back (FAC-13). */
 function Transcript(p: { which: Which }) {
-  const [from, setFrom] = useState(0);
+  const line = useLine();
+  const [from, setFrom] = useState(Math.max(0, (line ?? 0) - 1));
   const [search, setSearch] = useState("");
   const read = useRead("agents.transcript", { ...p.which, from, ...(search ? { search } : {}) });
   return (
@@ -204,7 +212,7 @@ function Transcript(p: { which: Which }) {
             {page.items.length === 0 && <p className="muted">{t("Nothing in its record has these words.")}</p>}
             <ol className="record">
               {page.items.map((e) => (
-                <li key={e.number}>
+                <li key={e.number} id={`line-${e.number}`} {...(e.number === line && { "data-here": true })}>
                   <Time at={e.time} style="clock" />
                   <div>
                     <Line entry={e} />
@@ -278,7 +286,8 @@ function Helpers(p: { all: AgentWork["helpers"] }) {
 export function AgentStep(p: Which) {
   // It moves with the clock of the page, and with everything new that the agent does.
   const now = Math.max(useNow(), Date.now());
-  const [open, setOpen] = useState(false);
+  const line = useLine();
+  const [open, setOpen] = useState(line !== undefined);
   const which = { run: p.run, at: p.at, item: p.item };
   const read = useRead("agents.work", which);
   return (

@@ -10,6 +10,7 @@ pub mod branch;
 pub mod budget;
 pub mod compare;
 pub mod evidence;
+pub mod flags;
 pub mod graph;
 pub mod inbox;
 pub mod lease;
