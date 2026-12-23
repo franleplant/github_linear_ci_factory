@@ -158,7 +158,7 @@ pub enum Seen {
 pub fn channel(v: &View, id: &str) -> Result<Option<ArrivingChannel>, Fault> {
     let c = v.get::<Channel>(&id.to_owned())?;
     Ok(c.map(|c| ArrivingChannel {
-        by: c.created_by,
+        by: c.created_by.member,
         name: c.name,
         purpose: c.purpose,
         topic: c.topic,
@@ -198,7 +198,7 @@ pub fn save_channel(
         name: free(tx, &a.name)?,
         purpose,
         topic,
-        created_by: a.by.clone(),
+        created_by: Actor::member(&a.by, "import").author(),
         created_at: at,
         archived: a.archived,
         keep_days: None,

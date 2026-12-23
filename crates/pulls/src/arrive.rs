@@ -134,7 +134,9 @@ pub fn save(tx: &mut Tx, id: Option<u64>, b: &Beginning, a: Arriving) -> Result<
             links_count: false,
             after: vec![],
             reviewers: vec![],
+            owners_asked: vec![],
             auto: None,
+            by_hand: false,
             needs_work: a.state == State::Draft,
             rules_accepted: None,
             left_queue: None,
@@ -166,6 +168,7 @@ pub fn save(tx: &mut Tx, id: Option<u64>, b: &Beginning, a: Arriving) -> Result<
         let before = m.before.and_then(|b| commit(&s, &b).ok());
         p.landed = Some(Landed {
             commit: landed,
+            tested: None,
             before: before.or(parents.first().copied()).unwrap_or(landed),
             method: if parents.len() > 1 { Method::Merge } else { Method::Squash },
             by: Author { member: m.by, ..b.by.clone() },
