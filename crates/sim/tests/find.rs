@@ -249,3 +249,34 @@ fn what_was_said_and_decided_is_found_by_those_who_were_there() {
     };
     assert_eq!((days(0), days(2)), (1, 0));
 }
+
+#[test]
+fn claims_with_their_checks_and_releases_are_found() {
+    let o = Org::new();
+    let ada = o.add("Ada");
+    let repo = o.ok("code.create", json!({ "name": "crane" }))["id"].as_str().unwrap().to_owned();
+    let p = Pushing { repo: &repo, branch: "main", from: None, parents: &[], files: &[("a", "1")] };
+    world::push(&o.engine, &o.files, "r", &o.boss, &p, 10).unwrap();
+    let new = json!({ "repo": repo, "text": "It never drops its load." });
+    let claim = o.ok("evidence.add_claim", new)["id"].as_str().unwrap().to_owned();
+    let is = |who: &Actor, text: &str, titles: &[&str]| {
+        assert_eq!(o.found(who, json!({ "text": text })), titles, "{text}");
+    };
+    is(&ada, "drops load", &["It never drops its load."]);
+    let link = json!({ "repo": repo, "claim": claim, "check": "Kani/grip::holds", "reading": "The hook stays shut." });
+    o.ok("evidence.link", link);
+    is(&ada, "hook shut", &["It never drops its load."]);
+    is(&ada, "grip", &["It never drops its load."]);
+
+    // A draft is found only by those who can write there.
+    let new =
+        json!({ "repo": repo, "tag": "v1", "title": "First", "notes": "Lifts ten tons.", "at": "main", "draft": true });
+    let release = o.ok("code.create_release", new)["id"].clone();
+    is(&o.boss, "ten tons", &["First"]);
+    is(&ada, "ten tons", &[]);
+    let publish = json!({ "repo": repo, "release": release, "tag": "v1", "title": "First", "notes": "Lifts ten tons.", "publish": true });
+    o.ok("code.edit_release", publish);
+    is(&ada, "ten tons", &["First"]);
+    o.ok("code.delete_release", json!({ "repo": repo, "release": release }));
+    is(&ada, "ten tons", &[]);
+}
