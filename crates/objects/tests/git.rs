@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods)]
 
 use objects::pack::{self, Pack};
-use objects::{Kind, Mode, Object, Oid, Source, blame, diff, walk};
+use objects::{Kind, Mode, Object, Oid, Person, Source, blame, diff, merge, walk};
 use proptest::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
@@ -93,15 +93,21 @@ fn step() -> impl Strategy<Value = Step> {
 type Files = BTreeMap<String, (bool, Vec<String>)>;
 /// Builds the history with `git fast-import`. Returns the commits, oldest first.
 fn build(repo: &Repo, steps: &[Step]) -> Vec<Oid> {
-    let mut versions: Vec<Files> = Vec::new();
-    let mut input = String::new();
-    let mut line = 0;
-    for (n, (parents, skew, edits)) in steps.iter().enumerate() {
+    let parents = |(n, (parents, ..)): (usize, &Step)| {
         let mut parents: Vec<usize> = if n == 0 { vec![] } else { parents.iter().map(|p| p.index(n)).collect() };
         // Mostly on top of something recent.
         if let Some(p) = parents.first_mut() {
             *p = (*p).max(n.saturating_sub(4));
         }
+        parents
+    };
+    build_on(repo, steps, steps.iter().enumerate().map(parents).collect())
+}
+fn build_on(repo: &Repo, steps: &[Step], parents: Vec<Vec<usize>>) -> Vec<Oid> {
+    let mut versions: Vec<Files> = Vec::new();
+    let mut input = String::new();
+    let mut line = 0;
+    for (n, ((_, skew, edits), parents)) in steps.iter().zip(&parents).enumerate() {
         let mut files = parents.first().map(|p| versions[*p].clone()).unwrap_or_default();
         for (f, e) in edits {
             let name = NAMES[*f].to_owned();
@@ -307,4 +313,221 @@ proptest! {
             }
         }
     }
+}
+
+/// How often each answer came up while merging, so that a test cannot pass by never asking.
+#[derive(Default, Debug)]
+struct Merges {
+    clean: usize,
+    open: usize,
+    crossed: usize,
+    replayed: usize,
+    asked: usize,
+}
+fn merge_with_git(work: &[(bool, bool, Step)], picks: &Picks, tally: &mut Merges) -> Result<(), TestCaseError> {
+    let repo = Repo::new();
+    let steps: Vec<Step> = work.iter().map(|w| w.2.clone()).collect();
+    // Half of them any history, and half two lines of work.
+    let commits = if work[0].0 { build(&repo, &steps) } else { build_on(&repo, &steps, crossing(work)) };
+    let s = Packed(repo.packed());
+    // Two lines have crossed by their ends, so those are the ones to ask about.
+    let recent = if work[0].0 { &commits[..] } else { &commits[commits.len().saturating_sub(5)..] };
+    for w in picks.windows(2) {
+        let (a, b) = (recent[w[0].index(recent.len())], recent[w[1].index(recent.len())]);
+        let ours = merge::commits(&s, a, b).unwrap();
+        let args = ["-c", "merge.directoryRenames=false", "merge-tree", "--write-tree", "--name-only"];
+        let (x, y) = (a.to_string(), b.to_string());
+        let theirs = repo.try_git(&[&args[..], &["--allow-unrelated-histories", &x, &y]].concat(), b"");
+        let theirs = theirs.map(|t| String::from_utf8(t).unwrap().trim().to_owned());
+        let mine = ours.conflicts.is_empty().then(|| ours.tree.to_string());
+        if let (None, Some(theirs)) = (&mine, &theirs) {
+            // The one case where this asks and Git does not: Git would lose a file that one side made.
+            let theirs: Oid = theirs.parse().unwrap();
+            prop_assert!(ours.conflicts.iter().all(|c| c.why == merge::Why::InTheWay), "{:?}", ours.conflicts);
+            let all =
+                |id: &str| repo.lines(&["ls-tree", "-r", "--object-only", id]).into_iter().collect::<BTreeSet<_>>();
+            let kept = all(&theirs.to_string());
+            let lost = |c: &merge::Conflict| {
+                [c.ours, c.theirs].into_iter().flatten().any(|w| !kept.contains(&w.1.to_string()))
+            };
+            prop_assert!(ours.conflicts.iter().all(lost), "{:?}", ours.conflicts);
+            tally.asked += 1;
+            continue;
+        }
+        prop_assert_eq!(&mine, &theirs, "merging {} and {}: {:?}", a, b, ours.conflicts);
+        // Everything the result refers to is in the repository or was made for it.
+        let pack = pack::write(&ours.made).unwrap();
+        std::fs::write(repo.0.join("made.pack"), pack.pack).unwrap();
+        repo.git(&["index-pack", "made.pack"], b"");
+        tally.crossed += usize::from(walk::merge_bases(&s, a, b).unwrap().len() > 1);
+        if ours.conflicts.is_empty() {
+            tally.clean += 1
+        } else {
+            tally.open += 1
+        }
+
+        // One side's own commits on top of the other. Where that works it gives a line of commits
+        // whose files are those of the merge, unless a commit was itself a merge.
+        let mut own: Vec<_> = walk::log(&s, &[b], &[a], 0, 1000).unwrap();
+        own.reverse();
+        let ben = Person { name: "Ben".into(), email: "ben@x".into(), at: 1, zone: 0 };
+        let ids: Vec<Oid> = own.iter().map(|c| c.0).collect();
+        let straight = own.iter().all(|(_, c)| c.parents.len() == 1);
+        if let (true, Ok(r)) = (straight, merge::replay(&s, &ids, a, &ben).unwrap()) {
+            let made: BTreeMap<Oid, Object> = r.made.iter().map(|o| (o.id(), o.clone())).collect();
+            let mut at = a;
+            for c in &r.commits {
+                let new = made[c].commit().unwrap();
+                prop_assert_eq!((&new.parents, &new.author.name), (&vec![at], &"Ada".to_owned()));
+                at = *c;
+            }
+            prop_assert_eq!(at, r.tip);
+            tally.replayed += r.commits.len();
+        }
+    }
+    Ok(())
+}
+/// Two lines of work that take from each other now and then, a little late, so that they part in
+/// several places.
+fn crossing(work: &[(bool, bool, Step)]) -> Vec<Vec<usize>> {
+    let mut lines = [vec![0], vec![0]];
+    let mut parents = vec![vec![]];
+    for (n, (side, take, _)) in work.iter().enumerate().skip(1) {
+        let (mine, other) = (&lines[usize::from(*side)], &lines[usize::from(!*side)]);
+        let mut from = vec![mine[mine.len() - 1]];
+        from.extend(take.then(|| other[other.len().saturating_sub(2)]).filter(|o| *o > 0));
+        from.dedup();
+        parents.push(from);
+        lines[usize::from(*side)].push(n);
+    }
+    parents
+}
+#[test]
+fn a_merge_is_the_one_git_would_make() {
+    let tallies: Vec<Merges> = std::thread::scope(|s| {
+        let one = || {
+            let tally = std::cell::RefCell::new(Merges::default());
+            let config = ProptestConfig { cases: 60, failure_persistence: None, ..ProptestConfig::default() };
+            let test = |(work, picks): (Vec<_>, Picks)| merge_with_git(&work, &picks, &mut tally.borrow_mut());
+            let work = prop::collection::vec((any::<bool>(), prop::bool::weighted(0.4), step()), 4..20);
+            let picks = prop::collection::vec(any::<prop::sample::Index>(), 6);
+            let r = prop::test_runner::TestRunner::new(config).run(&(work, picks), test);
+            r.map_err(|e| e.to_string()).map(|()| tally.into_inner())
+        };
+        let all: Vec<_> = (0..4).map(|_| s.spawn(one)).collect();
+        all.into_iter().map(|t| t.join().unwrap().unwrap_or_else(|e| panic!("{e}"))).collect()
+    });
+    let sum = |f: fn(&Merges) -> usize| tallies.iter().map(f).sum::<usize>();
+    let reached = (sum(|t| t.clean), sum(|t| t.open), sum(|t| t.crossed), sum(|t| t.replayed));
+    // Rare enough that one run may not meet it. It has a test of its own.
+    println!("asked where git loses a file: {}", sum(|t| t.asked));
+    assert!(reached.0 > 100 && reached.1 > 100 && reached.2 > 5 && reached.3 > 50, "{reached:?}");
+}
+
+/// Two lines of work that crossed where each had added the same file, but only one to be run. What
+/// they have in common there is both versions, marked, and not nothing.
+#[test]
+fn a_file_added_in_two_ways_is_there_where_the_lines_crossed() {
+    let repo = Repo::new();
+    let commit = |mark: u8, from: &[u8], change: &str| {
+        let from: String =
+            from.iter().enumerate().map(|(i, m)| format!("{} :{m}\n", if i == 0 { "from" } else { "merge" })).collect();
+        format!("commit refs/heads/x{mark}\nmark :{mark}\ncommitter A <a@x> {mark} +0000\ndata 1\nx\n{from}{change}\n")
+    };
+    let add = |mode: &str, text: &str| format!("M {mode} inline c\ndata {}\n{text}\n", text.len());
+    let all = [
+        commit(1, &[], "M 100644 inline a\ndata 1\na\n"),
+        commit(2, &[1], &add("100755", "one\n")),
+        commit(3, &[1], &add("100644", "two\n")),
+        // One is rid of the file, and the other keeps the first version.
+        commit(4, &[2, 3], "D c\n"),
+        commit(5, &[3, 2], &add("100755", "one\n")),
+    ];
+    repo.git(&["fast-import", "--quiet"], all.concat().as_bytes());
+    let at = |b: &str| repo.lines(&["rev-parse", b])[0].parse::<Oid>().unwrap();
+    let (a, b) = (at("x4"), at("x5"));
+    let s = Packed(repo.packed());
+    assert_eq!(walk::merge_bases(&s, a, b).unwrap().len(), 2);
+    assert!(repo.try_git(&["merge-tree", "--write-tree", "x4", "x5"], b"").is_none());
+    let ours = merge::commits(&s, a, b).unwrap();
+    assert_eq!(ours.conflicts.iter().map(|c| c.why).collect::<Vec<_>>(), [merge::Why::DeletedByUs]);
+}
+
+/// One side moves a file. The other does the same, and then makes a new file where it was. Git takes
+/// the new one for a change to the moved file, and leaves it out without a word.
+#[test]
+fn a_new_file_where_a_moved_one_was_is_not_lost() {
+    let repo = Repo::new();
+    let file = "M 100644 inline z\ndata 12\n1\n2\n3\n4\n5\n6\n\n";
+    let old = file.replace(" z\n", " old\n");
+    let commit = |mark: u8, change: &str| {
+        let from = if mark > 1 { "from :1\n" } else { "" };
+        format!("commit refs/heads/x{mark}\nmark :{mark}\ncommitter A <a@x> {mark} +0000\ndata 1\nx\n{from}{change}\n")
+    };
+    let all = [
+        commit(1, &old),
+        commit(2, &format!("{file}M 100644 inline old\ndata 4\nnew\n\n")),
+        commit(3, &format!("{file}D old\n")),
+    ];
+    repo.git(&["fast-import", "--quiet"], all.concat().as_bytes());
+    let at = |b: &str| repo.lines(&["rev-parse", b])[0].parse::<Oid>().unwrap();
+    let (a, b) = (at("x2"), at("x3"));
+    let s = Packed(repo.packed());
+    for (a, b) in [(a, b), (b, a)] {
+        let ours = merge::commits(&s, a, b).unwrap();
+        assert_eq!(ours.conflicts.iter().map(|c| c.why).collect::<Vec<_>>(), [merge::Why::InTheWay]);
+    }
+    // Should Git ever change its mind, this is no longer an exception.
+    let theirs = String::from_utf8(repo.git(&["merge-tree", "--write-tree", "x2", "x3"], b"")).unwrap();
+    assert_eq!(repo.lines(&["ls-tree", "--name-only", theirs.trim()]), ["z"]);
+}
+
+/// One side deletes the only file that the other moves out of a folder, so the folder ends up the
+/// same on both sides.
+#[test]
+fn a_file_moved_on_one_side_and_deleted_on_the_other_is_asked_about() {
+    let repo = Repo::new();
+    let commit = |mark: u8, change: &str| {
+        let from = if mark > 1 { "from :1\n" } else { "" };
+        format!("commit refs/heads/x{mark}\nmark :{mark}\ncommitter A <a@x> {mark} +0000\ndata 1\nx\n{from}{change}\n")
+    };
+    let file = |path: &str| format!("M 100644 inline {path}\ndata 4\none\n\n");
+    let all = [
+        commit(1, &(file("lib/a") + &file("lib/b").replace("one", "two"))),
+        commit(2, "D lib/b\n"),
+        commit(3, "R lib/b b\n"),
+    ];
+    repo.git(&["fast-import", "--quiet"], all.concat().as_bytes());
+    let at = |b: &str| repo.lines(&["rev-parse", b])[0].parse::<Oid>().unwrap();
+    let (a, b) = (at("x2"), at("x3"));
+    let s = Packed(repo.packed());
+    assert!(repo.try_git(&["merge-tree", "--write-tree", "x2", "x3"], b"").is_none());
+    let ours = merge::commits(&s, a, b).unwrap();
+    assert_eq!(ours.conflicts.iter().map(|c| c.why).collect::<Vec<_>>(), [merge::Why::DeletedByUs]);
+}
+
+/// As above, where one side moved a file to where the other made one, and the lines crossed after.
+#[test]
+fn a_file_moved_to_where_another_was_made_is_both_where_the_lines_crossed() {
+    let repo = Repo::new();
+    let commit = |mark: u8, from: &[u8], change: &str| {
+        let from: String =
+            from.iter().enumerate().map(|(i, m)| format!("{} :{m}\n", if i == 0 { "from" } else { "merge" })).collect();
+        format!("commit refs/heads/x{mark}\nmark :{mark}\ncommitter A <a@x> {mark} +0000\ndata 1\nx\n{from}{change}\n")
+    };
+    let file = |path: &str, text: &str| format!("M 100644 inline {path}\ndata 4\n{text}\n\n");
+    let all = [
+        commit(1, &[], &file("old", "one")),
+        commit(2, &[1], "R old new\n"),
+        commit(3, &[1], &("D old\n".to_owned() + &file("new", "two"))),
+        commit(4, &[2, 3], &file("new", "one")),
+        commit(5, &[3, 2], &file("new", "two")),
+    ];
+    repo.git(&["fast-import", "--quiet"], all.concat().as_bytes());
+    let at = |b: &str| repo.lines(&["rev-parse", b])[0].parse::<Oid>().unwrap();
+    let (a, b) = (at("x4"), at("x5"));
+    let s = Packed(repo.packed());
+    assert!(repo.try_git(&["merge-tree", "--write-tree", "x4", "x5"], b"").is_none());
+    let ours = merge::commits(&s, a, b).unwrap();
+    assert_eq!(ours.conflicts.iter().map(|c| c.why).collect::<Vec<_>>(), [merge::Why::Lines]);
 }
