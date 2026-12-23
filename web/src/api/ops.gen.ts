@@ -8791,7 +8791,7 @@ export interface Ops {
   /** The path of the file that introduces this folder, if it has one. */
   readme?: string | null;
 } };
-  /** Makes a copy that you manage, with all branches and tags. Change it as you like, and propose changes back with a pull request. Its workflows run when you push to it, but not for someone outside the organization. */
+  /** Makes a copy that you manage, with all branches and tags. A guest, or someone from outside, can push to theirs and delete it. Change it as you like, and propose changes back with a pull request. Its workflows run when you push to it, but not for someone outside the organization. */
   "code.fork": { input: {
   /** What to copy. */
   repo: string;
@@ -17765,7 +17765,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.files": { title: "All files", about: "The paths of all files under a folder at a branch, tag or commit.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text","path":"text"} },
   "code.find_version": { title: "Find a branch or tag", about: "Branches and tags whose names contain some text, up to 50 of each.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","text":"text"} },
   "code.folder": { title: "Folder", about: "What is in a folder at a branch, tag or commit, and which commit last changed each thing.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text","path":"text"} },
-  "code.fork": { title: "Fork repository", about: "Makes a copy that you manage, with all branches and tags. Change it as you like, and propose changes back with a pull request. Its workflows run when you push to it, but not for someone outside the organization.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","name":"text","visibility":"text"} },
+  "code.fork": { title: "Fork repository", about: "Makes a copy that you manage, with all branches and tags. A guest, or someone from outside, can push to theirs and delete it. Change it as you like, and propose changes back with a pull request. Its workflows run when you push to it, but not for someone outside the organization.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","name":"text","visibility":"text"} },
   "code.forks": { title: "Forks", about: "The copies of a repository that you can read.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "code.get_release": { title: "One release", about: "A release with its notes, files, and the pull requests in it. Each pull request has the evidence for its change.", query: true, destructive: false, needs: ["repo","release"], fields: {"repo":"text","release":"text"} },
   "code.if_visibility": { title: "What a change of visibility means", about: "What would happen if a repository became public, visible to the organization, or private. Read this before you change it.", query: true, destructive: false, needs: ["repo","visibility"], fields: {"repo":"text","visibility":"text"} },

@@ -270,3 +270,30 @@ covers = "code"
 file = "crates/server/tests/follow.rs"
 check = "a_limited_token_gets_nothing_through_the_page_of_its_member"
 limits = "One token of the same member that may see nothing, and one question."
+
+[[claim]]
+supports = ["QUAL-1"]
+claim = "An open page is worked out again only if something it was made from was written, also when much else was written while it was worked out."
+level = "tested"
+covers = "code"
+file = "crates/kernel/src/watch.rs"
+check = "an_answer_that_came_late_is_kept_only_if_nothing_it_read_was_written_since"
+limits = "Random small histories of written keys. How the server uses it is only covered by its other tests."
+
+[[claim]]
+supports = ["QUAL-1", "QUAL-4"]
+claim = "Whoever waits longest for a database connection gets the next one, and changes do not wait for those who only read."
+level = "tested"
+covers = "code"
+file = "crates/store-pg/src/lib.rs"
+check = "places_go_to_whoever_waits_longest"
+limits = "Shows the order for one place and five who wait. That changes have connections of their own is by construction."
+
+[[claim]]
+supports = ["QUAL-1"]
+claim = "What is slow in a command, such as keeping a piece of a log, is done before the command waits for its turn, and never for a preview or someone who may not."
+level = "tested"
+covers = "code"
+file = "crates/kernel/tests/kernel.rs"
+check = "slow_work_is_done_before_a_command_waits_for_its_turn"
+limits = "Only commands that say so. If state changed meanwhile the command does the work again itself, while others wait."

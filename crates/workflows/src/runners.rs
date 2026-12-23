@@ -211,22 +211,19 @@ pub(crate) const WHY: &str = "a machine is let in by its key, and has no access 
 
 /// The step this machine should do next: what asks for its group first, then what asks for none.
 fn next(v: &View, m: &Machine) -> Result<Option<StepRun>, Fault> {
-    let mut groups = vec![m.group.as_str(), ""];
-    groups.dedup();
-    for group in groups {
-        let mut after = None;
-        loop {
-            let page = v.by::<StepRun>("offered", &(group,), after.as_deref(), 100)?;
-            if let Some(s) = page.items.into_iter().find(|s| m.place == Scope::org() || s.place == m.place) {
-                return Ok(Some(s));
-            }
-            after = page.next;
-            if after.is_none() {
-                break;
-            }
-        }
+    // Reads only the one, because every idle machine asks all the time.
+    let first = |group: &str| {
+        let page = if m.place == Scope::org() {
+            v.by::<StepRun>("offered", &(group,), None, 1)?
+        } else {
+            v.by::<StepRun>("offered_at", &(group, &m.place.0), None, 1)?
+        };
+        Ok::<_, Fault>(page.items.into_iter().next())
+    };
+    match first(&m.group)? {
+        None if !m.group.is_empty() => first(""),
+        found => Ok(found),
     }
-    Ok(None)
 }
 
 operation!(Waiting: SignedIn => WaitingOut, "machines.waiting", "Is there work", "For the runner program: whether there is work this machine could take.");

@@ -33,13 +33,16 @@ fn query(w: &Wanted, title: bool, whole: bool) -> String {
 impl Index for PgIndex {
     fn read_to(&self, realm: &str) -> Result<u64, Unavailable> {
         let sql = "select seq from found_to where realm = $1 and version = $2";
-        let row = self.0.with(|c, _, _| c.query_opt(sql, &[&realm, &VERSION]).map_err(unavailable)).map_err(why)?;
+        let row = self
+            .0
+            .with(&self.0.reads, |c, _, _| c.query_opt(sql, &[&realm, &VERSION]).map_err(unavailable))
+            .map_err(why)?;
         Ok(row.map_or(0, |r| u64::try_from(r.get::<_, i64>(0)).unwrap_or(0)))
     }
 
     fn write(&self, realm: &str, from: u64, to: u64, put: &[Entry], gone: &[String]) -> Result<bool, Unavailable> {
         let number = |n: u64| i64::try_from(n).unwrap_or(i64::MAX);
-        let done = self.0.with(|c, _, _| {
+        let done = self.0.with(&self.0.writes, |c, _, _| {
             let mut tx = c.transaction().map_err(unavailable)?;
             tx.execute("insert into found_to values ($1, $2, 0) on conflict do nothing", &[&realm, &VERSION])
                 .map_err(unavailable)?;
@@ -123,7 +126,8 @@ impl Index for PgIndex {
             &after_subject,
             &limit,
         ];
-        let rows = self.0.with(|c, _, _| c.query(sql.as_str(), &with).map_err(unavailable)).map_err(why)?;
+        let rows =
+            self.0.with(&self.0.reads, |c, _, _| c.query(sql.as_str(), &with).map_err(unavailable)).map_err(why)?;
         let hit = |r: &postgres::Row| Hit {
             fit: u8::try_from(r.get::<_, i32>(0)).unwrap_or(0),
             at: u64::try_from(r.get::<_, i64>(1)).unwrap_or(0),

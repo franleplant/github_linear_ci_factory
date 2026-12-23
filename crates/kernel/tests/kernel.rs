@@ -548,7 +548,7 @@ fn what_is_put_again_is_found_in_a_new_index() {
     };
     old.system("r", "old", 1, all).unwrap();
     let servers =
-        [(); 2].map(|()| Engine::new(Registry::default().put_again::<Indexed>("notes by length"), store.clone()));
+        [(); 2].map(|()| Engine::new(Registry::default().put_again::<Indexed>("notes by length", None), store.clone()));
     let found = || {
         let look = |v: &View| Ok(v.by::<Indexed>("length", &4_u64, None, 1000)?.items.len());
         servers[0].look("r", Actor::nobody("system"), 1, |v| v.as_system("a test", look)).unwrap().0
@@ -563,4 +563,115 @@ fn what_is_put_again_is_found_in_a_new_index() {
     assert_eq!(found(), 150, "n100 to n249");
     let look = |v: &View| v.as_system("a test", |v| v.get::<Indexed>(&"n249".to_owned()));
     assert_eq!(servers[0].look("r", Actor::nobody("system"), 1, look).unwrap().0.unwrap().text, "new");
+}
+
+/// Counting reads one record, sees the changes of the same command, and is not for showing.
+#[test]
+fn the_nth_record_of_an_index_says_how_many_there_are() {
+    let engine = Engine::new(Registry::default(), Arc::new(MemStore::default()));
+    let four = &4_u64;
+    let run = |tx: &mut Tx| {
+        for n in 0..150 {
+            tx.put(&Indexed { id: format!("n{:03}", n * 2), text: String::new() })?;
+        }
+        Ok(Value::Null)
+    };
+    engine.system("r", "fill", 1, run).unwrap();
+    let look = |tx: &mut Tx| {
+        let id = |tx: &Tx, n| Ok::<_, Fault>(tx.nth_by::<Indexed>("length", four, n)?.map(|r| r.id));
+        assert_eq!(id(tx, 0)?.as_deref(), Some("n000"));
+        assert_eq!(id(tx, 149)?.as_deref(), Some("n298"));
+        assert_eq!(id(tx, 150)?, None);
+        tx.put(&Indexed { id: "n001".into(), text: String::new() })?;
+        assert_eq!(id(tx, 1)?.as_deref(), Some("n001"));
+        assert_eq!(id(tx, 150)?.as_deref(), Some("n298"));
+        Ok(Value::Null)
+    };
+    engine.system("r", "look", 1, look).unwrap();
+    let anyone = |v: &View| v.nth_by::<Indexed>("length", four, 0).map(|_| ());
+    assert!(matches!(engine.look("r", Actor::nobody("web"), 1, anyone), Err(Fault::Broken(_))));
+}
+
+/// Writes a note that says how often something slow was done for it before.
+struct Slowly;
+/// By note, because tests run side by side.
+static DONE_BEFORE: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+impl Operation for Slowly {
+    const NAME: &'static str = "notes.slowly";
+    const TITLE: &'static str = "Write slowly";
+    const ABOUT: &'static str = "Writes a note after doing something slow.";
+    type In = WriteIn;
+    type Out = String;
+}
+impl Command for Slowly {
+    const PREPARES: bool = true;
+    fn prepare(v: &View, i: WriteIn) -> Result<Later, Fault> {
+        v.require(&Scope::org(), Level::Write)?;
+        Ok(Box::new(move || {
+            if i.id == "broken" {
+                return Err(Fault::conflict("It did not work."));
+            }
+            DONE_BEFORE.lock().unwrap().push(i.id.clone());
+            Ok(json!(format!("for {}", i.id)))
+        }))
+    }
+    fn run(tx: &mut Tx, i: WriteIn) -> Result<String, Fault> {
+        let text = tx.prepared().as_str().unwrap_or("without").to_owned();
+        tx.put(&Note { id: i.id, text: text.clone() })?;
+        Ok(text)
+    }
+}
+
+/// What is slow is done before the command, never for a preview or someone who may not, and the
+/// command decides for itself if that did not work.
+#[test]
+fn slow_work_is_done_before_a_command_waits_for_its_turn() {
+    let engine = Engine::new(Registry::default().command::<Slowly>(), Arc::new(MemStore::default()));
+    let me = |tx: &mut Tx| {
+        tx.put(&Member::new("me".into(), "Me".into(), MemberKind::Person, Role::Owner)).map(|()| Value::Null)
+    };
+    engine.system("r", "found", 1, me).unwrap();
+    let ask = |who: &str, id: &str, preview| {
+        let (actor, input) = (Actor::member(who, "api"), json!({ "id": id, "then": "" }));
+        let r = Request { actor, op: "notes.slowly".into(), input, key: None, expect: None, preview };
+        engine.run("r", r, 1).map(|r| r.output)
+    };
+    assert_eq!(ask("me", "one", false).unwrap(), "for one");
+    assert_eq!(ask("me", "seen", true).unwrap(), "without");
+    assert_eq!(ask("me", "broken", false).unwrap(), "without");
+    assert!(ask("stranger", "two", false).is_err());
+    assert_eq!(*DONE_BEFORE.lock().unwrap(), ["one"]);
+}
+
+/// Only what an older index has is stored again if that is all the new one can have.
+#[test]
+fn putting_again_can_be_limited_to_one_index() {
+    #[derive(Clone, Serialize, Deserialize)]
+    struct Before(Indexed);
+    impl Record for Before {
+        const TABLE: &'static str = "note";
+        type Key = String;
+        fn key(&self) -> String {
+            self.0.id.clone()
+        }
+        fn scope(&self) -> Scope {
+            Scope::org()
+        }
+        fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+            if self.0.text == "open" { vec![record::index("open", ())] } else { vec![] }
+        }
+    }
+    let store = Arc::new(MemStore::default());
+    let all = |tx: &mut Tx| {
+        for n in 0..150 {
+            let text = if n % 50 == 0 { "open" } else { "done" };
+            tx.put(&Before(Indexed { id: format!("n{:03}", n), text: text.into() }))?;
+        }
+        Ok(Value::Null)
+    };
+    Engine::new(Registry::default(), store.clone()).system("r", "old", 1, all).unwrap();
+    let engine = Engine::new(Registry::default().put_again::<Indexed>("open notes by length", Some("open")), store);
+    while engine.registry().workers["put_again"](&engine, "r", 1).unwrap() {}
+    let look = |v: &View| Ok(v.by::<Indexed>("length", &4_u64, None, 1000)?.items.len());
+    assert_eq!(engine.look("r", Actor::nobody("system"), 1, |v| v.as_system("a test", look)).unwrap().0, 3);
 }
