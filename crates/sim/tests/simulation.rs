@@ -90,6 +90,39 @@ fn access_agrees_with_the_model_through_failures() {
     }
 }
 
+/// ACC-1, ACC-2, ACC-9, ACC-10: who is signed in as whom, and where they belong.
+#[test]
+fn accounts_agree_with_the_model_through_failures() {
+    let mut total = sim::accounts::Tally::default();
+    let (done, enough) = histories(300, |seed| sim::accounts::run(seed, 120));
+    for t in done {
+        total.signed_up += t.signed_up;
+        total.signed_in += t.signed_in;
+        total.kept_out += t.kept_out;
+        total.needs_person += t.needs_person;
+        total.joined += t.joined;
+        total.recovered += t.recovered;
+        total.recovery_stopped += t.recovery_stopped;
+        total.deleted += t.deleted;
+        total.needs_owner += t.needs_owner;
+    }
+    println!("{total:?}");
+    if enough {
+        let least = [
+            total.signed_up,
+            total.signed_in,
+            total.kept_out,
+            total.needs_person,
+            total.joined,
+            total.recovered,
+            total.recovery_stopped,
+            total.deleted,
+            total.needs_owner * 5,
+        ];
+        assert!(least.iter().all(|n| *n > 50), "{total:?}");
+    }
+}
+
 /// ACC-14: content is untrusted, and stays so, exactly when a separately written model says.
 #[test]
 fn trust_agrees_with_the_model_through_failures() {
