@@ -1,0 +1,221 @@
+// The page of one project: how far it has come by what can be shown, when it is likely to be done,
+// and what is most likely to delay it (PLAN-6, PLAN-8, PLAN-9).
+import { Megaphone, Pencil } from "lucide-react";
+import type { ReactNode } from "react";
+import { Link, useParams } from "react-router";
+import { useAct, useRead } from "../../api/client";
+import type { Category, DelayCause, Forecast, Health, Ops, ProjectState } from "../../api/ops.gen";
+import { plural, t } from "../../text";
+import { Day, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, RefusalText, Reference, Said, Section, SelectField, Share, Side, StatusMark, TextField, Time, Who } from "../../ui";
+import { TicketRows, dayName, isClosed } from "../tickets/state";
+import { ProjectFields, cleared, fieldsOf } from "./fields";
+import { Late, Standing, healths, isOver, likely, states } from "./state";
+
+type Detail = Ops["projects.get"]["output"];
+
+/** Where the number comes from, so nobody has to take it on trust. */
+function Progress(p: { detail: Detail }) {
+  const { progress: x, project } = p.detail;
+  if (x.tickets === 0)
+    return (
+      <p className="muted">
+        {t("No ticket belongs to it yet. Set the project on a ticket's page, or add one.")} {x.hidden > 0 && plural(x.hidden, { one: "1 ticket is somewhere you cannot see.", other: "{n} tickets are somewhere you cannot see." })}
+      </p>
+    );
+  return (
+    <div className="stacked">
+      <Share percent={x.percent} label={t("{n} percent of the work can be shown to be done", { n: x.percent })} />
+      <ul className="figures">
+        <li>{t("{done} of {n} tickets done", { done: x.done, n: x.tickets })}</li>
+        {x.criteria > 0 && <li>{t("{done} of {n} criteria supported by evidence", { done: x.supported, n: x.criteria })}</li>}
+        {x.changes > 0 && <li>{t("{done} of {n} pull requests merged", { done: x.merged, n: x.changes })}</li>}
+        {x.hidden > 0 && <li>{plural(x.hidden, { one: "1 ticket is somewhere you cannot see, and not counted", other: "{n} tickets are somewhere you cannot see, and not counted" })}</li>}
+      </ul>
+      {x.done_without_support.length > 0 && (
+        <Notice title={t("Marked done without the evidence")}>
+          <p>{t("These are done by their status, but not all of their acceptance criteria are supported. They count only for the part that is.")}</p>
+          <TicketRows label={t("Done without evidence")} tickets={x.done_without_support} />
+        </Notice>
+      )}
+      {!isOver(project) && x.percent === 100 && x.hidden === 0 && <p>{t("Everything in it is done. Change its state to done if nothing is missing.")}</p>}
+    </div>
+  );
+}
+
+function because(f: Forecast): string {
+  const pace = f.of_teams
+    ? plural(f.weeks, { one: "This is at the pace of the past week of its teams, which may be busy with other work too.", other: "This is at the pace of the past {n} weeks of its teams, which may be busy with other work too." })
+    : plural(f.weeks, { one: "This is at the pace of the past week of this project.", other: "This is at the pace of the past {n} weeks of this project." });
+  return `${t("The work that is left adds up to {n}.", { n: f.left })} ${pace} ${f.once ? t("It begins once {project} is done.", { project: f.once }) : ""}`;
+}
+const stands: Partial<Record<Category, string>> = {
+  in_review: t("It is in review."),
+  in_progress: t("It is being worked on."),
+  backlog: t("It is still in the backlog."),
+};
+function why(cause: DelayCause): string {
+  if ("chain" in cause) return `${stands[cause.chain.category] ?? t("Nobody has taken it.")} ${plural(cause.chain.behind, { one: "1 more waits on it.", other: "{n} more in a row wait on it." })}`;
+  if ("elsewhere" in cause) return plural(cause.elsewhere, { one: "It waits on 1 unfinished ticket outside this project.", other: "It waits on {n} unfinished tickets outside this project." });
+  const { early, late } = cause.project;
+  return early && late ? t("It has to be done first, likely between {early} and {late}.", { early: dayName(early), late: dayName(late) }) : t("It has to be done first, and nothing says when that will be.");
+}
+
+function Outlook(p: { detail: Detail }) {
+  const { forecast, delays, likely_late, project } = p.detail;
+  return (
+    <Section title={t("When it is likely to be done")}>
+      {forecast ? (
+        <div className="stacked">
+          <p className="forecast">
+            <strong>{likely(forecast)}</strong> <Late late={likely_late} />
+          </p>
+          <p className="muted">{because(forecast)}</p>
+          {project.target && <p className="muted">{t("The target is {day}.", { day: dayName(project.target) })}</p>}
+        </div>
+      ) : (
+        <p className="muted">{t("Too little has been finished to say. A forecast needs three weeks of finished work, in this project or by its teams.")}</p>
+      )}
+      {delays.length > 0 && (
+        <>
+          <h3>{t("Most likely to delay it")}</h3>
+          <ol className="delays">
+            {delays.map((d) => (
+              <li key={`${d.subject} ${d.why}`}>
+                <Reference subject={d.subject} plain /> <span className="muted">{why(d.cause)}</span>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </Section>
+  );
+}
+
+function Milestones(p: { detail: Detail }) {
+  if (p.detail.milestones.length === 0) return null;
+  return (
+    <Section title={t("Milestones")}>
+      <ul className="milestones">
+        {p.detail.milestones.map((m) => (
+          <li key={m.id}>
+            <bdi>{m.name}</bdi>
+            <span className="muted small">{m.date ? <Day day={m.date} /> : t("No date")}</span>
+            <Share percent={m.progress.percent} label={m.progress.tickets ? t("{n} percent of {tickets}", { n: m.progress.percent, tickets: plural(m.progress.tickets, { one: "1 ticket", other: "{n} tickets" }) }) : t("No tickets")} />
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+function Updates(p: { detail: Detail }) {
+  const { updates, project } = p.detail;
+  return (
+    <Section
+      title={t("Updates")}
+      actions={
+        <FormButton op="projects.post_update" icon={<Megaphone aria-hidden="true" />} submit={t("Post")} input={(form) => ({ project: project.id, health: form.get("health") as Health, text: String(form.get("text")) })}>
+          <SelectField name="health" label={t("How is it going")} defaultValue={project.health ?? "on_track"} options={Object.entries(healths).map(([value, h]) => ({ value, name: h.name }))} />
+          <TextField name="text" label={t("What to know")} rows={5} required autoFocus />
+        </FormButton>
+      }
+    >
+      {updates.length === 0 && <p className="muted">{t("Nobody has said how it is going. The numbers above come by themselves, and an update says what they do not.")}</p>}
+      <ul className="updates">
+        {updates.map((u) => {
+          const h = healths[u.health];
+          return (
+            <li key={u.seq}>
+              <header>
+                <StatusMark mark={h.mark} tone={h.tone}>
+                  {h.name}
+                </StatusMark>
+                <Who id={u.by} />
+                <Time at={u.at} />
+              </header>
+              <Said text={u.text} />
+            </li>
+          );
+        })}
+      </ul>
+    </Section>
+  );
+}
+
+export function OneProject() {
+  const { id = "" } = useParams();
+  const change = useAct("projects.edit");
+  const read = useRead("projects.get", { project: id });
+  const tickets = useRead("projects.tickets", { project: id }).data ?? [];
+  const roadmap = useRead("initiatives.roadmap", {}).data ?? [];
+  return (
+    <Loaded read={read}>
+      {(d) => {
+        const x = d.project;
+        const open = tickets.filter((k) => !isClosed(k.category));
+        const closed = tickets.filter((k) => isClosed(k.category));
+        const before = roadmap.flatMap((l) => l.projects).filter((s) => s.project.after.includes(id));
+        const facts: [string, ReactNode][] = [
+          [
+            t("State"),
+            <Menu
+              key="state"
+              label={t("Change state")}
+              className="inline-choice"
+              button={states[x.state].name}
+              choices={(Object.keys(states) as ProjectState[]).map((s) => ({ name: states[s].name, chosen: s === x.state, run: () => change.mutate({ project: id, state: s }) }))}
+            />,
+          ],
+          [t("Lead"), x.lead ? <Who key="lead" id={x.lead} /> : t("Nobody")],
+          [t("Teams"), <span key="teams" className="stacked">{x.teams.map((team) => <Link key={team} to={`/tickets/${team}/views?project=${id}`}><bdi>{team}</bdi></Link>)}</span>],
+          ...(x.start ? [[t("Start"), <Day key="start" day={x.start} />] as [string, ReactNode]] : []),
+          ...(x.target ? [[t("Target date"), <Day key="target" day={x.target} />] as [string, ReactNode]] : []),
+          ...(x.initiative ? [[t("Serves"), <Reference key="goal" subject={`initiative:${x.initiative}`} plain />] as [string, ReactNode]] : []),
+          ...(x.after.length ? [[t("After"), <span key="after" className="stacked">{x.after.map((a) => <Reference key={a} subject={`project:${a}`} plain />)}</span>] as [string, ReactNode]] : []),
+          ...(before.length ? [[t("Before"), <span key="before" className="stacked">{before.map((s) => <Reference key={s.project.id} subject={`project:${s.project.id}`} plain />)}</span>] as [string, ReactNode]] : []),
+        ];
+        return (
+          <ObjectPage
+            subject={`project:${id}`}
+            title={x.name}
+            crumbs={[
+              { name: t("Plans"), to: "/plans" },
+              { name: t("Projects"), to: "/plans/projects" },
+            ]}
+            status={<Standing project={x} />}
+            facts={<Late late={d.likely_late} />}
+            actions={
+                <FormButton op="projects.edit" icon={<Pencil aria-hidden="true" />} editing={{ subject: `project:${id}`, version: d.version }} submit={t("Save")} input={(form) => ({ project: id, clear: cleared(form), ...fieldsOf(form) })}>
+                  <ProjectFields project={x} />
+                </FormButton>
+            }
+            side={
+              <Side title={t("Details")}>
+                <Facts facts={facts} />
+                <RefusalText error={change.error} />
+              </Side>
+            }
+          >
+            {x.goal && <Said text={x.goal} />}
+            <Section title={t("Progress")}>
+              <Progress detail={d} />
+            </Section>
+            {!isOver(x) && <Outlook detail={d} />}
+            <Milestones detail={d} />
+            <Updates detail={d} />
+            {open.length > 0 && (
+              <Section title={t("Open tickets")}>
+                <TicketRows label={t("Open tickets")} tickets={open} />
+              </Section>
+            )}
+            {closed.length > 0 && (
+              <Section title={t("Closed tickets")}>
+                <TicketRows label={t("Closed tickets")} tickets={closed} />
+              </Section>
+            )}
+          </ObjectPage>
+        );
+      }}
+    </Loaded>
+  );
+}

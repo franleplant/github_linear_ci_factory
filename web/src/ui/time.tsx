@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { clock, duration, fullTime, relative } from "../text";
+import { clock, duration, fullTime, relative, shortDate } from "../text";
 
 // One clock for every time on the page.
 let now = Date.now();
@@ -29,3 +29,8 @@ export function Time(p: { at: number; style?: "relative" | "clock" }) {
 
 /** How long something took, such as 1 h 20 min. */
 export const Lasting = (p: { ms: number }) => <time dateTime={`PT${Math.round(p.ms / 1000)}S`}>{duration(p.ms)}</time>;
+
+/** A day of the calendar, `YYYY-MM-DD`, which is the same one wherever the reader is. */
+export function Day(p: { day: string }) {
+  return <time dateTime={p.day}>{shortDate(new Date(`${p.day}T12:00:00`).getTime())}</time>;
+}
