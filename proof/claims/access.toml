@@ -314,7 +314,7 @@ level = "demonstrated"
 covers = "code"
 file = "web/e2e/accounts.spec.ts"
 check = "a person signs a lost laptop out, and gets the account back after losing everything"
-limits = "Waiting instead of giving the code is shown by tests of the server only, because it takes days."
+limits = "Waiting instead of giving the code is shown by tests of the server only, because it takes days. The last owner of an organization has to hand it to another person before deleting their account, because an organization cannot be deleted yet."
 completes = true
 
 [[claim]]

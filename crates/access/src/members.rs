@@ -353,13 +353,10 @@ fn keeps_an_owner(view: &View, without: &Member) -> Result<(), Fault> {
     Err(Fault::conflict("This is the only owner. Make another person an owner first."))
 }
 
-/// Whether leaving would strand others in an organization that nobody owns. The last person can go.
-pub(crate) fn is_needed_owner(view: &View, m: &Member) -> Result<bool, Fault> {
-    if keeps_an_owner(view, m).is_ok() {
-        return Ok(false);
-    }
-    let all = view.as_system("only whether there is another", |v| v.list::<Member>(&(), None, usize::MAX))?;
-    Ok(all.items.iter().any(|o| o.id != m.id && o.is_active_person() && o.role != Role::Outsider))
+/// Whether an organization would be left without a person who owns it, also when nobody else is in
+/// it: it is handed over first (ACC-13).
+pub(crate) fn is_needed_owner(view: &View, m: &Member) -> bool {
+    m.active && keeps_an_owner(view, m).is_err()
 }
 
 fn active(tx: &Tx, id: &str) -> Result<Member, Fault> {
