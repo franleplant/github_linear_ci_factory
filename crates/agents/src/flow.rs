@@ -76,6 +76,8 @@ pub struct FlowLane {
     /// The agent, if this is what one was asked to do directly.
     pub agent: Option<String>,
     pub place: Scope,
+    /// What the place is called. Left out for the whole organization.
+    pub place_name: Option<String>,
     /// Open work, oldest first, then the latest that ended.
     pub items: Vec<FlowItem>,
     /// What ended in the period.
@@ -142,6 +144,7 @@ impl Query for Flow {
                 workflow,
                 name: w.name,
                 agent: w.of_agent,
+                place_name: v.get::<kernel::access::Place>(&w.place.0)?.map(|p| p.name),
                 place: w.place,
                 items: Vec::new(),
                 ended: FlowCount::default(),

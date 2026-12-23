@@ -155,7 +155,7 @@ export function Canvas(p: Props) {
               <CalendarClock aria-hidden="true" />
               <span>
                 <strong>{t("Starts with")}</strong>
-                <span className="small muted">{(d.on ?? []).length > 1 ? t("{first}, or {n} more", { first: sayTrigger((d.on ?? [])[0] as WorkflowTrigger), n: (d.on ?? []).length - 1 }) : sayTrigger((d.on ?? [])[0] ?? {})}</span>
+                <span className="small muted" dir="auto">{(d.on ?? []).length > 1 ? t("{first}, or {n} more", { first: sayTrigger((d.on ?? [])[0] as WorkflowTrigger), n: (d.on ?? []).length - 1 }) : sayTrigger((d.on ?? [])[0] ?? {})}</span>
               </span>
             </button>
             {starts.length > 0 && <Wrong n={starts.length} />}

@@ -103,13 +103,14 @@ function Lane(p: { lane: FlowLane }) {
     lane.ended.cost > 0 && dollars(lane.ended.cost),
   ].filter(Boolean);
   return (
-    <section className="lane" aria-label={t("Work of {name}", { name: lane.name })}>
+    <section className="lane" aria-label={lane.place_name ? t("Work of {name} in {place}", { name: lane.name, place: lane.place_name }) : t("Work of {name}", { name: lane.name })}>
       <header>
         <h2>
           <Link to={lane.agent ? `/agents/a/${lane.agent}` : `/agents/w/${lane.workflow}`}>
             <bdi>{lane.name}</bdi>
           </Link>
         </h2>
+        {lane.place_name && <bdi className="small muted">{lane.place_name}</bdi>}
         <span className="small muted">{facts.join(" · ")}</span>
       </header>
       <div className="stages">

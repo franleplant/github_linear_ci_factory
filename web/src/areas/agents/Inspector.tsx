@@ -171,7 +171,7 @@ function OfStart(p: Props) {
         const problem = (field: string) => p.problems.find((q) => q.step == null && (q.field === `on.${field}` || q.field === field) && on.length === 1)?.message;
         return (
           <fieldset key={i} className="one">
-            <legend>{sayTrigger(x)}</legend>
+            <legend dir="auto">{sayTrigger(x)}</legend>
             <Choose label={t("When")} value={source} options={sources} onChange={(v) => set(on.map((y, n) => (n === i ? newTrigger[v] : y)))} />
             {source === "event" && (
               <>
