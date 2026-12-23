@@ -33,9 +33,9 @@ impl From<Token> for TokenInfo {
     }
 }
 
-/// Whether the actor answers for a member's tokens: their own, or those of an agent they, or a
-/// team they are in, sponsor.
-fn answers_for(view: &View, member: &str) -> Result<bool, Fault> {
+/// Whether the actor answers for a member's tokens and keys: their own, or those of an agent they,
+/// or a team they are in, sponsor.
+pub fn answers_for(view: &View, member: &str) -> Result<bool, Fault> {
     let me = view.actor().member.clone();
     if member == me {
         return Ok(true);
@@ -50,6 +50,13 @@ fn answers_for(view: &View, member: &str) -> Result<bool, Fault> {
             None => false,
         })
     })
+}
+
+/// When the token that the actor signed in with expires. What is made with it to sign in with
+/// lasts no longer than it.
+pub fn ends(view: &View) -> Result<Option<u64>, Fault> {
+    let Some(c) = view.actor().client.clone() else { return Ok(None) };
+    Ok(view.by::<Token>("client", &(c,), None, 1)?.items.pop().and_then(|t| t.expires))
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -111,12 +118,7 @@ impl Command for AddToken {
         }
         let mut caps = me.caps;
         caps.extend(i.caps);
-        // A token made with another lasts no longer than it.
-        let maker = match &me.client {
-            Some(c) => tx.by::<Token>("client", &(c,), None, 1)?.items.into_iter().next(),
-            None => None,
-        };
-        let expires = [i.expires, maker.and_then(|m| m.expires)].into_iter().flatten().min();
+        let expires = [i.expires, ends(tx)?].into_iter().flatten().min();
         let t = Token {
             hash: i.hash,
             member: member.clone(),

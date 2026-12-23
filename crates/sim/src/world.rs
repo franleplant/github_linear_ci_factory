@@ -88,7 +88,7 @@ pub fn push(e: &Engine, kept: &Files, realm: &str, who: &Actor, p: &Pushing, now
     });
     let id = commit.id();
     let pack = Packs::new(kept.clone()).keep(p.repo, &[blobs, vec![tree, commit]].concat())?;
-    let receive = move |tx: &mut kernel::Tx| Ok(code::ops::push::received(tx, pack)?.id.into());
+    let receive = move |tx: &mut kernel::Tx| Ok(code::ops::push::received(tx, pack, vec![])?.id.into());
     let received = e.act(realm, "code.receive", who.clone(), now, receive)?.output;
     let moves = json!([{ "name": format!("refs/heads/{}", p.branch), "from": p.from, "to": id }]);
     ask(e, realm, who, "code.push", json!({ "repo": p.repo, "moves": moves, "received": received }), None, now)?;

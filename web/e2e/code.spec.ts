@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, look, say, test } from "./film";
+import { Keys, signUp } from "./person";
 import { open, org, signIn } from "./product";
 
 /** The ordinary git program, in a folder of its own. */
@@ -17,7 +18,8 @@ class Project {
     this.git("remote", "add", "origin", `${url}git/${org}/${repo}.git`);
   }
   git(...args: string[]): string {
-    const env = { ...process.env, GIT_AUTHOR_NAME: "Sam", GIT_AUTHOR_EMAIL: "sam@example.com", GIT_COMMITTER_NAME: "Sam", GIT_COMMITTER_EMAIL: "sam@example.com", GIT_TERMINAL_PROMPT: "0" };
+    // Whatever this computer has set up for git stays out of it.
+    const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_AUTHOR_NAME: "Sam", GIT_AUTHOR_EMAIL: "sam@example.com", GIT_COMMITTER_NAME: "Sam", GIT_COMMITTER_EMAIL: "sam@example.com", GIT_TERMINAL_PROMPT: "0" };
     return execFileSync("git", args, { cwd: this.at, encoding: "utf8", env, stdio: "pipe" }).trim();
   }
   commit(message: string, files: Record<string, string | Buffer>): string {
@@ -98,6 +100,8 @@ test("a project is pushed with git, then read, explained and compared on screen"
   await page.locator("#L18 .code-number").click({ modifiers: ["Shift"] });
   await expect(page.getByText("Lines 13 to 18 are marked")).toBeVisible();
   await expect(page).toHaveURL(/#L13-L18$/);
+  await expect(page.getByRole("region", { name: "Why these lines are here" }).getByRole("link", { name: "Take card payments" })).toBeVisible();
+  await shot(page, "why");
   await look(page);
 
   await say(page, "Then Sam pushes a branch that tries a payment again when it times out.");
@@ -184,4 +188,667 @@ test("a rule keeps an unchecked change off the main branch, and other branches s
   await open(page, "code/payments");
   await expect(page.getByRole("link", { name: "src", exact: true })).toBeVisible();
   await shot(page, "phone");
+});
+
+test("files are changed on screen, and each change is a signed commit", { tag: "@film" }, async ({ page }) => {
+  await signIn(page);
+  await open(page, "code");
+  await page.getByRole("button", { name: "New repository" }).click();
+  await page.getByRole("textbox", { name: "Name" }).fill("handbook");
+  await page.getByRole("button", { name: "Create repository" }).click();
+  await expect(page.getByText("Nothing has been pushed yet")).toBeVisible();
+  const book = new Project("handbook");
+  book.commit("Start the handbook", { "README.md": "# Handbook\n\nHow we work.\n", "docs/leave.md": "# Time off\n\nAsk Sam.\n", "src/days.py": "def days(years):\n    return 20 + years\n" });
+  book.git("push", "-q", "origin", "main");
+
+  await say(page, "Someone spots a mistake and fixes it here, without a copy of the project.");
+  await page.getByRole("link", { name: "src", exact: true }).click();
+  await page.getByRole("link", { name: "days.py" }).click();
+  await expect(page.getByRole("link", { name: "Edit", exact: true })).toBeVisible();
+  await look(page);
+  await page.keyboard.press("e");
+  const text = page.getByRole("textbox", { name: "Text of days.py" });
+  await expect(text).toContainText("return 20 + years");
+  await expect(page.getByText("Nothing is changed yet.")).toBeVisible();
+  await text.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("End");
+  await page.keyboard.type(" // 2");
+  await look(page);
+  await shot(page, "edit");
+
+  await say(page, "What was typed survives closing the page.");
+  await page.reload();
+  await expect(page.getByText("This is what you typed here before and did not save.")).toBeVisible();
+  await expect(text).toContainText("20 + years // 2");
+  await page.getByRole("textbox", { name: "Why" }).fill("One more day for every two years, as agreed.");
+  await look(page);
+  await page.getByRole("button", { name: "Save as a commit" }).click();
+  await expect(page.locator("#L2")).toContainText("return 20 + years // 2");
+  await look(page);
+
+  await say(page, "The commit names who made the change, and Plumbline has signed it.");
+  await page.getByRole("link", { name: "Commits" }).click();
+  await page.getByRole("link", { name: "Change days.py" }).click();
+  await expect(page.getByText("Made here and signed by Plumbline")).toBeVisible();
+  await expect(page.getByText("One more day for every two years")).toBeVisible();
+  await look(page);
+  await shot(page, "signed");
+
+  await say(page, "Rules can protect the main branch. Then a change goes on a branch of its own.");
+  await page.getByRole("link", { name: "handbook" }).first().click();
+  await page.getByRole("link", { name: "Rules" }).click();
+  await page.getByRole("button", { name: "Add a rule" }).click();
+  await look(page);
+  await page.getByRole("button", { name: "Save rule" }).click();
+  await expect(page.getByText("Changes come in only through pull requests.")).toBeVisible();
+  await page.getByRole("link", { name: "Files" }).click();
+  await page.getByRole("link", { name: "docs", exact: true }).click();
+  await page.getByRole("link", { name: "leave.md" }).click();
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.getByRole("textbox", { name: "Path" }).fill("docs/time-off.md");
+  await expect(page.getByRole("textbox", { name: "Branch" })).toHaveValue("move-leave-md");
+  await look(page);
+  await page.getByRole("button", { name: "Save as a commit" }).click();
+  await expect(page.getByText("1 commit is only on move-leave-md.")).toBeVisible();
+  await look(page);
+
+  await say(page, "New files are added the same way, and can be looked at as a page while they are written.");
+  await open(page, "code/handbook/add/docs?at=move-leave-md");
+  await page.getByRole("textbox", { name: "Path" }).fill("docs/welcome.md");
+  const fresh = page.getByRole("textbox", { name: "Text of welcome.md" });
+  await fresh.click();
+  await page.keyboard.type("# Welcome\n\nStart with **time off**.");
+  await page.getByRole("button", { name: "As a page" }).click();
+  await expect(page.getByRole("heading", { name: "Welcome" })).toBeVisible();
+  await look(page);
+  await page.getByRole("button", { name: "Save as a commit" }).click();
+  await expect(page.getByRole("heading", { name: "Welcome", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Delete this file" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save as a commit" }).click();
+  await expect(page.getByRole("link", { name: "time-off.md" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "welcome.md" })).toBeHidden();
+
+  // Files from this computer.
+  await page.locator('input[type="file"]').setInputFiles([{ name: "logo.svg", mimeType: "image/svg+xml", buffer: Buffer.from("<svg/>") }]);
+  await page.getByRole("dialog").getByRole("button", { name: "Save as a commit" }).click();
+  await expect(page.getByRole("link", { name: "logo.svg", exact: true })).toBeVisible();
+  book.git("pull", "-q", "origin", "move-leave-md");
+  expect(book.git("ls-files")).toBe("README.md\ndocs/logo.svg\ndocs/time-off.md\nsrc/days.py");
+});
+
+test("commits signed with a key that someone added are theirs", async ({ page }) => {
+  const project = new Project("payments");
+  const key = join(mkdtempSync(join(tmpdir(), "key-")), "key");
+  execFileSync("ssh-keygen", ["-q", "-N", "", "-t", "ed25519", "-f", key]);
+  project.git("fetch", "-q", "origin");
+  project.git("checkout", "-q", "-b", "signed", "origin/retry");
+  for (const [k, v] of [["gpg.format", "ssh"], ["user.signingkey", key], ["commit.gpgsign", "true"]] as const) project.git("config", k, v);
+  const commit = project.commit("Explain the wait", { "docs/wait.md": "Two seconds.\n" });
+  project.git("push", "-q", "origin", "signed");
+
+  await signIn(page);
+  await open(page, `code/payments/commit/${commit}`);
+  await expect(page.getByText("Signed with a key that nobody here has added")).toBeVisible();
+  await open(page, "code/~keys");
+  await page.getByRole("button", { name: "Add key" }).click();
+  await page.getByRole("textbox", { name: "Name" }).fill("Work laptop");
+  await page.getByRole("textbox", { name: "Public key" }).fill(readFileSync(`${key}.pub`, "utf8"));
+  await page.getByRole("dialog").getByRole("button", { name: "Add key" }).click();
+  await expect(page.getByText("Work laptop")).toBeVisible();
+  await shot(page, "keys");
+  await open(page, `code/payments/commit/${commit}`);
+  await expect(page.getByText("Signed by")).toContainText("Sam");
+});
+
+test("a rule says who can go past it and how reviews count, and changing one part keeps the rest", async ({ page }) => {
+  await signIn(page);
+  await open(page, "code");
+  await page.getByRole("button", { name: "New repository" }).click();
+  await page.getByRole("textbox", { name: "Name" }).fill("harbour");
+  await page.getByRole("button", { name: "Create repository" }).click();
+  await expect(page.getByText("Nothing has been pushed yet")).toBeVisible();
+  await page.getByRole("link", { name: "Rules" }).click();
+  await page.getByRole("button", { name: "Add a rule" }).click();
+  await page.getByRole("combobox", { name: "Who can push directly" }).selectOption({ label: "Only those chosen here" });
+  await page.getByRole("combobox", { name: "Can push directly", exact: true }).fill("Sam");
+  await page.getByRole("option", { name: "Sam" }).click();
+  await page.getByRole("combobox", { name: "Approvals by agents" }).selectOption({ label: "Count for some files" });
+  await page.getByRole("textbox", { name: "Files that agents can approve" }).fill("docs/**");
+  await page.getByRole("checkbox", { name: "Conversations that people started have to be resolved" }).check();
+  await page.getByRole("combobox", { name: "How pull requests go in" }).selectOption({ label: "One commit with everything" });
+  await page.getByRole("combobox", { name: "Can merge without approvals or evidence" }).fill("Sam");
+  await page.getByRole("option", { name: "Sam" }).click();
+  await page.getByRole("button", { name: "Save rule" }).click();
+  const parts = [
+    "Only Sam can push directly.",
+    "Approvals by agents count for changes that touch nothing but docs/**.",
+    "Conversations that people started have to be resolved.",
+    "How pull requests go in: One commit with everything.",
+    "Sam can merge without the approvals or evidence, giving a reason that is recorded.",
+  ];
+  for (const part of parts) await expect(page.getByText(part)).toBeVisible();
+
+  await page.getByRole("button", { name: "Change", exact: true }).click();
+  await page.getByRole("spinbutton", { name: "Approvals optional", exact: true }).fill("2");
+  await shot(page, "rule-form");
+  await page.getByRole("button", { name: "Save rule" }).click();
+  await expect(page.getByText("2 approvals are needed.")).toBeVisible();
+  for (const part of parts) await expect(page.getByText(part)).toBeVisible();
+
+  await page.getByRole("button", { name: "Change", exact: true }).click();
+  await page.getByRole("button", { name: "Take out Sam" }).last().click();
+  await page.getByRole("button", { name: "Save rule" }).click();
+  await expect(page.getByText("Sam can merge without")).toHaveCount(0);
+  await expect(page.getByText("Only Sam can push directly.")).toBeVisible();
+});
+
+test("critical code is marked with the reason, and a rule asks more of changes to it", { tag: "@film" }, async ({ page }) => {
+  await signIn(page);
+  await open(page, "code");
+  await page.getByRole("button", { name: "New repository" }).click();
+  await page.getByRole("textbox", { name: "Name" }).fill("wallet");
+  await page.getByRole("button", { name: "Create repository" }).click();
+  await expect(page.getByText("Nothing has been pushed yet")).toBeVisible();
+  const wallet = new Project("wallet");
+  wallet.commit("Start the wallet", { "README.md": "# Wallet\n", "src/pay.rs": pay(3) });
+  wallet.git("push", "-q", "origin", "main");
+
+  await say(page, "Some code matters more than the rest. The team says which, and why, in a file.");
+  await page.getByRole("link", { name: "Rules" }).click();
+  await expect(page.getByText("Nothing is marked as critical")).toBeVisible();
+  await look(page);
+  await open(page, "code/wallet/add");
+  await page.getByRole("textbox", { name: "Path" }).fill(".forge/critical");
+  await page.getByRole("textbox", { name: "Text of critical" }).click();
+  await page.keyboard.type("src/pay.rs#pay -- moves money\nsrc/pay.rs:6 -- too short, and the bank blocks us\nsrc/old.rs -- was here once");
+  await look(page);
+  await page.getByRole("button", { name: "Save as a commit" }).click();
+  await expect(page.locator("#L1")).toContainText("moves money");
+  wallet.git("pull", "-q", "origin", "main");
+  wallet.commit("Say who owns the code", { ".forge/owners": "* @sam\n" });
+  wallet.git("push", "-q", "origin", "main");
+
+  await say(page, "Whoever opens the file sees who owns it, and which parts to be careful with.");
+  await open(page, "code/wallet/files/src/pay.rs");
+  await expect(page.getByText("Owned by")).toBeVisible();
+  await expect(page.getByText("moves money")).toBeVisible();
+  await expect(page.locator("#L13[data-marked]")).toBeVisible();
+  await look(page);
+  await shot(page, "critical");
+  await page.getByRole("link", { name: "pay", exact: true }).click();
+  await expect(page).toHaveURL(/#L13-L22$/);
+  await look(page);
+
+  await say(page, "A mark that no longer covers anything is pointed out, so that nothing loses its protection unnoticed.");
+  await page.getByRole("link", { name: "Rules" }).click();
+  await expect(page.getByText("Nothing here is covered by src/old.rs.")).toBeVisible();
+  await expect(page.getByText("Every file has an owner.")).toBeVisible();
+  await look(page);
+  await shot(page, "owners");
+
+  await say(page, "Now a rule: changes to critical code need two approvals. Everything else goes on as before.");
+  await page.getByRole("button", { name: "Add a rule" }).click();
+  await page.getByRole("combobox", { name: "Who can push directly" }).selectOption({ label: "Everyone who can write" });
+  await page.getByRole("spinbutton", { name: "Approvals for critical code" }).fill("2");
+  await look(page);
+  await page.getByRole("button", { name: "Save rule" }).click();
+  await expect(page.getByText("2 approvals are needed for changes to critical code.")).toBeVisible();
+  await look(page);
+  wallet.commit("Say what it is for", { "README.md": "# Wallet\n\nPays.\n" });
+  wallet.git("push", "-q", "origin", "main");
+  wallet.commit("Try only once", { "src/pay.rs": pay(1) });
+  expect(() => wallet.git("push", "-q", "origin", "main")).toThrow(/main needs 2 approving reviews/);
+
+  await say(page, "The same holds for an edit made here.");
+  await open(page, "code/wallet/edit/src/pay.rs");
+  const text = page.getByRole("textbox", { name: "Text of pay.rs" });
+  await text.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("End");
+  await page.keyboard.type(" // for now");
+  await look(page);
+  await page.getByRole("textbox", { name: "Branch" }).fill("main");
+  await page.getByRole("button", { name: "Save as a commit" }).click();
+  await expect(page.getByText("main needs 2 approving reviews.")).toBeVisible();
+  await look(page);
+});
+
+test("a credential is kept out, and allowed only with a reason", { tag: "@film" }, async ({ page }) => {
+  await signIn(page);
+  await open(page, "code");
+  await page.getByRole("button", { name: "New repository" }).click();
+  await page.getByRole("textbox", { name: "Name" }).fill("deploy");
+  await page.getByRole("button", { name: "Create repository" }).click();
+  await expect(page.getByText("Nothing has been pushed yet")).toBeVisible();
+  const deploy = new Project("deploy");
+  deploy.commit("Start", { "README.md": "# Deploy\n" });
+  deploy.git("push", "-q", "origin", "main");
+
+  await say(page, "Someone is about to save a file with an access key in it.");
+  await page.getByRole("link", { name: "README.md", exact: true }).click();
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.getByRole("textbox", { name: "Text of README.md" }).click();
+  await page.keyboard.press("ControlOrMeta+End");
+  // In two parts, so that this file has none.
+  await page.keyboard.type("\nKEY=" + ["AKIA", "Q7WXN2PLR5TVZK3M"].join(""));
+  await look(page);
+  await page.getByRole("button", { name: "Save as a commit" }).click();
+  await say(page, "It is refused before anything is saved, and says what to do.");
+  const refusal = page.getByText("This contains what looks like a credential");
+  await expect(refusal).toContainText("an AWS access key in README.md, line 3");
+  await look(page);
+  const code = /\(([0-9a-f]{16})\)/.exec((await refusal.textContent()) ?? "")?.[1] ?? "";
+  // The same with git, also when a later commit takes it out again.
+  deploy.commit("Set the key", { env: ["KEY=AKIA", "Q7WXN2PLR5TVZK3M\n"].join("") });
+  deploy.commit("Take it out", { env: "KEY=\n" });
+  expect(() => deploy.git("push", "-q", "origin", "main")).toThrow(new RegExp(`an AWS access key in env, line 1 \\(${code}\\)`));
+
+  await say(page, "This key was replaced already, so it opens nothing. Someone who manages the repository can allow it.");
+  await open(page, "code/deploy/security");
+  await expect(page.getByText("None were found")).toBeVisible();
+  await page.getByRole("button", { name: "Allow a refused one" }).click();
+  await page.getByRole("textbox", { name: "Code of the credential" }).fill(code);
+  await page.getByRole("textbox", { name: "Why it does no harm" }).fill("Replaced on Monday. It opens nothing any more.");
+  await look(page);
+  await page.getByRole("button", { name: "Allow credential" }).click();
+  await expect(page.getByText("Allowed before it was pushed")).toBeVisible();
+
+  await say(page, "Then the push goes through, and the reason stays on record.");
+  deploy.git("push", "-q", "origin", "main");
+  await expect(page.getByRole("link", { name: "An AWS access key" })).toBeVisible();
+  await expect(page.getByText("Allowed by")).toContainText("Sam");
+  await look(page);
+  await shot(page, "credentials");
+});
+
+test("a version is released with notes from what changed and a file to download", { tag: "@film" }, async ({ page }) => {
+  await signIn(page);
+  await open(page, "code");
+  await page.getByRole("button", { name: "New repository" }).click();
+  await page.getByRole("textbox", { name: "Name" }).fill("meter");
+  await page.getByRole("button", { name: "Create repository" }).click();
+  await expect(page.getByText("Nothing has been pushed yet")).toBeVisible();
+  const meter = new Project("meter");
+  meter.commit("Count steps", { "README.md": "# Meter\n" });
+  meter.git("push", "-q", "origin", "main");
+  meter.git("tag", "v1.0");
+  meter.git("push", "-q", "origin", "v1.0");
+
+  const release = async (tag: string) => {
+    await page.getByRole("button", { name: "New release" }).click();
+    await page.getByRole("textbox", { name: "Tag" }).fill(tag);
+    await page.getByRole("button", { name: "Add what changed" }).click();
+    await expect(page.getByText("Edit it as you like.")).toBeVisible();
+  };
+  await say(page, "The first version gets a release. Its notes begin with what is in it.");
+  await page.getByRole("link", { name: "Releases" }).click();
+  await expect(page.getByText("No releases yet")).toBeVisible();
+  await release("v1.0");
+  await look(page);
+  await page.getByRole("button", { name: "Save release" }).click();
+  await expect(page.getByRole("heading", { name: "v1.0 Latest" })).toBeVisible();
+  await look(page);
+
+  await say(page, "Work goes on. The next release starts as a draft, with only what changed since the last one.");
+  meter.commit("Show distance in kilometres", { "src/distance.py": "def km(m):\n    return m / 1000\n" });
+  meter.commit("Fix counting on stairs", { "src/stairs.py": "UP = 2\n" });
+  meter.git("push", "-q", "origin", "main");
+  await release("v1.1");
+  await expect(page.getByText("Added what changed since v1.0.")).toBeVisible();
+  await page.getByRole("textbox", { name: "Title" }).fill("Stairs and distance");
+  await page.getByRole("dialog").locator('input[type="file"]').setInputFiles([{ name: "meter-1.1.txt", mimeType: "text/plain", buffer: Buffer.from("The meter\n") }]);
+  await expect(page.getByText("meter-1.1.txt")).toBeVisible();
+  await page.getByRole("checkbox", { name: "Save as a draft" }).check();
+  await look(page);
+  await page.getByRole("button", { name: "Save release" }).click();
+  await expect(page.getByRole("heading", { name: "Stairs and distance Draft" })).toBeVisible();
+  await look(page);
+  expect(meter.git("ls-remote", "--tags", "origin")).not.toContain("v1.1");
+
+  await say(page, "Publishing makes a signed tag, and everyone who can read the repository sees the release.");
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByRole("heading", { name: "Stairs and distance Latest" })).toBeVisible();
+  await expect(page.getByText("Fix counting on stairs")).toBeVisible();
+  await look(page);
+  await shot(page, "releases");
+  meter.git("fetch", "-q", "--tags");
+  expect(meter.git("cat-file", "-t", "v1.1")).toBe("tag");
+  const href = await page.getByRole("link", { name: "meter-1.1.txt" }).getAttribute("href");
+  expect(await (await page.request.get(href ?? "")).text()).toBe("The meter\n");
+});
+
+test("code is found in every repository, and a name leads to where it is defined and used", { tag: "@film" }, async ({ page }) => {
+  await signIn(page);
+  const create = async (name: string) => {
+    await open(page, "code");
+    await page.getByRole("button", { name: "New repository" }).click();
+    await page.getByRole("textbox", { name: "Name" }).fill(name);
+    await page.getByRole("button", { name: "Create repository" }).click();
+    await expect(page.getByText("Nothing has been pushed yet")).toBeVisible();
+    return new Project(name);
+  };
+  await say(page, "Two repositories: a shop, and the wallet it pays with.");
+  const wallet = await create("savings");
+  wallet.commit("Keep money", { "wallet.py": 'class Wallet:\n    """Money someone has with us."""\n\n    def __init__(self):\n        self.cents = 0\n\n    def withdraw(self, cents):\n        if cents > self.cents:\n            raise ValueError("not enough money")\n        self.cents -= cents\n' });
+  wallet.git("push", "-q", "origin", "main");
+  const shop = await create("webshop");
+  shop.commit("Sell things", {
+    "shop/orders.py": "from wallet import Wallet\n\n\ndef total(items):\n    return sum(i.cents for i in items)\n\n\ndef place(wallet, items):\n    # withdraw first, so that nothing is sent unpaid\n    wallet.withdraw(total(items))\n    return send(items)\n",
+    "shop/refunds.py": "from shop.orders import total\n\n\ndef refund(wallet, items):\n    wallet.cents += total(items)\n",
+    "README.md": "# Shop\n\nTo withdraw money, see savings.\n",
+  });
+  shop.git("push", "-q", "origin", "main");
+
+  await say(page, "One search looks through every repository you can read.");
+  await open(page, "code");
+  await page.getByRole("searchbox", { name: "Search code" }).fill("withdraw");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  const found = page.getByRole("list", { name: "What was found" });
+  // The index is a moment behind what is pushed.
+  await expect(async () => {
+    if ((await found.getByRole("link", { name: /webshop|savings/ }).count()) >= 3) return;
+    await page.reload();
+    await expect(found.getByRole("link", { name: "webshop/shop/orders.py" })).toBeVisible({ timeout: 1000 });
+    await expect(found.getByRole("link", { name: "savings/wallet.py" })).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await expect(found.getByRole("link", { name: "webshop/README.md" })).toBeVisible();
+  await look(page);
+  await shot(page, "search");
+  await say(page, "Narrow it down by language or folder, or search with a regular expression.");
+  await page.getByRole("searchbox").fill("/def \\w+\\(wallet/ lang:python");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(found.getByRole("link", { name: "webshop/shop/refunds.py" })).toBeVisible();
+  await expect(found.getByRole("link", { name: "webshop/README.md" })).toHaveCount(0);
+  await look(page);
+
+  await say(page, "A result opens the file at that line.");
+  await found.getByRole("link", { name: /def place/ }).click();
+  await expect(page.getByText("Line 8 is marked")).toBeVisible();
+  await look(page);
+  await say(page, "Click a name to see where it is defined, here in the other repository, and where it is used. A comment is not a use.");
+  await page.locator("#L10 span", { hasText: "withdraw" }).last().click();
+  const names = page.getByRole("complementary", { name: "Where a name is defined and used" });
+  await expect(names.getByRole("link", { name: "Method Wallet.withdraw savings/wallet.py:7" })).toBeVisible();
+  await expect(names.getByRole("link", { name: "shop/orders.py", exact: true })).toBeVisible();
+  await expect(names.getByRole("link", { name: /withdraw first/ })).toHaveCount(0);
+  await look(page);
+  await say(page, "The same from the keyboard: N, then the name.");
+  await names.getByRole("textbox", { name: "Name to look up" }).fill("total");
+  await names.getByRole("textbox", { name: "Name to look up" }).press("Enter");
+  await expect(names.getByRole("link", { name: "Function total shop/orders.py:4" })).toBeVisible();
+  await expect(names.getByRole("link", { name: "shop/refunds.py", exact: true })).toBeVisible();
+  await look(page);
+  await shot(page, "names");
+  await names.getByRole("link", { name: "Function total shop/orders.py:4" }).click();
+  await expect(page.getByText("Line 4 is marked")).toBeVisible();
+  await look(page);
+});
+
+test("a repository is copied, kept up to date, renamed, closed, archived, deleted and restored", { tag: "@film" }, async ({ page }) => {
+  await signIn(page);
+  await say(page, "A small library that others build on.");
+  await open(page, "code");
+  await page.getByRole("button", { name: "New repository" }).click();
+  await page.getByRole("textbox", { name: "Name" }).fill("compass");
+  await page.getByRole("button", { name: "Create repository" }).click();
+  await expect(page.getByText("Nothing has been pushed yet")).toBeVisible();
+  const compass = new Project("compass");
+  compass.commit("Point north", { "README.md": "# Compass\n\nPoints north.\n", "north.py": "def north():\n    return 0\n" });
+  compass.git("push", "-q", "origin", "main");
+  await expect(page.getByRole("link", { name: "north.py" })).toBeVisible();
+
+  await say(page, "Anyone who can read it can have a copy of their own.");
+  await page.getByRole("button", { name: "Fork" }).click();
+  await page.getByRole("textbox", { name: "Name of your copy" }).fill("compass-south");
+  await look(page);
+  await page.getByRole("button", { name: "Fork repository" }).click();
+  await expect(page.getByText("A copy of compass")).toBeVisible();
+  await expect(page.getByText("This branch is the same in both")).toBeVisible();
+  await look(page);
+  await say(page, "The original moves on. The copy says how far it is behind, and catches up with one press.");
+  compass.commit("Point north more exactly", { "north.py": "def north():\n    return 0.0\n" });
+  compass.git("push", "-q", "origin", "main");
+  await page.reload();
+  await expect(page.getByText("1 commit behind")).toBeVisible();
+  await look(page);
+  await page.getByRole("button", { name: "Sync fork" }).click();
+  await expect(page.getByText("This branch is the same in both")).toBeVisible();
+  await look(page);
+
+  await say(page, "Before more people can read it, you are told what that means.");
+  await page.getByRole("link", { name: "compass", exact: true }).click();
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page.getByRole("link", { name: "compass-south" })).toBeVisible();
+  await page.getByRole("button", { name: "Change visibility" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: "Who can read it" }).selectOption("public");
+  await expect(dialog.getByText("Anyone can read all of it")).toBeVisible();
+  await look(page);
+  await shot(page, "visibility");
+  await dialog.getByRole("textbox", { name: "Name of the repository" }).fill("compass");
+  await dialog.getByRole("button", { name: "Change visibility" }).click();
+  await expect(page.getByText("Public", { exact: true })).toBeVisible();
+
+  await say(page, "A new name. The old address still leads here.");
+  await page.getByRole("button", { name: "Edit" }).click();
+  await dialog.getByRole("textbox", { name: "Name" }).fill("pathfinder");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("heading", { name: "pathfinder" })).toBeVisible();
+  await open(page, "code/compass");
+  await expect(page.getByRole("heading", { name: "pathfinder" })).toBeVisible();
+  await look(page);
+  compass.git("fetch", "-q");
+
+  await say(page, "Archived, it can be read and not changed.");
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Archive" }).click();
+  await expect(page.getByText("This repository is archived.")).toBeVisible();
+  await look(page);
+  await page.getByRole("button", { name: "Open again" }).click();
+  await expect(page.getByText("This repository is archived.")).toHaveCount(0);
+
+  await say(page, "Deleted, it is gone for everyone, and can come back for 30 days.");
+  await page.getByRole("button", { name: "Delete" }).click();
+  await dialog.getByRole("textbox", { name: "Name of the repository" }).fill("pathfinder");
+  await look(page);
+  await dialog.getByRole("button", { name: "Delete repository" }).click();
+  await expect(page.getByRole("heading", { name: "Deleted repositories" })).toBeVisible();
+  const line = page.getByRole("listitem").filter({ hasText: "pathfinder" });
+  await look(page);
+  await shot(page, "deleted");
+  await line.getByRole("button", { name: "Restore" }).click();
+  await expect(page.getByRole("heading", { name: "pathfinder" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "north.py" })).toBeVisible();
+  await look(page);
+});
+
+test("a repository is kept in step with another Git host, which then decides its branches", { tag: "@film" }, async ({ page }) => {
+  await signIn(page);
+  const create = async (name: string) => {
+    await open(page, "code");
+    await page.getByRole("button", { name: "New repository" }).click();
+    await page.getByRole("textbox", { name: "Name" }).fill(name);
+    await page.getByRole("button", { name: "Create repository" }).click();
+    await expect(page.getByText("Nothing has been pushed yet")).toBeVisible();
+  };
+  await say(page, "A project that lives on another Git host. Here a second repository stands in for it.");
+  await create("sundial-elsewhere");
+  const there = new Project("sundial-elsewhere");
+  there.commit("Tell the time", { "README.md": "# Sundial\n\nTells the time by day.\n" });
+  there.git("push", "-q", "origin", "main");
+  await create("sundial");
+  await say(page, "Its address and an access token are all it takes. The token is kept sealed.");
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Add a mirror" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: "Which side decides" }).selectOption("from");
+  const { host } = new URL(process.env.E2E_URL ?? "");
+  await dialog.getByRole("textbox", { name: "Address" }).fill(`http://${host}/git/${org}/sundial-elsewhere`);
+  await dialog.getByLabel("Password or access token").fill("not the right one");
+  await look(page);
+  await dialog.getByRole("button", { name: "Set mirror" }).click();
+  await say(page, "If something is wrong, it says what, and what to do.");
+  await expect(page.getByText("Not in step")).toBeVisible();
+  await expect(page.getByText("It refused the name and password.")).toBeVisible();
+  await look(page);
+  await shot(page, "mirror-failing");
+  const mirrors = page.getByRole("list", { name: "Mirrors" });
+  await mirrors.getByRole("button", { name: "Edit" }).click();
+  await dialog.getByLabel("Password or access token").fill(process.env.E2E_TOKEN ?? "");
+  await dialog.getByRole("button", { name: "Set mirror" }).click();
+  await expect(page.getByText("In step", { exact: true })).toBeVisible();
+  await look(page);
+  await shot(page, "mirror");
+
+  await say(page, "The code is here. Its branch is marked: the other host decides it, so it can be neither changed nor protected here.");
+  await page.getByRole("link", { name: "Files" }).click();
+  await expect(page.getByText("Tells the time by day.")).toBeVisible();
+  await page.getByRole("link", { name: "Branches" }).click();
+  await expect(page.getByText(`Decided by ${host}`)).toBeVisible();
+  await look(page);
+  const here = new Project("sundial");
+  here.git("fetch", "-q", "origin");
+  here.git("reset", "-q", "--hard", "origin/main");
+  here.commit("Tell it at night", { "night.md": "A lamp.\n" });
+  expect(() => here.git("push", "-q", "origin", "main")).toThrow(/is decided by/);
+
+  await say(page, "What changes there comes here every five minutes, or at once if you ask.");
+  there.commit("Tell it more exactly", { "README.md": "# Sundial\n\nTells the time to the minute.\n" });
+  there.git("push", "-q", "origin", "main");
+  await page.getByRole("link", { name: "Settings" }).click();
+  await mirrors.getByRole("button", { name: "Mirror now" }).click();
+  await page.getByRole("link", { name: "Files" }).click();
+  await expect(page.getByText("Tells the time to the minute.")).toBeVisible();
+  await look(page);
+});
+
+/** What npm writes for these packages, each with its version, license, and whether it was asked for. */
+const lockFile = (all: [string, string, string, boolean][]): string => {
+  const asked = Object.fromEntries(all.filter((x) => x[3]).map(([name, version]) => [name, `^${version}`]));
+  const packages = all.map(([name, version, license]) => [`node_modules/${name}`, { version, resolved: `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz`, license }]);
+  return JSON.stringify({ name: "orchard", lockfileVersion: 3, packages: { "": { name: "orchard", dependencies: asked }, ...Object.fromEntries(packages) } }, null, 2);
+};
+
+test("a repository shows what it is made of, and which of it is known to be vulnerable", { tag: "@film" }, async ({ page }) => {
+  await signIn(page);
+  await say(page, "A small web shop. Its lock file names every package it uses.");
+  await open(page, "code");
+  await page.getByRole("button", { name: "New repository" }).click();
+  await page.getByRole("textbox", { name: "Name" }).fill("orchard");
+  await page.getByRole("button", { name: "Create repository" }).click();
+  await expect(page.getByText("Nothing has been pushed yet")).toBeVisible();
+  const shop = new Project("orchard");
+  const packages = (lodash: string): [string, string, string, boolean][] => [
+    ["express", "4.21.2", "MIT", true],
+    ["lodash", lodash, "MIT", true],
+    ["qs", "6.13.0", "BSD-3-Clause", false],
+    ["semver", "7.5.1", "ISC", false],
+  ];
+  shop.commit("Open the shop", { "README.md": "# Orchard\n\nSells apples.\n", "package-lock.json": lockFile(packages("4.17.20")) });
+  shop.git("push", "-q", "origin", "main");
+  await page.getByRole("link", { name: "Dependencies" }).click();
+  const list = page.getByRole("list", { name: "Packages", exact: true });
+  await expect(list.getByRole("listitem")).toHaveCount(4);
+  await say(page, "Each package with its version and license. They can be narrowed down, here to one license.");
+  await look(page);
+  await shot(page, "dependencies");
+  await page.getByRole("combobox", { name: "License" }).selectOption("BSD-3-Clause");
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await look(page);
+  await page.getByRole("combobox", { name: "License" }).selectOption("");
+  await page.getByRole("checkbox", { name: "Only those asked for here" }).check();
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await look(page);
+
+  await say(page, "Published vulnerabilities are compared with these versions, without telling anyone which packages are used.");
+  await page.getByRole("link", { name: "Security", exact: true }).first().click();
+  const known = page.getByRole("list", { name: "Known vulnerabilities" });
+  await expect(known.getByRole("listitem")).toHaveCount(3);
+  await expect(known.getByText("Command Injection in lodash")).toBeVisible();
+  await look(page);
+  await shot(page, "vulnerabilities");
+  await say(page, "One does no harm here. It is dismissed, with a reason that stays on record.");
+  const semver = known.getByRole("listitem").filter({ hasText: "semver" });
+  await semver.getByRole("button", { name: "Dismiss" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Why it does no harm here" }).fill("It only reads versions that we write ourselves.");
+  await look(page);
+  await dialog.getByRole("button", { name: "Dismiss vulnerability" }).click();
+  await expect(semver.getByText(/^Dismissed by/)).toBeVisible();
+  await look(page);
+
+  await say(page, "The other two are fixed in 4.17.21. Once that is on the main branch, they are gone.");
+  shop.commit("Update lodash", { "package-lock.json": lockFile(packages("4.17.21")) });
+  shop.git("push", "-q", "origin", "main");
+  await expect(known.getByText(/^Gone/)).toHaveCount(2);
+  await look(page);
+  await shot(page, "vulnerabilities-gone");
+});
+
+test("a repository goes to another organization, and its old address leads there", { tag: "@film" }, async ({ page }) => {
+  await Keys.on(page);
+  await page.goto("/");
+  await say(page, "Mia looks after two organizations: a studio, and the foundation it sets up.");
+  await signUp(page, "Mia Lund", "mia@example.com");
+  for (const name of ["Tide Studio", "Tide Foundation"]) {
+    await page.getByRole("button", { name: "New organization" }).click();
+    await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+    await page.getByRole("button", { name: "Create organization" }).click();
+    await expect(page.getByRole("link", { name })).toBeVisible();
+  }
+  const edit = async (op: string, data: object) => expect((await page.request.post(`/api/v1/tide-studio/${op}`, { data })).ok()).toBe(true);
+  await edit("code.create", { name: "tides", description: "When the water is high" });
+  await edit("code.edit", { repo: "tides", message: "Tell the tides", changes: [{ do: "add", path: "README.md", text: "# Tides\n\nHigh water twice a day.\n" }, { do: "add", path: "src/tides.py", text: "def high():\n    return (6, 18)\n" }] });
+
+  await say(page, "The studio's library is to belong to the foundation. In its settings, Mia makes a code for that.");
+  await page.goto("/tide-studio/code/tides/settings");
+  await look(page);
+  await page.getByRole("button", { name: "Transfer", exact: true }).click();
+  await expect(page.getByText("Pull requests and tickets stay here.")).toBeVisible();
+  await page.getByRole("textbox", { name: "Name of the repository" }).fill("tides");
+  await look(page);
+  await shot(page, "transfer");
+  await page.getByRole("button", { name: "Make the code" }).click();
+  const code = (await page.locator(".copyable code").textContent()) ?? "";
+  expect(code).toMatch(/^tide-studio\.[0-9a-f]{64}$/);
+  await look(page);
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("Waiting for someone to use the code")).toBeVisible();
+
+  await say(page, "Someone in the foundation uses the code. Here that is Mia again.");
+  await page.goto("/tide-foundation/code");
+  await page.getByRole("button", { name: "Take over" }).click();
+  await page.getByRole("textbox", { name: "Code" }).fill(code);
+  await page.getByRole("textbox", { name: "Name" }).fill("tide-tables");
+  await look(page);
+  await page.getByRole("button", { name: "Take over repository" }).click();
+  await say(page, "The repository arrives by itself, closed to everyone else until she invites them.");
+  await expect(page.getByRole("link", { name: "tide-tables" })).toBeVisible();
+  await expect(page.getByText("Private")).toBeVisible();
+  await look(page);
+  await shot(page, "transfer-arrived");
+
+  await say(page, "A link to the old place still works. It leads to the same file at the new one.");
+  await page.goto("/tide-studio/code/tides/files/src/tides.py");
+  await expect(page).toHaveURL(/\/tide-foundation\/code\/tide-tables\/files\/src\/tides\.py$/);
+  await expect(page.getByText("return (6, 18)")).toBeVisible();
+  await look(page);
+  await say(page, "The studio does not list it any more.");
+  await page.goto("/tide-studio/code");
+  await expect(page.getByText("No repositories yet")).toBeVisible();
+  await look(page);
+
+  await say(page, "The code worked once. Nobody can use it again.");
+  await page.getByRole("button", { name: "Take over" }).click();
+  await page.getByRole("textbox", { name: "Code" }).fill(code);
+  await page.getByRole("textbox", { name: "Name" }).fill("again");
+  await page.getByRole("button", { name: "Take over repository" }).click();
+  await expect(page.getByText("Could not be taken over")).toBeVisible();
+  await look(page);
 });

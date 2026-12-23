@@ -1,12 +1,17 @@
 use agents::talk::Minds;
+use app::Ssh;
+use code::mirror::Mirroring;
 use files::store::Files;
 use githost::Host;
 use kernel::Engine;
 use models::Providers;
-use network::Internet;
+use network::{Internet, Reading, ToGit};
+use server::advisories::{Advisories, Place};
 use server::front::Front;
 use server::mail::Post;
-use server::{auth, git, http, upkeep};
+use server::mirror::{Mirrors, Sealed};
+use server::ssh::{self, HostKey};
+use server::{auth, git, http, lfs, s3, signing, upkeep};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -16,7 +21,9 @@ use workflows::outside::Outside;
 use workflows::vault::Vault;
 
 const HELP: &str = "\
-server serve [--listen ADDRESS] [--web DIR] [--files DIR] [--copies DIR]   Serve Plumbline. The address is 127.0.0.1:8080 if left out.
+server serve [--listen ADDRESS] [--web DIR] [--files DIR] [--copies DIR]
+             [--signing-key FILE] [--ssh ADDRESS] [--ssh-name NAME]
+                                    Serve Plumbline. The address is 127.0.0.1:8080 if left out.
 
 To set up a new Plumbline, open it in a browser. You create your account and then your organization,
 which you own.
@@ -24,6 +31,12 @@ which you own.
 --files is where code, recordings and other files are kept: plumbline-files if left out. Several
 servers can share one directory. --copies is where this server keeps working copies of repositories,
 plumbline-copies if left out. It is this server's own, and can be deleted while it is stopped.
+--signing-key is the private key that commits made on screen are signed with: signing-key in --files
+if left out. It is made the first time. Servers for the same database need the same one. Keep a copy.
+
+--ssh is the address for Git over SSH, such as 0.0.0.0:22. Without it there is only Git over HTTPS.
+--ssh-name is what people connect to, such as code.example.com, or code.example.com:2222: the address
+itself if left out. The server's key is ssh-host-key in --files, and is made the first time.
 
 DATABASE_URL is the address of a Postgres 15 or later, such as postgres://plumbline@localhost/plumbline.
 
@@ -40,24 +53,55 @@ a comma. If it is not set, a key is made and kept in the directory for files, as
 key, secrets have to be entered again, and people who use a password have to recover their account.
 
 REACH_INSIDE lists host names in this server's own network, separated by commas. Workflows may call
-them if they say so, and a model of your own can be served there. Nothing else inside is reached.
+them if they say so, repositories can be mirrored with them, and a model of your own can be served
+there. Nothing else inside is reached.
 
 Keys of model providers are not set here. Someone who manages the organization enters them under
-Agents, Models.";
+Agents, Models.
 
-fn engine(files: &str, url: &str, prints_mail: bool) -> Result<Arc<Engine>, String> {
+S3_BUCKET is the name of a bucket of S3, or of a service that works like it, to keep files in instead of the
+directory --files. It can have a path after a slash. AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY open it,
+AWS_REGION says where it is, and S3_ENDPOINT is its address if it is not at AWS. This server's keys stay in
+--files, together with up to S3_CACHE_GB gigabytes of what was read lately, 20 if left out.
+
+ADVISORIES says where published vulnerabilities come from: the public place for them, run by the OSV
+project, if it is not set. All of them are fetched, so nobody learns which packages are used here. It can be
+another address, or a directory, with the same files. Licenses that lock files leave out are asked for at the
+public registry of each kind of package, unless this is a directory. With off, neither is looked for.";
+
+fn engine(files: &str, url: &str, key: Option<&str>, ssh: Ssh, prints_mail: bool) -> Result<Arc<Engine>, String> {
     let database = std::env::var("DATABASE_URL").map_err(|_| format!("DATABASE_URL is not set.\n\n{HELP}"))?;
     let store = PgStore::open(&database).map_err(|e| format!("Cannot open the database: {e:?}"))?;
     let keys = secret_keys(files.as_ref())?;
     let mut front = Front::new(url, &keys)?;
     front.prints_mail = prints_mail;
     let vault = Vault::new(keys).ok_or("There is no key for secrets.")?;
-    let inside = std::env::var("REACH_INSIDE").unwrap_or_default();
-    let inside: BTreeSet<String> = inside.split(',').map(|h| h.trim().to_owned()).filter(|h| !h.is_empty()).collect();
-    let minds = Minds(Arc::new(Providers::new(inside.clone())));
-    let outside = Outside(Arc::new(Internet::new(inside)));
-    let files = Files::directory(files.as_ref()).map_err(|e| format!("Cannot use {files} for files: {e}"))?;
-    Ok(Arc::new(app::engine(Arc::new(store), files).with(front).with(vault).with(outside).with(minds)))
+    let minds = Minds(Arc::new(Providers::new(reach_inside())));
+    let outside = Outside(Arc::new(Internet::new(reach_inside())));
+    let mirroring = Mirroring { seals: Arc::new(Sealed(vault.clone())), local: url.starts_with("http://") };
+    let signing = signing::open(&key.map_or_else(|| Path::new(files).join("signing-key"), PathBuf::from))?;
+    let files = match s3::from_settings(
+        |name| std::env::var(name).ok().filter(|v| !v.is_empty()),
+        &Path::new(files).join("s3"),
+    )? {
+        Some(bucket) => Files::new(bucket),
+        None => Files::directory(files.as_ref()).map_err(|e| format!("Cannot use {files} for files: {e}"))?,
+    };
+    Ok(Arc::new(
+        app::engine(Arc::new(store), files)
+            .with(front)
+            .with(vault)
+            .with(outside)
+            .with(minds)
+            .with(signing)
+            .with(ssh)
+            .with(mirroring),
+    ))
+}
+
+fn reach_inside() -> BTreeSet<String> {
+    let names = std::env::var("REACH_INSIDE").unwrap_or_default();
+    names.split(',').map(|h| h.trim().to_owned()).filter(|h| !h.is_empty()).collect()
 }
 
 fn secret_keys(files: &Path) -> Result<Vec<[u8; 32]>, String> {
@@ -98,21 +142,56 @@ fn kept_key(at: &Path) -> std::io::Result<String> {
     std::fs::read_to_string(at)
 }
 
-fn serve(listen: &str, web: Option<PathBuf>, files: &str, copies: &str) -> Result<(), String> {
+struct Serve<'a> {
+    listen: &'a str,
+    web: Option<PathBuf>,
+    files: &'a str,
+    signing_key: Option<&'a str>,
+    copies: &'a str,
+    ssh: Option<&'a str>,
+    ssh_name: Option<&'a str>,
+}
+fn serve(s: Serve) -> Result<(), String> {
+    let Serve { listen, web, files, copies, .. } = s;
+    let door = match s.ssh {
+        Some(at) => {
+            std::fs::create_dir_all(files).map_err(|e| format!("Cannot use {files} for files: {e}"))?;
+            Some((at, HostKey::open(&Path::new(files).join("ssh-host-key"))?))
+        }
+        None => None,
+    };
+    let passes = door.as_ref().map(|(_, key)| key.passes());
     let set = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
     let port = listen.rsplit(':').next().unwrap_or("8080");
     let url = set("PUBLIC_URL").unwrap_or_else(|| format!("http://localhost:{port}"));
     let post = Post::new(set("SMTP_URL").as_deref(), set("MAIL_FROM").as_deref(), set("MAIL_DIR").as_deref())?;
-    let engine = engine(files, &url, matches!(post, Post::Print))?;
+    let address: Arc<str> = url.trim_end_matches('/').into();
+    let told = door.as_ref().map_or(Ssh(None), |(at, key)| key.told(s.ssh_name.unwrap_or(at)));
+    let engine = engine(files, &url, s.signing_key, told, matches!(post, Post::Print))?;
     let is_new = auth::is_new(&engine).map_err(|e| format!("Cannot read the database: {e:?}"))?;
-    upkeep::start(&engine, post);
     let host = Host::new(Arc::clone(&engine), copies.as_ref());
-    let host = host.map_err(|e| format!("Cannot use {copies} for working copies: {e}"))?;
-    let app = http::router(Arc::clone(&engine), web.as_deref()).merge(git::routes(engine, host));
+    let host = Arc::new(host.map_err(|e| format!("Cannot use {copies} for working copies: {e}"))?);
+    let local = url.starts_with("http://");
+    let mirrors = Mirrors::new(Arc::clone(&engine), Arc::clone(&host), ToGit::new(reach_inside(), local))?;
+    // The names of organizations start with a letter, so this is in nobody's way.
+    let kept = Path::new(copies).join(".advisories");
+    let advisories = Advisories::new(Place::setting(set("ADVISORIES").as_deref()), kept, Reading::new(local));
+    let advisories = advisories.map_err(|e| format!("Cannot use {copies} for working copies: {e}"))?;
+    upkeep::start(&engine, post);
+    upkeep::start_code(&engine, Arc::clone(&host), mirrors, Arc::new(advisories));
+    let app = http::router(Arc::clone(&engine), web.as_deref())
+        .merge(git::routes(Arc::clone(&engine), host.clone()))
+        .merge(lfs::routes(lfs::Site { engine: Arc::clone(&engine), passes, address: address.clone() }));
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     runtime.block_on(async {
         let listener =
             tokio::net::TcpListener::bind(listen).await.map_err(|e| format!("Cannot listen on {listen}: {e}"))?;
+        let by_ssh = async {
+            let Some((at, key)) = door else { return std::future::pending().await };
+            let listener = tokio::net::TcpListener::bind(at);
+            let listener = listener.await.map_err(|e| format!("Cannot listen on {at} for SSH: {e}"))?;
+            ssh::serve(listener, engine, host, address, key).await.map_err(|e| e.to_string())
+        };
         println!("Plumbline is at {url}");
         if is_new {
             println!("Nobody uses it yet. Open it to create your account and your organization.");
@@ -122,6 +201,7 @@ fn serve(listen: &str, web: Option<PathBuf>, files: &str, copies: &str) -> Resul
         };
         tokio::select! {
             r = axum::serve(listener, app) => r.map_err(|e| e.to_string()),
+            r = by_ssh => r,
             () = stop => Ok(()),
         }
     })
@@ -135,9 +215,15 @@ fn main() -> ExitCode {
     let copies = option("--copies").unwrap_or("plumbline-copies");
     let files = option("--files").unwrap_or("plumbline-files");
     let result = match args.first().map(String::as_str) {
-        Some("serve") => {
-            serve(option("--listen").unwrap_or("127.0.0.1:8080"), option("--web").map(Into::into), files, copies)
-        }
+        Some("serve") => serve(Serve {
+            listen: option("--listen").unwrap_or("127.0.0.1:8080"),
+            web: option("--web").map(Into::into),
+            files,
+            signing_key: option("--signing-key"),
+            copies,
+            ssh: option("--ssh"),
+            ssh_name: option("--ssh-name"),
+        }),
         _ => Err(HELP.into()),
     };
     match result {
