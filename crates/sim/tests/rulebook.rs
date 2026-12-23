@@ -76,10 +76,13 @@ fn every_kind_of_rule_needs_a_reason_and_a_person_and_can_be_proposed() {
     let mut l = Lab::new(Arc::new(MemStore::default()));
     let (boss, repo) = (l.boss.clone(), l.repo.clone());
     let bot = l.member("Bot", "agent", "manage");
+    // A queue is for a branch that is there.
+    l.push(&boss, "main", &[], &[("README.md", "Shop\n")]);
     for (op, input) in [
         ("code.set_rule", json!({ "repo": repo, "rule": { "pattern": "main" } })),
         ("pulls.set_unattended", json!({ "repo": repo, "policy": { "pattern": "main", "mode": "on" } })),
         ("evidence.set_policy", json!({ "repo": repo, "settings": { "keep_days": 30 } })),
+        ("queue.set", json!({ "repo": repo, "retries": 2 })),
         ("flags.watch", json!({ "policy": { "hold": true, "other_than_sponsor": false, "off": [] } })),
     ] {
         let with = |reason: &str| {
@@ -95,7 +98,7 @@ fn every_kind_of_rule_needs_a_reason_and_a_person_and_can_be_proposed() {
         let r = l.ask(&boss, "rules.agree", json!({ "proposal": p["id"], "version": 1 })).unwrap();
         assert_eq!((&r["reads"]["says"], &r["steps"][0]["reason"]), (&p["reads"]["says"], &json!("It helps")), "{op}");
     }
-    assert_eq!(l.ask(&boss, "rules.list", json!({})).unwrap()["rules"].as_array().unwrap().len(), 4);
+    assert_eq!(l.ask(&boss, "rules.list", json!({})).unwrap()["rules"].as_array().unwrap().len(), 5);
     let p = json!({ "op": "tickets.create", "input": {}, "reason": "It helps" });
     assert!(why(l.ask(&bot, "rules.propose", p)).contains("operation"));
 }
