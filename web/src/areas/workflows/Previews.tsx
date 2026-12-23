@@ -6,7 +6,7 @@ import { useNavigate, useParams } from "react-router";
 import { previewUrl, useRead } from "../../api/client";
 import type { Door, StepRun } from "../../api/ops.gen";
 import { rich, t } from "../../text";
-import { Act, CheckField, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Row, Rows, Section, SelectField, Side, Tag, Time, Who } from "../../ui";
+import { Act, CheckField, EvidenceOf, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Row, Rows, Section, SelectField, Side, Tag, Time, Who } from "../../ui";
 import { Log } from "./Log";
 import { Commit, PlaceName, Told, itemName, useWhere } from "./common";
 import { DoorMark } from "./marks";
@@ -157,6 +157,7 @@ export function OnePreview() {
                   : t("Whoever can see this page can open it and try the change.")}
               </p>
             )}
+            {!terminal && <EvidenceOf subject={`preview:${d.id}`} />}
             {!(terminal && d.state === "open") && d.run && (
               <Section title={terminal ? t("What was typed and shown") : t("What it writes")}>
                 <Log key={d.run} run={d.run} at={d.at} item={0} attempt={1} live={d.state !== "closed"} failed={false} label={t("Log of {step}", { step: d.name })} />

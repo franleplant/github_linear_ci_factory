@@ -2913,6 +2913,8 @@ export type MachineWork = {
   reach: (string)[];
   /** The contents to work on. */
   contents?: RepoContents | null;
+  /** The only files of those contents that the command is given, because its result is used again while they stay the same. All of them, if empty. */
+  only?: (string)[];
   /** When it has to have ended, in milliseconds since 1970. */
   until: number;
   /** Say something before this, or the step is given to another machine. */
@@ -5106,7 +5108,7 @@ export type StepKeep = {
   path: string;
   /** 30 if left out. */
   days?: number | null;
-  /** The kind of result, such as `junit`, `lcov`, `kani` or `lean`. */
+  /** The kind of result: `lean`, `tlc`, `kani`, `junit`, `cargo_test`, `go_test`, `lcov`, `cobertura`, `go_cover`, `mutation`, `sarif`, `go_bench`, `pytest_benchmark`, `hyperfine`, `axe`, or `evidence` for any other tool. Then it counts as evidence for the version it ran on. */
   format?: string | null;
   /** `code`, or `model` for a proof about a model of the code. */
   about?: string | null;
@@ -6115,7 +6117,7 @@ export type WorkflowStep = {
   deploy?: StepDeploy | null;
   /** Keeps the command running for people to try, such as the shop as a pull request changes it. The step ends once the port answers. The copy is closed when a newer one is ready, and when the pull request or branch is. */
   preview?: StepPreview | null;
-  /** Files in the repository that the command depends on, such as `src/**`. If they and everything else it is given are as in an earlier run, that result is used again. Name all of them: the command can read others, but a change to those is not noticed. */
+  /** Files in the repository that the command depends on, such as `src/**`. If they and everything else it is given are as in an earlier run, that result is used again. Name all of them: the command is given these files and no others, and no Git history. Evidence that it makes stays current while they are the same. */
   reuse?: (string)[];
   /** A step that is shared: `NAME@VERSION` from the catalog, such as `node-test@1`. It takes the place of what this step does. What it needs has to be in `may`. */
   uses?: string | null;
