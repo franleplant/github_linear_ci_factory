@@ -290,7 +290,7 @@ impl Command for AddMember {
         if m.is_agent() {
             if tx.in_untrusted_run() {
                 return Err(Fault::refuse(
-                    RefusalCode::Forbidden,
+                    op::RefusalCode::Forbidden,
                     "This run has read something from outside that nobody accepted, so it cannot add an agent.",
                 ));
             }

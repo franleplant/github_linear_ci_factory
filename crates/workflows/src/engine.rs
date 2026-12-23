@@ -327,7 +327,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         draws.push(Scope::org().0);
     }
     // What an agent added spends from its budget, and from that of whoever added it (CODE-18).
-    for b in authors::budgets(tx, &w.id, number)?.into_iter().chain(s.draws) {
+    for b in authors::budgets(tx, &made)?.into_iter().chain(s.draws) {
         if (b.starts_with("run:") || b.starts_with("agent:")) && !draws.contains(&b) {
             draws.push(b);
         }

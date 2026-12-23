@@ -3,7 +3,7 @@ import { Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
-import type { AgentDefinition, Member, Scope } from "../../api/ops.gen";
+import type { AgentDefinition, AgentPage, Member, Scope } from "../../api/ops.gen";
 import { t } from "../../text";
 import { Avatar, By, Facts, FormButton, Loaded, Notice, ObjectPage, Row, Rows, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Time, Who, useNames, usePlaces } from "../../ui";
 import { AreaPage } from "./Agents";
@@ -62,7 +62,7 @@ export function AgentList() {
                   meta={a.about ? <span dir="auto">{a.about}</span> : (a.member.sponsor && "member" in a.member.sponsor ? t("Answered for by {name}", { name: name(a.member.sponsor.member) }) : undefined)}
                   status={
                     a.paused ? (
-                      <StatusMark mark="paused" tone="wait">{t("Paused, nobody answers for it")}</StatusMark>
+                      <StatusMark mark="paused" tone="wait">{x.tree.held_by ? t("Paused") : t("Paused, nobody answers for it")}</StatusMark>
                     ) : (
                       a.outside && <span className="muted small">{t("Works elsewhere")}</span>
                     )
@@ -130,6 +130,60 @@ function Assign(p: { agent: string; d: AgentDefinition }) {
       <SelectField name="place" label={t("For")} options={options} />
       <TextField name="dollars" type="number" label={t("The most it may cost, in dollars")} hint={t("What the agent allows, if left empty.")} />
     </FormButton>
+  );
+}
+
+/** Who added it or changed what it is, what follows from that, and how a person ends it (CODE-18). */
+function AddedBy(p: { page: AgentPage }) {
+  const { member, agent, tree } = p.page;
+  const places = usePlaces();
+  if (tree.by.length === 0) return null;
+  return (
+    <div className="notice boxed" role="status">
+      <strong>{t("Added or changed by an agent, and no person has taken it over since")}</strong>
+      <p className="who-list">
+        {tree.by.map((id) => (
+          <Who key={id} id={id} />
+        ))}
+      </p>
+      <p>
+        {tree.held_by ? (
+          <>
+            {t("It is paused, because this agent is paused or gone:")} <Who id={tree.held_by} />
+          </>
+        ) : (
+          t("It can do no more than each of them may, spends from their budgets too, and pauses when one of them does.")
+        )}
+      </p>
+      {tree.can_take_over && (
+        <div className="actions">
+          <FormButton op="agents.take_over" editing={`agent:${member.id}`} input={() => ({ agent: member.id, ...(agent ? { version: agent.version } : {}) })}>
+            <p>{t("You agree with all of it as it is now. It no longer depends on those agents, and can do at most what you can do at this moment.")}</p>
+            {tree.beyond_you.length > 0 && <p>{t("It could do less here than now, because you may not do as much: {places}.", { places: tree.beyond_you.map((b) => places.find((x) => x.value === b)?.name ?? b).join(", ") })}</p>}
+          </FormButton>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** What it added or changed itself, which pauses with it. */
+function Added(p: { page: AgentPage }) {
+  const { agents, workflows } = p.page.tree;
+  const name = useNames();
+  if (agents.length + workflows.length === 0) return null;
+  return (
+    <Section title={t("What it added")}>
+      <p className="muted">{t("This pauses when the agent does, and spends from its budget too.")}</p>
+      <Rows label={t("What it added")}>
+        {agents.map((id) => (
+          <Row key={id} to={`/agents/a/${id}`} title={name(id)} />
+        ))}
+        {workflows.map((w) => (
+          <Row key={w.id} to={`/workflows/w/${w.id}`} title={w.name} />
+        ))}
+      </Rows>
+    </Section>
   );
 }
 
@@ -202,6 +256,7 @@ export function OneAgent() {
             }
           >
             {version !== undefined && <Notice title={t("This is an earlier version")}>{t("The agent works by the latest one. To go back to this one, edit the agent and save this text again.")}</Notice>}
+            {version === undefined && <AddedBy page={x} />}
             {d ? (
               <>
                 {d.about && <p dir="auto">{d.about}</p>}
@@ -209,6 +264,7 @@ export function OneAgent() {
                   <Said text={d.instructions ?? ""} />
                 </Section>
                 <May d={d} />
+                <Added page={x} />
                 <Quality agent={id} />
                 <Comparisons agent={id} versions={versions.map((v) => v.number)} />
                 <Memory agent={id} name={x.member.name} on={d.memory ?? false} />

@@ -1452,3 +1452,76 @@ fn an_agent_waits_for_an_approval_and_goes_on_by_itself() {
     assert_eq!(o.ok(&o.owner, "approvals.list", json!({ "waiting": true }))["items"], json!([]));
     assert_eq!(o.ok(&o.owner, "decisions.list", json!({ "mine": true }))["items"], json!([]));
 }
+
+/// CODE-18, ACC-12: an agent that an agent added does no more than that one may, spends from its budget
+/// too, and pauses with it, until a person takes it over as it stands.
+#[test]
+fn an_agent_that_an_agent_added_is_held_to_it_until_a_person_takes_it_over() {
+    let o = Org::new().with_a_model();
+    let ana = o.person("Ana", Some("write"));
+    let add = |name: &str| {
+        let i = json!({ "name": name, "kind": "agent", "role": "admin" });
+        o.ok(&o.owner, "access.add_member", i)["id"].as_str().unwrap().to_owned()
+    };
+    let top = add("Top");
+    let text = |more: &str| format!("name = 'Maker'\ninstructions = 'Make.'\n{TOOLS}\n{more}");
+    let save = |who: &str, i: Value| o.ok(who, "agents.save", i)["agent"]["id"].as_str().unwrap().to_owned();
+    let lead = "name = 'Top'\ninstructions = 'Lead.'\nlimits = { dollars_a_month = 5 }";
+    save(&o.owner, json!({ "agent": top, "text": lead }));
+    let made = save(&top, json!({ "text": text("") }));
+    // One more below it, so that everything has to go through both.
+    o.ok(&o.owner, "access.set_role", json!({ "member": made, "role": "admin" }));
+    let last = save(&made, json!({ "text": text("").replace("Maker", "Last") }));
+    let tree = |who: &str, id: &str| o.ok(who, "agents.get", json!({ "agent": id }))["tree"].clone();
+    assert_eq!((&tree(&ana, &made)["by"], &tree(&ana, &top)["agents"]), (&json!([top]), &json!([made])));
+    assert_eq!(tree(&ana, &last)["by"], json!([made]));
+    assert_eq!((&tree(&ana, &made)["can_take_over"], &tree(&o.owner, &made)["can_take_over"]), (&json!(false), &json!(true)));
+    // What it answers for hears of it.
+    let inbox = o.ok(&o.owner, "inbox.list", json!({})).to_string();
+    assert!(inbox.contains("An agent added this agent, and you answer for it."), "{inbox}");
+
+    // It can do no more than the first one may now.
+    let make = |t: &str| json!({ "team": "core", "title": t });
+    o.ok(&last, "tickets.create", make("As the last"));
+    o.ok(&o.owner, "access.set_role", json!({ "member": top, "role": "member" }));
+    assert!(o.no(&last, "tickets.create", make("No")).contains("added or changed this agent"));
+    o.ok(&o.owner, "access.set_role", json!({ "member": top, "role": "admin" }));
+    o.ok(&last, "tickets.create", make("Again"));
+
+    // What it spends counts against the first one as well.
+    let give = json!({ "agent": last, "task": "Make two.", "place": "team:core" });
+    let spent = || {
+        let b = o.ok(&o.owner, "budgets.get", json!({ "budget": format!("agent:{top}") }));
+        b["money"]["spent"].as_u64().unwrap_or_else(|| panic!("{b}"))
+    };
+    assert_eq!(spent(), 0);
+    o.script.says_as("Last", vec![vec![create("One")], vec![create("Two")], finish()]);
+    let run = o.ok(&ana, "agents.assign", give.clone())["id"].clone();
+    while !o.titles().contains(&"One".into()) {
+        assert!(o.next());
+    }
+    assert!(spent() > 0);
+
+    // The first one is removed. All that it added pauses, with what is under way.
+    let state = || o.ok(&ana, "runs.get", json!({ "run": run }))["run"].clone();
+    o.ok(&o.owner, "access.remove_member", json!({ "member": top }));
+    o.settle();
+    assert_eq!((&state()["state"], &state()["pause"]["cause"]), (&json!("paused"), &json!("author")));
+    assert!(o.no(&last, "tickets.create", make("No")).contains("because Top"));
+    assert!(o.no(&ana, "agents.assign", give).contains("because Top"));
+    assert_eq!(tree(&ana, &last)["held_by"], json!(top));
+
+    // A person who manages the organization takes one over, exactly as they read it.
+    let over = |version: u64| json!({ "agent": made, "version": version });
+    o.no(&ana, "agents.take_over", over(1));
+    o.no(&last, "agents.take_over", json!({ "agent": last, "version": 1 }));
+    assert!(o.no(&o.owner, "agents.take_over", over(7)).contains("which version"));
+    o.ok(&o.owner, "agents.take_over", over(1));
+    o.settle();
+    assert_eq!(state()["state"], "succeeded", "{}", state());
+    assert!(o.titles().contains(&"Two".into()) && !o.titles().contains(&"No".into()));
+    let now = tree(&ana, &made);
+    assert_eq!((&now["by"], &now["held_by"]), (&json!([]), &Value::Null));
+    // The other still depends on the one that was taken over.
+    assert_eq!(tree(&ana, &last)["by"], json!([made]));
+}
