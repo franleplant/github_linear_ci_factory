@@ -44,7 +44,7 @@ operation!(Set: SetIn => Policy, "evidence.set_policy", "Change evidence setting
 impl Command for Set {
     fn run(tx: &mut Tx, i: SetIn) -> Result<Policy, Fault> {
         let repo = (links(tx)?.repository)(tx, &i.repo)?.id;
-        tx.allow(Action::ChangePolicy, &Scope::repo(&repo))?;
+        tx.allow(Action::ChangeRules, &Scope::repo(&repo))?;
         for t in &i.settings.trusted {
             if tx.get::<Member>(&t.member)?.is_none() {
                 return Err(Fault::not_found("such member to accept reports from"));
@@ -195,7 +195,7 @@ pub fn lacks(v: &View, c: &Change, unattended: bool) -> Result<Lacks, Fault> {
         // Reading the whole change takes time, so only when a rule depends on it.
         let does = if demands.iter().any(|d| !d.kinds.is_empty()) {
             let files = page::diff(&pool)?;
-            page::does(&pool, &files, &impact::effects(&files))?
+            page::does(&impact::effects(&files), &(links(v)?.marked)(v, c)?)
         } else {
             BTreeSet::new()
         };
