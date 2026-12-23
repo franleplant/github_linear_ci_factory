@@ -19,6 +19,9 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::Arc;
 use tickets::model::{Pull, PullState};
 
+#[path = "oracle/queue.rs"]
+mod merging;
+
 struct Oracle(Child, ChildStdin, BufReader<ChildStdout>);
 impl Oracle {
     fn start() -> Oracle {
@@ -30,6 +33,9 @@ impl Oracle {
     /// Whether it accepts, and every ticket afterwards.
     fn ask(&mut self, op: &str, actor: &str, now: u64, input: &Value) -> (bool, Value) {
         writeln!(self.1, "{}", json!({ "op": op, "actor": actor, "now": now, "input": input })).unwrap();
+        if std::env::var("TRACE").is_ok() {
+            eprintln!("> {op} {input}");
+        }
         let mut line = String::new();
         self.2.read_line(&mut line).unwrap();
         let reply: Value = serde_json::from_str(&line).unwrap();
@@ -313,5 +319,43 @@ fn the_product_agrees_with_the_proved_ticket_rules() {
             assert!(enough, "{what} was hardly tried: {seen:?}");
         }
         assert_eq!(seen.len(), 14, "{seen:?}");
+    }
+}
+
+#[test]
+#[ignore = "needs the Lean oracle: run scripts/check.sh spec"]
+fn the_merge_queue_agrees_with_the_proved_rule_for_moving_a_branch() {
+    let from = std::env::var("SIM_SEED").ok().and_then(|s| s.parse().ok());
+    let seeds: Vec<u64> = from.map_or(0..300, |s| s..s + 1).collect();
+    let run = |seeds: &[u64]| {
+        let (mut oracle, mut seen) = (Oracle::start(), Seen::new());
+        for seed in seeds {
+            merging::compare(*seed, &mut oracle, &mut seen);
+        }
+        seen
+    };
+    let parts: Vec<Seen> = std::thread::scope(|s| {
+        let parts: Vec<_> = seeds.chunks(seeds.len().div_ceil(4)).map(|c| s.spawn(move || run(c))).collect();
+        parts.into_iter().map(|p| p.join().unwrap()).collect()
+    });
+    let mut seen = Seen::new();
+    for (what, [accepted, refused]) in parts.into_iter().flatten() {
+        let n = seen.entry(what).or_default();
+        *n = [n[0] + accepted, n[1] + refused];
+    }
+    println!("accepted and refused: {seen:?}");
+    if from.is_none() {
+        let enough = [
+            ("landed", 500),
+            ("landed together", 40),
+            ("removed for a failure", 150),
+            ("queued_too_often", 50),
+            ("not_approved", 500),
+            ("merge.record_case", 100),
+        ];
+        for (what, least) in enough {
+            let [accepted, refused] = seen.get(what).copied().unwrap_or_default();
+            assert!(accepted + refused >= least, "only {} times: {what}", accepted + refused);
+        }
     }
 }

@@ -137,7 +137,7 @@ fn look(tx: &mut Tx, w: &Working, s: &mut Search) -> Result<Found, Fault> {
             }
             t.trouble = Some(Trouble::TimedOut);
         }
-        let passed = settle_test(tx, &w.repo, &mut t, retries)?;
+        let passed = settle_test(tx, &mut t, retries)?;
         code::gate::keep_made(tx, &w.repo, &t.kept_as(), None, None)?;
         tx.put(&t)?;
         s.test = None;

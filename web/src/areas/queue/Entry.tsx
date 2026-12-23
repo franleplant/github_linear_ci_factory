@@ -1,0 +1,264 @@
+import { ArrowUpDown, LogOut, RotateCcw } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { useParams } from "react-router";
+import { useRead } from "../../api/client";
+import type { Ops, QueueNote, QueuePriority, QueueRow, QueueTestShown } from "../../api/ops.gen";
+import { plural, rich, t } from "../../text";
+import { Act, Anchored, Facts, FormButton, Loaded, ObjectPage, Reference, Section, SelectField, Side, StatusMark, TextField, Time, Who } from "../../ui";
+import { Checks, EntryState, Expected, Place, VerdictMark, causes, lineAt, money, priorities, pullsNamed, short, titleOfEntry } from "./state";
+import "./queue.css";
+
+type Detail = Ops["queue.entry"]["output"];
+
+/** What another priority would do, before anyone does it (MQ-6). */
+function Priority(p: { row: QueueRow }) {
+  const { entry } = p.row;
+  const now = entry.urgent ? "urgent" : entry.priority;
+  const [to, setTo] = useState<string>(now === "normal" ? "high" : "normal");
+  const read = useRead("queue.preview", { entry: entry.id, ...wanted(to) });
+  const options = [
+    { value: "urgent", name: t("Urgent fix: ahead of everything, whatever the limits") },
+    ...(["high", "normal", "low"] as const).map((x) => ({ value: x, name: priorities[x] })),
+  ];
+  return (
+    <>
+      {/* The list is a part of the form, and what it is on now decides what is shown below it. */}
+      <div onChange={(e) => e.target instanceof HTMLSelectElement && setTo(e.target.value)}>
+        <SelectField name="to" label={t("Priority")} options={options.filter((o) => o.value !== now)} defaultValue={to} />
+      </div>
+      <p role="status">
+        {read.data &&
+          (read.data.place === read.data.to
+            ? t("It stays at place {n}, because it passes only those with a lower priority, and each only so many times.", { n: read.data.place })
+            : `${t("It goes from place {from} to {to}.", { from: read.data.place, to: read.data.to })} ${plural(read.data.retested, { one: "{n} entry has to be tested again.", other: "{n} entries have to be tested again." })}`)}
+      </p>
+      <TextField name="reason" label={t("Reason")} hint={t("It is kept in the history of this entry.")} maxLength={1000} required />
+    </>
+  );
+}
+const wanted = (to: string): { priority?: QueuePriority; urgent: boolean } => (to === "urgent" ? { urgent: true } : { priority: to as QueuePriority, urgent: false });
+
+/** Puts it in line again, at the commit its pull request is at now. */
+function Again(p: { row: QueueRow }) {
+  const top = p.row.pulls[p.row.pulls.length - 1];
+  const pull = useRead("pulls.get", { pull: top?.id ?? 0 }, top !== undefined).data?.pull;
+  if (!pull || pull.state !== "open") return null;
+  return <Act op="queue.add" input={{ pull: pull.id, head: pull.head, stack: p.row.pulls.length > 1 }} label={t("Queue again")} icon={RotateCcw} primary />;
+}
+
+function Actions(p: { row: QueueRow }) {
+  const { entry } = p.row;
+  if (entry.state === "merged") return null;
+  if (entry.state === "removed") return <Again row={p.row} />;
+  return (
+    <>
+      <FormButton op="queue.prioritize" icon={<ArrowUpDown aria-hidden="true" />} input={(form) => ({ entry: entry.id, ...wanted(String(form.get("to"))), reason: String(form.get("reason")) })}>
+        <Priority row={p.row} />
+      </FormButton>
+      <FormButton op="queue.remove" icon={<LogOut aria-hidden="true" />} input={(form) => ({ entry: entry.id, reason: String(form.get("reason") ?? "").trim() || null })}>
+        <p>{t("What is behind it is tested again without it. The pull request stays open and can be queued again.")}</p>
+        <TextField name="reason" label={t("Reason")} hint={t("Shown to its author.")} maxLength={1000} />
+      </FormButton>
+    </>
+  );
+}
+
+function Why(p: { row: QueueRow }) {
+  const { entry, why, place } = p.row;
+  const removal = entry.removal;
+  const title = removal ? t("Why it left") : entry.state === "merged" ? t("Where it is") : t("Why it is where it is");
+  return (
+    <Section title={title}>
+      <p className="queue-why" dir="auto">
+        {why}
+      </p>
+      {!removal && place && entry.state !== "merged" && <Expected at={p.row.expected} />}
+      {removal?.asking && (
+        <StatusMark mark="half" tone="active">
+          {t("Finding out what it does not go together with")}
+        </StatusMark>
+      )}
+      {removal && removal.about.length > 0 && (
+        <ul className="queue-what" aria-label={removal.cause === "conflict" ? t("Files that conflict") : t("Checks that failed")}>
+          {removal.about.map((x) => (
+            <li key={x} className="mono">
+              <bdi>{x}</bdi>
+            </li>
+          ))}
+        </ul>
+      )}
+      {removal && removal.with.length > 0 && (
+        <p>
+          {removal.with.map((id) => (
+            <Reference key={id} subject={`pull:${id}`} />
+          ))}
+        </p>
+      )}
+    </Section>
+  );
+}
+
+function Tested(p: { test: QueueTestShown; branch: string }) {
+  const { test, verdict } = p.test;
+  const with_ = test.entries.length;
+  const trouble = test.trouble;
+  const names = {
+    branch: <bdi key="b">{p.branch}</bdi>,
+    pulls: pullsNamed(test.ahead),
+    commit: (
+      <span key="c" className="mono">
+        {short(test.commit)}
+      </span>
+    ),
+  };
+  return (
+    <Anchored subject={`queue_entry:${test.entries[test.entries.length - 1]}`} part={`test-${test.id}`} label={t("this test")}>
+      <header>
+        <VerdictMark verdict={verdict} />
+        <strong>{test.asks ? t("To find the cause") : with_ > 1 ? plural(with_, { one: "By itself", other: "Together with others, {n} in all" }) : t("By itself")}</strong>
+        <span className="muted small">
+          <Time at={test.at} />
+        </span>
+      </header>
+      <p className="muted small">
+        {test.ahead.length ? rich("On top of {branch} and {pulls}. Tested as {commit}.", names) : rich("On top of {branch}. Tested as {commit}.", names)}
+      </p>
+      {trouble && (
+        <p>
+          {trouble === "timed_out"
+            ? t("It took too long.")
+            : trouble === "nothing_left"
+              ? t("It changes nothing any more.")
+              : trouble === "commits"
+                ? t("Its commits cannot be put on the branch one by one.")
+                : "conflict" in trouble
+                  ? t("These files conflict: {files}", { files: trouble.conflict.files.join(", ") })
+                  : trouble.refused.why}
+        </p>
+      )}
+      <Checks test={p.test} tries />
+    </Anchored>
+  );
+}
+
+function told(note: QueueNote, tests: QueueTestShown[]): ReactNode {
+  const { what } = note;
+  if (what === "added") return t("Queued");
+  if (what === "removed") return t("Left the queue");
+  if ("testing" in what) {
+    const ahead = tests.find((x) => x.test.id === what.testing.test)?.test.ahead ?? [];
+    return ahead.length ? t("Its test began, on top of {pulls}", { pulls: pullsNamed(ahead) }) : t("Its test began");
+  }
+  if ("passed" in what) return t("Everything passed");
+  if ("sent_back" in what) return <span dir="auto">{what.sent_back.why}</span>;
+  if ("retried" in what) return rich("{check} failed and is tried again", { check: <bdi key="c" className="mono">{what.retried.check}</bdi> });
+  if ("moved" in what) {
+    const { by, priority, reason, urgent } = what.moved;
+    const values = { who: <Who key="w" id={by} />, priority: priorities[priority], reason: <bdi key="r">{reason}</bdi> };
+    return urgent ? rich("{who} made it an urgent fix: {reason}", values) : rich("{who} changed its priority to {priority}: {reason}", values);
+  }
+  if ("overtaken" in what) return rich("{entry} went ahead of it", { entry: <Reference key="e" subject={`queue_entry:${what.overtaken.by}`} /> });
+  return rich("Merged as {commit}", { commit: <span key="c" className="mono">{short(what.merged.commit)}</span> });
+}
+
+function Shown(p: { detail: Detail }) {
+  const { entry, tests, pulls, failed_before, limit } = p.detail;
+  const queue = useRead("queue.get", { repo: entry.repo, branch: entry.branch }).data;
+  const cost = tests.reduce((n, x) => n + x.test.cost, 0);
+  const { delays } = entry;
+  const held: string[] = [
+    ...(entry.overtaken ? [plural(entry.overtaken, { one: "Overtaken once", other: "Overtaken {n} times" })] : []),
+    ...(delays.urgent ? [plural(delays.urgent, { one: "One urgent fix", other: "{n} urgent fixes" })] : []),
+    ...(delays.pauses ? [plural(delays.pauses, { one: "One pause", other: "{n} pauses" })] : []),
+    ...(delays.freezes ? [plural(delays.freezes, { one: "One freeze", other: "{n} freezes" })] : []),
+  ];
+  return (
+    <ObjectPage
+      subject={`queue_entry:${entry.id}`}
+      title={titleOfEntry(p.detail)}
+      crumbs={[
+        { name: t("Merge queues"), to: "/queue" },
+        { name: queue ? `${queue.repo_name} / ${entry.branch}` : entry.branch, to: lineAt(entry.repo, entry.branch) },
+      ]}
+      status={<EntryState row={p.detail} />}
+      facts={
+        <>
+          {p.detail.place && <span>{t("Place {n}", { n: p.detail.place })}</span>}
+          <Place row={p.detail} />
+        </>
+      }
+      actions={<Actions row={p.detail} />}
+      side={
+        <Side title={t("Details")}>
+          <Facts
+            facts={[
+              [t("Queued by"), <Who key="w" id={entry.by.member} />],
+              [t("Queued"), entry.automatic ? <span key="q"><Time at={entry.at} /> {t("by itself, once it was ready")}</span> : <Time key="q" at={entry.at} />],
+              [t("Priority"), entry.urgent ? t("Urgent fix") : priorities[entry.priority]],
+              ...(held.length ? [[t("Held up by"), <span key="h">{held.map((x) => <div key={x}>{x}</div>)}</span>] as [string, ReactNode]] : []),
+              [t("Tested"), plural(entry.tests, { one: "Once", other: "{n} times" })],
+              ...(failed_before > 0
+                ? [[t("Failed before"), limit ? t("{n} of {limit} times with the same contents", { n: failed_before, limit }) : plural(failed_before, { one: "Once with the same contents", other: "{n} times with the same contents" })] as [string, ReactNode]]
+                : []),
+              ...(cost > 0 ? [[t("Cost"), money(cost)] as [string, ReactNode]] : []),
+              ...(entry.commit ? [[t("Merged as"), <span key="c" className="mono">{short(entry.commit)}</span>] as [string, ReactNode]] : []),
+              ...(entry.removal ? [[t("Cause"), causes[entry.removal.cause]] as [string, ReactNode]] : []),
+              ...(entry.removal?.by ? [[t("Taken out by"), <Who key="b" id={entry.removal.by} />] as [string, ReactNode]] : []),
+            ]}
+          />
+        </Side>
+      }
+    >
+      <Why row={p.detail} />
+      <Section title={plural(pulls.length, { one: "What it merges", other: "What it merges, in this order" })}>
+        <ol className="queue-what">
+          {pulls.map((x) => (
+            <li key={x.id}>
+              <span className="queue-number mono">#{x.id}</span> <span dir="auto">{x.title}</span> <Who id={x.author.member} />{" "}
+              <span className="mono muted">{short(x.head)}</span>
+            </li>
+          ))}
+        </ol>
+        {entry.bypass && (
+          <p>
+            {rich("{who} merges it without what is missing: {reason}", {
+              who: <Who key="w" id={entry.bypass.by} />,
+              reason: (
+                <span key="r" dir="auto">
+                  {entry.bypass.reason}
+                </span>
+              ),
+            })}
+          </p>
+        )}
+      </Section>
+      <Section title={t("Tests")}>
+        {tests.length === 0 ? (
+          <p className="muted">{t("It has not been tested yet.")}</p>
+        ) : (
+          <div className="queue-tests">
+            {[...tests].reverse().map((x) => (
+              <Tested key={x.test.id} test={x} branch={entry.branch} />
+            ))}
+          </div>
+        )}
+      </Section>
+      <Section title={t("History")}>
+        <ol className="queue-story">
+          {entry.history.map((n, i) => (
+            <li key={`${n.at} ${i}`}>
+              <Time at={n.at} />
+              <span>{told(n, tests)}</span>
+            </li>
+          ))}
+        </ol>
+      </Section>
+    </ObjectPage>
+  );
+}
+
+export function OneEntry() {
+  const { id = "" } = useParams();
+  const read = useRead("queue.entry", { entry: id });
+  return <Loaded read={read}>{(detail) => <Shown detail={detail} />}</Loaded>;
+}

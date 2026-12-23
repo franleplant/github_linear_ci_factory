@@ -1014,9 +1014,13 @@ export type QueueCauseCount = {
 export type QueueCheck = {
   /** It passed before on exactly these contents, in this run. */
   before?: string | null;
+  /** How many of them are from an earlier test of the same contents, for the same entry. */
+  carried?: number;
   name: string;
   /** It cannot be tried again, although the limit would allow it. */
   over?: boolean;
+  /** This run passed without trying again what failed before for one of the pull requests, so it does not count, and the check runs once more. */
+  redo?: string | null;
   tries: (QueueTry)[];
 };
 export type QueueCheckCount = {
@@ -1147,6 +1151,8 @@ export type QueueRow = {
 export type QueueSettings = {
   /** How many groups are tested at the same time, each on the expectation that those ahead pass. */
   at_once?: number;
+  /** How many times a pull request can be removed for a failed or timed-out check before its own contents have to change. No limit, if absent. Those that merge with no person involved always have one. */
+  failures?: number | null;
   /** Wait until there are this many to test together. */
   least?: number;
   /** The most entries that are tested and merged together. */
@@ -1155,8 +1161,6 @@ export type QueueSettings = {
   overtakes?: number;
   /** How many times a failed check is tried again on the same contents. */
   retries?: number;
-  /** How many times the same commits can be queued. No limit, if absent. Pull requests that merge with no person involved always have one. */
-  same_contents?: number | null;
   /** A test that takes longer than this has failed. */
   test_minutes?: number;
   /** But no longer than this many minutes. */
@@ -1283,6 +1287,8 @@ export type QueueVerdict = "untested" | "testing" | "passed" | "failed";
 /** A pull request in an entry, at the version that was queued. */
 export type QueuedPull = {
   head: Oid;
+  /** Stands for what the pull request itself changes. It stays the same when the branch moves on, and when a new commit changes nothing. */
+  own: string;
   pull: number;
 };
 /** Why someone has the level they have, one step for each thing that decided it (ACC-7). */
@@ -3627,15 +3633,15 @@ export interface Ops {
   entry: QueueEntry;
   /** When it should merge, in milliseconds since 1970, if everything passes and tests take as long as they usually do. Absent while nobody can tell. */
   expected?: number | null;
-  /** How many times they can be. */
+  /** How many times it had to leave before because a check failed or took too long, with the same contents of its own. */
+  failed_before: number;
+  /** After how many times it is refused until its contents change. */
   limit?: number | null;
   /** Its place in line, from 1. Absent once it is out. */
   place?: number | null;
   pulls: (QueuePull)[];
   /** Every test it was in, oldest first, and those that looked for the cause of its failure. */
   tests: (QueueTestShown)[];
-  /** How many times these commits were queued, this time included. */
-  times: number;
   /** Why it is where it is. */
   why: string;
 } };
@@ -3649,15 +3655,15 @@ export interface Ops {
   entry: QueueEntry;
   /** When it should merge, in milliseconds since 1970, if everything passes and tests take as long as they usually do. Absent while nobody can tell. */
   expected?: number | null;
-  /** How many times they can be. */
+  /** How many times it had to leave before because a check failed or took too long, with the same contents of its own. */
+  failed_before: number;
+  /** After how many times it is refused until its contents change. */
   limit?: number | null;
   /** Its place in line, from 1. Absent once it is out. */
   place?: number | null;
   pulls: (QueuePull)[];
   /** Every test it was in, oldest first, and those that looked for the cause of its failure. */
   tests: (QueueTestShown)[];
-  /** How many times these commits were queued, this time included. */
-  times: number;
   /** Why it is where it is. */
   why: string;
 } };
@@ -3824,15 +3830,15 @@ export interface Ops {
   entry: QueueEntry;
   /** When it should merge, in milliseconds since 1970, if everything passes and tests take as long as they usually do. Absent while nobody can tell. */
   expected?: number | null;
-  /** How many times they can be. */
+  /** How many times it had to leave before because a check failed or took too long, with the same contents of its own. */
+  failed_before: number;
+  /** After how many times it is refused until its contents change. */
   limit?: number | null;
   /** Its place in line, from 1. Absent once it is out. */
   place?: number | null;
   pulls: (QueuePull)[];
   /** Every test it was in, oldest first, and those that looked for the cause of its failure. */
   tests: (QueueTestShown)[];
-  /** How many times these commits were queued, this time included. */
-  times: number;
   /** Why it is where it is. */
   why: string;
 } };
@@ -3871,6 +3877,8 @@ export interface Ops {
   /** How many groups are tested at the same time, from 1 to 20. */
   at_once?: number | null;
   branch?: string | null;
+  /** How many times a pull request can leave because a check failed or took too long, before its own contents have to change. 0 for no limit, except for those that merge with no person involved. */
+  failures?: number | null;
   /** Wait until there are this many to test together. At most `most`. */
   least?: number | null;
   /** The most entries tested and merged together, from 1 to 50. */
@@ -3880,8 +3888,6 @@ export interface Ops {
   repo: string;
   /** How many times a failed check is tried again on the same contents, up to 10. */
   retries?: number | null;
-  /** How many times the same commits can be queued. 0 for no limit, except for pull requests that merge with no person involved. */
-  same_contents?: number | null;
   /** A test that takes longer than this has failed. At most a day. */
   test_minutes?: number | null;
   /** But no longer than this many minutes. At most a day. */

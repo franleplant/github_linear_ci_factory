@@ -7,7 +7,7 @@ import { prefs } from "./prefs";
 const target = (li: Element): HTMLElement | null => li.querySelector<HTMLElement>("a.row-main, button.row-main");
 
 /** Rows that J and K, or the arrow keys, move through. Enter opens one. */
-export function Rows(p: { label: string; children: ReactNode }) {
+export function Rows(p: { label: string; className?: string; children: ReactNode }) {
   const ref = useRef<HTMLUListElement>(null);
   const move = (by: number): boolean => {
     const rows = [...(ref.current?.children ?? [])].map(target).filter((r) => r !== null);
@@ -31,7 +31,7 @@ export function Rows(p: { label: string; children: ReactNode }) {
   };
   return (
     <Repeated value={true}>
-      <ul className="rows" aria-label={p.label} ref={ref} onKeyDown={arrows}>
+      <ul className={p.className ? `rows ${p.className}` : "rows"} aria-label={p.label} ref={ref} onKeyDown={arrows}>
         {p.children}
       </ul>
     </Repeated>

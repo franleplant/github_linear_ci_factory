@@ -291,7 +291,7 @@ impl Working {
     fn finish(&mut self, tx: &mut Tx, i: usize) -> Result<(), Fault> {
         let retries = self.retries();
         let g = &mut self.groups[i];
-        let Some(passed) = settle_test(tx, &self.repo, g, retries)? else { return Ok(()) };
+        let Some(passed) = settle_test(tx, g, retries)? else { return Ok(()) };
         if passed {
             for id in &g.entries {
                 let mut e = entry(tx, id)?;
@@ -697,18 +697,14 @@ pub(crate) fn announce(tx: &mut Tx, t: &Test, pulls: Vec<u64>) -> Result<(), Fau
     }
 }
 /// Ends a test that has a result, and gives whether it passed.
-pub(crate) fn settle_test(tx: &mut Tx, repo: &Repo, t: &mut Test, retries: u32) -> Result<Option<bool>, Fault> {
+pub(crate) fn settle_test(tx: &mut Tx, t: &mut Test, retries: u32) -> Result<Option<bool>, Fault> {
     let passed = match t.verdict(retries) {
         Verdict::Passed => true,
         Verdict::Failed => false,
         _ => return Ok(None),
     };
     (t.ended, t.passed) = (Some(tx.now()), Some(passed));
-    if passed {
-        for c in t.checks.iter().filter(|c| c.before.is_none()) {
-            code::checks::report(tx, repo, t.tree, &c.name, true, &c.passed_in().unwrap_or_default())?;
-        }
-    } else {
+    if !passed {
         (others(tx)?.stop)(tx, &t.repo, &t.commit.to_string())?;
     }
     Ok(Some(passed))
@@ -843,6 +839,12 @@ pub fn result(tx: &mut Tx, repo: &str, commit: &str, check: &str, passed: bool, 
             c.redo = Some(run.into());
         }
         let unreliable = c.is_unreliable() && !before;
+        let retries = settings(tx, &t.repo, &t.branch)?.retries;
+        if passed && counts && c.verdict(retries) == Verdict::Passed {
+            // Whatever becomes of the rest, this passed on exactly these contents.
+            let repo = change::repo(tx, &t.repo)?;
+            code::checks::report(tx, &repo, t.tree, check, true, run)?;
+        }
         tx.put(&t)?;
         if unreliable {
             let e = Unreliable {

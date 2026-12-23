@@ -50,22 +50,19 @@ pub fn checks_for(v: &View, t: &Test, names: Vec<String>) -> Result<Vec<Check>, 
     Ok(out)
 }
 
-/// Whether a pass counts for a test. Whatever failed before for a pull request in it has to have
-/// been tried again, since that was queued (MQ-5).
+/// Whether a pass counts for a test. Whatever failed before in the same workflow, for a pull
+/// request in the test, has to have been tried again since that was queued (MQ-5).
 pub fn counts(v: &View, t: &Test, run: &str, at: u64) -> Result<bool, Fault> {
-    let mut pulls = Vec::new();
     for id in &t.entries {
         let e = crate::line::entry(v, id)?;
         for q in &e.pulls {
-            if !v.list::<Failure>(&(q.pull,), None, 1)?.items.is_empty() {
-                if at < e.at {
-                    return Ok(false);
-                }
-                pulls.push(q.pull);
+            match (others(v)?.covers)(v, run, q.pull)? {
+                Some(all) if !all || at < e.at => return Ok(false),
+                _ => {}
             }
         }
     }
-    Ok(pulls.is_empty() || (others(v)?.covers)(v, run, &pulls)?)
+    Ok(true)
 }
 /// What a pull request changes by itself, on top of `below` (MQ-5).
 pub fn own(v: &View, repo: &Repo, below: Oid, head: Oid) -> Result<String, Fault> {

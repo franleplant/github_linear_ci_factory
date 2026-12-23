@@ -139,13 +139,15 @@ pub fn cases(v: &View, workflow: &str, c: &Contents) -> Result<Vec<FailedCase>, 
     }
     Ok(all.into_iter().collect())
 }
-/// A run tries its own failures again by itself.
-fn covers(v: &View, run: &str, pulls: &[u64]) -> Result<bool, Fault> {
-    let Some(r) = v.get::<Run>(&run.to_owned())? else { return Ok(false) };
-    for pull in pulls {
-        if failed(v, *pull, &r.workflow, &r.id)?.iter().any(|c| !r.cases.contains(c)) {
-            return Ok(false);
-        }
+/// Whether a run tried again everything that failed for a pull request in its workflow. It tries
+/// its own failures again by itself. Gives nothing if nothing ever failed.
+fn covers(v: &View, run: &str, pull: u64) -> Result<Option<bool>, Fault> {
+    let Some(r) = v.get::<Run>(&run.to_owned())? else {
+        let failed = v.list::<Failure>(&(pull,), None, 1)?.items;
+        return Ok((!failed.is_empty()).then_some(false));
+    };
+    if v.list::<Failure>(&(pull, &r.workflow), None, 1)?.items.is_empty() {
+        return Ok(None);
     }
-    Ok(true)
+    Ok(Some(failed(v, pull, &r.workflow, &r.id)?.iter().all(|c| r.cases.contains(c))))
 }
