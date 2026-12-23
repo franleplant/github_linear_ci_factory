@@ -22,8 +22,11 @@ pub type Line = Sender<Result<Event, Infallible>>;
 const ANYWAY: Duration = Duration::from_secs(5);
 /// What happens within this time is passed on together.
 const TOGETHER: Duration = Duration::from_millis(50);
-/// How many log records are read at once.
+/// How many log records are read at once for one who missed them, and for all who follow. The latter
+/// has to be enough when much happens, and costs little more, because what someone can see is looked
+/// up once for each place.
 pub const STRETCH: usize = 200;
+const TOGETHER_MOST: usize = 1000;
 
 /// Someone who follows, on one connection.
 pub struct Follower {
@@ -131,7 +134,7 @@ impl Live {
             };
             let who: Vec<(Actor, u64)> = present.iter().map(|(f, after)| (lock(&f.actor).clone(), *after)).collect();
             let (engine, org, now) = (Arc::clone(&self.engine), realm.clone(), (self.clock)());
-            let told = work(move || engine.tell(&org, &who, STRETCH, now)).await;
+            let told = work(move || engine.tell(&org, &who, TOGETHER_MOST, now)).await;
             let Ok(told) = told else {
                 drop(present);
                 next(&mut news).await;

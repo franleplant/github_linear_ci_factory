@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: imports
 
-Everything that can be done with imports. [The guide](../guide/imports.md) explains how it fits together.
+Everything that can be done with imports.
 
 ## Accept import
 
@@ -47,9 +47,6 @@ It answers:
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
 
-```sh
-plumbline imports accept $IMPORT --only-members # refused: a person confirms this in Plumbline
-```
 
 ## Import
 
@@ -93,9 +90,6 @@ It answers:
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
 
-```sh
-plumbline imports begin $IMPORT
-```
 
 ## Import conflicts
 
@@ -125,9 +119,6 @@ It answers:
 | `items` | list of {import, key, field, subject, ours, theirs} |  |
 | `next` | text | Optional. |
 
-```sh
-plumbline imports conflicts $IMPORT
-```
 
 ## Import
 
@@ -172,9 +163,6 @@ It answers:
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
 
-```sh
-plumbline imports get $IMPORT
-```
 
 ## What was found
 
@@ -204,9 +192,6 @@ It answers:
 | `items` | list of {key, what, title, by, at, url, subject} |  |
 | `next` | text | Optional. |
 
-```sh
-plumbline imports items $IMPORT
-```
 
 ## Imports
 
@@ -235,9 +220,6 @@ It answers:
 | `items` | list of {id, from, name, team, file, state, round, by, at, changed_at, counts, total, written, missed, problem, accepted, elsewhere, next} |  |
 | `next` | text | Optional. |
 
-```sh
-plumbline imports list
-```
 
 ## Match person
 
@@ -269,9 +251,6 @@ It answers:
 | `matched` | no\|email\|chosen |  |
 | `stand_in` | text | Optional. The member without access who stands for them here, so that what they wrote has an author. |
 
-```sh
-plumbline imports match-person beads:ada --member $ADA
-```
 
 ## Not imported
 
@@ -301,9 +280,6 @@ It answers:
 | `items` | list of {key, part, why, instead} |  |
 | `next` | text | Optional. |
 
-```sh
-plumbline imports missed $IMPORT
-```
 
 ## Imported from
 
@@ -331,9 +307,6 @@ It answers:
 |---|---|---|
 | `from` | list of {service, key, url, at} |  |
 
-```sh
-plumbline imports of ticket:$TICKET
-```
 
 ## People in an import
 
@@ -363,9 +336,6 @@ It answers:
 | `items` | list of {key, name, email, member, matched, stand_in} |  |
 | `next` | text | Optional. |
 
-```sh
-plumbline imports people $IMPORT
-```
 
 ## Repeat import
 
@@ -409,10 +379,6 @@ It answers:
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
 
-```sh
-plumbline imports repeat $IMPORT --file $FILE
-plumbline imports repeat $IMPORT
-```
 
 ## Settle conflict
 
@@ -435,9 +401,6 @@ It takes:
 | `field` | text |  |
 | `take` | ours\|theirs |  |
 
-```sh
-plumbline imports settle-conflict $IMPORT bd-1 title theirs
-```
 
 ## Import sources
 
@@ -459,9 +422,6 @@ It answers:
 |---|---|---|
 | `sources` | list of {from, name, brings, how, files} |  |
 
-```sh
-plumbline imports sources
-```
 
 ## Read import
 
@@ -507,9 +467,6 @@ It answers:
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
 
-```sh
-IMPORT=$(plumbline imports start beads core --file $FILE --only id)
-```
 
 ## Stop import
 
@@ -551,7 +508,3 @@ It answers:
 | `accepted` | {by, at, round, only_members, count, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
-
-```sh
-plumbline imports stop $IMPORT
-```
