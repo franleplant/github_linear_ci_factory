@@ -2,7 +2,6 @@
 //! (FAC-5). `workflows::hands` brings what it wants done to a runner.
 
 use crate::definition::{Definition, Hand};
-use crate::ops::Agent;
 use crate::talk::{Tool, Use};
 use crate::work::Session;
 use kernel::{Fault, Member, Scope, View};
@@ -101,12 +100,12 @@ pub fn wants(hands: &[Hand], what: &Use) -> Option<Result<What, String>> {
 
 /// The machine it works on, and who it is there.
 pub(crate) fn lent(v: &View, s: &Session) -> Result<Option<Lent>, Fault> {
-    let Some(d) = v.get::<Agent>(&s.agent)?.map(|a| a.definition) else { return Ok(None) };
+    let Some(d) = s.definition(v)? else { return Ok(None) };
     let name = v.get::<Member>(&s.agent)?.map_or_else(|| s.agent.clone(), |m| m.name);
     Ok(Some(Lent {
         member: s.agent.clone(),
         name,
-        caps: d.caps(),
+        caps: if s.rehearses { crate::compare::only_looks(v, d.caps()) } else { d.caps() },
         image: d.machine.image.filter(|i| !i.trim().is_empty()),
         size: d.machine.size,
     }))

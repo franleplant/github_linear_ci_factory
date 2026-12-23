@@ -41,36 +41,49 @@ plumbline agents versions $TRIAGE
 plumbline agents get $TRIAGE --version 1
 ```
 
+## Have one written for you
+
+Say what you want in your own words. A model writes the text, Plumbline checks it, and nothing is saved until you save it. This needs a [provider](providers.md).
+
+```sh
+plumbline providers connect anthropic --name "Claude" --key an-api-key
+DRAFT=$(plumbline agents draft agent "Answer questions about our refund rules" --only id)
+plumbline agents get-draft $DRAFT
+```
+
+`agents draft workflow` does the same for a [workflow](workflows.md), and `--text` gives it something to change instead of starting anew.
+
+## Give one a task
+
+A task of its own needs no workflow. The agent can do no more for you than you could, and tells how it went.
+
+```sh
+plumbline agents assign $TRIAGE "Find tickets about the same thing" --place team:core --dollars 0.2
+```
+
 ## Start from a ready-made one
 
-Some workflows come with the product, with the agents that work in them. They are yours to change once you add them, and they start nothing until you turn them on.
+Some workflows come with the product, with the agents that work in them. Once added, they are yours to change. They start nothing until you turn them on.
 
 ```sh
 plumbline agents ready-made
-plumbline agents add-ready-made triage --team team:core
+plumbline agents add-ready-made goal-to-tickets --team team:core
 ```
 
 If the answer lists places under `waits for`, someone who manages those has to give the agents access first.
 
-## Give one a task
+## See what they do
 
-You can start an agent on a task of its own, without a workflow. It can do no more for you than you could, and tells you how it went.
-
-```sh
-plumbline agents assign Triage "Find tickets about the same thing" --place team:core --dollars 0.5
-```
-
-## See all of the work
-
-The flow shows the work of every workflow at once: what waits, what runs, what waits for a person, and what is done, with what it cost.
+`flow` shows the work in every place you can see, from what waits to what is done. `quality` shows what became of an agent's changes: how many were merged, taken back or abandoned, and what each merged one cost.
 
 ```sh
-plumbline agents flow --days 30
+plumbline agents flow --days 14
+plumbline agents quality --agent $TRIAGE
 ```
 
-## Look after what one remembers
+## See what one remembers
 
-An agent keeps what it learned from one task to the next, with where each thing came from. You can correct an entry, or make it forget one or all of them.
+An agent keeps what it learned from one task to the next, with where each thing came from. You see what comes from places you can read. You can correct an entry, or make it forget one or all of them.
 
 ```sh
 plumbline agents memory $TRIAGE
@@ -82,6 +95,16 @@ There is nothing to correct yet in this example. What an agent learned from outs
 
 ```sh
 plumbline agents accept-memory $TRIAGE k3f9a   # refused
+```
+
+## Compare two versions
+
+`agents compare` has two versions of an agent do the same past tasks again. They only rehearse, so nothing they do is kept. It takes at least 10 finished tasks to say which one is better.
+
+```sh
+COMPARISON=$(plumbline agents compare $TRIAGE 1 2 --most 10 --only id)
+plumbline agents comparison $COMPARISON
+plumbline agents comparisons $TRIAGE
 ```
 
 ## Stop all of them at once

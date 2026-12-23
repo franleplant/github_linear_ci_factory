@@ -127,6 +127,18 @@ pub fn may_recall(kept: Kept, untrusted_run: bool) -> bool {
     kept.all_can_read && (!kept.untrusted || kept.accepted || untrusted_run)
 }
 
+/// What one thing that a person did adds to the time they spent, in milliseconds, given when they
+/// last did something about the same work. Things less than half an hour apart are taken as one
+/// stretch of time, and one alone as 5 minutes (FAC-22).
+pub fn attention(last: Option<u64>, now: u64) -> u64 {
+    const ALONE: u64 = 5 * 60_000;
+    const STRETCH: u64 = 30 * 60_000;
+    match last.and_then(|l| now.checked_sub(l)) {
+        Some(gap) if gap < STRETCH => gap,
+        _ => ALONE,
+    }
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;
@@ -168,6 +180,17 @@ mod proofs {
                 assert!(!is_awaited(kani::any(), out + 1, n));
             }
         }
+    }
+
+    /// FAC-22. All cases: the time counted for someone is never longer than the time that passed
+    /// since they last did something, so in total at most 5 minutes more than from first to last.
+    #[kani::proof]
+    fn attention_is_not_counted_twice() {
+        let (last, now): (u64, u64) = (kani::any(), kani::any());
+        if last <= now {
+            assert!(attention(Some(last), now) <= now - last);
+        }
+        assert!(attention(None, now) == 5 * 60_000);
     }
 
     /// All cases: an agent that ended does nothing more.

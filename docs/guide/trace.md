@@ -1,6 +1,6 @@
 # Trace
 
-A trace leads from a request to what came of it: its tickets, runs, pull requests, and merge.
+A trace leads from a request to what came of it: its tickets, runs, pull requests, evidence, merge, and release. If a ticket was made from a message, the trace begins there.
 
 ```sh
 COAST=$(plumbline tickets create core "Ships must see the coast at night" --only id)

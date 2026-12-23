@@ -71,7 +71,7 @@ It answers:
 | `waits_for` | list of text | Places its agents cannot reach yet, because you do not manage them. Someone who does can give them access. |
 
 ```sh
-plumbline agents add-ready-made triage --team team:core
+plumbline agents add-ready-made goal-to-tickets --team team:core
 ```
 
 ## Assign a task to an agent
@@ -117,6 +117,7 @@ It answers:
 | `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
 | `untrusted` | yes or no | It has executed or read untrusted content. |
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
+| `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
 | `pause` | {cause, by, at, until, was_cancelling} | Optional. |
 | `created_at` | number |  |
@@ -132,7 +133,7 @@ It answers:
 | `alarm` | number | Optional. When it next looks at its own time limits. |
 
 ```sh
-plumbline agents assign Triage "Find tickets about the same thing" --place team:core --dollars 0.5
+plumbline agents assign $TRIAGE "Find tickets about the same thing" --place team:core --dollars 0.2
 ```
 
 ## Check an agent
@@ -164,6 +165,112 @@ It answers:
 
 ```sh
 plumbline agents check --text - < triage.toml
+```
+
+## Compare versions of an agent
+
+Has two versions of an agent do the same past tasks again, to compare how they went, what they cost and how long they took. They only rehearse: nothing they do is kept. It costs what the models cost, for each version and task.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_compare` |
+| Command line | `plumbline agents compare` |
+| API | `POST /api/v1/ORGANIZATION/agents.compare` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text | Its identifier or its name. |
+| `first` | number | The versions to compare. |
+| `second` | number |  |
+| `tasks` | list of text | Optional. Runs whose tasks they do again. The agent's latest ones, if left out. |
+| `most` | number | Optional. How many of the latest tasks, up to 100. 20 if left out. |
+| `dollars` | number | Optional. The most that one version may spend on one task. What the agent may spend, if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `agent` | text |  |
+| `first` | number | The versions that are compared. |
+| `second` | number |  |
+| `by` | text |  |
+| `at` | number |  |
+| `tasks` | list of {past, first, second, judged} |  |
+
+```sh
+COMPARISON=$(plumbline agents compare $TRIAGE 1 2 --most 10 --only id)
+```
+
+## Comparison of two versions
+
+How two versions of an agent did on the same past tasks: how each task went, what it cost and how long it took. It says how many tasks count, and names a better version only if there were enough.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_comparison` |
+| Command line | `plumbline agents comparison` |
+| API | `POST /api/v1/ORGANIZATION/agents.comparison` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `comparison` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `agent` | text |  |
+| `first` | number |  |
+| `second` | number |  |
+| `by` | text |  |
+| `at` | number |  |
+| `counted` | number | How many tasks both versions finished. Only these count. |
+| `open` | number | Tasks that are still being done. |
+| `hidden` | number | Tasks left out because you cannot read all that was read for them. |
+| `totals` | list of {done, partly, failed, cost, time} |  |
+| `outcome` | {first, second, same, verdict} | By how each went, as the agent says or as a person judged it. |
+| `cost` | {first, second, same, verdict} | Only tasks that neither version failed. |
+| `time` | {first, second, same, verdict} |  |
+| `tasks` | list of {past, task, first, second, judged} |  |
+
+```sh
+plumbline agents comparison $COMPARISON
+```
+
+## Comparisons of an agent
+
+Which versions of an agent were compared with each other, the latest first.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_comparisons` |
+| Command line | `plumbline agents comparisons` |
+| API | `POST /api/v1/ORGANIZATION/agents.comparisons` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text | Its identifier. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {id, first, second, tasks, by, at} | The latest first. |
+
+```sh
+plumbline agents comparisons $TRIAGE
 ```
 
 ## Correct what an agent remembers
@@ -203,6 +310,41 @@ It answers:
 plumbline agents correct-memory $TRIAGE k3f9a "Payments are in the repository shop"   # refused
 ```
 
+## Write from a description
+
+Has a model write a workflow or an agent from what you want in your own words, or change one you have. It takes a moment: read it with agents.get_draft. Nothing is saved until you save the text.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_draft` |
+| Command line | `plumbline agents draft` |
+| API | `POST /api/v1/ORGANIZATION/agents.draft` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `what` | workflow\|agent |  |
+| `wish` | text | What it should do, or what should change, in your words. |
+| `text` | text | Optional. The text to change. Leave out for something new. |
+| `place` | text | Optional. Where a workflow belongs, such as `team:core`. Not for an agent. |
+| `model` | text | Optional. The model that writes it, such as `claude-opus-5-6`. The organization's first one if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `state` | writing\|ready\|unclear\|failed |  |
+| `text` | text | What it wrote, once it is ready. It is not saved. |
+| `said` | text | What the model says about it, or why there is no text. |
+| `model` | text | The model that writes it. |
+| `cost` | number | What it cost so far, in millionths of a dollar. |
+
+```sh
+DRAFT=$(plumbline agents draft agent "Answer questions about our refund rules" --only id)
+```
+
 ## Flow of work
 
 All work of all workflows at once: what is waiting, running, blocked on a person and done, with how much ended, what failed and what it cost.
@@ -232,7 +374,7 @@ It answers:
 | `cut` | yes or no | There was more than could be counted, so the numbers are too low. |
 
 ```sh
-plumbline agents flow --days 30
+plumbline agents flow --days 14
 ```
 
 ## Make an agent forget
@@ -297,6 +439,72 @@ It answers:
 ```sh
 plumbline agents get $TRIAGE --version 1
 ```
+
+## Read a draft
+
+What became of a workflow or an agent that you had written from a description.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_get_draft` |
+| Command line | `plumbline agents get-draft` |
+| API | `POST /api/v1/ORGANIZATION/agents.get_draft` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `draft` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `state` | writing\|ready\|unclear\|failed |  |
+| `text` | text | What it wrote, once it is ready. It is not saved. |
+| `said` | text | What the model says about it, or why there is no text. |
+| `model` | text | The model that writes it. |
+| `cost` | number | What it cost so far, in millionths of a dollar. |
+
+```sh
+plumbline agents get-draft $DRAFT
+```
+
+## Judge a task
+
+Says which version did a task better, after reading what both did. That counts instead of how the agents say it went.
+
+A person has to confirm it with their own sign-in.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_judge` |
+| Command line | `plumbline agents judge` |
+| API | `POST /api/v1/ORGANIZATION/agents.judge` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `comparison` | text |  |
+| `task` | text | The run that did the task in the past. |
+| `better` | first\|second\|same | Optional. Which did it better. Leave it out to go by what the agents say again. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `agent` | text |  |
+| `first` | number | The versions that are compared. |
+| `second` | number |  |
+| `by` | text |  |
+| `at` | number |  |
+| `tasks` | list of {past, first, second, judged} |  |
+
 
 ## Lift emergency stop
 
@@ -377,6 +585,41 @@ It answers:
 
 ```sh
 plumbline agents memory $TRIAGE
+```
+
+## Quality of work
+
+What became of the changes that a workflow or an agent made: how many were merged, taken back, sent back by a reviewer or abandoned, about how much time people spent on them, and what a merged change cost. Only work in places you can read is counted.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_quality` |
+| Command line | `plumbline agents quality` |
+| API | `POST /api/v1/ORGANIZATION/agents.quality` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text | Optional. Either a workflow, or an agent. |
+| `agent` | text | Optional. |
+| `weeks` | number | Optional. How far to look back, up to 52. 12 if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `total` | {runs, cost, open, merged, reverted, abandoned, sent_back, human} |  |
+| `cost_of_merged` | number | Optional. What everything cost for each change that was merged and stayed, in millionths of a dollar. Absent if there is none. |
+| `weeks` | list of {until, quality} | Oldest first. Work counts in the week in which it began. |
+| `versions` | list of {version, quality} | Latest first. |
+| `changes` | list of {subject, place, run, workflow, version, agent, agent_version, became, sent_back, human, seen, at} | The latest changes. |
+| `cut` | yes or no | There was more than could be counted. |
+
+```sh
+plumbline agents quality --agent $TRIAGE
 ```
 
 ## Ready-made workflows

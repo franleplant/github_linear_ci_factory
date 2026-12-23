@@ -67,6 +67,18 @@ compare.
 | `merge.land` | `count`: how many entries from the front |
 | `evidence.headline` | `version`; `evidence`: list of `level`, `outcome`, `origin`, `version`, `inputs`, and optional flags |
 | `access.allowed` | `action`, `level` (`null` for no access to a private object), `person` |
+| `rule.propose` | `rule`, `text` (nothing to remove the rule), `reason` (whether one was given). All `rule` and `flag` requests need `actor`, and take `person` and `level` as above |
+| `rule.amend` | `proposal` (its place in the list, from 0), `text` |
+| `rule.agree` | `proposal`, `text`: what the person was shown |
+| `flag.raise` | `runs`: every run involved |
+| `flag.close` | `flag` (its place in the list, from 0), `harmless` (or a problem), `sponsor` (whether they sponsor an agent involved), `reason`. Also to change the outcome later |
+| `flag.accept` | `flag`, `version`, `sponsor`: after a problem, a person accepts this version as repaired |
+| `flag.hold` | `on`: whether policy holds the results of flagged runs |
+| `flag.other` | `on`: whether policy wants someone other than a sponsor to decide about flags |
+| `flag.release` | `version`, `runs`: every run that had a part in it, helpers too. Refused as `held` unless each flag on them is harmless, or was a problem and this version was accepted |
+| `org.found` | `founder`; `agents`: every member to come who is an agent |
+| `org.set` | `member`, `role` (`out`, `member`, `manage`, `owner`), `by` (`person`, `program`, `provider`). Invites, promotes, demotes, removes and leaves. Needs `actor` |
+| `org.delete` | `by`. Needs `actor` |
 | `life.move` | `table`, `from`, `to` |
 | `life.tables` | none |
 
