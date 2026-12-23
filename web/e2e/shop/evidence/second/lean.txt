@@ -1,0 +1,3 @@
+never_more_than_paid : ∀ (o : Order) (asked : List Nat),
+  o.refunded ≤ o.paid → (List.foldl refund o asked).refunded ≤ o.paid
+'never_more_than_paid' depends on axioms: [propext]

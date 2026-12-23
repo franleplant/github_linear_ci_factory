@@ -8,7 +8,6 @@ import { EntryState, lineAt, queueOf, titleOfEntry } from "./state";
 export const queue: Area = {
   path: "queue",
   name: t("Merge queues"),
-  short: t("Queues"),
   icon: GitMerge,
   key: "q",
   page: lazy(() => import("./Queues").then((m) => ({ default: m.Queues }))),
