@@ -82,6 +82,7 @@ export function OneTeam() {
             can_manage && (
               <FormButton
                 op="access.change_team"
+                editing={place.scope}
                 input={(form) => ({ team: handle, name: String(form.get("name")), visibility: String(form.get("visibility")) as VisibilityName })}
               >
                 <TextField name="name" label={t("Name")} required autoFocus defaultValue={place.name} maxLength={100} />

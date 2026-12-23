@@ -343,7 +343,7 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
 }
 
 function Actions(p: { detail: Detail; mine: number | undefined }) {
-  const { ticket: x, version } = p.detail;
+  const { ticket: x } = p.detail;
   const flow = useFlow(x.team);
   const start = useStart();
   const { mine } = p;
@@ -357,7 +357,7 @@ function Actions(p: { detail: Detail; mine: number | undefined }) {
         label={t("Edit")}
         submit={t("Save")}
         icon={<Pencil aria-hidden="true" />}
-        editing={{ subject: `ticket:${x.id}`, version }}
+        editing={`ticket:${x.id}`}
         input={(form) => ({ ticket: x.id, ...fieldsOf(form), clear: cleared(form) })}
       >
         <TicketFields flow={flow} ticket={x} />

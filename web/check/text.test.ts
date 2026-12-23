@@ -36,6 +36,13 @@ test("every form of a plural is given to translators", () => {
   assert.deepEqual(check('plural(n, { one: "{n} ticket", other: "{n} tickets" })', "a.ts").texts, ["{n} ticket", "{n} tickets"]);
 });
 
+test("a form that replaces something says what it edits", () => {
+  const form = (rest: string) => check(`const a = <FormButton op="teams.change" ${rest} />;`, "a.tsx").problems.length;
+  assert.equal(form(""), 1);
+  assert.equal(form('editing="team:core"'), 0);
+  assert.equal(check('const a = <FormButton op="teams.create" />;', "a.tsx").problems.length, 0);
+});
+
 test("words we do not use are found", () => {
   for (const text of ["Close issue", "Open a PR", "Pipeline failed", "Saved successfully", "Oops, try again", "Invalid title", "Saving…"]) assert.equal(wordsIn(text).length, 1, text);
   assert.deepEqual(wordsIn("Open a pull request for this ticket."), []);

@@ -48,6 +48,9 @@ const READ = new Set(["label", "title", "placeholder", "alt", "aria-label", "ari
 const FIELD = new Set(["input", "select", "textarea", "TextField", "SelectField", "CheckField", "Picker", "ComboBox"]);
 const letters = (s: unknown): s is string => typeof s === "string" && /\p{L}{2}/u.test(s);
 
+/** Operations that replace something others can change too. */
+const EDITS = /^(?!account\.).*\.(set|change|update|edit|correct|rename)(_|$)/;
+
 export function check(code: string, file: string): { problems: string[]; texts: string[] } {
   const problems: string[] = [];
   const texts: string[] = [];
@@ -77,6 +80,10 @@ export function check(code: string, file: string): { problems: string[]; texts: 
     if (x.type === "JSXText" && letters(x.value)) raw(x, x.value);
     if (x.type === "JSXElement") {
       const name = (x.openingElement as { name: { name?: string } }).name.name ?? "";
+      const given = ((x.openingElement as Any).attributes as Any[]).map((a) => [String((a.name as Any)?.name), (a.value as Any | null)?.value] as const);
+      const op = given.find(([n]) => n === "op")?.[1];
+      if ((name === "Form" || name === "FormButton") && typeof op === "string" && EDITS.test(op) && !given.some(([n]) => n === "editing"))
+        say(x, `${op} changes what is there, so two people could overwrite each other. Say what it edits: editing="ticket:…".`);
       walk(x.openingElement, name);
       for (const c of x.children as Any[]) {
         if (c.type === "JSXExpressionContainer") shown(c.expression);

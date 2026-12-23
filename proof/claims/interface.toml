@@ -144,3 +144,12 @@ covers = "code"
 file = "web/e2e/ui.spec.ts"
 check = "what cannot be undone says so, and what it does, before it is confirmed"
 limits = "One action, removing a template. Forms for such operations carry a sentence instead of a second question, which no script opens yet. MCP and the command line are not covered."
+
+[[claim]]
+supports = ["QUAL-10"]
+claim = "A form that says what it edits never overwrites a change its person has not seen, in any area. Where the form cannot show the change it says that there was one, and saves only when asked again."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/ui.spec.ts"
+check = "forms in every area keep what others change, also where only the server can notice"
+limits = "A team and a template. That every form says what it edits is checked by the names of operations (`web/check/text.ts`), so one with an unusual name could be missed. Agents have to send `expect` themselves."

@@ -1,6 +1,6 @@
 // The only file that talks to the server, so everything the screen can do is an operation, and
 // every operation is also an MCP tool (G15). `scripts/check.sh` fails if another file calls fetch.
-import { type QueryKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryKey, hashKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { fromServer, t } from "../text";
 import { type OpName, type Ops, ops } from "./ops.gen";
@@ -71,7 +71,10 @@ export function whenPersonNeeded(confirm: Confirming): void {
   confirmed = confirm;
 }
 
-async function ask(op: OpName, input: unknown, asking: Asking & { preview?: boolean }): Promise<{ output: unknown; events: Happening[] }> {
+/** `seq` is the position of the log at which it was read or done. */
+type Reply = { output: unknown; events: Happening[]; seq: number };
+
+async function ask(op: OpName, input: unknown, asking: Asking & { preview?: boolean }): Promise<Reply> {
   const headers: Record<string, string> = {};
   if (asking.key) headers["idempotency-key"] = asking.key;
   if (asking.expect) headers["expect-version"] = `${asking.expect.subject}@${asking.expect.version}`;
@@ -79,10 +82,10 @@ async function ask(op: OpName, input: unknown, asking: Asking & { preview?: bool
   // What is about one's own account is in no organization.
   const path = `/api/${org() || "-"}/${op}`;
   try {
-    return (await send(path, input, headers)) as { output: unknown; events: Happening[] };
+    return (await send(path, input, headers)) as Reply;
   } catch (e) {
     if (!(e instanceof Refused && e.refusal.code === "needs_person" && (await confirmed()))) throw e;
-    return (await send(path, input, headers)) as { output: unknown; events: Happening[] };
+    return (await send(path, input, headers)) as Reply;
   }
 }
 
@@ -103,16 +106,36 @@ export const org = (): string => {
 export const lastOrg = (): string => localStorage.getItem("org") ?? "";
 export const rememberOrg = (): void => localStorage.setItem("org", org());
 
+/** The position of the log at which each read was last made. */
+const readAt = new Map<string, number>();
+
 /** What a view shows. It stays current by itself while `useLive` is mounted. */
 export function useRead<O extends OpName>(op: O, input: Ops[O]["input"], enabled = true) {
   return useQuery<Ops[O]["output"], Refused>({
     queryKey: [op, input] as QueryKey,
-    queryFn: () => call(op, input),
+    queryFn: async ({ queryKey }) => {
+      const reply = await ask(op, input, {});
+      readAt.set(hashKey(queryKey), reply.seq);
+      return reply.output as Ops[O]["output"];
+    },
     retry: (_, e) => again(e),
     retryDelay: (n) => Math.min(500 * 2 ** n, 5000),
     networkMode: "always",
     enabled,
   });
+}
+
+/** How far what is on screen is current for certain, and a way to read all of it again. */
+export function useCurrent(): { at: () => number | undefined; refresh: () => Promise<void> } {
+  const client = useQueryClient();
+  return {
+    at: () => {
+      const reads = client.getQueryCache().findAll({ type: "active", predicate: (q) => q.state.status === "success" });
+      const known = reads.flatMap((q) => readAt.get(q.queryHash) ?? []);
+      return known.length ? Math.min(...known) : undefined;
+    },
+    refresh: () => client.invalidateQueries(),
+  };
 }
 
 /** Carries out any action. A lost reply is retried with the same key, so it never happens twice. */
@@ -136,9 +159,9 @@ export function useStart(): <O extends OpName>(op: O, input: Ops[O]["input"], as
 }
 
 /** One action, and how it is going. */
-export function useAct<O extends OpName>(op: O, asking: Pick<Asking, "expect"> = {}) {
+export function useAct<O extends OpName>(op: O, asking: () => Pick<Asking, "expect"> = () => ({})) {
   const start = useStart();
-  return useMutation<Ops[O]["output"], Refused, Ops[O]["input"]>({ mutationFn: (input) => start(op, input, asking), networkMode: "always" });
+  return useMutation<Ops[O]["output"], Refused, Ops[O]["input"]>({ mutationFn: (input) => start(op, input, asking()), networkMode: "always" });
 }
 
 /** What an action would do, without doing it (MCP-10). */

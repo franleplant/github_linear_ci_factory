@@ -54,6 +54,7 @@ function TemplateForm(p: { team: string; template?: Template; onDone: (x: Templa
   return (
     <Form
       op="templates.save"
+      editing={x && `template:${x.id}`}
       input={(form) => ({
         template: x?.id ?? null,
         team: p.team,
