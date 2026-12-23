@@ -141,7 +141,7 @@ pub enum Condition {
     Unattended {
         policy: String,
         version: u64,
-        set_by: String,
+        set_by: kernel::Author,
     },
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]

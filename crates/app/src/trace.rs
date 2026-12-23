@@ -190,7 +190,7 @@ fn message(v: &View, m: Message) -> Result<Option<Around>, Fault> {
         title: ::chat::text::excerpt(&m.text, 120),
         what: "Asked for in Talk".into(),
         state: TraceState::Good,
-        by: Some(Author { member: m.by, client: m.client, run: None }),
+        by: Some(m.author()),
         at: m.at,
     };
     Ok(Some(Around { items: vec![asked], after: m.became, ..Around::default() }))
