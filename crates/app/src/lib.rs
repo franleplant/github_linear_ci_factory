@@ -1,6 +1,7 @@
 //! The whole product as one registry. Adding an area is one line here and one in `Cargo.toml`.
 
 mod checks;
+mod pulls;
 
 use files::store::Files;
 use kernel::Engine;
@@ -15,6 +16,7 @@ pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
         .with(code::packs::Packs::new(files.clone()))
         .with(files)
         .with(Repositories(Arc::new(checks::Trust)))
+        .with(pulls::others())
 }
 
 pub fn registry() -> Registry {
@@ -23,6 +25,7 @@ pub fn registry() -> Registry {
     let r = files::register(r);
     let r = tickets::register(r);
     let r = code::register(r);
+    let r = pulls::connect(::pulls::register(r));
     let r = r.reaction(checks::on_branch).reaction(checks::on_check);
     let r = workflows::register(r);
     agents::register(r)

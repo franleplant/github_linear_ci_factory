@@ -1,0 +1,61 @@
+//! What pull requests ask of other areas. Areas do not depend on each other, so `crates/app`
+//! fills these in. Each is read as the system, for deciding.
+
+use crate::model::Pull;
+use code::model::Rule;
+use kernel::*;
+use std::collections::BTreeMap;
+
+/// What the evidence on a pull request comes to.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Evidence {
+    /// What each branch rule still asks for, by the rule's identifier.
+    pub unmet: BTreeMap<String, Vec<Unmet>>,
+    /// The evidence that is on the pull request now.
+    pub shown: Vec<String>,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct Unmet {
+    /// A plain sentence.
+    pub text: String,
+    /// The operation that settles it, and what to give it.
+    pub resolve: Option<(String, serde_json::Value)>,
+    /// A person has to decide, such as whether a weakened check is all right. Otherwise the author
+    /// has to supply something.
+    pub needs_person: bool,
+}
+
+/// Something else that has to be finished first.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wait {
+    /// As events name it, such as `ticket:k3f9`.
+    pub on: String,
+    pub scope: Scope,
+}
+
+type Enqueue = fn(&mut Tx, &Pull, &Actor) -> Result<(), Fault>;
+#[derive(Clone, Copy)]
+pub struct Others {
+    pub evidence: fn(&View, &Pull, &[Rule]) -> Result<Evidence, Fault>,
+    /// What it waits on through the tickets it closes (TKT-7).
+    pub waits: fn(&View, &Pull) -> Result<Vec<Wait>, Fault>,
+    /// The run that started a run, if one did.
+    pub started_by: fn(&View, &str) -> Result<Option<String>, Fault>,
+    /// Puts it in the merge queue, for whoever asked.
+    pub enqueue: Option<Enqueue>,
+}
+impl Default for Others {
+    /// While nobody answers, no evidence is there.
+    fn default() -> Self {
+        Others { evidence: none_yet, waits: |_, _| Ok(vec![]), started_by: |_, _| Ok(None), enqueue: None }
+    }
+}
+fn none_yet(_: &View, _: &Pull, rules: &[Rule]) -> Result<Evidence, Fault> {
+    let asks = rules.iter().filter(|r| !r.rule.evidence.is_empty());
+    let text = "This branch asks for evidence, and there is none yet.".to_owned();
+    let unmet = asks.map(|r| (r.id.clone(), vec![Unmet { text: text.clone(), resolve: None, needs_person: false }]));
+    Ok(Evidence { unmet: unmet.collect(), shown: vec![] })
+}
+pub(crate) fn others(v: &View) -> Result<Others, Fault> {
+    v.service::<Others>().copied()
+}
