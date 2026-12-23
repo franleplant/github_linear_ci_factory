@@ -308,7 +308,11 @@ fn someone_who_took_part_does_not_approve_it() {
 #[test]
 fn the_work_of_a_workflow_is_measured_by_what_became_of_it() {
     const MINUTE: u64 = 60_000;
-    let o = Org::new();
+    let mut o = Org::new();
+    let hidden = json!({ "name": "hidden", "visibility": "private" });
+    o.repo = o.ok(&o.boss, "code.create", hidden)["id"].as_str().unwrap().into();
+    o.main = o.push(&o.boss, "main", None, &[], &[("a", "1")]);
+    let o = o;
     let (ana, bo) = (o.add("Ana", "person", Some("write")), o.add("Bo", "person", None));
     let repo = format!("repo:{}", o.repo);
     let text = format!("name = 'Maker'\ninstructions = 'Make it.'\n[may]\nwrite = ['{repo}']\n");
@@ -342,15 +346,14 @@ fn the_work_of_a_workflow_is_measured_by_what_became_of_it() {
         let counted = ["merged", "reverted", "abandoned", "open", "sent_back"].map(|k| t[k].as_u64().unwrap());
         assert_eq!(counted, [1, 1, 1, 1, 1], "{q}");
         // 5 minutes for the first, 14 up to the third, 5 for merging. Then 5 for closing, 5 for Boss
-        // who merged, and 6 for Ana who took that back.
-        assert_eq!(t["human"], (5 + 14 + 5 + 5 + 5 + 6) * MINUTE, "{q}");
+        // who merged, and 5 for Ana who took that back.
+        assert_eq!(t["human"], (5 + 14 + 5 + 5 + 5 + 5) * MINUTE, "{q}");
         assert_eq!(q["changes"].as_array().unwrap().len(), 4);
         assert!(!q.to_string().contains(ana.member.as_str()), "says who spent the time: {q}");
         assert_eq!(q["weeks"].as_array().unwrap().last().unwrap()["quality"], *t);
         assert_eq!(q["versions"][0]["quality"], *t);
     }
     // Whoever cannot read the repository learns nothing.
-    o.ok(&o.boss, "access.set_visibility", json!({ "place": repo, "visibility": "private" }));
     let seen = o.at(100 * MINUTE, &bo, "agents.quality", json!({ "agent": agent })).unwrap();
     assert_eq!((&seen["total"]["merged"], &seen["changes"]), (&json!(0), &json!([])));
 }

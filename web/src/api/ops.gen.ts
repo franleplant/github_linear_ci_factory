@@ -281,6 +281,7 @@ export type Auto = {
   /** With all their limits, because it is still them who merges. */
   by: Actor;
 };
+export type Became = "merged" | "open" | "reverted" | "abandoned";
 export type Branch = {
   commit: Oid;
   /** It is where people start, and where pull requests go if nobody says otherwise. */
@@ -422,6 +423,26 @@ export type Change = {
   cancel: CancelIn;
 } | {
   reopen: Which;
+};
+/** A change that a run made, and what became of it. */
+export type ChangeByRun = {
+  agent?: string | null;
+  agent_version?: number | null;
+  at: number;
+  became: Became;
+  /** About how long people spent on it, in milliseconds, going by when they did something. */
+  human: number;
+  place: Scope;
+  run: string;
+  /** When each of them last did something. */
+  seen?: Record<string, number>;
+  /** How often a reviewer asked for changes. */
+  sent_back: number;
+  /** Such as `pull:12`. */
+  subject: string;
+  /** The version of the workflow. */
+  version: number;
+  workflow: string;
 };
 export type Changes = {
   files: (FileChange)[];
@@ -1847,6 +1868,30 @@ export type PutOffIn = {
   ticket: string;
   /** Milliseconds since 1970. Leave it out to take the date away. */
   until?: number | null;
+};
+export type Quality = {
+  abandoned: number;
+  /** In millionths of a dollar. */
+  cost: number;
+  /** About how long people spent on the changes, in milliseconds. */
+  human: number;
+  /** Merged, and not taken back. */
+  merged: number;
+  open: number;
+  reverted: number;
+  /** Runs or tasks that began. */
+  runs: number;
+  /** Changes for which a reviewer asked for more at least once. */
+  sent_back: number;
+};
+export type QualityVersion = {
+  quality: Quality;
+  version: number;
+};
+export type QualityWeek = {
+  quality: Quality;
+  /** The end of these 7 days. The last ones end now. */
+  until: number;
 };
 export type QueueCauseCount = {
   cause: QueueRemovalCause;
@@ -3942,6 +3987,26 @@ export interface Ops {
   items: (Remembered)[];
   /** Give this as `after` for more. */
   next?: number | null;
+} };
+  /** What became of the changes that a workflow or an agent made: how many were merged, taken back, sent back by a reviewer or abandoned, about how much time people spent on them, and what a merged change cost. Only work in places you can read is counted. */
+  "agents.quality": { input: {
+  agent?: string | null;
+  /** How far to look back, up to 52. 12 if left out. */
+  weeks?: number | null;
+  /** Either a workflow, or an agent. */
+  workflow?: string | null;
+}; output: {
+  /** The latest changes. */
+  changes: (ChangeByRun)[];
+  /** What everything cost for each change that was merged and stayed, in millionths of a dollar. Absent if there is none. */
+  cost_of_merged?: number | null;
+  /** There was more than could be counted. */
+  cut: boolean;
+  total: Quality;
+  /** Latest first. */
+  versions: (QualityVersion)[];
+  /** Oldest first. Work counts in the week in which it began. */
+  weeks: (QualityWeek)[];
 } };
   /** Workflows that you can add as they are, with the agents that work in them. Once added, they are yours to change. */
   "agents.ready_made": { input: Record<string, never>; output: {
@@ -9071,6 +9136,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agents.lift_stop": { title: "Lift emergency stop", about: "Lets agents work again. Runs that were paused stay paused unless you choose to continue them all.", query: false, destructive: false },
   "agents.list": { title: "Agents", about: "The agents of the organization: what each is for, the model it thinks with, and who answers for it.", query: true, destructive: false },
   "agents.memory": { title: "What an agent remembers", about: "What an agent keeps from one task to the next, and where each thing came from. You see what came only from places that you can read.", query: true, destructive: false },
+  "agents.quality": { title: "Quality of work", about: "What became of the changes that a workflow or an agent made: how many were merged, taken back, sent back by a reviewer or abandoned, about how much time people spent on them, and what a merged change cost. Only work in places you can read is counted.", query: true, destructive: false },
   "agents.ready_made": { title: "Ready-made workflows", about: "Workflows that you can add as they are, with the agents that work in them. Once added, they are yours to change.", query: true, destructive: false },
   "agents.save": { title: "Save agent", about: "Creates an agent from its text or its form, or saves a new version of one. You answer for an agent you create, and it can never do more than you can. Where you manage a place it asks for, it is given access there.", query: false, destructive: false },
   "agents.set_limit": { title: "Change an agent's limit", about: "Changes the most a working agent may cost in this step. The budgets of its run, workflow, team and organization still hold.", query: false, destructive: false },
