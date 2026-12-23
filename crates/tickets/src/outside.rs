@@ -101,6 +101,20 @@ pub fn changed(tx: &mut Tx, new: Outside) -> Result<(), Fault> {
     if was == new.finished { Ok(()) } else { ripple(tx, On::Outside(new.kind, new.id)) }
 }
 
+/// A new decision takes the place of one nobody made, so whatever waited on that one waits on this.
+pub fn replaced(tx: &mut Tx, on: OutsideKind, old: &str, new: &str) -> Result<(), Fault> {
+    let open = |o: Outside| (!o.finished).then_some(o);
+    if tx.get::<Outside>(&(on.name().into(), old.to_owned()))?.and_then(open).is_none() {
+        return Ok(());
+    }
+    let waiting = tx.by::<Await>("on", &(on.name(), old), None, usize::MAX)?.items;
+    for a in waiting {
+        tx.remove(&a)?;
+        tx.put(&Await { id: new.to_owned(), ..a })?;
+    }
+    Ok(())
+}
+
 /// What a repository tells whoever works in it was added or changed on its main branch.
 pub fn guidance_changed(tx: &mut Tx, new: &crate::context::Guidance) -> Result<(), Fault> {
     tx.put(new)
