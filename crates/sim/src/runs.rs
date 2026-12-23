@@ -5,8 +5,11 @@
 //! by asking the engine what it meant to do.
 
 use crate::faults::FaultyStore;
+use crate::mind::{Mind, hidden};
 use crate::rng::Rng;
 use crate::world::{self, World};
+use agents::talk::Minds;
+use agents::work::{Entry, How, Outcome as Report, Part, Phase, Session};
 use files::store::Files;
 use kernel::log::LogRecord;
 use kernel::log::sha256_hex;
@@ -44,6 +47,13 @@ pub struct Tally {
     pub cleaned_up: usize,
     pub emergencies: usize,
     pub not_cleaned_up: usize,
+    pub steered: usize,
+    pub agents_done: usize,
+    pub refused_things: usize,
+    pub fell_back: usize,
+    pub folded: usize,
+    pub unused_answers: usize,
+    pub answers: usize,
 }
 impl Tally {
     pub fn add(&mut self, o: Tally) {
@@ -66,6 +76,13 @@ impl Tally {
         self.cleaned_up += o.cleaned_up;
         self.emergencies += o.emergencies;
         self.not_cleaned_up += o.not_cleaned_up;
+        self.steered += o.steered;
+        self.agents_done += o.agents_done;
+        self.refused_things += o.refused_things;
+        self.fell_back += o.fell_back;
+        self.folded += o.folded;
+        self.unused_answers += o.unused_answers;
+        self.answers += o.answers;
     }
 }
 
@@ -103,12 +120,17 @@ fn random_workflow(rng: &mut Rng, name: usize) -> (Value, &'static str, bool) {
                 s["secrets"] = json!(["KEY"]);
             }
             0 | 1 => s["run"] = "make".into(),
-            5 => s["agent"] = json!({ "agent": "a", "task": "Look at {{ event.subject }}", "dollars": 0.2 }),
+            5 => {
+                s["agent"] = json!({ "agent": "a", "task": format!("Work {{{{ run.id }}}} s{i} on {{{{ event.data }}}}"), "dollars": 0.2 })
+            }
             2 | 3 => s["act"] = json!({ "op": "tickets.create", "input": { "team": "core" } }),
             _ => s["wait"] = json!({ "minutes": 1 + rng.below(3) }),
         }
         if s["wait"].is_null() && rng.one_in(3) {
             s["each"] = json!((0..rng.below(4)).map(|k| format!("i{k}")).collect::<Vec<_>>());
+        }
+        if s["agent"].is_object() && !s["each"].is_null() {
+            s["agent"]["task"] = format!("Work {{{{ run.id }}}} s{i} {{{{ each }}}}").into();
         }
         if s["act"].is_object() {
             // The title says which step of which run made it, so that a second one would show.
@@ -192,12 +214,14 @@ impl Network for Service {
         answer
     }
 }
-fn server(store: &Arc<FaultyStore>, service: &Arc<Service>) -> Engine {
+pub(crate) const MODEL_KEY: &str = "sk-stand-in-for-a-key";
+fn server(store: &Arc<FaultyStore>, service: &Arc<Service>, mind: &Arc<Mind>) -> Engine {
     let vault = Vault::new(vec![[9; 32]]).unwrap();
-    app::engine(store.clone(), Files::memory()).with(vault).with(Outside(service.clone()))
+    app::engine(store.clone(), Files::memory()).with(vault).with(Outside(service.clone())).with(Minds(mind.clone()))
 }
 
 struct Sim {
+    mind: Arc<Mind>,
     service: Arc<Service>,
     store: Arc<FaultyStore>,
     servers: [Engine; 2],
@@ -234,7 +258,7 @@ impl Sim {
         for _ in 0..most {
             let s = self.rng.below(2);
             if self.rng.one_in(30) {
-                self.servers[s] = server(&self.store, &self.service);
+                self.servers[s] = server(&self.store, &self.service, &self.mind);
             }
             let e = &self.servers[s];
             let mut did = false;
@@ -264,10 +288,12 @@ pub fn run(seed: u64, steps: usize) -> Tally {
     let mut rng = Rng(seed);
     let store = Arc::new(FaultyStore::new(seed ^ 0x77, [0, 4, 12][rng.below(3)]));
     let service = Arc::new(Service { rng: Mutex::new(Rng(seed ^ 0x55)), seen: Mutex::default() });
-    let servers = [server(&store, &service), server(&store, &service)];
+    let mind = Arc::new(Mind::new(seed ^ 0x33));
+    let servers = [server(&store, &service, &mind), server(&store, &service, &mind)];
     let World { owner, .. } = world::found(&servers[0], REALM);
     let boss = Actor::member(&owner, "api");
     let mut sim = Sim {
+        mind,
         service,
         store,
         servers,
@@ -281,6 +307,15 @@ pub fn run(seed: u64, steps: usize) -> Tally {
     };
 
     sim.must("secrets.set", json!({ "place": "team:core", "name": "KEY", "value": SECRET }));
+    let model = |name: &str| json!({ "name": name, "context": 18_000, "output": 4000, "costs": { "input": 1, "output": 5, "cache_read": 0.1 } });
+    let provider = json!({ "kind": "compatible", "name": "Mine", "address": "https://models.example.com", "key": MODEL_KEY, "models": [model("big"), model("small")] });
+    sim.must("providers.connect", provider);
+    let agent = json!({
+        "name": "a", "model": "big", "fallback": "small", "tools": ["tickets.*"], "may": { "write": ["team:core"] },
+        "limits": { "dollars": 0.3, "dollars_a_month": 20, "requests": 12 }, "instructions": "Do what the task says.",
+    });
+    let agent: agents::definition::Definition = serde_json::from_value(agent).unwrap();
+    sim.must("agents.save", json!({ "text": agents::definition::write(&agent).unwrap() }));
     let mut made = Vec::new();
     for i in 0..1 + sim.rng.below(3) {
         let (d, overlap, everything) = random_workflow(&mut sim.rng, i);
@@ -317,7 +352,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 if !open.is_empty() && sim.rng.one_in(2) {
                     // Someone on another server interferes while this one is in the middle.
                     let run = open[sim.rng.below(open.len())]["id"].clone();
-                    let (engine, boss, now) = (server(&sim.store, &sim.service), boss.clone(), sim.now);
+                    let (engine, boss, now) = (server(&sim.store, &sim.service, &sim.mind), boss.clone(), sim.now);
                     let op = ["runs.cancel", "runs.pause"][sim.rng.below(2)];
                     let key = format!("m{}", sim.calls);
                     let act = move || {
@@ -356,6 +391,21 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                     match sim.say(&boss, op, json!({ "run": r["id"] })) {
                         Ok(_) if op == "runs.pause" => sim.tally.paused += 1,
                         Ok(_) | Err(Fault::Refused(_)) => {}
+                        Err(e) => panic!("seed {seed}: {op}: {e:?}"),
+                    }
+                }
+            }
+            14 if sim.rng.one_in(2) => {
+                let all = hidden::<Session>(&sim.servers[0], sim.now);
+                let working: Vec<&Session> = all.iter().filter(|s| s.phase != Phase::Ended).collect();
+                if !working.is_empty() {
+                    let w = working[sim.rng.below(working.len())];
+                    let mut input = json!({ "run": w.run, "at": w.at, "item": w.item });
+                    let op = if sim.rng.one_in(2) { "agents.tell" } else { "agents.set_limit" };
+                    (input["text"], input["dollars"]) = ("Hurry.".into(), 0.4.into());
+                    match sim.say(&boss, op, input) {
+                        Ok(_) => sim.tally.steered += 1,
+                        Err(Fault::Refused(_)) => {}
                         Err(e) => panic!("seed {seed}: {op}: {e:?}"),
                     }
                 }
@@ -495,19 +545,26 @@ fn check_now(sim: &Sim, made: &[Made]) {
     let runs: Vec<Run> = items(e, &sim.boss, sim.now);
     let steps: Vec<StepRun> = items(e, &sim.boss, sim.now);
     let money: Vec<Money> = items(e, &sim.boss, sim.now);
+    let sessions: Vec<Session> = hidden(e, sim.now);
     // FAC-17: while agents are stopped, no run with an agent does anything.
     if !items::<workflows::model::Stop>(e, &sim.boss, sim.now).is_empty() {
         let quiet = |s: RunState| s == RunState::Paused || s == RunState::Queued || s.is_final();
         assert!(runs.iter().filter(|r| r.has_agent).all(|r| quiet(r.state)), "{at}: an agent works through a stop");
+    }
+    for s in &sessions {
+        assert!(s.cost + s.aside <= s.limit.max(400_000), "{at}: an agent went over its limit: {s:?}");
+        assert!((s.phase == Phase::Thinking) == (s.aside > 0), "{at}: {s:?}");
     }
     // G16: no budget is passed, and what is set aside is exactly what is still promised.
     for m in &money {
         assert!(m.spent + m.aside <= m.limit, "{at}: {m:?}");
         let of: Vec<&Run> = runs.iter().filter(|r| r.draws.contains(&m.id)).collect();
         let promised: u64 = of.iter().map(|r| r.cleanup_aside).sum::<u64>()
-            + steps.iter().filter(|s| of.iter().any(|r| r.id == s.run)).map(|s| s.aside).sum::<u64>();
+            + steps.iter().filter(|s| of.iter().any(|r| r.id == s.run)).map(|s| s.aside).sum::<u64>()
+            + sessions.iter().filter(|s| s.draws.contains(&m.id)).map(|s| s.aside).sum::<u64>();
         assert_eq!(m.aside, promised, "{at}: {}", m.id);
-        let cost: u64 = steps.iter().filter(|s| of.iter().any(|r| r.id == s.run)).map(|s| s.cost).sum();
+        let agent = |s: &StepRun| m.id.starts_with("agent:") && s.kind == Kind::Agent;
+        let cost: u64 = steps.iter().filter(|s| agent(s) || of.iter().any(|r| r.id == s.run)).map(|s| s.cost).sum();
         assert_eq!(m.spent, cost, "{at}: {}", m.id);
     }
     for w in made {
@@ -621,6 +678,7 @@ fn check_history(sim: &mut Sim, made: &[Made]) {
         let run = t.title.split(' ').nth(1).unwrap();
         assert!(t.created_seq <= stopped[run], "seed {seed}: {} was made after its run stopped", t.title);
     }
+    agents_told_the_truth(sim, &tickets, &steps, &stopped);
     // WF-12: a call that is not safe to repeat is made again only after the service refused it, or
     // if the author allows more. And whoever reads the run is told the truth about it.
     let seen = sim.service.seen.lock().unwrap().clone();
@@ -750,4 +808,70 @@ fn check_history(sim: &mut Sim, made: &[Made]) {
     sim.tally.runs += runs.len();
     sim.tally.acts += titles.len();
     assert!(made.iter().all(|m| m.everything || !m.id.is_empty()));
+}
+
+/// What agents did, held against what their records say they did (FAC-3, FAC-13, G11, G16).
+fn agents_told_the_truth(
+    sim: &mut Sim,
+    tickets: &[tickets::model::Ticket],
+    steps: &[workflows::model::StepRun],
+    stopped: &BTreeMap<&str, u64>,
+) {
+    use workflows::model::StepState;
+    let seed = sim.seed;
+    let e = &sim.servers[0];
+    let entries: Vec<Entry> = hidden(e, sim.now);
+    let sessions: Vec<Session> = hidden(e, sim.now);
+    // By the identifier of what the model asked for: how often it was done.
+    let mut did: BTreeMap<&str, usize> = BTreeMap::new();
+    for t in tickets.iter().filter(|t| t.title.starts_with("did ")) {
+        let mut words = t.title.split(' ').skip(1);
+        let (run, id) = (words.next().unwrap(), words.next().unwrap());
+        *did.entry(id).or_default() += 1;
+        assert!(t.created_seq <= stopped[run], "seed {seed}: {} was made after its run stopped", t.title);
+        assert_ne!(t.created_by, sim.boss.member, "seed {seed}: an agent acts as itself");
+    }
+    assert!(did.values().all(|n| *n == 1), "seed {seed}: done twice: {did:?}");
+    let price =
+        rules::agents::Price { input: 1_000_000, output: 5_000_000, cache_read: 100_000, cache_write: 1_000_000 };
+    for x in &entries {
+        match &x.part {
+            Part::Results(all) => {
+                for d in all.iter().filter(|d| d.text.contains("\"title\":\"did ")) {
+                    assert!(!d.failed && did.remove(d.id.as_str()).is_some(), "seed {seed}: it was not done: {d:?}");
+                }
+                sim.tally.refused_things += all.iter().filter(|d| d.failed).count();
+                assert!(
+                    all.iter().all(|d| !did.contains_key(d.id.as_str())),
+                    "seed {seed}: done, but not told: {all:?}"
+                );
+            }
+            // Never cut down to what was set aside, so that was always enough.
+            Part::Said { used, cost, raw, .. } => {
+                assert_eq!(*cost, rules::agents::cost(&price, &(*used).into()), "seed {seed}: {x:?}");
+                sim.tally.answers += 1;
+                sim.tally.unused_answers += usize::from(raw.is_none());
+            }
+            Part::Began { task, .. } => sim.tally.folded += usize::from(task.contains("Your own notes so far")),
+            Part::Note(n) => sim.tally.fell_back += usize::from(n.contains("It goes on with")),
+            Part::Told { .. } | Part::Ended(_) => {}
+        }
+    }
+    // What was done without a result in the record belongs to a run that was stopped or a step
+    // that began again.
+    for id in did.keys() {
+        let left = |s: &&Session| s.wanted.iter().any(|w| w.what.id == *id && w.result.is_some());
+        let title = tickets.iter().find(|t| t.title.ends_with(id)).unwrap().title.clone();
+        let run = title.split(' ').nth(1).unwrap();
+        let again = steps.iter().any(|s| s.run == run && s.kind == Kind::Agent && s.failures > 0);
+        assert!(again || sessions.iter().any(|s| left(&s)), "seed {seed}: {title} is in no record");
+    }
+    for s in steps.iter().filter(|s| s.kind == Kind::Agent && s.reused_from.is_none() && s.items.is_none()) {
+        let session = sessions.iter().find(|x| (&x.run, x.at, x.item) == (&s.run, s.at, s.item));
+        if s.state == StepState::Succeeded {
+            let report: Report = serde_json::from_value(s.output.clone()).unwrap();
+            assert!(report.outcome != How::Failed && session.unwrap().phase == Phase::Ended, "seed {seed}: {s:?}");
+            sim.tally.agents_done += 1;
+        }
+    }
 }

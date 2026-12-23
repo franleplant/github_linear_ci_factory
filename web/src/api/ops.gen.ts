@@ -20,6 +20,8 @@ export type Actor = {
   in_person?: boolean;
   /** Empty for someone who has not signed in. */
   member: string;
+  /** Who answers for the workflow in which an agent does this, if it is not the member. A workflow never does more than its owner could, whichever agent works in it (ACC-12). */
+  owner?: string | null;
   /** `web`, `mcp`, `api`, `cli`, `git`, `run`, or `system`. */
   route: string;
   /** The run this came from (ACC-5). */
@@ -27,9 +29,86 @@ export type Actor = {
   /** This run has executed or read untrusted content, so what it produces is untrusted (ACC-14). */
   untrusted?: boolean;
 };
+/** What an agent that Plumbline runs is, beside its member record, which says who it is and who answers for it. */
+export type Agent = {
+  definition: AgentDefinition;
+  /** The same as its member. */
+  id: string;
+  /** The version it works by. Versions count from 1. */
+  version: number;
+};
 /** Whether approvals by agents count. One that a program gives with a person's access token is not the person's own, so it counts like an agent's (ACC-11). */
 export type AgentApprovals = "never" | "always" | {
   within: (string)[];
+};
+export type AgentDefinition = {
+  /** What it is for, in a sentence. */
+  about?: string;
+  /** How much it thinks before it acts. */
+  effort?: Effort;
+  /** The model to use when the first one does not answer, or refuses. */
+  fallback?: string | null;
+  /** How it should work. It reads this before every task. */
+  instructions?: string;
+  limits?: AgentLimits;
+  may?: AgentPermissions;
+  /** The model it thinks with, such as `claude-opus-5-6`. The organization's first one if left out. */
+  model?: string | null;
+  name: string;
+  /** What it can use: operations such as `tickets.comment`, or `tickets.*` for a whole area. */
+  tools?: (string)[];
+};
+export type AgentLimits = {
+  /** The most one task may cost. What the workflow's step says counts too. */
+  dollars?: number | null;
+  /** The most all its tasks may cost in 30 days. */
+  dollars_a_month?: number | null;
+  /** How often it may ask its model in one task. 200 if left out. */
+  requests?: number | null;
+};
+export type AgentListed = {
+  about: string;
+  member: Member;
+  model?: string | null;
+  /** Plumbline does not run it. It works elsewhere, and joins with an access token. */
+  outside: boolean;
+  /** Nobody answers for it now, so it can do nothing. */
+  paused: boolean;
+};
+/** One part of an agent's plan, which people watch it by (FAC-6). */
+export type AgentMilestone = {
+  done: boolean;
+  text: string;
+};
+/** How an agent's work ended (FAC-11). */
+export type AgentOutcome = {
+  /** What a person should look at. */
+  attention?: (string)[];
+  /** What was asked for and not done, and why. */
+  not_done?: (string)[];
+  outcome: AgentOutcomeKind;
+  /** What was made, such as `ticket:k3f9` or `pull:12`. */
+  produced?: (string)[];
+  /** What came of it, in a few sentences. */
+  summary: string;
+};
+export type AgentOutcomeKind = "done" | "failed" | "partly";
+/** Where it can work. In a workflow it can do what both this and the workflow allow. */
+export type AgentPermissions = {
+  /** Places it can manage, which few agents need. */
+  manage?: (Scope)[];
+  /** Places it can read, such as `repo:site`. */
+  read?: (Scope)[];
+  /** Places it can change. */
+  write?: (Scope)[];
+};
+export type AgentPhase = "ready" | "thinking" | "acting" | "ended";
+/** Something wrong with a definition, and where. */
+export type AgentProblem = {
+  field: string;
+  /** The line in the text, if it could not be read at all. */
+  line?: number | null;
+  message: string;
 };
 export type AgentStep = {
   /** The agent's identifier. */
@@ -38,6 +117,33 @@ export type AgentStep = {
   dollars?: number | null;
   /** What it should do. `{{ }}` values are given to it as information, not as instructions. */
   task: string;
+};
+export type AgentVersionLine = {
+  at: number;
+  by: string;
+  number: number;
+};
+export type AgentWork = {
+  agent: string;
+  agent_version: number;
+  can_steer: boolean;
+  /** In millionths of a dollar. */
+  cost: number;
+  ended_at?: number | null;
+  /** How many lines its record has. */
+  entries: number;
+  limit: number;
+  /** The model it uses now, as people call it. */
+  model: string;
+  /** What it is doing now, in a few words. */
+  now: string;
+  phase: AgentPhase;
+  /** Its plan, which is what to watch it by. */
+  plan: (AgentMilestone)[];
+  /** How often it asked its model. */
+  requests: number;
+  started_at: number;
+  used: ModelTokens;
 };
 export type ApprovalGiven = {
   /** They asked for the work or sponsor it, which is allowed but worth knowing. */
@@ -460,6 +566,7 @@ export type Edit = {
   link: LinkIn;
 };
 };
+export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 /** How a cycle ended. */
 export type Ended = {
   finished: number;
@@ -935,6 +1042,71 @@ export type Mine = {
   /** Its name in addresses. */
   org: string;
 };
+/** A model and what it costs, in dollars for a million tokens. */
+export type Model = {
+  /** How many tokens it can take in. */
+  context: number;
+  costs?: ModelCosts;
+  /** What it costs when more than this many tokens go in, if that is different. */
+  long?: ModelLongCosts | null;
+  /** What the provider calls it, such as `claude-opus-5-6`. */
+  name: string;
+  /** How many tokens it can write in one answer. */
+  output: number;
+  /** What people read. The name if left out. */
+  title?: string;
+};
+export type ModelAsksFor = {
+  id: string;
+  input: unknown;
+  name: string;
+};
+export type ModelCosts = {
+  /** Read again from an earlier request. The same as `input` if left out. */
+  cache_read?: number | null;
+  /** Kept for a later request. The same as `input` if left out. */
+  cache_write?: number | null;
+  input: number;
+  output: number;
+};
+export type ModelLongCosts = {
+  costs: ModelCosts;
+  over: number;
+};
+/** What can be seen of a provider. Its key cannot be read back by anyone. */
+export type ModelProvider = {
+  /** Where it is reached. */
+  address: string;
+  connected_by: string;
+  has_key: boolean;
+  id: string;
+  kind: ProviderKind;
+  models: (Model)[];
+  name: string;
+  /** The position in the log at which it was connected. Earlier ones are preferred. */
+  since: number;
+  /** The last thing that went wrong with it, in words, until it answers again. */
+  trouble?: string | null;
+};
+/** An answer exactly as the provider gave it. It goes back unchanged in every later request, which providers check, and which keeps what they have cached usable. */
+export type ModelRaw = {
+  content: unknown;
+  kind: ProviderKind;
+};
+/** Something the model said. */
+export type ModelSaid = {
+  text: string;
+} | {
+  thought: string;
+} | {
+  use: ModelAsksFor;
+};
+export type ModelTokens = {
+  cache_read: number;
+  cache_write: number;
+  input: number;
+  output: number;
+};
 /** One move, as asked for. */
 export type Move = {
   /** Where it is now, as far as you know. Absent if it does not exist. The move is refused if it has moved since. */
@@ -1153,6 +1325,8 @@ export type Provider = {
   issuer: string;
 };
 };
+/** The kind of service a model is reached through. */
+export type ProviderKind = "anthropic" | "compatible";
 /** What tickets need to know about a pull request, reported by its area like [`Outside`]. */
 export type Pull = {
   /** Pull requests it comes after, including those below it in a stack. */
@@ -1536,7 +1710,7 @@ export type QueuedPull = {
   pull: number;
 };
 /** Why someone has the level they have, one step for each thing that decided it (ACC-7). */
-export type Reason = "role" | "visibility" | "given" | "team" | "own" | "not_member" | "nothing" | "sponsor" | "paused" | "asked_by" | "limit";
+export type Reason = "role" | "visibility" | "given" | "team" | "own" | "not_member" | "nothing" | "sponsor" | "paused" | "asked_by" | "owner" | "limit";
 /** Why something was not done, in words the person or agent asking can act on (MCP-8). */
 export type Refusal = {
   code: RefusalCode;
@@ -2092,6 +2266,51 @@ export type TokenInfo = {
   member: string;
   name: string;
 };
+/** What came of something the model wanted done. */
+export type ToolResult = {
+  failed: boolean;
+  id: string;
+  text: string;
+};
+export type TranscriptEntry = {
+  at: number;
+  item: number;
+  /** Its place in the record, from 0. */
+  number: number;
+  part: TranscriptPart;
+  run: string;
+  time: number;
+};
+/** One line of an agent's record. */
+export type TranscriptPart = {
+  began: {
+  system: string;
+  task: string;
+};
+} | {
+  said: {
+  blocks: (ModelSaid)[];
+  /** In millionths of a dollar. */
+  cost: number;
+  model: string;
+  /** The answer as the provider gave it. Never shown. */
+  raw?: ModelRaw | null;
+  /** Why it is not part of the conversation, if it is not. */
+  unused?: string | null;
+  used: ModelTokens;
+};
+} | {
+  results: (ToolResult)[];
+} | {
+  told: {
+  by?: string | null;
+  text: string;
+};
+} | {
+  note: string;
+} | {
+  ended: AgentOutcome;
+};
 export type TypeDef = {
   id: string;
   name: string;
@@ -2270,6 +2489,8 @@ export type WorkflowPermissions = {
   read?: (Scope)[];
   /** Secrets that its steps can name. */
   secrets?: (string)[];
+  /** What it can still change after it has read something from outside that nobody accepted: operations such as `tickets.comment`, or `tickets.*` for a whole area. Nothing if left out. */
+  when_untrusted?: (string)[];
   /** Places it can change. */
   write?: (Scope)[];
 };
@@ -2315,7 +2536,7 @@ export type WorkflowStep = {
   matrix?: Record<string, (unknown)[]>;
   /** The run goes on, and can succeed, if this step fails. */
   may_fail?: boolean;
-  /** 15 if left out. A wait or a question has no limit of its own. */
+  /** 15 if left out, or 60 for an agent. A wait or a question has no limit of its own. */
   minutes?: number | null;
   name?: string;
   /** Steps that have to end first. The step before it if left out. Empty to start at once. */
@@ -2860,6 +3081,30 @@ export interface Ops {
   /** One of your devices. All but the one you ask from, if left out. */
   device?: string | null;
 }; output: Record<string, never> };
+  /** Finds the mistakes in the description of an agent without saving it, and turns its text into a form or a form into text. */
+  "agents.check": { input: {
+  definition?: AgentDefinition | null;
+  text?: string | null;
+}; output: {
+  /** Absent if the text cannot be read. */
+  definition?: AgentDefinition | null;
+  problems: (AgentProblem)[];
+  text: string;
+} };
+  /** One agent: how it should work, its model, what it may use and where, its limits, and who answers for it. */
+  "agents.get": { input: {
+  agent: string;
+  /** An earlier version. The one it works by now if left out. */
+  version?: number | null;
+}; output: {
+  /** Absent for an agent that works outside Plumbline. */
+  agent?: Agent | null;
+  can_change: boolean;
+  member: Member;
+  paused: boolean;
+  /** Its text. Absent if it names places you cannot see. */
+  text?: string | null;
+} };
   /** Lets agents work again. Runs that were paused stay paused unless you choose to continue them all. */
   "agents.lift_stop": { input: {
   place: Scope;
@@ -2869,6 +3114,34 @@ export interface Ops {
   /** Runs that were paused by it and have not ended. */
   runs: (string)[];
 } };
+  /** The agents of the organization: what each is for, the model it thinks with, and who answers for it. */
+  "agents.list": { input: Record<string, never>; output: {
+  /** Whether any model provider is connected. Without one, agents that Plumbline runs cannot work. */
+  can_think: boolean;
+  items: (AgentListed)[];
+} };
+  /** Creates an agent from its text, or saves a new version of one. You answer for an agent you create, and it can never do more than you can. Where you manage a place it asks for, it is given access there. */
+  "agents.save": { input: {
+  /** To change an agent there is. A new one if left out. */
+  agent?: string | null;
+  /** Who answers for a new agent. You, if left out. */
+  sponsor?: Subject | null;
+  text: string;
+}; output: {
+  agent: Agent;
+  /** Places the agent asks for and cannot reach yet, because you do not manage them. Someone who does can give it access. */
+  waits_for: (Scope)[];
+} };
+  /** Changes the most a working agent may cost in this step. The budgets of its run, workflow, team and organization still hold. */
+  "agents.set_limit": { input: {
+  /** The step's position in its workflow, from 0. */
+  at: number;
+  /** The most this step may cost in all, what it cost already included. */
+  dollars: number;
+  /** For a step with `each`, which item, from 1. */
+  item?: number;
+  run: string;
+}; output: Record<string, never> };
   /** Stops all agent activity in a place at once. Every agent run there pauses, nothing is cleaned up, and no new one starts until it is lifted. */
   "agents.stop_all": { input: {
   /** `org`, a team or a repository. */
@@ -2878,17 +3151,61 @@ export interface Ops {
   by: string;
   place: Scope;
 } };
-  /** What a team, repository, workflow, run or the organization may spend, and has spent. Amounts are in millionths of a dollar. */
+  /** Sends a message to an agent while it works. It reads it before it goes on thinking, and treats it as part of its task. */
+  "agents.tell": { input: {
+  /** The step's position in its workflow, from 0. */
+  at: number;
+  /** For a step with `each`, which item, from 1. */
+  item?: number;
+  run: string;
+  text: string;
+}; output: Record<string, never> };
+  /** Everything an agent was told, said, did and got back in a step of a run, in order. It can be searched. */
+  "agents.transcript": { input: {
+  /** The step's position in its workflow, from 0. */
+  at: number;
+  /** Begin at this line, counted from 0. */
+  from?: number;
+  /** For a step with `each`, which item, from 1. */
+  item?: number;
+  run: string;
+  /** Only lines with this text in them, in upper or lower case. */
+  search?: string | null;
+}; output: {
+  items: (TranscriptEntry)[];
+  /** Where to go on, if there is more. */
+  next?: number | null;
+} };
+  /** Every version of an agent, newest first, with who saved it and when. */
+  "agents.versions": { input: {
+  agent: string;
+  /** An earlier version. The one it works by now if left out. */
+  version?: number | null;
+}; output: {
+  items: (AgentVersionLine)[];
+} };
+  /** How far an agent is with its step of a run: its plan, what it does now, and what it cost so far. */
+  "agents.work": { input: {
+  /** The step's position in its workflow, from 0. */
+  at: number;
+  /** For a step with `each`, which item, from 1. */
+  item?: number;
+  run: string;
+}; output: {
+  /** Absent if the agent has not begun. */
+  work?: AgentWork | null;
+} };
+  /** What a team, repository, workflow, agent, run or the organization may spend, and has spent. Amounts are in millionths of a dollar. */
   "budgets.get": { input: {
-  /** `org`, `team:…`, `repo:…`, `workflow:…` or `run:…`. */
+  /** `org`, `team:…`, `repo:…`, `workflow:…`, `agent:…` or `run:…`. */
   budget: string;
 }; output: {
   /** Absent when nobody set one, so there is no limit here. */
   budget?: Budget | null;
 } };
-  /** Limits what a team, repository, workflow, run or the organization may spend. Work that does not fit is paused, not lost. */
+  /** Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost. */
   "budgets.set": { input: {
-  /** `org`, `team:…`, `repo:…`, `workflow:…` or `run:…`. */
+  /** `org`, `team:…`, `repo:…`, `workflow:…`, `agent:…` or `run:…`. */
   budget: string;
   /** Start again from nothing after this many days. 30 if left out. A run's budget never starts again. */
   days?: number | null;
@@ -3651,6 +3968,56 @@ export interface Ops {
   written_at?: number | null;
   /** Who wrote or edited it last. */
   written_by?: string | null;
+} };
+  /** Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives what agents that use it read and write, and nothing else. */
+  "providers.connect": { input: {
+  /** Where it is reached, such as `https://models.example.com/v1`. The Claude API's own if left out. */
+  address?: string | null;
+  /** For the Claude API, an API key from the Claude Console. Leave out to keep the one there is, or if your service asks for none. */
+  key?: string | null;
+  /** `anthropic` for the Claude API, or `compatible` for a service that speaks the chat completions protocol, such as a model of your own. */
+  kind: ProviderKind;
+  /** The models agents can use. Known already for the Claude API. */
+  models?: (Model)[] | null;
+  name?: string | null;
+  /** To change one that is connected. A new one if left out. */
+  provider?: string | null;
+}; output: {
+  /** Where it is reached. */
+  address: string;
+  connected_by: string;
+  has_key: boolean;
+  id: string;
+  kind: ProviderKind;
+  models: (Model)[];
+  name: string;
+  /** The position in the log at which it was connected. Earlier ones are preferred. */
+  since: number;
+  /** The last thing that went wrong with it, in words, until it answers again. */
+  trouble?: string | null;
+} };
+  /** Removes a provider and its key. Agents that use its models go on with their fallback, or stop and say what is missing. */
+  "providers.disconnect": { input: {
+  provider: string;
+}; output: {
+  /** Where it is reached. */
+  address: string;
+  connected_by: string;
+  has_key: boolean;
+  id: string;
+  kind: ProviderKind;
+  models: (Model)[];
+  name: string;
+  /** The position in the log at which it was connected. Earlier ones are preferred. */
+  since: number;
+  /** The last thing that went wrong with it, in words, until it answers again. */
+  trouble?: string | null;
+} };
+  /** The services whose models agents think with: which models each has, what they cost, and whether it answers. Each receives what the agents that use it read and write. Never their keys. */
+  "providers.list": { input: Record<string, never>; output: {
+  items: (ModelProvider)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
 } };
   /** Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets. */
   "pulls.accept_content": { input: {
@@ -7028,10 +7395,19 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "account.remove_password": { title: "Remove password", about: "Stops your password from signing you in.", query: false, destructive: true },
   "account.set_recovery_code": { title: "Get a new recovery code", about: "Replaces the code that gives you your account back if you lose every other way in.", query: false, destructive: true },
   "account.sign_out": { title: "Sign out", about: "Signs out one device, or every other device, at once.", query: false, destructive: true },
+  "agents.check": { title: "Check an agent", about: "Finds the mistakes in the description of an agent without saving it, and turns its text into a form or a form into text.", query: true, destructive: false },
+  "agents.get": { title: "Agent", about: "One agent: how it should work, its model, what it may use and where, its limits, and who answers for it.", query: true, destructive: false },
   "agents.lift_stop": { title: "Lift emergency stop", about: "Lets agents work again. Runs that were paused stay paused unless you choose to continue them all.", query: false, destructive: false },
+  "agents.list": { title: "Agents", about: "The agents of the organization: what each is for, the model it thinks with, and who answers for it.", query: true, destructive: false },
+  "agents.save": { title: "Save agent", about: "Creates an agent from its text, or saves a new version of one. You answer for an agent you create, and it can never do more than you can. Where you manage a place it asks for, it is given access there.", query: false, destructive: false },
+  "agents.set_limit": { title: "Change an agent's limit", about: "Changes the most a working agent may cost in this step. The budgets of its run, workflow, team and organization still hold.", query: false, destructive: false },
   "agents.stop_all": { title: "Stop all agents", about: "Stops all agent activity in a place at once. Every agent run there pauses, nothing is cleaned up, and no new one starts until it is lifted.", query: false, destructive: true },
-  "budgets.get": { title: "Budget", about: "What a team, repository, workflow, run or the organization may spend, and has spent. Amounts are in millionths of a dollar.", query: true, destructive: false },
-  "budgets.set": { title: "Set budget", about: "Limits what a team, repository, workflow, run or the organization may spend. Work that does not fit is paused, not lost.", query: false, destructive: false },
+  "agents.tell": { title: "Tell a working agent", about: "Sends a message to an agent while it works. It reads it before it goes on thinking, and treats it as part of its task.", query: false, destructive: false },
+  "agents.transcript": { title: "Record of an agent", about: "Everything an agent was told, said, did and got back in a step of a run, in order. It can be searched.", query: true, destructive: false },
+  "agents.versions": { title: "Versions of an agent", about: "Every version of an agent, newest first, with who saved it and when.", query: true, destructive: false },
+  "agents.work": { title: "Agent at work", about: "How far an agent is with its step of a run: its plan, what it does now, and what it cost so far.", query: true, destructive: false },
+  "budgets.get": { title: "Budget", about: "What a team, repository, workflow, agent, run or the organization may spend, and has spent. Amounts are in millionths of a dollar.", query: true, destructive: false },
+  "budgets.set": { title: "Set budget", about: "Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost.", query: false, destructive: false },
   "checks.list": { title: "Checks", about: "Every check on one exact version of a repository, with all of its results.", query: true, destructive: false },
   "code.branches": { title: "Branches", about: "A repository's branches, by name, with the commit each is at.", query: true, destructive: false },
   "code.create": { title: "New repository", about: "Creates an empty repository, with you managing it. Push to it with Git, or add files here.", query: false, destructive: false },
@@ -7081,6 +7457,9 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "proposals.get": { title: "Proposal", about: "What was proposed for a goal, and what became of it.", query: true, destructive: false },
   "proposals.list": { title: "Proposals", about: "Goals that were asked to be broken into tickets, latest first. Those still open, unless you ask for the others.", query: true, destructive: false },
   "proposals.write": { title: "Write proposal", about: "Proposes the tickets and links for a goal, or replaces what was proposed. Nothing is created yet. Give each ticket a name to link others to it, as $name.", query: false, destructive: false },
+  "providers.connect": { title: "Connect model provider", about: "Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives what agents that use it read and write, and nothing else.", query: false, destructive: false },
+  "providers.disconnect": { title: "Disconnect model provider", about: "Removes a provider and its key. Agents that use its models go on with their fallback, or stop and say what is missing.", query: false, destructive: true },
+  "providers.list": { title: "Model providers", about: "The services whose models agents think with: which models each has, what they cost, and whether it answers. Each receives what the agents that use it read and write. Never their keys.", query: true, destructive: false },
   "pulls.accept_content": { title: "Accept commits from outside", about: "Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.", query: false, destructive: true },
   "pulls.accept_rules": { title: "Accept change to rules", about: "Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.", query: false, destructive: true },
   "pulls.approve": { title: "Approve", about: "Says that a version of a pull request should merge. It counts if you have write access and did not work on it yourself, unless the branch's rules say otherwise.", query: false, destructive: false },
@@ -7213,7 +7592,10 @@ export const events: Record<string, string> = {
   "account.signed_out": "A device was signed out.",
   "account.way_in_added": "A passkey, password or email address was added to an account.",
   "account.way_in_removed": "A passkey, password or email address was removed from an account.",
+  "agent.saved": "An agent was described, or its description was changed.",
   "agent.sponsor_changed": "Someone else became accountable for an agent.",
+  "agent.steered": "Someone told a working agent something, or changed what it may spend.",
+  "agent.worked": "An agent went a step further in a run.",
   "branch.deleted": "A branch was deleted.",
   "branch.moved": "Commits were pushed or merged to a branch, or a branch was created.",
   "branch_rule.changed": "A rule for branches was added, changed or removed.",
@@ -7254,6 +7636,8 @@ export const events: Record<string, string> = {
   "proposal.created": "The tickets of a proposal were created.",
   "proposal.dropped": "A proposal for tickets was dropped.",
   "proposal.written": "Tickets were proposed for a goal, or the proposal was edited.",
+  "provider.connected": "A model provider was connected, or its settings were changed.",
+  "provider.disconnected": "A model provider was disconnected.",
   "pull.accepted": "A person accepted content from outside, or a change to the rules for judging changes.",
   "pull.auto_merge": "Someone asked for a pull request to merge once it is ready, or took that back.",
   "pull.created": "A pull request was opened, perhaps as a draft.",
@@ -7289,6 +7673,7 @@ export const events: Record<string, string> = {
   "secret.removed": "A secret was removed.",
   "secret.set": "A secret was added, or its value or limits were changed.",
   "secret.used": "A step of a run was given a secret.",
+  "step.agent": "A run handed a step to an agent, or handed it back after a pause.",
   "step.asks": "A run asked for a decision and waits for it.",
   "step.changed": "A step of a run started, ended, or is waiting.",
   "tag.deleted": "A tag was deleted.",

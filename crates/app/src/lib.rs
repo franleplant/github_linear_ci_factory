@@ -32,7 +32,8 @@ pub fn registry() -> Registry {
     // Before the queue hears that a run ended and starts it again.
     let r = queue::connect(r);
     let r = ::queue::register(r);
-    workflows::register(r)
+    let r = workflows::register(r);
+    agents::register(r)
 }
 
 #[cfg(test)]
