@@ -71,6 +71,7 @@ fn access_agrees_with_the_model_through_failures() {
         total.changed += t.changed;
         total.refused += t.refused;
         total.agent_stopped_from_raising += t.agent_stopped_from_raising;
+        total.agent_stopped_from_taking += t.agent_stopped_from_taking;
         total.paused += t.paused;
         total.taken_over += t.taken_over;
         total.kept_the_last_owner += t.kept_the_last_owner;
@@ -81,6 +82,7 @@ fn access_agrees_with_the_model_through_failures() {
             total.changed,
             total.refused,
             total.agent_stopped_from_raising,
+            total.agent_stopped_from_taking,
             total.paused,
             // Rare, because someone has to have left first.
             total.taken_over * 4,

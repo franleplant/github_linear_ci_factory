@@ -341,6 +341,11 @@ async fn devices_are_signed_out_at_once_and_a_token_is_never_the_person() {
     assert_eq!(phone.no("/api/v1/-/account.me", json!({})).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(phone.use_passkey().await.0, StatusCode::UNAUTHORIZED);
 
+    // The organization keeps an owner, also if there is nobody else in it yet.
+    new.op("-", "account.delete", json!({})).await;
+    site.settle();
+    assert_eq!(new.op("-", "account.me", json!({})).await["deletion"]["needs_owner"], json!(["red"]));
+    new.op("red", "access.add_member", json!({ "name": "Bea", "kind": "person", "role": "owner" })).await;
     // Deleting it leaves the organization's records without the name.
     new.op("-", "account.delete", json!({})).await;
     site.settle();

@@ -136,7 +136,7 @@ check = "no_agent_changes_its_own_sponsor"
 limits = "All inputs of the rule. That the product asks it is shown by `access_agrees_with_the_model_through_failures`."
 
 [[claim]]
-supports = ["ACC-3", "ACC-5", "ACC-12", "G8", "G9"]
+supports = ["ACC-3", "ACC-5", "ACC-12", "ACC-13", "G8", "G9"]
 claim = "Members, teams, roles, sponsors and access levels change only as a separately written model says, and afterwards everyone can do in every place what the model says, also when the store fails."
 level = "tested"
 covers = "code"
@@ -489,7 +489,7 @@ level = "checked_within_limits"
 covers = "code"
 file = "crates/rules/src/access.rs"
 check = "no_agent_takes_manage_access_from_a_person"
-limits = "All inputs of the rule. That every operation which can lower access asks it is shown by example only."
+limits = "All inputs of the rule. That every operation which can lower access asks it is shown by `access_agrees_with_the_model_through_failures`."
 
 [[claim]]
 supports = ["ACC-13"]
