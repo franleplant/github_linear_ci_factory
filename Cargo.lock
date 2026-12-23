@@ -2366,6 +2366,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "identity",
+ "jiff",
  "kernel",
  "lettre",
  "models",
@@ -2534,11 +2535,15 @@ name = "store-pg"
 version = "0.1.0"
 dependencies = [
  "app",
+ "base64 0.22.1",
  "files",
+ "flate2",
  "kernel",
  "postgres",
  "serde_json",
+ "server",
  "sim",
+ "tickets",
 ]
 
 [[package]]

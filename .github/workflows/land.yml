@@ -82,7 +82,7 @@ jobs:
     strategy:
       matrix:
         # Few jobs, because GitHub runs about twenty at once, and everyone waits for the same ones.
-        stage: [rust web evidence, e2e, kani spec runner postgres]
+        stage: [rust web evidence, e2e-1, e2e-2, kani spec runner postgres]
     steps:
       - uses: actions/checkout@v4
         with:
