@@ -1,7 +1,7 @@
 import { Eye, EyeOff, Plus } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { useRead, useStart } from "../../api/client";
-import type { CheckWarning, CriticalPiece, EvidenceAsked, Ops } from "../../api/ops.gen";
+import type { CheckWarning, CriticalPiece, EvidenceAsked, JudgedClaim, Ops } from "../../api/ops.gen";
 import { fromServer, list, number, plural, t } from "../../text";
 import { Act, Anchored, By, FormButton, Loaded, Picker, Reference, Row, Rows, Section, StatusMark, Tag, TextField, Time } from "../../ui";
 import { Claim } from "./Claim";
@@ -290,11 +290,25 @@ function Rest(p: { of: Page }) {
 }
 
 /**
+ * Claims in the order in which this reader first saw them. What needs a look comes first when the page
+ * opens, and nothing moves away from under them when a result arrives.
+ */
+class Steady {
+  private readonly places = new Map<string, number>();
+  sort(claims: JudgedClaim[]): JudgedClaim[] {
+    for (const c of claims) if (!this.places.has(c.claim.id)) this.places.set(c.claim.id, this.places.size);
+    const at = (c: JudgedClaim) => this.places.get(c.claim.id) ?? 0;
+    return [...claims].sort((a, b) => at(a) - at(b));
+  }
+}
+
+/**
  * The evidence for a change, in the order of EV-1. A pull request gives what it knows itself: its
  * intent, comments from people, and what else belongs under the fold.
  */
 export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: ReactNode; rest?: ReactNode }) {
   const read = useRead("evidence.view", { on: p.subject });
+  const steady = useRef(new Steady());
   // A running copy says more than a recording of one.
   const previews = useRead("previews.list", { about: p.subject }).data?.items.filter((d) => d.kind === "preview" && d.state === "open") ?? [];
   return (
@@ -327,7 +341,7 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
               <Asked of={v.asked} />
               {v.claims.length === 0 && <p className="muted">{t("This change says nothing about what should hold.")}</p>}
               <ol className="claims">
-                {v.claims.map((c) => (
+                {steady.current.sort(v.claims).map((c) => (
                   <Claim key={c.claim.id} of={c} on={p.subject} here={p.subject} repo={repo} checks={checks} />
                 ))}
               </ol>
