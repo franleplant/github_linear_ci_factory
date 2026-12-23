@@ -33,7 +33,9 @@ pub fn registry() -> Registry {
     let r = ::evidence::register(r);
     let r = ::pulls::register(r);
     let r = evidence::connect(r);
-    pulls::connect(r)
+    #[allow(clippy::let_and_return, reason = "each area adds a line of its own")]
+    let r = pulls::connect(r);
+    r
 }
 
 #[cfg(test)]
