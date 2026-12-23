@@ -19,6 +19,8 @@ pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
         .with(pulls::others())
 }
 
+// Each area has a line of its own, the last one too, so that two can be added at once: see .gitattributes.
+#[allow(clippy::let_and_return)]
 pub fn registry() -> Registry {
     let r = Registry::default();
     let r = access::register(r);
@@ -28,7 +30,8 @@ pub fn registry() -> Registry {
     let r = pulls::connect(::pulls::register(r));
     let r = r.reaction(checks::on_branch).reaction(checks::on_check);
     let r = workflows::register(r);
-    agents::register(r)
+    let r = agents::register(r);
+    r
 }
 
 #[cfg(test)]

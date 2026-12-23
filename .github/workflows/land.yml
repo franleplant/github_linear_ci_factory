@@ -2,11 +2,11 @@
 # All of this comes from main, never from the pull request, and only "finish" may change anything.
 name: land
 on:
-  pull_request_target:
-    types: [labeled]
   workflow_run:
     workflows: [check]
     types: [completed]
+  # land.sh starts it, and so does each landing for the next. A label alone starts nothing: that would take
+  # pull_request_target, which GitHub blocks in public repositories.
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,7 +15,6 @@ concurrency:
   group: landing
 jobs:
   pick:
-    if: github.event_name != 'pull_request_target' || github.event.label.name == 'land'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -57,6 +56,24 @@ jobs:
         with:
           name: landing
           path: landing.bundle
+  # Not left to "finish", so that they can be solved while the others are tested.
+  tell:
+    needs: pick
+    if: needs.pick.outputs.conflicts != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - run: python3 scripts/line.py tell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONFLICTS: ${{ needs.pick.outputs.conflicts }}
   check:
     needs: pick
     if: needs.pick.outputs.numbers != ''
@@ -94,7 +111,7 @@ jobs:
       - run: scripts/check.sh ${{ matrix.stage }}
   finish:
     needs: [pick, check]
-    if: always() && needs.pick.result == 'success' && (needs.pick.outputs.numbers != '' || needs.pick.outputs.conflicts != '')
+    if: always() && needs.pick.result == 'success' && needs.pick.outputs.numbers != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -107,8 +124,7 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-      - if: needs.pick.outputs.numbers != ''
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: landing
       - run: python3 scripts/line.py finish
