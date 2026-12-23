@@ -3,6 +3,7 @@
 
 use ::pulls::others::{Others, Wait};
 use ::pulls::{Pull, State};
+use agents::quality::Became;
 use kernel::*;
 use tickets::links::On;
 use tickets::model::{Pull as Known, PullState, Ticket};
@@ -26,7 +27,26 @@ fn waits(v: &View, p: &Pull) -> Result<Vec<Wait>, Fault> {
 }
 
 pub fn connect(r: Registry) -> Registry {
-    r.reaction(react)
+    r.reaction(react).reaction(count)
+}
+
+/// Tells the agents' area what became of a change that a run made (FAC-22).
+fn count(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let id = e.data["pull"].as_u64().filter(|_| e.kind.starts_with("pull."));
+    let Some(p) = id.map(|id| tx.get::<Pull>(&id)).transpose()?.flatten() else { return Ok(()) };
+    let told = agents::quality::Told {
+        subject: p.subject(),
+        place: p.scope(),
+        became: match p.state {
+            State::Draft | State::Open | State::Queued => Became::Open,
+            State::Merged => Became::Merged,
+            State::Closed => Became::Abandoned,
+        },
+        taken_back: e.kind == "pull.reverted",
+        sent_back: e.kind == "pull.reviewed" && e.data["verdict"] == "request_changes",
+        author: p.author,
+    };
+    agents::quality::note(tx, told)
 }
 
 fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {

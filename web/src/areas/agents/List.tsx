@@ -9,6 +9,7 @@ import { Avatar, SelectField, Facts, FormButton, Loaded, Notice, ObjectPage, Row
 import { AreaPage } from "./Agents";
 import { effortNames, levelNames } from "./Editor";
 import { Memory } from "./Memory";
+import { Quality } from "./Quality";
 import { toolName } from "./tools";
 
 function Sponsor(p: { member: Member }) {
@@ -203,6 +204,7 @@ export function OneAgent() {
                   <Said text={d.instructions ?? ""} />
                 </Section>
                 <May d={d} />
+                <Quality agent={id} />
                 <Memory agent={id} name={x.member.name} on={d.memory ?? false} />
                 {x.text && (
                   <details>

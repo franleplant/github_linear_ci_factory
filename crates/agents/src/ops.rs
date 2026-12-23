@@ -73,7 +73,7 @@ pub(crate) fn is_op(v: &View, name: &str) -> bool {
         None => ops.contains_key(name),
     }
 }
-fn problems(v: &View, d: &Definition) -> Result<Vec<Problem>, Fault> {
+pub(crate) fn problems(v: &View, d: &Definition) -> Result<Vec<Problem>, Fault> {
     let mut known = Vec::new();
     for m in [&d.model, &d.fallback].into_iter().flatten() {
         // Without any provider, an agent can be described already.
@@ -117,7 +117,10 @@ impl Query for Check {
 
 /// An agent is given as text or as a form. This is both. With both, the form says what the agent
 /// becomes, and the text what it was written as, so that comments stay.
-fn either(text: Option<String>, form: Option<Definition>) -> Result<(String, Result<Definition, Problem>), Fault> {
+pub(crate) fn either(
+    text: Option<String>,
+    form: Option<Definition>,
+) -> Result<(String, Result<Definition, Problem>), Fault> {
     match (text, form) {
         (Some(t), None) => Ok((t.clone(), definition::read(&t))),
         (None, Some(d)) => Ok((definition::write(&d).map_err(Fault::invalid)?, Ok(d))),

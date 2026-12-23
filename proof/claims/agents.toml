@@ -267,3 +267,57 @@ covers = "code"
 file = "web/e2e/working-with-services.spec.ts"
 check = "an error in Sentry starts an agent, which uses only what it was allowed there"
 limits = "Stand-ins for Sentry and the model."
+
+[[claim]]
+supports = ["FAC-27"]
+claim = "Only someone who manages a restricted place, and no run, lets a workflow publish what it read there. It then reaches the one place that was named and no other, until that is taken back."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_workflow_publishes_only_where_a_manager_of_the_source_allowed_it"
+limits = "One history with teams and tickets. There is no way yet for a person to approve one exact text."
+
+[[claim]]
+supports = ["FAC-17", "FAC-27"]
+claim = "On screen, a manager lets a workflow publish from a private team and takes it back, and an administrator stops agents in one team and lifts that."
+level = "tested"
+covers = "code"
+file = "web/e2e/working-agents.spec.ts"
+check = "a manager lets one workflow publish from a private team, takes it back, and stops agents in that team alone"
+limits = "In Chrome, with no agent at work while they are stopped. What a stop does to runs is checked by the simulation of runs."
+
+[[claim]]
+supports = ["FAC-1", "WF-4"]
+claim = "What a model writes from a person's description is checked like anything being saved, and goes back to the model with its mistakes. Nothing is saved by itself, only the person can read it, comments in a text it changes stay, and it asks no model for what the budget cannot pay."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_workflow_or_an_agent_is_written_from_what_someone_wants"
+limits = "A stand-in model that says what the test wants. How well a real model writes is not measured, and no server dies while it is asked."
+
+[[claim]]
+supports = ["FAC-1", "WF-4"]
+claim = "A person says what they want, sees an agent in the form and a workflow in the drawing before anything is saved, has one changed, and puts back what was there."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/written-agents.spec.ts"
+check = "a person says what they want, and gets an agent and a workflow to look at before saving"
+limits = "A stand-in model that says what the script wants, in Chrome."
+
+[[claim]]
+supports = ["FAC-22"]
+claim = "What became of the changes a workflow or agent made is counted once each as merged, taken back, sent back or abandoned, with about how long people spent on them and what a merged one cost, and only for places the reader can see."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "the_work_of_a_workflow_is_measured_by_what_became_of_it"
+limits = "One history of four changes with costs of zero. Time is worked out from when people did something, so reading alone is not counted. Work that is not a pull request is not counted."
+
+[[claim]]
+supports = ["FAC-22"]
+claim = "The time counted for one person is never more than the time that passed plus five minutes for the first thing they did, however often they act."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/agents.rs"
+check = "attention_is_not_counted_twice"
+limits = "The rule for one step of one person. That every step is told to it is only tested."

@@ -143,3 +143,34 @@ test("work on every line reads well in the dark and on a phone", async ({ page }
   await expect(page.getByLabel("Name", { exact: true })).toBeVisible();
   await page.screenshot({ path: "../evidence-out/agent-form-phone.png", fullPage: true });
 });
+
+test("a manager lets one workflow publish from a private team, takes it back, and stops agents in that team alone", async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  await owner.use("access_create_team", { handle: "payroll", name: "Payroll", visibility: "private" });
+  await owner.use("access_create_team", { handle: "news", name: "News" });
+  await owner.use("workflows_save", { place: "team:payroll", text: 'name = "Tell everyone"\non = [{ by_hand = true }]\n[[steps]]\nid = "a"\nrun = "true"\n' });
+  await signIn(page);
+  await open(page, "members/t/payroll");
+  await page.getByRole("button", { name: "Allow publishing" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel("Where the workflow belongs").selectOption("Payroll");
+  await form.getByRole("combobox", { name: "Workflow", exact: true }).fill("Tell");
+  await page.getByRole("option", { name: "Tell everyone" }).click();
+  await form.getByLabel("Where it may publish").selectOption("News");
+  await form.getByRole("button", { name: "Allow", exact: true }).click();
+  const allowed = page.getByRole("list", { name: "Allowed to publish" });
+  await expect(allowed).toContainText("may publish to News");
+  await page.screenshot({ path: "../evidence-out/publishing.png" });
+  await allowed.getByRole("button", { name: "Stop allowing it" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Stop allowing it" }).click();
+  await expect(allowed).toBeHidden();
+
+  await open(page, "agents");
+  await page.getByRole("button", { name: "Stop all agents" }).click();
+  await page.getByRole("dialog").getByLabel("Where", { exact: true }).selectOption("Payroll");
+  await page.getByRole("button", { name: "Stop them now" }).click();
+  await expect(page.locator("#main")).toContainText("Agents in Payroll are stopped");
+  await page.screenshot({ path: "../evidence-out/stopped.png" });
+  await page.getByRole("button", { name: "Lift, and keep runs paused" }).click();
+  await expect(page.locator("#main")).not.toContainText("are stopped");
+});
