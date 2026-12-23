@@ -1,0 +1,361 @@
+{
+ "testEngine": {
+  "name": "axe-core",
+  "version": "4.14.1"
+ },
+ "testRunner": {
+  "name": "axe"
+ },
+ "testEnvironment": {
+  "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+  "windowWidth": 720,
+  "windowHeight": 480,
+  "orientationAngle": 0,
+  "orientationType": "landscape-primary"
+ },
+ "timestamp": "2026-12-23T02:13:07.083Z",
+ "url": "web/order.html",
+ "toolOptions": {
+  "reporter": "v1"
+ },
+ "inapplicable": [],
+ "passes": [
+  {
+   "id": "aria-allowed-role",
+   "impact": null,
+   "tags": [
+    "cat.aria",
+    "best-practice"
+   ],
+   "description": "Ensure role attribute has an appropriate value for the element",
+   "help": "ARIA role should be appropriate for the element",
+   "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/aria-allowed-role?application=playwright",
+   "nodes": []
+  },
+  {
+   "id": "aria-deprecated-role",
+   "impact": null,
+   "tags": [
+    "cat.aria",
+    "wcag2a",
+    "wcag412",
+    "EN-301-549",
+    "EN-9.4.1.2",
+    "RGAAv4",
+    "RGAA-7.1.1"
+   ],
+   "description": "Ensure elements do not use deprecated roles",
+   "help": "Deprecated ARIA roles must not be used",
+   "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/aria-deprecated-role?application=playwright",
+   "nodes": []
+  },
+  {
+   "id": "aria-hidden-body",
+   "impact": null,
+   "tags": [
+    "cat.aria",
+    "wcag2a",
+    "wcag131",
+    "wcag412",
+    "EN-301-549",
+    "EN-9.1.3.1",
+    "EN-9.4.1.2",
+    "RGAAv4",
+    "RGAA-10.8.1"
+   ],
+   "description": "Ensure aria-hidden=\"true\" is not present on the document body.",
+   "help": "aria-hidden=\"true\" must not be present on the document body",
+   "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/aria-hidden-body?application=playwright",
+   "nodes": []
+  },
+  {
+   "id": "aria-required-attr",
+   "impact": null,
+   "tags": [
+    "cat.aria",
+    "wcag2a",
+    "wcag412",
+    "EN-301-549",
+    "EN-9.4.1.2",
+    "RGAAv4",
+    "RGAA-7.1.1"
+   ],
+   "description": "Ensure elements with ARIA roles have all required ARIA attributes",
+   "help": "Required ARIA attributes must be provided",
+   "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/aria-required-attr?application=playwright",
+   "nodes": []
+  },
+  {
+   "id": "aria-roles",
+   "impact": null,
+   "tags": [
+    "cat.aria",
+    "wcag2a",
+    "wcag412",
+    "EN-301-549",
+    "EN-9.4.1.2",
+    "RGAAv4",
+    "RGAA-7.1.1"
+   ],
+   "description": "Ensure all elements with a role attribute use a valid value",
+   "help": "ARIA roles used must conform to valid values",
+   "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/aria-roles?application=playwright",
+   "nodes": []
+  },
+  {
+   "id": "button-name",
+   "impact": null,
+   "tags": [
+    "cat.name-role-value",
+    "wcag2a",
+    "wcag412",
+    "section508",
+    "section508.22.a",
+    "TTv5",
+    "TT6.a",
+    "EN-301-549",
+    "EN-9.4.1.2",
+    "ACT",
+    "RGAAv4",
+    "RGAA-11.9.1"
+   ],
+   "description": "Ensure buttons have discernible text",
+   "help": "Buttons must have discernible text",
+   "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/button-name?application=playwright",
+   "nodes": []
+  },
+  {
+   "id": "color-contrast",
+   "impact": null,
+   "tags": [
+    "cat.color",
+    "wcag2aa",
+    "wcag143",
+    "TTv5",
+    "TT13.c",
+    "EN-301-549",
+    "EN-9.1.4.3",
+    "ACT",
+    "RGAAv4",
+    "RGAA-3.2.1"
+   ],
+   "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+   "help": "Elements must meet minimum color contrast ratio thresholds",
+   "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+   "nodes": []
+  },
+  {
+   "id": "definition-list",
+   "impact": null,
+   "tags": [
+    "cat.structure",
+    "wcag2a",
+    "wcag131",
+    "EN-301-549",
+    "EN-9.1.3.1",
+    "RGAAv4",
+    "RGAA-9.3.3"
+   ],
+   "description": "Ensure <dl> elements are structured correctly",
+   "help": "<dl> elements must only directly contain properly-ordered <dt> and <dd> groups, <script>, <template> or <div> elements",
+   "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/definition-list?application=playwright",
+   "nodes": []
+  },
+  {
+   "id": "dlitem",
+   "impact": null,
+   "tags": [
+    "cat.structure",
+    "wcag2a",
+    "wcag131",
+    "EN-301-549",
+    "EN-9.1.3.1",
+    "RGAAv4",
+    "RGAA-9.3.3"
+   ],
+   "description": "Ensure <dt> and <dd> elements are contained by a <dl>",
+   "help": "<dt> and <dd> elements must be contained by a <dl>",
+   "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/dlitem?application=playwright",
+   "nodes": []
+  },
+  {
+   "id": "document-title",
+   "impact": null,
+   "tags": [
+    "cat.text-alternatives",
+    "wcag2a",
+    "wcag242",
+    "TTv5",
+    "TT12.a",
+    "EN-301-549",
+    "EN-9.2.4.2",
+    "ACT",
+    "RGAAv4",
+    "RGAA-8.5.1"
+   ],
+   "description": "Ensure each HTML document contains a non-empty <title> element",
+   "help": "Documents must have <title> element to aid in navigation",
+   "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/document-title?application=playwright",
+   "nodes": []
+  },
+  {
+   "id": "empty-heading",
+   "impact": null,
+   "tags": [
+    "cat.name-role-value",
+    "best-practice"
+   ],
+   "description": "Ensure headings have discernible text",
+   "help": "Headings should not be empty",
+   "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/empty-heading?application=playwright",
+   "nodes": []
+  },
+  {
+   "id": "heading-order",
+   "impact": null,
+   "tags": [
+    "cat.semantics",
+    "best-practice"
+   ],
+   "description": "Ensure the order of headings is semantically correct",
+   "help": "Heading levels should only increase by one",
+   "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/heading-order?application=playwright",
+   "nodes": []
+  },
+  {
+   "id": "html-has-lang",
+   "impact": null,
+   "tags": [
+    "cat.language",
+    "wcag2a",
+    "wcag311",
+    "TTv5",
+    "TT11.a",
+    "EN-301-549",
+    "EN-9.3.1.1",
+    "ACT",
+    "RGAAv4",
+    "RGAA-8.3.1"
+   ],
+   "description": "Ensure every HTML document has a lang attribute",
+   "help": "<html> element must have a lang attribute",
+   "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/html-has-lang?application=playwright",
+   "nodes": []
+  },
+  {
+   "id": "html-lang-valid",
+   "impact": null,
+   "tags": [
+    "cat.language",
+    "wcag2a",
+    "wcag311",
+    "TTv5",
+    "TT11.a",
+    "EN-301-549",
+    "EN-9.3.1.1",
+    "ACT",
+    "RGAAv4",
+    "RGAA-8.4.1"
+   ],
+   "description": "Ensure the lang attribute of the <html> element has a valid value",
+   "help": "<html> element must have a valid value for the lang attribute",
+   "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/html-lang-valid?application=playwright",
+   "nodes": []
+  },
+  {
+   "id": "landmark-main-is-top-level",
+   "impact": null,
+   "tags": [
+    "cat.semantics",
+    "best-practice"
+   ],
+   "description": "Ensure the main landmark is at top level",
+   "help": "Main landmark should not be contained in another landmark",
+   "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/landmark-main-is-top-level?application=playwright",
+   "nodes": []
+  },
+  {
+   "id": "landmark-no-duplicate-main",
+   "impact": null,
+   "tags": [
+    "cat.semantics",
+    "best-practice"
+   ],
+   "description": "Ensure the document has at most one main landmark",
+   "help": "Document should not have more than one main landmark",
+   "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/landmark-no-duplicate-main?application=playwright",
+   "nodes": []
+  },
+  {
+   "id": "landmark-one-main",
+   "impact": null,
+   "tags": [
+    "cat.semantics",
+    "best-practice"
+   ],
+   "description": "Ensure the document has a main landmark",
+   "help": "Document should have one main landmark",
+   "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/landmark-one-main?application=playwright",
+   "nodes": []
+  },
+  {
+   "id": "landmark-unique",
+   "impact": null,
+   "tags": [
+    "cat.semantics",
+    "best-practice"
+   ],
+   "description": "Ensure landmarks are unique",
+   "help": "Landmarks should have a unique role or role/label/title (i.e. accessible name) combination",
+   "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/landmark-unique?application=playwright",
+   "nodes": []
+  },
+  {
+   "id": "nested-interactive",
+   "impact": null,
+   "tags": [
+    "cat.keyboard",
+    "wcag2a",
+    "wcag412",
+    "TTv5",
+    "TT6.a",
+    "EN-301-549",
+    "EN-9.4.1.2",
+    "RGAAv4",
+    "RGAA-7.1.1"
+   ],
+   "description": "Ensure interactive controls are not nested as they are not always announced by screen readers or can cause focus problems for assistive technologies",
+   "help": "Interactive controls must not be nested",
+   "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/nested-interactive?application=playwright",
+   "nodes": []
+  },
+  {
+   "id": "page-has-heading-one",
+   "impact": null,
+   "tags": [
+    "cat.semantics",
+    "best-practice"
+   ],
+   "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+   "help": "Page should contain a level-one heading",
+   "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+   "nodes": []
+  },
+  {
+   "id": "region",
+   "impact": null,
+   "tags": [
+    "cat.keyboard",
+    "best-practice",
+    "RGAAv4",
+    "RGAA-9.2.1"
+   ],
+   "description": "Ensure all page content is contained by landmarks",
+   "help": "All page content should be contained by landmarks",
+   "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/region?application=playwright",
+   "nodes": []
+  }
+ ],
+ "incomplete": [],
+ "violations": []
+}

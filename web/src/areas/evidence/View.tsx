@@ -1,0 +1,328 @@
+import { Eye, EyeOff, Plus } from "lucide-react";
+import type { ReactNode } from "react";
+import { useRead, useStart } from "../../api/client";
+import type { CheckWarning, CriticalPiece, EvidenceAsked, Ops } from "../../api/ops.gen";
+import { number, plural, t } from "../../text";
+import { Act, Anchored, FormButton, Loaded, Picker, Row, Rows, Section, StatusMark, Tag, TextField, Time, Who } from "../../ui";
+import { Claim } from "./Claim";
+import { compare } from "./compare";
+import { ChangedLines } from "./lines";
+import { Measure } from "./Measures";
+import { Ended, resultRow } from "./Result";
+import { Scene } from "./Scenes";
+import { impacts, kinds, reason, revert, strengths, summary, weakened } from "./words";
+
+type Page = Ops["evidence.view"]["output"];
+
+function Warning(p: { of: CheckWarning; on: string; here: string; open: boolean }) {
+  const w = p.of;
+  return (
+    <li>
+      <Anchored subject={p.here} part={`warning:${w.id}`} label={w.about}>
+        <details className="warning" open={p.open && !w.accepted}>
+          <summary>
+            <StatusMark mark={w.accepted ? "done" : "warn"} {...(w.accepted ? {} : { tone: "wait" as const })}>
+              {weakened[w.kind]}
+            </StatusMark>
+            <strong className="mono" dir="ltr">
+              {w.about}
+            </strong>
+            {w.path && (
+              <span className="mono muted" dir="ltr">
+                {w.path}
+                {w.line ? `:${w.line}` : ""}
+              </span>
+            )}
+          </summary>
+          {(w.before || w.after) && <ChangedLines lines={compare(w.before ?? "", w.after ?? "")} path={w.path || w.about} />}
+          {w.accepted ? (
+            <div className="aside">
+              <span>{t("Accepted by")}</span>
+              <Who id={w.accepted.by} />
+              <Time at={w.accepted.at} />
+              <span dir="auto">{w.accepted.why}</span>
+            </div>
+          ) : (
+            !p.on.startsWith("compare:") && <FormButton op="evidence.accept_warning" input={(f) => ({ on: p.on, warning: w.id, why: String(f.get("why")) })}>
+              <TextField name="why" label={t("Why this is right")} hint={t("Everyone who reads this change later sees it.")} rows={3} required />
+            </FormButton>
+          )}
+        </details>
+      </Anchored>
+    </li>
+  );
+}
+
+function Critical(p: { of: CriticalPiece; on: string; claims: Page["claims"]; here: string }) {
+  const c = p.of;
+  const name = c.name ?? t("Outside of any function");
+  const shows = p.claims.filter((x) => c.claims.includes(x.claim.id));
+  return (
+    <Anchored subject={p.here} part={`code:${c.path}:${c.name ?? ""}`} label={name}>
+      <div className="critical">
+        <header>
+          <div>
+            <h3 className="mono">{name}</h3>
+            <span className="mono muted small" dir="ltr">
+              {c.path}:{c.from}
+            </span>
+          </div>
+          <Act op="evidence.pick_code" input={{ on: p.on, path: c.path, name: c.name ?? null, shown: false }} label={t("Hide this piece")} icon={EyeOff} compact undo={() => ({ op: "evidence.pick_code", input: { on: p.on, path: c.path, name: c.name ?? null, shown: true, why: "" } })} />
+        </header>
+        <ul className="why-picked">
+          {c.reasons.map((r) => (
+            <li key={JSON.stringify(r)}>
+              <Tag {...(r === "not_covered" ? { tone: "wait" as const } : {})}><span dir="auto">{reason(r)}</span></Tag>
+            </li>
+          ))}
+          {c.gone && (
+            <li>
+              <Tag>{t("Removed")}</Tag>
+            </li>
+          )}
+        </ul>
+        <ChangedLines lines={c.lines} path={c.path} />
+        <p className="small covered-by">
+          {c.ran_by.length > 0 ? t("Its changed lines ran, as measured by {checks}.", { checks: c.ran_by.slice(0, 5).join(", ") + (c.ran_by.length > 5 ? ` +${c.ran_by.length - 5}` : "") }) : c.unknown ? t("Nothing says whether any check runs it.") : t("No evidence touches it.")}{" "}
+          {shows.map((x) => (
+            <a key={x.claim.id} href={`#claim:${x.claim.id}`} dir="auto">
+              {x.claim.text}
+            </a>
+          ))}
+          {c.cut && <span className="muted">{t("It is longer than what is shown.")}</span>}
+        </p>
+      </div>
+    </Anchored>
+  );
+}
+
+function CodeToRead(p: { of: Page; on: string; here: string }) {
+  const { critical } = p.of;
+  const start = useStart();
+  const left = critical.others.filter((o) => !critical.shown.some((s) => s.path === o.path && s.name === o.name));
+  const untouched = critical.others.filter((o) => o.reasons.includes("not_covered") || (o.ran_by.length === 0 && !o.unknown));
+  return (
+    <Section title={t("Critical code")}>
+      <p className="muted">
+        {plural(critical.shown.length, { one: "{n} piece shown.", other: "{n} pieces shown." })}{" "}
+        {critical.lines_not_shown > 0 &&
+          t("{lines} in {files} not shown.", {
+            lines: plural(critical.lines_not_shown, { one: "{n} changed line", other: "{n} changed lines" }),
+            files: plural(critical.files_not_shown, { one: "{n} file", other: "{n} files" }),
+          })}
+      </p>
+      {critical.shown.map((c) => (
+        <Critical key={`${c.path} ${c.name}`} of={c} on={p.on} claims={p.of.claims} here={p.here} />
+      ))}
+      <div className="choices">
+        {left.length > 0 && (
+          <Picker
+            label={t("Add a piece of this change")}
+            placeholder={t("Name or path")}
+            options={left.map((o, i) => ({ value: String(i), name: o.name ?? o.path, note: o.name ? o.path : t("{n} lines", { n: number(o.added + o.removed) }) }))}
+            onPick={(i) => {
+              const o = left[Number(i)];
+              if (o) void start("evidence.pick_code", { on: p.on, path: o.path, name: o.name ?? null, shown: true, why: "" }).catch(() => undefined);
+            }}
+          />
+        )}
+      </div>
+      {untouched.length > 0 && (
+        <details className="fold">
+          <summary>{plural(untouched.length, { one: "{n} changed piece that no evidence touches", other: "{n} changed pieces that no evidence touches" })}</summary>
+          <ul className="plain-list mono small">
+            {untouched.map((o) => (
+              <li key={`${o.path} ${o.name}`} dir="ltr">
+                {o.path}:{o.from} {o.name}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {critical.hidden.length > 0 && (
+        <details className="fold">
+          <summary>{plural(critical.hidden.length, { one: "{n} piece hidden by a reader", other: "{n} pieces hidden by readers" })}</summary>
+          <ul className="plain-list">
+            {critical.hidden.map((h) => (
+              <li key={`${h.path} ${h.name}`}>
+                <span className="mono">{h.name ?? h.path}</span> <Who id={h.said.by} /> <Time at={h.said.at} />
+                <Act op="evidence.pick_code" input={{ on: p.on, path: h.path, name: h.name ?? null, shown: true, why: "" }} label={t("Show it again")} icon={Eye} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </Section>
+  );
+}
+
+function Impact(p: { of: Page["impact"] }) {
+  const { effects, affected } = p.of;
+  const groups = [...new Set(effects.map((e) => e.affects))];
+  return (
+    <Section title={t("Impact")}>
+      <StatusMark mark={p.of.revert === "safe" ? "done" : "warn"} {...(p.of.revert === "safe" ? {} : { tone: p.of.revert === "loses" ? ("bad" as const) : ("wait" as const) })}>
+        {revert[p.of.revert]}
+      </StatusMark>
+      <dl className="impact">
+        {groups.map((g) => (
+          <div key={g}>
+            <dt>{impacts[g]}</dt>
+            <dd>
+              {effects
+                .filter((e) => e.affects === g)
+                .map((e, i) => (
+                  <details key={i} className="fold">
+                    <summary>
+                      <span className="mono">{e.what}</span>
+                      {e.breaking && <Tag tone="wait">{g === "stored_data" ? t("Loses data") : t("Can break others")}</Tag>}
+                      <span className="mono muted small" dir="ltr">
+                        {e.path}
+                        {e.line ? `:${e.line}` : ""}
+                      </span>
+                    </summary>
+                    <ChangedLines lines={compare(e.before ?? "", e.after ?? "")} path={e.path} />
+                  </details>
+                ))}
+            </dd>
+          </div>
+        ))}
+        {affected.length > 0 && (
+          <div>
+            <dt>{t("Likely affected")}</dt>
+            <dd className="affected">
+              {affected.map((a) => (
+                <span key={`${a.place} ${a.why}`}>
+                  <strong>{a.name}</strong> <span className="muted">{a.why}</span>
+                </span>
+              ))}
+            </dd>
+          </div>
+        )}
+      </dl>
+    </Section>
+  );
+}
+
+function Asked(p: { of: EvidenceAsked[] }) {
+  if (p.of.length === 0) return null;
+  return (
+    <ul className="asked" aria-label={t("What the branch asks for")}>
+      {p.of.map((a, i) => (
+        <li key={i}>
+          <StatusMark mark={a.met ? "done" : "dashed"} tone={a.met ? "good" : "wait"}>
+            {a.before_and_after ? t("A recording from before and after") : t("A claim that is at least {level}", { level: strengths[a.at_least].toLowerCase() })}
+          </StatusMark>
+          {a.paths.length > 0 && <span className="mono muted small">{a.paths.join(" ")}</span>}
+          {a.missing && <span className="small">{a.missing}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Rest(p: { of: Page }) {
+  const { other, other_count } = p.of;
+  if (other_count === 0) return null;
+  const failed = other.filter((o) => o.ended === "failed" && o.current).length;
+  return (
+    <details className="fold">
+      <summary>
+        {plural(other_count, { one: "{n} other result", other: "{n} other results" })}
+        {failed > 0 && (
+          <StatusMark mark="failed" tone="bad">
+            {plural(failed, { one: "{n} failed", other: "{n} failed" })}
+          </StatusMark>
+        )}
+      </summary>
+      <Rows label={t("Other results")}>
+        {other.map((o) => {
+          const { to, title, tool } = resultRow(o);
+          return (
+            <Row
+              key={o.id}
+              to={to}
+              title={title}
+              lead={<Ended of={{ ended: o.ended, inconsistent: false }} />}
+              meta={`${kinds[o.kind]}${tool ? `, ${tool}` : ""}`}
+              status={
+                <>
+                  {!o.current && <Tag tone="wait">{t("Out of date")}</Tag>}
+                  {o.reported && <Tag>{t("Reported")}</Tag>}
+                </>
+              }
+            />
+          );
+        })}
+      </Rows>
+    </details>
+  );
+}
+
+/**
+ * The evidence for a change, in the order of EV-1. A pull request gives what it knows itself: its
+ * intent, comments from people, and what else belongs under the fold.
+ */
+export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: ReactNode; rest?: ReactNode }) {
+  const read = useRead("evidence.view", { on: p.subject });
+  return (
+    <Loaded read={read}>
+      {(v) => {
+        const { repo } = v.change;
+        const checks = [...v.other, ...v.scenes.flatMap((x) => [x.after, x.before].flatMap((c) => (c ? [{ check: c.check }] : [])))];
+        const open = v.warnings.filter((w) => !w.accepted);
+        return (
+          <div className="evidence">
+            <p className="summary">{summary(v.claims)}</p>
+            {v.warnings.length > 0 && (
+              <Section title={plural(v.warnings.length, { one: "{n} check became weaker", other: "{n} checks became weaker" })}>
+                <ul className="warnings">
+                  {v.warnings.map((w) => (
+                    <Warning key={w.id} of={w} on={p.subject} here={p.subject} open={open.length < 3} />
+                  ))}
+                </ul>
+              </Section>
+            )}
+            {p.intent && <Section title={t("Intent")}>{p.intent}</Section>}
+            <Section
+              title={t("Claims")}
+              actions={
+                <FormButton op="evidence.add_claim" icon={<Plus aria-hidden="true" />} input={(f) => ({ on: p.subject, text: String(f.get("text")) })}>
+                  <TextField name="text" label={t("What should hold")} hint={t("One thing that can be true or not, in plain words.")} rows={3} required autoFocus />
+                </FormButton>
+              }
+            >
+              <Asked of={v.asked} />
+              {v.claims.length === 0 && <p className="muted">{t("This change says nothing about what should hold.")}</p>}
+              <ol className="claims">
+                {v.claims.map((c) => (
+                  <Claim key={c.claim.id} of={c} on={p.subject} here={p.subject} repo={repo} checks={checks} />
+                ))}
+              </ol>
+              {v.claims_not_shown > 0 && <p className="muted">{plural(v.claims_not_shown, { one: "{n} more claim comes from a ticket that you cannot see. It counts all the same.", other: "{n} more claims come from tickets that you cannot see. They count all the same." })}</p>}
+            </Section>
+            {(v.scenes.length > 0 || v.measurements.length > 0) && (
+              <Section title={t("Before and after")}>
+                {v.scenes.map((s) => (
+                  <Scene key={`${s.kind} ${s.name}`} scene={s} subject={p.subject} />
+                ))}
+                {v.measurements.map((m) => (
+                  <Measure key={`${m.check} ${m.name}`} of={m} />
+                ))}
+              </Section>
+            )}
+            {v.files > 0 && <CodeToRead of={v} on={p.subject} here={p.subject} />}
+            {(v.impact.effects.length > 0 || v.impact.affected.length > 0) && <Impact of={v.impact} />}
+            {p.people && <Section title={t("From people")}>{p.people}</Section>}
+            {(v.other_count > 0 || p.rest) && (
+              <Section title={t("Everything else")}>
+                <Rest of={v} />
+                {p.rest}
+              </Section>
+            )}
+          </div>
+        );
+      }}
+    </Loaded>
+  );
+}

@@ -62,5 +62,14 @@ fn compose(v: &View, s: &Session, w: &Wish) -> Result<Ask, Fault> {
             crate::talk::Connection { kind: crate::talk::Kind::Compatible, address: String::new(), key: String::new() }
         }
     };
-    Ok(Ask { to, model: s.model.name.clone(), effort, system, tools: work::tools(), turns, most: w.most })
+    Ok(Ask {
+        to,
+        model: s.model.name.clone(),
+        effort,
+        system,
+        sees: s.model.sees,
+        tools: work::tools(&s.hands, s.helped, s.memory),
+        turns,
+        most: w.most,
+    })
 }

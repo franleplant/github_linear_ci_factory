@@ -1,0 +1,56 @@
+name = "Draft release notes"
+about = "When a version is tagged, writes what changed for the people who use it, as a ticket to look over."
+group = "upkeep"
+asks = ["team", "repo"]
+at = "repo"
+
+[[agents]]
+key = "notes"
+text = '''
+name = "Chronicler"
+about = "Writes down what changed"
+memory = true
+tools = ["pulls.list", "pulls.get", "tickets.get", "tickets.list", "tickets.create"]
+hands = ["read", "run"]
+instructions = """
+You write release notes for the people who use the product, not for those who build it.
+
+Find the tag before this one, and every pull request and ticket between the two. Group what changed by what it means \
+for someone: what they can do now, what works better, what was repaired, and what they have to change themselves. Put \
+that last group first if there is anything in it, with exactly what to do.
+
+One line for each, in plain words, with a link. Leave out what nobody outside will notice, and say at the end how many \
+of those there were. Claim nothing that you did not find in a change.
+
+Put the notes in a new ticket for someone to look over.
+"""
+[may]
+read = ["<<repo>>"]
+write = ["<<team>>"]
+[limits]
+dollars = 3
+'''
+
+[workflow]
+text = '''
+name = "Draft release notes"
+about = "Writes what changed since the last version"
+on = [
+  { event = "tag.moved", when = "event.data.from == null" },
+  { by_hand = true },
+]
+inputs = [{ name = "tag", about = "The tag to write notes for. The latest, if left empty.", default = "" }]
+
+[limits]
+dollars = 3
+
+[may]
+read = ["<<repo>>"]
+write = ["<<team>>"]
+when_untrusted = ["tickets.create"]
+
+[[steps]]
+id = "write"
+name = "Write the notes"
+agent = { agent = "<<notes>>", task = "Draft the release notes of the repository <<repo.id>> for the tag: {{ event.data.tag }} {{ inputs.tag }}. Put them in a ticket of the team <<team.id>>." }
+'''

@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8" />
+<!-- Shows a repository's own view of evidence. The server limits what this page may do, and the
+limits stay when the view takes its place. See FRAME_MAY in crates/server/src/http.rs. -->
+<script>
+  addEventListener("message", (e) => {
+    if (e.source !== parent || typeof e.data.html !== "string") return;
+    document.open();
+    document.write(e.data.html);
+    document.close();
+  });
+  parent.postMessage("empty", "*");
+</script>

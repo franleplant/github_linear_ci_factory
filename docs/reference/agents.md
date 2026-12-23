@@ -3,6 +3,128 @@
 
 Everything that can be done with agents. [The guide](../guide/agents.md) explains how it fits together.
 
+## Accept what an agent remembers
+
+Says that something an agent learned from outside can be relied on. Until a person does this, trusted runs do not use it.
+
+A person has to confirm it with their own sign-in.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_accept_memory` |
+| Command line | `plumbline agents accept-memory` |
+| API | `POST /api/v1/ORGANIZATION/agents.accept_memory` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `memory` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `agent` | text |  |
+| `text` | text |  |
+| `sources` | list of {place, left} |  |
+| `untrusted` | yes or no | Written after reading something from outside that nobody had accepted. |
+| `accepted` | {member, at} | Optional. |
+| `run` | text | The run it was learned in. |
+| `corrected_by` | text | Optional. The person who last changed what it says, if one did. |
+| `at` | number |  |
+| `seq` | number |  |
+
+
+## Add ready-made workflow
+
+Creates a workflow that comes with the product, and the agents that work in it. You answer for both. It starts nothing until it is turned on.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_add_ready_made` |
+| Command line | `plumbline agents add-ready-made` |
+| API | `POST /api/v1/ORGANIZATION/agents.add_ready_made` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `ready_made` | text | Which one, by its `id`. |
+| `team` | text | Optional. Such as `team:core`. |
+| `repo` | text | Optional. Such as `repo:site`. |
+| `channel` | text | Optional. |
+| `zone` | text | Optional. The time zone of its schedule, such as `America/Argentina/Buenos_Aires`. UTC if left out. |
+| `turn_on` | yes or no | Optional. Turn it on at once. If not, you can look at it and change it first. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | {id, place, owner, name, about, status, version, latest, path, of_agent, listens, missed, created_at, created_by} |  |
+| `agents` | list of {id, version, definition} | The agents that work in it. Those there already that could do the work are used again. |
+| `waits_for` | list of text | Places its agents cannot reach yet, because you do not manage them. Someone who does can give them access. |
+
+
+## Assign a task to an agent
+
+Starts an agent on a task of its own. It can do no more for you than you could, and tells how it went when it is done.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_assign` |
+| Command line | `plumbline agents assign` |
+| API | `POST /api/v1/ORGANIZATION/agents.assign` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text | Its identifier or its name. |
+| `task` | text | What it should do, in plain words. |
+| `about` | text | Optional. What the task is about, such as `ticket:k3f9`. |
+| `place` | text | Optional. The team or repository to work for. That of what it is about, if left out. |
+| `dollars` | number | Optional. The most this may cost. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `cases` | list of {step, test, seed} | Optional. Failures of earlier runs that this one has to try again. |
+| `workflow` | text |  |
+| `version` | number |  |
+| `place` | text |  |
+| `name` | text |  |
+| `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
+| `note` | text | In words, why it is where it is: what it waits for, or how it ended. |
+| `cause` | {by, event, member, run, repeats, replays} |  |
+| `about` | text | Runs about the same subject take turns. |
+| `contents` | {repo, commit} | Optional. The contents its checks speak about. |
+| `inputs` | JSON |  |
+| `output` | JSON | Optional. What it gives back to a run that started it. |
+| `depth` | number | How many runs led to this one. |
+| `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
+| `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
+| `untrusted` | yes or no | It has executed or read untrusted content. |
+| `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
+| `started` | yes or no | Any step was started, so stopping it cleans up. |
+| `pause` | {cause, by, at, until, was_cancelling} | Optional. |
+| `created_at` | number |  |
+| `created_seq` | number |  |
+| `started_at` | number | Optional. |
+| `ended_at` | number | Optional. |
+| `worked` | number | Milliseconds spent running, up to `since`. Waiting and pauses do not count. |
+| `since` | number | Optional. |
+| `limits` | {minutes, dollars, at_once, per_hour, overlap, paused_hours} |  |
+| `draws` | list of text | The budgets it draws on, its own first. |
+| `cleanup_aside` | number | Set aside for cleanup and not used yet, in millionths of a dollar. |
+| `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
+| `alarm` | number | Optional. When it next looks at its own time limits. |
+
+
 ## Check an agent
 
 Finds the mistakes in the description of an agent without saving it, and turns its text into a form or a form into text.
@@ -20,15 +142,107 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `text` | text | Optional. |
-| `definition` | {name, about, model, fallback, effort, tools, may, limits, instructions} | Optional. |
+| `definition` | {name, about, model, fallback, effort, tools, may, memory, helpers, hands, machine, limits, instructions} | Optional. If `text` is given too, it is changed to say this, and its comments stay. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
 | `text` | text |  |
-| `definition` | {name, about, model, fallback, effort, tools, may, limits, instructions} | Optional. Absent if the text cannot be read. |
+| `definition` | {name, about, model, fallback, effort, tools, may, memory, helpers, hands, machine, limits, instructions} | Optional. Absent if the text cannot be read. |
 | `problems` | list of {line, field, message} |  |
+
+```sh
+plumbline agents check --text - < triage.toml
+```
+
+## Correct what an agent remembers
+
+Changes one thing that an agent remembers. It works by your words from its next task on.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_correct_memory` |
+| Command line | `plumbline agents correct-memory` |
+| API | `POST /api/v1/ORGANIZATION/agents.correct_memory` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `memory` | text |  |
+| `text` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `agent` | text |  |
+| `text` | text |  |
+| `sources` | list of {place, left} |  |
+| `untrusted` | yes or no | Written after reading something from outside that nobody had accepted. |
+| `accepted` | {member, at} | Optional. |
+| `run` | text | The run it was learned in. |
+| `corrected_by` | text | Optional. The person who last changed what it says, if one did. |
+| `at` | number |  |
+| `seq` | number |  |
+
+
+## Flow of work
+
+All work of all workflows at once: what is waiting, running, blocked on a person and done, with how much ended, what failed and what it cost.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_flow` |
+| Command line | `plumbline agents flow` |
+| API | `POST /api/v1/ORGANIZATION/agents.flow` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `place` | text | Optional. Only this team or repository. Everything you can see if left out. |
+| `days` | number | Optional. How many days back to count what was done, up to 90. 7 if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `lanes` | list of {workflow, name, agent, place, place_name, items, ended, usual_time} |  |
+| `days` | list of {until, ended} | Oldest first. |
+| `stops` | list of {place, by, at} | Emergency stops in force. |
+| `cut` | yes or no | There was more than could be counted, so the numbers are too low. |
+
+
+## Make an agent forget
+
+Removes one thing that an agent remembers, or everything that you can see of it. It cannot be brought back.
+
+Has consequences that are hard to undo. Preview it first.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_forget` |
+| Command line | `plumbline agents forget` |
+| API | `POST /api/v1/ORGANIZATION/agents.forget` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `memory` | text | Optional. One entry. Everything you can see of its memory, if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `removed` | number |  |
 
 
 ## Agent
@@ -59,7 +273,11 @@ It answers:
 | `text` | text | Optional. Its text. Absent if it names places you cannot see. |
 | `paused` | yes or no |  |
 | `can_change` | yes or no |  |
+| `at` | number | Pass as `expect` for `member:` and its identifier when changing it. |
 
+```sh
+plumbline agents get $TRIAGE --version 1
+```
 
 ## Lift emergency stop
 
@@ -107,10 +325,60 @@ It answers:
 | `items` | list of {member, about, model, outside, paused} |  |
 | `can_think` | yes or no | Whether any model provider is connected. Without one, agents that Plumbline runs cannot work. |
 
+```sh
+plumbline agents list
+```
+
+## What an agent remembers
+
+What an agent keeps from one task to the next, and where each thing came from. You see what came only from places that you can read.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_memory` |
+| Command line | `plumbline agents memory` |
+| API | `POST /api/v1/ORGANIZATION/agents.memory` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `search` | text | Optional. Only entries with these words. |
+| `after` | number | Optional. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {id, agent, text, sources, untrusted, accepted, run, corrected_by, at, seq, held_back, from, can_change} | Latest first. |
+| `next` | number | Optional. Give this as `after` for more. |
+
+
+## Ready-made workflows
+
+Workflows that you can add as they are, with the agents that work in them. Once added, they are yours to change.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_ready_made` |
+| Command line | `plumbline agents ready-made` |
+| API | `POST /api/v1/ORGANIZATION/agents.ready_made` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {id, name, about, group, asks, starts, agents} |  |
+
 
 ## Save agent
 
-Creates an agent from its text, or saves a new version of one. You answer for an agent you create, and it can never do more than you can. Where you manage a place it asks for, it is given access there.
+Creates an agent from its text or its form, or saves a new version of one. You answer for an agent you create, and it can never do more than you can. Where you manage a place it asks for, it is given access there.
 
 | Through | Call |
 |---|---|
@@ -123,7 +391,8 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `agent` | text | Optional. To change an agent there is. A new one if left out. |
-| `text` | text |  |
+| `text` | text | Optional. The agent as text. |
+| `definition` | {name, about, model, fallback, effort, tools, may, memory, helpers, hands, machine, limits, instructions} | Optional. The agent as data. If `text` is given too, that is changed to say this, and what else is written there stays. |
 | `sponsor` | {member}\|{team} | Optional. Who answers for a new agent. You, if left out. |
 
 It answers:
@@ -133,6 +402,10 @@ It answers:
 | `agent` | {id, version, definition} |  |
 | `waits_for` | list of text | Places the agent asks for and cannot reach yet, because you do not manage them. Someone who does can give it access. |
 
+```sh
+plumbline agents save --agent $TRIAGE --text - < triage.toml
+TRIAGE=$(plumbline agents save --text - --only agent.id < triage.toml)
+```
 
 ## Change an agent's limit
 
@@ -259,6 +532,9 @@ It answers:
 |---|---|---|
 | `items` | list of {number, by, at} |  |
 
+```sh
+plumbline agents versions $TRIAGE
+```
 
 ## Agent at work
 
@@ -284,4 +560,4 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `work` | {agent, agent_version, model, phase, plan, now, cost, limit, used, requests, entries, started_at, ended_at, can_steer} | Optional. Absent if the agent has not begun. |
+| `work` | {agent, agent_version, model, phase, plan, guidance, helpers, now, cost, limit, used, requests, entries, started_at, ended_at, can_steer, outcome} | Optional. Absent if the agent has not begun. |

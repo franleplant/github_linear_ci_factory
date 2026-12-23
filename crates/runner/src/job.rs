@@ -1,6 +1,7 @@
 //! One step, from the moment this machine takes it until the server knows how it went.
 
 use crate::client::{Server, again, call};
+use crate::hands::Hands;
 use crate::image::{Image, Images};
 use crate::limits::Limits;
 use crate::log::{self, Written};
@@ -125,13 +126,14 @@ fn attempt(here: &Here, s: &dyn Server, w: &Work, token: &str, go_on: &dyn Fn() 
     let hider = Hider::new(secrets.values().map(String::as_str).chain([token]))?;
     let hide: Vec<String> = secrets.values().cloned().chain([token.to_owned()]).collect();
     let (to, from) = std::sync::mpsc::channel();
+    let hidden = &hide;
     let result = std::thread::scope(|scope| {
         // The end of a log is worth sending even if the step has to stop.
         let until = Instant::now();
         let patient = move || go_on_for(until);
         scope.spawn(move || log::send(from, s, &w.attempt, hider, &patient));
         let step = Step { here, s, w, token, go_on, log: to };
-        let result = step.run(&secrets);
+        let result = step.run(&secrets, hidden);
         if let Err(Trouble::Failed(why) | Trouble::Command(why)) = &result {
             step.note(why);
         }
@@ -152,13 +154,13 @@ fn go_on_for(since: Instant) -> bool {
     since.elapsed() < Duration::from_secs(7 * 24 * 3600)
 }
 
-struct Step<'a> {
-    here: &'a Here,
-    s: &'a dyn Server,
-    w: &'a Work,
+pub struct Step<'a> {
+    pub here: &'a Here,
+    pub s: &'a dyn Server,
+    pub w: &'a Work,
     token: &'a str,
-    go_on: &'a dyn Fn() -> bool,
-    log: Sender<Written>,
+    pub go_on: &'a dyn Fn() -> bool,
+    pub log: Sender<Written>,
 }
 
 /// A cache of the step: where its folders are while the step runs.
@@ -170,16 +172,12 @@ struct Cached<'a> {
 }
 
 impl Step<'_> {
-    fn note(&self, text: &str) {
+    pub fn note(&self, text: &str) {
         let _ = self.log.send(Written::Note(text.to_owned()));
     }
 
-    fn run(&self, secrets: &BTreeMap<String, String>) -> Result<Value> {
+    fn run(&self, secrets: &BTreeMap<String, String>, hide: &[String]) -> Result<Value> {
         let (here, w) = (self.here, self.w);
-        if w.kind != Kind::Command {
-            return Err(Trouble::Failed("This machine can only run commands. Update its runner program.".into()));
-        }
-        let command = w.command.as_deref().unwrap_or_default();
         let doing = "Making a folder for the step";
         let room = Room(here.steps.join(crate::random()?));
         let root = here.users.root();
@@ -218,7 +216,7 @@ impl Step<'_> {
         reach.hosts = w.reach.clone();
         let log = self.log.clone();
         let net = room.0.join("net");
-        let _proxy = Proxy::serve(&net, reach, move |host| {
+        let proxy = Proxy::serve(&net, reach, move |host| {
             let text = format!("Blocked a connection to {host}. Add it to may.reach in the workflow to allow it");
             let _ = log.send(Written::Note(text));
         })
@@ -230,12 +228,28 @@ impl Step<'_> {
         for (n, (v, image)) in w.services.iter().zip(&images).enumerate() {
             services.push(self.serve(&pod, n, v, image)?);
         }
-        let status = self.command(&pod, &room.0, command, &image, &caches, secrets)?;
+        let (env, folders) = self.prepare(&room.0, &image, &caches, secrets)?;
+        let ended = match w.kind {
+            Kind::Command => {
+                let command = w.command.as_deref().unwrap_or_default();
+                self.command(&pod, &room.0, command, &image, env, folders).map(Some)
+            }
+            Kind::Agent => {
+                let hands = Hands { step: self, pod: &pod, room: &room.0, proxy: &proxy, hide };
+                hands.work(&image, env, folders).map(|()| None)
+            }
+            _ => Err(Trouble::Failed("This machine cannot do this kind of step. Update its runner program.".into())),
+        }?;
         drop(services);
         let ran_out = pod.group.ran_out();
         let lost = !pod.alive();
         drop(pod);
 
+        let Some(status) = ended else {
+            self.keep(&room.0)?;
+            self.save_all(&room.0, &caches)?;
+            return Ok(Value::Null);
+        };
         let result = if status.success() {
             self.output(&room.0)
         } else if ran_out {
@@ -252,15 +266,19 @@ impl Step<'_> {
         // Also after a failure, when results and recordings are needed most.
         self.keep(&room.0)?;
         if result.is_ok() {
-            for (n, c) in caches.iter().enumerate().filter(|(_, c)| !c.exact) {
-                // The step did its work, so this only makes the next one slower.
-                match self.save(&room.0, n, c) {
-                    Err(Trouble::Failed(why)) => self.note(&format!("The cache {} was not saved: {why}", c.of.name)),
-                    done => done?,
-                }
-            }
+            self.save_all(&room.0, &caches)?;
         }
         result
+    }
+    fn save_all(&self, room: &Path, caches: &[Cached]) -> Result<()> {
+        for (n, c) in caches.iter().enumerate().filter(|(_, c)| !c.exact) {
+            // The step did its work, so this only makes the next one slower.
+            match self.save(room, n, c) {
+                Err(Trouble::Failed(why)) => self.note(&format!("The cache {} was not saved: {why}", c.of.name)),
+                done => done?,
+            }
+        }
+        Ok(())
     }
     /// Puts the commit that the run is about in the step's folder.
     fn check_out(&self, room: &Path) -> Result<()> {
@@ -436,6 +454,7 @@ impl Step<'_> {
     fn serve(&self, pod: &Pod, n: usize, v: &Service, image: &Image) -> Result<Running> {
         let doing = format!("Starting the service {}", v.image);
         let (said, output) = std::io::pipe().while_(&doing)?;
+        let output = std::os::fd::OwnedFd::from(output).into();
         let mut env = image.env.clone();
         env.extend(v.env.clone());
         let command = match &v.run {
@@ -488,20 +507,18 @@ impl Step<'_> {
         Err(Trouble::Failed(format!("{doing} failed: {why}.")))
     }
 
-    /// Runs what the step is about.
-    fn command(
+    /// The environment of the step's own programs, and the folders they find.
+    #[allow(clippy::type_complexity)]
+    fn prepare(
         &self,
-        pod: &Pod,
         room: &Path,
-        command: &str,
         image: &Image,
         caches: &[Cached],
         secrets: &BTreeMap<String, String>,
-    ) -> Result<ExitStatus> {
-        let doing = "Preparing the command";
+    ) -> Result<(Vec<(String, String)>, Vec<(PathBuf, String)>)> {
+        let doing = "Preparing the step";
         let (here, w) = (self.here, self.w);
         let ours = room.join("ours");
-        fs::write(ours.join("script"), command).while_(doing)?;
         fs::write(ours.join("output"), "").while_(doing)?;
         // One on each line: the test, a tab, and its seed if it recorded one.
         let line = |c: &FailedCase| format!("{}\t{}\n", c.test, c.seed.as_deref().unwrap_or_default());
@@ -541,11 +558,26 @@ impl Step<'_> {
                 folders.push((room.join(format!("caches/{n}/{i}")), path.clone()));
             }
         }
+        Ok((env, folders))
+    }
+    /// Runs what the step is about.
+    fn command(
+        &self,
+        pod: &Pod,
+        room: &Path,
+        command: &str,
+        image: &Image,
+        env: Vec<(String, String)>,
+        folders: Vec<(PathBuf, String)>,
+    ) -> Result<ExitStatus> {
+        let doing = "Preparing the command";
+        fs::write(room.join("ours/script"), command).while_(doing)?;
         // Stops at the first command that fails, also in the middle of a pipe where the shell can.
         let start = format!(
             "if command -v bash >/dev/null 2>&1; then exec bash -eo pipefail {OURS}/script; fi; exec sh -e {OURS}/script"
         );
         let (said, output) = std::io::pipe().while_(doing)?;
+        let output = std::os::fd::OwnedFd::from(output).into();
         let command = vec!["sh".into(), "-c".into(), start];
         let p = Program { command, at: WORK.into(), env, folders, output: &output };
         let mut running = pod.start("command", image, &p)?;

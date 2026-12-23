@@ -42,6 +42,11 @@ pub fn signed(key: &str, body: &[u8], signature: &str) -> bool {
     hex.len() == 64 && m.verify_slice(&given).is_ok()
 }
 
+/// Whether two secrets are the same. The time it takes does not show where they differ.
+pub fn same(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |d, (x, y)| d | (x ^ y)) == 0
+}
+
 impl Vault {
     /// Nothing if there is no key at all.
     pub fn new(keys: Vec<[u8; 32]>) -> Option<Self> {
