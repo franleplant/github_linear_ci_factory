@@ -42,6 +42,9 @@ pub trait Store: Send + Sync {
     fn transact(&self, realm: &str, decide: &mut Decide) -> Result<(), StoreError>;
     /// Runs `look` against one unchanging state.
     fn read(&self, realm: &str, look: &mut Look) -> Result<(), StoreError>;
+    /// Every realm that has a log, in order, so that work goes on after a restart without anyone
+    /// asking.
+    fn realms(&self) -> Result<Vec<String>, StoreError>;
 }
 
 #[derive(Default)]
@@ -101,5 +104,8 @@ impl Store for MemStore {
             Some(state) => look(state),
             None => look(&Realm::default()),
         }
+    }
+    fn realms(&self) -> Result<Vec<String>, StoreError> {
+        Ok(self.lock().iter().filter(|(_, r)| !r.log.is_empty()).map(|(id, _)| id.clone()).collect())
     }
 }
