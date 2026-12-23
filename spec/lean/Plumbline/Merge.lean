@@ -55,20 +55,26 @@ structure State where
   /-- How many results there were when a pull request was last queued. The later
   ones belong to its present entry. -/
   since : Nat → Nat := fun _ => 0
-  /-- Everything ever queued. A version stands for its contents. -/
-  queued : List Change := []
-  /-- How often the same contents can be queued. `none` if policy sets no limit. -/
+  /-- What each pull request itself contains now. An empty commit is a new
+  version with the same files. -/
+  files : Nat → Nat := fun _ => 0
+  /-- Every removal for a failed or timed-out check: the pull request, and what
+  it contained. -/
+  failed : List (Nat × Nat) := []
+  /-- How many such removals of the same files there can be before the pull
+  request is refused. `none` if policy sets no limit. -/
   limit : Option Nat := some 3
   moves : List Move := []
 
 inductive Cmd where
   | require (checks : List Nat)
-  | push (p : Nat)
+  | push (p files : Nat)
   | approve (p ver : Nat)
   | withdraw (p : Nat)
   | waive (p : Nat)
   | enqueue (p : Nat)
-  | remove (p : Nat)
+  /-- `failed`: because of a failed or timed-out check, and not for another reason. -/
+  | remove (p : Nat) (failed : Bool)
   | result (content : Content) (check : Nat) (pass : Bool) (entry : Nat)
   /-- A run of `p` found a failing case, which `case` runs again. -/
   | record (p case : Nat)
@@ -111,10 +117,10 @@ def upd {β : Type} (f : Nat → β) (k : Nat) (v : β) : Nat → β := fun x =>
 
 def step (s : State) : Cmd → Except Refusal State
   | .require checks => .ok { s with required := checks }
-  | .push p =>
+  | .push p files =>
     if isMerged s p then .error .merged
     else .ok { s with
-      head := upd s.head p (s.head p + 1), approved := upd s.approved p none,
+      head := upd s.head p (s.head p + 1), files := upd s.files p files, approved := upd s.approved p none,
       waived := upd s.waived p false, queue := s.queue.filter (·.pr ≠ p) }
   | .approve p ver =>
     if isMerged s p then .error .merged
@@ -131,12 +137,14 @@ def step (s : State) : Cmd → Except Refusal State
     if isMerged s p then .error .merged
     else if isQueued s p then .error .queued
     else if !mayMerge s c then .error .notApproved
-    else if !withinLimit s.limit (s.queued.count c) then .error .tooOften
+    else if !withinLimit s.limit (s.failed.count (p, s.files p)) then .error .tooOften
     else .ok { s with
-      queue := s.queue ++ [c], queued := s.queued ++ [c], since := upd s.since p s.results.length }
-  | .remove p =>
+      queue := s.queue ++ [c], since := upd s.since p s.results.length }
+  | .remove p failed =>
     if !isQueued s p then .error .notQueued
-    else .ok { s with queue := s.queue.filter (·.pr ≠ p) }
+    else .ok { s with
+      queue := s.queue.filter (·.pr ≠ p)
+      failed := if failed then s.failed ++ [(p, s.files p)] else s.failed }
   | .result content check pass entry =>
     .ok { s with results := s.results ++ [⟨content, check, pass, entry⟩] }
   | .record p case =>
@@ -292,22 +300,51 @@ theorem case_stays {s s' : State} {c : Cmd} (hs : step s c = .ok s') {p k : Nat}
        simp only [ne_eq, decide_eq_true_eq]
        intro he; cases he; exact hc rfl)
 
-/-- MQ-5: every time a pull request is queued is counted, and nothing makes the
-count smaller. -/
-theorem queued_counted {s s' : State} {c : Cmd} (hs : step s c = .ok s') :
-    s'.queued = s.queued ∨ ∃ p, c = .enqueue p ∧ s'.queued = s.queued ++ [⟨p, s.head p⟩] := by
+/-- What a command adds to the failures that count. -/
+def newFailure (s : State) : Cmd → List (Nat × Nat)
+  | .remove p true => [(p, s.files p)]
+  | _ => []
+
+/-- MQ-5: exactly the removals for a failed check are counted, each for the files
+the pull request had, and nothing takes one back. -/
+theorem failures_counted {s s' : State} {c : Cmd} (hs : step s c = .ok s') :
+    s'.failed = s.failed ++ newFailure s c := by
   cases c <;> simp only [step] at hs <;> repeat' split at hs
   all_goals first
     | (cases hs; done)
-    | (cases hs; exact Or.inl rfl)
-    | (cases hs; exact Or.inr ⟨_, rfl, rfl⟩)
+    | (cases hs; simp [newFailure]; done)
+    | (cases hs; simp_all [newFailure]; done)
 
-/-- MQ-5: contents that were queued as often as the limit allows are refused. -/
+/-- MQ-5: a pull request removed for failed checks as often as the limit allows,
+with these files, is refused. -/
 theorem queue_limit {s s' : State} {p n : Nat} (hs : step s (.enqueue p) = .ok s')
-    (hn : s.limit = some n) : s.queued.count ⟨p, s.head p⟩ < n := by
+    (hn : s.limit = some n) : s.failed.count (p, s.files p) < n := by
   simp only [step] at hs
   repeat (split at hs; · cases hs)
   simp_all [withinLimit]
+
+/-- MQ-5: it stays refused until new files are pushed to it or policy changes the
+limit, whatever else happens. In particular, a move of the branch does not help,
+and neither does a commit that changes nothing. -/
+theorem refusal_lasts {s s' : State} {c : Cmd} {p n : Nat} (hs : step s c = .ok s')
+    (hn : s.limit = some n) (hf : n ≤ s.failed.count (p, s.files p))
+    (hl : ∀ l, c ≠ .setLimit l) (hp : ∀ f, c = .push p f → f = s.files p) :
+    s'.limit = some n ∧ n ≤ s'.failed.count (p, s'.files p) := by
+  have hcount := failures_counted hs
+  have hkeep : s'.limit = s.limit ∧ s'.files p = s.files p := by
+    cases c <;> simp only [step] at hs <;> repeat' split at hs
+    all_goals first
+      | (cases hs; done)
+      | (cases hs; exact ⟨rfl, rfl⟩)
+      | exact absurd rfl (hl _)
+      | (cases hs
+         refine ⟨rfl, ?_⟩
+         simp only [upd]
+         split
+         · rename_i he; subst he; exact hp _ rfl
+         · rfl)
+  rw [hkeep.1, hkeep.2, hcount, List.count_append]
+  exact ⟨hn, by omega⟩
 
 /-- G2: every pull request that merged met the policy when it merged. -/
 theorem only_allowed {retries : Nat} {s : State} (h : Reachable retries s) :
@@ -353,7 +390,7 @@ pull request leaves the queue and is queued again. -/
 def again : List Cmd :=
   let c := [⟨1, 1⟩]
   [.require [7], .approve 1 1, .enqueue 1, .result c 7 false 1, .record 1 8, .result c 7 true 1,
-    .result c 8 true 1, .remove 1, .enqueue 1, .result c 7 true 2]
+    .result c 8 true 1, .remove 1 true, .enqueue 1, .result c 7 true 2]
 
 -- The pass of the case in the earlier entry does not count in the new one.
 #guard refused (run (again ++ [.land 1])) = some .caseUntested
@@ -361,12 +398,15 @@ def again : List Cmd :=
 #guard refused (run (again ++ [.result [⟨1, 1⟩] 8 true 2, .land 1])) = none
 #guard refused (run (again ++ [.retire 1 8, .land 1])) = none
 -- New commits do not clear it.
-#guard refused (run (again ++ [.push 1, .approve 1 2, .enqueue 1, .result [⟨1, 2⟩] 7 true 3, .land 1]))
+#guard refused (run (again ++ [.push 1 1, .approve 1 2, .enqueue 1, .result [⟨1, 2⟩] 7 true 3, .land 1]))
   = some .caseUntested
--- The same contents three times, and not a fourth. New contents start a new count.
-def thrice : List Cmd := again ++ [.remove 1, .enqueue 1, .remove 1]
+-- Removed for a failed check three times, and then refused. An empty commit does not help. New files do.
+def thrice : List Cmd := again ++ [.remove 1 true, .enqueue 1, .remove 1 true]
 #guard refused (run (thrice ++ [.enqueue 1])) = some .tooOften
+#guard refused (run (thrice ++ [.push 1 0, .approve 1 2, .enqueue 1])) = some .tooOften
+#guard refused (run (thrice ++ [.push 1 1, .approve 1 2, .enqueue 1])) = none
 #guard refused (run (thrice ++ [.setLimit (some 4), .enqueue 1])) = none
-#guard refused (run (thrice ++ [.push 1, .approve 1 2, .enqueue 1])) = none
+-- Removals for other reasons do not count.
+#guard refused (run (again ++ [.remove 1 true, .enqueue 1, .remove 1 false, .enqueue 1])) = none
 
 end Plumbline.Merge

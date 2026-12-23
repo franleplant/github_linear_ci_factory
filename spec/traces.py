@@ -179,7 +179,7 @@ def replay_tickets(oracle, behaviour):
 def replay_merge(oracle, behaviour):
     oracle.ask("reset", retries=0)
     oracle.ask("merge.require", checks=["check1"])
-    # The model queues the same version as often as it likes, so that it covers every limit.
+    # The model queues the same files as often as it likes, so that it covers every limit.
     oracle.ask("merge.limit")
     entry, compared = 0, 0
     contents = lambda c: [{"pr": x["pr"], "version": x["ver"]} for x in c]
@@ -192,7 +192,7 @@ def replay_merge(oracle, behaviour):
         elif name == "approve":
             reply = oracle.ask("merge.approve", pr=args[0], version=args[1])
         elif name in ("evict", "remove"):
-            reply = oracle.ask("merge.remove", pr=args[0])
+            reply = oracle.ask("merge.remove", pr=args[0], failed=name == "evict")
         elif name == "land":
             reply = oracle.ask("merge.land", count=args[0])
         elif name == "change_policy":

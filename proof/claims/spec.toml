@@ -30,12 +30,12 @@ limits = "One commit at a time. Assumes that runs report the cases they find. A 
 
 [[claim]]
 supports = ["MQ-5"]
-claim = "Contents that were queued as often as the limit allows are refused."
+claim = "A pull request removed for failed checks as often as the limit allows is refused until its own files or the limit change."
 level = "proved"
 covers = "model"
 file = "spec/lean/Plumbline/Merge.lean"
-check = "queue_limit"
-limits = "One commit at a time. Contents are told apart by pull request and version, so the same files in a new version or another pull request are not noticed. Who may remove the limit (FAC-25) is left out."
+check = "refusal_lasts"
+limits = "One commit at a time. That the code compares files, and records why an entry was removed, is assumed. A second pull request with the same files starts its own count. Who may remove the limit (FAC-25) is left out."
 
 [[claim]]
 supports = ["G2"]
