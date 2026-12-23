@@ -2,6 +2,8 @@
 // links between areas and the addresses follow. An area describes itself in its own `area.ts`.
 import { home } from "./areas/home/area";
 import { inbox } from "./areas/inbox/area";
+import { outgoing } from "./areas/outgoing/area";
+import { activity } from "./areas/activity/area";
 import { members } from "./areas/access/area";
 import { documents } from "./areas/documents/area";
 import { queue } from "./areas/queue/area";
@@ -25,5 +27,7 @@ export const areas: Area[] = [
   queue,
   search,
   members,
+  activity,
+  outgoing,
   organization,
 ];

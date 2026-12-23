@@ -1,0 +1,64 @@
+import type { ReactNode } from "react";
+import { type Category, type Happened, events } from "../../api/ops.gen";
+import { list, rich, t } from "../../text";
+import { Reference, Who } from "../../ui";
+import { categories } from "./state";
+
+type Data = Record<string, string | number | boolean | string[] | null | undefined>;
+/** What happened, in a sentence that calls the ticket "it". `undefined` where another line already says it. */
+export function sentence(h: Happened, ticket: string): ReactNode | undefined {
+  const d = h.event.data as Data;
+  const by = h.actor.route === "system" ? null : <Who id={h.actor.member} client={h.actor.client} />;
+  const other = d.other && (d.ticket === ticket ? d.other : d.ticket);
+  const link = other ? <Reference subject={`${d.kind === "pull_request" ? "pull" : d.kind === "run" || d.kind === "decision" ? d.kind : "ticket"}:${other}`} plain /> : null;
+  switch (h.event.kind) {
+    case "ticket.created":
+      return rich("{who} added it", { who: by });
+    case "ticket.changed":
+      return rich("{who} edited the {fields}", { who: by, fields: list((d.fields as string[]).map((f) => fieldNames[f] ?? f)) });
+    case "ticket.assigned":
+      return d.member ? rich("{who} assigned it to {member}", { who: by, member: <Who id={String(d.member)} /> }) : rich("{who} assigned it to nobody", { who: by });
+    case "ticket.moved": {
+      // These causes have an event of their own, which says more.
+      const told = ["claimed", "hold_ended", "taken_over", "reopened"];
+      if (told.includes(String(d.cause))) return undefined;
+      const to = categories[d.to as Category].name;
+      return by ? rich("{who} moved it to {status}", { who: by, status: to }) : t("It moved to {status} by itself", { status: to });
+    }
+    case "ticket.closed":
+      return undefined;
+    case "ticket.claimed":
+      return rich("{who} claimed it", { who: <Who id={String(d.holder)} client={h.actor.member === d.holder ? h.actor.client : null} /> });
+    case "ticket.taken_over":
+      return rich("{who} took it over from {holder}", { who: by, holder: <Who id={String(d.from)} /> });
+    case "ticket.released":
+      return rich("{who} gave it back", { who: by });
+    case "ticket.hold_expired":
+      return rich("The hold of {who} ran out", { who: <Who id={String(d.holder)} /> });
+    case "ticket.noted":
+      return rich("{who} wrote a note", { who: by });
+    case "ticket.reopened":
+      return by ? rich("{who} opened it again", { who: by }) : t("It was opened again by itself");
+    case "ticket.linked":
+      return rich("{who} linked it with {other}", { who: by, other: link });
+    case "ticket.unlinked":
+      return rich("{who} removed the link with {other}", { who: by, other: link });
+    case "ticket.ready":
+      return t("What it waited on has finished");
+    default:
+      return t(events[h.event.kind] ?? h.event.kind);
+  }
+}
+export const fieldNames: Record<string, string> = {
+  title: t("title"),
+  description: t("description"),
+  priority: t("priority"),
+  type: t("type"),
+  labels: t("labels"),
+  criteria: t("acceptance criteria"),
+  proof: t("evidence it needs"),
+  due: t("due date"),
+  start: t("start date"),
+  estimate: t("estimate"),
+  assignee: t("assignee"),
+};

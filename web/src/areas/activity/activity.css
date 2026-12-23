@@ -1,0 +1,8 @@
+.told { list-style: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.told > li { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--s1); padding-block: var(--s3); border-block-end: 1px solid var(--line); }
+.told ol { list-style: none; padding: 0; display: grid; gap: var(--s1); }
+.told ol > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
+.told .sentence { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 0.35em; min-inline-size: 0; white-space: pre-wrap; }
+.told time { color: var(--muted); font-size: var(--small); }
+.how-far { display: grid; gap: var(--s2); }
+.how-far progress { inline-size: 100%; block-size: 6px; accent-color: var(--chalk); }

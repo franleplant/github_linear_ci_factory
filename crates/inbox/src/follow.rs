@@ -178,7 +178,7 @@ pub struct SetIn {
     pub subject: String,
     pub choice: FollowChoice,
 }
-operation!(Set: SetIn => Standing, "inbox.follow", "Follow or mute", "Chooses what you hear of a ticket, project, pull request, workflow, repository, or a path in a repository. What was chosen nearest to an object counts: the object itself, then what it is in.");
+operation!(Set: SetIn => Standing, "inbox.follow", "Follow or mute", "Chooses what you hear of a ticket, project, document, pull request, workflow, repository, or a path in a repository. What was chosen nearest to an object counts: the object itself, then what it is in.");
 impl Command for Set {
     fn run(tx: &mut Tx, i: SetIn) -> Result<Standing, Fault> {
         let me = me(tx)?;
