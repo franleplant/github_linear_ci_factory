@@ -141,7 +141,12 @@ pub fn pages(r: &Registry) -> Vec<(String, String)> {
     for op in r.ops.values() {
         let area = op.name.split('.').next().unwrap_or_default();
         let page = areas.entry(area).or_insert_with(|| {
-            format!("{TOP}# Reference: {area}\n\nEverything that can be done with {area}. [The guide](../guide/{area}.md) explains how it fits together.\n")
+            let guide = if docs::PAGES.iter().any(|(p, _)| *p == format!("guide/{area}")) {
+                format!(" [The guide](../guide/{area}.md) explains how it fits together.")
+            } else {
+                String::new()
+            };
+            format!("{TOP}# Reference: {area}\n\nEverything that can be done with {area}.{guide}\n")
         });
         let (input, output) = (Value::from(op.input.clone()), Value::from(op.output.clone()));
         let _ = write!(page, "\n## {}\n\n{}\n\n", op.title, op.about);

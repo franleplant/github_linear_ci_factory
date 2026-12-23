@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: tests
 
-Everything that can be done with tests. [The guide](../guide/tests.md) explains how it fits together.
+Everything that can be done with tests.
 
 ## Assign test
 

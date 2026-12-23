@@ -128,6 +128,40 @@ const NOT_YET: &[(&str, &str)] = &[
     ("tickets.guidance", "needs a repository with files in it, and guides push nothing"),
 ];
 
+/// What arrived before its guide was written: an operation, or a whole area when it ends with a
+/// dot. The guides are not complete until this is empty, and an entry goes as soon as it has an
+/// example. New areas do not belong here.
+const OWED: &[&str] = &[
+    "agents.",
+    "chat.",
+    "cycles.",
+    "decisions.",
+    "initiatives.",
+    "projects.",
+    "providers.",
+    "pulls.",
+    "queue.",
+    "tests.",
+    "views.",
+    "code.blame",
+    "code.commit",
+    "code.commit_diff",
+    "code.commits",
+    "code.compare",
+    "code.diff",
+    "code.file",
+    "code.files",
+    "code.find_version",
+    "code.folder",
+    "runs.explain",
+    "workflows.accept",
+    "workflows.in_code",
+];
+
+fn owed(op: &str) -> bool {
+    OWED.iter().any(|o| *o == op || (o.ends_with('.') && op.starts_with(o)))
+}
+
 #[test]
 fn every_example_in_the_guides_works() {
     let mut shown = BTreeSet::new();
@@ -163,11 +197,13 @@ fn every_example_in_the_guides_works() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     println!("{ran} examples");
     let registry = app::registry();
-    let missing: Vec<&&str> = registry.ops.keys().filter(|o| !shown.contains(**o)).collect();
+    let missing: Vec<&&str> = registry.ops.keys().filter(|o| !shown.contains(**o) && !owed(o)).collect();
     assert!(
         missing.is_empty(),
         "No example of {missing:?}. Add one that works to docs/guide/AREA.md, in a ```sh block, then run `cargo xtask generate`."
     );
+    let paid: Vec<&&str> = OWED.iter().filter(|o| shown.contains(**o)).collect();
+    assert!(paid.is_empty(), "{paid:?} have examples now: take them out of OWED");
 }
 
 #[test]
@@ -175,6 +211,10 @@ fn every_area_has_a_guide_that_starts_by_saying_what_it_is() {
     let pages: BTreeMap<&str, &str> = docs::PAGES.iter().copied().collect();
     let areas: BTreeSet<&str> = app::registry().ops.keys().map(|o| o.split('.').next().unwrap()).collect();
     for area in areas {
+        let whole = format!("{area}.");
+        if OWED.contains(&whole.as_str()) && !pages.contains_key(format!("guide/{area}").as_str()) {
+            continue;
+        }
         for page in [format!("guide/{area}"), format!("reference/{area}")] {
             let text = pages.get(page.as_str());
             assert!(

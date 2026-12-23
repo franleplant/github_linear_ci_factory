@@ -170,8 +170,12 @@ impl Side {
                 }
                 let result = &answer["result"];
                 assert!(result.is_object(), "{op}: {answer}");
-                let text: Value = serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
+                let mut text: Value = serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
                 if result["isError"] == true {
+                    // Where the person can do it. The others are used by the person, or by a script.
+                    if let (true, Some(t)) = (text["code"] == "needs_person", text.as_object_mut()) {
+                        assert!(t.remove("link").is_some_and(|l| l.as_str().is_some_and(|l| l.contains("/confirm/"))));
+                    }
                     Err(text)
                 } else if how.preview {
                     Ok(text["would_answer"].clone())
