@@ -108,6 +108,7 @@ dependencies = [
  "objects",
  "pulls",
  "queue",
+ "rules",
  "serde_json",
  "tickets",
  "workflows",
@@ -793,6 +794,7 @@ name = "find"
 version = "0.1.0"
 dependencies = [
  "kernel",
+ "rules",
  "schemars",
  "serde",
  "serde_json",

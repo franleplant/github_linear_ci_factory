@@ -2502,6 +2502,24 @@ export type ToolResult = {
   id: string;
   text: string;
 };
+/** Something in a trace. */
+export type TraceItem = {
+  /** The object, such as `pull:12`. */
+  about: string;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** Whoever did it. Absent if Plumbline did it by itself. */
+  by?: Author | null;
+  stage: TraceStage;
+  state: TraceState;
+  title: string;
+  /** How it stands, in a few words. */
+  what: string;
+};
+/** The parts of a trace, in their order. */
+export type TraceStage = "ticket" | "pull_request" | "evidence" | "merge" | "release" | "deployment" | "request" | "run";
+/** How something in a trace stands. */
+export type TraceState = "going" | "good" | "bad" | "off";
 export type TranscriptEntry = {
   at: number;
   item: number;
@@ -7524,6 +7542,16 @@ export interface Ops {
   /** What it waits on directly. */
   waits_on: (Shown)[];
 } };
+  /** How one thing came to be and what came of it: who asked, the tickets, the runs, the pull requests, the evidence, the merge, and where it was released and deployed. */
+  "trace.show": { input: {
+  /** Any object, such as `ticket:k3f9`, `pull:12` or `run:9x2c`. */
+  of: string;
+}; output: {
+  /** There is more than fits. What is nearest to where you look is here. */
+  cut: boolean;
+  /** In the order in which work goes: request, ticket, runs, pull request, evidence, merge, release, deployment. The oldest of each comes first. */
+  items: (TraceItem)[];
+} };
   /** A saved view: what it shows and how. */
   "views.get": { input: {
   view: string;
@@ -8148,6 +8176,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.unlink": { title: "Remove link", about: "Removes a link of a ticket. A ticket closed as a duplicate is reopened instead.", query: false, destructive: false },
   "tickets.update": { title: "Edit ticket", about: "Changes what a ticket says. Only what you send changes, and anyone with write access can do it while someone else holds the ticket.", query: false, destructive: false },
   "tickets.why": { title: "Why not ready", about: "What keeps a ticket from being started: what it waits on directly, and what is at the bottom of that.", query: true, destructive: false },
+  "trace.show": { title: "Trace", about: "How one thing came to be and what came of it: who asked, the tickets, the runs, the pull requests, the evidence, the merge, and where it was released and deployed.", query: true, destructive: false },
   "views.get": { title: "View", about: "A saved view: what it shows and how.", query: true, destructive: false },
   "views.graph": { title: "Graph of tickets", about: "What waits on what among the open tickets that fit, the longest chain of work that is left, and what finishing each ticket makes ready.", query: true, destructive: false },
   "views.list": { title: "Views", about: "The saved views you can use: your own and those shared with your teams. Pinned ones come first.", query: true, destructive: false },

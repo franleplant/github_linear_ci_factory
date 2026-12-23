@@ -303,7 +303,7 @@ pub fn find(v: &View, model: Option<&str>) -> Result<Option<(Provider, Model)>, 
     Ok(None)
 }
 /// How to reach it. For the server itself, never for an answer. Runs as the system.
-pub(crate) fn connection(v: &View, p: &Provider) -> Result<Connection, Fault> {
+pub fn connection(v: &View, p: &Provider) -> Result<Connection, Fault> {
     let key = match v.get::<Key>(&p.id)? {
         Some(k) => v.service::<Vault>()?.open(&bound(p), &k.sealed)?,
         None => String::new(),

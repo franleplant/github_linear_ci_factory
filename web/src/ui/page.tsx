@@ -6,6 +6,7 @@ import { Link, useLocation } from "react-router";
 import { org } from "../api/client";
 import { t } from "../text";
 import { useCommand } from "./commands";
+import { Trace, canTrace } from "./trace";
 import { Follow, canFollow } from "./follow";
 import { type Connection, Reference, addressOf, useAreas } from "./things";
 import { toast } from "./toast";
@@ -137,6 +138,7 @@ export function ObjectPage(p: {
         </div>
         <aside aria-label={t("Details")}>
           {p.side}
+          {canTrace(p.subject) && <Trace subject={p.subject} />}
           <Connected subject={p.subject} />
         </aside>
       </div>

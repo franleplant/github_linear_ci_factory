@@ -17,6 +17,7 @@ agents.workspace = true
 workflows.workspace = true
 code.workspace = true
 pulls.workspace = true
+rules.workspace = true
 objects.workspace = true
 queue.workspace = true
 inbox.workspace = true

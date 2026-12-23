@@ -1,5 +1,6 @@
 //! The whole product as one registry. Adding an area is one line here and one in `Cargo.toml`.
 
+mod ask;
 mod checks;
 mod find;
 mod home;
@@ -28,6 +29,8 @@ pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
         .with(home::desk())
         .with(find::sources())
         .with(trace::links())
+        .with(ask::thinker())
+        .with(ask::ready())
         .with(::find::Indexed(Arc::new(::find::index::InMemory::default())))
 }
 

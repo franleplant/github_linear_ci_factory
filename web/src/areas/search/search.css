@@ -1,10 +1,11 @@
-.search { display: grid; gap: var(--s3); }
-.search-box { display: flex; align-items: center; gap: var(--s3); padding-inline: var(--s4) var(--s2); border: 1px solid var(--edge); border-radius: var(--radius-large); background: var(--surface); color: var(--muted); }
-.search-box:focus-within { outline: 2px solid var(--chalk); outline-offset: 1px; }
-.search-box input { flex: 1; min-inline-size: 0; min-block-size: 48px; border: 0; background: none; color: var(--text); font-size: var(--large); outline: none; }
+.search { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
+.search-box { position: relative; color: var(--muted); }
+.search-box > svg { position: absolute; inset-inline-start: var(--s4); inset-block-start: calc(50% - 8px); pointer-events: none; }
+.search-box > :last-child:not(input) { position: absolute; inset-inline-end: var(--s3); inset-block-start: 50%; translate: 0 -50%; }
+.search-box input { inline-size: 100%; min-block-size: 50px; padding-inline: calc(var(--s4) * 2 + 16px) 56px; border: 1px solid var(--edge); border-radius: var(--radius-large); background: var(--surface); color: var(--text); font-size: var(--large); }
 .search-box input::placeholder { color: var(--muted); opacity: 1; }
 .search-filters { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.search-filters select { max-inline-size: 22ch; }
+.search-filters select { max-inline-size: min(22ch, 100%); }
 .found-pages > * + .rows { border-block-start: 0; }
 .found { align-items: start; padding-block: 10px; }
 .found-kind { flex: none; inline-size: 16px; block-size: 16px; margin-block-start: 3px; color: var(--muted); }

@@ -13,7 +13,7 @@ const EXTRACT: usize = 180;
 /// shorter page, and can go on from there.
 const LOOKS: usize = 400;
 
-#[derive(Serialize, Deserialize, JsonSchema)]
+#[derive(Default, Serialize, Deserialize, JsonSchema)]
 pub struct FindIn {
     /// Words to look for. Each has to be there, or be the beginning of a word there. Words in
     /// quotes have to be there exactly so. Can be empty, to see the latest that the filters let by.
@@ -95,82 +95,85 @@ impl Operation for Find {
 }
 impl Query for Find {
     fn run(v: &View, i: FindIn) -> Result<FindOut, Fault> {
-        let sources = v.service::<Sources>()?;
-        if let Some(k) = i.kinds.iter().find(|k| !sources.kinds.contains(&k.as_str())) {
-            let known = sources.kinds.join(", ");
-            return Err(Fault::invalid(format!("There is nothing called {k} to look for. There are: {known}.")));
-        }
-        if i.text.len() > 1000 {
-            return Err(Fault::invalid("Look for fewer words, at most 1,000 letters."));
-        }
-        let limit = i.limit.unwrap_or(20).clamp(1, 50);
-        let mut wanted = Wanted {
-            sought: Sought::read(&i.text),
-            kinds: i.kinds,
-            places: i.place.into_iter().map(|p| p.0).collect(),
-            not_places: vec![],
-            who: i.who,
-            open: i.open,
-            since: i.since,
-        };
-        let mut out = FindOut { items: vec![], next: None };
-        let narrow = wanted.who.is_some() || !wanted.places.is_empty() || !wanted.kinds.is_empty();
-        if wanted.sought.is_empty() && (!i.text.trim().is_empty() || !narrow) {
-            return Ok(out);
-        }
-        let mut after = i.after.as_deref().map(read_cursor).transpose()?;
-        let mut readable = BTreeMap::new();
-        let mut looked = 0;
-        // Few at a time would mean many questions to the index when most of it is hidden.
-        let at_once = limit.max(20);
-        loop {
-            let index = &v.service::<Indexed>()?.0;
-            let page = index.find(v.realm(), &wanted, after.as_ref(), at_once).map_err(fault)?;
-            let is_last = page.len() < at_once;
-            // Whether whoever asks may know of the last one, because the cursor names it.
-            let mut may_name = false;
-            for hit in page {
-                looked += 1;
-                may_name = false;
-                after = Some(hit.clone());
-                let place = Scope(hit.place.clone());
-                let level = match readable.get(&place) {
-                    Some(l) => *l,
-                    None => v.level(&place)?,
-                };
-                readable.insert(place, level);
-                if level < Level::Read {
-                    // From the next page on, nothing in it is even looked at.
-                    if !wanted.not_places.contains(&hit.place) {
-                        wanted.not_places.push(hit.place);
-                    }
-                    continue;
+        search(v, i)
+    }
+}
+pub(crate) fn search(v: &View, i: FindIn) -> Result<FindOut, Fault> {
+    let sources = v.service::<Sources>()?;
+    if let Some(k) = i.kinds.iter().find(|k| !sources.kinds.contains(&k.as_str())) {
+        let known = sources.kinds.join(", ");
+        return Err(Fault::invalid(format!("There is nothing called {k} to look for. There are: {known}.")));
+    }
+    if i.text.len() > 1000 {
+        return Err(Fault::invalid("Look for fewer words, at most 1,000 letters."));
+    }
+    let limit = i.limit.unwrap_or(20).clamp(1, 50);
+    let mut wanted = Wanted {
+        sought: Sought::read(&i.text),
+        kinds: i.kinds,
+        places: i.place.into_iter().map(|p| p.0).collect(),
+        not_places: vec![],
+        who: i.who,
+        open: i.open,
+        since: i.since,
+    };
+    let mut out = FindOut { items: vec![], next: None };
+    let narrow = wanted.who.is_some() || !wanted.places.is_empty() || !wanted.kinds.is_empty();
+    if wanted.sought.is_empty() && (!i.text.trim().is_empty() || !narrow) {
+        return Ok(out);
+    }
+    let mut after = i.after.as_deref().map(read_cursor).transpose()?;
+    let mut readable = BTreeMap::new();
+    let mut looked = 0;
+    // Few at a time would mean many questions to the index when most of it is hidden.
+    let at_once = limit.max(20);
+    loop {
+        let index = &v.service::<Indexed>()?.0;
+        let page = index.find(v.realm(), &wanted, after.as_ref(), at_once).map_err(fault)?;
+        let is_last = page.len() < at_once;
+        // Whether whoever asks may know of the last one, because the cursor names it.
+        let mut may_name = false;
+        for hit in page {
+            looked += 1;
+            may_name = false;
+            after = Some(hit.clone());
+            let place = Scope(hit.place.clone());
+            let level = match readable.get(&place) {
+                Some(l) => *l,
+                None => v.level(&place)?,
+            };
+            readable.insert(place, level);
+            if level < Level::Read {
+                // From the next page on, nothing in it is even looked at.
+                if !wanted.not_places.contains(&hit.place) {
+                    wanted.not_places.push(hit.place);
                 }
-                // As it is now, and as whoever asks sees it.
-                let Some(t) = (sources.thing)(v, &hit.subject)? else { continue };
-                if v.level(&t.place)? < Level::Read {
-                    continue;
-                }
-                may_name = true;
-                if !wanted.sought.has_phrases(&[&t.title, &t.text]) {
-                    continue;
-                }
-                let pieces = extract(&t.text, &wanted.sought, EXTRACT).unwrap_or_default();
-                let extract = pieces.into_iter().map(|(text, found)| ExtractPiece { text, found }).collect();
-                let (title, place, open, at) = (t.title, t.place, t.open, t.at);
-                out.items.push(FoundThing { subject: hit.subject, title, extract, place, open, at });
-                if out.items.len() == limit {
-                    out.next = after.as_ref().map(cursor);
-                    return Ok(out);
-                }
+                continue;
             }
-            if is_last {
-                return Ok(out);
+            // As it is now, and as whoever asks sees it.
+            let Some(t) = (sources.thing)(v, &hit.subject)? else { continue };
+            if v.level(&t.place)? < Level::Read {
+                continue;
             }
-            if looked >= LOOKS && may_name {
+            may_name = true;
+            if !wanted.sought.has_phrases(&[&t.title, &t.text]) {
+                continue;
+            }
+            let pieces = extract(&t.text, &wanted.sought, EXTRACT).unwrap_or_default();
+            let extract = pieces.into_iter().map(|(text, found)| ExtractPiece { text, found }).collect();
+            let (title, place, open, at) = (t.title, t.place, t.open, t.at);
+            out.items.push(FoundThing { subject: hit.subject, title, extract, place, open, at });
+            if out.items.len() == limit {
                 out.next = after.as_ref().map(cursor);
                 return Ok(out);
             }
+        }
+        if is_last {
+            return Ok(out);
+        }
+        if looked >= LOOKS && may_name {
+            out.next = after.as_ref().map(cursor);
+            return Ok(out);
         }
     }
 }

@@ -5,7 +5,7 @@ import { type KeyboardEvent, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { type Refused, useRead, useStart } from "../../api/client";
 import type { InboxItem, InboxPart, NoticeKind, Notification } from "../../api/ops.gen";
-import { fromServer, fullTime, plural, t } from "../../text";
+import { fromServer, plural, t } from "../../text";
 import { By, Dialog, Loaded, More, Notice, Rows, StatusMark, Time, toast, useCommand, useKind } from "../../ui";
 import { Why, kinds } from "./words";
 
@@ -78,7 +78,7 @@ function Item(p: { item: InboxItem; part: InboxPart; onHere: () => void; doing: 
         <span className="meta inbox-why">
           {part === "done" && !item.by_hand ? t("Dealt with elsewhere") : first && <Why why={first.why} about={item.about} />}
           {part === "later" && item.until ? (
-            <span title={fullTime(item.until)}>
+            <span>
               {t("Back")} <Time at={item.until} />
             </span>
           ) : (

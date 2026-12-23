@@ -4,6 +4,7 @@
 //! is to find ([`Sources`]), so no area knows of this one. What the index names is read again as
 //! whoever asks before it is shown.
 
+pub mod ask;
 pub mod follow;
 pub mod index;
 pub mod ops;
@@ -46,5 +47,15 @@ pub struct Sources {
 pub struct Indexed(pub Arc<dyn Index>);
 
 pub fn register(r: Registry) -> Registry {
-    r.query::<ops::Find>().query::<trace::Show>().worker("search", follow::work)
+    r.query::<ops::Find>()
+        .query::<trace::Show>()
+        .command::<ask::Ask>()
+        .query::<ask::Read>()
+        .query::<ask::List>()
+        .event::<ask::Asked>()
+        .event::<ask::Went>()
+        .effect(ask::ASK, |_, _, _| Ok(()))
+        .timer(ask::FORGET, ask::forget)
+        .worker("search", follow::work)
+        .worker("answers", ask::work)
 }
