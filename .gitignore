@@ -6,3 +6,4 @@ web/test-results/
 .tools/
 /plumbline-files
 /plumbline-copies
+__pycache__/
