@@ -76,6 +76,8 @@ If a worker dies, its hold ends and another starts. So the work happens at least
 
 Large bytes go to the file store first, under the hash of their contents, and the commit then refers to them. A crash in between leaves an unused file, never a missing one.
 
+An operation may use the file store directly, through `view.service::<Files>()`, because something named by its hash is the same whenever it is read. `kernel::service` says what else may be a service. `crates/files` gives a file its place, and so its readers: upload it, then call `files::place` in the command that uses it.
+
 ## Storage
 
 Postgres holds two tables: key and value pairs, and the log. The meaning of keys belongs to the kernel, which also keeps every index in step with its record.

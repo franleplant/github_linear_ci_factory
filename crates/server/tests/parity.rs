@@ -3,6 +3,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use files::store::Files;
 use kernel::store::MemStore;
 use kernel::{Actor, Engine, Fault};
 use serde_json::{Value, json};
@@ -18,7 +19,7 @@ struct Side {
 }
 impl Side {
     fn new() -> Self {
-        let engine = Engine::new(app::registry(), Arc::new(MemStore::default()));
+        let engine = app::engine(Arc::new(MemStore::default()), Files::memory());
         let owner = world::found(&engine, "r").owner;
         Side { engine, owner }
     }

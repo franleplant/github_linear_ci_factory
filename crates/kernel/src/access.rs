@@ -269,7 +269,12 @@ pub(crate) fn level(state: &State, actor: &Actor, scope: &Scope) -> Result<Level
         }
     }
     for sponsor in people {
-        limits.push(own_level(state, &sponsor, scope)?);
+        limits.push(if *scope == Scope::member(&actor.member) {
+            // An agent's own uploads and inbox are its own. Its sponsor only has to be here still.
+            own_level(state, &sponsor, &Scope::member(&sponsor))?
+        } else {
+            own_level(state, &sponsor, scope)?
+        });
     }
     Ok(rule::narrowed(own, &limits))
 }
