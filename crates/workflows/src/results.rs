@@ -425,13 +425,8 @@ pub fn became(v: &View, run: &Run, check: &str, cases: &BTreeMap<FailedCase, boo
         if found.contains_key(&c.step) {
             continue;
         }
-        let mut all = Vec::new();
-        for s in steps.iter().filter(|s| s.id == c.step) {
-            let from = s.reused_from.as_ref().unwrap_or(&s.run);
-            for suite in v.list::<Suite>(&(from, s.at, s.item, s.attempt), None, usize::MAX)?.items {
-                all.extend(suite.cases(v)?.into_iter().filter(|c| c.outcome != TestOutcome::Skipped));
-            }
-        }
+        let mut all = said(v, steps.iter().filter(|s| s.id == c.step))?;
+        all.retain(|c| c.outcome != TestOutcome::Skipped);
         found.insert(&c.step, all);
     }
     let mut out = Vec::new();
@@ -458,6 +453,32 @@ pub fn became(v: &View, run: &Run, check: &str, cases: &BTreeMap<FailedCase, boo
         });
     }
     Ok(out)
+}
+/// What the last attempts of these steps say about each test.
+fn said<'a>(v: &View, steps: impl Iterator<Item = &'a StepRun>) -> Result<Vec<Case>, Fault> {
+    let mut all = Vec::new();
+    for s in steps {
+        let from = s.reused_from.as_ref().unwrap_or(&s.run);
+        for suite in v.list::<Suite>(&(from, s.at, s.item, s.attempt), None, usize::MAX)?.items {
+            all.extend(suite.cases(v)?);
+        }
+    }
+    Ok(all)
+}
+/// The tests that a step has on a version, as far as runs of the workflow tell, and whether those
+/// are all: one that did not get to its end may have left some out.
+pub fn tests_of(v: &View, c: &Contents, workflow: &str, step: &str) -> Result<(BTreeSet<String>, bool), Fault> {
+    let (mut all, mut complete) = (BTreeSet::new(), false);
+    for r in v.by::<Run>("contents", &(&c.repo, &c.commit), None, usize::MAX)?.items {
+        if r.workflow != workflow || r.trial.is_some() {
+            continue;
+        }
+        let steps = v.list::<StepRun>(&(&r.id,), None, usize::MAX)?.items;
+        let of: Vec<_> = steps.iter().filter(|s| s.id == step).collect();
+        all.extend(said(v, of.iter().copied())?.into_iter().map(|c| c.test));
+        complete |= !of.is_empty() && of.iter().all(|s| s.state == StepState::Succeeded);
+    }
+    Ok((all, complete))
 }
 fn is_aside(v: &View, workflow: &str, c: &FailedCase) -> Result<bool, Fault> {
     let u = v.get::<Unsteady>(&(workflow.to_owned(), c.step.clone(), c.test.clone()))?;

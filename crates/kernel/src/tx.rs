@@ -370,10 +370,10 @@ impl<'a> View<'a> {
     pub fn level_for(&self, actor: &Actor, scope: &Scope) -> Result<Level, Fault> {
         Ok(access::decide(self.state, actor, scope)?.standing.level)
     }
-    /// Everything that whoever acts may do at this moment, to limit later what they leave behind, such
+    /// Everything that someone may do at this moment, to limit later what they leave behind, such
     /// as a workflow. Only for keeping: it says where they have access.
-    pub fn could(&self, also: &[Scope]) -> Result<access::Caps, Fault> {
-        access::could(self.state, &self.actor, also)
+    pub fn could(&self, who: &Actor, also: &[Scope]) -> Result<access::Caps, Fault> {
+        access::could(self.state, who, also)
     }
     /// Refuses what a member may not do now with this operation, for something that is carried out
     /// after they asked. It counts as a change, also for a run that read something from outside.
@@ -787,6 +787,18 @@ impl<'a> Tx<'a> {
             ));
         }
         self.put_acceptance(scope, content, set_by.into(), How::Policy { set_by: set_by.into() })
+    }
+    /// Accepts exact content that an import brought, because `by` accepted the import (ACC-14). They
+    /// have to be a person who still administers the organization.
+    pub fn accept_import(&mut self, scope: &Scope, content: &Origin, import: &str, by: &str) -> Result<(), Fault> {
+        let who = self.state.get::<Member>(&by.to_owned())?;
+        let level = access::decide(self.state, &Actor::member(by, "system"), &Scope::org())?.standing.level;
+        if !who.is_some_and(|m| m.is_active_person()) || level < Level::Manage {
+            return Err(Fault::conflict(
+                "Whoever accepted this import no longer administers the organization. Someone who does can accept it.",
+            ));
+        }
+        self.put_acceptance(scope, content, by.into(), How::Import { import: import.into() })
     }
     fn put_acceptance(&mut self, scope: &Scope, content: &Origin, by: String, how: How) -> Result<(), Fault> {
         let a = Acceptance { place: scope.clone(), hash: content.hash.clone(), by, at: self.now(), how };

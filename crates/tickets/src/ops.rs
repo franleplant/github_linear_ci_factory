@@ -30,7 +30,7 @@ pub fn check_title(title: &str) -> Result<String, Fault> {
     Ok(title.into())
 }
 /// Lower case, with - between words, so that one label is not written in three ways.
-fn tidy(words: &[String]) -> Vec<String> {
+pub(crate) fn tidy(words: &[String]) -> Vec<String> {
     let mut all: Vec<String> = words
         .iter()
         .map(|w| w.split_whitespace().collect::<Vec<_>>().join("-").to_lowercase())
@@ -202,7 +202,7 @@ fn apply(tx: &mut Tx, t: &mut Ticket, title: Option<String>, f: Fields) -> Resul
     Ok(())
 }
 /// Notes which fields differ from `before`, and when they changed.
-fn differences(tx: &Tx, t: &mut Ticket, before: &Value) -> Result<Vec<String>, Fault> {
+pub(crate) fn differences(tx: &Tx, t: &mut Ticket, before: &Value) -> Result<Vec<String>, Fault> {
     let after = serde_json::to_value(&*t)?;
     let mut changed = Vec::new();
     for (name, v) in after.as_object().into_iter().flatten() {
@@ -276,6 +276,15 @@ impl Command for Create {
 pub fn create(tx: &mut Tx, i: CreateIn, inside: bool) -> Result<Ticket, Fault> {
     create_as(tx, i, inside, None)
 }
+/// Short to read out loud, longer only when a short one is taken (TKT-4).
+pub(crate) fn short_id(tx: &mut Tx) -> Result<String, Fault> {
+    let long = tx.new_id();
+    let mut n = 5;
+    while n < long.len() && tx.is_taken::<Ticket>(&long[..n].to_owned())? {
+        n += 1;
+    }
+    Ok(long[..n].to_owned())
+}
 /// The ticket that would be created, and what it was found while working on. Writes nothing.
 fn draft(
     tx: &mut Tx,
@@ -285,12 +294,7 @@ fn draft(
 ) -> Result<(Ticket, Option<String>), Fault> {
     let (title, place) = (check_title(&i.title)?, Scope::team(&i.team));
     let flow = Flow::of(tx, &i.team)?;
-    // Short to read out loud, longer only when a short one is taken (TKT-4).
-    let long = tx.new_id();
-    let mut n = 5;
-    while n < long.len() && tx.is_taken::<Ticket>(&long[..n].to_owned())? {
-        n += 1;
-    }
+    let short = short_id(tx)?;
     let category = match (inside, i.backlog) {
         (false, _) => Category::Triage,
         (true, true) => Category::Backlog,
@@ -305,7 +309,7 @@ fn draft(
         (None, false) => held_by_actor(tx)?.filter(|t| i.parent.as_ref() != Some(t)),
     };
     let mut t = Ticket {
-        id: known_as.unwrap_or_else(|| long[..n].to_owned()),
+        id: known_as.unwrap_or(short),
         team: i.team.clone(),
         title,
         description: String::new(),
@@ -777,7 +781,7 @@ impl LinkKind {
             _ => None,
         }
     }
-    fn name(self) -> String {
+    pub(crate) fn name(self) -> String {
         serde_json::to_value(self).ok().and_then(|v| Some(v.as_str()?.to_owned())).unwrap_or_default()
     }
 }

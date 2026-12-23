@@ -5,6 +5,7 @@
 //! are conversations too, which is why a reply is the same message wherever it is read (CHAT-6).
 
 pub mod answers;
+pub mod arrive;
 pub mod cards;
 pub mod channels;
 pub mod decisions;
@@ -24,6 +25,7 @@ pub use objects::{Card, CardAction, Objects, Tone};
 /// Chat needs to know about the rest of the product, which is `O`.
 pub fn register<O: Objects>(r: Registry) -> Registry {
     let r = r
+        .event::<arrive::MessageImported>()
         .query::<reading::Overview<O>>()
         .query::<reading::AllUnread<O>>()
         .query::<reading::Alerts<O>>()
