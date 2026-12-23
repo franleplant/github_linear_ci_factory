@@ -5,7 +5,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { CommitView, Included, RepoView, VisibilityName } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Dialog, Page, Reference, Row, Rows, Tabs, Tag, Time, short, useCommand } from "../../ui";
+import { Dialog, Follow, Page, Reference, Row, Rows, Tabs, Tag, Time, short, useCommand } from "../../ui";
 import * as links from "./links";
 
 /** The branch, tag or commit this page is about, if its address names one. */
@@ -18,7 +18,7 @@ export function Visibility(p: { repo: RepoView }) {
   return <Tag>{words[p.repo.visibility]}</Tag>;
 }
 
-export function RepoPage(p: { repo: RepoView; at: "files" | "commits" | "branches" | "releases" | "dependencies" | "rules" | "security" | "settings"; version?: string | undefined; actions?: ReactNode; children: ReactNode }) {
+export function RepoPage(p: { repo: RepoView; at: "files" | "commits" | "branches" | "releases" | "dependencies" | "rules" | "security" | "settings"; version?: string | undefined; /** The file or folder on the page. */ path?: string; actions?: ReactNode; children: ReactNode }) {
   const { name } = p.repo;
   const tabs = [
     { key: "files", to: links.files(name, "", p.version), name: t("Files") },
@@ -38,6 +38,7 @@ export function RepoPage(p: { repo: RepoView; at: "files" | "commits" | "branche
       actions={
         <>
           {p.actions}
+          <Follow subject={`repo:${p.repo.id}${p.path ? `#${p.path}` : ""}`} />
           <Visibility repo={p.repo} />
         </>
       }

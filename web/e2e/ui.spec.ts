@@ -13,6 +13,7 @@ test("a person works from the keyboard, text links itself to the work it names, 
   const { boss, ada } = await team(request);
   const retry = await boss.use("tickets_create", { team: "core", title: "Retry a payment that timed out", description: "" });
   await signIn(page);
+  await open(page, "tickets");
   await expect(page.getByRole("button", { name: "New ticket" })).toBeVisible();
 
   await say(page, "Everything here answers to the keyboard. C writes a new ticket.");

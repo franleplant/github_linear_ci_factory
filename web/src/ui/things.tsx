@@ -44,6 +44,8 @@ export type Area = {
   /** The second key of `g` and then this, which goes there. */
   key: string;
   page: ComponentType;
+  /** Shown beside its name in the menu, such as how much waits there. */
+  badge?: ComponentType;
   /** Pages under this address are for anyone, without signing in. */
   outside?: { path: string; page: ComponentType };
   kinds?: Kind[];

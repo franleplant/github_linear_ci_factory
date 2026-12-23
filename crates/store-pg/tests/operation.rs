@@ -222,3 +222,27 @@ fn servers_of_different_releases_never_work_at_once() {
     let refused = format!("{:?}", start([0, 9, 0]).err().unwrap());
     assert!(refused.contains("release 0.10.0") && refused.contains("restore a backup"), "{refused}");
 }
+
+#[test]
+fn only_what_no_record_of_any_organization_names_is_cleared_up() {
+    let files = Files::directory(&folder("clear-files")).unwrap();
+    let o = Org::found(&database("clear"), &files);
+    // More than one page of what is read at once.
+    (0..1200).for_each(|n| drop(o.file(&format!("note {n}"))));
+    let elsewhere = files.put(&mut b"only another organization has this".as_slice()).unwrap();
+    let named = elsewhere.clone();
+    let add = move |tx: &mut kernel::Tx| Ok(files::add(tx, "a.txt", &named)?.id.into());
+    o.engine.system("other", "test.add", 1000, add).unwrap();
+    let nobodys = files.put(&mut b"nobody has this".as_slice()).unwrap();
+
+    assert_eq!(Vec::from_iter(server::clear::unused(&o.engine, &files).unwrap()), std::slice::from_ref(&nobodys.hash));
+    let later = server::now() + 60_000;
+    // What someone begins to use between the two looks stays.
+    let (e, late) = (&o.engine, nobodys.clone());
+    let use_it = || drop(e.system("other", "test.add", 1000, move |tx| Ok(files::add(tx, "b.txt", &late)?.id.into())));
+    assert_eq!(server::clear::clear(&o.engine, &files, later, use_it).unwrap(), 0);
+    let stray = files.put(&mut b"nobody has this either".as_slice()).unwrap();
+    assert_eq!(server::clear::clear(&o.engine, &files, later, || {}).unwrap(), 1);
+    assert!(files.open(&stray.hash).is_err());
+    assert!(files.read(&nobodys.hash).is_ok() && files.read(&elsewhere.hash).is_ok());
+}

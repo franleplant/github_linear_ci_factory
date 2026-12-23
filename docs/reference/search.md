@@ -1,0 +1,118 @@
+<!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
+# Reference: search
+
+Everything that can be done with search.
+
+## Answer
+
+The answer to a question you asked, as far as it is known, with the sources of everything it says.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `search_answer` |
+| Command line | `plumbline search answer` |
+| API | `POST /api/v1/ORGANIZATION/search.answer` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `question` | text | The identifier that asking gave. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `question` | text |  |
+| `at` | number | Milliseconds since 1970. |
+| `state` | answered\|looking\|not_in_sources\|{failed} |  |
+| `searches` | list of text | What was searched for. |
+| `answer` | list of {text, sources} |  |
+| `sources` | list of {about, title} |  |
+| `withheld` | yes or no | Parts are left out, because you cannot read what they rest on any more. |
+
+
+## Ask a question
+
+Asks a question in plain language about anything you can read, such as why something was changed. A model answers from what it finds, with its sources, or says that they do not answer it. Read the answer with search.answer.
+
+| Through | Call |
+|---|---|
+| MCP | `search_ask` |
+| Command line | `plumbline search ask` |
+| API | `POST /api/v1/ORGANIZATION/search.ask` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `question` | text | The question, as you would ask a colleague. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `question` | text |  |
+| `at` | number | Milliseconds since 1970. |
+| `state` | answered\|looking\|not_in_sources\|{failed} |  |
+| `searches` | list of text | What was searched for. |
+| `answer` | list of {text, sources} |  |
+| `sources` | list of {about, title} |  |
+| `withheld` | yes or no | Parts are left out, because you cannot read what they rest on any more. |
+
+
+## Search everything
+
+Finds tickets, pull requests, documents, runs, people and everything else that you can read, by their words. What is written now is found within a minute.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `search_find` |
+| Command line | `plumbline search find` |
+| API | `POST /api/v1/ORGANIZATION/search.find` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `text` | text | Optional. Words to look for. Each has to be there, or be the beginning of a word there. Words in quotes have to be there exactly so. Can be empty, to see the latest that the filters let by. |
+| `kinds` | list of text | Optional. Only these kinds, such as `ticket` or `pull`. All kinds if left out. |
+| `place` | text | Optional. Only in this place, such as `team:core` or `repo:k3f9`. |
+| `who` | text | Optional. Only what this member made or works on. |
+| `open` | yes or no | Optional. Only what is still open, or only what is closed. |
+| `since` | number | Optional. Only what changed since this time, in milliseconds since 1970. |
+| `after` | text | Optional. From the previous page. |
+| `limit` | number | Optional. How many at most, up to 50. 20 if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {subject, title, extract, place, open, at} | Best first: those with every word in the title, then the latest. |
+| `next` | text | Optional. Pass as `after` to go on. Absent when nothing else fits. |
+
+
+## Your questions
+
+What you asked in the last 90 days. Nobody else sees it.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `search_questions` |
+| Command line | `plumbline search questions` |
+| API | `POST /api/v1/ORGANIZATION/search.questions` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {id, question, at} | The latest first, at most 20. |
+| `ready` | yes or no | Someone connected a model, so questions can be answered. |

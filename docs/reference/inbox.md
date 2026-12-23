@@ -3,6 +3,32 @@
 
 Everything that can be done with inbox.
 
+## What just arrived
+
+What arrived since the last time that you chose to be shown by your browser. For a program that shows it at once.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `inbox_arrived` |
+| Command line | `plumbline inbox arrived` |
+| API | `POST /api/v1/ORGANIZATION/inbox.arrived` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `after` | number | Optional. `seen` from the last time. Left out at first, which returns nothing but `seen`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {about, title, what, kind, by, seq} | Oldest first, from the last ten minutes at most. |
+| `seen` | number |  |
+
+
 ## Bring back
 
 Puts items that were cleared or put off in front of you again. What was dealt with in the meantime stays done.
@@ -24,6 +50,35 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `changed` | list of text | The items that changed, by the objects they are about. |
+
+
+## Change notification settings
+
+Chooses what reaches you in the app, in the browser, by email and in the daily summary, when that summary is sent, and whether taking part in something follows it.
+
+| Through | Call |
+|---|---|
+| MCP | `inbox_choose` |
+| Command line | `plumbline inbox choose` |
+| API | `POST /api/v1/ORGANIZATION/inbox.choose` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `routes` | list of {kind, source, routes} | Optional. The ways to change. Those left out stay as they are. |
+| `reset` | yes or no | Optional. Forget every way chosen before, and then change `routes`. |
+| `follow_by_taking_part` | yes or no | Optional. Whether taking part in something follows it from now on. |
+| `summary` | {hour, zone} | Optional. When the daily summary goes out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `routes` | list of {kind, source, routes, chosen} | One for each kind and source. |
+| `follow_by_taking_part` | yes or no | Taking part in something follows it. |
+| `summary` | {hour, zone} |  |
+| `next_summary` | number | Optional. When the next summary goes out, in milliseconds since 1970. Absent if there is nothing in it yet. |
 
 
 ## Clear
@@ -72,7 +127,7 @@ It answers:
 
 ## Follow or mute
 
-Chooses what you hear of a ticket, project, pull request, workflow, repository, or a path in a repository. What was chosen nearest to an object counts: the object itself, then what it is in.
+Chooses what you hear of a ticket, project, document, pull request, workflow, repository, or a path in a repository. What was chosen nearest to an object counts: the object itself, then what it is in.
 
 | Through | Call |
 |---|---|
@@ -101,7 +156,7 @@ It answers:
 
 ## What you follow
 
-Everything you follow, muted, or chose not to follow, and what taking part made you follow.
+Everything you follow, muted, or chose not to follow, and what taking part made you follow. The latest comes first.
 
 Changes nothing.
 
@@ -208,3 +263,25 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `changed` | list of text | The items that changed, by the objects they are about. |
+
+
+## Notification settings
+
+What reaches you in the app, in the browser, by email and in the daily summary, for each kind of thing and whoever caused it.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `inbox_settings` |
+| Command line | `plumbline inbox settings` |
+| API | `POST /api/v1/ORGANIZATION/inbox.settings` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `routes` | list of {kind, source, routes, chosen} | One for each kind and source. |
+| `follow_by_taking_part` | yes or no | Taking part in something follows it. |
+| `summary` | {hour, zone} |  |
+| `next_summary` | number | Optional. When the next summary goes out, in milliseconds since 1970. Absent if there is nothing in it yet. |

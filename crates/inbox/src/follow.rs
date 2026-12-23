@@ -11,7 +11,7 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 /// What can be followed besides repositories and the paths in them, by the first part of its name.
-const OBJECTS: [&str; 4] = ["ticket", "project", "pull", "workflow"];
+const OBJECTS: [&str; 5] = ["ticket", "project", "document", "pull", "workflow"];
 
 fn is_object(subject: &str) -> bool {
     subject.split_once(':').is_some_and(|(kind, id)| OBJECTS.contains(&kind) && !id.is_empty())
@@ -71,6 +71,9 @@ pub(crate) fn followers(v: &View, about: &str, place: &Scope) -> Result<Vec<(Str
 /// otherwise. Agents are left out: they are told what is meant for them, and they take part in a
 /// great deal.
 pub(crate) fn takes_part(tx: &mut Tx, member: &str, about: &str, at: u64) -> Result<(), Fault> {
+    if crate::routes::chosen(tx, member)?.only_by_hand {
+        return Ok(());
+    }
     if !is_object(about) || !tx.get::<Member>(&member.to_owned())?.is_some_and(|m| m.is_active_person()) {
         return Ok(());
     }
@@ -175,7 +178,7 @@ pub struct SetIn {
     pub subject: String,
     pub choice: FollowChoice,
 }
-operation!(Set: SetIn => Standing, "inbox.follow", "Follow or mute", "Chooses what you hear of a ticket, project, pull request, workflow, repository, or a path in a repository. What was chosen nearest to an object counts: the object itself, then what it is in.");
+operation!(Set: SetIn => Standing, "inbox.follow", "Follow or mute", "Chooses what you hear of a ticket, project, document, pull request, workflow, repository, or a path in a repository. What was chosen nearest to an object counts: the object itself, then what it is in.");
 impl Command for Set {
     fn run(tx: &mut Tx, i: SetIn) -> Result<Standing, Fault> {
         let me = me(tx)?;
@@ -219,11 +222,11 @@ pub struct ListIn {
     #[serde(default)]
     pub limit: Option<usize>,
 }
-operation!(List: ListIn => kernel::tx::Page<Standing>, "inbox.following", "What you follow", "Everything you follow, muted, or chose not to follow, and what taking part made you follow.");
+operation!(List: ListIn => kernel::tx::Page<Standing>, "inbox.following", "What you follow", "Everything you follow, muted, or chose not to follow, and what taking part made you follow. The latest comes first.");
 impl Query for List {
     fn run(v: &View, i: ListIn) -> Result<kernel::tx::Page<Standing>, Fault> {
         let me = me(v)?;
-        let page = v.list::<Follow>(&(me,), i.after.as_deref(), i.limit.unwrap_or(50).clamp(1, 200))?;
+        let page = v.by::<Follow>("latest", &(me,), i.after.as_deref(), i.limit.unwrap_or(50).clamp(1, 200))?;
         let mut items = Vec::new();
         for f in page.items {
             let subject = f.subject.clone();
