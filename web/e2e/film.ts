@@ -230,9 +230,9 @@ export const test = base.extend({
       const words = info.title.replace("@film", "").toLowerCase().match(/[a-z0-9]+/g) ?? ["film"];
       const name = words.slice(0, 12).join("-");
       writeFileSync(info.outputPath("name.txt"), name);
-      // What was prepared before the first page opened is an empty screen, and is cut.
+      // From here back to when the first page opened. What comes before is cut.
       const { began, opened = began } = stageOf(page);
-      writeFileSync(info.outputPath("cut.txt"), String((opened - began) / 1000));
+      writeFileSync(info.outputPath("seconds.txt"), String((Date.now() - opened) / 1000));
       writeFileSync(info.outputPath("film.json"), JSON.stringify(described(page, info.title, info.file), null, 2).replace("film.mp4", `${name}.mp4`));
     }
   },
