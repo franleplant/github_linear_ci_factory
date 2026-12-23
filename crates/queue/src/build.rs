@@ -8,6 +8,7 @@ use code::gate;
 use code::model::{Method, Rule};
 use code::packs::fault;
 use kernel::*;
+use objects::object::Mode;
 use objects::{Oid, Source, walk};
 use pulls::Pull;
 use pulls::change;
@@ -25,7 +26,14 @@ pub fn rules(v: &View, repo: &Repo, branch: &str) -> Result<Vec<Rule>, Fault> {
     Ok(all)
 }
 pub fn required(rules: &[Rule]) -> Vec<String> {
-    rules.iter().flat_map(|r| r.rule.checks.clone()).collect::<BTreeSet<_>>().into_iter().collect()
+    // What other services report has to be there too, under a name that says so (CI-19).
+    let reported = |r: &Rule| r.rule.reported.iter().map(|c| checks::labelled(&c.check)).collect::<Vec<_>>();
+    rules
+        .iter()
+        .flat_map(|r| [r.rule.checks.clone(), reported(r)].concat())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
 }
 /// The checks a test still has to pass, with those that passed before on the same contents. Tries
 /// count for as long as an entry is in line, so an entry that is tested again on contents it was
@@ -37,6 +45,10 @@ pub fn checks_for(v: &View, t: &Test, names: Vec<String>) -> Result<Vec<Check>, 
     let last = earlier.iter().filter(same).max_by_key(|o| o.at);
     let mut out = Vec::new();
     for name in names {
+        if checks::unlabelled(&name).is_some() {
+            out.push(reported(v, t, name)?);
+            continue;
+        }
         let known = v.get::<checks::CheckResult>(&(t.repo.clone(), tree.clone(), name.clone()))?;
         let known = match known.filter(|k| k.passed) {
             Some(k) if judge(v, t, &name, &k.run, k.at)? == Pass::Counts => Some(k.run),
@@ -62,6 +74,21 @@ pub fn checks_for(v: &View, t: &Test, names: Vec<String>) -> Result<Vec<Check>, 
     Ok(out)
 }
 
+/// A check that another service reports, as far as it has said something about these contents.
+pub fn reported(v: &View, t: &Test, name: String) -> Result<Check, Fault> {
+    let repo = v.get::<Repo>(&t.repo)?.ok_or_else(|| Fault::not_found("such repository"))?;
+    let said = checks::said(v, &t.repo, t.tree, &rules(v, &repo, &t.branch)?, &name)?;
+    let failed = said.contains(&Some(false));
+    let tries = if failed {
+        vec![Try { run: String::new(), passed: false, silent: false, untried: vec![], failing: vec![], at: v.now() }]
+    } else {
+        vec![]
+    };
+    let passed = !failed && !said.is_empty() && said.iter().all(|s| *s == Some(true));
+    // It cannot be started again from here.
+    Ok(Check { before: passed.then(String::new), name, carried: 0, tries, over: failed, redo: None, awaits: None })
+}
+
 /// What a check that passed is worth to a test.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Pass {
@@ -78,6 +105,10 @@ pub enum Pass {
 /// Whatever failed before in the same workflow, for a pull request in the test, has to have passed
 /// since that was queued (MQ-5).
 pub fn judge(v: &View, t: &Test, check: &str, run: &str, at: u64) -> Result<Pass, Fault> {
+    // Another service has no run here that could be told what failed before.
+    if checks::unlabelled(check).is_some() {
+        return Ok(Pass::Counts);
+    }
     for id in &t.entries {
         let e = crate::line::entry(v, id)?;
         for q in &e.pulls {
@@ -157,6 +188,41 @@ pub fn put_on(
     Ok(Ok(parts))
 }
 
+/// The workflow files that differ between two commits.
+fn workflows(s: &impl Source, from: Option<Oid>, to: Oid) -> Result<BTreeSet<String>, Fault> {
+    let folder = |c: Oid| -> Result<Option<Oid>, Fault> {
+        let tree = s.commit(c).map_err(fault)?.tree;
+        let found = walk::at_path(s, tree, gate::WORKFLOWS).map_err(fault)?;
+        Ok(found.filter(|f| f.mode == Mode::Folder).map(|f| f.id))
+    };
+    let (old, new) = (from.map(folder).transpose()?.flatten(), folder(to)?);
+    if old == new {
+        return Ok(BTreeSet::new());
+    }
+    let all = objects::diff::trees(s, old, new).map_err(fault)?;
+    Ok(all.into_iter().map(|c| format!("{}/{}", gate::WORKFLOWS, c.path)).collect())
+}
+/// The workflow files that count in a test of `commit` as they are there. The branch's own count
+/// instead if any of the pull requests in it changes one and nobody accepted that (CODE-17).
+pub fn redefined(v: &View, repo: &Repo, branch: &str, commit: Oid, pulls: &[u64]) -> Result<Vec<String>, Fault> {
+    let s = repo.reader(v)?;
+    let Some(tip) = change::tip(v, repo, branch)? else { return Ok(vec![]) };
+    let mut all = workflows(&s, Some(tip), commit)?;
+    for id in pulls {
+        if all.is_empty() {
+            break;
+        }
+        let p = pulls::model::get(v, *id)?;
+        if p.rules_accepted.as_ref().is_none_or(|a| a.head != p.head) {
+            let base = walk::merge_bases(&s, tip, p.head).map_err(fault)?.first().copied();
+            for path in workflows(&s, base, p.head)? {
+                all.remove(&path);
+            }
+        }
+    }
+    Ok(all.into_iter().collect())
+}
+
 /// Which of these pull requests change the same places as one entry.
 pub fn at_odds(v: &View, repo: &Repo, e: &Entry, others: &[Queued]) -> Result<Vec<u64>, Fault> {
     let s = repo.reader(v)?;
@@ -182,6 +248,8 @@ pub fn keeps_out(i: &Item) -> bool {
         | What::Evidence
         | What::Rules
         | What::Untrusted
+        | What::Policy
+        | What::Flagged
         | What::Threads
         | What::Before => true,
         What::Conflicts
@@ -194,11 +262,30 @@ pub fn keeps_out(i: &Item) -> bool {
     }
 }
 
+fn asking(e: &Entry, tested: Option<Oid>) -> Asking {
+    let waived_by = e.bypass.as_ref().map(|b| b.by.member.clone());
+    Asking { waived_by, unattended: e.automatic, queue: true, tested }
+}
+/// What evidence is still missing about a combined version (MQ-2).
+pub fn unproved(v: &View, t: &Test) -> Result<Vec<String>, Fault> {
+    let mut all = Vec::new();
+    for id in &t.entries {
+        let e = crate::line::entry(v, id)?;
+        let asking = asking(&e, Some(t.commit));
+        for q in &e.pulls {
+            let s = ready::standing(v, &as_queued(v, &e, q)?, &asking)?;
+            all.extend(s.items.into_iter().filter(|i| i.what == What::Evidence).map(|i| i.text));
+        }
+    }
+    all.dedup();
+    Ok(all)
+}
+
 /// Confirms everything the policy asks apart from checks (MQ-7): what each pull request of an
 /// entry has, or what is missing.
-pub fn confirm(v: &View, e: &Entry) -> Result<Result<Vec<(Pull, Standing)>, String>, Fault> {
-    let asking =
-        Asking { waived_by: e.bypass.as_ref().map(|b| b.by.member.clone()), unattended: e.automatic, queue: true };
+/// With `tested`, evidence has to be about that commit, unless it carries over (MQ-2).
+pub fn confirm(v: &View, e: &Entry, tested: Option<Oid>) -> Result<Result<Vec<(Pull, Standing)>, String>, Fault> {
+    let asking = asking(e, tested);
     if v.level_for(&e.by, &Scope::repo(&e.repo))? < Level::Write {
         return Ok(Err("Whoever queued it no longer has write access.".into()));
     }

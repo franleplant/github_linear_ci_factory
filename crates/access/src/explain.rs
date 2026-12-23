@@ -21,6 +21,9 @@ pub struct Explanation {
     pub because: String,
     pub place: Scope,
     pub level: names::LevelName,
+    /// Who took it away and why, if someone did and it was not given back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken: Option<Taken>,
     /// What gives them access, and then everything that limits it.
     pub steps: Vec<Step>,
 }
@@ -74,6 +77,10 @@ impl Query for Explain {
                     }
                     Reason::Paused => "the agent is paused until someone becomes its sponsor".into(),
                     Reason::AskedBy => format!("{through}, who asked, has {level} access"),
+                    Reason::Audience => match &s.through {
+                        None => "more people could read the answer than may see this".into(),
+                        Some(_) => format!("{through} would read the answer, and may not see this"),
+                    },
                     Reason::Helps => format!("{through}, who gets this help, has {level} access"),
                     Reason::Owner => format!("{through}, who answers for the workflow, has {level} access"),
                     Reason::Limit => format!("the access token or run is limited to {level} access"),
@@ -98,7 +105,13 @@ impl Query for Explain {
             }
             Err(Missing::Hidden | Missing::SignIn) => format!("{} cannot do this, because {rule}.", who.name),
         };
+        let taken = match answer {
+            Err(Missing::Level(l)) => view.taken_from(&who.id, &place, l)?,
+            Err(Missing::Hidden | Missing::Invitation) => view.taken_from(&who.id, &place, Level::Read)?,
+            _ => None,
+        };
         Ok(Explanation {
+            taken,
             allowed: answer.is_ok(),
             because,
             place,

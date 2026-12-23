@@ -52,7 +52,7 @@ fn may_steer(v: &View, run: &Run, s: &Session) -> Result<bool, Fault> {
     let level = v.level(&run.place)?;
     let agent = v.as_system("who answers for it", |v| v.get::<Member>(&s.agent))?;
     let sponsor = agent.map(|a| answers_for(v, &a)).transpose()?.unwrap_or(false);
-    let started = run.cause.member.as_ref() == Some(me);
+    let started = run.cause.author.as_ref().is_some_and(|a| a.member == *me);
     Ok(level >= Level::Manage || (level >= Level::Read && sponsor) || (level >= Level::Write && started))
 }
 
@@ -250,7 +250,7 @@ impl Command for Tell {
         if s.told.len() >= 50 {
             return Err(Fault::conflict("It has not read your last 50 messages yet. Wait until it does."));
         }
-        s.told.push(Told { by: tx.actor().member.clone(), text: text.to_owned() });
+        s.told.push(Told { by: tx.actor().author(), text: text.to_owned() });
         steered(tx, &run, &s)?;
         Ok(SteeredOut {})
     }

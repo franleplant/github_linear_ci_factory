@@ -1,11 +1,11 @@
 import { CornerDownRight, FileText, Lock, MessageSquare, Pin, Smile } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, createContext, useContext, useState } from "react";
+import { Fragment, type KeyboardEvent, type ReactNode, createContext, useContext, useState } from "react";
 import { Button, Dialog as Box, DialogTrigger, Popover } from "react-aria-components";
 import { Link, useNavigate } from "react-router";
-import { Refused, fileUrl, useRead, useStart } from "../../api/client";
+import { Refused, fileUrl, useAll, useStart } from "../../api/client";
 import type { Card, OpName, Ops, MessageShown } from "../../api/ops.gen";
 import { clock, plural, rich, t } from "../../text";
-import { Asked, Avatar, type Choice, Dialog, Emoji, Form, Menu, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, type Tone, copyLink, toast, useEmoji } from "../../ui";
+import { Asked, Avatar, type Choice, Dialog, Emoji, Form, Menu, Preview, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, type Tone, copyLink, toast, useEmoji, useKinds } from "../../ui";
 import { AskDecision, DecisionCard } from "./Decision";
 import { EMOJI, QUICK } from "./emoji";
 import { useMe } from "./talk";
@@ -20,16 +20,17 @@ export function useDo() {
 }
 
 /** Posted by a workflow, or by a program for a person, and not written by a person or agent (CHAT-14). */
-export const posted = (m: MessageShown): boolean => Boolean(m.run) || (m.automatic && Boolean(m.client) && m.author.kind === "person");
+export const posted = (m: MessageShown): boolean => Boolean(m.workflow) || (m.automatic && Boolean(m.client) && m.author.kind === "person");
 
 /** Where the thread under a message is. */
 export const threadPath = (m: Pick<MessageShown, "id" | "channel" | "shows">): string =>
   m.shows ? `/at/${m.shows}` : m.channel ? `/chat/c/${m.channel}/t/${m.id}` : `/chat/t/${m.id}`;
 
-const tones: Record<Card["tone"], [Tone | undefined, "half" | "paused" | "done" | "empty"]> = {
+const tones: Record<Card["tone"], [Tone | undefined, "half" | "paused" | "done" | "failed" | "empty"]> = {
   waiting: ["wait", "paused"],
   active: ["active", "half"],
   done: ["good", "done"],
+  failed: ["bad", "failed"],
   off: [undefined, "empty"],
 };
 
@@ -125,7 +126,7 @@ function Files(p: { m: MessageShown }) {
         ) : f.media.startsWith("video/") ? (
           <video key={f.id} src={fileUrl(f.id)} controls preload="metadata" aria-label={f.name} />
         ) : (
-          <a key={f.id} className="file" href={fileUrl(f.id)} download={f.name}>
+          <a key={f.id} className="chat-file" href={fileUrl(f.id)} download={f.name}>
             <FileText aria-hidden="true" />
             <bdi>{f.name}</bdi>
             <span className="muted small tabular">{size(f.size)}</span>
@@ -173,13 +174,14 @@ const states = {
 
 /** What a message says: its text, files, decision, and what it links to. */
 export function Content(p: { m: MessageShown }) {
+  const seesRuns = useKinds().some((k) => k.kind === "run");
   const { m } = p;
   const cards = useContext(Cards);
   if (m.deleted_by)
-    return <p className="muted gone">{m.deleted_by === m.by ? t("This message was deleted by whoever wrote it.") : t("This message was removed by someone who manages this place.")}</p>;
+    return <p className="muted chat-gone">{m.deleted_by === m.by ? t("This message was deleted by whoever wrote it.") : t("This message was removed by someone who manages this place.")}</p>;
   if (m.private)
     return (
-      <p className="muted gone">
+      <p className="muted chat-gone">
         <Lock aria-hidden="true" /> {t("A private conversation is linked here. You need access to what it is about to read it.")}
       </p>
     );
@@ -198,25 +200,36 @@ export function Content(p: { m: MessageShown }) {
           {t("About a part of this")}
         </Link>
       )}
-      {m.decision ? <DecisionCard id={m.decision} /> : text && <Said text={text} />}
+      {m.decision ? <DecisionCard id={m.decision} /> : text && <Said text={text} lines />}
       {progress && (
         <StatusMark mark={progress[0]} tone={progress[1]}>
           <span dir="auto">{m.progress?.note || progress[2]}</span>
         </StatusMark>
       )}
+      {progress && m.run && seesRuns && (
+        <Link className="small" to={`/at/run:${m.run}`}>
+          {t("See the work")}
+        </Link>
+      )}
       {m.attached && <Files m={m} />}
       {linked.map((o) => {
         const card = cards.get(o);
         if (card === undefined) return null;
-        if (card) return <LiveCard key={o} card={card} />;
+        if (card)
+          return (
+            <Fragment key={o}>
+              <LiveCard card={card} />
+              <Preview subject={o} />
+            </Fragment>
+          );
         return (
-          <p key={o} className="muted small gone">
+          <p key={o} className="muted small chat-gone">
             <Lock aria-hidden="true" /> {t("Something private is linked here.")}
           </p>
         );
       })}
       {(m.became?.length ?? 0) > 0 && (
-        <p className="became small">
+        <p className="became small finger">
           <CornerDownRight aria-hidden="true" className="flip" />
           <span className="muted">{t("Became")}</span>
           {m.became?.map((o) => (
@@ -231,14 +244,14 @@ export function Content(p: { m: MessageShown }) {
 /** Who wrote it, on whose behalf, and with what (ACC-4, ACC-11, CHAT-14). */
 export function Byline(p: { m: MessageShown }) {
   const { m } = p;
-  const asked = useRead("access.members", {}, Boolean(m.asked_by)).data?.items.find((x) => x.id === m.asked_by);
+  const asked = useAll("access.members", {}, Boolean(m.asked_by)).data?.items.find((x) => x.id === m.asked_by);
   return (
     <>
       <bdi className="author">{m.author.name}</bdi>
-      {m.author.kind === "agent" && !m.run && <Tag>{t("Agent")}</Tag>}
-      {m.run && <Tag>{t("Workflow")}</Tag>}
+      {m.author.kind === "agent" && <Tag>{t("Agent")}</Tag>}
+      {m.workflow && <Tag>{t("Workflow")}</Tag>}
       {posted(m) && m.client_name && <span className="muted small">{rich("with {program}", { program: <bdi key="p">{m.client_name}</bdi> })}</span>}
-      {asked && <span className="muted small">{rich("for {person}", { person: <bdi key="p">{asked.name}</bdi> })}</span>}
+      {asked && asked.id !== m.by && <span className="muted small">{rich("for {person}", { person: <bdi key="p">{asked.name}</bdi> })}</span>}
       {m.urgent && <Tag tone="wait">{t("Urgent")}</Tag>}
       {m.origin.untrusted && <Tag tone="wait">{t("Untrusted")}</Tag>}
     </>
@@ -247,7 +260,7 @@ export function Byline(p: { m: MessageShown }) {
 
 /** A ticket or a document made from what was said (CHAT-7). */
 function Make(p: { m: MessageShown; what: "ticket" | "document"; onClose: () => void }) {
-  const teams = useRead("access.teams", {});
+  const teams = useAll("access.teams", {});
   const go = useNavigate();
   const options = teams.data?.items.map((x) => ({ value: x.scope.slice("team:".length), name: x.name })) ?? [];
   const replies = p.m.thread?.replies ?? 0;
@@ -287,7 +300,7 @@ function Edit(p: { m: MessageShown; onClose: () => void }) {
   const reaches = (error?.refusal.detail as { reaches?: number } | undefined)?.reaches;
   return (
     <form
-      className="editing"
+      className="chat-editing"
       onSubmit={(e) => {
         e.preventDefault();
         void save(reaches);
@@ -351,7 +364,7 @@ export function Message(p: { m: MessageShown; place: Place; head: boolean; here?
   // The buttons of a message are beside it with the right arrow, so that Tab does not have to pass
   // six of them for every message.
   const keys = (e: KeyboardEvent<HTMLElement>) => {
-    const buttons = [...e.currentTarget.querySelectorAll<HTMLElement>(":scope > .tools :is(button, a)")].filter((b) => b.checkVisibility());
+    const buttons = [...e.currentTarget.querySelectorAll<HTMLElement>(":scope > .chat-tools :is(button, a)")].filter((b) => b.checkVisibility());
     const at = buttons.indexOf(e.target as HTMLElement);
     const rtl = document.documentElement.dir === "rtl";
     if ((at >= 0 || e.target === e.currentTarget) && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
@@ -397,7 +410,7 @@ export function Message(p: { m: MessageShown; place: Place; head: boolean; here?
         {m.edited_at && !m.deleted_by && <span className="muted small edited">{t("edited")}</span>}
         <Reactions m={m} />
         {m.thread && thread && (
-          <Link className="replies" to={thread}>
+          <Link className="chat-replies" to={thread}>
             {m.thread.lately.map((a) => (
               <Avatar key={a.id} member={a} />
             ))}
@@ -406,7 +419,7 @@ export function Message(p: { m: MessageShown; place: Place; head: boolean; here?
           </Link>
         )}
       </div>
-      <div className="tools">
+      <div className="chat-tools">
         {alive && place.canWrite && (
           <>
             {QUICK.map((e) => (

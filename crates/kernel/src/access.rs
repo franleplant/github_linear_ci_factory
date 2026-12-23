@@ -2,7 +2,8 @@
 
 use crate::op::{Fault, RefusalCode};
 use crate::record::{Record, index, primary};
-use crate::tx::{State, untrusted_run};
+use crate::trust::Origin;
+use crate::tx::{State, View, untrusted_run};
 use rules::access as rule;
 use rules::access::{Level, Standing};
 use schemars::JsonSchema;
@@ -55,6 +56,9 @@ pub struct Member {
     /// The agent or person that created this agent. An agent cannot raise one it created (ACC-12).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_by: Option<String>,
+    /// Other agents that changed what this agent is. They stay here when someone changes it again.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub changed_by: BTreeSet<String>,
     /// The person's account, which is how they sign in. Agents have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
@@ -63,7 +67,17 @@ pub struct Member {
 }
 impl Member {
     pub fn new(id: String, name: String, kind: MemberKind, role: rule::Role) -> Self {
-        Member { id, name, kind, role, sponsor: None, created_by: None, account: None, active: true }
+        Member {
+            id,
+            name,
+            kind,
+            role,
+            sponsor: None,
+            created_by: None,
+            changed_by: BTreeSet::new(),
+            account: None,
+            active: true,
+        }
     }
     /// How the name is written after an @: lower case, with dashes for spaces. Several members can
     /// have the same one.
@@ -103,6 +117,23 @@ impl Record for Member {
         }
         all
     }
+}
+
+/// An agent, with every agent that added it or changed what it is, directly or through others. No one
+/// for a person. Two agents with any of these in common are never independent of each other (PR-6).
+/// Read it as the system.
+pub fn makers(v: &View, member: &str) -> Result<BTreeSet<String>, Fault> {
+    let mut all = BTreeSet::new();
+    let mut next = vec![member.to_owned()];
+    while let Some(id) = next.pop() {
+        if all.contains(&id) {
+            continue;
+        }
+        let Some(m) = v.get::<Member>(&id)?.filter(Member::is_agent) else { continue };
+        next.extend(m.created_by.into_iter().chain(m.changed_by));
+        all.insert(id);
+    }
+    Ok(all)
 }
 
 /// What holds for a whole organization. There is one.
@@ -214,6 +245,44 @@ impl Record for Copy {
     }
 }
 
+/// Access that someone took away from a member or a team, kept until they have it again (FAC-28).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Taken {
+    /// Where. `org` if it was their role.
+    pub scope: Scope,
+    pub from: Subject,
+    /// What they had.
+    #[serde(with = "names::level")]
+    #[schemars(with = "names::LevelName")]
+    pub had: Level,
+    /// They were taken out of this team, and so lost what it can reach.
+    pub out_of_team: bool,
+    /// Without a member if no member did it, such as when the identity provider takes someone out.
+    pub by: Author,
+    pub at: u64,
+    /// In the words of whoever did it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    pub origin: Origin,
+}
+impl Record for Taken {
+    const TABLE: &'static str = "taken";
+    const WRITE: Level = Level::Manage;
+    type Key = (String, String, String);
+    fn key(&self) -> Self::Key {
+        grant_key(&self.scope, &self.from)
+    }
+    fn scope(&self) -> Scope {
+        self.scope.clone()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        vec![index("from", self.from.parts())]
+    }
+    fn origins(&self) -> Vec<&Origin> {
+        vec![&self.origin]
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct TeamMember {
     pub team: String,
@@ -257,8 +326,33 @@ impl Caps {
     pub fn allows(&self, operation: &str) -> bool {
         self.operations.as_ref().is_none_or(|all| lists(all, operation))
     }
-    fn at(&self, scope: &Scope) -> Level {
+    pub fn at(&self, scope: &Scope) -> Level {
         self.places.get(scope).copied().unwrap_or(self.elsewhere)
+    }
+    /// Both limits at once.
+    #[must_use]
+    pub fn and(&self, other: &Caps) -> Caps {
+        let operations = match (&self.operations, &other.operations) {
+            (Some(a), Some(b)) => Some(in_both(a, b)),
+            (a, b) => a.as_ref().or(b.as_ref()).cloned(),
+        };
+        self.merge(other, operations, |a, b| rule::narrowed(a, &[b]))
+    }
+    /// What at least one of them allows. For operations that is not said place by place, so give
+    /// this only limits that people have.
+    #[must_use]
+    pub fn or(&self, other: &Caps) -> Caps {
+        let operations = match (&self.operations, &other.operations) {
+            (Some(a), Some(b)) => Some(a | b),
+            _ => None,
+        };
+        self.merge(other, operations, |a, b| rules::authors::together(&[a, b]))
+    }
+    fn merge(&self, other: &Caps, operations: Option<BTreeSet<String>>, both: impl Fn(Level, Level) -> Level) -> Caps {
+        let elsewhere = both(self.elsewhere, other.elsewhere);
+        let all: BTreeSet<&Scope> = self.places.keys().chain(other.places.keys()).collect();
+        let places = all.into_iter().map(|p| (p.clone(), both(self.at(p), other.at(p))));
+        Caps { elsewhere, places: places.filter(|(_, l)| *l != elsewhere).collect(), operations }
     }
 }
 
@@ -297,6 +391,10 @@ pub struct Token {
     /// The run it was made for. Whoever holds it is that run, and not the member themselves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub for_run: Option<ForRun>,
+    /// The connected program it is one of the short-lived tokens of. They follow each other, and
+    /// what is done with any of them is done by that program.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection: Option<String>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ForRun {
@@ -306,6 +404,9 @@ pub struct ForRun {
     /// See [`Actor::owner`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<String>,
+    /// See [`Actor::audience`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audience: Option<Scope>,
     /// See [`Actor::when_untrusted`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when_untrusted: Option<BTreeSet<String>>,
@@ -316,7 +417,7 @@ pub struct ForRun {
 impl Token {
     /// Names the token without helping anyone to use it.
     pub fn client(&self) -> String {
-        self.hash.chars().take(16).collect()
+        self.connection.clone().unwrap_or_else(|| self.hash.chars().take(16).collect())
     }
 }
 
@@ -341,7 +442,9 @@ impl Record for Client {
 }
 
 /// Who did something, to keep on what they made and show beside it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(from = "Kept")]
+#[schemars(!from)]
 pub struct Author {
     pub member: String,
     /// The program that did it for them. It is then shown as done by that program, and never as
@@ -351,6 +454,27 @@ pub struct Author {
     /// The run it came from (ACC-5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
+}
+/// How a record may have kept it: some kept only the member before programs were shown.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Kept {
+    Member(String),
+    Whole {
+        member: String,
+        #[serde(default)]
+        client: Option<String>,
+        #[serde(default)]
+        run: Option<String>,
+    },
+}
+impl From<Kept> for Author {
+    fn from(k: Kept) -> Self {
+        match k {
+            Kept::Member(member) => Author { member, client: None, run: None },
+            Kept::Whole { member, client, run } => Author { member, client, run },
+        }
+    }
 }
 impl Record for Token {
     const TABLE: &'static str = "token";
@@ -384,6 +508,10 @@ pub struct Actor {
     /// workflow leaves this empty and records who asked in the run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_by: Option<String>,
+    /// Where what an agent finds is going to be told, such as the channel it was mentioned in. It
+    /// then sees only what everyone who can read that place may see too (CHAT-8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audience: Option<Scope>,
     /// Who answers for the workflow in which an agent does this, if it is not the member. A workflow
     /// never does more than its owner could, whichever agent works in it (ACC-12).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -421,12 +549,17 @@ pub struct Actor {
     /// ask (FAC-9, FAC-27). Only set by Plumbline, on what it then carries out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approved_by: Option<String>,
+    /// The suggestion of a model that the member agreed to by doing this (NAV-12). Only set by
+    /// Plumbline, once it has compared the two.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggested: Option<String>,
 }
 impl Actor {
     pub fn member(id: &str, route: &str) -> Self {
         Actor {
             member: id.into(),
             asked_by: None,
+            audience: None,
             owner: None,
             helps: Vec::new(),
             caps: Vec::new(),
@@ -438,6 +571,7 @@ impl Actor {
             when_untrusted: None,
             in_person: false,
             approved_by: None,
+            suggested: None,
         }
     }
     pub fn nobody(route: &str) -> Self {
@@ -478,6 +612,8 @@ pub enum Reason {
     Helps,
     /// The access token, workflow or run is limited.
     Limit,
+    /// Someone who would read the agent's answer may not see this.
+    Audience,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Step {
@@ -628,6 +764,11 @@ pub(crate) fn decide(state: &State, actor: &Actor, scope: &Scope) -> Result<Deci
             limit(s, step);
         }
     }
+    if let Some(audience) = &actor.audience {
+        let unseen = if scope == audience { None } else { crate::reads::unseen_by(state, scope, audience)? };
+        let level = if unseen.is_some() { Level::None } else { Level::Manage };
+        limit(Standing { level, inside: true }, Step { reason: Reason::Audience, level, through: unseen.flatten() });
+    }
     for c in &actor.caps {
         let level = c.at(scope);
         limit(Standing { level, inside: true }, Step { reason: Reason::Limit, level, through: None });
@@ -635,6 +776,24 @@ pub(crate) fn decide(state: &State, actor: &Actor, scope: &Scope) -> Result<Deci
     standing.level = rule::narrowed(standing.level, &limits);
     standing.inside &= standing.level > Level::None;
     Ok(Decided { standing, steps })
+}
+
+/// Everything that `actor` may do at this moment, to limit later what they leave behind (CODE-18). A
+/// place that is made afterwards is not in it, nor one that nobody described, unless `also` names it.
+pub(crate) fn could(state: &State, actor: &Actor, also: &[Scope]) -> Result<Caps, Fault> {
+    let mut all: BTreeSet<Scope> = state.list::<Place>(&())?.into_iter().map(|p| p.scope).collect();
+    all.extend(also.iter().cloned());
+    all.extend([Scope::org(), Scope::member(&actor.member)]);
+    let mut can = Caps::only(Level::None);
+    for scope in all {
+        let level = decide(state, actor, &scope)?.standing.level;
+        if level > Level::None {
+            can.places.insert(scope, level);
+        }
+    }
+    let anything = Caps::only(Level::Manage);
+    can.operations = actor.caps.iter().fold(anything, |a, b| a.and(b)).operations;
+    Ok(can)
 }
 
 /// Refuses someone who cannot act at all now, or whose token does not cover the operation.
@@ -722,6 +881,29 @@ pub(crate) fn who_can_give(state: &State, scope: &Scope) -> Result<Vec<Member>, 
     Ok(found)
 }
 
+/// The last time that someone took this access away from a member, whether from them, from a team
+/// they are in, or by taking them out of a team or down from a role that had it.
+pub(crate) fn taken_from(state: &State, member: &str, scope: &Scope, needs: Level) -> Result<Option<Taken>, Fault> {
+    let me = Subject::Member(member.to_owned());
+    let mut found = Vec::new();
+    found.extend(state.get::<Taken>(&grant_key(scope, &me))?);
+    if visibility_of(state, scope)? != rule::Visibility::Sealed {
+        found.extend(state.get::<Taken>(&grant_key(&Scope::org(), &me))?);
+    }
+    for t in state.by::<TeamMember>("member", &(member,), None, usize::MAX)?.items {
+        found.extend(state.get::<Taken>(&grant_key(scope, &Subject::Team(t.team)))?);
+    }
+    found.retain(|t| t.had >= needs);
+    for g in state.list::<Grant>(&(&scope.0, "team"))? {
+        let Subject::Team(team) = &g.subject else { continue };
+        if g.level >= needs {
+            let out = state.get::<Taken>(&grant_key(&Scope::team(team), &me))?;
+            found.extend(out.filter(|t| t.out_of_team));
+        }
+    }
+    Ok(found.into_iter().max_by_key(|t| t.at))
+}
+
 /// How the rule types, which know nothing of JSON, are written down.
 pub mod names {
     use super::rule;
@@ -766,8 +948,11 @@ pub mod names {
         AcceptUntrusted,
         ChangeWorkflow,
         ManageSecrets,
+        AllowSecret,
         ControlRuns,
-        ChangePolicy,
+        ChangeAccess,
+        ChangeRules,
+        CloseFlag,
         AcceptRuleChange
     );
     mirror!(VisibilityName, visibility, rule::Visibility, Public, Organization, Private, Sealed);

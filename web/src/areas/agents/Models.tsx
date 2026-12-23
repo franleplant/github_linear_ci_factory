@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRead } from "../../api/client";
 import type { Model, Ops } from "../../api/ops.gen";
 import { number, t } from "../../text";
-import { Act, FormButton, Loaded, Notice, StatusMark, TextField, Who } from "../../ui";
+import { Act, By, FormButton, Loaded, Notice, StatusMark, TextField } from "../../ui";
 import { AreaPage } from "./Agents";
 import { dollars } from "./parts";
 
@@ -93,11 +93,11 @@ function ConnectOther(p: { provider?: Provider }) {
       <TextField name="name" label={t("What to call it")} required autoFocus defaultValue={p.provider?.name ?? ""} maxLength={60} />
       <TextField name="address" label={t("Address")} type="url" required mono defaultValue={p.provider?.address ?? ""} hint={t("Where it speaks the chat completions protocol. It usually ends in /v1.")} />
       <TextField name="key" label={t("API key")} type="password" mono hint={p.provider?.has_key ? t("Leave it empty to keep the one there is.") : t("Leave it empty if your service asks for none.")} />
-      <div className="side-by-side">
+      <div className="agents-side-by-side">
         <TextField name="model" label={t("Model, as the service calls it")} required mono defaultValue={m?.name ?? ""} />
         <TextField name="title" label={t("Its name for people")} defaultValue={m?.title ?? ""} />
       </div>
-      <div className="side-by-side">
+      <div className="agents-side-by-side">
         <TextField name="context" label={t("Tokens it can take in")} type="number" required defaultValue={String(m?.context ?? 128_000)} />
         <TextField name="output" label={t("Tokens it can write")} type="number" required defaultValue={String(m?.output ?? 8_000)} />
       </div>
@@ -110,7 +110,7 @@ function ConnectOther(p: { provider?: Provider }) {
         <span>{t("It costs money for each token")}</span>
       </label>
       {paid && (
-        <div className="side-by-side">
+        <div className="agents-side-by-side">
           <TextField name="input" label={t("Dollars for a million tokens in")} required defaultValue={String(m?.costs?.input ?? "")} />
           <TextField name="written" label={t("Dollars for a million tokens out")} required defaultValue={String(m?.costs?.output ?? "")} />
         </div>
@@ -160,7 +160,7 @@ export function Models() {
               </header>
               {p.trouble && <p className="refusal">{p.trouble}</p>}
               <p className="small muted">
-                <span className="mono">{p.address}</span> · {t("connected by")} <Who id={p.connected_by} />
+                <span className="mono">{p.address}</span> · {t("connected by")} <By of={p.connected_by} />
               </p>
               <ModelTable models={p.models} />
               <p className="small muted">{t("This provider receives everything that agents using its models read and write.")}</p>

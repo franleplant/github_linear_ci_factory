@@ -4,6 +4,7 @@
 //! (FAC-27). The key is only in the request, never in what the agent sees.
 
 use crate::connections::{self, Connection, File, LOOK, Spec, Tool, Used};
+use crate::flags;
 use crate::mcp::{self, Server, Trouble};
 use crate::work::{self, REACH, Wish};
 use base64::Engine as _;
@@ -44,6 +45,7 @@ pub fn reach(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
         // It was stopped meanwhile.
         Value::Null => None,
         Value::String(why) => Some((why, true, None)),
+        Value::Bool(false) => Some((crate::compare::NOT_SENT.into(), false, None)),
         _ => {
             let look = |v: &View| v.as_system(WHY, |v| ready(v, &w));
             match engine.look(realm, Actor::nobody("system"), now, look)?.0 {
@@ -73,7 +75,8 @@ pub fn reach(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
     Ok(true)
 }
 
-/// `Null` if it no longer counts, `true` if it can go ahead, or in words why not.
+/// `Null` if it no longer counts, `true` if it can go ahead, `false` if it is
+/// only rehearsed, or in words why not.
 fn begin(tx: &mut Tx, w: &Wish, again: bool) -> Result<Value, Fault> {
     let Some((s, what)) = work::undone(tx, w)? else { return Ok(Value::Null) };
     let Some(me) = work::actor(tx, &s)? else { return Ok(Value::Null) };
@@ -94,13 +97,24 @@ fn begin(tx: &mut Tx, w: &Wish, again: bool) -> Result<Value, Fault> {
         );
     };
     if !tool.allowed {
+        flags::refused(tx, &s, &name)?;
         return no("Whoever manages this connection has not allowed this tool.");
     }
     if let Some(why) = refused(tx.may_do(&me, &name))? {
+        flags::refused(tx, &s, &name)?;
         return Ok(why);
     }
     if let Some(why) = refused(tx.may_send(&me, &connections::place(&c.id), c.inside))? {
+        flags::refused(tx, &s, &name)?;
         return Ok(why);
+    }
+    if s.rehearses && tool.changes {
+        return Ok(false.into());
+    }
+    if tool.changes && flags::holds_back(tx, &s.run)? {
+        return no(
+            "Something about this work was flagged, so nothing goes outside until a person has looked. Say in your report what you would have done.",
+        );
     }
     if again && tool.changes {
         return no(

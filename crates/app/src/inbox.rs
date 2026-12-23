@@ -4,21 +4,30 @@
 //! It is heard after the commit, in the order of the log, and what is read here is how things are
 //! now. So where something can be read, it is, and the event only says when to look.
 
+use ::chat::model::{Alert, Channel, Decision, Outcome, Why as Said};
+use ::chat::spot::message_by_id;
+use ::chat::text::excerpt;
 use ::code::packs::fault;
-use ::inbox::model::{Kind, Why};
-use ::inbox::tell::{managers, team};
+use ::inbox::model::{Item, Kind, Why};
+use ::inbox::tell::{managers, team, tell_quietly};
 use ::inbox::{Notice, Sources, news, over, settled, tell};
 use ::pulls::hand::{Handoff, Progress};
 use ::pulls::{Pull, State, change};
+use agents::flags::Flag;
+use evidence::model::Claim;
 use kernel::tx::Happened;
 use kernel::*;
 use objects::{Source, diff};
+use rulebook::{Proposal, ProposalState, Question, Rule};
 use serde_json::Value;
 use tickets::documents::{Doc, DocEdit};
 use tickets::model::Ticket;
 use tickets::projects::Project;
+use tickets::recurring::Recurring;
 use tickets::remarks::DocComment;
-use workflows::model::{Run, RunState, Workflow};
+use tickets::targets::Watch;
+use workflows::deploy::{self, Deployment};
+use workflows::model::{DeploymentState, Run, RunState, Workflow};
 
 pub fn sources() -> Sources {
     Sources { hear, title, around, paths }
@@ -29,12 +38,23 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
     let id = id.to_owned();
     Ok(match kind {
         "ticket" => v.get::<Ticket>(&id)?.map(|t| t.title),
+        "decision" => v.get::<Decision>(&id)?.map(|d| excerpt(&d.question, 120)),
+        "message" => message_by_id(v, &id)?.filter(|m| m.deleted_by.is_none()).map(|m| excerpt(&m.text, 120)),
+        "channel" => v.get::<Channel>(&id)?.map(|c| ::chat::channels::name_for(v, &c)).transpose()?,
+        "schedule" => v.get::<Recurring>(&id)?.map(|r| r.title),
         "project" => v.get::<Project>(&id)?.map(|p| p.name),
         "document" => v.get::<Doc>(&id)?.map(|d| d.title),
         "pull" => id.parse().ok().map(|id| v.get::<Pull>(&id)).transpose()?.flatten().map(|p| p.title),
+        "claim" => v.by::<Claim>("id", &(&id,), None, 1)?.items.pop().map(|c| excerpt(&c.text, 120)),
         "workflow" => v.get::<Workflow>(&id)?.map(|w| w.name),
         "run" => v.get::<Run>(&id)?.map(|r| r.name),
+        "flag" => v.get::<Flag>(&id)?.map(|f| f.kind.title().into()),
+        "rule" => v.get::<Rule>(&id)?.map(|r| rulebook::rule_out(v, r)).transpose()?.flatten().map(|r| r.reads.title),
+        "rule_proposal" => {
+            v.get::<Proposal>(&id)?.map(|p| rulebook::proposal_out(v, p)).transpose()?.map(|p| p.reads.title)
+        }
         "member" => v.get::<Member>(&id)?.map(|m| m.name),
+        "deployment" => v.get::<Deployment>(&id)?.map(|d| format!("{} to {}", d.name, d.target)),
         "repo" => {
             let (id, path) = id.split_once('#').map_or((id.as_str(), None), |(r, p)| (r, Some(p)));
             let repo = v.get::<::code::Repo>(&id.to_owned())?;
@@ -75,7 +95,37 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "ticket" | "project" => ticket(tx, h),
         "document" => document(tx, h),
         "pull" => pull(tx, h),
-        "run" | "workflow" | "test" | "queue" | "agent" => automation(tx, h),
+        "message" | "chat" => said(tx, h),
+        "decision" => decision(tx, h),
+        "rule" => rule(tx, h),
+        "run" | "workflow" | "test" | "queue" | "agent" | "flag" => automation(tx, h),
+        "deployment" => deployment(tx, h),
+        "claim" => evidence_wanted(tx, h),
+        _ => Ok(()),
+    }
+}
+
+/// Whoever is asked for stronger evidence, until it is there (EV-22). An agent starts to work instead.
+fn evidence_wanted(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let claim = text(h, "claim");
+    // Where it can be seen and supplied. A criterion of a ticket has no page of its own.
+    let about = match h.event.data["on"].as_str() {
+        Some(on) if on.starts_with("pull:") => on.to_owned(),
+        _ if tx.by::<Claim>("id", &(&claim,), None, 1)?.items.is_empty() => {
+            format!("ticket:{}", claim.rsplit_once('-').map_or(claim.as_str(), |(t, _)| t))
+        }
+        _ => format!("claim:{claim}"),
+    };
+    let waits = format!("evidence:{claim}");
+    match h.event.kind.as_str() {
+        "claim.evidence_wanted" => {
+            let n = asks(h, Kind::Request, "You were asked for stronger evidence for a claim.", &waits);
+            match h.event.data["assignee"].as_str() {
+                Some(to) => tell(tx, h, to, Why::Asked, &Notice { about, ..n }),
+                None => Ok(()),
+            }
+        }
+        "claim.evidence_settled" => settled(tx, &about, None, |w| w == waits),
         _ => Ok(()),
     }
 }
@@ -94,6 +144,40 @@ fn notice(h: &Happened, kind: Kind, what: &str) -> Notice {
 /// The same, for something that waits for them to do it.
 fn asks(h: &Happened, kind: Kind, what: &str, waits_for: &str) -> Notice {
     Notice { waits_for: Some(waits_for.into()), ..notice(h, kind, what) }
+}
+
+/// Rules that someone proposed or asked about (FAC-28).
+fn rule(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let e = &h.event;
+    match e.kind.as_str() {
+        "rule.proposed" => {
+            settled(tx, &e.subject, None, |w| w == "agree")?;
+            let n = asks(h, Kind::Request, "This rule was proposed. It counts only if a person agrees.", "agree");
+            managers(tx, &e.scope)?.iter().try_for_each(|m| tell(tx, h, m, Why::Manages, &n))
+        }
+        "rule.proposal_closed" => {
+            settled(tx, &e.subject, None, |w| w == "agree")?;
+            let Some(p) = tx.get::<Proposal>(&text(h, "proposal"))? else { return Ok(()) };
+            let what = match p.state {
+                ProposalState::Agreed => "A person agreed to the rule that you proposed. It counts now.",
+                _ => "The rule that you proposed was declined.",
+            };
+            tell(tx, h, &p.by.member, Why::Yours, &notice(h, Kind::Outcome, what))
+        }
+        "rule.questioned" => {
+            let key = (text(h, "rule"), text(h, "question"));
+            let Some(q) = tx.get::<Question>(&key)? else { return Ok(()) };
+            let waits = format!("answer:{}", q.id);
+            if q.answer.is_some() {
+                settled(tx, &e.subject, None, |w| w == waits)?;
+                let n = notice(h, Kind::Outcome, "Your question about this rule was answered.");
+                return tell(tx, h, &q.by.member, Why::Yours, &n);
+            }
+            let n = asks(h, Kind::Request, "Someone asked about this rule.", &waits);
+            managers(tx, &e.scope)?.iter().try_for_each(|m| tell(tx, h, m, Why::Manages, &n))
+        }
+        _ => Ok(()),
+    }
 }
 
 fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
@@ -151,6 +235,20 @@ fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             }
             _ => return Ok(()),
         },
+        "ticket.at_risk" => return flagged(tx, h, "This ticket is close to missing a target of its team."),
+        "ticket.late" => return flagged(tx, h, "This ticket missed a target of its team."),
+        "ticket.review_waits" => return review_waits(tx, h),
+        "ticket.repeat_skipped" => return no_ticket_came(tx, h),
+        // It works again, someone changed it, or it is gone.
+        "ticket.repeated" | "ticket.schedule_saved" => {
+            return settled(tx, &e.subject, None, |w| w == SCHEDULE).map(drop);
+        }
+        "ticket.schedule_removed" => return over(tx, &e.subject).map(drop),
+        "ticket.promise_kept" => {
+            settled(tx, &e.subject, None, |w| w == target(h))?;
+            // Those asked for a review are told of that by the pull request itself.
+            return Ok(());
+        }
         "ticket.blocker_cancelled" => "Something this ticket waited for was cancelled.",
         "ticket.created" => "This ticket was created.",
         "ticket.submitter_wrote" => {
@@ -166,6 +264,215 @@ fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         _ => return Ok(()),
     };
     news(tx, h, &e.subject, &e.scope, what)
+}
+
+fn target(h: &Happened) -> String {
+    format!("target:{}", text(h, "promise"))
+}
+/// Tells whoever has the ticket, or those who manage its team while nobody has it (PLAN-12). Everyone
+/// else in the team sees it at the top of their list.
+fn flagged(tx: &mut Tx, h: &Happened, what: &str) -> Result<(), Fault> {
+    let Some(t) = tx.get::<Ticket>(&text(h, "ticket"))? else { return Ok(()) };
+    let promise = text(h, "promise");
+    // It may have happened since.
+    let key = (t.id.clone(), promise);
+    if tx.get::<Watch>(&key)?.is_none_or(|w| w.kept.is_some()) {
+        return Ok(());
+    }
+    // The later flag takes the place of the earlier one.
+    settled(tx, &h.event.subject, None, |w| w == target(h))?;
+    let n = asks(h, Kind::Outcome, what, &target(h));
+    match t.assignee {
+        Some(to) => tell(tx, h, &to, Why::Yours, &n),
+        None => {
+            for m in managers(tx, &h.event.scope)? {
+                tell(tx, h, &m, Why::Manages, &n)?;
+            }
+            Ok(())
+        }
+    }
+}
+/// What a repeating ticket that no longer comes waits for.
+const SCHEDULE: &str = "schedule";
+/// Whoever set it up is told, and those who manage the team, who can change it when that person
+/// cannot any more. While the one before is only still open, nothing is wrong (PLAN-13).
+fn no_ticket_came(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let Some(r) = tx.get::<Recurring>(&text(h, "schedule"))?.filter(|r| r.problem.is_some()) else { return Ok(()) };
+    // Each day says the same, which the inbox shows as one notice.
+    let what = "This repeating ticket was not created. Something it says has to be changed first.";
+    let n = asks(h, Kind::Outcome, what, SCHEDULE);
+    tell(tx, h, &r.owner, Why::Yours, &n)?;
+    for m in managers(tx, &h.event.scope)?.into_iter().filter(|m| *m != r.owner) {
+        tell(tx, h, &m, Why::Manages, &n)?;
+    }
+    Ok(())
+}
+/// The pull request of a ticket waited on others for too long: those it waits on are told, and
+/// those who manage the ticket's team (TKT-24).
+fn review_waits(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let Some(p) = text(h, "pull").parse().ok().map(|id| tx.get::<Pull>(&id)).transpose()?.flatten() else {
+        return Ok(());
+    };
+    let key = (text(h, "ticket"), format!("review {}", p.id));
+    if p.state.is_finished() || tx.get::<Watch>(&key)?.is_none_or(|w| w.kept.is_some()) {
+        return Ok(());
+    }
+    let what = "This pull request has waited for your review for longer than the team of its ticket wants.";
+    for asked in &p.reviewers {
+        let (to, why) = match &asked.who {
+            Subject::Member(m) => (vec![m.clone()], Why::Asked),
+            Subject::Team(t) => (team(tx, t)?, Why::Team(t.clone())),
+        };
+        let n = Notice {
+            about: p.subject(),
+            place: p.scope(),
+            what: what.into(),
+            kind: Kind::Request,
+            waits_for: Some(review(&asked.who)),
+        };
+        for m in to.into_iter().filter(|m| *m != p.author.member) {
+            tell(tx, h, &m, why.clone(), &n)?;
+        }
+    }
+    let what = "The pull request of this ticket has waited on others for longer than the team wants.";
+    let n = asks(h, Kind::Outcome, what, "target:review");
+    for m in managers(tx, &h.event.scope)? {
+        tell(tx, h, &m, Why::Manages, &n)?;
+    }
+    Ok(())
+}
+
+/// What an item about a conversation is called after. A thread is a page only through a message.
+fn conversation(id: &str) -> String {
+    match id.strip_prefix("thread:") {
+        Some(root) => format!("message:{root}"),
+        None => id.to_owned(),
+    }
+}
+
+/// What something that was said waits for.
+const READ: &str = "read";
+
+/// What was said to someone, until they read it. Chat has worked out who that is, and until when
+/// they want to be left in peace.
+fn said(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let e = &h.event;
+    match e.kind.as_str() {
+        "message.mentioned" => {
+            let Some(m) = message_by_id(tx, &text(h, "message"))?.filter(|m| m.deleted_by.is_none()) else {
+                return Ok(());
+            };
+            for to in e.data["members"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                let key = (to.to_owned(), m.conversation.clone(), m.n);
+                // The question of a decision is told as that.
+                let Some(a) = tx.get::<Alert>(&key)?.filter(|a| !a.read && a.why != Said::Decision) else {
+                    continue;
+                };
+                let what = match a.why {
+                    Said::Direct => "Someone wrote to you.",
+                    Said::Mention => "You were mentioned here.",
+                    Said::Group => "A team or group you are in was mentioned here.",
+                    _ => "Everyone here was mentioned.",
+                };
+                let n = Notice {
+                    about: conversation(&m.conversation),
+                    place: m.place.clone(),
+                    what: what.into(),
+                    kind: Kind::Mention,
+                    waits_for: Some(READ.into()),
+                };
+                tell_quietly(tx, h, to, Why::Mentioned, &n, a.deliver_at)?;
+            }
+            Ok(())
+        }
+        // Until nothing is left there that was said to them.
+        "message.deleted" => {
+            let Some(m) = message_by_id(tx, &text(h, "message"))? else { return Ok(()) };
+            let about = conversation(&m.conversation);
+            for i in tx.by::<Item>("about", &(&about,), None, usize::MAX)?.items {
+                read(tx, &i.member, &m.conversation)?;
+            }
+            Ok(())
+        }
+        "chat.read" => read(tx, &h.actor.member, &text(h, "conversation")),
+        _ => Ok(()),
+    }
+}
+
+fn read(tx: &mut Tx, who: &str, id: &str) -> Result<(), Fault> {
+    for a in tx.list::<Alert>(&(who, id), None, usize::MAX)?.items {
+        let is_there = message_by_id(tx, &a.message)?.is_some_and(|m| m.deleted_by.is_none());
+        if !a.read && a.why != Said::Decision && is_there {
+            return Ok(());
+        }
+    }
+    settled(tx, &conversation(id), Some(who), |w| w == READ)
+}
+
+/// A decision, for those it names, until it is over. Whoever asked hears how it ended.
+fn decision(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let Some(d) = tx.get::<Decision>(&text(h, "decision"))? else { return Ok(()) };
+    let at = tx.now();
+    if h.event.kind == "decision.asked" {
+        if d.clone().at(at).state != Outcome::Open {
+            return Ok(());
+        }
+        let n = asks(h, Kind::Decision, "You were asked to decide this.", "answer");
+        for to in &d.ask {
+            let quiet = message_by_id(tx, &d.message)?
+                .map(|m| tx.get::<Alert>(&(to.clone(), m.conversation, m.n)))
+                .transpose()?
+                .flatten();
+            tell_quietly(tx, h, to, Why::Asked, &n, quiet.map_or(0, |a| a.deliver_at))?;
+        }
+        return Ok(());
+    }
+    over(tx, &h.event.subject)?;
+    let what = match h.event.kind.as_str() {
+        "decision.answered" => "Your question was answered.",
+        "decision.expired" => "Nobody answered your question in time.",
+        _ => return Ok(()),
+    };
+    tell(tx, h, &d.asked_by.member, Why::Yours, &notice(h, Kind::Outcome, what))
+}
+
+/// Whoever can approve a deployment is asked, and whoever started it hears if it needs them.
+fn deployment(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    use DeploymentState as S;
+    let e = &h.event;
+    let Some(d) = tx.get::<Deployment>(&text(h, "deployment"))? else { return Ok(()) };
+    if e.kind != "deployment.moved" {
+        return Ok(());
+    }
+    // As it was then, and only if it still is.
+    if e.data["state"] != serde_json::to_value(d.state)? {
+        return Ok(());
+    }
+    if d.state == S::Approval {
+        let n = asks(h, Kind::Decision, "This deployment waits for someone to approve it.", "approve");
+        let (named, not) = deploy::approvers(tx, &d)?;
+        let (all, why) = match named.is_empty() {
+            true => (managers(tx, &d.place)?, Why::Manages),
+            false => (named.into_iter().collect(), Why::Asked),
+        };
+        for m in all.iter().filter(|m| Some(*m) != not.as_ref()) {
+            tell(tx, h, m, why.clone(), &n)?;
+        }
+        return Ok(());
+    }
+    settled(tx, &e.subject, None, |w| w == "approve")?;
+    let what = match d.state {
+        S::Failed => "The deployment you started failed.",
+        S::Paused => "The deployment you started is paused, and goes on only when someone says so.",
+        S::RolledBack => "The deployment you started was rolled back.",
+        S::Rejected => "The deployment you started was refused.",
+        S::Live => return news(tx, h, &e.subject, &e.scope, "This deployment is live."),
+        _ => return Ok(()),
+    };
+    if d.asked_by.member.is_empty() {
+        return news(tx, h, &e.subject, &e.scope, what);
+    }
+    tell(tx, h, &d.asked_by.member, Why::Yours, &notice(h, Kind::Outcome, what))
 }
 
 /// Someone who goes on writing is news once in this time.
@@ -337,14 +644,24 @@ fn automation(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             tell_owner(tx, h, &text(h, "workflow"), Kind::Outcome, what, None)
         }
         "workflow.waiting" => {
-            let what = "This workflow was changed to do more than before, and someone has to accept that.";
+            let what = "This workflow was changed, and a person has to accept that before it counts.";
             let n = asks(h, Kind::Request, what, "accept");
             for m in managers(tx, &e.scope)? {
                 tell(tx, h, &m, Why::Manages, &n)?;
             }
             Ok(())
         }
-        "workflow.accepted" => settled(tx, &e.subject, None, |w| w == "accept"),
+        "workflow.accepted" | "workflow.declined" => settled(tx, &e.subject, None, |w| w == "accept"),
+        "workflow.changed_by_agent" => {
+            let new = "An agent turned on this workflow, and you answer for it.";
+            let what =
+                if e.data["new"] == true { new } else { "An agent changed this workflow, and you answer for it." };
+            tell(tx, h, &text(h, "owner"), Why::Yours, &notice(h, Kind::Outcome, what))
+        }
+        "workflow.paused_with_agent" => {
+            let what = "This workflow was paused, because an agent that added or changed it is paused or gone.";
+            tell_owner(tx, h, &text(h, "workflow"), Kind::Outcome, what, None)
+        }
         "workflow.saved" => news(tx, h, &e.subject, &e.scope, "This workflow was changed."),
         "workflow.paused" => news(tx, h, &e.subject, &e.scope, "This workflow was paused."),
         "workflow.removed" => {
@@ -355,6 +672,25 @@ fn automation(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             let n = notice(h, Kind::Outcome, "You answer for this workflow now.");
             tell(tx, h, &text(h, "owner"), Why::Yours, &n)
         }
+        "flag.raised" => {
+            let Some(f) = tx.get::<Flag>(&text(h, "flag"))?.filter(Flag::is_open) else { return Ok(()) };
+            let n = asks(h, Kind::Request, "Agents did something that a person should look at.", "decide");
+            for a in &f.agents {
+                let Some(sponsor) = tx.get::<Member>(a)?.and_then(|m| m.sponsor) else { continue };
+                let (to, why) = match sponsor {
+                    Subject::Member(m) => (vec![m], Why::Yours),
+                    Subject::Team(t) => (team(tx, &t)?, Why::Team(t)),
+                };
+                for m in to {
+                    tell(tx, h, &m, why.clone(), &n)?;
+                }
+            }
+            for m in managers(tx, &e.scope)? {
+                tell(tx, h, &m, Why::Manages, &n)?;
+            }
+            Ok(())
+        }
+        "flag.changed" => settled(tx, &e.subject, None, |w| w == "decide"),
         "agent.sponsor_changed" => {
             let sponsor: Subject = serde_json::from_value(e.data["sponsor"].clone())?;
             let (to, why) = match &sponsor {

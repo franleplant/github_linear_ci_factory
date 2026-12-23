@@ -2,7 +2,7 @@ import { type FormEvent, useState } from "react";
 import { useRead } from "../../api/client";
 import type { ActionName, Ops, Step } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Loaded, SelectField, StatusMark, SubjectName, TextField, levels } from "../../ui";
+import { Loaded, SelectField, StatusMark, SubjectName, TakenAway, TextField, levels } from "../../ui";
 
 const actions: Record<ActionName, string> = {
   view: t("See it"),
@@ -15,8 +15,11 @@ const actions: Record<ActionName, string> = {
   accept_untrusted: t("Accept untrusted content"),
   change_workflow: t("Change a workflow"),
   manage_secrets: t("Manage secrets"),
+  allow_secret: t("Let a workflow use a secret"),
   control_runs: t("Control runs"),
-  change_policy: t("Change its policy"),
+  change_access: t("Change who can use it"),
+  change_rules: t("Change its rules"),
+  close_flag: t("Close a flag on a run"),
   accept_rule_change: t("Accept a change of its rules"),
 };
 const reasons: Record<Step["reason"], string> = {
@@ -31,6 +34,7 @@ const reasons: Record<Step["reason"], string> = {
   paused: t("Paused, without a sponsor"),
   helps: t("Not more than whom it helps"),
   asked_by: t("Not more than who asked"),
+  audience: t("Not more than everyone who reads the answer may see"),
   owner: t("Not more than who answers for the workflow"),
   limit: t("Limited by the token or run"),
 };
@@ -56,11 +60,12 @@ export function Explain(p: { member: string }) {
       {asked && (
         <Loaded read={answer}>
           {(a) => (
-            <div className="answer" role="status">
+            <div className="access-answer" role="status">
               <StatusMark mark={a.allowed ? "done" : "crossed"} tone={a.allowed ? "good" : "bad"}>
                 {a.allowed ? t("Yes") : t("No")}
               </StatusMark>
               <p>{a.because}</p>
+              {a.taken && <TakenAway taken={a.taken} />}
               <ol className="steps">
                 {a.steps.map((s, i) => (
                   <li key={`${i} ${s.reason}`}>

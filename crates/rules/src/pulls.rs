@@ -110,6 +110,9 @@ pub struct Approval {
     /// The reviewer is an agent that took part in producing the change, or was started by a run
     /// that did.
     pub took_part: bool,
+    /// The reviewer is an agent that added or changed one that contributed, was added or changed by
+    /// it, or has an agent behind it that is also behind one that contributed.
+    pub related: bool,
     /// The reviewer is an agent whose sponsor contributed, or sponsors an agent that did.
     pub same_sponsor: bool,
     /// The reviewer asked for the work, or sponsors an agent that did it.
@@ -125,6 +128,7 @@ pub enum Discounted {
     NoWrite,
     Contributed,
     TookPart,
+    Related,
     Agent,
     SameSponsor,
     Asked,
@@ -138,6 +142,8 @@ pub fn counts(p: Policy, a: Approval) -> Result<(), Discounted> {
         Err(Discounted::Contributed)
     } else if a.took_part {
         Err(Discounted::TookPart)
+    } else if a.related {
+        Err(Discounted::Related)
     } else if a.agent && !p.agents {
         Err(Discounted::Agent)
     } else if a.same_sponsor && !p.same_sponsor {
@@ -192,13 +198,14 @@ mod proofs {
             agent: bit(),
             contributed: bit(),
             took_part: bit(),
+            related: bit(),
             same_sponsor: bit(),
             asked: bit(),
             current: bit(),
         };
         let held_by_agent = bit();
         if may_set_aside(false, false, held_by_agent, counts(p, a)) {
-            assert!(held_by_agent && a.write && !a.contributed && !a.took_part);
+            assert!(held_by_agent && a.write && !a.contributed && !a.took_part && !a.related);
         }
     }
 
@@ -274,6 +281,7 @@ mod proofs {
             agent: kani::any(),
             contributed: kani::any(),
             took_part: kani::any(),
+            related: kani::any(),
             same_sponsor: kani::any(),
             asked: kani::any(),
             current: kani::any(),
@@ -285,7 +293,7 @@ mod proofs {
     fn nobody_approves_their_own_work() {
         let (p, a) = (policy(), approval());
         if counts(p, a).is_ok() {
-            assert!(!a.contributed && !a.took_part && a.write);
+            assert!(!a.contributed && !a.took_part && !a.related && a.write);
             assert!(!a.agent || p.agents);
             assert!(!a.same_sponsor || p.same_sponsor);
             assert!(a.current || p.keep);

@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: decisions
 
-Everything that can be done with decisions.
+Everything that can be done with decisions. [The guide](../guide/decisions.md) explains how it fits together.
 
 ## Answer
 
@@ -34,7 +34,7 @@ It answers:
 | `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |
 | `deadline` | number | Optional. |
 | `on_silence` | stop\|wait\|{take} |  |
-| `asked_by` | text |  |
+| `asked_by` | {member, client, run} |  |
 | `asked_at` | number |  |
 | `conversation` | text |  |
 | `message` | text |  |
@@ -45,10 +45,13 @@ It answers:
 | `instead_of` | text | Optional. An earlier decision that this one replaces. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
-| `closed_by` | text | Optional. |
+| `closed_by` | {member, client, run} | Optional. |
 | `closed_at` | number | Optional. |
 | `comment` | text | Optional. |
 
+```sh
+plumbline decisions answer $ASKED 0 --comment "The shops cannot replace their signs this year"
+```
 
 ## Ask for a decision
 
@@ -89,7 +92,7 @@ It answers:
 | `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |
 | `deadline` | number | Optional. |
 | `on_silence` | stop\|wait\|{take} |  |
-| `asked_by` | text |  |
+| `asked_by` | {member, client, run} |  |
 | `asked_at` | number |  |
 | `conversation` | text |  |
 | `message` | text |  |
@@ -100,10 +103,14 @@ It answers:
 | `instead_of` | text | Optional. An earlier decision that this one replaces. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
-| `closed_by` | text | Optional. |
+| `closed_by` | {member, client, run} | Optional. |
 | `closed_at` | number | Optional. |
 | `comment` | text | Optional. |
 
+```sh
+AGAIN=$(plumbline decisions ask ticket:$TICKET "Which color, now that the signs are paid for?" '[{"label": "Blue"}, {"label": "Green"}]' --instead-of $ASKED --only id)
+ASKED=$(plumbline decisions ask ticket:$TICKET "Which color?" '[{"label": "Blue", "consequence": "As on the old signs"}, {"label": "Green", "consequence": "New signs for every shop"}]' --recommended 0 --only id)
+```
 
 ## Decision
 
@@ -132,6 +139,9 @@ It answers:
 | `asked_by` | {id, name, kind} |  |
 | `closed_by` | {id, name, kind} | Optional. |
 
+```sh
+plumbline decisions get $ASKED
+```
 
 ## Decisions
 
@@ -162,6 +172,11 @@ It answers:
 | `items` | list of {decision, can_answer, asked_by, closed_by} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline decisions list --about ticket:$TICKET
+plumbline decisions list --mine
+plumbline decisions list
+```
 
 ## Withdraw
 
@@ -192,7 +207,7 @@ It answers:
 | `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |
 | `deadline` | number | Optional. |
 | `on_silence` | stop\|wait\|{take} |  |
-| `asked_by` | text |  |
+| `asked_by` | {member, client, run} |  |
 | `asked_at` | number |  |
 | `conversation` | text |  |
 | `message` | text |  |
@@ -203,6 +218,10 @@ It answers:
 | `instead_of` | text | Optional. An earlier decision that this one replaces. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
-| `closed_by` | text | Optional. |
+| `closed_by` | {member, client, run} | Optional. |
 | `closed_at` | number | Optional. |
 | `comment` | text | Optional. |
+
+```sh
+plumbline decisions withdraw $AGAIN
+```

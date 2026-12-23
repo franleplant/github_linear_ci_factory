@@ -85,7 +85,7 @@ impl Held {
             let mut f = File::create(&new)?;
             f.write_all(text.as_bytes())?;
             f.sync_all()?;
-            std::fs::rename(&new, &self.path)
+            crate::config::patiently(|| std::fs::rename(&new, &self.path))
         };
         write().map_err(wrong(&self.path))
     }
@@ -121,12 +121,17 @@ pub fn manage(words: &[&str], client: impl Fn() -> Result<Client>, here: &Path) 
                     held.path.display()
                 )));
             }
-            for name in ["tickets.json", "lock", ".gitignore"] {
+            for name in ["tickets.json", ".gitignore"] {
                 let path = held.path.with_file_name(name);
                 std::fs::remove_file(&path).map_err(wrong(&path))?;
             }
+            // Windows can keep a file that is open, and with it the folder.
+            let path = held.path.with_file_name("lock");
+            let _ = std::fs::remove_file(&path);
+            drop(held);
+            let _ = std::fs::remove_file(&path);
             // Stays if something else is in it.
-            let _ = held.path.parent().map(std::fs::remove_dir);
+            let _ = path.parent().map(std::fs::remove_dir);
             Ok(json!({ "stopped": true }))
         }
         _ => Err(misused(HELP)),

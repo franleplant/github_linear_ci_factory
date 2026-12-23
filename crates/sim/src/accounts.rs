@@ -434,7 +434,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                     let within: Vec<bool> =
                         m.within.iter().filter(|((org, _), _)| *org == o).map(|(_, w)| *w).collect();
                     let owns = m.within.get(&(o, h)) == Some(&true);
-                    owns && within.len() > 1 && within.iter().filter(|w| **w).count() == 1
+                    owns && within.iter().filter(|w| **w).count() == 1
                 });
                 let id = m.accounts[&h].account.clone();
                 let left = r.look(ACCOUNTS, |v| v.get::<Account>(&id));
@@ -488,13 +488,16 @@ pub fn run(seed: u64, steps: usize) -> Tally {
 }
 
 /// Gives the member of this name an account, as if they had signed up and then founded or joined.
+/// Its id is `account-of-` and their name in small letters.
 pub fn account(engine: &Engine, realm: &'static str, name: &'static str, now: u64) {
+    let id = format!("account-of-{}", name.to_lowercase());
+    let theirs = id.clone();
     use ::access::account::model::{Account, Belongs, Listed};
     let member = engine
         .system(realm, "test.account", now, move |tx| {
             let all = tx.list::<Member>(&(), None, 100)?.items;
             let mut m = all.into_iter().find(|m| m.name == name).ok_or_else(|| Fault::not_found("such member"))?;
-            m.account = Some("theirs".into());
+            m.account = Some(theirs);
             tx.put(&m)?;
             Ok(m.id.into())
         })
@@ -502,7 +505,6 @@ pub fn account(engine: &Engine, realm: &'static str, name: &'static str, now: u6
         .output;
     engine
         .system(ACCOUNTS, "test.account", now, move |tx| {
-            let id = "theirs".to_owned();
             tx.put(&Member::new(id.clone(), name.into(), MemberKind::Person, Role::Guest))?;
             tx.put(&Account {
                 id: id.clone(),

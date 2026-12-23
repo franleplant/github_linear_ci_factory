@@ -119,7 +119,7 @@ pub fn ask<O: Objects>(
         needs_person: i.needs_person,
         deadline: i.deadline,
         on_silence: i.on_silence,
-        asked_by: who.member.clone(),
+        asked_by: who.author(),
         asked_at: tx.now(),
         conversation: m.conversation.clone(),
         message: m.id.clone(),
@@ -181,7 +181,7 @@ fn over(v: &View, d: &Decision) -> Result<Fault, Fault> {
     let option = d.chosen.and_then(|c| d.options.get(c)).map_or("nothing", |o| o.label.as_str());
     let how = match d.state {
         Outcome::Answered => {
-            let who = d.closed_by.as_deref().unwrap_or_default();
+            let who = d.closed_by.as_ref().map_or("", |c| &c.member);
             format!("{} already answered this with \"{option}\". Only the first answer counts.", author(v, who)?.name)
         }
         Outcome::Expired => "The deadline passed, so this can no longer be answered.".into(),
@@ -203,7 +203,7 @@ pub struct AnswerIn {
 }
 impl<O: Objects> Command for Answer<O> {
     fn run(tx: &mut Tx, i: AnswerIn) -> Result<Decision, Fault> {
-        let my = me(tx)?;
+        me(tx)?;
         let mut d = decision(tx, &i.decision)?;
         let who = answerer(tx, &d)?;
         match rule::answer(d.rule(), d.deadline, tx.now(), d.options.len(), i.option, d.needs_person, who) {
@@ -225,7 +225,7 @@ impl<O: Objects> Command for Answer<O> {
             return Err(Fault::invalid("A comment has at most 2000 characters."));
         }
         (d.state, d.chosen, d.comment) = (Outcome::Answered, Some(i.option), i.comment.trim().to_owned());
-        (d.closed_by, d.closed_at) = (Some(my), Some(tx.now()));
+        (d.closed_by, d.closed_at) = (Some(tx.actor().author()), Some(tx.now()));
         close(tx, &d)?;
         let e = DecisionAnswered {
             decision: d.id.clone(),
@@ -247,6 +247,18 @@ fn close(tx: &mut Tx, d: &Decision) -> Result<(), Fault> {
     }
 }
 
+/// The questions of a run that nobody answered yet.
+pub fn open_of_run(tx: &mut Tx, run: &str) -> Result<Vec<String>, Fault> {
+    let all = tx.as_system("only to find them", |tx| tx.by::<Decision>("run", &(run,), None, usize::MAX))?.items;
+    Ok(all.into_iter().map(|d| d.at(tx.now())).filter(|d| d.state == Outcome::Open).map(|d| d.id).collect())
+}
+/// Withdraws one for the system: whatever asked goes on without it.
+pub fn no_longer_needed(tx: &mut Tx, id: &str) -> Result<(), Fault> {
+    match tx.get::<Decision>(&id.to_owned())?.map(|d| d.at(tx.now())) {
+        Some(d) if d.state == Outcome::Open => withdraw(tx, d, None).map(|_| ()),
+        _ => Ok(()),
+    }
+}
 /// Withdraws a decision for the system: the run that asked has ended (LIFE-6), or only the step.
 pub fn withdraw_for_run(tx: &mut Tx, run: &str, step: Option<&str>) -> Result<(), Fault> {
     let open = tx.as_system("the run has ended", |tx| tx.by::<Decision>("run", &(run,), None, usize::MAX))?;
@@ -258,7 +270,7 @@ pub fn withdraw_for_run(tx: &mut Tx, run: &str, step: Option<&str>) -> Result<()
     }
     Ok(())
 }
-fn withdraw(tx: &mut Tx, mut d: Decision, by: Option<String>) -> Result<Decision, Fault> {
+fn withdraw(tx: &mut Tx, mut d: Decision, by: Option<Author>) -> Result<Decision, Fault> {
     (d.state, d.closed_by, d.closed_at) = (Outcome::Withdrawn, by, Some(tx.now()));
     close(tx, &d)?;
     let e =
@@ -276,13 +288,14 @@ impl<O: Objects> Command for Withdraw<O> {
     fn run(tx: &mut Tx, i: WhichDecision) -> Result<Decision, Fault> {
         let my = me(tx)?;
         let d = decision(tx, &i.decision)?;
-        if d.asked_by != my {
+        if d.asked_by.member != my {
             return Err(Fault::refuse(RefusalCode::Forbidden, "Only whoever asked can withdraw a decision."));
         }
         if rule::withdraw(d.rule(), d.deadline, tx.now()).is_err() {
             return Err(over(tx, &d)?);
         }
-        withdraw(tx, d, Some(my))
+        let by = tx.actor().author();
+        withdraw(tx, d, Some(by))
     }
 }
 
@@ -318,8 +331,8 @@ pub struct DecisionOut {
 fn out(v: &View, d: Decision) -> Result<DecisionOut, Fault> {
     Ok(DecisionOut {
         can_answer: may_answer(v, &d)?,
-        asked_by: author(v, &d.asked_by)?,
-        closed_by: d.closed_by.as_ref().map(|c| author(v, c)).transpose()?,
+        asked_by: author(v, &d.asked_by.member)?,
+        closed_by: d.closed_by.as_ref().map(|c| author(v, &c.member)).transpose()?,
         decision: d,
     })
 }

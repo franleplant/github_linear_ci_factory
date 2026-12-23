@@ -62,7 +62,7 @@ pub struct Machine {
     pub name: String,
     /// The group that steps can ask for with `machines`.
     pub group: String,
-    pub added_by: String,
+    pub added_by: Author,
     pub added_at: u64,
     /// When it last took, reported or asked for work.
     pub seen_at: u64,
@@ -129,7 +129,7 @@ impl Command for Add {
             place: i.place,
             name,
             group: i.group,
-            added_by: tx.actor().member.clone(),
+            added_by: tx.actor().author(),
             added_at: tx.now(),
             seen_at: 0,
         };
@@ -141,11 +141,12 @@ impl Command for Add {
     }
 }
 
-operation!(List: ListIn => Page<Listed>, "machines.list", "Machines", "The machines attached to a place, whether each is answering, and what it is doing.");
+operation!(List: ListIn => Page<Listed>, "machines.list", "Machines", "The machines attached to a place, whether each is answering, and what it is doing. Of every place you can see, if you name none.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "MachineListIn")]
 pub struct ListIn {
-    pub place: Scope,
+    #[serde(default)]
+    pub place: Option<Scope>,
     #[serde(default)]
     pub after: Option<String>,
 }
@@ -159,8 +160,7 @@ pub struct Listed {
 }
 impl Query for List {
     fn run(v: &View, i: ListIn) -> Result<Page<Listed>, Fault> {
-        v.require(&i.place, Level::Read)?;
-        let page = v.by::<Machine>("place", &(&i.place.0,), i.after.as_deref(), 100)?;
+        let page = crate::ops::in_places::<Machine>(v, i.place.as_ref(), i.after.as_deref())?;
         let mut items = Vec::new();
         for m in page.items {
             items.push(Listed {
@@ -251,6 +251,9 @@ pub struct Work {
     pub kind: Kind,
     /// For a command. What an agent wants done is asked for with `machines.errand`.
     pub command: Option<String>,
+    /// Commands that prepare the container first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<String>,
     pub env: BTreeMap<String, String>,
     pub image: Option<String>,
     pub size: Size,
@@ -261,6 +264,9 @@ pub struct Work {
     pub cache: Vec<CacheOf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub split: Option<Part>,
+    /// People are let in while it runs: to its port, or to a terminal beside it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub door: Option<LetIn>,
     /// Failures of earlier attempts and runs that have to be tried again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cases: Vec<FailedCase>,
@@ -270,10 +276,25 @@ pub struct Work {
     pub reach: Vec<String>,
     /// The contents to work on.
     pub contents: Option<Contents>,
+    /// The only files of those contents that the command is given, because its result is used again
+    /// while they stay the same. All of them, if empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub only: Vec<String>,
     /// When it has to have ended, in milliseconds since 1970.
     pub until: u64,
     /// Say something before this, or the step is given to another machine.
     pub hold_until: u64,
+}
+
+/// How people are let in to what a machine does. See [`crate::doors`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "MachineDoor")]
+pub struct LetIn {
+    pub id: String,
+    pub kind: crate::doors::DoorKind,
+    pub port: u16,
+    /// For a terminal: run the command before anyone can type.
+    pub command_first: bool,
 }
 
 /// Which part of the test files is this step's. All parts divide them with [`crate::results::divide`].
@@ -409,12 +430,19 @@ pub(crate) fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, Str
         }
     }
     let mut take = BTreeMap::new();
-    for a in crate::reuse::of_run(v, &s.run)? {
+    for a in crate::reuse::for_steps(v, &doing.run)? {
         if d.take.contains(&a.step) {
             let name = if a.item == 0 { a.name } else { format!("{}-{}/{}", a.step, a.item, a.name) };
             take.insert(name, a.file);
         }
     }
+    let door = match &doing.run.behind {
+        Some(b) => {
+            let d = crate::doors::load(v, &b.door)?;
+            Some(LetIn { id: d.id, kind: d.kind, port: d.port, command_first: d.command_first })
+        }
+        None => None,
+    };
     let split = match &d.split {
         Some(p) => Some(Part {
             files: p.files.clone(),
@@ -430,6 +458,7 @@ pub(crate) fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, Str
         name: s.name.clone(),
         kind: s.kind,
         command: d.run.clone(),
+        setup: d.setup.clone(),
         env,
         image: filled["image"].as_str().map(str::to_owned).or(own.and_then(|d| d.lent.image)),
         size: s.size.unwrap_or(d.size),
@@ -438,10 +467,12 @@ pub(crate) fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, Str
         take,
         cache: d.cache.clone(),
         split,
+        door,
         cases: crate::results::to_repeat(v, &doing.run, s)?,
         secrets: d.secrets.clone(),
-        reach: doing.d.may.reach.clone(),
+        reach: doing.reach(),
         contents: doing.run.contents.clone(),
+        only: d.reuse.clone(),
         until: s.until.unwrap_or(u64::MAX),
         hold_until: s.hold.as_ref().map_or(0, |h| h.until),
     }))
@@ -530,6 +561,9 @@ pub struct FinishIn {
     /// It failed because the command said so, after it ran to its end.
     #[serde(default)]
     pub by_command: bool,
+    /// The step's image and those of its services, as they were found.
+    #[serde(default)]
+    pub images: Vec<crate::origin::UsedImage>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "MachineFinished")]
@@ -582,6 +616,10 @@ impl Command for Finish {
                 }
                 _ => (ok, note),
             };
+            // A step that Plumbline can no longer describe has lost its files or its commit.
+            if ok && let Ok(did) = work(tx, &doing, at)? {
+                crate::origin::state(tx, &doing, at, a, &did, &m.id, &i.images)?;
+            }
             if ok && aside.is_none() {
                 crate::reuse::remember(tx, &doing, at)?;
             }

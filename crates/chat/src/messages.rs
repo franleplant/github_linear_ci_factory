@@ -39,6 +39,8 @@ pub struct New {
     pub tell: Vec<String>,
     /// Where the text came from, when it was not written just now.
     pub origin: Option<Origin>,
+    /// Alerts nobody, because what they wait for comes later.
+    pub quietly: bool,
 }
 
 /// Who a text is meant for, each for the strongest reason.
@@ -56,7 +58,7 @@ fn reach(tx: &View, who: &Actor, s: &Spot, refs: &References, tell: &[String]) -
     let mut out = Reach::default();
     let rank = |w: Why| match w {
         Why::Decision => 0,
-        Why::Mention => 1,
+        Why::Answer | Why::Mention => 1,
         Why::Direct => 2,
         Why::Group => 3,
         _ => 4,
@@ -333,6 +335,8 @@ pub fn post<O: Objects>(tx: &mut Tx, who: &Actor, conversation: &str, new: New) 
         at: tx.now(),
         text,
         automatic,
+        // An agent at work in a run has the owner of the workflow behind it. A step that acts has nobody.
+        workflow: who.run.is_some() && who.owner.is_none(),
         route: (who.route != "web").then(|| who.route.clone()),
         client: who.client.clone(),
         run: who.run.clone(),
@@ -395,9 +399,15 @@ pub fn post<O: Objects>(tx: &mut Tx, who: &Actor, conversation: &str, new: New) 
         touch_shown(tx, &s.id)?;
     }
 
-    let told = alert(tx, &s, &m, &r.to)?;
+    let told = if new.quietly { Vec::new() } else { alert(tx, &s, &m, &r.to)? };
     if !told.is_empty() {
-        let by_name = told.iter().filter(|t| matches!(r.to[*t], Why::Mention | Why::Direct)).cloned().collect();
+        let meant = |to: &&String| match r.to[*to] {
+            Why::Mention => true,
+            // With several people in it, they may be talking to each other.
+            Why::Direct => s.channel.as_ref().is_some_and(|c| c.between.len() <= 2),
+            _ => false,
+        };
+        let by_name = told.iter().filter(meant).cloned().collect();
         let e =
             MessageMentioned { message: m.id.clone(), conversation: m.conversation.clone(), members: told, by_name };
         tx.emit(&m.place, &m.subject(), &e)?;
@@ -469,19 +479,76 @@ impl<O: Objects> Command for Post<O> {
     }
 }
 
-/// A message of the actor's own, which they can still change.
-fn my_message<O: Objects>(tx: &Tx, id: &str) -> Result<(Message, Spot), Fault> {
-    let my = me(tx)?;
+/// A message that `who` wrote and can still change.
+fn message_of<O: Objects>(tx: &Tx, who: &Actor, id: &str) -> Result<(Message, Spot), Fault> {
     let m = spot::message(tx, id)?;
-    let s = spot::spot::<O>(tx, tx.actor(), &m.conversation)?;
-    if m.by != my || m.repeats.is_some() {
+    let s = spot::spot::<O>(tx, who, &m.conversation)?;
+    if m.by != who.member || m.repeats.is_some() {
         return Err(Fault::refuse(RefusalCode::Forbidden, "Only whoever wrote a message can change it."));
     }
     if m.deleted_by.is_some() {
         return Err(Fault::conflict("This message was deleted."));
     }
-    may_write(tx, tx.actor(), &s)?;
+    may_write(tx, who, &s)?;
     Ok((m, s))
+}
+
+/// What becomes of a message. Whatever is left out stays as it is.
+#[derive(Default)]
+pub struct Change {
+    pub text: Option<String>,
+    pub progress: Option<MessageProgress>,
+    pub reaches: Option<usize>,
+    /// The member who waited for this. It is new to them again.
+    pub answers: Option<String>,
+}
+/// Changes a message as `who`, who has to have written it.
+pub fn change<O: Objects>(tx: &mut Tx, who: &Actor, id: &str, i: Change) -> Result<Posted, Fault> {
+    let (mut m, s) = message_of::<O>(tx, who, id)?;
+    let mut told = Reach::default();
+    if m.progress.is_none() && i.progress.is_some() {
+        return Err(Fault::invalid("This message does not report on a task. Post one with `progress` for that."));
+    }
+    if let Some(text) = i.text {
+        if m.decision.is_some() {
+            return Err(Fault::conflict("People may have answered this question. Withdraw it and ask a new one."));
+        }
+        let text = checked(&text, !m.files.is_empty())?;
+        let refs = text::references::<O>(&text);
+        told = reach(tx, who, &s, &refs, &[])?;
+        enough_said(&told, i.reaches)?;
+        if text != m.text && m.progress.is_none() {
+            m.edited_at = Some(tx.now());
+        }
+        m.origin = tx.origin(&m.place, &[&text], Some(&m.origin))?;
+        if who.run.as_ref().map(|r| tx.is_untrusted_run(r)).transpose()?.unwrap_or(false) {
+            m.origin.untrusted = m.origin.untrusted.or(Some(Untrusted::Run));
+        }
+        (m.text, m.objects) = (text, refs.objects);
+    }
+    if i.progress.is_some() {
+        m.progress = i.progress;
+    }
+    touch(tx, &mut m)?;
+    let e = MessageEdited { message: m.id.clone(), conversation: m.conversation.clone() };
+    tx.emit(&m.place, &m.subject(), &e)?;
+    if let Some(a) = i.answers
+        && tx.level_for(&Actor::member(&a, "system"), &m.place)? >= Level::Read
+    {
+        // They may have seen it while it only said that work was under way.
+        let seen = tx.get::<Reading>(&(a.clone(), s.id.clone()))?;
+        if seen.is_some_and(|r| r.upto >= m.n) {
+            mark(tx, &a, &s, m.n - 1)?;
+        }
+        told.to.insert(a, Why::Answer);
+    }
+    let new = alert(tx, &s, &m, &told.to)?;
+    if !new.is_empty() {
+        let by_name = new.iter().filter(|t| told.to[*t] == Why::Mention).cloned().collect();
+        let e = MessageMentioned { message: m.id.clone(), conversation: m.conversation.clone(), members: new, by_name };
+        tx.emit(&m.place, &m.subject(), &e)?;
+    }
+    Ok(Posted { message: m, cannot_read: told.cannot_read, unclear: told.unclear })
 }
 
 operation!(Edit: EditIn => Posted, "chat.edit", "Edit message", "Changes a message you wrote. It is marked as edited. An agent also uses this to move its progress on, which is not marked.");
@@ -498,40 +565,10 @@ pub struct EditIn {
 }
 impl<O: Objects> Command for Edit<O> {
     fn run(tx: &mut Tx, i: EditIn) -> Result<Posted, Fault> {
-        let (mut m, s) = my_message::<O>(tx, &i.message)?;
+        me(tx)?;
         let who = tx.actor().clone();
-        let mut told = Reach::default();
-        if m.progress.is_none() && i.progress.is_some() {
-            return Err(Fault::invalid("This message does not report on a task. Post one with `progress` for that."));
-        }
-        if let Some(text) = i.text {
-            if m.decision.is_some() {
-                return Err(Fault::conflict("People may have answered this question. Withdraw it and ask a new one."));
-            }
-            let text = checked(&text, !m.files.is_empty())?;
-            let refs = text::references::<O>(&text);
-            told = reach(tx, &who, &s, &refs, &[])?;
-            enough_said(&told, i.reaches)?;
-            if text != m.text && m.progress.is_none() {
-                m.edited_at = Some(tx.now());
-            }
-            m.origin = tx.origin(&m.place, &[&text], Some(&m.origin))?;
-            (m.text, m.objects) = (text, refs.objects);
-        }
-        if i.progress.is_some() {
-            m.progress = i.progress;
-        }
-        touch(tx, &mut m)?;
-        let e = MessageEdited { message: m.id.clone(), conversation: m.conversation.clone() };
-        tx.emit(&m.place, &m.subject(), &e)?;
-        let new = alert(tx, &s, &m, &told.to)?;
-        if !new.is_empty() {
-            let by_name = new.iter().filter(|t| told.to[*t] == Why::Mention).cloned().collect();
-            let e =
-                MessageMentioned { message: m.id.clone(), conversation: m.conversation.clone(), members: new, by_name };
-            tx.emit(&m.place, &m.subject(), &e)?;
-        }
-        Ok(Posted { message: m, cannot_read: told.cannot_read, unclear: told.unclear })
+        let what = Change { text: i.text, progress: i.progress, reaches: i.reaches, answers: None };
+        change::<O>(tx, &who, &i.message, what)
     }
 }
 
@@ -722,8 +759,12 @@ impl<O: Objects> Query for Pinned<O> {
 
 fn mark(tx: &mut Tx, my: &str, s: &Spot, upto: u64) -> Result<(), Fault> {
     let key = (my.to_owned(), s.id.clone());
-    let mut r =
-        own::<Reading>(tx, &key)?.unwrap_or(Reading { member: key.0, conversation: key.1, upto: 0, follows: None });
+    let mut r = tx.as_system("their own", |tx| tx.get::<Reading>(&key))?.unwrap_or(Reading {
+        member: key.0,
+        conversation: key.1,
+        upto: 0,
+        follows: None,
+    });
     r.upto = upto;
     save(tx, &r)?;
     let all = tx.as_system("the actor's own", |tx| tx.list::<Alert>(&(my, &s.id), None, usize::MAX))?;

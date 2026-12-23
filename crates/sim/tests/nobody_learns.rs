@@ -40,6 +40,10 @@ const TEXTS: &[&str] = &[
 
 const HELPER: &str = "name = 'Helper'\ninstructions = 'Help.'";
 
+const KEY: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f";
+const REPORT: &str =
+    "<testsuite name='hush0'><testcase classname='hush0' name='hush0'><failure>hush0</failure></testcase></testsuite>";
+
 /// The words in some text, by number.
 fn words(text: &str) -> BTreeSet<usize> {
     text.split("hush").skip(1).filter_map(|t| t.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()).collect()
@@ -55,11 +59,14 @@ fn mark(rng: &mut Rng, v: &mut Value, field: &str, word: &str) {
     }
 }
 
-/// A model that is always done at once.
+/// A model that is done at once, and repeats every word it was told. It cannot give away more than
+/// that, so what it says is only hidden from someone if something it read is.
 struct Model;
 impl Models for Model {
-    fn answer(&self, _: &agents::talk::Ask) -> Result<Answer, Failure> {
-        let input = json!({ "outcome": "done", "summary": "hush0", "produced": [] });
+    fn answer(&self, ask: &agents::talk::Ask) -> Result<Answer, Failure> {
+        let told = words(&format!("{} {:?}", ask.system, ask.turns));
+        let summary = told.iter().fold(String::from("Done."), |all, w| format!("{all} hush{w}"));
+        let input = json!({ "outcome": "done", "summary": summary, "produced": [] });
         let blocks = vec![Block::Use(Use { id: "a".into(), name: "finish".into(), input })];
         let raw = Raw { kind: Kind::Compatible, content: json!(blocks) };
         let used = Used { input: 10, output: 10, cache_read: 0, cache_write: 0 };
@@ -114,6 +121,9 @@ impl Org {
             ("head", &head),
             ("pattern", "main"),
             ("text", HELPER),
+            ("commit", &head),
+            ("from", &head),
+            ("on", "pull:1"),
         ] {
             seen.add(field, text);
         }
@@ -123,27 +133,59 @@ impl Org {
             seen.learn_from(op, &Value::from(engine.registry().ops[op].output.clone()), &r);
             r["id"].clone()
         };
+        let ticket = learn("tickets.create", json!({ "team": "core", "title": "hush0" }));
         for (op, input) in [
             ("access.add_member", json!({ "name": "agent", "kind": "agent" })),
-            ("code.set_rule", json!({ "repo": id, "rule": { "pattern": "main", "queue": true, "checks": ["hush0"] } })),
+            (
+                "code.set_rule",
+                json!({ "repo": id, "rule": { "pattern": "main", "queue": true, "checks": ["hush0"] }, "reason": "We agreed on it." }),
+            ),
             ("secrets.set", json!({ "place": "team:core", "name": "NPM_TOKEN", "value": "hush0 hush0" })),
-            ("tickets.create", json!({ "team": "core", "title": "hush0" })),
             ("pulls.create", json!({ "repo": id, "branch": "hush0", "title": "hush0", "description": "hush0" })),
             ("queue.add", json!({ "pull": 1, "head": head })),
+            ("projects.create", json!({ "name": "hush0", "goal": "hush0", "teams": ["core"] })),
+            ("documents.create", json!({ "team": "core", "title": "hush0", "text": "hush0" })),
+            ("evidence.add_claim", json!({ "repo": id, "text": "hush0" })),
+            (
+                "rules.propose",
+                json!({ "op": "code.set_rule", "reason": "hush0",
+                "input": { "repo": id, "rule": { "pattern": "hush0" }, "reason": "hush0" } }),
+            ),
+            ("outgoing.create", json!({ "name": "hush0", "url": "https://example.com/hook", "place": "team:core" })),
+            (
+                "connections.connect",
+                json!({ "service": "gitlab", "name": "hush0", "key": "hush0-key", "private": true }),
+            ),
+            ("code.add_key", json!({ "name": "laptop", "key": KEY })),
+            ("chat.add_emoji", json!({ "name": "wave", "base64": "iVBORw0KGgo=" })),
         ] {
             learn(op, input);
         }
+        let report = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, REPORT);
+        let file = learn("files.put", json!({ "name": "hush0.xml", "base64": report }));
+        learn("evidence.submit", json!({ "repo": id, "commit": head, "format": "junit", "files": [file] }));
         let w = learn("workflows.save", json!({ "place": "team:core", "text": WORKFLOW.replace("Try", "hush0") }));
         learn("workflows.turn_on", json!({ "workflow": w }));
         learn("workflows.start", json!({ "workflow": w }));
         let model = json!({ "name": "big", "context": 100_000, "output": 4000, "costs": { "input": 1, "output": 5 } });
         let input = json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "hush0-key", "models": [model] });
         learn("providers.connect", input);
-        learn("agents.save", json!({ "text": HELPER }));
+        let agent = learn("agents.save", json!({ "text": HELPER }));
         let text = "name = 'Look'\non = [{ by_hand = true }]\nmay = { write = ['team:core'] }\n[[steps]]\nid = 'look'\n[steps.agent]\nagent = 'Helper'\ntask = 'hush0'\n";
         let w = learn("workflows.save", json!({ "place": "team:core", "text": text }));
         learn("workflows.turn_on", json!({ "workflow": w }));
         learn("workflows.start", json!({ "workflow": w }));
+        learn("agents.save", json!({ "agent": agent, "text": HELPER.replace("Help.", "Help well.") }));
+        learn("pulls.comment", json!({ "pull": 1, "text": "hush0" }));
+        // The report is read in the background.
+        for work in engine.registry().workers.values() {
+            work(&engine, "r", 1).unwrap();
+        }
+        let batch = ask("evidence.list", json!({ "repo": id }))["batches"][0]["id"].clone();
+        seen.add("evidence", &format!("{}.0", batch.as_str().unwrap()));
+        for about in ["pull:1", &format!("ticket:{}", ticket.as_str().unwrap())] {
+            seen.add("of", about);
+        }
         let hidden = [BTreeSet::from([0]), BTreeSet::from([0])];
         Org { outsiders, seen, hidden, now: 10, insiders: [owner.clone(), other], engine }
     }
@@ -191,6 +233,8 @@ struct Met {
     owner: BTreeMap<&'static str, usize>,
     asked: BTreeMap<&'static str, usize>,
     wrong: BTreeMap<String, String>,
+    /// Why an insider was refused, and how often.
+    refused: BTreeMap<&'static str, BTreeMap<String, usize>>,
 }
 
 impl Met {
@@ -263,7 +307,10 @@ fn history(seed: u64, met: &mut Met) {
         let before = org.position();
         let r = match org.ask(&org.insiders[rng.below(2)], op.name, &input) {
             Ok(r) => r,
-            Err(Fault::Refused(_)) => continue,
+            Err(Fault::Refused(r)) => {
+                *met.refused.entry(op.name).or_default().entry(r.message.clone()).or_default() += 1;
+                continue;
+            }
             Err(e) => {
                 met.broke(op.name, &input, &e);
                 continue;
@@ -298,10 +345,15 @@ fn nobody_learns_or_changes_what_they_have_no_access_to() {
         met.asked.values().sum::<usize>(),
         never.len()
     );
+    for op in &never {
+        let mut why: Vec<_> = met.refused.get(*op).into_iter().flatten().collect();
+        why.sort_by_key(|(_, n)| std::cmp::Reverse(**n));
+        println!("  {op}: {:?}", why.iter().take(3).collect::<Vec<_>>());
+    }
     for (what, how) in &met.wrong {
         println!("{what}: {}", how.chars().take(2000).collect::<String>());
     }
     assert!(met.wrong.is_empty(), "{:?}", met.wrong.keys());
-    assert!(never.len() * 3 < all.len(), "the owner has to get to more of them, or little is hidden");
+    assert!(never.len() * 4 < all.len(), "the owner has to get to more of them, or little is hidden");
     assert!(all.iter().all(|o| met.asked.contains_key(o)), "some were never asked");
 }

@@ -7,9 +7,13 @@
 pub mod access;
 pub mod agents;
 pub mod ask;
+pub mod authors;
 pub mod branch;
 pub mod budget;
+pub mod compare;
+pub mod deploy;
 pub mod evidence;
+pub mod flags;
 pub mod graph;
 pub mod home;
 pub mod inbox;
@@ -19,13 +23,16 @@ pub mod plan;
 pub mod pulls;
 pub mod queue;
 pub mod reads;
+pub mod refresh;
 pub mod repeat;
+pub mod rulebook;
 pub mod runs;
 pub mod splice;
 pub mod sync;
 pub mod target;
 pub mod tickets;
 pub mod trust;
+pub mod unattended;
 
 // What people say to each other, and what they decide.
 pub mod chat;

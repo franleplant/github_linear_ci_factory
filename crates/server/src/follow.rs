@@ -2,6 +2,7 @@
 //! a resource now reads differently.
 
 use crate::http::{Shared, fault, text, work};
+use crate::live::{Follower, Line, STRETCH, next};
 use crate::mcp;
 use crate::who::who;
 use axum::extract::{Path, Query, State};
@@ -15,14 +16,18 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
-use tokio::sync::mpsc::{Sender, channel};
+use tokio::sync::Notify;
+use tokio::sync::mpsc::channel;
+use tokio::time::Instant;
 use tokio_stream::wrappers::ReceiverStream;
 
-type Line = Sender<Result<Event, Infallible>>;
-
-/// How long to rest when nothing happened.
-const REST: Duration = Duration::from_millis(250);
+/// How often it is checked that a follower is still signed in, when nothing about access changed in
+/// their organization. Signing out on another device is only noticed this way.
+const CHECK: Duration = Duration::from_secs(15);
+/// How many events can wait for a slow connection before it has to start again.
+const WAITING: usize = 1024;
 /// How many resources one stream can follow.
 const MOST: usize = 100;
 
@@ -44,6 +49,9 @@ pub struct After {
     after: Option<u64>,
     /// Only events about this object.
     subject: Option<String>,
+    /// A name for this connection, new each time and hard to guess. Requests that give it in the header
+    /// `page` are answered again here, as events called `read`. See [`crate::pages`].
+    page: Option<String>,
 }
 pub async fn follow(
     State(s): State<Shared>,
@@ -51,7 +59,7 @@ pub async fn follow(
     Query(q): Query<After>,
     h: HeaderMap,
 ) -> Response {
-    let mut actor = match who(&s, &org, &h, "api").await {
+    let actor = match who(&s, &org, &h, "api").await {
         Ok(a) => a,
         Err(f) => return fault(f),
     };
@@ -61,36 +69,55 @@ pub async fn follow(
         (Some(n), _) | (None, Ok(n)) => n,
         (None, Err(f)) => return fault(f),
     };
-    let (send, receive) = channel::<Result<Event, Infallible>>(64);
+    let (send, receive) = channel::<Result<Event, Infallible>>(WAITING);
+    let follower = Follower {
+        actor: Mutex::new(actor.clone()),
+        subject: q.subject,
+        to: send,
+        doubt: Notify::new(),
+        end: Notify::new(),
+    };
+    let follower = Arc::new(follower);
+    let f = Arc::clone(&follower);
+    // Before the stream begins, so that whoever sees it begin can count on it.
+    if let Some(name) = &q.page {
+        s.pages.open(&s.live, &org, name, &follower);
+    }
+    let name = q.page.unwrap_or_default();
     tokio::spawn(async move {
-        loop {
-            // Whether they are still signed in is checked again each time, as access is.
-            match who(&s, &org, &h, "api").await {
-                // They are no member any more. Whoever follows asks again, and hears that.
-                Ok(a) if a.member != actor.member => return,
-                Ok(a) => actor = a,
-                Err(Fault::Store(_)) => {}
-                Err(_) => return,
-            }
+        // What was missed, at the pace of whoever missed it.
+        let mut more = true;
+        while more {
             let (engine, realm, a, now) = (s.clone(), org.clone(), actor.clone(), s.now());
-            if let Ok((seen, at)) = work(move || Ok(engine.look(&realm, a, now, |v| v.events(after, 200))?.0)).await {
-                let full = at >= after + 200;
-                for happened in seen.into_iter().filter(|e| q.subject.as_ref().is_none_or(|s| *s == e.event.subject)) {
-                    let event = Event::default().id(happened.seq.to_string()).data(json!(happened).to_string());
-                    if send.send(Ok(event)).await.is_err() {
-                        return;
-                    }
-                }
-                after = at;
-                if full {
+            let told = work(move || engine.tell(&realm, &[(a, after)], STRETCH, now)).await;
+            let Ok(told) = told else { return s.pages.close(&org, &name, &f) };
+            for happened in told.shown[0].iter().map(|n| &told.happened[*n]) {
+                if follower.subject.as_ref().is_some_and(|s| *s != happened.event.subject) {
                     continue;
                 }
+                let event = Event::default().id(happened.seq.to_string()).data(json!(happened).to_string());
+                if follower.to.send(Ok(event)).await.is_err() {
+                    return s.pages.close(&org, &name, &f);
+                }
             }
-            tokio::select! {
-                () = tokio::time::sleep(REST) => {}
-                () = send.closed() => return,
-            }
+            (after, more) = (told.at, told.more);
         }
+        s.live.enter(&org, follower, after);
+        // What they can see is looked up each time something is passed on. That their sign-in or
+        // token still counts is checked here.
+        let mut last = Instant::now();
+        while f.check(last, CHECK).await {
+            match who(&s, &org, &h, "api").await {
+                // They are no member any more. Whoever follows asks again, and hears that.
+                Ok(a) if a.member != actor.member => break,
+                Ok(a) => *f.actor.lock().unwrap_or_else(PoisonError::into_inner) = a,
+                Err(Fault::Store(_)) => {}
+                Err(_) => break,
+            }
+            last = Instant::now();
+        }
+        s.live.leave(&org, &f);
+        s.pages.close(&org, &name, &f);
     });
     stream(receive)
 }
@@ -132,6 +159,8 @@ pub async fn listen(s: Shared, org: String, bearer: HeaderMap, address: String, 
     tokio::spawn(async move {
         let mut last: BTreeMap<String, String> = BTreeMap::new();
         let mut seen: Option<(u64, u64)> = None;
+        let (mut news, mut theirs) = (s.live.news(&org), s.live.news(ACCOUNTS));
+        let accounts = !own.is_empty();
         loop {
             match who(&s, &org, &bearer, "mcp").await {
                 Ok(a) if a.member != actor.member => return,
@@ -141,7 +170,6 @@ pub async fn listen(s: Shared, org: String, bearer: HeaderMap, address: String, 
                 Err(_) => return,
             }
             let (s2, org2, a, uris) = (s.clone(), org.clone(), actor.clone(), known.clone());
-            let accounts = !own.is_empty();
             let looked = work(move || {
                 // The position first: a change in between is then looked at again, never missed.
                 let at = s2.look(&org2, a.clone(), s2.now(), |v| v.position())?.0;
@@ -176,7 +204,8 @@ pub async fn listen(s: Shared, org: String, bearer: HeaderMap, address: String, 
                 seen = Some((at, theirs));
             }
             tokio::select! {
-                () = tokio::time::sleep(REST) => {}
+                () = next(&mut news) => {}
+                () = next(&mut theirs), if accounts => {}
                 () = send.closed() => return,
             }
         }

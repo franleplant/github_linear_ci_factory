@@ -4,12 +4,20 @@ Images, recordings, reports, and downloads are files. A file you upload is seen 
 
 ## Upload and read
 
-A small file, up to 2 MB, can go through any route as base64.
+A small file, up to 2 MB, can go through any route. On the command line, a dash takes the file as it is.
+
+```toml
+# prices.toml
+coffee = 12
+tea = 9
+```
 
 ```sh
-FILE=$(plumbline files put note.txt aGVsbG8K --only id)
+FILE=$(plumbline files put prices.toml - --only id < prices.toml)
 plumbline files get $FILE
 ```
+
+Programs that use the API or MCP send the contents as base64.
 
 A file of any size goes to its own address, with an access token:
 

@@ -43,6 +43,7 @@ const whyNot: Record<Discounted, string> = {
   no_write: t("Does not count, because they cannot write here"),
   contributed: t("Does not count, because some of the commits are theirs"),
   took_part: t("Does not count, because they took part in making it"),
+  related: t("Does not count, because one of these agents added or changed the other, or the same agent made both"),
   agent: t("Does not count, because the branch asks for a person here"),
   same_sponsor: t("Does not count, because the same person stands behind it and the change"),
   asked: t("Does not count, because they asked for the work"),
@@ -60,7 +61,7 @@ function Seen(p: { review: Review; detail: Detail }) {
       {saw.length === 0 ? (
         <p className="muted small">{t("No evidence counted yet when this was written.")}</p>
       ) : (
-        <details className="seen small" onToggle={(e) => setOpen(e.currentTarget.open)}>
+        <details className="pulls-seen small" onToggle={(e) => setOpen(e.currentTarget.open)}>
           <summary className="muted">{plural(saw.length, { one: "{n} item of evidence counted then", other: "{n} items of evidence counted then" })}</summary>
           {open && (
             <ul>
@@ -95,7 +96,7 @@ function OneReview(p: { review: Review; detail: Detail }) {
   return (
     <Anchored subject={`pull:${x.id}`} part={`review-${r.id}`} label={t("review")}>
       <article className="thread" aria-label={t("Review")}>
-        <p className="byline">
+        <p className="pulls-byline">
           <By of={r.by} />
           <StatusMark mark={r.set_aside || old ? "dashed" : mark} {...(tone && !old && !r.set_aside ? { tone } : {})}>
             {name}
@@ -103,7 +104,7 @@ function OneReview(p: { review: Review; detail: Detail }) {
           <Time at={r.at} />
           {counted?.asked_for_it && <Tag tone="wait">{t("Asked for this work")}</Tag>}
         </p>
-        {r.text && <Said text={r.text} />}
+        {r.text && <Said text={r.text} lines />}
         <p className="muted small">
           {t("About version {n}", { n: r.version })}
 .{" "}
@@ -191,7 +192,7 @@ function Programs(p: { detail: Detail; voices: ReturnType<typeof useVoices> }) {
             <summary>
               <By of={{ member, ...(client ? { client } : {}) }} />
               <span className="muted small tabular">{plural(n, { one: "{n} comment", other: "{n} comments" })}</span>
-              <span className="one-line muted">{verdict && (!last || verdict.at > last.at) ? verdicts[verdict.verdict].name : firstLine(last && comments.message(last.id))}</span>
+              <span className="one-line muted" dir="auto">{verdict && (!last || verdict.at > last.at) ? verdicts[verdict.verdict].name : firstLine(last && comments.message(last.id))}</span>
             </summary>
             {judged.map((r) => (
               <OneReview key={r.id} review={r} detail={p.detail} />

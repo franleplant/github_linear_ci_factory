@@ -409,7 +409,7 @@ pub fn run(seed: u64, steps: usize, judge: &mut dyn FnMut(&[Fact]) -> Verdict) -
                     let trusted = rng.one_in(2).then(|| ben.member.clone());
                     let count = !rng.one_in(3);
                     let list: Vec<Value> = trusted.iter().map(|t| json!({ "member": t })).collect();
-                    let input = json!({ "repo": repo, "settings": { "trusted": list, "retries_count": count } });
+                    let input = json!({ "repo": repo, "settings": { "trusted": list, "retries_count": count }, "reason": "We agreed on it." });
                     let answer = l.ask(&who, "evidence.set_policy", input);
                     let ok = who.member == boss.member;
                     if ok {

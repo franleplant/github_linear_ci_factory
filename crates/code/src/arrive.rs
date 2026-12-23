@@ -74,7 +74,7 @@ pub fn fetch(tx: &mut Tx, repo: &str, me: &str, since: u64, from: Source) -> Res
         _ => {
             let Source { url, user, secret, pulls } = from;
             let new = NewMirror { direction: Direction::From, url, user, secret, branches: vec![], pulls: Some(pulls) };
-            mirror::set(tx, &r, me, new)?;
+            mirror::set(tx, &r, kernel::Actor::member(me, "import").author(), new)?;
             Ok(Fetched::No(None))
         }
     }

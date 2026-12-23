@@ -22,7 +22,7 @@ pub struct Publishing {
     pub from: Scope,
     pub workflow: String,
     pub to: Scope,
-    pub by: String,
+    pub by: crate::Author,
     pub at: u64,
 }
 impl Record for Publishing {
@@ -56,9 +56,14 @@ fn all(state: &State, run: &str) -> Result<BTreeSet<Scope>, Fault> {
 
 /// Whether everyone who can read `to` can read `from`.
 fn covers(state: &State, from: &Scope, to: &Scope) -> Result<bool, Fault> {
+    Ok(unseen_by(state, from, to)?.is_none())
+}
+/// Someone who can read `to` and not `from`: `None` if there is nobody, and `Some(None)` if those are
+/// not anyone in particular.
+pub(crate) fn unseen_by(state: &State, from: &Scope, to: &Scope) -> Result<Option<Option<Subject>>, Fault> {
     let (seen_from, seen_to) = (access::visibility_of(state, from)?, access::visibility_of(state, to)?);
     if let Some(known) = reads::covers(seen_from, seen_to) {
-        return Ok(known);
+        return Ok((!known).then_some(None));
     }
     let mut ask = BTreeSet::new();
     if let Some(own) = to.0.strip_prefix("member:") {
@@ -81,10 +86,10 @@ fn covers(state: &State, from: &Scope, to: &Scope) -> Result<bool, Fault> {
         if access::decide(state, &who, to)?.standing.level >= Level::Read
             && access::decide(state, &who, from)?.standing.level < Level::Read
         {
-            return Ok(false);
+            return Ok(Some(Some(Subject::Member(id))));
         }
     }
-    Ok(true)
+    Ok(None)
 }
 
 impl View<'_> {

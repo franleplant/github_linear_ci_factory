@@ -6,7 +6,7 @@
 
 mod common;
 
-use common::{How, NEW, OLD, Side, WAYS, Way};
+use common::{How, NEW, OLD, Side, WAYS, Way, whoever_carried_it};
 use serde_json::{Value, json};
 use server::mcp;
 use sim::inputs::{self, Seen};
@@ -32,6 +32,12 @@ async fn every_operation_is_a_tool() {
             // What common clients accept.
             assert!(name.len() <= 64 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'), "{name}");
             assert_eq!(t["inputSchema"]["type"], "object", "{name}");
+            // One tool that promises something else makes a strict client refuse them all.
+            let out = &t["outputSchema"];
+            for (field, f) in [&t["inputSchema"], out].iter().filter_map(|s| s["properties"].as_object()).flatten() {
+                assert!(f.is_object(), "{name}: {field}");
+            }
+            assert!(if version == OLD { out.is_null() || out["type"] == "object" } else { out.is_object() }, "{name}");
         }
     }
 }
@@ -111,11 +117,21 @@ async fn one_history(seed: u64) -> BTreeMap<String, (u32, u32)> {
             }
         }
         let who = ["owner", "owner", "owner", "agent", "guest"][rng.below(5)];
+        // Only a program reports progress, or on a topic, and a person in a browser is none.
+        if name == "chat.post" && who != "agent" {
+            input["progress"] = Value::Null;
+        }
+        if name == "pulls.comment" && who != "agent" {
+            input["topic"] = Value::Null;
+        }
         let later = [0, 1, 60_000, 3_600_000][rng.below(4)];
         let mut first: Option<Result<Value, Value>> = None;
+        let mut told = None;
         for (way, side) in &sides {
             side.clock.fetch_add(later, Ordering::SeqCst);
-            let answer = side.ask(*way, who, &name, &input, &how).await.map(|a| inputs::whatever_the_route(&a));
+            let whole = side.ask(*way, who, &name, &input, &how).await;
+            let answer = whole.as_ref().map(whoever_carried_it).map_err(whoever_carried_it);
+            told.get_or_insert(whole);
             match &first {
                 None => first = Some(answer),
                 Some(f) => assert_eq!(
@@ -126,9 +142,26 @@ async fn one_history(seed: u64) -> BTreeMap<String, (u32, u32)> {
         }
         let asked = name.clone();
         let m = met.entry(name).or_default();
-        match first.unwrap() {
+        match told.unwrap() {
             Ok(v) => {
+                // Signing out all other devices leaves a browser its own, and a program none.
+                if asked == "account.sign_out" {
+                    for (_, side) in &sides {
+                        side.sign_browsers_in();
+                    }
+                }
                 m.0 += 1;
+                // The guest's token was revoked, and with it every token made with it. One made in a
+                // browser rightly stays, so from here on there are different tokens to work with.
+                if asked == "access.revoke_token" {
+                    let mut gone = false;
+                    for (way, side) in &sides {
+                        gone = side.ask(*way, "guest", "access.me", &json!({}), &How::default()).await.is_err();
+                    }
+                    if gone {
+                        break;
+                    }
+                }
                 area = asked.split_inclusive('.').next().unwrap_or_default().to_owned();
                 seen.learn_from(
                     &asked,
@@ -192,8 +225,7 @@ async fn no_input_within_limits_tells_the_routes_apart() {
                     for (way, side, _) in &sides {
                         let query = side.engine.registry().ops[name].is_query();
                         let how = if query { How::default() } else { how.clone() };
-                        let answer =
-                            side.ask(*way, who, name, input, &how).await.map(|a| inputs::whatever_the_route(&a));
+                        let answer = side.ask(*way, who, name, input, &how).await.map(|a| whoever_carried_it(&a));
                         asked += 1;
                         assert_eq!(*first.get_or_insert_with(|| answer.clone()), answer, "{way:?}: {name} {input}");
                     }
@@ -306,5 +338,17 @@ async fn both_supported_versions_work_and_others_are_refused() {
     let hello = s.mcp("owner", OLD, "initialize", json!({ "protocolVersion": OLD })).await;
     assert_eq!(hello["result"]["protocolVersion"], OLD);
     assert!(hello["result"]["resultType"].is_null());
+    // Every request of the newer version says how it is to be answered.
+    let headers = |name: &str| match name {
+        "mcp-protocol-version" => Some(NEW),
+        "mcp-method" => Some("tools/list"),
+        _ => None,
+    };
+    let version = json!({ "io.modelcontextprotocol/protocolVersion": NEW });
+    let abilities = json!({ "io.modelcontextprotocol/clientCapabilities": {} });
+    for (meta, code) in [(json!({}), -32602), (version, -32602), (abilities, -32602)] {
+        let message = json!({ "id": 1, "method": "tools/list", "params": { "_meta": meta } });
+        assert_eq!(mcp::headers_agree(&message, headers).unwrap_err()["error"]["code"], code);
+    }
     assert_eq!(s.mcp("owner", "1999-01-01", "tools/list", json!({})).await["error"]["code"], -32022);
 }

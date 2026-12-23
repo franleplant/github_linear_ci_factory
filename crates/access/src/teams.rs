@@ -9,8 +9,17 @@ use serde::{Deserialize, Serialize};
 operation!(Teams: Paging => Page<Place>, "access.teams", "Teams", "The teams you can see.");
 impl Query for Teams {
     fn run(view: &View, i: Paging) -> Result<Page<Place>, Fault> {
-        let mut page: Page<Place> = view.list(&(), i.after.as_deref(), 100)?;
+        // Places are in the order of their kinds, and an organization can have any number of
+        // repositories before its first team.
+        let mut page: Page<Place> = match &i.after {
+            Some(after) => view.list(&(), Some(after), 100)?,
+            None => view.list_from(&"team:", 100)?,
+        };
+        let read = page.items.len();
         page.items.retain(|p| p.scope.0.starts_with("team:"));
+        if page.items.len() < read {
+            page.next = None;
+        }
         Ok(page)
     }
 }
@@ -105,7 +114,7 @@ operation!(ChangeTeam: ChangeTeamIn => Place, "access.change_team", "Change team
 impl Command for ChangeTeam {
     fn run(tx: &mut Tx, i: ChangeTeamIn) -> Result<Place, Fault> {
         let mut place = team(tx, &i.team)?;
-        tx.allow(Action::ChangePolicy, &place.scope)?;
+        tx.allow(Action::ChangeAccess, &place.scope)?;
         if let Some(name) = &i.name {
             place.name = named(name)?;
         }
@@ -128,7 +137,7 @@ operation!(AddToTeam: InTeam => TeamMember, "access.add_to_team", "Add to team",
 impl Command for AddToTeam {
     fn run(tx: &mut Tx, i: InTeam) -> Result<TeamMember, Fault> {
         let place = team(tx, &i.team)?;
-        tx.allow(Action::ChangePolicy, &place.scope)?;
+        tx.allow(Action::ChangeAccess, &place.scope)?;
         let who = member(tx, &i.member)?;
         if me(tx)?.is_some_and(|a| a.is_agent() && is_own(&a, &who)) {
             return Err(forbidden(RAISING));
@@ -138,24 +147,39 @@ impl Command for AddToTeam {
             return Ok(t);
         }
         tx.put(&t)?;
+        forget(tx, &place.scope, &t.member)?;
         tx.emit(&place.scope, &place.scope.0, &TeamJoined { team: t.team.clone(), member: t.member.clone() })?;
         Ok(t)
     }
 }
-operation!(RemoveFromTeam: InTeam => Nothing, "access.remove_from_team", "Remove from team", "Takes a member out of a team, or lets you leave it. What they were given directly stays.", DESTRUCTIVE);
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct OutOfTeam {
+    pub team: String,
+    pub member: String,
+    /// Why. They are shown it. An agent has to say, unless it leaves itself.
+    #[serde(default)]
+    pub why: Option<String>,
+}
+operation!(RemoveFromTeam: OutOfTeam => Nothing, "access.remove_from_team", "Remove from team", "Takes a member out of a team, or lets you leave it. What they were given directly stays.", DESTRUCTIVE);
 impl Command for RemoveFromTeam {
-    fn run(tx: &mut Tx, i: InTeam) -> Result<Nothing, Fault> {
+    fn run(tx: &mut Tx, i: OutOfTeam) -> Result<Nothing, Fault> {
         let place = team(tx, &i.team)?;
+        let why = reason(tx, i.why.as_deref(), i.member != tx.actor().member)?;
         if i.member == tx.actor().member {
             tx.require(&Scope::member(&i.member), Level::Manage)?;
         } else {
-            tx.allow(Action::ChangePolicy, &place.scope)?;
+            tx.allow(Action::ChangeAccess, &place.scope)?;
         }
         let t = TeamMember { team: i.team, member: i.member };
         if tx.get::<TeamMember>(&t.key())?.is_none() {
             return Err(Fault::conflict("They are not in this team."));
         }
+        let managers = Managers::of(tx, std::slice::from_ref(&t.member), None)?;
         tx.as_system("decided above", |tx| tx.remove(&t))?;
+        managers.still(tx)?;
+        let from = Subject::Member(t.member.clone());
+        let had = tx.list::<Grant>(&(&place.scope.0, "team", &t.team), None, 1)?.items.pop();
+        remember(tx, (&place.scope, &from), (had.map_or(Level::Read, |g| g.level), Level::None), true, why)?;
         tx.emit(&place.scope, &place.scope.0, &TeamLeft { team: t.team, member: t.member })?;
         Ok(Nothing {})
     }
@@ -179,6 +203,8 @@ pub struct WhichPlace {
 pub struct PlaceAccess {
     pub place: Place,
     pub given: Vec<Grant>,
+    /// Access that was taken away and not given back, for those who can give it.
+    pub taken: Vec<Taken>,
     pub can_manage: bool,
 }
 operation!(WhoHasAccess: WhichPlace => PlaceAccess, "access.place", "Who has access", "Who was given access to a team, repository or channel, and who can read it without that. Owners and administrators manage every place except private channels.");
@@ -188,7 +214,9 @@ impl Query for WhoHasAccess {
         view.allow(Action::ViewTranscript, &i.place)?;
         let mut given = view.list::<Grant>(&(&i.place.0,), None, usize::MAX)?.items;
         given.retain(|g| g.level > Level::None);
-        Ok(PlaceAccess { can_manage: view.level(&i.place)? >= Level::Manage, place, given })
+        let can_manage = view.level(&i.place)? >= Level::Manage;
+        let taken = if can_manage { view.list::<Taken>(&(&i.place.0,), None, 100)?.items } else { Vec::new() };
+        Ok(PlaceAccess { can_manage, place, given, taken })
     }
 }
 
@@ -198,11 +226,14 @@ pub struct GiveAccessIn {
     pub to: Subject,
     /// `none` takes access away.
     pub level: names::LevelName,
+    /// Why, if they get less than they had. They are shown it. An agent has to say.
+    #[serde(default)]
+    pub why: Option<String>,
 }
 operation!(GiveAccess: GiveAccessIn => Grant, "access.give", "Give access", "Sets what a member or team can do in a team, repository or channel.", DESTRUCTIVE);
 impl Command for GiveAccess {
     fn run(tx: &mut Tx, i: GiveAccessIn) -> Result<Grant, Fault> {
-        tx.allow(Action::ChangePolicy, &i.place)?;
+        tx.allow(Action::ChangeAccess, &i.place)?;
         if tx.get::<Place>(&i.place.0)?.is_none() {
             return Err(Fault::not_found("such place"));
         }
@@ -230,15 +261,126 @@ impl Command for GiveAccess {
             Err(rule::NotGiven::NeedsManage) => tx.require(&g.scope, Level::Manage)?,
             Err(rule::NotGiven::AgentRaisingItself) => return Err(forbidden(RAISING)),
         }
+        let why = reason(tx, i.why.as_deref(), giving.after < giving.before)?;
+        let who = match &g.subject {
+            Subject::Member(m) => vec![m.clone()],
+            Subject::Team(t) => tx.as_system("only whether one of them loses access", |v| {
+                Ok(v.list::<TeamMember>(&(t,), None, usize::MAX)?.items.into_iter().map(|t| t.member).collect())
+            })?,
+        };
+        let managers = Managers::of(tx, &who, Some(&g.scope))?;
         if g.level == Level::None {
             tx.remove(&g)?
         } else {
             tx.put(&g)?
         }
+        managers.still(tx)?;
+        remember(tx, (&g.scope, &g.subject), (giving.before, giving.after), false, why)?;
         tx.emit(&g.scope, &g.scope.0, &AccessGiven { to: g.subject.clone(), level: i.level })?;
         Ok(g)
     }
 }
+/// Why someone takes access away: in their own words, and always if an agent does it (FAC-28).
+pub(crate) fn reason(tx: &Tx, why: Option<&str>, takes_away: bool) -> Result<Option<String>, Fault> {
+    let why = why.map(str::trim).filter(|w| !w.is_empty());
+    if why.is_some_and(|w| w.chars().count() > 500) {
+        return Err(Fault::invalid("Give the reason in 500 characters or fewer."));
+    }
+    if takes_away && why.is_none() && me(tx)?.is_some_and(|a| a.is_agent()) {
+        return Err(Fault::invalid(
+            "Say in `why` why you take this access away. Whoever loses it is shown the reason.",
+        ));
+    }
+    Ok(why.map(str::to_owned))
+}
+/// Keeps who took access away and why, until it is given back. `before` and `after` are what
+/// `from` has at `scope`. What someone gives up themselves is not kept.
+pub(crate) fn remember(
+    tx: &mut Tx,
+    (scope, from): (&Scope, &Subject),
+    (before, after): (Level, Level),
+    out_of_team: bool,
+    why: Option<String>,
+) -> Result<(), Fault> {
+    tx.as_system("part of a change that was allowed", |tx| {
+        let old = tx.list::<Taken>(&(&scope.0, from.parts().0, from.parts().1), None, 1)?.items.pop();
+        if after >= before {
+            return match old {
+                Some(old) if !old.out_of_team && after >= old.had => tx.remove(&old),
+                _ => Ok(()),
+            };
+        }
+        if *from == Subject::Member(tx.actor().member.clone()) {
+            return Ok(());
+        }
+        let had = old.as_ref().map_or(before, |o| o.had.max(before));
+        let out_of_team = out_of_team || old.is_some_and(|o| o.out_of_team);
+        let origin = tx.origin(scope, &[why.as_deref().unwrap_or_default()], None)?;
+        let (by, at) = (tx.actor().author(), tx.now());
+        tx.put(&Taken { scope: scope.clone(), from: from.clone(), had, out_of_team, by, at, why, origin })
+    })
+}
+/// Forgets it, because they are back.
+pub fn forget(tx: &mut Tx, scope: &Scope, member: &str) -> Result<(), Fault> {
+    tx.as_system("part of a change that was allowed", |tx| {
+        match tx.list::<Taken>(&(&scope.0, "member", member), None, 1)?.items.pop() {
+            Some(old) => tx.remove(&old),
+            None => Ok(()),
+        }
+    })
+}
+/// The people who manage something before an agent changes it, so that they still do afterwards.
+pub(crate) struct Managers(Vec<(String, Scope)>);
+impl Managers {
+    /// Of `who`, those who manage `place`, or anything if it is left out.
+    pub(crate) fn of(tx: &View, who: &[String], place: Option<&Scope>) -> Result<Self, Fault> {
+        let mut found = Vec::new();
+        if !me(tx)?.is_some_and(|a| a.is_agent()) {
+            return Ok(Managers(found));
+        }
+        tx.as_system("only to refuse, and without saying where", |v| {
+            for id in who {
+                if !v.get::<Member>(id)?.is_some_and(|m| m.is_active_person()) {
+                    continue;
+                }
+                let places = match place {
+                    Some(p) => vec![p.clone()],
+                    None => given_to(v, id)?,
+                };
+                for p in places {
+                    if v.level_for(&Actor::member(id, "system"), &p)? == Level::Manage {
+                        found.push((id.clone(), p));
+                    }
+                }
+            }
+            Ok(Managers(found))
+        })
+    }
+    /// Refuses the change if one of them no longer does.
+    pub(crate) fn still(&self, tx: &View) -> Result<(), Fault> {
+        for (id, place) in &self.0 {
+            let after = tx.level_for(&Actor::member(id, "system"), place)?;
+            if !rule::may_lower(true, true, Level::Manage, after) {
+                return Err(forbidden(
+                    "An agent cannot take manage access away from a person. Ask a person who manages this to do it.",
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+/// Where someone may have more than others: the organization, and what was given to them or a team.
+fn given_to(v: &View, member: &str) -> Result<Vec<Scope>, Fault> {
+    let mut all = vec![Scope::org()];
+    let teams = v.by::<TeamMember>("member", &(member,), None, usize::MAX)?.items;
+    let teams = teams.iter().map(|t| ("team", t.team.as_str()));
+    for subject in [("member", member)].into_iter().chain(teams) {
+        let given = v.by::<Grant>("subject", &subject, None, usize::MAX)?.items;
+        all.extend(given.into_iter().filter(|g| g.level == Level::Manage).map(|g| g.scope));
+    }
+    Ok(all)
+}
+
 /// Whether the actor, or an agent it created, is in a team.
 fn holds_own(tx: &View, actor: Option<&Member>, team: &str) -> Result<bool, Fault> {
     let Some(a) = actor else { return Ok(false) };

@@ -8,7 +8,10 @@ use kernel::store::MemStore;
 use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
-use sim::{access, code, evidence, find, inbox, leaks, memories, pulls, queue, runs, tickets, trust, world};
+use sim::{
+    access, code, deployments, doors, evidence, exchanges, find, inbox, leaks, memories, pulls, queue, rulebook, runs,
+    tickets, trust, world,
+};
 use std::sync::Arc;
 
 /// Runs one history for each seed. Set SIM_SEED to replay one, or SIM_SEEDS to try more. Says
@@ -71,6 +74,7 @@ fn access_agrees_with_the_model_through_failures() {
         total.changed += t.changed;
         total.refused += t.refused;
         total.agent_stopped_from_raising += t.agent_stopped_from_raising;
+        total.agent_stopped_from_taking += t.agent_stopped_from_taking;
         total.paused += t.paused;
         total.taken_over += t.taken_over;
         total.kept_the_last_owner += t.kept_the_last_owner;
@@ -81,6 +85,8 @@ fn access_agrees_with_the_model_through_failures() {
             total.changed,
             total.refused,
             total.agent_stopped_from_raising,
+            // Rare, because an agent has to manage everyone, and a person something.
+            total.agent_stopped_from_taking * 2,
             total.paused,
             // Rare, because someone has to have left first.
             total.taken_over * 4,
@@ -173,6 +179,49 @@ fn results_do_not_leak_through_failures() {
     }
 }
 
+/// FAC-28: only what a person who manages the repository agreed to counts, word for word, whoever
+/// proposes, changes, declines and agrees meanwhile.
+#[test]
+fn only_rules_that_a_person_agreed_to_count() {
+    let (done, enough) = histories(200, |seed| rulebook::run(seed, 60));
+    let sum = |f: fn(&rulebook::Tally) -> usize| done.iter().map(f).sum::<usize>();
+    println!("{} proposed, {} agreed to", sum(|t| t.proposed), sum(|t| t.agreed));
+    if enough {
+        for (what, n) in [
+            ("agreed to", sum(|t| t.agreed)),
+            ("tried by a program", sum(|t| t.not_a_person)),
+            ("agreed to with an older text", sum(|t| t.other_text)),
+            ("written for an older rule", sum(|t| t.other_rule)),
+            ("ended", sum(|t| t.ended)),
+        ] {
+            assert!(n > 20, "only {n} were {what}");
+        }
+    }
+}
+
+/// FAC-29: what agents told each other is grouped and counted as a separately written model has it,
+/// and nobody is shown a message, or a retelling of one, that they cannot read where it was written.
+#[test]
+fn what_agents_told_each_other_is_counted_right_and_shown_only_to_those_who_can_read_it() {
+    let (done, enough) = histories(150, |seed| exchanges::run(seed, 60));
+    let sum = |f: fn(&exchanges::Tally) -> usize| done.iter().map(f).sum::<usize>();
+    let least = [
+        ("shown", sum(|t| t.shown)),
+        ("hidden", sum(|t| t.hidden)),
+        ("groups of several conversations", sum(|t| t.joined)),
+        ("retold and shown", sum(|t| t.retold)),
+        ("retold for others only", sum(|t| t.withheld)),
+        ("retold from something that is gone", sum(|t| t.gone)),
+        ("not retold, because the server stopped", sum(|t| t.failed)),
+    ];
+    println!("{least:?}");
+    if enough {
+        for (what, n) in least {
+            assert!(n > 20, "only {n} were {what}");
+        }
+    }
+}
+
 /// FAC-18: what an agent remembers is shown to, and used for, exactly those that a separately written
 /// model allows, while access, sponsors and places change.
 #[test]
@@ -214,7 +263,6 @@ fn runs_keep_their_promises_through_failures() {
             t.unknown,
             t.secrets,
             t.answers,
-            t.agents_done,
             t.commands,
         ];
         let rare = [
@@ -230,6 +278,7 @@ fn runs_keep_their_promises_through_failures() {
             t.refused_things,
             t.fell_back,
             t.steered,
+            t.agents_done,
             t.helped,
             t.lost_commands,
         ];
@@ -358,7 +407,7 @@ fn an_outsider_cannot_tell_what_is_there() {
         let files = Files::memory();
         let engine = app::engine(Arc::new(MemStore::default()), files.clone()).with(vault);
         let w = world::found(&engine, "r");
-        let boss = Actor::member(&w.owner, "api");
+        let boss = Actor { in_person: true, ..Actor::member(&w.owner, "api") };
         let ask = |op: &str, input, now| world::ask(&engine, "r", &boss, op, input, None, now).unwrap().output;
         let guest = ask("access.add_member", json!({ "name": "G", "kind": "person", "role": "guest" }), 1)["id"]
             .as_str()
@@ -384,7 +433,7 @@ fn an_outsider_cannot_tell_what_is_there() {
             let head = push("topic", &[first], "2");
             ask("pulls.create", json!({ "repo": repo, "branch": "topic", "title": "P", "description": "D" }), 1);
             let rule = json!({ "pattern": "main", "queue": true, "checks": ["test"] });
-            ask("code.set_rule", json!({ "repo": repo, "rule": rule }), 1);
+            ask("code.set_rule", json!({ "repo": repo, "rule": rule, "reason": "We agreed on it." }), 1);
             entry = ask("queue.add", json!({ "pull": 1, "head": head }), 1)["entry"]["id"].as_str().unwrap().to_owned();
         }
         let t = ask("tickets.create", json!({ "team": team, "title": "Secret" }), 1)["id"].as_str().unwrap().to_owned();
@@ -449,6 +498,34 @@ proptest! {
         let (got, _) = engine.look("r", actor, 1, |v| v.level(&Scope::team("h"))).unwrap();
         prop_assert_eq!(got, own.0.min(sponsor.0).min(cap.0));
     }
+}
+
+/// LIFE-7, CI-12, CI-13: one deployment at a time, none without approval, and what is called live is
+/// what runs there.
+#[test]
+fn deployments_keep_their_promises_through_failures() {
+    let (done, enough) = histories(120, |seed| deployments::run(seed, 400));
+    let mut total = [0; 10];
+    for t in &done {
+        for (sum, n) in total.iter_mut().zip(t.all()) {
+            *sum += n;
+        }
+    }
+    println!("live, rolled back, after live, failed, withdrawn, rejected, gave way, paused, promoted, lost: {total:?}");
+    assert!(!enough || total.iter().all(|n| *n >= 10), "{total:?}");
+}
+
+#[test]
+fn previews_and_terminals_are_open_only_for_as_long_and_whom_they_should() {
+    let (done, enough) = histories(120, |seed| doors::run(seed, 300));
+    let mut total = [0; 9];
+    for t in &done {
+        for (sum, n) in total.iter_mut().zip(t) {
+            *sum += n;
+        }
+    }
+    println!("opened, terminals, visits, by hand, by newer, by time, over, again, lost: {total:?}");
+    assert!(!enough || total.iter().all(|n| *n >= 10), "{total:?}");
 }
 
 #[test]

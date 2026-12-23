@@ -1,17 +1,17 @@
 import { ChevronDown, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import type { Brief, Place } from "../../api/ops.gen";
-import { t } from "../../text";
+import { number, t } from "../../text";
 import { Act, FormButton, Loaded, Menu, More, Notice, Page, Tabs } from "../../ui";
 import { Conflicts } from "./Conflicts";
 import { StartingContext } from "./Context";
-import { Looking, SavedLook } from "./Look";
+import { GroupName, Looking, SavedLook } from "./Look";
 import { Memory, Remember } from "./Memory";
 import { AskForTickets, OneProposal, Proposals } from "./Proposals";
 import { Flagged } from "./Flagged";
-import { Repeat, Repeating } from "./Recurring";
+import { OneRepeating, Repeat, Repeating } from "./Recurring";
 import { Selecting } from "./Select";
 import { TeamSettings } from "./Settings";
 import { Triage, useTriage } from "./Triage";
@@ -32,7 +32,7 @@ function NewTicket(p: { team: string }) {
       primary
       icon={<Plus aria-hidden="true" />}
       submit={t("Create ticket")}
-      input={(form) => ({ team: p.team, ...fieldsOf(form) })}
+      input={(form) => ({ team: p.team, ...fieldsOf(form, flow) })}
       onDone={(x) => void go(`/tickets/t/${x.id}`)}
     >
       <TicketFields flow={flow} />
@@ -46,6 +46,9 @@ const empty: Record<string, string> = {
   closed: t("Nothing has been closed yet. Tickets come here when they are done or cancelled."),
 };
 
+/** What is set up once, or read now and then. */
+const rare = new Set(["proposals", "templates", "repeating", "memory", "workflow"]);
+
 type Showing = { team: string; view: string; teams: Place[] };
 
 /** What the pages of one team have in common: which team, and which of its lists. */
@@ -53,7 +56,7 @@ function TeamPage(p: Showing & { actions?: ReactNode; children: ReactNode }) {
   const { team, view, teams } = p;
   const go = useNavigate();
   const here = teams.find((x) => idOf(x) === team);
-  const waiting = useRead("tickets.conflicts", { team }).data?.items.length ?? 0;
+  const waiting = useAll("tickets.conflicts", { team }).data?.items.length ?? 0;
   const toDecide = useTriage(team).data?.groups.reduce((n, g) => n + g.tickets.length, 0) ?? 0;
   const counts: Record<string, number> = { conflicts: waiting, ...(toDecide ? { triage: toDecide } : {}) };
   const tabs: [string, string][] = [
@@ -93,7 +96,7 @@ function TeamPage(p: Showing & { actions?: ReactNode; children: ReactNode }) {
         <Tabs
           label={t("Which tickets")}
           at={`/tickets/${team}/${view}`}
-          tabs={tabs.map(([path, name]) => ({ to: `/tickets/${team}/${path}`, name, ...(path in counts ? { count: counts[path] } : {}) }))}
+          tabs={tabs.map(([path, name]) => ({ to: `/tickets/${team}/${path}`, name, rare: rare.has(path), ...(path in counts ? { count: counts[path] } : {}) }))}
         />
       }
     >
@@ -102,9 +105,34 @@ function TeamPage(p: Showing & { actions?: ReactNode; children: ReactNode }) {
   );
 }
 
+/** By how far they are, the furthest first. */
+const furthest = ["in_review", "in_progress", "not_started", "backlog", "triage"];
+function ByState(p: { team: string; tickets: Brief[] }) {
+  const flow = useFlow(p.team);
+  const states = [...new Set(p.tickets.map((x) => x.status))].map((status) => ({ status, tickets: p.tickets.filter((x) => x.status === status) }));
+  const order = (g: { tickets: Brief[] }) => furthest.indexOf(g.tickets[0]?.category ?? "");
+  return states
+    .sort((a, b) => order(a) - order(b))
+    .map((g) => (
+      <section key={g.status} className="grouped">
+        <header>
+          <h2>
+            <GroupName by="status" value={g.status} flow={flow} />
+          </h2>
+          <span className="muted">{number(g.tickets.length)}</span>
+        </header>
+        <TicketRows label={t("Tickets")} tickets={g.tickets} plain />
+      </section>
+    ));
+}
+
 const shown = (tickets: Brief[], view: string): ReactNode =>
   tickets.length ? (
-    <TicketRows label={t("Tickets")} tickets={tickets} />
+    view === "open" && tickets[0] ? (
+      <ByState team={tickets[0].team} tickets={tickets} />
+    ) : (
+      <TicketRows label={t("Tickets")} tickets={tickets} plain={view === "ready"} />
+    )
   ) : (
     <Notice title={t("Nothing here")}>
       <p>{empty[view]}</p>
@@ -182,7 +210,7 @@ function Team(p: { teams: Place[]; team?: string; view?: string }) {
 }
 
 export function Tickets() {
-  const teams = useRead("access.teams", {});
+  const teams = useAll("access.teams", {});
   return (
     <Loaded read={teams}>
       {(page) => {
@@ -203,6 +231,7 @@ export function Tickets() {
             <Route path="proposal/:id" element={<OneProposal />} />
             <Route path="view/:id" element={<SavedLook />} />
             <Route path="template/:id" element={<OneTemplate />} />
+            <Route path="repeating/:id" element={<OneRepeating />} />
             <Route path=":team/new-template" element={<NewTemplate />} />
             <Route path=":team/:view" element={<Team teams={page.items} />} />
             {/* An address without a team, such as /tickets/open, is that list of the first team. It is

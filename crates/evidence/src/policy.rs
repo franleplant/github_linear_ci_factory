@@ -1,9 +1,9 @@
 //! What a repository asks of evidence, and what a change still lacks (EV-8, EV-10, EV-21, EV-25).
 
 use crate::claims::{change, covers, independent};
-use crate::format::Side;
+use crate::format::{Item, Side};
 use crate::intake::{links, sha};
-use crate::links::{Change, Demand, Does};
+use crate::links::{Change, Demand, Does, Stage};
 use crate::model::*;
 use crate::standing::{Judged, Pool};
 use crate::weakened::Warning;
@@ -11,6 +11,7 @@ use crate::{impact, page, standing};
 use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -39,20 +40,15 @@ impl Query for Get {
 pub struct SetIn {
     pub repo: String,
     pub settings: Settings,
+    /// Why, for whoever it stops.
+    pub reason: String,
 }
-operation!(Set: SetIn => Policy, "evidence.set_policy", "Change evidence settings", "Sets whose reports count, what has to be accepted by a reviewer, and how long evidence is kept. Every version stays on record.");
+operation!(Set: SetIn => Policy, "evidence.set_policy", "Change evidence settings", "Sets whose reports count, what has to be accepted by a reviewer, and how long evidence is kept. Every version stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.");
 impl Command for Set {
     fn run(tx: &mut Tx, i: SetIn) -> Result<Policy, Fault> {
         let repo = (links(tx)?.repository)(tx, &i.repo)?.id;
-        tx.allow(Action::ChangePolicy, &Scope::repo(&repo))?;
-        for t in &i.settings.trusted {
-            if tx.get::<Member>(&t.member)?.is_none() {
-                return Err(Fault::not_found("such member to accept reports from"));
-            }
-        }
-        if i.settings.keep_days == Some(0) {
-            return Err(Fault::invalid("Keep evidence for at least one day, or leave it out to keep it for good."));
-        }
+        tx.allow(Action::ChangeRules, &Scope::repo(&repo))?;
+        sensible(tx, &i.settings)?;
         let old = Policy::of(tx, &repo)?;
         let shorter = i.settings.keep_days.filter(|d| old.settings.keep_days.is_none_or(|o| *d < o));
         let p = Policy {
@@ -62,6 +58,11 @@ impl Command for Set {
             set_by: tx.actor().author(),
             set_at: tx.now(),
         };
+        let id = rule_id(&repo);
+        rulebook::saved(
+            tx,
+            rulebook::Saving { id, place: p.scope(), version: p.version, reason: &i.reason, removed: false },
+        )?;
         tx.put(&p)?;
         if let Some(days) = shorter {
             for b in tx.by::<Batch>("repo", &(&repo,), None, usize::MAX)?.items {
@@ -74,6 +75,64 @@ impl Command for Set {
         standing::changed(tx, &repo, None)?;
         Ok(p)
     }
+}
+
+fn sensible(v: &View, s: &Settings) -> Result<(), Fault> {
+    for t in &s.trusted {
+        if v.get::<Member>(&t.member)?.is_none() {
+            return Err(Fault::not_found("such member to accept reports from"));
+        }
+    }
+    if s.keep_days == Some(0) {
+        return Err(Fault::invalid("Keep evidence for at least one day, or leave it out to keep it for good."));
+    }
+    Ok(())
+}
+fn rule_id(repo: &str) -> String {
+    format!("evidence_policy:{repo}")
+}
+/// These settings, for proposing a change and for the page that lists all rules.
+pub const RULES: rulebook::Kind = rulebook::Kind { name: "evidence_policy", ops: &[Set::NAME], about, set, now };
+
+fn read(input: &Value) -> Result<SetIn, Fault> {
+    serde_json::from_value(input.clone())
+        .map_err(|e| Fault::invalid(format!("These are not settings for evidence: {e}.")))
+}
+fn about(v: &View, _: &str, input: &Value) -> Result<rulebook::About, Fault> {
+    let i = read(input)?;
+    sensible(v, &i.settings)?;
+    let repo = (links(v)?.repository)(v, &i.repo)?;
+    let reads = reads(&repo.name, &i.settings);
+    Ok(rulebook::About { place: Scope::repo(&repo.id), rule: Some(rule_id(&repo.id)), reads })
+}
+fn set(tx: &mut Tx, _: &str, input: Value) -> Result<String, Fault> {
+    Ok(rule_id(&Set::run(tx, read(&input)?)?.repo))
+}
+fn now(v: &View, r: &rulebook::Rule) -> Result<rulebook::Reads, Fault> {
+    let id = r.place.0.strip_prefix("repo:").unwrap_or_default();
+    let repo = (links(v)?.repository)(v, id)?;
+    Ok(reads(&repo.name, &Policy::of(v, &repo.id)?.settings))
+}
+fn reads(repo: &str, s: &Settings) -> rulebook::Reads {
+    let mut says = vec![];
+    if !s.trusted.is_empty() {
+        says.push("Reports from those it names count.".to_owned());
+    }
+    says.push(
+        if s.retries_count { "A pass after a retry counts." } else { "A pass after a retry does not count." }.into(),
+    );
+    if s.matches_accepted {
+        says.push("Someone has to accept that the evidence shows what the change claims.".into());
+    }
+    if s.warnings_accepted {
+        says.push("Someone who did not make the change has to accept each weakened check.".into());
+    }
+    says.push(match s.keep_days {
+        Some(1) => "Evidence that no merge was based on is kept for a day.".into(),
+        Some(n) => format!("Evidence that no merge was based on is kept for {n} days."),
+        None => "Evidence is kept for good.".into(),
+    });
+    rulebook::Reads { title: format!("Evidence in {repo}"), says, address: format!("/code/{repo}/rules") }
 }
 
 /// Something a branch's rules ask of the evidence, and whether it is there.
@@ -151,8 +210,11 @@ pub fn asked(
 /// before.
 fn has_before_and_after(pool: &Pool) -> bool {
     let mut scenes: BTreeMap<&str, (bool, bool)> = BTreeMap::new();
-    for l in pool.batches.iter().filter(|l| l.current && (l.batch.ours() || pool.policy.trusts(&l.batch))) {
-        for i in l.report.items.iter().filter(|i| i.ended == crate::format::Ended::Passed) {
+    let ours = |l: &&standing::Loaded| l.batch.ours() || pool.policy.trusts(&l.batch);
+    for (b, l) in pool.batches.iter().enumerate().filter(|(_, l)| ours(l)) {
+        let passed = |i: &&Item| i.ended == crate::format::Ended::Passed;
+        let items = l.report.items.iter().enumerate().filter(|(n, i)| passed(i) && pool.is_current(b, *n));
+        for (_, i) in items {
             if let Some(r) = &i.recording {
                 let s = scenes.entry(&r.scene).or_default();
                 s.0 |= r.side == Some(Side::Before);
@@ -182,21 +244,25 @@ pub struct Lacks {
 }
 /// Judges a change for merging. Changes that merge without a person need every match accepted,
 /// whatever the settings say (EV-26).
-pub fn lacks(v: &View, c: &Change, unattended: bool) -> Result<Lacks, Fault> {
+pub fn lacks(v: &View, c: &Change, unattended: bool, more: Vec<Demand>) -> Result<Lacks, Fault> {
     v.as_system("whether it can merge does not depend on who asks", |v| {
-        let pool = Pool::open(v, c)?;
+        let mut pool = Pool::open(v, c)?;
         let paths = standing::paths(&pool)?;
         let claims = standing::of(v, &pool, &paths)?;
         let matched = unattended || pool.policy.settings.matches_accepted;
-        let demands = (links(v)?.demands)(v, c)?;
+        let mut demands = (links(v)?.demands)(v, c)?;
+        demands.extend(more);
         // Reading the whole change takes time, so only when a rule depends on it.
         let does = if demands.iter().any(|d| !d.kinds.is_empty()) {
             let files = page::diff(&pool)?;
-            page::does(&pool, &files, &impact::effects(&files))?
+            page::does(&impact::effects(&files), &(links(v)?.marked)(v, c)?)
         } else {
             BTreeSet::new()
         };
-        let asked = asked(&pool, &claims, demands, &paths, &does, matched);
+        let mut asked = asked(&pool, &claims, demands.clone(), &paths, &does, matched);
+        if c.stage == Stage::Entering && !demands.is_empty() {
+            keep_lasting(v, &mut pool, &claims, &mut asked, (demands, &paths, &does, matched))?;
+        }
         // Without anyone looking, or where evidence is required at all, a claim shown not to hold
         // is in the way whatever else supports the change.
         let strict = unattended || !asked.is_empty();
@@ -236,6 +302,36 @@ pub fn lacks(v: &View, c: &Change, unattended: bool) -> Result<Lacks, Fault> {
         Ok(Lacks { missing, shown })
     })
 }
+/// Marks what is met now but would not be on the version that the merge queue tests, because
+/// nothing there makes the evidence again and it does not carry over (MQ-2).
+fn keep_lasting(
+    v: &View,
+    pool: &mut Pool,
+    claims: &[Judged],
+    now: &mut [Asked],
+    (demands, paths, does, matched): (Vec<Demand>, &[String], &BTreeSet<Does>, bool),
+) -> Result<(), Fault> {
+    let lost: Vec<String> = pool.passing(claims).into_iter().collect();
+    if lost.is_empty() {
+        return Ok(());
+    }
+    pool.only_lasting = true;
+    let later = asked(pool, &standing::of(v, pool, paths)?, demands, paths, does, matched);
+    pool.only_lasting = false;
+    for (a, _) in now.iter_mut().zip(later).filter(|(a, l)| a.met && !l.met) {
+        let names = lost.iter().take(NAMED).cloned().collect::<Vec<_>>().join(", ");
+        let more = lost.len().saturating_sub(NAMED);
+        let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+        a.met = false;
+        a.missing = Some(format!(
+            "The merge queue lands a combined version, and nothing makes this evidence again for that: {names}{more}. \
+             Have a workflow with that step start on queue.testing too. Only reviews and recordings carry over."
+        ));
+    }
+    Ok(())
+}
+/// How many checks are named in one sentence.
+const NAMED: usize = 5;
 
 /// Identifies a warning by what it says, so that accepting it covers nothing else.
 pub fn identity(w: &Warning) -> String {

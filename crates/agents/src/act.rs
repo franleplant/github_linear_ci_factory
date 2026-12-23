@@ -3,49 +3,83 @@
 //! it is tried, and not at all once its run was stopped (G11).
 
 use crate::work::{self, ACT, Wish};
+use crate::{flags, people};
+use kernel::op::{Refusal, RefusalCode};
 use kernel::{Actor, Engine, Fault, Request, Tx, View};
 use serde_json::Value;
 
 const HOLD: u64 = 30_000;
+/// How the answer to a rehearsed change begins.
+pub(crate) const REHEARSED: &str = "Rehearsed, so nothing was changed. This would come of it:";
 const WHY: &str = "what the agent asked for is decided by its own access later";
 
 pub fn act(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
     let Some(wish) = engine.take_effect(realm, ACT, "server", HOLD, now)? else { return Ok(false) };
     let w: Wish = serde_json::from_value(wish.payload.clone())?;
-    let prepared = engine.look(realm, Actor::nobody("system"), now, |v| v.as_system(WHY, |v| prepare(v, &w)))?.0;
-    if let Some((actor, op, input)) = prepared {
+    let prepared = match engine.look(realm, Actor::nobody("system"), now, |v| v.as_system(WHY, |v| prepare(v, &w)))?.0 {
+        Ok(p) => p,
+        Err(why) => {
+            tell(engine, realm, &w, why, true, now)?;
+            None
+        }
+    };
+    let asks = prepared.as_ref().is_some_and(|p| p.asks);
+    if let Some(Prepared { actor, op, input, rehearsed: true, .. }) = prepared.clone() {
+        // Everything is checked and worked out as always, and then nothing of it is kept.
+        let preview = Request { actor, op, input, key: None, expect: None, preview: true };
+        match engine.run(realm, preview, now) {
+            Ok(r) => tell(engine, realm, &w, format!("{REHEARSED} {}", shown(&r.output)), false, now)?,
+            Err(Fault::Refused(r)) => tell(engine, realm, &w, refusal(r), true, now)?,
+            Err(e) => return Err(e),
+        }
+    } else if let Some(Prepared { actor, op, input, .. }) = prepared {
+        let name = op.clone();
         let request = Request { actor, op, input, key: None, expect: None, preview: false };
-        let (before, after) = (w.clone(), w.clone());
+        let (before, after, asks) = (w.clone(), w.clone(), asks);
         let done = engine.run_within(
             realm,
             request,
             now,
             move |tx| allowed(tx, &before),
-            move |tx, output| work::did(tx, &after, &shown(output), false),
+            move |tx, output| {
+                if asks { people::asked(tx, &after, output) } else { work::did(tx, &after, &shown(output), false) }
+            },
         );
         let refused = match done {
             Ok(_) => None,
             Err(Fault::Refused(r)) => {
-                Some(if r.detail.is_null() { r.message } else { format!("{} {}", r.message, r.detail) })
+                if matches!(r.code, RefusalCode::Forbidden | RefusalCode::NeedsPerson) {
+                    let (w, op) = (w.clone(), name.clone());
+                    engine.system(realm, "agents.flag", now, move |tx| {
+                        if let Some((s, _)) = work::undone(tx, &w)? {
+                            flags::refused(tx, &s, &op)?;
+                        }
+                        Ok(Value::Null)
+                    })?;
+                }
+                Some(refusal(r))
             }
             // Not known whether it was committed. The wish is taken again, and finds out.
             Err(Fault::Store(e)) => return Err(Fault::Store(e)),
             Err(Fault::Broken(e)) => {
-                tell(engine, realm, &w, "Something is wrong inside Plumbline. Try another way.".into(), now)?;
+                tell(engine, realm, &w, "Something is wrong inside Plumbline. Try another way.".into(), true, now)?;
                 engine.finish_effect(realm, &wish, Value::Null, now)?;
                 return Err(Fault::Broken(e));
             }
         };
         if let Some(why) = refused {
-            tell(engine, realm, &w, why, now)?;
+            tell(engine, realm, &w, why, true, now)?;
         }
     }
     engine.finish_effect(realm, &wish, Value::Null, now)?;
     Ok(true)
 }
-fn tell(engine: &Engine, realm: &str, w: &Wish, why: String, now: u64) -> Result<(), Fault> {
+fn refusal(r: Refusal) -> String {
+    if r.detail.is_null() { r.message } else { format!("{} {}", r.message, r.detail) }
+}
+fn tell(engine: &Engine, realm: &str, w: &Wish, text: String, failed: bool, now: u64) -> Result<(), Fault> {
     let w = w.clone();
-    engine.system(realm, "agents.refused", now, move |tx| work::did(tx, &w, &why, true).map(|()| Value::Null))?;
+    engine.system(realm, "agents.told", now, move |tx| work::did(tx, &w, &text, failed).map(|()| Value::Null))?;
     Ok(())
 }
 fn shown(output: &Value) -> String {
@@ -56,16 +90,37 @@ fn shown(output: &Value) -> String {
     }
 }
 
-fn prepare(v: &View, w: &Wish) -> Result<Option<(Actor, String, Value)>, Fault> {
-    let Some((s, what)) = work::undone(v, w)? else { return Ok(None) };
-    let Some(actor) = work::actor(v, &s)? else { return Ok(None) };
+/// Who does what with which input.
+#[derive(Clone)]
+struct Prepared {
+    actor: Actor,
+    op: String,
+    input: Value,
+    /// Nothing of it is kept.
+    rehearsed: bool,
+    /// People are asked, and the agent hears the answer.
+    asks: bool,
+}
+/// What is to be done, or in words why it cannot be.
+fn prepare(v: &View, w: &Wish) -> Result<Result<Option<Prepared>, String>, Fault> {
+    let Some((s, what)) = work::undone(v, w)? else { return Ok(Ok(None)) };
+    let Some(mut actor) = work::actor(v, &s)? else { return Ok(Ok(None)) };
+    if what.name == people::TOOL {
+        // Any agent may ask in the discussion of its own run, whatever else it was given.
+        (actor.caps, actor.when_untrusted) = (Vec::new(), None);
+        let input = people::question(v, &s, &what)?;
+        return Ok(
+            input.map(|input| Some(Prepared { actor, op: people::ASK.into(), input, rehearsed: false, asks: true }))
+        );
+    }
     let op = what.input["operation"].as_str().unwrap_or_default().to_owned();
     let input = match &what.input["input"] {
         // Some models write the input as text.
         Value::String(t) => serde_json::from_str(t).unwrap_or(Value::Null),
         v => v.clone(),
     };
-    Ok(Some((actor, op, input)))
+    let changes = v.registry().ops.get(op.as_str()).is_some_and(|o| !o.is_query());
+    Ok(Ok(Some(Prepared { actor, op, input, rehearsed: s.rehearses && changes, asks: false })))
 }
 
 /// The last moment to call it off, because the run was stopped. What the agent may do is checked by

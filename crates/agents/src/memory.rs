@@ -53,7 +53,7 @@ pub struct Entry {
     /// The run it was learned in.
     pub run: String,
     /// The person who last changed what it says, if one did.
-    pub corrected_by: Option<String>,
+    pub corrected_by: Option<kernel::Author>,
     pub at: u64,
     pub seq: u64,
 }
@@ -384,16 +384,15 @@ impl Command for Correct {
         if text.is_empty() || text.len() > LONGEST {
             return Err(Fault::invalid("Give a text of up to 2,000 characters."));
         }
-        let me = tx.actor().member.clone();
         text.clone_into(&mut e.text);
         // These are the words of a person who may decide about it. Of a program that acts for one,
         // nobody knows whose words they are.
         if e.untrusted && tx.actor().in_person {
-            e.accepted = Some(AcceptedBy { member: me.clone(), at: tx.now() });
+            e.accepted = Some(AcceptedBy { member: tx.actor().member.clone(), at: tx.now() });
         } else {
             e.accepted = None;
         }
-        e.corrected_by = Some(me);
+        e.corrected_by = Some(tx.actor().author());
         tx.as_system("whether they may was decided above", |tx| tx.put(&e))?;
         changed(tx, &e.agent)?;
         Ok(e)

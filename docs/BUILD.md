@@ -58,6 +58,10 @@ The rules for the merge queue, leases through review (TKT-24), and run states ar
 7. When the area is finished, promise its operations with `cargo xtask promise <area>`. From then on a change that breaks programs fails the checks. To end an operation, put it in `docs/api/leaving.json` and keep it for a year.
 8. Land it with `scripts/land.sh`.
 
+## Changing what is stored
+
+Tests read records that earlier releases stored, and fail if a change loses them. The message says what to do: usually `#[serde(default)]` on a new field, or `Registry::put_again` for a new index. Never edit or remove lines in `crates/sim/stored`. Before a release, `scripts/keep_stored.py` adds what is new.
+
 ## Recordings
 
 People watch these to decide whether to believe us, so they have to be easy to follow. One script is both a fast test and a film:
@@ -92,6 +96,7 @@ scripts/check.sh            # everything
 scripts/check.sh rust web   # some of it
 scripts/land.sh 12          # check what pull request 12 touches, and merge it
 scripts/land.sh 12 rust e2e # the same with these checks
+scripts/land.sh 12 none     # when you just ran what it needs yourself
 ```
 
 Everything runs on your own machine. There is no CI at GitHub, no line, and nobody to wait for.
@@ -100,7 +105,7 @@ Everything runs on your own machine. There is no CI at GitHub, no line, and nobo
 - **`e2e` only runs when you name it.** When you change a screen, run its own scripts first, or name `e2e`.
 - **Main can break when two changes meet.** All checks run on main again and again, and what they find is fixed there. That never stops you from merging: when a check fails and main fails it too, name only the other checks.
 - **With `REUSE=1` a check is not repeated on files it already passed on.** `kani` and the models and proofs in `spec` are slow and read few files, listed in `reads` in `scripts/check.sh`. If you make one of them read something else, add it there, or a change to it could go unchecked.
-- **`postgres` and `e2e` run alone**, because they wait for real time to pass. The rest run side by side. `speed` measures 1,000 claims and only runs when named.
+- **`postgres` and `e2e` run alone**, because they wait for real time to pass. The rest run side by side. `speed` measures 1,000 claims and only runs when named. So does `install`, which needs Docker: name it after changing `deploy/` or `docs/OPERATE.md`. And `systems`, which tries the command line program for Windows with Wine and compiles it for macOS: name it after changing `crates/cli`.
 
 The scripts enter one pinned environment by themselves when Nix is installed. For a shell in it, run `nix develop`. The first time takes about a minute.
 

@@ -1,7 +1,7 @@
 // What a team's past weeks say. Every number opens the tickets behind it (PLAN-14).
 import { type ReactNode, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import type { Figure, Ops, Week } from "../../api/ops.gen";
 import { duration, number, plural, t } from "../../text";
 import { Loaded, Menu, Notice, Section, Time } from "../../ui";
@@ -190,7 +190,7 @@ export function Insights(p: { team: string }) {
   const { of } = useParams();
   const go = useNavigate();
   const [weeks, setWeeks] = useState(12);
-  const projects = useRead("projects.list", { team: p.team }).data?.items.map((s) => s.project) ?? [];
+  const projects = useAll("projects.list", { team: p.team }).data?.items.map((s) => s.project) ?? [];
   const project = projects.find((x) => x.id === of);
   const read = useRead("insights.team", { team: p.team, weeks, project: of ?? null });
   const to = (id?: string) => void go(`/plans/insights/${p.team}${id ? `/${id}` : ""}`);

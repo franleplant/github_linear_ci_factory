@@ -111,7 +111,12 @@ impl Working {
             self.settle(tx)?;
             let (row, now) = (self.row(), self.now(tx.now()));
             match rule::next(&row, now) {
-                Next::Land => self.land(tx)?,
+                // It waits for a run, and is looked at again when that ends.
+                Next::Land => {
+                    if !self.land(tx)? {
+                        break;
+                    }
+                }
                 Next::Remove(i) => self.fail(tx, i)?,
                 Next::Split { group, keep } => self.split(tx, group, keep)?,
                 Next::Test(i) => self.begin(tx, i)?,
@@ -185,6 +190,7 @@ impl Working {
         for i in 0..self.groups.len() {
             let g = &mut self.groups[i];
             if g.begun && g.ended.is_none() {
+                prove(tx, g, self.line.settings.retries)?;
                 if g.verdict(self.line.settings.retries) == Verdict::Testing && g.until <= tx.now() {
                     g.trouble = Some(Trouble::TimedOut);
                 }
@@ -240,6 +246,11 @@ impl Working {
         for id in self.groups.iter().flat_map(|g| &g.entries).filter(|e| !entries.contains(e)) {
             ahead.extend(entry(tx, id)?.ids());
         }
+        let mut pulls = ahead.clone();
+        for id in &entries {
+            pulls.extend(entry(tx, id)?.ids());
+        }
+        let redefined = build::redefined(tx, &self.repo, &self.line.branch, commit, &pulls)?;
         let t = Test {
             id: tx.new_id(),
             repo: self.repo.id.clone(),
@@ -260,6 +271,8 @@ impl Working {
             asks: false,
             rest_of: None,
             untrusted,
+            proving: false,
+            redefined,
             cost: 0,
         };
         gate::keep_made(tx, &self.repo, &t.kept_as(), Some(commit), untrusted)?;
@@ -273,6 +286,8 @@ impl Working {
         let g = &mut self.groups[i];
         g.checks = build::checks_for(tx, g, needs)?;
         g.begun = true;
+        // Checks that passed before on these contents are not run again, but this may have to be.
+        g.proving = g.verdict(self.line.settings.retries) == Verdict::Passed && !build::unproved(tx, g)?.is_empty();
         g.at = tx.now();
         g.until = tx.now().saturating_add(minutes * MINUTE);
         let mut pulls = Vec::new();
@@ -331,6 +346,7 @@ impl Working {
             ended: old.ended,
             passed: old.passed,
             rest_of: Some(root),
+            redefined: old.redefined.clone(),
             ..b
         };
         self.groups.insert(i, a);
@@ -444,6 +460,10 @@ impl Working {
                 };
                 (Cause::TimedOut, text, waiting, vec![])
             }
+            Some(Trouble::Evidence { why }) => {
+                let text = format!("Evidence that {branch} asks for is missing on what would have been on it. {why}");
+                (Cause::Policy, text, vec![], vec![])
+            }
             Some(Trouble::Refused { why }) => (Cause::Policy, why.clone(), vec![], vec![]),
             None if t.checks.iter().all(|c| c.verdict(self.retries()) != Verdict::Failed || c.left_out().is_some()) => {
                 let cases = t.checks.iter().filter_map(Check::left_out).flatten().cloned().collect();
@@ -472,13 +492,14 @@ impl Working {
     }
     /// The first group reaches the branch, in one move to the commit that was tested. Everything
     /// the policy asks is confirmed again in this same commit (G1, G2, MQ-7).
-    fn land(&mut self, tx: &mut Tx) -> Result<(), Fault> {
+    /// Gives false if it has to wait.
+    fn land(&mut self, tx: &mut Tx) -> Result<bool, Fault> {
         let t = self.groups[0].clone();
         let mut leave = Vec::new();
         let mut entries = Vec::new();
         for id in &t.entries {
             let e = entry(tx, id)?;
-            match build::confirm(tx, &e)? {
+            match build::confirm(tx, &e, Some(t.commit))? {
                 Ok(all) => entries.push((e, all)),
                 Err(why) => leave.push((id.clone(), why)),
             }
@@ -487,20 +508,22 @@ impl Working {
             for (id, why) in leave {
                 self.take_out(tx, &id, removal(Cause::Policy, why))?;
             }
-            return Ok(());
+            return Ok(true);
         }
         for c in &t.checks {
             let at = c.tries.iter().find(|t| t.passed).map_or(tx.now(), |t| t.at);
             // Something failed for one of them in the meantime, in some other run.
             match build::judge(tx, &t, &c.name, &c.passed_in().unwrap_or_default(), at)? {
                 build::Pass::Counts => {}
-                build::Pass::Awaited => return Ok(()),
+                build::Pass::Awaited => return Ok(false),
                 build::Pass::Again | build::Pass::Failed(_) => {
-                    return self.dissolve(tx, 0, "A test that failed before has to pass first.");
+                    self.dissolve(tx, 0, "A test that failed before has to pass first.")?;
+                    return Ok(true);
                 }
                 build::Pass::Untried(id, cases) => {
                     let why = untried(std::slice::from_ref(&c.name), cases);
-                    return self.take_out(tx, &id, Removal { test: Some(t.id.clone()), ..why });
+                    self.take_out(tx, &id, Removal { test: Some(t.id.clone()), ..why })?;
+                    return Ok(true);
                 }
             }
         }
@@ -512,8 +535,13 @@ impl Working {
             }
         }
         for c in &t.checks {
+            // What another service reported is kept as that, and never as a result of our own (CI-19).
+            if code::checks::unlabelled(&c.name).is_some() {
+                continue;
+            }
             // A pass on exactly these contents stays one, whatever ran on them since (MQ-5).
-            if !code::checks::not_passed(tx, &self.repo, t.tree, std::slice::from_ref(&c.name))?.is_empty() {
+            let known = (self.repo.id.clone(), t.tree.to_string(), c.name.clone());
+            if tx.get::<code::checks::CheckResult>(&known)?.is_none_or(|r| !r.passed) {
                 code::checks::report(tx, &self.repo, t.tree, &c.name, true, &c.passed_in().unwrap_or_default())?;
             }
         }
@@ -522,7 +550,7 @@ impl Working {
             Ok(()) => {}
             Err(Fault::Refused(r)) => {
                 self.groups[0].trouble = Some(Trouble::Refused { why: r.message });
-                return Ok(());
+                return Ok(true);
             }
             Err(e) => return Err(e),
         }
@@ -545,6 +573,7 @@ impl Working {
                 }));
                 let landed = Landed {
                     commit: part.commit,
+                    tested: Some(t.commit),
                     before: part.before,
                     method: s.method,
                     by: e.by.author(),
@@ -573,7 +602,7 @@ impl Working {
         gate::keep_made(tx, &self.repo, &t.kept_as(), None, None)?;
         tx.put(&t)?;
         self.groups.remove(0);
-        Ok(())
+        Ok(true)
     }
     /// What several pull requests have together: a rule has its approvals if each of them has.
     fn together(
@@ -734,6 +763,28 @@ fn untried(checks: &[String], cases: Vec<String>) -> Removal {
     );
     Removal { about: cases, ..removal(Cause::Untried, text) }
 }
+/// Finds out whether a group whose checks passed still waits for evidence about what it tests, or
+/// will not get it any more (MQ-2).
+fn prove(tx: &mut Tx, g: &mut Test, retries: u32) -> Result<(), Fault> {
+    let waited = std::mem::take(&mut g.proving);
+    if g.verdict(retries) != Verdict::Passed {
+        return Ok(());
+    }
+    let missing = build::unproved(tx, g)?;
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let commit = g.commit.to_string();
+    // Runs begin only once whoever asked for them is done, which is after this commit.
+    let coming =
+        (waited && g.at == tx.now()) || others_runs(tx, g)?.is_empty() || (others(tx)?.busy)(tx, &g.repo, &commit)?;
+    if coming && tx.now() < g.until {
+        g.proving = true;
+    } else {
+        g.trouble = Some(Trouble::Evidence { why: missing.join(" ") });
+    }
+    Ok(())
+}
 /// Ends a test that has a result, and gives whether it passed.
 pub(crate) fn settle_test(tx: &mut Tx, t: &mut Test, retries: u32) -> Result<Option<bool>, Fault> {
     let passed = match t.verdict(retries) {
@@ -856,9 +907,10 @@ pub(crate) fn drop_entry(tx: &mut Tx, e: &Entry, why: Removal) -> Result<(), Fau
     look_soon(tx, &e.repo, &e.branch)
 }
 
-/// Takes an entry out as soon as it could not land any more, instead of when its turn comes.
-fn recheck(tx: &mut Tx, e: &Entry) -> Result<(), Fault> {
-    match build::confirm(tx, e)? {
+/// Takes an entry out as soon as it could not land any more, instead of when its turn comes. Other
+/// areas call this when something they hold a pull request up for changes.
+pub fn recheck(tx: &mut Tx, e: &Entry) -> Result<(), Fault> {
+    match build::confirm(tx, e, None)? {
         Ok(_) => Ok(()),
         Err(why) => drop_entry(tx, e, removal(Cause::Policy, why)),
     }
@@ -901,6 +953,8 @@ pub fn result(tx: &mut Tx, repo: &str, commit: &str, check: &str, passed: bool, 
             let repo = change::repo(tx, &t.repo)?;
             code::checks::report(tx, &repo, t.tree, check, true, run)?;
         }
+        // Said in this same commit, so that nobody is told in between that it merges now.
+        t.proving = !t.asks && t.verdict(retries) == Verdict::Passed && !build::unproved(tx, &t)?.is_empty();
         tx.put(&t)?;
         if unreliable {
             let e = Unreliable {
@@ -912,6 +966,19 @@ pub fn result(tx: &mut Tx, repo: &str, commit: &str, check: &str, passed: bool, 
             };
             tx.emit(&scope, &t.subject(), &e)?;
         }
+        look_soon(tx, &t.repo, &t.branch)?;
+    }
+    Ok(())
+}
+/// Another service said something about contents that a test may be waiting for.
+fn reported(tx: &mut Tx, repo: &str, tree: &str, check: &str) -> Result<(), Fault> {
+    let mut all = tx.by::<Test>("tree", &(repo, tree), None, usize::MAX)?.items;
+    all.retain(|t| t.ended.is_none());
+    for mut t in all {
+        let now = build::reported(tx, &t, check.to_owned())?;
+        let Some(c) = t.checks.iter_mut().find(|c| c.name == check) else { continue };
+        *c = now;
+        tx.put(&t)?;
         look_soon(tx, &t.repo, &t.branch)?;
     }
     Ok(())
@@ -935,6 +1002,10 @@ pub fn run_ended(tx: &mut Tx, run: &str) -> Result<(), Fault> {
     }
     // Of several tests of one commit, only the latest says what it cost.
     let all = tx.by::<Test>("commit", &(&r.repo, &r.commit), None, usize::MAX)?.items;
+    // One that is done may still wait for this run before it lands.
+    for (repo, branch) in all.iter().map(|t| (&t.repo, &t.branch)).collect::<BTreeSet<_>>() {
+        look_soon(tx, repo, branch)?;
+    }
     if let Some(mut t) = all.into_iter().max_by_key(|t| t.at) {
         t.cost = (others(tx)?.cost)(tx, &r.repo, &r.commit)?;
         tx.put(&t)?;
@@ -1022,6 +1093,9 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         "check.finished" => {
             let Some(run) = e.data["run"].as_str() else { return Ok(()) };
             result(tx, &text("repo"), &text("commit"), &text("name"), e.data["passed"] == true, run)
+        }
+        "check.reported" if code::checks::unlabelled(&text("check")).is_some() => {
+            reported(tx, &text("repo"), &text("tree"), &text("check"))
         }
         "run.finished" => run_ended(tx, &text("run")),
         _ => Ok(()),

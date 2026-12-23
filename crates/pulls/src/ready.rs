@@ -4,7 +4,7 @@
 use crate::change::{self, Landing};
 use crate::count::{self, Discounted};
 use crate::model::*;
-use crate::others::{Unmet, others};
+use crate::others::{About, Unmet, others};
 use code::Repo;
 use code::checks::CheckResult;
 use code::gate::{self, Merge, Need, Through};
@@ -39,6 +39,10 @@ pub enum What {
     Evidence,
     Rules,
     Untrusted,
+    /// It was to merge under a policy, which does not cover it any more.
+    Policy,
+    /// Agents did something unusual in the work behind it, and a person has to look (FAC-30).
+    Flagged,
     Before,
     /// The branch takes changes only through the queue, and nothing runs one.
     Queue,
@@ -131,6 +135,8 @@ pub struct Asking {
     /// The merge queue asks, or someone who puts it in the queue. The queue tests what lands and
     /// gives its own commit to the gate.
     pub queue: bool,
+    /// The commit that the queue tested. What a run can repeat has to be shown about that one.
+    pub tested: Option<objects::Oid>,
 }
 
 fn item(what: What, waits: Waits, text: impl Into<String>) -> Item {
@@ -315,7 +321,12 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
     }
 
     // Evidence.
-    let evidence = (others(v)?.evidence)(v, p, &rules)?;
+    let about = match asking.tested {
+        Some(c) => About::Tested(c),
+        None if needs_queue || asking.queue => About::Queue,
+        None => About::Merge,
+    };
+    let evidence = (others(v)?.evidence)(v, p, &rules, about)?;
     for r in &rules {
         let unmet = evidence.unmet.get(&r.id).filter(|u| !u.is_empty());
         if unmet.is_none() {
@@ -336,8 +347,31 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
         }
     }
 
+    // The policy it merges under, if no person asked for that.
+    let under = p.auto.as_ref().and_then(|a| a.under.as_ref()).filter(|_| asking.unattended);
+    let policy = under.map(|u| crate::unattended::still(v, p, u, about)).transpose()?;
+    match &policy {
+        Some(Ok(l)) => {
+            let what = Condition::Unattended { policy: l.id.clone(), version: l.version, set_by: l.set_by.clone() };
+            met.push(Met { rule: None, what, waived: false });
+        }
+        Some(Err(why)) => items.push(
+            item(What::Policy, Waits::Writer, why.clone()).by("pulls.auto_merge", json!({ "pull": p.id, "on": true })),
+        ),
+        None => {}
+    }
+
+    // Nobody can waive this by merging: whoever may, decides about the flag, which is on record.
+    for flag in (others(v)?.flagged)(v, p)? {
+        let text = "Something that agents did in this work was flagged. A person has to look at it and decide.";
+        items.push(item(What::Flagged, Waits::Manager, text).by("flags.get", json!({ "flag": flag })));
+    }
+
     // Content from outside, and changes to the rules.
-    let allowed = || !on.is_empty() && on.iter().all(|r| r.rule.review.allow_untrusted);
+    let allowed = || match &policy {
+        Some(l) => l.as_ref().is_ok_and(|l| l.limits.allow_untrusted),
+        None => !on.is_empty() && on.iter().all(|r| r.rule.review.allow_untrusted),
+    };
     if let Some(why) = p.content.untrusted {
         if v.is_trusted(&repo.scope(), &p.content)? {
             let a = v.get::<kernel::trust::Acceptance>(&(repo.scope().0, p.content.hash.clone()))?;

@@ -89,6 +89,9 @@ test("tickets repeat on their days, and are flagged before they are late", { tag
   await expect(page.getByText("Paused")).toBeVisible();
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByText(/next on/)).toBeVisible();
+  await page.getByRole("link", { name: "Check that the backups can be restored" }).click();
+  await expect(page.getByRole("heading", { name: "Tickets it created" })).toBeVisible();
+  await expect(page.getByText("None yet.")).toBeVisible();
 
   await open(page, "tickets/help/workflow");
   await say(page, "The team also promises how soon it answers.");
@@ -125,7 +128,7 @@ test("many tickets are changed at once, from the keyboard", { tag: "@film" }, as
   await page.getByRole("menuitem", { name: "High" }).click();
   await expect(page.getByText("3 tickets changed")).toBeVisible();
   await expect(bar).toHaveCount(0);
-  await expect(page.locator(".row .tag", { hasText: "High" })).toHaveCount(3);
+  await expect(page.getByRole("img", { name: "High", exact: true })).toHaveCount(3);
 
   // One that cannot change keeps all of them as they are, and the choice is still there.
   const x = (await boss.use("tickets_list", { team: "garden" })).items;
