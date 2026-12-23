@@ -416,6 +416,58 @@ fn a_run_does_not_choose_who_approves_its_change() {
     assert!(o.needs(p).is_empty());
 }
 
+/// PR-6: an agent cannot bring its own reviewer, however generous the branch's rules are.
+#[test]
+fn an_agent_does_not_review_what_made_it_or_what_it_made() {
+    let o = Org::new();
+    let rule = json!({ "pattern": "main", "approvals": 2, "review": { "agents": "always", "same_sponsor": true } });
+    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule, "reason": "To try it" }));
+    let place = format!("repo:{}", o.repo);
+    let save = |who: &Actor, id: Option<&Actor>, name: &str| {
+        let text = format!("name = '{name}'\ninstructions = 'Help, says {}.'\n", who.member);
+        let mut i = json!({ "text": text });
+        if let Some(a) = id {
+            i["agent"] = json!(a.member);
+        }
+        let id_is_new = id.is_none();
+        let id = o.ok(who, "agents.save", i)["agent"]["id"].as_str().unwrap().to_owned();
+        if id_is_new {
+            o.ok(&o.boss, "access.give", json!({ "place": place, "to": { "member": id }, "level": "write" }));
+            // Only those who manage the organization can add agents.
+            if name.starts_with("Lead") || name == "Free" {
+                o.ok(&o.boss, "access.set_role", json!({ "member": id, "role": "admin" }));
+            }
+        }
+        Actor::member(&id, "web")
+    };
+    let lead = save(&o.boss, None, "Lead");
+    let below = save(&lead, None, "Lead below");
+    let [maker, other] = ["Maker", "Other"].map(|n| save(&lead, None, n));
+    let deep = save(&below, None, "Deep");
+    let [free, changed, also_free] = ["Free", "Changed", "Also free"].map(|n| save(&o.boss, None, n));
+    save(&lead, Some(&changed), "Changed");
+    // What a person writes later does not take it back.
+    save(&o.boss, Some(&changed), "Changed");
+
+    let (p, head) = o.propose(&maker, "one", json!({}));
+    let not = |who: &Actor| {
+        o.ok(who, "pulls.approve", json!({ "pull": p, "head": head }));
+        let all = o.get(p)["approvals"].as_array().unwrap().clone();
+        all.iter().find(|a| a["by"]["member"] == json!(who.member)).unwrap()["not"].clone()
+    };
+    for who in [&lead, &other, &deep, &changed] {
+        assert_eq!(not(who), "related");
+    }
+    assert_eq!(not(&free), Value::Null);
+    assert_eq!(o.needs(p), ["approvals"]);
+    // Reviewers have to be independent of each other too.
+    save(&free, None, "Helper of Free");
+    let q = save(&free, None, "Second of Free");
+    assert_eq!(not(&q), "related");
+    assert_eq!(not(&also_free), Value::Null);
+    assert!(o.needs(p).is_empty());
+}
+
 /// TKT-23: the branch of a held ticket is its holder's, whether the branch has a pull request or
 /// only the ticket's name.
 #[test]
