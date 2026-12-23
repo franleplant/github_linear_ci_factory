@@ -36,6 +36,21 @@ async function send(path: string, body: unknown, headers: Record<string, string>
   return answer;
 }
 
+/** Keeps a file as your own, to then use by its `id`. */
+export async function upload(file: File): Promise<Ops["files.put"]["output"]> {
+  let response: Response;
+  try {
+    response = await fetch(`/files/${org()}?name=${encodeURIComponent(file.name)}`, { method: "POST", body: file });
+  } catch {
+    throw new Refused(offline());
+  }
+  const answer: unknown = await response.json();
+  if (!response.ok) throw new Refused(answer as Refusal);
+  return answer as Ops["files.put"]["output"];
+}
+/** Where an image, a video or a download comes from. */
+export const fileUrl = (id: string): string => `/files/${org()}/${id}`;
+
 /** How to make a change. */
 export type Asking = {
   /** Repeating it with the same key has no further effect. */

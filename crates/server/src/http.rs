@@ -5,6 +5,7 @@
 //! - `GET /api/{org}/follow?after=n`: what happens after log position `n`, or from now on, as server-sent events.
 //! - `POST /mcp/{org}?areas=a,b`: Model Context Protocol.
 //! - `GET /api/catalog`: every operation and event.
+//! - `POST /files/{org}?name=…` with a file as the body, and `GET /files/{org}/{file}`. See [`crate::files`].
 //! - `POST /sign-in/{org}` with `{"token": …}` and `POST /sign-out`: the browser's cookie.
 
 use crate::{catalog, mcp, now};
@@ -26,7 +27,7 @@ use std::time::Duration;
 use tokio_stream::wrappers::ReceiverStream;
 use tower_http::services::{ServeDir, ServeFile};
 
-type Shared = Arc<Engine>;
+pub(crate) type Shared = Arc<Engine>;
 const COOKIE: &str = "session";
 
 pub fn router(engine: Shared, web: Option<&FilePath>) -> Router {
@@ -38,6 +39,7 @@ pub fn router(engine: Shared, web: Option<&FilePath>) -> Router {
         .route("/sign-in/{org}", post(sign_in))
         .route("/sign-out", post(|| async { with_cookie(json!({}), "", 0) }))
         .layer(DefaultBodyLimit::max(4 << 20))
+        .merge(crate::files::routes())
         .with_state(engine);
     match web {
         // Addresses inside the web app are its own to understand.
@@ -46,7 +48,7 @@ pub fn router(engine: Shared, web: Option<&FilePath>) -> Router {
     }
 }
 
-fn fault(f: Fault) -> Response {
+pub(crate) fn fault(f: Fault) -> Response {
     let (status, body) = match f {
         Fault::Refused(r) => {
             let status = match r.code {
@@ -78,15 +80,15 @@ fn fault(f: Fault) -> Response {
 }
 
 /// Runs blocking work away from the threads that serve connections.
-async fn work<T: Send + 'static>(f: impl FnOnce() -> Result<T, Fault> + Send + 'static) -> Result<T, Fault> {
+pub(crate) async fn work<T: Send + 'static>(f: impl FnOnce() -> Result<T, Fault> + Send + 'static) -> Result<T, Fault> {
     tokio::task::spawn_blocking(f).await.unwrap_or_else(|e| Err(Fault::Broken(e.to_string())))
 }
 
-fn text<'a>(h: &'a HeaderMap, name: &str) -> Option<&'a str> {
+pub(crate) fn text<'a>(h: &'a HeaderMap, name: &str) -> Option<&'a str> {
     h.get(name).and_then(|v| v.to_str().ok())
 }
 
-async fn who(e: &Shared, org: &str, h: &HeaderMap, bearer_route: &'static str) -> Result<Actor, Fault> {
+pub(crate) async fn who(e: &Shared, org: &str, h: &HeaderMap, bearer_route: &'static str) -> Result<Actor, Fault> {
     let bearer = text(h, "authorization").and_then(|v| v.strip_prefix("Bearer "));
     let cookie = text(h, "cookie")
         .into_iter()
