@@ -199,7 +199,7 @@ export function Content(p: { m: MessageShown }) {
           {t("About a part of this")}
         </Link>
       )}
-      {m.decision ? <DecisionCard id={m.decision} /> : text && <Said text={text} />}
+      {m.decision ? <DecisionCard id={m.decision} /> : text && <Said text={text} lines />}
       {progress && (
         <StatusMark mark={progress[0]} tone={progress[1]}>
           <span dir="auto">{m.progress?.note || progress[2]}</span>
