@@ -1,11 +1,13 @@
 //! The whole product as one registry. Adding an area is one line here and one in `Cargo.toml`.
 
 mod checks;
+mod evidence;
 mod guidance;
 mod guides;
 mod inbox;
 mod pulls;
 mod queue;
+pub use evidence::links;
 mod waits;
 
 use agents::hands::Library;
@@ -32,6 +34,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(pulls::merged())
         .with(Repositories(Arc::new(checks::Trust)))
         .with(Library(Arc::new(guides::InCode)))
+        .with(links())
         .with(pulls::others())
         .with(queue::others())
         .with(code::gate::Guard(pulls::may_push))
@@ -51,6 +54,8 @@ pub fn registry() -> Registry {
     let r = tickets::register(r);
     let r = code::register(r);
     let r = pulls::connect(::pulls::register(r));
+    let r = r.reaction(checks::on_branch).reaction(checks::on_check);
+    let r = evidence::connect(::evidence::register(r));
     let r = r.reaction(checks::on_branch).reaction(checks::on_repository).reaction(checks::on_check);
     // Before the queue hears that a run ended and starts it again.
     let r = queue::connect(r);

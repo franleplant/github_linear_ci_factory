@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Order 1042</title>
+<link rel="stylesheet" href="shop.css">
+<main>
+  <h1>Order 1042</h1>
+  <dl><dt>Paid</dt><dd>42.00</dd></dl>
+  <button id="back">Refund this order</button>
+  <p id="says" role="status"></p>
+</main>
+<script>
+  back.onclick = () => {
+    back.disabled = true;
+    says.textContent = "Refunded";
+  };
+</script>
+</html>
