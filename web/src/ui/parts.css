@@ -170,7 +170,7 @@ a.row-main:focus-visible { outline: none; }
 .object .columns:has(aside:empty) { grid-template-columns: minmax(0, 1fr); }
 /* Its title, state and tabs stay in view. What is above the title scrolls away. */
 .object[data-sticky="true"] > header { position: sticky; z-index: 5; inset-block-start: -32px; background: var(--bg); }
-.object > header > .tabs { flex-basis: 100%; }
+.object > header > .tabs { flex-basis: 100%; margin-inline: -10px; margin-block-end: calc(-1 * var(--s2)); }
 /* Beside the title, and so still there when the line above it has scrolled away. */
 .object[data-sticky="true"] > header > .actions { margin-block-start: 26px; }
 html:has(.object[data-sticky="true"]) { scroll-padding-block: 165px 40px; }
@@ -327,6 +327,26 @@ img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit
   .ticket-rows .ticket-state { grid-column: -4 / -3; grid-row: 2; }
   .ticket-rows .ticket-who { grid-column: -3 / -1; grid-row: 2; justify-self: end; }
   .ticket-rows :is(.priority, .ticket-criteria) { display: none; }
+}
+/* Pull requests, likewise. */
+.pull-rows > .row { display: grid; grid-template-columns: 40px minmax(0, 1fr) minmax(0, 112px) 190px 140px 48px; column-gap: var(--s3); }
+.pull-rows > .row + .row::before { content: none; }
+.pull-rows .row > .mono { inline-size: auto; }
+.pull-title { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s3); min-inline-size: 0; }
+.pull-title > .row-main { flex: 0 1 auto; min-inline-size: 0; }
+.pull-repo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pull-by { min-inline-size: 0; }
+.pull-age { text-align: end; white-space: nowrap; }
+@media (max-width: 1000px) {
+  .pull-rows > .row { grid-template-columns: auto auto auto minmax(0, 1fr) auto; gap: 2px var(--s2); padding-block: 9px; font-size: var(--small); }
+  .pull-rows > .row > * { margin: 0; }
+  .pull-rows > .row + .row::before { content: ""; }
+  .pull-title { grid-column: 1 / 5; grid-row: 1; font-size: var(--body); }
+  .pull-age { grid-column: 5; grid-row: 1; align-self: start; padding-block-start: 2px; }
+  .pull-rows .row > .mono:first-child { grid-column: 1; grid-row: 2; }
+  .pull-rows .row > .status { grid-column: 3; grid-row: 2; }
+  .pull-rows .row > .pull-by { grid-column: 1 / -1; grid-row: 3; }
+  .pull-rows .row > .pull-repo { grid-column: 2; grid-row: 2; max-inline-size: 14ch; }
 }
 .ticket-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
 .chosen { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }

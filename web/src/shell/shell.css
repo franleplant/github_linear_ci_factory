@@ -25,7 +25,7 @@
 .side .inside { margin-block-start: calc(-1 * var(--s2)); }
 .inside-top { display: none; }
 .everything { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: var(--s5) var(--s6); align-items: start; }
-.everything-list { list-style: none; padding: 0; }
+.everything-list { list-style: none; padding: 0; margin-inline: calc(-1 * var(--s2)); }
 .everything-list button { border: 0; padding: 0; background: none; text-align: start; cursor: pointer; }
 .everything-find { inline-size: min(360px, 100%); }
 
