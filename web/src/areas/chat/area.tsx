@@ -14,6 +14,8 @@ export const chat: Area = {
   key: "c",
   page: Chat,
   discussion: Discussion,
+  // The same as in `crates/app/src/objects.rs`, which says who can read each.
+  discusses: ["ticket", "proposal", "template"],
   kinds: [
     {
       kind: "channel",

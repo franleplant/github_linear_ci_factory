@@ -44,6 +44,8 @@ export type Area = {
   connected?: (subject: string) => Promise<Connection[]>;
   /** The conversation about an object. Chat gives this for all of them (CHAT-6). */
   discussion?: ComponentType<{ subject: string }>;
+  /** The kinds that have a conversation. A page of any other kind shows none. */
+  discusses?: string[];
 };
 
 /** Every area, given by the shell. Shared parts read it from here, since areas themselves use shared parts. */

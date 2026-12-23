@@ -1,7 +1,5 @@
 //! The whole product as one registry. Adding an area is one line here and one in `Cargo.toml`.
 
-mod objects;
-
 use files::store::Files;
 use kernel::Engine;
 pub use kernel::Registry;
@@ -16,12 +14,14 @@ pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
 pub fn registry() -> Registry {
     let r = Registry::default();
     let r = access::register(r);
+    let r = chat::register::<objects::Product>(r);
     let r = files::register(r);
     let r = tickets::register(r);
     let r = code::register(r);
-    let r = workflows::register(r);
-    chat::register::<objects::Product>(r)
+    workflows::register(r)
 }
+
+mod objects;
 
 #[cfg(test)]
 mod tests {

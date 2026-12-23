@@ -5,7 +5,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 pub mod access;
-pub mod chat;
 pub mod code;
 pub mod contract;
 pub mod faults;
@@ -14,3 +13,5 @@ pub mod runs;
 pub mod tickets;
 pub mod trust;
 pub mod world;
+
+pub mod chat;
