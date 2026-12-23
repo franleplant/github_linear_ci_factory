@@ -16,7 +16,7 @@
 .paper .cm-editor .cm-placeholder { color: var(--muted); }
 .paper .cm-editor .cm-selectionBackground, .paper .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: var(--chalk-soft); }
 .paper .cm-editor .h { padding-block-start: var(--s4); font-weight: 640; line-height: 1.35; }
-.paper .cm-editor .h1 { font-size: var(--title); letter-spacing: -0.015em; }
+.paper .cm-editor .h1 { font-size: var(--title); font-stretch: 88%; letter-spacing: -0.015em; }
 .paper .cm-editor .h2 { font-size: var(--large); }
 .paper .as-em { font-style: italic; }
 .paper .as-strong { font-weight: 640; }

@@ -2,35 +2,28 @@
   The visual language. docs/INTERFACE.md explains it. Areas use these names and never raw colors
   or sizes, and `web/check/text.ts` fails on both.
 
-  Nacre: what a pearl is made of. The ground is still, text is ink, and one material, the film
-  that light makes on a shell, shows where you are. Green, amber and red only ever mean a state.
+  Plaster and graphite for almost everything, and one color, the blue of a snapped chalk line,
+  for where you are and what is alive. Green, amber and red only ever mean a state.
 */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#e6e4eb, #0d0b11);
-  --surface: light-dark(#f4f2f7, #1b1822);
-  --raised: light-dark(#fbfafc, #231f2c);
-  --sunk: light-dark(#dad7e2, #28242f);
-  --line: light-dark(#cfcbd9, #322d3c);
-  --edge: light-dark(#7d758b, #7f778d);
-  --text: light-dark(#17131f, #f2eff6);
-  --muted: light-dark(#544c61, #b0a8bd);
-  /* The film, where it has to be one color: focus, a line, a word about what is alive. */
-  --chalk: light-dark(#5a32c8, #c5b8ff);
-  --chalk-soft: light-dark(#d9d1f4, #30284c);
-  --film: linear-gradient(105deg, #cbe8da, #d2d8fb 45%, #f1cde4 78%, #f6e5c2);
-  --on-film: #17131f;
-  /* The film on something round and solid. */
-  --pearl: radial-gradient(circle at 35% 25%, #fff 0 8%, #fff0 36%), radial-gradient(circle at 62% 80%, #17131f55, #17131f00 60%), conic-gradient(from 210deg, #f7c9d9, #c9e6d6, #cfd6fb, #f6e3b4, #e8c4ef, #bfe7ea, #f7c9d9);
-  /* Laid over a pearl that carries a word. */
-  --pearl-clear: radial-gradient(closest-side, #f6f3fae6 35%, #f6f3fa00 85%);
-  --on-text: light-dark(#ffffff, #0d0b11);
-  --good: light-dark(#0f5c36, #7fdcab);
-  --good-soft: light-dark(#cbe8d8, #14352a);
-  --warn: light-dark(#6b4500, #f0c063);
-  --warn-soft: light-dark(#f3e2bb, #3a2c10);
-  --bad: light-dark(#a11f0d, #ff9682);
-  --bad-soft: light-dark(#f7d5cd, #431c18);
+  --bg: light-dark(#f4f5f4, #101213);
+  --surface: light-dark(#ffffff, #17191b);
+  --raised: light-dark(#ffffff, #1f2224);
+  --sunk: light-dark(#eaecea, #0b0d0e);
+  --line: light-dark(#dcdfdc, #2a2e30);
+  --edge: light-dark(#868d88, #6d7579);
+  --text: light-dark(#16191a, #e9ecea);
+  --muted: light-dark(#58605c, #9aa3a0);
+  --chalk: light-dark(#2443d0, #8ea6ff);
+  --chalk-soft: light-dark(#e3e8fb, #1c2546);
+  --on-text: light-dark(#ffffff, #101213);
+  --good: light-dark(#17693b, #6fcf97);
+  --good-soft: light-dark(#def0e4, #14301f);
+  --warn: light-dark(#7d5200, #e5b454);
+  --warn-soft: light-dark(#f7ebd0, #33270c);
+  --bad: light-dark(#b0281a, #ff9582);
+  --bad-soft: light-dark(#fae3df, #3c1814);
   /* Code. Quiet, so that a mark on a line is what stands out. */
   --code-foreground: var(--text);
   --code-token-keyword: light-dark(#7a3a78, #d3a6d8);
@@ -42,16 +35,16 @@
   --code-token-punctuation: var(--muted);
   --code-token-comment: var(--muted);
   --code-token-link: light-dark(#0f5a68, #8ccbd8);
-  --shadow: 0 0 #0000;
-  --lift: 0 2px 8px rgb(0 0 0 / 0.08), 0 20px 60px rgb(0 0 0 / 0.26);
+  --shadow: light-dark(0 1px 2px rgb(22 25 26 / 0.06) , 0 0 #0000);
+  --lift: 0 2px 6px rgb(0 0 0 / 0.08), 0 18px 48px rgb(0 0 0 / 0.2);
 
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 36px; --s7: 56px;
-  --radius: 12px; --radius-large: 26px; --round: 999px;
+  --radius: 5px; --radius-large: 10px;
   /* Controls and rows. Fingers get more room, below. */
-  --control: 34px; --row: 46px;
+  --control: 30px; --row: 38px;
 
-  --tiny: 0.75rem; --small: 0.8125rem; --body: 0.9375rem; --large: 1.25rem; --title: clamp(2.125rem, 1.5rem + 2vw, 3rem);
-  --font: "Geologica Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --tiny: 0.75rem; --small: 0.8125rem; --body: 0.875rem; --large: 1.0625rem; --title: 1.625rem;
+  --font: "Instrument Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
   --mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   --quick: 110ms; --settle: 220ms; --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -59,29 +52,19 @@
 [data-theme="light"] { color-scheme: light; }
 [data-theme="dark"] { color-scheme: dark; }
 @media (pointer: coarse) { :root { --control: 44px; --row: 52px; } }
-@media (max-width: 720px) { :root { --body: 1rem; --title: 2.125rem; } }
+@media (max-width: 720px) { :root { --body: 0.9375rem; --title: 1.375rem; } }
 
 * { box-sizing: border-box; margin: 0; }
 html { scroll-padding-block: 80px; }
-body { background: var(--bg); color: var(--text); font: 370 var(--body)/1.5 var(--font); font-synthesis: none; -webkit-font-smoothing: antialiased; }
+body { background: var(--bg); color: var(--text); font: 450 var(--body)/1.5 var(--font); font-synthesis: none; -webkit-font-smoothing: antialiased; }
 button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
-:focus-visible { outline: 2.5px solid var(--chalk); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--chalk); outline-offset: 2px; }
 a { color: inherit; text-underline-offset: 3px; text-decoration-color: var(--edge); }
 ::selection { background: var(--chalk-soft); }
-/* A title is large and light, so that it leads by its size and not by its weight. */
-h1 { font-size: var(--title); line-height: 1.06; font-weight: 260; letter-spacing: -0.035em; text-wrap: balance; overflow-wrap: anywhere; }
-h2 { font-size: var(--large); font-weight: 380; line-height: 1.25; letter-spacing: -0.012em; }
-h3 { font-size: var(--body); font-weight: 520; line-height: 1.4; }
-h4, h5, h6 { font-size: var(--body); font-weight: 520; }
-input[type="checkbox"], input[type="radio"] { appearance: none; display: inline-grid; place-items: center; flex: none; inline-size: 20px; block-size: 20px; border: 1.5px solid var(--edge); border-radius: 32%; background: var(--surface); cursor: pointer; }
-input[type="radio"] { border-radius: 50%; }
-input:is([type="checkbox"], [type="radio"]):checked { background: var(--text); border-color: var(--text); }
-input:is([type="checkbox"], [type="radio"]):disabled { opacity: 0.5; cursor: default; }
-input[type="checkbox"]:checked::before { content: ""; inline-size: 11px; block-size: 6px; border: solid var(--on-text); border-width: 0 0 2px 2px; transform: translateY(-1.5px) rotate(-45deg); }
-input[type="checkbox"]:indeterminate { background: var(--text); }
-input[type="checkbox"]:indeterminate::before { content: ""; inline-size: 9px; block-size: 2px; background: var(--on-text); }
-input[type="radio"]:checked::before { content: ""; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--on-text); }
-@media (forced-colors: active) { input[type="checkbox"], input[type="radio"] { appearance: auto; } }
+/* Titles are set a little narrow, like lettering on a drawing. */
+h1 { font-size: var(--title); line-height: 1.2; font-weight: 640; font-stretch: 88%; letter-spacing: -0.015em; text-wrap: balance; overflow-wrap: anywhere; }
+h2, h3 { font-size: var(--body); font-weight: 640; line-height: 1.4; }
+h4, h5, h6 { font-size: var(--body); font-weight: 600; }
 .muted { color: var(--muted); }
 .small { font-size: var(--small); }
 .mono { font-family: var(--mono); font-size: 0.9em; letter-spacing: -0.01em; }

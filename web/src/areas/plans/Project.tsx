@@ -6,7 +6,7 @@ import { Link, useParams } from "react-router";
 import { useAct, useRead } from "../../api/client";
 import type { Category, DelayCause, Forecast, Health, Ops, ProjectState } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Body, By, Day, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Reference, RefusalText, Said, Section, SelectField, Share, Side, StatusMark, TextField, Time, Who } from "../../ui";
+import { By, Day, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Reference, RefusalText, Said, Section, SelectField, Share, Side, StatusMark, TextField, Time, Who } from "../../ui";
 import { TicketRows, dayName, isClosed } from "../tickets/state";
 import { DocumentRows, NewDocument } from "../documents/Documents";
 import { ProjectFields, cleared, fieldsOf } from "./fields";
@@ -194,15 +194,6 @@ export function OneProject() {
               { name: t("Projects"), to: "/plans/projects" },
             ]}
             status={<Standing project={x} />}
-            body={
-              tickets.length > 0 && (
-                // As solid as the share of it that can be shown to be done, with its open tickets around it.
-                <Body
-                  core={{ id, name: x.name, solid: d.progress.percent / 100 }}
-                  parts={[...open, ...closed].map((k) => ({ id: k.id, name: k.title, solid: k.category === "done" ? 1 : k.category === "in_progress" || k.category === "in_review" ? 0.5 : 0.04, alive: k.category === "in_progress" }))}
-                />
-              )
-            }
             facts={<Late late={d.likely_late} />}
             actions={
                 <FormButton op="projects.edit" icon={<Pencil aria-hidden="true" />} editing={`project:${id}`} submit={t("Save")} input={(form) => ({ project: id, clear: cleared(form), ...fieldsOf(form) })}>

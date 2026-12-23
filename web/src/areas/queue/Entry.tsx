@@ -4,7 +4,7 @@ import { useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Ops, QueueNote, QueuePriority, QueueRow, QueueTestShown } from "../../api/ops.gen";
 import { fromServer, plural, rich, t } from "../../text";
-import { Act, Anchored, Body, By, Facts, FormButton, Loaded, ObjectPage, Reference, Section, SelectField, Side, StatusMark, TextField, Time } from "../../ui";
+import { Act, Anchored, By, Facts, FormButton, Loaded, ObjectPage, Reference, Section, SelectField, Side, StatusMark, TextField, Time } from "../../ui";
 import { Checks, EntryState, Expected, Place, VerdictMark, causes, lineAt, money, priorities, pullsNamed, short, titleOfEntry } from "./state";
 import "./queue.css";
 
@@ -195,19 +195,6 @@ function told(note: QueueNote, tests: QueueTestShown[]): ReactNode {
   return rich("Merged as {commit}", { commit: <span key="c" className="mono">{short(what.merged.commit)}</span> });
 }
 
-/** The entry and the checks of its latest test. A check that failed cracks off. */
-function EntryBody(p: { detail: Detail }) {
-  const { entry, tests } = p.detail;
-  const checks = tests[tests.length - 1]?.checks ?? [];
-  const solid = { untested: 0.04, testing: 0.3, passed: 0.8, failed: 0.8 };
-  return (
-    <Body
-      core={{ id: entry.id, name: titleOfEntry(p.detail), solid: entry.state === "merged" ? 1 : entry.state === "passed" ? 0.8 : 0.3, alive: entry.state === "testing" }}
-      parts={checks.map((c) => ({ id: c.name, name: c.unreliable ? t("{check}, unreliable", { check: c.name }) : c.name, solid: c.unreliable ? 0.4 : solid[c.verdict], broken: c.verdict === "failed", alive: c.verdict === "testing" }))}
-    />
-  );
-}
-
 function Shown(p: { detail: Detail }) {
   const { entry, tests, pulls, failed_before, limit } = p.detail;
   const queue = useRead("queue.get", { repo: entry.repo, branch: entry.branch }).data;
@@ -235,7 +222,6 @@ function Shown(p: { detail: Detail }) {
         </>
       }
       actions={<Actions row={p.detail} />}
-      body={<EntryBody detail={p.detail} />}
       side={
         <Side title={t("Details")}>
           <Facts
