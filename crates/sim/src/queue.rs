@@ -371,7 +371,8 @@ impl Sim {
             "checks": self.m.checks.iter().map(|c| CHECKS[*c]).collect::<Vec<_>>(),
             "method": if self.m.rebase { "rebase" } else { ["merge", "squash"][(self.m.seed % 2) as usize] },
         });
-        let input = json!({ "repo": self.repo, "id": old["rules"][0]["id"], "rule": rule });
+        let input =
+            json!({ "repo": self.repo, "id": old["rules"][0]["id"], "rule": rule, "reason": "We agreed on it." });
         self.ask(&self.boss.clone(), "code.set_rule", input, key).unwrap();
     }
     fn tests(&self) -> Vec<Test> {

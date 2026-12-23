@@ -67,7 +67,9 @@ impl Site {
         s
     }
     fn ask(&self, op: &str, input: Value) -> Result<Value, Fault> {
-        self.ask_as(&self.boss, op, input)
+        // Rules are set on screen, by a person.
+        let who = Actor { in_person: op.ends_with("_rule"), ..self.boss.clone() };
+        self.ask_as(&who, op, input)
     }
     fn ask_as(&self, who: &Actor, op: &str, input: Value) -> Result<Value, Fault> {
         world::ask(&self.engine, "acme", who, op, input, None, server::now()).map(|r| r.output)
@@ -275,7 +277,7 @@ fn a_fork_is_its_owners_and_keeps_up_with_the_original() {
     assert_eq!(ask("code.branches", json!({ "repo": "open" }))["items"].as_array().unwrap().len(), 1);
     // It gives them nothing else.
     for (op, input) in [
-        ("code.set_rule", json!({ "repo": "far-open", "rule": { "pattern": "main" } })),
+        ("code.set_rule", json!({ "repo": "far-open", "rule": { "pattern": "main" }, "reason": "We agreed on it." })),
         ("code.archive", json!({ "repo": "far-open" })),
         (
             "access.give",
@@ -373,7 +375,10 @@ fn a_mirror_follows_another_host_and_leaves_the_rest_alone() {
     assert!(e.contains("main is decided by localhost"), "{e}");
     assert!(d.try_git(&["push", "origin", "main:new"]).is_err());
     let rule = |pattern: &str| {
-        s.ask("code.set_rule", json!({ "repo": "down", "rule": { "pattern": pattern, "push": "nobody" } }))
+        s.ask(
+            "code.set_rule",
+            json!({ "repo": "down", "rule": { "pattern": pattern, "push": "nobody" }, "reason": "We agreed on it." }),
+        )
     };
     assert!(format!("{:?}", rule("main").unwrap_err()).contains("cannot be protected here"));
     rule("*").unwrap();
@@ -412,7 +417,7 @@ fn a_mirror_follows_another_host_and_leaves_the_rest_alone() {
     assert_eq!((&m["state"], &m["known"]), (&json!("in_step"), &json!(1)), "{m}");
     ask(
         "code.remove_rule",
-        json!({ "repo": "down", "id": ask("code.rules", json!({ "repo": "down" }))["rules"][0]["id"] }),
+        json!({ "repo": "down", "id": ask("code.rules", json!({ "repo": "down" }))["rules"][0]["id"], "reason": "We agreed on it." }),
     );
     d.git(&["push", "-q", "origin", "HEAD:ours"]);
     assert!(d.try_git(&["push", "-f", "origin", "main"]).is_err());
@@ -572,7 +577,8 @@ fn a_push_is_judged_by_the_rules_for_the_branch() {
     let first = a.commit("a", "a");
     a.git(&["remote", "add", "origin", &s.url("ada", "app")]);
     a.git(&["push", "-q", "origin", "main"]);
-    let rule = |r: Value| s.ask("code.set_rule", json!({ "repo": "app", "rule": r })).unwrap();
+    let rule =
+        |r: Value| s.ask("code.set_rule", json!({ "repo": "app", "rule": r, "reason": "We agreed on it." })).unwrap();
     rule(json!({ "pattern": "main", "checks": ["test"], "push": "writers" }));
 
     let second = a.commit("b", "b");
@@ -631,9 +637,9 @@ fn a_reported_check_counts_only_from_the_service_that_the_rule_names() {
     a.git(&["remote", "add", "origin", &s.url("ada", "app")]);
     a.git(&["push", "-q", "origin", "main"]);
     let rule = json!({ "pattern": "main", "reported": [{ "check": "licenses", "by": scanner }] });
-    s.ask("code.set_rule", json!({ "repo": "app", "rule": rule })).unwrap();
+    s.ask("code.set_rule", json!({ "repo": "app", "rule": rule, "reason": "We agreed on it." })).unwrap();
     let unknown = json!({ "pattern": "main", "reported": [{ "check": "licenses", "by": "nobody" }] });
-    assert!(s.ask("code.set_rule", json!({ "repo": "app", "rule": unknown })).is_err());
+    assert!(s.ask("code.set_rule", json!({ "repo": "app", "rule": unknown, "reason": "We agreed on it." })).is_err());
 
     let commit = a.commit("b", "b");
     let missing = "These checks have not passed on exactly this version: licenses (reported)";
@@ -702,7 +708,7 @@ fn owners_and_critical_code_come_from_files_in_the_repository() {
 
     // A rule asks for more where a change touches it, and not elsewhere.
     let rule = json!({ "pattern": "main", "push": "writers", "critical": { "approvals": 2 } });
-    s.ask("code.set_rule", json!({ "repo": "app", "rule": rule })).unwrap();
+    s.ask("code.set_rule", json!({ "repo": "app", "rule": rule, "reason": "We agreed on it." })).unwrap();
     a.git(&["remote", "set-url", "origin", &s.url("ada", "app")]);
     a.commit("src/pay.rs", &moved.replace("What it costs", "The price"));
     a.commit("docs/a.md", "b\n");
@@ -1453,7 +1459,7 @@ fn an_edit_on_screen_is_one_commit_that_git_finds_signed() {
         let said = says(edit(json!({ "from": now, "message": "No", "changes": changes })));
         assert!(said.contains(why), "{said}");
     }
-    let rules = json!({ "repo": "app", "rule": { "pattern": "main", "push": "nobody" } });
+    let rules = json!({ "repo": "app", "rule": { "pattern": "main", "push": "nobody" }, "reason": "We agreed on it." });
     s.ask("code.set_rule", rules).unwrap();
     let said = says(edit(json!({ "from": now, "message": "No", "changes": [add("d", "d")] })));
     assert!(said.contains("open a pull request"), "{said}");
@@ -1500,7 +1506,7 @@ fn commits_and_tags_show_who_signed_them() {
     s.ask("code.add_key", json!({ "name": "Mine", "key": public })).unwrap_err();
 
     // A branch that takes only signed commits.
-    s.ask("code.set_rule", json!({ "repo": "app", "rule": { "pattern": "main", "push": "writers", "signed": true } }))
+    s.ask("code.set_rule", json!({ "repo": "app", "rule": { "pattern": "main", "push": "writers", "signed": true }, "reason": "We agreed on it." }))
         .unwrap();
     a.git(&["commit", "-q", "--allow-empty", "-m", "Forgot to sign"]);
     let said = a.try_git(&["push", "-q", "origin", "main"]).unwrap_err();
@@ -1995,7 +2001,7 @@ fn a_merge_queue_waits_for_what_another_service_reports() {
     a.git(&["remote", "add", "origin", &s.url("boss", "app")]);
     a.git(&["push", "-q", "origin", "main"]);
     let rule = json!({ "pattern": "main", "queue": true, "reported": [{ "check": "licenses", "by": scanner }] });
-    ask("code.set_rule", json!({ "repo": "app", "rule": rule }));
+    ask("code.set_rule", json!({ "repo": "app", "rule": rule, "reason": "We agreed on it." }));
     let mut tested = Vec::new();
     for (branch, state) in [("good", "passed"), ("bad", "failed")] {
         a.git(&["checkout", "-q", "-b", branch, "main"]);
