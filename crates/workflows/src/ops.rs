@@ -941,7 +941,10 @@ impl Command for Repeat {
             // Repeating does not get around a limit the first run had.
             asked_by: old.asked_by.clone(),
             audience: old.audience.clone(),
-            untrusted: old.untrusted || tx.is_untrusted_run(&old.id)? || tx.in_untrusted_run(),
+            // What its steps read counts only where their results are kept.
+            untrusted: old.began_untrusted
+                || (i.from_failed && (old.untrusted || tx.is_untrusted_run(&old.id)?))
+                || tx.in_untrusted_run(),
             most: Some(old.limits.cost()),
             edited: old.edited,
             parent,

@@ -1312,3 +1312,21 @@ covers = "code"
 file = "crates/sim/tests/workflows.rs"
 check = "a_run_lists_what_it_made_and_changed_for_those_who_can_see_it"
 limits = "Three tickets in two teams. A thing of a kind that is not in the list of kinds, such as a budget, is not listed. Something that moved without the run stays listed for those who can read where the run left it, by its identifier only."
+
+[[claim]]
+supports = ["G14", "ACC-14"]
+claim = "In real containers, once a command is connected to an address outside, no later step of its run is given a secret. The step itself keeps the one it had."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_command_that_reaches_outside_leaves_later_steps_without_secrets"
+limits = "One address, over one kind of connection. The published sources of packages do not count, although what they serve is only as good as the versions that a repository names. Neither does the image that a step runs in. Steps that began before keep their secrets."
+
+[[claim]]
+supports = ["G14", "ACC-14", "FAC-14"]
+claim = "A machine says where a command is about to be connected before it connects it, and from that moment the run counts as untrusted: it is given no secret, also when it is run again with what it loaded. The run names the address."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_step_after_one_that_reached_outside_is_given_no_secret"
+limits = "One history over the operations that machines use. This relies on the machine's own word, so whoever controls a machine can leave it out. A step that is tried again after it reached outside is refused its secrets too, although the first try left nothing behind."
