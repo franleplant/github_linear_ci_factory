@@ -1,0 +1,36 @@
+(servers) {
+	reverse_proxy {
+		# All servers there are now, looked up again every second.
+		dynamic a server 8080 {
+			refresh 1s
+		}
+		# A page is kept current by the server that it is connected to, so all it asks goes there.
+		lb_policy client_ip_hash
+		# While no server answers, as in an upgrade, requests wait instead of failing.
+		lb_try_duration 60s
+		lb_try_interval 250ms
+		fail_duration 2s
+		# A connection can end just as a request is sent on it. Whatever only reads is then sent
+		# again, and so is every change that has a key, because the server does it only once. For
+		# that it is kept until it is answered: 4 MB is the most an operation can take.
+		lb_retry_match {
+			method GET HEAD
+		}
+		lb_retry_match {
+			header Idempotency-Key *
+		}
+		request_buffers 4MiB
+		flush_interval -1
+	}
+}
+
+{$PUBLIC_URL} {
+	import servers
+}
+
+# For previews of changes, with a certificate for all names there:
+#
+#	https://*.previews.example {
+#		tls /data/previews.crt /data/previews.key
+#		import servers
+#	}

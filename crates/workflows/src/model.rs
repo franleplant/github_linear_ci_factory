@@ -781,6 +781,7 @@ events! {
     StepMoved "step.changed" "A step of a run started, ended, or is waiting." { run: String, step: String, item: u64, state: StepState }
     StepWorks "step.agent" "A run handed a step to an agent, or handed it back after a pause." { run: String, at: u64, item: u64, attempt: u64 }
     Errand "step.errand" "A machine did what an agent wanted done on it." { run: String, at: u64, item: u64, attempt: u64, number: u64 }
+    Blocked "step.blocked" "A machine blocked a connection to an address that the step may not reach." { run: String, at: u64, item: u64 }
     StepAsks "step.asks" "A run asked for a decision and waits for it." { run: String, at: u64, item: u64, attempt: u64 }
     CheckEnded "check.finished" "A check gave a result about an exact version." { repo: String, commit: String, name: String, passed: bool, run: Option<String> }
     CheckReceived "check.received" "Another service reported how its check goes on an exact version. It does not say that a check that ran here passed." { repo: String, commit: String, name: String, by: String, passed: Option<bool> }

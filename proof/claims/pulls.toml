@@ -35,13 +35,23 @@ check = "a_stricter_policy_never_counts_more"
 limits = "All cases for one approval. Which of two approvals counts when agents share a sponsor is decided outside this rule, and covered by simulation."
 
 [[claim]]
-supports = ["G2", "PR-3", "PR-4", "PR-5", "PR-6", "PR-15", "LIFE-1"]
+supports = ["G2", "PR-5", "PR-6"]
 claim = "Pull requests need exactly what a separately written model says, merge only when that is nothing, merge by themselves once it is, and leave exactly the contents the model works out, while two servers push, review, and change rules and access, and their store fails."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/simulation.rs"
 check = "pull_requests_merge_exactly_when_nothing_is_missing_through_failures"
 limits = "300 seeds of 150 steps, five members, four branches into one, up to 2 rules, files of one line. Queues, evidence, stacks, teams as sponsors, and content from outside are not in it. Reviews record which evidence was there, but no evidence is recorded yet."
+
+[[claim]]
+supports = ["PR-3", "PR-4", "PR-15", "LIFE-1"]
+claim = "Pull requests need exactly what a separately written model says, merge only when that is nothing, merge by themselves once it is, and leave exactly the contents the model works out, while two servers push, review, and change rules and access, and their store fails."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "pull_requests_merge_exactly_when_nothing_is_missing_through_failures"
+limits = "300 seeds of 150 steps, five members, four branches into one, up to 2 rules, files of one line. Queues, evidence, stacks, teams as sponsors, and content from outside are not in it. Reviews record which evidence was there, but no evidence is recorded yet."
+completes = true
 
 [[claim]]
 supports = ["PR-13", "PR-12"]
@@ -95,7 +105,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/pulls.rs"
 check = "a_merge_says_why_it_was_allowed"
-limits = "Approvals, checks, waivers and accepted rules. Evidence is not there to be recorded yet."
+limits = "Approvals, checks, waivers and accepted rules. Evidence it relied on is shown by a test of its own."
 
 [[claim]]
 supports = ["PR-2"]
@@ -113,7 +123,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/pulls.rs"
 check = "someone_who_took_part_does_not_approve_it"
-limits = "Chosen cases. Runs started by other runs are recognized once runs exist."
+limits = "Chosen cases. Runs started by other runs belong to the area for agents."
 
 [[claim]]
 supports = ["PR-12"]
@@ -140,7 +150,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/pulls.rs"
 check = "reverting_takes_back_one_change_and_nothing_after_it"
-limits = "Chosen histories. Where a later change touched the same lines, it says so and nothing is made. The link to evidence comes with the area for evidence."
+limits = "Chosen histories. Where a later change touched the same lines, it says so and nothing is made."
 
 [[claim]]
 supports = ["PR-10", "PR-11"]
@@ -152,13 +162,23 @@ check = "a_comment_stays_with_its_lines_and_its_suggestion_becomes_a_commit"
 limits = "Chosen edits above, below and inside the lines. A line that was both moved and changed counts as gone."
 
 [[claim]]
-supports = ["PR-8", "PR-9"]
+supports = ["PR-8"]
 claim = "A program that reports on the same thing again changes its one comment and does not add another."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/pulls.rs"
 check = "a_program_has_one_comment_for_each_thing_it_reports"
 limits = "It takes programs that name what they report on. One that does not gets a comment each time, all folded into its one line."
+
+[[claim]]
+supports = ["PR-9"]
+claim = "A program that reports on the same thing again changes its one comment and does not add another."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "a_program_has_one_comment_for_each_thing_it_reports"
+limits = "It takes programs that name what they report on. One that does not gets a comment each time, all folded into its one line."
+completes = true
 
 [[claim]]
 supports = ["PR-14"]
@@ -215,7 +235,7 @@ check = "moved_lines_are_the_same_lines"
 limits = "Random small files. It does not say that every move is found."
 
 [[claim]]
-supports = ["PR-1", "PR-5", "PR-8", "PR-10", "PR-11", "PR-15", "PR-16", "PR-17", "PR-18"]
+supports = ["PR-1", "PR-5", "PR-10", "PR-15", "PR-17"]
 claim = "A person reads what a change is for before its code, sees moved lines and folded reports, suggests a line, asks for changes, sees only what changed since, approves, and it merges by itself, says why, and can be taken back."
 level = "demonstrated"
 covers = "code"
@@ -224,13 +244,33 @@ check = "an agent proposes a change, a person judges it, and it merges by itself
 limits = "A script plays the agent. The branch asks for no checks and no evidence, so the page says that nothing shows yet that it works."
 
 [[claim]]
-supports = ["PR-12", "PR-13", "PR-18"]
+supports = ["PR-8", "PR-11", "PR-16", "PR-18"]
+claim = "A person reads what a change is for before its code, sees moved lines and folded reports, suggests a line, asks for changes, sees only what changed since, approves, and it merges by itself, says why, and can be taken back."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-pulls.spec.ts"
+check = "an agent proposes a change, a person judges it, and it merges by itself"
+limits = "A script plays the agent. The branch asks for no checks and no evidence, so the page says that nothing shows yet that it works."
+completes = true
+
+[[claim]]
+supports = ["PR-13", "PR-18"]
 claim = "A person sees the order of a stack and only the change of each layer, and settles a conflict in the browser."
 level = "demonstrated"
 covers = "code"
 file = "web/e2e/work-pulls.spec.ts"
 check = "pull requests build on each other, and conflicts are settled in the browser"
 limits = "Two layers, and one conflict in one file."
+
+[[claim]]
+supports = ["PR-12"]
+claim = "A person sees the order of a stack and only the change of each layer, and settles a conflict in the browser."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-pulls.spec.ts"
+check = "pull requests build on each other, and conflicts are settled in the browser"
+limits = "Two layers, and one conflict in one file."
+completes = true
 
 [[claim]]
 supports = ["PR-14", "PR-18"]
@@ -242,13 +282,23 @@ check = "an agent is asked to settle a comment, and comes back with a commit"
 limits = "A script plays the agent. No model is involved."
 
 [[claim]]
-supports = ["PR-2", "PR-7"]
+supports = ["PR-7"]
 claim = "A person proposes a branch in plain words and asks a team, which hands the review to one member."
 level = "demonstrated"
 covers = "code"
 file = "web/e2e/work-pulls.spec.ts"
 check = "a person opens a pull request, and the team shares out who reviews it"
 limits = "A team of two, one of whom made the commits."
+
+[[claim]]
+supports = ["PR-2"]
+claim = "A person proposes a branch in plain words and asks a team, which hands the review to one member."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-pulls.spec.ts"
+check = "a person opens a pull request, and the team shares out who reviews it"
+limits = "A team of two, one of whom made the commits."
+completes = true
 
 [[claim]]
 supports = ["ACC-14", "PR-4"]
@@ -266,10 +316,10 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/pulls.rs"
 check = "critical_code_comes_first_and_its_owners_are_asked_first"
-limits = "One chosen change, with marks on definitions by name and one owning team. How the page shows it is not part of this."
+limits = "One chosen change, with marks on definitions by name and one owning team."
 
 [[claim]]
-supports = ["PR-4"]
+supports = ["PR-4", "FAC-28"]
 claim = "Anyone whose own approval would count can set aside an agent's request for changes, with a reason. Nobody who worked on the change can, and what a person asked for stays."
 level = "tested"
 covers = "code"
@@ -278,10 +328,123 @@ check = "what_an_agent_holds_up_is_let_go_by_whoever_could_approve_it"
 limits = "One chosen change with four people and two agents. The simulation compares the same rule with a model over random histories, with rules that count agents never, always, or for some files. Pauses and freezes of the queue belong to its own area."
 
 [[claim]]
-supports = ["PR-4"]
+supports = ["PR-4", "FAC-28"]
 claim = "Whatever a branch's rules say, being allowed to approve never lets someone who worked on a change set a review aside, and never touches a person's review."
 level = "checked_within_limits"
 covers = "code"
 file = "crates/rules/src/pulls.rs"
 check = "who_worked_on_it_cannot_set_a_review_aside"
 limits = "All cases of the rule. That the facts it goes by are right is shown by simulation. Those who manage the repository can set any review aside."
+[[claim]]
+supports = ["PR-10"]
+claim = "The page of a pull request shows critical lines first with the reason, before a larger file, and suggests the person who owns that code."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-pulls.spec.ts"
+check = "critical code comes first with its reason, and its owners are suggested"
+limits = "One mark on one function, and one team that owns one file."
+
+[[claim]]
+supports = ["PR-7"]
+claim = "The page of a pull request shows critical lines first with the reason, before a larger file, and suggests the person who owns that code."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-pulls.spec.ts"
+check = "critical code comes first with its reason, and its owners are suggested"
+limits = "One mark on one function, and one team that owns one file."
+completes = true
+
+[[claim]]
+supports = ["PR-1"]
+claim = "A pull request opens on its evidence. A review keeps which evidence the reviewer saw, and says how much counts now that did not then."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-pulls.spec.ts"
+check = "the evidence a reviewer had seen is kept, and what counts since is told apart"
+limits = "The runs that give the evidence are sent by the script. One review."
+
+[[claim]]
+supports = ["PR-5"]
+claim = "A pull request opens on its evidence. A review keeps which evidence the reviewer saw, and says how much counts now that did not then."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-pulls.spec.ts"
+check = "the evidence a reviewer had seen is kept, and what counts since is told apart"
+limits = "The runs that give the evidence are sent by the script. One review."
+completes = true
+
+[[claim]]
+supports = ["PR-2", "CODE-7"]
+claim = "A person proposes a branch of their own copy to the repository it came from."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-pulls.spec.ts"
+check = "a change is proposed from a copy of the repository"
+limits = "One copy with one change. What its checks may do is shown elsewhere."
+
+[[claim]]
+supports = ["PR-10", "PR-13", "PR-14"]
+claim = "A failed check, missing evidence and conflicts are each handed to an agent where they are shown, and the answer turns the check green. Changes of spaces can be left out, and files put in order of their paths."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-pulls.spec.ts"
+check = "a failed check, missing evidence and conflicts are handed to an agent"
+limits = "A script plays the agent, and runs the check. The agent does not answer the request about conflicts."
+completes = true
+
+[[claim]]
+supports = ["PR-1"]
+claim = "The title, state, author and what is missing stay in view however far one reads, on a computer and on a phone."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-pulls.spec.ts"
+check = "the title and what is missing stay in view, also on a phone"
+limits = "One long file, in one browser at two sizes."
+completes = true
+
+[[claim]]
+supports = ["PR-17"]
+claim = "A merge keeps which evidence it relied on."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "a_branch_can_demand_evidence"
+limits = "One rule and one claim."
+completes = true
+
+[[claim]]
+supports = ["PR-15"]
+claim = "A pull request that was asked to merge by itself enters the merge queue once nothing is missing."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "one_that_merges_when_ready_is_queued_and_not_again_after_it_failed"
+limits = "Chosen cases."
+
+[[claim]]
+supports = ["CODE-11"]
+claim = "The commits that a merge, a squash, a rebase and a revert make are signed."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "whatever_a_merge_makes_is_signed"
+limits = "One of each. That the signature is right for other programs is shown by the area for code."
+
+[[claim]]
+supports = ["PR-6"]
+claim = "A run cannot have its change approved by a run that it started, directly or through others. A review that people set up for every pull request does count."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "a_run_does_not_choose_who_approves_its_change"
+limits = "One story with runs started by hand from within a run. That repeating or replaying a run is treated the same is not shown."
+completes = true
+
+[[claim]]
+supports = ["FAC-25", "EV-26"]
+claim = "Where a policy for merging without a person asks for evidence, nothing merges by itself before that evidence is there and someone independent accepted that it fits its claim."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "a_policy_for_merging_without_a_person_waits_for_its_evidence"
+limits = "One policy, one claim, and a branch without rules of its own."

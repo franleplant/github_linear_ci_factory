@@ -6,7 +6,8 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { Refused, call, useRead } from "../../api/client";
 import type { Defines, Match, MatchedLine, Ops, RepoView } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Loaded, More, Notice, Page, useCommand } from "../../ui";
+import { Loaded, More, Notice, Page, Section, useCommand } from "../../ui";
+import "./code.css";
 import * as links from "./links";
 
 type Found = Ops["code.search"]["output"];
@@ -93,7 +94,23 @@ const examples: [string, string][] = [
   ["pay repo:shop lang:rust -path:tests", t("only in some repositories, languages or folders")],
 ];
 
-function Results(p: { query: string }) {
+/** The first files with these words, beside what else was found (NAV-5). Nothing if there are none. */
+export function InCode(p: { query: string }) {
+  const { data } = useRead("code.search", { query: p.query });
+  if (!data || data.items.length === 0) return null;
+  return (
+    <Section title={t("In code")}>
+      <ul className="matches" aria-label={t("Found in code")}>
+        {data.items.slice(0, 3).map((m, i) => (
+          <OneMatch key={i} match={m} />
+        ))}
+      </ul>
+      {(data.items.length > 3 || data.next) && <Link to={links.search(p.query)}>{t("Everything found in code")}</Link>}
+    </Section>
+  );
+}
+
+export function CodeResults(p: { query: string }) {
   const pages = useInfiniteQuery<Found, Refused, Found, unknown[], string | null>({
     queryKey: ["code.search", { query: p.query }, "all"],
     queryFn: ({ pageParam }) => call("code.search", { query: p.query, after: pageParam }),
@@ -157,7 +174,7 @@ export function SearchPage() {
     <Page title={t("Search code")} crumbs={[{ name: t("Code"), to: "/code" }]} wide>
       <SearchBox query={query} autoFocus={!query} />
       {query ? (
-        <Results key={query} query={query} />
+        <CodeResults key={query} query={query} />
       ) : (
         <dl className="examples">
           {examples.map(([q, what]) => (

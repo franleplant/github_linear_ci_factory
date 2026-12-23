@@ -81,6 +81,8 @@ export type Asking = {
   key?: string;
   /** Refuse if this object, such as `ticket:k3f9`, changed since this version. */
   expect?: { subject: string; version: number };
+  /** The suggestion of a model that this agrees to, so that the record says so (NAV-12). */
+  suggestion?: string;
 };
 export type Happening = { kind: string; subject: string };
 
@@ -100,6 +102,7 @@ type Reply = { output: unknown; events: Happening[]; seq: number; current?: numb
 async function ask(op: OpName, input: unknown, asking: Asking & { preview?: boolean }, headers: Record<string, string> = {}): Promise<Reply> {
   if (asking.key) headers["idempotency-key"] = asking.key;
   if (asking.expect) headers["expect-version"] = `${asking.expect.subject}@${asking.expect.version}`;
+  if (asking.suggestion) headers.suggestion = asking.suggestion;
   if (asking.preview) headers.preview = "true";
   // What is about one's own account is in no organization.
   const path = `/api/v1/${org() || "-"}/${op}`;
@@ -366,7 +369,6 @@ export function useLive(): boolean {
 }
 
 export async function signOut(): Promise<void> {
-  await send("/sign-out", {});
   await send("/auth/sign-out", {});
 }
 

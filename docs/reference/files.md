@@ -83,7 +83,7 @@ It answers:
 | `at` | number |  |
 
 ```sh
-FILE=$(plumbline files put note.txt aGVsbG8K --only id)
+FILE=$(plumbline files put prices.toml - --only id < prices.toml)
+FILE=$(PLUMBLINE_TOKEN=$SECRET plumbline files put tests.xml - --only id < tests.xml)
 FILE=$(plumbline files put issues.jsonl $ISSUES --only id)
-FILE=$(plumbline files put changed.jsonl $CHANGED --only id)
 ```

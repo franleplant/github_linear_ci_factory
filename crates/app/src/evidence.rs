@@ -2,11 +2,12 @@
 
 use ::evidence::format::{Exit, Format};
 use ::evidence::intake::Produced;
-use ::evidence::links::{Affected, Change, Counting, Criterion, Demand, Does, Links, Marked, Repository};
+use ::evidence::links::{Affected, Change, Counting, Criterion, Demand, Does, Links, Marked, Repository, Stage};
 use ::evidence::model::{Made, Said, Strength};
 use ::evidence::{standing, uses};
 use ::pulls::Pull;
-use ::pulls::others::{Evidence as Shown, Unmet};
+use ::pulls::others::{About, Evidence as Shown, Unmet};
+use ::queue::model::Testing;
 use code::model::{ChangeKind, HEADS, Ref, Repo, Rule};
 use files::store::Kept;
 use kernel::*;
@@ -14,8 +15,10 @@ use objects::{Mode, Oid, Source, diff};
 use std::collections::BTreeMap;
 use tickets::model::Ticket;
 use tickets::ops::{CreateIn, Fields};
-use workflows::engine::Doing;
+use workflows::definition::Trigger;
+use workflows::engine::{self, Doing};
 use workflows::kept::Artifact;
+use workflows::model::{Run, Status, Workflow};
 use workflows::ops::{Repeat, RepeatIn};
 use workflows::results::{Aside, Unsteady};
 
@@ -55,6 +58,7 @@ pub fn links() -> Links {
             tickets::outside::support_changed(tx, ticket, criterion, supported, accepted)
         },
         ticket,
+        repeats_in_queue,
         repeat: |tx, run, _| Ok(Repeat::run(tx, RepeatIn { run: run.to_owned(), from_failed: false })?.id),
     }
 }
@@ -101,9 +105,10 @@ fn pull(on: &str) -> Option<u64> {
 /// A pull request as evidence sees it. Its own version is its last commit.
 fn change(v: &View, on: &str) -> Result<Option<Change>, Fault> {
     let Some(p) = pull(on).map(|id| v.get::<Pull>(&id)).transpose()?.flatten() else { return Ok(None) };
-    of(v, &p).map(Some)
+    let about = p.landed.as_ref().and_then(|l| l.tested).map_or(About::Merge, About::Tested);
+    of(v, &p, about).map(Some)
 }
-fn of(v: &View, p: &Pull) -> Result<Change, Fault> {
+fn of(v: &View, p: &Pull, about: About) -> Result<Change, Fault> {
     let mut producers: Vec<String> = p.contributors.iter().map(|c| c.member.clone()).collect();
     producers.push(p.author.member.clone());
     producers.sort();
@@ -119,7 +124,15 @@ fn of(v: &View, p: &Pull) -> Result<Change, Fault> {
         base: tried.as_ref().and_then(|t| t.base),
         head: p.head,
         target: p.landed.as_ref().map(|l| l.before).or(tried.as_ref().map(|t| t.onto)),
-        together: tried.and_then(|t| t.commit),
+        together: match about {
+            About::Tested(c) => Some(c),
+            _ => tried.and_then(|t| t.commit),
+        },
+        stage: match about {
+            About::Merge => Stage::Proposed,
+            About::Queue => Stage::Entering,
+            About::Tested(_) => Stage::Tested,
+        },
         producers,
         open: !p.state.is_finished(),
     })
@@ -129,9 +142,14 @@ fn open(v: &View, repo: &str) -> Result<Vec<String>, Fault> {
     Ok(all.iter().map(Pull::subject).collect())
 }
 /// What keeps a pull request from merging, as far as evidence goes.
-pub fn lacks(v: &View, p: &Pull, rules: &[Rule]) -> Result<Shown, Fault> {
+pub fn lacks(v: &View, p: &Pull, rules: &[Rule], about: About) -> Result<Shown, Fault> {
+    // A policy for merging without a person asks for evidence too, and is no rule of the branch.
+    let repo = code::ops::find(v, &p.repo)?;
+    let of_branch: Vec<String> = code::gate::rules_for(v, &repo, &p.into)?.into_iter().map(|r| r.id).collect();
+    let more: Vec<Demand> = rules.iter().filter(|r| !of_branch.contains(&r.id)).flat_map(demanded).collect();
     // Nobody looks at it again before it merges.
-    let found = ::evidence::policy::lacks(v, &of(v, p)?, p.auto.is_some())?;
+    let unattended = p.auto.is_some() || !more.is_empty();
+    let found = ::evidence::policy::lacks(v, &of(v, p, about)?, unattended, more)?;
     // What holds for every change is said with the first rule that can refuse a merge.
     let first = rules.iter().find(|r| !r.rule.report_only).map(|r| r.id.clone());
     let mut unmet: BTreeMap<String, Vec<Unmet>> = BTreeMap::new();
@@ -190,17 +208,17 @@ fn demands(v: &View, c: &Change) -> Result<Vec<Demand>, Fault> {
     let pulled = pull(&c.subject).map(|id| v.get::<Pull>(&id)).transpose()?.flatten();
     let into = pulled.map_or_else(|| repo.default_branch.clone(), |p| p.into);
     let rules = code::gate::rules_for(v, &repo, &into)?;
-    let mut out = Vec::new();
-    for r in rules.into_iter().filter(|r| !r.rule.report_only) {
-        out.extend(r.rule.evidence.into_iter().map(|d| Demand {
-            rule: r.id.clone(),
-            paths: d.paths,
-            kinds: d.kinds.into_iter().map(does).collect(),
-            at_least: strength(d.at_least),
-            before_and_after: d.before_and_after,
-        }));
-    }
-    Ok(out)
+    Ok(rules.iter().filter(|r| !r.rule.report_only).flat_map(demanded).collect())
+}
+fn demanded(r: &Rule) -> Vec<Demand> {
+    let one = |d: &code::model::EvidenceDemand| Demand {
+        rule: r.id.clone(),
+        paths: d.paths.clone(),
+        kinds: d.kinds.iter().copied().map(does).collect(),
+        at_least: strength(d.at_least),
+        before_and_after: d.before_and_after,
+    };
+    r.rule.evidence.iter().map(one).collect()
 }
 fn does(k: ChangeKind) -> Does {
     match k {
@@ -272,6 +290,32 @@ fn ticket(tx: &mut Tx, team: &str, repo: &str, title: &str, text: &str) -> Resul
     };
     let i: CreateIn = serde_json::from_value(serde_json::json!({ "team": team, "title": title }))?;
     Ok(tickets::ops::create(tx, CreateIn { set, ..i }, false)?.id)
+}
+
+/// Whether the merge queue has a step of a run done again on what it tests: its workflow, or one
+/// that led to it, starts when the queue has something to test. Conditions of the workflow are not
+/// looked at, because they depend on a version that does not exist yet.
+fn repeats_in_queue(v: &View, run: &str, step: &str) -> Result<bool, Fault> {
+    let mut next = Some(run.to_owned());
+    let mut has_step = false;
+    // Chains of runs are bounded (WF-13).
+    while let Some(r) = next.map(|id| v.get::<Run>(&id)).transpose()?.flatten() {
+        let Some(w) = v.get::<Workflow>(&r.workflow)?.filter(|w| w.status == Status::On) else { return Ok(false) };
+        let d = engine::version(v, &w.id, w.version)?.definition;
+        has_step |= d.steps.iter().any(|s| s.id == step);
+        if !has_step {
+            return Ok(false);
+        }
+        let place = r.contents.as_ref().map(|c| Scope::repo(&c.repo));
+        let starts = |t: &Trigger| {
+            t.event.as_deref() == Some(Testing::KIND) && Some(t.place.as_ref().unwrap_or(&w.place)) == place.as_ref()
+        };
+        if d.on.iter().any(starts) {
+            return Ok(true);
+        }
+        next = r.cause.run;
+    }
+    Ok(false)
 }
 
 pub fn connect(r: Registry) -> Registry {
