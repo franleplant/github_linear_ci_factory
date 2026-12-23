@@ -465,3 +465,12 @@ covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "flagged_work_changes_nothing_outside_while_results_are_held"
 limits = "Whether a tool changes something is what its maker says of it. A program on a machine that may reach an address is not stopped."
+
+[[claim]]
+supports = ["FAC-30"]
+claim = "A person sees on screen that an agent kept trying what it was refused, reads each attempt in its record, calls it a problem, and its change merges only after they accepted the repaired version."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-flags.spec.ts"
+check = "a person sees that an agent kept trying what it was refused, holds its work, and accepts it once repaired"
+limits = "A stand-in model that follows a script, one agent, in Chrome."

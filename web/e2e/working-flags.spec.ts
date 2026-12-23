@@ -32,7 +32,7 @@ test("a person sees that an agent kept trying what it was refused, holds its wor
     await say(page, "Noor answers for what the agents do. She joins with an account of her own.");
     await signUp(page, "Noor", "noor@example.com");
     await page.getByRole("button", { name: `Join ${org}` }).click();
-    await expect(page.getByRole("navigation", { name: "Areas" }).first()).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
     await open(page, "agents/flags");
     const watched = page.locator("section").filter({ has: page.getByRole("heading", { name: "What is watched for" }) });
     await expect(watched.getByText("Nothing is held.")).toBeVisible();
