@@ -49,6 +49,12 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(queue::others())
         .with(code::gate::Guard(pulls::may_push))
         .with(inbox::sources())
+        .with(rulebook::Kinds(vec![
+            code::ops::rules::RULES,
+            ::pulls::unattended::RULES,
+            ::evidence::policy::RULES,
+            agents::flags::RULES,
+        ]))
         .with(home::desk())
         .with(find::sources())
         .with(trace::links())
@@ -68,6 +74,7 @@ pub fn registry() -> Registry {
     let r = connect::register(r);
     let r = access::register(r);
     let r = chat::register::<objects::Product>(r);
+    let r = rulebook::register(r);
     let r = files::register(r);
     let r = tickets::register(r);
     let r = code::register(r);
@@ -83,6 +90,7 @@ pub fn registry() -> Registry {
     let r = queue::connect(r);
     let r = ::queue::register(r);
     let r = workflows::register(r).reaction(bridges::on_event).timer(bridges::MENTIONED, bridges::begin);
+    let r = r.timer(bridges::WANTED, bridges::supply);
     let r =
         r.reaction(waits::on_run).reaction(waits::on_decision).reaction(waits::on_message).reaction(guidance::on_code);
     let r = ::inbox::register(r);
@@ -96,6 +104,20 @@ pub mod objects;
 
 #[cfg(test)]
 mod tests {
+    /// Workflows know the names, and the evidence area reads what they stand for.
+    #[test]
+    fn every_format_that_a_step_can_name_is_read() {
+        for f in workflows::definition::FORMATS {
+            assert!(evidence::format::named(f).is_some(), "nothing reads {f}");
+        }
+        let all = serde_json::from_str::<evidence::format::Format>("\"none\"").err().map(|e| e.to_string());
+        let all = all.unwrap_or_default();
+        assert!(all.contains("lean"), "{all}");
+        for f in all.split('`').skip(3).step_by(2) {
+            assert!(workflows::definition::FORMATS.contains(&f), "a step cannot name {f}");
+        }
+    }
+
     #[test]
     fn every_name_is_used_once_and_says_what_it_does() {
         let r = super::registry();

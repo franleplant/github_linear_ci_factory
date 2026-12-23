@@ -1,0 +1,129 @@
+//! Rules have a person and a reason behind them (FAC-28).
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use kernel::store::MemStore;
+use kernel::{Actor, Fault};
+use serde_json::{Value, json};
+use sim::lab::Lab;
+use std::sync::Arc;
+
+fn why(e: Result<Value, Fault>) -> String {
+    match e {
+        Err(Fault::Refused(r)) => r.message,
+        other => panic!("{other:?}"),
+    }
+}
+fn person(who: &Actor) -> Actor {
+    Actor { in_person: true, ..who.clone() }
+}
+
+#[test]
+fn a_proposed_rule_binds_nobody_until_a_person_agrees_to_exactly_that_text() {
+    let mut l = Lab::new(Arc::new(MemStore::default()));
+    let (boss, repo) = (l.boss.clone(), l.repo.clone());
+    let bot = l.member("Bot", "agent", "write");
+    let text = |n: u32| json!({ "repo": repo, "rule": { "pattern": "main", "approvals": n, "checks": ["test"] } });
+
+    let propose = |n| json!({ "op": "code.set_rule", "input": text(n), "reason": "Two mistakes got in" });
+    let p = l.ask(&bot, "rules.propose", propose(1)).unwrap();
+    let says = &p["reads"]["says"];
+    assert_eq!((&says[0], &says[1]), (&json!("One approval is needed."), &json!("The check test has to pass.")));
+    let rules = |l: &mut Lab| l.ask(&boss, "code.rules", json!({ "repo": repo })).unwrap()["rules"].clone();
+    assert_eq!(rules(&mut l), json!([]));
+
+    // Neither the agent, nor someone who only writes, nor a program for someone who manages.
+    let agree = |v: u64| json!({ "proposal": p["id"], "version": v });
+    assert!(why(l.ask(&bot, "rules.agree", agree(1))).contains("person"));
+    let ben = person(&l.ben);
+    assert!(why(l.ask(&ben, "rules.agree", agree(1))).contains("manage"));
+    let program = Actor { in_person: false, ..boss.clone() };
+    assert!(why(l.ask(&program, "rules.agree", agree(1))).contains("person"));
+
+    // The text changes while someone reads the first one.
+    let input = json!({ "proposal": p["id"], "input": text(2), "reason": "Two mistakes got in last week" });
+    l.ask(&bot, "rules.amend", input).unwrap();
+    assert!(why(l.ask(&boss, "rules.agree", agree(1))).contains("Read it again"));
+    let r = l.ask(&boss, "rules.agree", agree(2)).unwrap();
+    assert_eq!(rules(&mut l)[0]["approvals"], 2);
+    let last = &r["steps"][0];
+    assert_eq!((&last["proposed_by"]["member"], &last["agreed_by"]), (&json!(bot.member), &json!(boss.member)));
+    assert_eq!(last["reason"], "Two mistakes got in last week");
+    assert!(why(l.ask(&boss, "rules.agree", agree(2))).contains("already"));
+
+    // A change that was written for a rule that is another one by now.
+    let id = rules(&mut l)[0]["id"].clone();
+    let mut looser = text(0);
+    looser["id"] = id.clone();
+    let p = json!({ "op": "code.set_rule", "input": looser, "reason": "Too slow" });
+    let p = l.ask(&bot, "rules.propose", p).unwrap();
+    assert_eq!(p["now"]["says"][0], "2 approvals are needed.");
+    let mut other = text(3);
+    other["id"] = id;
+    other["reason"] = json!("Safer");
+    l.ask(&boss, "code.set_rule", other).unwrap();
+    let agree = json!({ "proposal": p["id"], "version": 1 });
+    assert!(why(l.ask(&boss, "rules.agree", agree)).contains("not the same any more"));
+    let shown = l.ask(&boss, "rules.get", json!({ "rule": p["id"] })).unwrap();
+    assert_eq!((&shown["proposal"]["out_of_date"], &shown["proposal"]["can_agree"]), (&json!(true), &json!(false)));
+    let no = json!({ "proposal": p["id"], "reason": "We need them" });
+    assert!(why(l.ask(&ben, "rules.decline", no.clone())).contains("manage"));
+    assert_eq!(l.ask(&boss, "rules.decline", no).unwrap()["state"], "declined");
+    assert_eq!(rules(&mut l)[0]["approvals"], 3);
+}
+
+#[test]
+fn every_kind_of_rule_needs_a_reason_and_a_person_and_can_be_proposed() {
+    let mut l = Lab::new(Arc::new(MemStore::default()));
+    let (boss, repo) = (l.boss.clone(), l.repo.clone());
+    let bot = l.member("Bot", "agent", "manage");
+    for (op, input) in [
+        ("code.set_rule", json!({ "repo": repo, "rule": { "pattern": "main" } })),
+        ("pulls.set_unattended", json!({ "repo": repo, "policy": { "pattern": "main", "mode": "on" } })),
+        ("evidence.set_policy", json!({ "repo": repo, "settings": { "keep_days": 30 } })),
+        ("flags.watch", json!({ "policy": { "hold": true, "other_than_sponsor": false, "off": [] } })),
+    ] {
+        let with = |reason: &str| {
+            let mut i = input.clone();
+            i["reason"] = json!(reason);
+            i
+        };
+        assert!(why(l.ask(&boss, op, with(" "))).contains("Say why"), "{op}");
+        assert!(why(l.ask(&bot, op, with("I want it"))).contains("person"), "{op}");
+        let p = json!({ "op": op, "input": input, "reason": "It helps" });
+        let p = l.ask(&bot, "rules.propose", p).unwrap();
+        assert!(!p["reads"]["title"].as_str().unwrap().is_empty() && p["reads"]["says"][0].is_string(), "{op}: {p}");
+        let r = l.ask(&boss, "rules.agree", json!({ "proposal": p["id"], "version": 1 })).unwrap();
+        assert_eq!((&r["reads"]["says"], &r["steps"][0]["reason"]), (&p["reads"]["says"], &json!("It helps")), "{op}");
+    }
+    assert_eq!(l.ask(&boss, "rules.list", json!({})).unwrap()["rules"].as_array().unwrap().len(), 4);
+    let p = json!({ "op": "tickets.create", "input": {}, "reason": "It helps" });
+    assert!(why(l.ask(&bot, "rules.propose", p)).contains("operation"));
+}
+
+#[test]
+fn a_rule_can_be_questioned_and_stays_when_its_person_leaves() {
+    let mut l = Lab::new(Arc::new(MemStore::default()));
+    let (boss, repo) = (l.boss.clone(), l.repo.clone());
+    let cleo = person(&l.member("Cleo", "person", "manage"));
+    let rule = json!({ "repo": repo, "rule": { "pattern": "main", "approvals": 1 }, "reason": "Two mistakes got in" });
+    let id = l.ask(&cleo, "code.set_rule", rule).unwrap()["id"].clone();
+    let id = json!(format!("branch_rule:{}", id.as_str().unwrap()));
+
+    // Whoever it stops asks, and only those who can change it answer.
+    let ada = l.ada.clone();
+    let r = l.ask(&ada, "rules.question", json!({ "rule": id, "text": "For documentation too?" })).unwrap();
+    let answer = json!({ "rule": id, "question": r["questions"][0]["id"], "text": "Yes." });
+    assert!(why(l.ask(&ada, "rules.answer", answer.clone())).contains("manage"));
+    let r = l.ask(&cleo, "rules.answer", answer).unwrap();
+    assert_eq!(r["questions"][0]["answer"]["by"], json!(cleo.member));
+    assert_eq!(r["to_confirm"], false);
+
+    l.ask(&boss, "access.remove_member", json!({ "member": cleo.member })).unwrap();
+    let r = l.ask(&boss, "rules.list", json!({})).unwrap()["rules"][0].clone();
+    assert_eq!((&r["to_confirm"], &r["reads"]["says"][0]), (&json!(true), &json!("One approval is needed.")));
+    assert!(why(l.ask(&ada, "rules.confirm", json!({ "rule": id }))).contains("person"));
+    let r = l.ask(&boss, "rules.confirm", json!({ "rule": id })).unwrap();
+    let last = r["steps"][1].clone();
+    assert_eq!((&r["to_confirm"], &last["agreed_by"]), (&json!(false), &json!(boss.member)));
+    assert_eq!((&last["reason"], &last["proposed_by"]["member"]), (&json!("Two mistakes got in"), &json!(cleo.member)));
+}

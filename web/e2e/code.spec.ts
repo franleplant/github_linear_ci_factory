@@ -122,6 +122,7 @@ test("a rule keeps an unchecked change off the main branch, and other branches s
   await page.getByRole("combobox", { name: "Who can push directly" }).selectOption({ label: "Everyone who can write" });
   await page.getByRole("textbox", { name: "Checks that have to pass" }).fill("test");
   await look(page);
+  await page.getByLabel("Why", { exact: true }).fill("So that main always works");
   await page.getByRole("button", { name: "Save rule" }).click();
   await expect(page.getByText("These checks have to pass on exactly what goes in: test.")).toBeVisible();
   await look(page);
@@ -133,6 +134,7 @@ test("a rule keeps an unchecked change off the main branch, and other branches s
   await page.getByRole("checkbox", { name: "Stored data" }).check();
   await look(page);
   await shot(page, "rule-evidence");
+  await page.getByLabel("Why", { exact: true }).fill("So that main always works");
   await page.getByRole("button", { name: "Save rule" }).click();
   await expect(page.getByText("Changes that touch critical code and stored data need evidence of this strength or more: Tested.")).toBeVisible();
 
@@ -226,6 +228,7 @@ test("files are changed on screen, and each change is a signed commit", { tag: "
   await page.getByRole("link", { name: "Rules" }).click();
   await page.getByRole("button", { name: "Add a rule" }).click();
   await look(page);
+  await page.getByLabel("Why", { exact: true }).fill("So that main always works");
   await page.getByRole("button", { name: "Save rule" }).click();
   await expect(page.getByText("Changes come in only through pull requests.")).toBeVisible();
   await page.getByRole("link", { name: "Files" }).click();
@@ -314,6 +317,7 @@ test("a rule says who can go past it and how reviews count, and changing one par
   await page.getByRole("combobox", { name: "How pull requests go in" }).selectOption({ label: "One commit with everything" });
   await page.getByRole("combobox", { name: "Can merge without approvals or evidence" }).fill("Sam");
   await page.getByRole("option", { name: "Sam" }).click();
+  await page.getByLabel("Why", { exact: true }).fill("So that main always works");
   await page.getByRole("button", { name: "Save rule" }).click();
   const parts = [
     "Only Sam can push directly.",
@@ -327,12 +331,14 @@ test("a rule says who can go past it and how reviews count, and changing one par
   await page.getByRole("button", { name: "Change", exact: true }).click();
   await page.getByRole("spinbutton", { name: "Approvals optional", exact: true }).fill("2");
   await shot(page, "rule-form");
+  await page.getByLabel("Why", { exact: true }).fill("So that main always works");
   await page.getByRole("button", { name: "Save rule" }).click();
   await expect(page.getByText("2 approvals are needed.")).toBeVisible();
   for (const part of parts) await expect(page.getByText(part)).toBeVisible();
 
   await page.getByRole("button", { name: "Change", exact: true }).click();
   await page.getByRole("button", { name: "Take out Sam" }).last().click();
+  await page.getByLabel("Why", { exact: true }).fill("So that main always works");
   await page.getByRole("button", { name: "Save rule" }).click();
   await expect(page.getByText("Sam can merge without")).toHaveCount(0);
   await expect(page.getByText("Only Sam can push directly.")).toBeVisible();
@@ -387,6 +393,7 @@ test("critical code is marked with the reason, and a rule asks more of changes t
   await page.getByRole("combobox", { name: "Who can push directly" }).selectOption({ label: "Everyone who can write" });
   await page.getByRole("spinbutton", { name: "Approvals for critical code" }).fill("2");
   await look(page);
+  await page.getByLabel("Why", { exact: true }).fill("So that main always works");
   await page.getByRole("button", { name: "Save rule" }).click();
   await expect(page.getByText("2 approvals are needed for changes to critical code.")).toBeVisible();
   await look(page);

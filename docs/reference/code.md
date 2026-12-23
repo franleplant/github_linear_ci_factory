@@ -1534,9 +1534,11 @@ plumbline code remove-key $KEY
 
 ## Remove branch rule
 
-Ends a rule. The branches it covered can then change without it. What it said stays on record.
+Ends a rule, with a reason. The branches it covered can then change without it. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.
 
 Has consequences that are hard to undo. Preview it first.
+
+A person has to confirm it with their own sign-in.
 
 | Through | Call |
 |---|---|
@@ -1550,9 +1552,10 @@ It takes:
 |---|---|---|
 | `repo` | text |  |
 | `id` | text |  |
+| `reason` | text | Why it is not needed any more. |
 
 ```sh
-plumbline code remove-rule web $RULE
+plumbline code remove-rule web $RULE "Nobody needs it any more"   # refused
 ```
 
 ## Repositories
@@ -1716,6 +1719,7 @@ It answers:
 | `rules` | list of {id, repo, version, pattern, report_only, push, queue, checks, reported, evidence, approvals, critical, review, method, linear, signed, allow_rewrite, allow_delete, bypass, set_by, set_at, removed} |  |
 
 ```sh
+RULE=$(plumbline code rules web --only rules.0.id)
 plumbline code rules web --branch main
 ```
 
@@ -1824,9 +1828,11 @@ plumbline code set-mirror my-website to https://git.example.com/acme/website.git
 
 ## Set branch rule
 
-Adds a rule for branches, or changes one. All rules that cover a branch apply together. Every change is recorded.
+Adds a rule for branches, or changes one, with a reason. All rules that cover a branch apply together. Only a person can do this. Anyone else can propose it with `rules.propose`.
 
 Has consequences that are hard to undo. Preview it first.
+
+A person has to confirm it with their own sign-in.
 
 | Through | Call |
 |---|---|
@@ -1841,6 +1847,7 @@ It takes:
 | `repo` | text |  |
 | `id` | text | Optional. The rule to change. A new one, if left out. |
 | `rule` | {pattern, report_only, push, queue, checks, reported, evidence, approvals, critical, review, method, linear, signed, allow_rewrite, allow_delete, bypass} |  |
+| `reason` | text | Why it is there, for whoever it stops. |
 
 It answers:
 
@@ -1870,9 +1877,7 @@ It answers:
 | `removed` | yes or no | Optional. This version ended the rule. |
 
 ```sh
-plumbline code set-rule web '{"pattern": "main", "checks": ["test"], "approvals": 2, "report_only": true}' --id $RULE
-RULE=$(plumbline code set-rule web '{"pattern": "main", "checks": ["test"], "approvals": 1}' --only id)
-plumbline code set-rule web '{"pattern": "main", "queue": true, "checks": ["test"]}'
+plumbline code set-rule web '{"pattern": "main", "checks": ["test"], "approvals": 2, "report_only": true}' "To see what two approvals would stop" --id $RULE   # refused
 ```
 
 ## Change visibility

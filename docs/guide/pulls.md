@@ -266,10 +266,12 @@ plumbline pulls try-unattended shop --policy '{"pattern": "main", "paths": ["*.t
 Until you turn it on, a policy only reports what it would let through. `why-unattended` says what keeps a pull request out.
 
 ```sh
-POLICY=$(plumbline pulls set-unattended shop --policy '{"pattern": "main", "paths": ["*.toml"], "files": 1, "lines": 5}' --only policy.id)
-plumbline pulls unattended shop
+plumbline rules propose pulls.set_unattended '{"repo": "shop", "policy": {"pattern": "main", "paths": ["*.toml"], "files": 1, "lines": 5}}' "Settings this small need nobody to read them"
+# A person agrees to it in Plumbline, under Agents, Rules.
+POLICY=$(plumbline pulls unattended shop --only items.0.id)
 plumbline pulls why-unattended $TARTS
-plumbline pulls remove-unattended shop $POLICY
+plumbline pulls set-unattended shop --id $POLICY --policy '{"pattern": "main", "mode": "on"}' --reason "It works"   # refused
+plumbline pulls remove-unattended shop $POLICY "Not needed"   # refused
 ```
 
-Only a person can turn one on, with `"mode": "on"`. It counts only while that person manages the repository.
+Only a person can set or end a policy, so a program [proposes](rules.md) it. With `"mode": "on"` it merges. It counts only while that person manages the repository.
