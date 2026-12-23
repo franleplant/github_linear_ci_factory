@@ -30,6 +30,8 @@ pub(crate) const ABOUT: &str = "\n\nThis is a rehearsal of a task from the past.
     had been done, and report as you always would.";
 pub(crate) const NOT_SENT: &str = "Rehearsed, so nothing was sent. Go on as if it had worked.";
 pub(crate) const NOT_KEPT: &str = "Rehearsed, so your memory stays as it was.";
+pub(crate) const NOBODY: &str =
+    "Nobody is asked in a rehearsal. Say what you would have asked, and go on with the option you recommend.";
 pub(crate) const NO_HELP: &str = "Other agents do not help in a rehearsal. Do this part yourself.";
 
 /// The most tasks if nobody says how many.

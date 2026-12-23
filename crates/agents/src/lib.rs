@@ -18,6 +18,7 @@ pub mod mcp;
 pub mod memory;
 pub mod ops;
 pub mod own;
+pub mod people;
 pub mod providers;
 pub mod quality;
 pub mod reach;

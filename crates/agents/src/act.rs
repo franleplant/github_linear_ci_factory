@@ -2,7 +2,7 @@
 //! What it does and the note of what came of it are one commit, so it happens once however often
 //! it is tried, and not at all once its run was stopped (G11).
 
-use crate::flags;
+use crate::{flags, people};
 use crate::work::{self, ACT, Wish};
 use kernel::op::{Refusal, RefusalCode};
 use kernel::{Actor, Engine, Fault, Request, Tx, View};
@@ -16,8 +16,15 @@ const WHY: &str = "what the agent asked for is decided by its own access later";
 pub fn act(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
     let Some(wish) = engine.take_effect(realm, ACT, "server", HOLD, now)? else { return Ok(false) };
     let w: Wish = serde_json::from_value(wish.payload.clone())?;
-    let prepared = engine.look(realm, Actor::nobody("system"), now, |v| v.as_system(WHY, |v| prepare(v, &w)))?.0;
-    if let Some((actor, op, input, true)) = prepared.clone() {
+    let prepared = match engine.look(realm, Actor::nobody("system"), now, |v| v.as_system(WHY, |v| prepare(v, &w)))?.0 {
+        Ok(p) => p,
+        Err(why) => {
+            tell(engine, realm, &w, why, true, now)?;
+            None
+        }
+    };
+    let asks = prepared.as_ref().is_some_and(|p| p.asks);
+    if let Some(Prepared { actor, op, input, rehearsed: true, .. }) = prepared.clone() {
         // Everything is checked and worked out as always, and then nothing of it is kept.
         let preview = Request { actor, op, input, key: None, expect: None, preview: true };
         match engine.run(realm, preview, now) {
@@ -25,16 +32,18 @@ pub fn act(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
             Err(Fault::Refused(r)) => tell(engine, realm, &w, refusal(r), true, now)?,
             Err(e) => return Err(e),
         }
-    } else if let Some((actor, op, input, _)) = prepared {
+    } else if let Some(Prepared { actor, op, input, .. }) = prepared {
         let name = op.clone();
         let request = Request { actor, op, input, key: None, expect: None, preview: false };
-        let (before, after) = (w.clone(), w.clone());
+        let (before, after, asks) = (w.clone(), w.clone(), asks);
         let done = engine.run_within(
             realm,
             request,
             now,
             move |tx| allowed(tx, &before),
-            move |tx, output| work::did(tx, &after, &shown(output), false),
+            move |tx, output| {
+                if asks { people::asked(tx, &after, output) } else { work::did(tx, &after, &shown(output), false) }
+            },
         );
         let refused = match done {
             Ok(_) => None,
@@ -81,11 +90,27 @@ fn shown(output: &Value) -> String {
     }
 }
 
-/// Who does what with which input, and whether it is only rehearsed.
-type Prepared = (Actor, String, Value, bool);
-fn prepare(v: &View, w: &Wish) -> Result<Option<Prepared>, Fault> {
-    let Some((s, what)) = work::undone(v, w)? else { return Ok(None) };
-    let Some(actor) = work::actor(v, &s)? else { return Ok(None) };
+/// Who does what with which input.
+#[derive(Clone)]
+struct Prepared {
+    actor: Actor,
+    op: String,
+    input: Value,
+    /// Nothing of it is kept.
+    rehearsed: bool,
+    /// People are asked, and the agent hears the answer.
+    asks: bool,
+}
+/// What is to be done, or in words why it cannot be.
+fn prepare(v: &View, w: &Wish) -> Result<Result<Option<Prepared>, String>, Fault> {
+    let Some((s, what)) = work::undone(v, w)? else { return Ok(Ok(None)) };
+    let Some(mut actor) = work::actor(v, &s)? else { return Ok(Ok(None)) };
+    if what.name == people::TOOL {
+        // Any agent may ask in the discussion of its own run, whatever else it was given.
+        (actor.caps, actor.when_untrusted) = (Vec::new(), None);
+        let input = people::question(v, &s, &what)?;
+        return Ok(input.map(|input| Some(Prepared { actor, op: people::ASK.into(), input, rehearsed: false, asks: true })));
+    }
     let op = what.input["operation"].as_str().unwrap_or_default().to_owned();
     let input = match &what.input["input"] {
         // Some models write the input as text.
@@ -93,7 +118,7 @@ fn prepare(v: &View, w: &Wish) -> Result<Option<Prepared>, Fault> {
         v => v.clone(),
     };
     let changes = v.registry().ops.get(op.as_str()).is_some_and(|o| !o.is_query());
-    Ok(Some((actor, op, input, s.rehearses && changes)))
+    Ok(Ok(Some(Prepared { actor, op, input, rehearsed: s.rehearses && changes, asks: false })))
 }
 
 /// The last moment to call it off, because the run was stopped. What the agent may do is checked by

@@ -1,5 +1,6 @@
 //! The whole product as one registry. Adding an area is one line here and one in `Cargo.toml`.
 
+mod asks;
 mod checks;
 mod evidence;
 mod guidance;
@@ -65,6 +66,7 @@ pub fn registry() -> Registry {
     let r = r.reaction(waits::on_run).reaction(guidance::on_code);
     let r = ::inbox::register(r);
     let r = agents::register(r);
+    let r = r.reaction(asks::on_event);
     r
 }
 

@@ -13,6 +13,7 @@ use crate::hands::{self, Guide};
 use crate::memory;
 use crate::ops::{self, Agent};
 use crate::own;
+use crate::people;
 use crate::providers::{self, Model, Provider};
 use crate::reach;
 use crate::talk::{Answer, Block, Done, Failure, Raw, Stop, Tool, Trouble, Turn, Use, Used};
@@ -141,6 +142,9 @@ pub struct Session {
     /// It has other agents to ask for help.
     #[serde(default)]
     pub helped: bool,
+    /// Nobody answered its question, and it said that it stops then.
+    #[serde(default)]
+    pub stops: bool,
     /// It keeps what it learns.
     #[serde(default)]
     pub memory: bool,
@@ -515,6 +519,7 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
         cost: 0,
         lent: 0,
         helped: !g.definition.helpers.is_empty(),
+        stops: false,
         memory: g.definition.memory,
         rehearses: rehearsed.is_some(),
         used: Used::default(),
@@ -672,6 +677,29 @@ pub fn tools(hands: &[Hand], helped: bool, memory: bool) -> Vec<Tool> {
             }),
         ),
     ];
+    all.push(tool(
+        people::TOOL,
+        "Asks people to decide something that you cannot or should not decide yourself. They see it in their inbox and next to your work. Look for the answer first, ask one thing at a time, and say it so that someone who did not watch understands it. No answer never means yes.",
+        json!({
+            "type": "object", "additionalProperties": false, "required": ["question", "options"],
+            "properties": {
+                "question": text("The question, with what someone has to know to answer it."),
+                "options": { "type": "array", "minItems": 2, "maxItems": 9, "items": {
+                    "type": "object", "additionalProperties": false, "required": ["label", "consequence"],
+                    "properties": {
+                        "label": text("A few words."),
+                        "consequence": text("What happens if they choose it."),
+                        "approves": { "type": "boolean", "description": "true if choosing it approves something that needs a person's approval." },
+                    },
+                } },
+                "recommended": { "type": "integer", "minimum": 0, "description": "The option you would take, counted from 0." },
+                "ask": texts("Identifiers of the members who should answer. Whoever asked for your work if left out."),
+                "hours": { "type": "number", "exclusiveMinimum": 0, "description": "How long they have." },
+                "on_silence": { "type": "string", "enum": ["wait", "stop", "recommended"], "description": "What happens if nobody answers in that time: you are told, your work stops, or your recommended option is taken, which cannot be one that approves something." },
+                "wait": { "type": "boolean", "description": "false to go on with other work and hear the answer later. If you finish first, the question is withdrawn." },
+            },
+        }),
+    ));
     if helped {
         all.push(tool(
             "helper",
@@ -727,6 +755,9 @@ fn ask(tx: &mut Tx, mut s: Session, delay: u64) -> Result<(), Fault> {
     if !is_live(tx, &s)? {
         // Its run was stopped or paused. If it goes on, this is asked again.
         return save(tx, &s);
+    }
+    if s.stops {
+        return fail(tx, s, people::SILENCE);
     }
     let Some(d) = s.definition(tx)? else {
         return fail(tx, s, "The agent was removed.");
@@ -989,6 +1020,9 @@ fn act(tx: &mut Tx, mut s: Session) -> Result<(), Fault> {
     if !is_live(tx, &s)? {
         return save(tx, &s);
     }
+    if s.stops {
+        return fail(tx, s, people::SILENCE);
+    }
     while let Some(n) = s.wanted.iter().position(Wanted::is_next) {
         let what = s.wanted[n].what.clone();
         let done = |text: String, failed| Some(Done { id: what.id.clone(), text, failed, picture: None });
@@ -1011,13 +1045,14 @@ fn act(tx: &mut Tx, mut s: Session) -> Result<(), Fault> {
                 Err(e) => done(format!("This is not a report: {e}."), true),
             },
             "remember" | "forget" if s.rehearses && s.memory => done(compare::NOT_KEPT.into(), false),
+            people::TOOL if s.rehearses => done(compare::NOBODY.into(), true),
             "helper" if s.rehearses && s.helped => done(compare::NO_HELP.into(), true),
             "use" if what.input["operation"].as_str().is_some_and(|o| o.starts_with('@')) => {
                 let wish = Wish { at: s.key(), request: s.request, most: 0, wanted: n };
                 reach::wished(tx, &wish, &s.run)?;
                 return save(tx, &s);
             }
-            "use" => {
+            "use" | people::TOOL => {
                 let run = tx.get::<workflows::model::Run>(&s.run)?;
                 let place = run.map_or_else(sealed, |r| r.place);
                 let wish = Wish { at: s.key(), request: s.request, most: 0, wanted: n };
@@ -1072,6 +1107,7 @@ fn act(tx: &mut Tx, mut s: Session) -> Result<(), Fault> {
 pub(crate) fn heard(tx: &mut Tx, at: &At, h: Heard) -> Result<(), Fault> {
     let Some(mut s) = tx.get::<Session>(at)?.filter(|s| s.phase != Phase::Ended) else { return Ok(()) };
     s.lent = s.lent.saturating_sub(h.aside) + h.spent.min(h.aside);
+    s.stops |= h.stop;
     let text = shortened(h.text);
     match s.wanted.iter_mut().find(|w| w.awaits.as_ref() == Some(&h.id)) {
         Some(w) => {
@@ -1096,6 +1132,8 @@ pub(crate) struct Heard {
     pub failed: bool,
     pub aside: u64,
     pub spent: u64,
+    /// It said that it stops when this happens.
+    pub stop: bool,
 }
 
 /// Has something done on its machine. What came of it is heard by [`on_back`].
@@ -1145,6 +1183,12 @@ pub(crate) fn did(tx: &mut Tx, w: &Wish, text: &str, failed: bool) -> Result<(),
     act(tx, s)
 }
 
+/// What the agent wanted was begun, and it waits until it hears how that ended.
+pub(crate) fn waits(tx: &mut Tx, w: &Wish, id: String) -> Result<(), Fault> {
+    let Some((mut s, _)) = undone(tx, w)? else { return Ok(()) };
+    s.wanted[w.wanted].awaits = Some(id);
+    act(tx, s)
+}
 /// Who the agent acts as in this step.
 pub(crate) fn actor(v: &View, s: &Session) -> Result<Option<Actor>, Fault> {
     let caps = s.definition(v)?.map(|d| d.caps());

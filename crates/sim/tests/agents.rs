@@ -1218,3 +1218,108 @@ fn a_blocked_connection_in_the_work_of_an_agent_is_flagged() {
         assert_eq!(all[0]["agents"].as_array().unwrap().len(), 1);
     }
 }
+
+/// FAC-8: an agent asks, goes on with other work, and hears what people decided.
+#[test]
+fn an_agent_asks_a_person_and_goes_on_with_what_they_decide() {
+    let o = Org::new().with_a_model();
+    let ana = o.person("Ana", Some("write"));
+    let bo = o.person("Bo", Some("write"));
+    o.agent(&o.owner, "tools = ['tickets.create']\nmay = { write = ['team:core'] }").unwrap();
+    let options = |approves: bool| json!([{ "label": "Keep it", "consequence": "Nothing changes." }, { "label": "Delete it", "consequence": "It is gone.", "approves": approves }]);
+    let ask = |more: Value| {
+        let mut q = json!({ "question": "What about the old table?", "options": options(false), "recommended": 0 });
+        q.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        ("ask", q)
+    };
+    let start = |lines: Vec<Vec<(&'static str, Value)>>| {
+        o.says(lines);
+        let run = o.ok(&ana, "agents.assign", json!({ "agent": "Helper", "task": "Tidy.", "place": "team:core" }));
+        o.settle();
+        run["id"].clone()
+    };
+    let state = |run: &Value| o.ok(&ana, "runs.get", json!({ "run": run }))["run"]["state"].clone();
+    let open = |who: &str| {
+        let all = o.ok(who, "decisions.list", json!({ "mine": true }))["items"].clone();
+        all.as_array().unwrap().iter().map(|d| d["decision"].clone()).collect::<Vec<_>>()
+    };
+    let results = || {
+        let heard = o.script.heard.lock().unwrap();
+        let Some(Turn::Results(all)) = heard.last().unwrap().turns.last() else { panic!("{:?}", heard.last().unwrap().turns) };
+        all.iter().map(|d| (d.text.clone(), d.failed)).collect::<Vec<_>>()
+    };
+
+    // It waits. Only who asked for the work is asked, though others could write there.
+    let run = start(vec![vec![ask(json!({})), create("Meanwhile")], finish()]);
+    assert_eq!(state(&run), "waiting");
+    let q = open(&ana).remove(0);
+    assert_eq!((&q["run"], &q["ask"], &q["recommended"]), (&run, &json!([ana]), &json!(0)), "{q}");
+    assert!(open(&bo).is_empty());
+    let answer = |who: &str, q: &Value, n: u64| {
+        o.at(20, who, "decisions.answer", json!({ "decision": q["id"], "option": n, "comment": "Backed up." }))
+    };
+    assert!(answer(&bo, &q, 1).unwrap_err().message.contains("asked of others by name"));
+    assert_eq!(o.script.heard.lock().unwrap().len(), 1);
+    answer(&ana, &q, 1).unwrap();
+    o.settle();
+    assert_eq!(state(&run), "succeeded");
+    let told = results();
+    assert_eq!(told[0], ("The answer to your question is: Delete it. They added: Backed up.".into(), false));
+    assert!(o.titles().contains(&"Meanwhile".into()) && !told[1].1, "{told:?}");
+
+    // It goes on by itself. When it is done, nobody has to answer any more.
+    let run = start(vec![vec![ask(json!({ "wait": false }))], finish()]);
+    assert_eq!(state(&run), "succeeded");
+    assert!(results()[0].0.starts_with("Asked."));
+    assert!(open(&ana).is_empty());
+
+    // Stopping its run withdraws the question too.
+    let run = start(vec![vec![ask(json!({}))]]);
+    assert_eq!(open(&ana).len(), 1);
+    o.ok(&ana, "runs.cancel", json!({ "run": run }));
+    o.settle();
+    assert!(open(&ana).is_empty());
+
+    // Silence never approves anything, however it is asked for.
+    let yes = json!({ "options": options(true), "recommended": 1, "hours": 1, "on_silence": "recommended" });
+    let run = start(vec![vec![ask(yes), ask(json!({ "on_silence": "stop" }))], finish()]);
+    let told = results();
+    assert!(told[0].1 && told[0].0.contains("cannot be taken"), "{told:?}");
+    assert!(told[1].1 && told[1].0.contains("how many hours"), "{told:?}");
+    assert_eq!(state(&run), "succeeded");
+}
+
+/// FAC-8: what happens when nobody answers is what the agent said, and never a yes.
+#[test]
+fn without_an_answer_an_agent_does_what_it_said_it_would() {
+    let options = json!([{ "label": "Wait", "consequence": "Later." }, { "label": "Go", "consequence": "Now." }]);
+    for (silence, state, told) in [
+        ("recommended", "succeeded", Some("Nobody answered in time, so this was taken as you had said: Go.")),
+        ("wait", "succeeded", Some("That approves nothing.")),
+        ("stop", "failed", None),
+    ] {
+        let o = Org::new().with_a_model();
+        o.agent(&o.owner, "").unwrap();
+        let q = json!({ "question": "Go?", "options": options, "recommended": 1, "hours": 1, "on_silence": silence });
+        o.says(vec![vec![("ask", q)], finish()]);
+        let run = o.ok(&o.owner, "agents.assign", json!({ "agent": "Helper", "task": "Go.", "place": "team:core" }));
+        o.settle();
+        let which = json!({ "run": run["id"] });
+        assert_eq!(o.ok(&o.owner, "runs.get", which.clone())["run"]["state"], "waiting", "{silence}");
+        let late = 10 + 3_600_000;
+        let e = &o.engine;
+        while e.registry().timers.keys().any(|kind| e.ring("r", kind, late).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", late).unwrap())
+        {}
+        let r = o.at(late, &o.owner, "runs.get", which).unwrap();
+        assert_eq!(r["run"]["state"], state, "{silence} {r}");
+        let heard = o.script.heard.lock().unwrap();
+        assert_eq!(heard.len(), if told.is_some() { 2 } else { 1 }, "{silence}");
+        if let Some(told) = told {
+            let Some(Turn::Results(all)) = heard[1].turns.last() else { panic!("{:?}", heard[1].turns) };
+            assert!(all[0].text.contains(told), "{silence} {all:?}");
+        } else {
+            assert!(r["steps"][0]["note"].as_str().unwrap().contains("Nobody answered"), "{r}");
+        }
+    }
+}
