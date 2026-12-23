@@ -7,6 +7,7 @@
 pub mod catalog;
 pub mod http;
 pub mod mcp;
+pub mod upkeep;
 
 /// Milliseconds since 1970.
 pub fn now() -> u64 {

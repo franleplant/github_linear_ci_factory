@@ -171,4 +171,10 @@ impl Store for PgStore {
             tx.commit().map_err(unavailable)
         })
     }
+
+    fn realms(&self) -> Result<Vec<String>, StoreError> {
+        // A realm that was only asked about has a row to lock and no log.
+        let sql = "select id from realm where exists (select 1 from log where realm = id) order by id collate \"C\"";
+        self.with(|client, _| Ok(client.query(sql, &[]).map_err(unavailable)?.iter().map(|r| r.get(0)).collect()))
+    }
 }

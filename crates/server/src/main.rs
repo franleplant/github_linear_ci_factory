@@ -1,6 +1,6 @@
 use kernel::log::sha256_hex;
 use kernel::{Engine, Fault, Registry};
-use server::{http, now};
+use server::{http, now, upkeep};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -34,7 +34,9 @@ fn init(org: &str, owner: &str) -> Result<(), String> {
 }
 
 fn serve(listen: &str, web: Option<PathBuf>) -> Result<(), String> {
-    let app = http::router(engine(app::registry())?, web.as_deref());
+    let engine = engine(app::registry())?;
+    upkeep::start(&engine);
+    let app = http::router(engine, web.as_deref());
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     runtime.block_on(async {
         let listener =
