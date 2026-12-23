@@ -193,8 +193,13 @@ async fn nothing_that_changes_a_view_goes_untold() {
                 uris.push(uri);
             }
             let named: Vec<&str> = uris.iter().map(String::as_str).collect();
-            let mut l = Listening::start(&s, "owner", &named, None).await;
-            l.quiet().await;
+            // One stream follows at most 100, and says which when it begins.
+            let mut streams = Vec::new();
+            for some in named.chunks(100) {
+                let mut l = Listening::start(&s, "owner", some, None).await;
+                l.quiet().await;
+                streams.push(l);
+            }
             let mut told = 0;
             let mut before = Vec::new();
             for u in &uris {
@@ -213,12 +218,18 @@ async fn nothing_that_changes_a_view_goes_untold() {
                         seen.learn(&v);
                     }
                 }
-                let changed = l.quiet().await.0;
+                let mut changed = BTreeSet::new();
+                for l in &mut streams {
+                    changed.extend(l.quiet().await.0);
+                }
                 told += changed.len();
                 for (u, b) in uris.iter().zip(&mut before) {
                     let now = read(&s, "owner", u).await;
                     // Something can change and change back, so being told of more is allowed.
-                    assert!(now == *b || changed.contains(u), "seed {seed}: {u} changed and nobody was told");
+                    assert!(
+                        now == *b || changed.contains(u),
+                        "seed {seed}: {u} changed and nobody was told\n{b}\n{now}"
+                    );
                     *b = now;
                 }
             }

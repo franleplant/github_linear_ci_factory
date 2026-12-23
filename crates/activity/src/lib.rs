@@ -193,9 +193,14 @@ fn backwards(v: &View, page: &mut Page, before: u64) -> Result<Option<u64>, Faul
     if let Some(subject) = &page.asked.subject {
         let all = v.history(subject, Some(before), LOOK)?;
         let next = if all.len() < LOOK { None } else { all.last().map(|h| h.seq) };
-        for h in all {
-            if !page.take(v, h)? {
-                return Ok(page.last());
+        let mut at: Vec<u64> = all.iter().map(|h| h.seq).collect();
+        at.dedup();
+        for seq in at {
+            // From the log, which has what was done together in the order it was done.
+            for h in v.events(seq - 1, 1)?.0 {
+                if !page.take(v, h)? {
+                    return Ok(page.last());
+                }
             }
         }
         return Ok(next);

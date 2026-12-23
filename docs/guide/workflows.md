@@ -66,7 +66,7 @@ Saving again makes a new version. Runs that have started keep the version they b
 plumbline workflows save --workflow $FLOW - < follow-up.toml
 plumbline workflows versions $FLOW
 plumbline workflows get $FLOW --version 1
-plumbline workflows list team:core
+plumbline workflows list --place team:core
 ```
 
 ## Why did it start, or not?

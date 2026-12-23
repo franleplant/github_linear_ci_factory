@@ -2,6 +2,7 @@
 
 mod checks;
 mod pulls;
+mod queue;
 
 use files::store::Files;
 use kernel::Engine;
@@ -17,8 +18,11 @@ pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
         .with(files)
         .with(Repositories(Arc::new(checks::Trust)))
         .with(pulls::others())
+        .with(queue::others())
 }
 
+// Each area has a line of its own, the last one too, so that two can be added at once: see .gitattributes.
+#[allow(clippy::let_and_return)]
 pub fn registry() -> Registry {
     let r = Registry::default();
     let r = docs::register(r);
@@ -31,8 +35,12 @@ pub fn registry() -> Registry {
     let r = code::register(r);
     let r = pulls::connect(::pulls::register(r));
     let r = r.reaction(checks::on_branch).reaction(checks::on_check);
+    // Before the queue hears that a run ended and starts it again.
+    let r = queue::connect(r);
+    let r = ::queue::register(r);
     let r = workflows::register(r);
-    agents::register(r)
+    let r = agents::register(r);
+    r
 }
 
 #[cfg(test)]

@@ -703,6 +703,184 @@ A pull request has new commits.
 | `head` | text |  |
 
 
+## queue.added
+
+A pull request, or a stack of them, was added to a merge queue.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+| `entry` | text |  |
+| `pulls` | list of number |  |
+
+
+## queue.cases_let_go
+
+Someone accepted that tests which failed before for a pull request can no longer be tried again.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `pull` | number |  |
+| `count` | number |  |
+
+
+## queue.changed
+
+Someone changed how a merge queue works.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+
+
+## queue.explained
+
+It was found out which other pull request an entry did not go together with.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+| `entry` | text |  |
+| `with` | list of number |  |
+
+
+## queue.frozen
+
+Merging through a queue was frozen for a time. Testing goes on.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+| `until` | number |  |
+
+
+## queue.merged
+
+An entry of a merge queue reached its branch.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+| `entry` | text |  |
+| `pulls` | list of number |  |
+| `commit` | text |  |
+
+
+## queue.moved
+
+An entry's priority changed, or it was put ahead of all others.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+| `entry` | text |  |
+| `pulls` | list of number |  |
+| `priority` | low\|normal\|high |  |
+| `urgent` | yes or no |  |
+
+
+## queue.paused
+
+A merge queue was paused. It tests and merges nothing.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+
+
+## queue.removed
+
+An entry left a merge queue without merging.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+| `entry` | text |  |
+| `pulls` | list of number |  |
+| `cause` | check_failed\|timed_out\|branch_gone\|untried\|conflict\|nothing_left\|policy\|changed\|by_hand |  |
+
+
+## queue.resumed
+
+A paused merge queue goes on.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+
+
+## queue.tested
+
+All checks passed on a combined version, or one failed for good.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+| `commit` | text |  |
+| `test` | text |  |
+| `passed` | yes or no |  |
+
+
+## queue.testing
+
+A combined version is ready for checks to run on: exactly what would be on the branch.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+| `commit` | text | Has exactly those files. |
+| `tree` | text |  |
+| `onto` | text | The commit before it on the branch. |
+| `test` | text |  |
+| `pulls` | list of number |  |
+
+
+## queue.thawed
+
+A freeze was ended early.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+
+
+## queue.try_allowed
+
+Someone allowed one more try for a pull request that failed too often in a merge queue.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+| `pull` | number |  |
+
+
+## queue.unreliable_check
+
+A check failed and then passed on exactly the same contents.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+| `commit` | text |  |
+| `check` | text |  |
+| `run` | text |  |
+
+
 ## repository.changed
 
 A repository was renamed, or its settings changed.

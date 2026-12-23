@@ -10,7 +10,7 @@ The machine has a key that only it knows. Plumbline is given a fingerprint of th
 KEY=$(openssl rand -hex 32)
 HASH=$(printf %s $KEY | openssl dgst -sha256 -r | cut -d " " -f 1)
 MACHINE=$(plumbline machines add org "Build machine" $HASH --only id)
-plumbline machines list org
+plumbline machines list --place org
 ```
 
 Then start the runner program on it. It asks for work, so nothing has to be able to connect to it.

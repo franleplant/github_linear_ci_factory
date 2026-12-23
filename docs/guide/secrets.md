@@ -8,7 +8,7 @@ Give the value with a dash, so that it does not end up in the history of your sh
 
 ```sh
 openssl rand -hex 32 | plumbline secrets set team:core SHOP_KEY --value -
-plumbline secrets list team:core
+plumbline secrets list --place team:core
 ```
 
 Save it again to replace the value. A secret of the organization can be limited to certain teams and repositories, and any secret to certain branches:

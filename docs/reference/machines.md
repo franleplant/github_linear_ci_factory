@@ -131,7 +131,7 @@ It answers:
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
-plumbline machines list org
+plumbline machines list --place org
 ```
 
 ## Detach machine
