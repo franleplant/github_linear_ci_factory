@@ -77,7 +77,10 @@ fn examples(text: &str) -> impl Iterator<Item = &str> {
 }
 
 /// Shown only as refused, until what they need is there. Take them out then, and show them working.
-const NOT_YET: &[(&str, &str)] = &[("tickets.hand_back", "needs a pull request, and there are none yet")];
+const NOT_YET: &[(&str, &str)] = &[
+    ("tickets.hand_back", "needs a pull request, and there are none yet"),
+    ("tickets.guidance", "needs a repository with files in it, and guides push nothing"),
+];
 
 #[test]
 fn every_example_in_the_guides_works() {
@@ -91,7 +94,7 @@ fn every_example_in_the_guides_works() {
         for line in examples(text).filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
             let (said, op) = shell.line(line);
             server.nothing_answers();
-            let refused = line.ends_with("# refused");
+            let refused = line.contains("# refused");
             assert_eq!(said.code, u8::from(refused), "{page}: {line}\n{}{}", said.out, said.err);
             ran += 1;
             if !refused || NOT_YET.iter().any(|(o, _)| *o == op) {

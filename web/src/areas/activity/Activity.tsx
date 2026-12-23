@@ -2,7 +2,7 @@
 import { type ReactNode, useRef, useState } from "react";
 import { Route, Routes, useLocation } from "react-router";
 import { useRead } from "../../api/client";
-import { type Change, type Happened, type Ops, events } from "../../api/ops.gen";
+import { type ActivityChange as Change, type Happened, type Ops, events } from "../../api/ops.gen";
 import { t } from "../../text";
 import { Loaded, More, Notice, Page, Reference, Tabs, Tag, Through, Time, Who } from "../../ui";
 import { useKind } from "../../ui/things";

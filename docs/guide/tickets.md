@@ -130,6 +130,55 @@ A ticket keeps all of its history.
 plumbline tickets history $FIRST
 ```
 
+A ticket that was closed a while ago is shown as a summary, if the team chose so. The full text stays available. Write a better summary when you can.
+
+```sh
+plumbline tickets summarize $FIRST "Failed payments are tried once more with the same key."
+```
+
+## Start with what you need to know
+
+`context` puts together what a ticket asks for, where the work stands, what it waits on, and what is remembered about that work. You decide how long it may be, and it says what was left out.
+
+```sh
+plumbline tickets context $SECOND --limit 8000
+```
+
+Repositories can tell whoever works in them what to do, in files such as `AGENTS.md`. The context names them, and this reads one in full.
+
+```sh
+plumbline code create web
+plumbline tickets guidance web AGENTS.md   # refused, there is no such file yet
+```
+
+A ticket that came from outside is marked, because its text could try to mislead an agent. A person can say that the text is fine as it is now.
+
+```sh
+plumbline tickets accept $SECOND
+```
+
+## Many at once
+
+Up to 500 changes happen together or not at all. Give a new ticket a name, and link others to it as `$name`.
+
+```sh
+plumbline tickets apply '[{"create": {"name": "form", "title": "Change the form"}}, {"create": {"title": "Announce it", "blocked_by": ["$form"]}}]' --team core
+```
+
+For the same group of tickets again and again, use a [template](templates.md). To have a goal broken into tickets, ask for a [proposal](proposals.md).
+
+## Without a connection
+
+`pull` gets every ticket of a team, and later only what changed. `sync` sends back what was edited meanwhile. Edits to different fields combine. When two people changed the same field, both versions are kept, and someone decides.
+
+```sh
+POSITION=$(plumbline tickets pull core --only position)
+plumbline tickets update $SECOND --title "Say on the receipt that it was retried"
+plumbline tickets sync $POSITION "[{\"update\": {\"change\": {\"ticket\": \"$SECOND\", \"title\": \"Show retries on receipts\"}}}]"
+CONFLICT=$(plumbline tickets conflicts --team core --only items.0.id)
+plumbline tickets settle-conflict $CONFLICT --take
+```
+
 ## When something is refused
 
 - **Someone holds it.** Pick another, or wait. The answer says who.

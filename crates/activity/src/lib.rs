@@ -12,6 +12,7 @@ pub fn register(r: Registry) -> Registry {
 
 /// One thing that happened, with who did it and how.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "ActivityChange")]
 pub struct Change {
     /// The position in the organization's history. Changes made together have the same one.
     pub seq: u64,

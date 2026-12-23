@@ -71,6 +71,7 @@ It answers:
 
 ```sh
 plumbline code create web --description "The shop's website" --visibility private
+plumbline code create web
 ```
 
 ## Move branches

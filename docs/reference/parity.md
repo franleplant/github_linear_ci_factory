@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-83 views and actions. 40 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+111 views and actions. 64 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -75,6 +75,18 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | File | Not on screen | `files_get` | `plumbline files get` |
 | Upload file | Not on screen | `files_put` | `plumbline files put` |
 
+## memory
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Accept fact | tickets | `memory_accept` | `plumbline memory accept` |
+| Still holds | tickets | `memory_confirm` | `plumbline memory confirm` |
+| Correct fact | tickets | `memory_correct` | `plumbline memory correct` |
+| Restore fact | tickets | `memory_restore` | `plumbline memory restore` |
+| Retire fact | tickets | `memory_retire` | `plumbline memory retire` |
+| Remember | tickets | `memory_save` | `plumbline memory save` |
+| Memory | tickets | `memory_search` | `plumbline memory search` |
+
 ## outgoing
 
 | View or action | On screen | MCP | Command line |
@@ -90,6 +102,17 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Send all that failed again | outgoing | `outgoing_repeat_failed` | `plumbline outgoing repeat-failed` |
 | Send a test | outgoing | `outgoing_try` | `plumbline outgoing try` |
 
+## proposals
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Break down a goal | tickets | `proposals_ask` | `plumbline proposals ask` |
+| New tickets from proposal | tickets | `proposals_create` | `plumbline proposals create` |
+| Drop proposal | tickets | `proposals_drop` | `plumbline proposals drop` |
+| Proposal | tickets | `proposals_get` | `plumbline proposals get` |
+| Proposals | tickets | `proposals_list` | `plumbline proposals list` |
+| Write proposal | tickets | `proposals_write` | `plumbline proposals write` |
+
 ## teams
 
 | View or action | On screen | MCP | Command line |
@@ -97,16 +120,32 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Change team workflow | Not on screen | `teams_set_workflow` | `plumbline teams set-workflow` |
 | Team workflow | tickets | `teams_workflow` | `plumbline teams workflow` |
 
+## templates
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Template | tickets | `templates_get` | `plumbline templates get` |
+| Templates | tickets | `templates_list` | `plumbline templates list` |
+| Remove template | tickets | `templates_remove` | `plumbline templates remove` |
+| Save template | tickets | `templates_save` | `plumbline templates save` |
+| Save as template | tickets | `templates_save_ticket` | `plumbline templates save-ticket` |
+| Create from template | tickets | `templates_use` | `plumbline templates use` |
+
 ## tickets
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
+| Accept text | tickets | `tickets_accept` | `plumbline tickets accept` |
+| Change many tickets | Not on screen | `tickets_apply` | `plumbline tickets apply` |
 | Cancel ticket | tickets | `tickets_cancel` | `plumbline tickets cancel` |
 | Claim | tickets | `tickets_claim` | `plumbline tickets claim` |
 | Claim next | Not on screen | `tickets_claim_next` | `plumbline tickets claim-next` |
+| Conflicts | tickets | `tickets_conflicts` | `plumbline tickets conflicts` |
+| Starting context | tickets | `tickets_context` | `plumbline tickets context` |
 | New ticket | tickets | `tickets_create` | `plumbline tickets create` |
 | Finish | tickets | `tickets_finish` | `plumbline tickets finish` |
 | Ticket | tickets | `tickets_get` | `plumbline tickets get` |
+| Repository guidance | Not on screen | `tickets_guidance` | `plumbline tickets guidance` |
 | Hand back for review | tickets | `tickets_hand_back` | `plumbline tickets hand-back` |
 | Ticket history | tickets | `tickets_history` | `plumbline tickets history` |
 | Link tickets | tickets | `tickets_link` | `plumbline tickets link` |
@@ -114,12 +153,16 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Move to another team | Not on screen | `tickets_move` | `plumbline tickets move` |
 | Write note | tickets | `tickets_note` | `plumbline tickets note` |
 | Notes | Not on screen | `tickets_notes` | `plumbline tickets notes` |
+| Get tickets for offline use | Not on screen | `tickets_pull` | `plumbline tickets pull` |
 | Put off | tickets | `tickets_put_off` | `plumbline tickets put-off` |
 | Ready work | tickets | `tickets_ready` | `plumbline tickets ready` |
 | Release | tickets | `tickets_release` | `plumbline tickets release` |
 | Renew hold | Not on screen | `tickets_renew` | `plumbline tickets renew` |
 | Reopen | tickets | `tickets_reopen` | `plumbline tickets reopen` |
 | Change status | tickets | `tickets_set_status` | `plumbline tickets set-status` |
+| Settle conflict | tickets | `tickets_settle_conflict` | `plumbline tickets settle-conflict` |
+| Summarize ticket | tickets | `tickets_summarize` | `plumbline tickets summarize` |
+| Send offline edits | Not on screen | `tickets_sync` | `plumbline tickets sync` |
 | Take over | tickets | `tickets_take_over` | `plumbline tickets take-over` |
 | Remove link | Not on screen | `tickets_unlink` | `plumbline tickets unlink` |
 | Edit ticket | tickets | `tickets_update` | `plumbline tickets update` |

@@ -3,6 +3,101 @@
 
 Everything that can be done with tickets. [The guide](../guide/tickets.md) explains how it fits together.
 
+## Accept text
+
+Says that a ticket's text, exactly as it is now, can be relied on, although it came from outside. Runs that read it may then use secrets. Takes a person with write access.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_accept` |
+| Command line | `plumbline tickets accept` |
+| API | `POST /api/v1/ORGANIZATION/tickets.accept` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `assignee` | text | Optional. |
+| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
+| `claims` | number | How many times it has been claimed. |
+| `closed_at` | number | Optional. |
+| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
+| `created_at` | number |  |
+| `created_by` | text |  |
+| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
+| `criteria` | list of {accepted, id, supported, text} |  |
+| `cycle` | text | Optional. |
+| `description` | text |  |
+| `due` | text | Optional. `YYYY-MM-DD`. |
+| `duplicate_of` | text | Optional. |
+| `estimate` | number | Optional. In whatever unit the team uses. |
+| `fields` | JSON | The team's own fields. |
+| `hold` | {epoch, holder, length, until} | Optional. |
+| `home` | text | Optional. The status to go back to when a hold ends. |
+| `id` | text |  |
+| `labels` | list of text |  |
+| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `milestone` | text | Optional. |
+| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
+| `parent` | text | Optional. |
+| `priority` | number | 0 is urgent, 4 is lowest. |
+| `project` | text | Optional. |
+| `proof` | none\|supported\|accepted |  |
+| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
+| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
+| `repositories` | list of text | Repositories the work is in. |
+| `rolled_over` | number | Optional. How many cycles it was left over from. |
+| `start` | text | Optional. `YYYY-MM-DD`. |
+| `status` | text | One of the team's statuses, within the category. |
+| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
+| `team` | text |  |
+| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
+| `title` | text |  |
+| `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
+| `updated_at` | number |  |
+| `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
+
+```sh
+plumbline tickets accept $SECOND
+```
+
+## Change many tickets
+
+Creates, edits and links up to 500 tickets in one request. Either all of it happens or none of it. Give a new ticket a name to link others to it, as $name.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_apply` |
+| Command line | `plumbline tickets apply` |
+| API | `POST /api/v1/ORGANIZATION/tickets.apply` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} | In order. A change can name tickets that those before it create. |
+| `team` | text | Optional. Where new tickets go that do not say otherwise. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `names` | JSON | The identifiers of the tickets that were given a name. |
+| `tickets` | list of {assignee, category, closed_at, created_at, criteria, cycle, due, estimate, fields, holder, id, labels, milestone, parent, priority, project, put_off, ready, rolled_over, start, status, supported, team, title, type, updated_at, waiting} | Every ticket that was created or changed, as it is now, in the order of the changes. |
+
+```sh
+plumbline tickets apply '[{"create": {"name": "form", "title": "Change the form"}}, {"create": {"title": "Announce it", "blocked_by": ["$form"]}}]' --team core
+```
+
 ## Cancel ticket
 
 Closes a ticket without doing it. Whoever waits on it is told.
@@ -48,6 +143,7 @@ It answers:
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
 | `milestone` | text | Optional. |
 | `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `parent` | text | Optional. |
 | `priority` | number | 0 is urgent, 4 is lowest. |
 | `project` | text | Optional. |
@@ -64,7 +160,6 @@ It answers:
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
-| `untrusted` | yes or no | Optional. It holds text from someone or something not trusted here. |
 | `updated_at` | number |  |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 
@@ -118,6 +213,7 @@ It answers:
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
 | `milestone` | text | Optional. |
 | `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `parent` | text | Optional. |
 | `priority` | number | 0 is urgent, 4 is lowest. |
 | `project` | text | Optional. |
@@ -134,7 +230,6 @@ It answers:
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
-| `untrusted` | yes or no | Optional. It holds text from someone or something not trusted here. |
 | `updated_at` | number |  |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 
@@ -168,10 +263,73 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `ticket` | {assignee, category, changed, claims, closed_at, completed_anyway, created_at, created_by, created_seq, criteria, cycle, description, due, duplicate_of, estimate, fields, hold, home, id, labels, later, milestone, needs, parent, priority, project, proof, put_off, reason, reopened, repositories, rolled_over, start, status, summary, team, temporary_until, title, type, untrusted, updated_at, waiting} | Optional. |
+| `ticket` | {assignee, category, changed, claims, closed_at, completed_anyway, created_at, created_by, created_seq, criteria, cycle, description, due, duplicate_of, estimate, fields, hold, home, id, labels, later, milestone, needs, origin, parent, priority, project, proof, put_off, reason, reopened, repositories, rolled_over, start, status, summary, team, temporary_until, title, type, updated_at, waiting} | Optional. |
 
 ```sh
 plumbline tickets claim-next core
+```
+
+## Conflicts
+
+Edits made offline that could not be combined with what others did, oldest first. Nothing of them is lost.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_conflicts` |
+| Command line | `plumbline tickets conflicts` |
+| API | `POST /api/v1/ORGANIZATION/tickets.conflicts` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `after` | text | Optional. |
+| `team` | text | Optional. |
+| `ticket` | text | Optional. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {at, by, field, id, origin, team, theirs, ticket, why} |  |
+| `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
+
+```sh
+CONFLICT=$(plumbline tickets conflicts --team core --only items.0.id)
+```
+
+## Starting context
+
+What you need to begin on a ticket: what it asks for, where the work stands, what it waits on and is part of, decisions, guidance of its repositories, and what is remembered about them. You set how long it may be, and are told what was left out and how to get it.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_context` |
+| Command line | `plumbline tickets context` |
+| API | `POST /api/v1/ORGANIZATION/tickets.context` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `limit` | number | Optional. The most characters of text to return, from 1,000 to 400,000. 24,000 if left out. A model token is about four characters. |
+| `ticket` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `left_out` | list of {input, operation, size, what} |  |
+| `limit` | number |  |
+| `sections` | list of {from, text, title} | The most important first. |
+| `size` | number | How many characters of text the sections have. |
+
+```sh
+plumbline tickets context $SECOND --limit 8000
 ```
 
 ## New ticket
@@ -240,6 +398,7 @@ It answers:
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
 | `milestone` | text | Optional. |
 | `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `parent` | text | Optional. |
 | `priority` | number | 0 is urgent, 4 is lowest. |
 | `project` | text | Optional. |
@@ -256,7 +415,6 @@ It answers:
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
-| `untrusted` | yes or no | Optional. It holds text from someone or something not trusted here. |
 | `updated_at` | number |  |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 
@@ -311,6 +469,7 @@ It answers:
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
 | `milestone` | text | Optional. |
 | `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `parent` | text | Optional. |
 | `priority` | number | 0 is urgent, 4 is lowest. |
 | `project` | text | Optional. |
@@ -327,7 +486,6 @@ It answers:
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
-| `untrusted` | yes or no | Optional. It holds text from someone or something not trusted here. |
 | `updated_at` | number |  |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 
@@ -351,6 +509,7 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
+| `full` | yes or no | Optional. The original text of a ticket that was summarized, which is left out otherwise. |
 | `ticket` | text |  |
 
 It answers:
@@ -360,20 +519,54 @@ It answers:
 | `blocked_by` | list of {assignee, category, closed_at, created_at, criteria, cycle, due, estimate, fields, holder, id, labels, milestone, parent, priority, project, put_off, ready, rolled_over, start, status, supported, team, title, type, updated_at, waiting} |  |
 | `blocks` | list of {assignee, category, closed_at, created_at, criteria, cycle, due, estimate, fields, holder, id, labels, milestone, parent, priority, project, put_off, ready, rolled_over, start, status, supported, team, title, type, updated_at, waiting} |  |
 | `children` | list of {assignee, category, closed_at, created_at, criteria, cycle, due, estimate, fields, holder, id, labels, milestone, parent, priority, project, put_off, ready, rolled_over, start, status, supported, team, title, type, updated_at, waiting} |  |
+| `compact` | yes or no | It was closed long ago, and only its summary is here. Ask with `full` for the original. |
 | `done_without_support` | yes or no | Done, although not all of its criteria are supported by evidence. |
-| `note` | {at, author, findings, next, progress, seq, team, ticket} | Optional. The latest note for whoever works on it next. |
+| `note` | {at, author, findings, next, origin, progress, seq, team, ticket} | Optional. The latest note for whoever works on it next. |
 | `parent` | {assignee, category, closed_at, created_at, criteria, cycle, due, estimate, fields, holder, id, labels, milestone, parent, priority, project, put_off, ready, rolled_over, start, status, supported, team, title, type, updated_at, waiting} | Optional. |
 | `pulls` | list of {after, branch, closes, counts, id, merged, needs_work, scope, state, title, waiting_since} | Pull requests that close it. |
 | `ready` | yes or no | It can be started now. |
 | `relations` | list of {kind, outgoing, ticket} | Links that carry information and hold nothing up, from this ticket and to it. |
 | `steps` | list of {category, outcome, parent, removed_at, team, ticket, title} | What is left of temporary tickets that were removed. |
-| `ticket` | {assignee, category, changed, claims, closed_at, completed_anyway, created_at, created_by, created_seq, criteria, cycle, description, due, duplicate_of, estimate, fields, hold, home, id, labels, later, milestone, needs, parent, priority, project, proof, put_off, reason, reopened, repositories, rolled_over, start, status, summary, team, temporary_until, title, type, untrusted, updated_at, waiting} |  |
+| `ticket` | {assignee, category, changed, claims, closed_at, completed_anyway, created_at, created_by, created_seq, criteria, cycle, description, due, duplicate_of, estimate, fields, hold, home, id, labels, later, milestone, needs, origin, parent, priority, project, proof, put_off, reason, reopened, repositories, rolled_over, start, status, summary, team, temporary_until, title, type, updated_at, waiting} |  |
+| `untrusted` | yes or no | Its text is from outside the team, or from a run that read such text, and nobody here has accepted it. |
 | `version` | number | Pass as `expect` when changing the ticket, to be refused if it changed in between. |
 | `waits_on` | list of {id, kind, through, title} | Pull requests, runs, and decisions it was told to wait on. |
 
 ```sh
 MINE=$(plumbline tickets get $FIRST --only ticket.hold.epoch)
 VERSION=$(plumbline tickets get $ID --only version)
+```
+
+## Repository guidance
+
+What a repository tells whoever works in it, in full.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_guidance` |
+| Command line | `plumbline tickets guidance` |
+| API | `POST /api/v1/ORGANIZATION/tickets.guidance` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `path` | text |  |
+| `repository` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `origin` | {hash, untrusted} |  |
+| `path` | text |  |
+| `place` | text | The repository. |
+| `text` | text |  |
+
+```sh
+plumbline tickets guidance web AGENTS.md   # refused, there is no such file yet
 ```
 
 ## Hand back for review
@@ -420,6 +613,7 @@ It answers:
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
 | `milestone` | text | Optional. |
 | `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `parent` | text | Optional. |
 | `priority` | number | 0 is urgent, 4 is lowest. |
 | `project` | text | Optional. |
@@ -436,7 +630,6 @@ It answers:
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
-| `untrusted` | yes or no | Optional. It holds text from someone or something not trusted here. |
 | `updated_at` | number |  |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 
@@ -571,6 +764,7 @@ It answers:
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
 | `milestone` | text | Optional. |
 | `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `parent` | text | Optional. |
 | `priority` | number | 0 is urgent, 4 is lowest. |
 | `project` | text | Optional. |
@@ -587,7 +781,6 @@ It answers:
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
-| `untrusted` | yes or no | Optional. It holds text from someone or something not trusted here. |
 | `updated_at` | number |  |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 
@@ -623,6 +816,7 @@ It answers:
 | `author` | text |  |
 | `findings` | text | What was learned, including what did not work. |
 | `next` | text | What to do next. |
+| `origin` | {hash, untrusted} |  |
 | `progress` | text | What has been done. |
 | `seq` | number |  |
 | `team` | text |  |
@@ -655,11 +849,45 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {at, author, findings, next, progress, seq, team, ticket} |  |
+| `items` | list of {at, author, findings, next, origin, progress, seq, team, ticket} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
 plumbline tickets notes $OTHER
+```
+
+## Get tickets for offline use
+
+Every ticket of a team with its links, or only what changed since you last asked. Keep `position` and send it next time, and with edits made in between.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_pull` |
+| Command line | `plumbline tickets pull` |
+| API | `POST /api/v1/ORGANIZATION/tickets.pull` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `after` | text | Optional. From the last answer, if it said that there is more. |
+| `repository` | text | Optional. Only tickets for this repository. |
+| `since` | number | Optional. From the last answer. Leave it out to get everything. |
+| `team` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `gone` | list of text | Tickets to forget: removed, moved to another team, or no longer yours to see. |
+| `next` | text | Optional. There is more. Ask again with this as `after`, or if it is `now`, with `position` as `since`. |
+| `position` | number | Send this as `since` next time. When fetching in pages, keep the one from the first page. |
+| `tickets` | list of {blocked_by, relations, ticket} |  |
+
+```sh
+POSITION=$(plumbline tickets pull core --only position)
 ```
 
 ## Put off
@@ -706,6 +934,7 @@ It answers:
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
 | `milestone` | text | Optional. |
 | `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `parent` | text | Optional. |
 | `priority` | number | 0 is urgent, 4 is lowest. |
 | `project` | text | Optional. |
@@ -722,7 +951,6 @@ It answers:
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
-| `untrusted` | yes or no | Optional. It holds text from someone or something not trusted here. |
 | `updated_at` | number |  |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 
@@ -810,6 +1038,7 @@ It answers:
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
 | `milestone` | text | Optional. |
 | `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `parent` | text | Optional. |
 | `priority` | number | 0 is urgent, 4 is lowest. |
 | `project` | text | Optional. |
@@ -826,7 +1055,6 @@ It answers:
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
-| `untrusted` | yes or no | Optional. It holds text from someone or something not trusted here. |
 | `updated_at` | number |  |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 
@@ -879,6 +1107,7 @@ It answers:
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
 | `milestone` | text | Optional. |
 | `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `parent` | text | Optional. |
 | `priority` | number | 0 is urgent, 4 is lowest. |
 | `project` | text | Optional. |
@@ -895,7 +1124,6 @@ It answers:
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
-| `untrusted` | yes or no | Optional. It holds text from someone or something not trusted here. |
 | `updated_at` | number |  |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 
@@ -946,6 +1174,7 @@ It answers:
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
 | `milestone` | text | Optional. |
 | `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `parent` | text | Optional. |
 | `priority` | number | 0 is urgent, 4 is lowest. |
 | `project` | text | Optional. |
@@ -962,7 +1191,6 @@ It answers:
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
-| `untrusted` | yes or no | Optional. It holds text from someone or something not trusted here. |
 | `updated_at` | number |  |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 
@@ -1017,6 +1245,7 @@ It answers:
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
 | `milestone` | text | Optional. |
 | `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `parent` | text | Optional. |
 | `priority` | number | 0 is urgent, 4 is lowest. |
 | `project` | text | Optional. |
@@ -1033,12 +1262,129 @@ It answers:
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
-| `untrusted` | yes or no | Optional. It holds text from someone or something not trusted here. |
 | `updated_at` | number |  |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 
 ```sh
 plumbline tickets set-status $LATER not_started
+```
+
+## Settle conflict
+
+Decides an edit made offline: take it, or keep what the ticket says now.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_settle_conflict` |
+| Command line | `plumbline tickets settle-conflict` |
+| API | `POST /api/v1/ORGANIZATION/tickets.settle_conflict` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `conflict` | text |  |
+| `take` | yes or no | Take the edit. Otherwise the ticket stays as it is. |
+
+```sh
+plumbline tickets settle-conflict $CONFLICT --take
+```
+
+## Summarize ticket
+
+Writes a better summary of a closed ticket than the one made by itself. Readers get it instead of the full text, which stays available.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_summarize` |
+| Command line | `plumbline tickets summarize` |
+| API | `POST /api/v1/ORGANIZATION/tickets.summarize` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `summary` | text |  |
+| `ticket` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `assignee` | text | Optional. |
+| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
+| `claims` | number | How many times it has been claimed. |
+| `closed_at` | number | Optional. |
+| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
+| `created_at` | number |  |
+| `created_by` | text |  |
+| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
+| `criteria` | list of {accepted, id, supported, text} |  |
+| `cycle` | text | Optional. |
+| `description` | text |  |
+| `due` | text | Optional. `YYYY-MM-DD`. |
+| `duplicate_of` | text | Optional. |
+| `estimate` | number | Optional. In whatever unit the team uses. |
+| `fields` | JSON | The team's own fields. |
+| `hold` | {epoch, holder, length, until} | Optional. |
+| `home` | text | Optional. The status to go back to when a hold ends. |
+| `id` | text |  |
+| `labels` | list of text |  |
+| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `milestone` | text | Optional. |
+| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
+| `parent` | text | Optional. |
+| `priority` | number | 0 is urgent, 4 is lowest. |
+| `project` | text | Optional. |
+| `proof` | none\|supported\|accepted |  |
+| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
+| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
+| `repositories` | list of text | Repositories the work is in. |
+| `rolled_over` | number | Optional. How many cycles it was left over from. |
+| `start` | text | Optional. `YYYY-MM-DD`. |
+| `status` | text | One of the team's statuses, within the category. |
+| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
+| `team` | text |  |
+| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
+| `title` | text |  |
+| `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
+| `updated_at` | number |  |
+| `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
+
+```sh
+plumbline tickets summarize $FIRST "Failed payments are tried once more with the same key."
+```
+
+## Send offline edits
+
+Brings in what was done to tickets without a connection. Edits to different fields combine. An edit to a field that someone else changed meanwhile, or a link that would close a circle, is kept as a conflict to settle.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_sync` |
+| Command line | `plumbline tickets sync` |
+| API | `POST /api/v1/ORGANIZATION/tickets.sync` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `edits` | list of {create}\|{update}\|{link}\|{unlink} | In the order they were made. 500 at most. |
+| `position` | number | The log position the copy was up to when the edits were made. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `conflicts` | list of {at, by, field, id, origin, team, theirs, ticket, why} |  |
+| `refused` | list of list | Edits that were refused for another reason, such as a ticket that is gone. The number of the edit, from 1, and why. |
+| `taken` | number | How many edits were taken in full. |
+
+```sh
+plumbline tickets sync $POSITION "[{\"update\": {\"change\": {\"ticket\": \"$SECOND\", \"title\": \"Show retries on receipts\"}}}]"
 ```
 
 ## Take over
@@ -1087,6 +1433,7 @@ It answers:
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
 | `milestone` | text | Optional. |
 | `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `parent` | text | Optional. |
 | `priority` | number | 0 is urgent, 4 is lowest. |
 | `project` | text | Optional. |
@@ -1103,7 +1450,6 @@ It answers:
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
-| `untrusted` | yes or no | Optional. It holds text from someone or something not trusted here. |
 | `updated_at` | number |  |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 
@@ -1195,6 +1541,7 @@ It answers:
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
 | `milestone` | text | Optional. |
 | `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `parent` | text | Optional. |
 | `priority` | number | 0 is urgent, 4 is lowest. |
 | `project` | text | Optional. |
@@ -1211,11 +1558,11 @@ It answers:
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
-| `untrusted` | yes or no | Optional. It holds text from someone or something not trusted here. |
 | `updated_at` | number |  |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 
 ```sh
+plumbline tickets update $SECOND --title "Say on the receipt that it was retried"
 plumbline tickets update $FIRST --labels payments --estimate 2
 ```
 

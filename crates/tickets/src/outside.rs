@@ -78,6 +78,17 @@ pub fn changed(tx: &mut Tx, new: Outside) -> Result<(), Fault> {
     if was == new.finished { Ok(()) } else { ripple(tx, On::Outside(new.kind, new.id)) }
 }
 
+/// What a repository tells whoever works in it was added or changed on its main branch.
+pub fn guidance_changed(tx: &mut Tx, new: &crate::context::Guidance) -> Result<(), Fault> {
+    tx.put(new)
+}
+pub fn guidance_removed(tx: &mut Tx, repository: &str, path: &str) -> Result<(), Fault> {
+    match tx.get::<crate::context::Guidance>(&(Scope::repo(repository).0, path.to_owned()))? {
+        Some(g) => tx.remove(&g),
+        None => Ok(()),
+    }
+}
+
 /// The evidence for an acceptance criterion changed (TKT-3).
 pub fn support_changed(
     tx: &mut Tx,

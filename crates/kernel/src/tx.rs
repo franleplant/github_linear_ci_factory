@@ -432,6 +432,19 @@ impl<'a> View<'a> {
     ) -> Result<Page<R>, Fault> {
         self.state.pages(secondary::<R>(index, &encode(prefix)), after, limit, true, &|r| self.can_see(r))
     }
+    /// Like [`View::by`], beginning at the first entry that is `from` or comes after it. `from` has
+    /// the parts of `prefix` and one or more after them.
+    pub fn by_from<R: Record>(
+        &self,
+        index: &str,
+        prefix: &impl KeyPart,
+        from: &impl KeyPart,
+        limit: usize,
+    ) -> Result<Page<R>, Fault> {
+        // An entry goes on with the record's own key, so none is equal to `from`.
+        let from = hex(&secondary::<R>(index, &encode(from)));
+        self.state.pages(secondary::<R>(index, &encode(prefix)), Some(&from), limit, true, &|r| self.can_see(r))
+    }
     /// Records in key order.
     pub fn list<R: Record>(&self, prefix: &impl KeyPart, after: Option<&str>, limit: usize) -> Result<Page<R>, Fault> {
         self.state.pages(primary_prefix::<R>(prefix), after, limit, false, &|r| self.can_see(r))

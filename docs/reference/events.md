@@ -151,6 +151,60 @@ A member was given another role in the organization.
 | `to` | owner\|admin\|member\|guest\|outsider |  |
 
 
+## memory.accepted
+
+A person said that a fact from outside can be relied on.
+
+| Field | Value | |
+|---|---|---|
+| `fact` | text |  |
+
+
+## memory.confirmed
+
+Someone said that a saved fact still holds.
+
+| Field | Value | |
+|---|---|---|
+| `fact` | text |  |
+
+
+## memory.corrected
+
+A saved fact was corrected.
+
+| Field | Value | |
+|---|---|---|
+| `fact` | text |  |
+
+
+## memory.restored
+
+A retired fact holds again.
+
+| Field | Value | |
+|---|---|---|
+| `fact` | text |  |
+
+
+## memory.retired
+
+A saved fact no longer holds.
+
+| Field | Value | |
+|---|---|---|
+| `fact` | text |  |
+
+
+## memory.saved
+
+A lasting fact was saved.
+
+| Field | Value | |
+|---|---|---|
+| `fact` | text |  |
+
+
 ## organization.changed
 
 A setting of the whole organization changed.
@@ -177,6 +231,45 @@ Plumbline stopped sending to an address, because nothing had reached it for days
 | Field | Value | |
 |---|---|---|
 | `address` | text |  |
+
+
+## proposal.asked
+
+Someone asked for a goal to be broken into tickets. A workflow can start an agent on this.
+
+| Field | Value | |
+|---|---|---|
+| `proposal` | text |  |
+| `ticket` | text | Optional. |
+| `writer` | text | Optional. |
+
+
+## proposal.created
+
+The tickets of a proposal were created.
+
+| Field | Value | |
+|---|---|---|
+| `proposal` | text |  |
+| `tickets` | list of text |  |
+
+
+## proposal.dropped
+
+A proposal for tickets was dropped.
+
+| Field | Value | |
+|---|---|---|
+| `proposal` | text |  |
+
+
+## proposal.written
+
+Tickets were proposed for a goal, or the proposal was edited.
+
+| Field | Value | |
+|---|---|---|
+| `proposal` | text |  |
 
 
 ## repository.changed
@@ -268,6 +361,43 @@ Someone changed how a team works.
 | `team` | text |  |
 
 
+## template.removed
+
+A ticket template was removed.
+
+| Field | Value | |
+|---|---|---|
+| `template` | text |  |
+
+
+## template.saved
+
+A ticket template was saved.
+
+| Field | Value | |
+|---|---|---|
+| `template` | text |  |
+
+
+## template.used
+
+Tickets were created from a template.
+
+| Field | Value | |
+|---|---|---|
+| `template` | text |  |
+| `tickets` | list of text |  |
+
+
+## ticket.accepted
+
+A person said that a ticket's text can be relied on, although it came from outside.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+
+
 ## ticket.assigned
 
 A ticket was assigned to someone, or to no one.
@@ -316,6 +446,29 @@ A ticket was finished, cancelled, or closed as a duplicate.
 | Field | Value | |
 |---|---|---|
 | `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `ticket` | text |  |
+
+
+## ticket.conflict
+
+An edit made offline could not be combined with what others did.
+
+| Field | Value | |
+|---|---|---|
+| `conflict` | text |  |
+| `field` | text |  |
+| `ticket` | text |  |
+
+
+## ticket.conflict_settled
+
+Someone decided what to do with an edit made offline.
+
+| Field | Value | |
+|---|---|---|
+| `conflict` | text |  |
+| `field` | text |  |
+| `taken` | yes or no |  |
 | `ticket` | text |  |
 
 
@@ -427,6 +580,15 @@ A temporary ticket was removed, leaving a line on its parent.
 | Field | Value | |
 |---|---|---|
 | `step` | text |  |
+| `ticket` | text |  |
+
+
+## ticket.summarized
+
+A closed ticket was summarized, so that it costs less to read.
+
+| Field | Value | |
+|---|---|---|
 | `ticket` | text |  |
 
 

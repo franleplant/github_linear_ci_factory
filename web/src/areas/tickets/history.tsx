@@ -20,7 +20,7 @@ export function sentence(h: Happened, ticket: string): ReactNode | undefined {
       return d.member ? rich("{who} assigned it to {member}", { who: by, member: <Who id={String(d.member)} /> }) : rich("{who} assigned it to nobody", { who: by });
     case "ticket.moved": {
       // These causes have an event of their own, which says more.
-      const told = ["claimed", "released", "expired", "taken_over", "reopened"];
+      const told = ["claimed", "hold_ended", "taken_over", "reopened"];
       if (told.includes(String(d.cause))) return undefined;
       const to = categories[d.to as Category].name;
       return by ? rich("{who} moved it to {status}", { who: by, status: to }) : t("It moved to {status} by itself", { status: to });
@@ -49,7 +49,7 @@ export function sentence(h: Happened, ticket: string): ReactNode | undefined {
       return t(events[h.event.kind] ?? h.event.kind);
   }
 }
-const fieldNames: Record<string, string> = {
+export const fieldNames: Record<string, string> = {
   title: t("title"),
   description: t("description"),
   priority: t("priority"),

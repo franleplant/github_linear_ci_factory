@@ -1,11 +1,13 @@
 // The page of one ticket.
-import { Pencil } from "lucide-react";
+import { CopyPlus, Pencil } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { type Refused, useAct, useRead, useStart } from "../../api/client";
 import type { LinkKind } from "../../api/ops.gen";
 import { plural, t } from "../../text";
 import { Act, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useMembers } from "../../ui";
+import { ConflictsOf } from "./Conflicts";
+import { AskForTickets } from "./Proposals";
 import { TicketFields, cleared, fieldsOf } from "./fields";
 import { sentence } from "./history";
 import { State, TicketRows, categories, dayName, isClosed, priorities, useFlow } from "./state";
@@ -340,7 +342,9 @@ function Actions(p: { detail: Detail; mine: number | undefined }) {
 
 export function One() {
   const { id = "" } = useParams();
-  const read = useRead("tickets.get", { ticket: id });
+  const go = useNavigate();
+  const [full, setFull] = useState(false);
+  const read = useRead("tickets.get", { ticket: id, full });
   const me = useRead("access.me", {});
   return (
     <Loaded read={read}>
@@ -374,15 +378,55 @@ export function One() {
                     <AddLink ticket={x} />
                   </Side>
                 )}
+                <Side title={t("More")}>
+                  <div className="stacked">
+                    {!isClosed(x.category) && <Link to={`/tickets/t/${x.id}/context`}>{t("What an agent starts with")}</Link>}
+                    {!isClosed(x.category) && <AskForTickets team={x.team} ticket={x} />}
+                    <FormButton
+                      op="templates.save_ticket"
+                      icon={<CopyPlus aria-hidden="true" />}
+                      submit={t("Save")}
+                      input={(form) => ({ ticket: x.id, name: String(form.get("name")) })}
+                      onDone={(made) => void go(`/tickets/template/${made.id}`)}
+                    >
+                      <p className="muted">{t("It keeps this ticket, its parts and the links among them, to create again later.")}</p>
+                      <TextField name="name" label={t("Name")} required autoFocus maxLength={200} defaultValue={x.title} />
+                    </FormButton>
+                  </div>
+                </Side>
               </>
             }
           >
+            <ConflictsOf ticket={x.id} />
+            {d.untrusted && (
+              <Notice title={t("This came from outside")}>
+                <p>{t("Someone who cannot write here wrote it, or an agent that had read such text. An agent that reads it cannot use secrets, until a person says that the text is fine as it is.")}</p>
+                <Act op="tickets.accept" input={{ ticket: x.id }} />
+              </Notice>
+            )}
+            {d.compact && (
+              <Section
+                title={t("Summary")}
+                actions={
+                  <>
+                    <button type="button" className="button" onClick={() => setFull(true)}>
+                      {t("Show the original")}
+                    </button>
+                    <FormButton op="tickets.summarize" label={t("Improve")} submit={t("Save")} input={(form) => ({ ticket: x.id, summary: String(form.get("summary")) })}>
+                      <TextField name="summary" label={t("Summary")} hint={t("What someone who finds this ticket later wants to know.")} required autoFocus rows={5} defaultValue={x.summary ?? ""} />
+                    </FormButton>
+                  </>
+                }
+              >
+                <Said text={x.summary ?? ""} />
+              </Section>
+            )}
             {x.reason && (
               <Notice title={x.completed_anyway ? t("Completed although something was missing") : t("Why")}>
                 <Said text={x.reason} />
               </Notice>
             )}
-            {x.description ? <Said text={x.description} /> : <p className="muted">{t("No description.")}</p>}
+            {x.description ? <Said text={x.description} /> : !d.compact && <p className="muted">{t("No description.")}</p>}
             {x.category === "not_started" && !d.ready && <WhyNot ticket={x} />}
             <Criteria ticket={x} />
             <LatestNote detail={d} mine={mine} />

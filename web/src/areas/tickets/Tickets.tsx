@@ -1,10 +1,15 @@
 import { ChevronDown, Plus } from "lucide-react";
-import { useState } from "react";
-import { Route, Routes, useNavigate, useParams } from "react-router";
+import { type ReactNode, useState } from "react";
+import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Brief, Place } from "../../api/ops.gen";
 import { t } from "../../text";
 import { Act, FormButton, Loaded, Menu, More, Notice, Page, Tabs } from "../../ui";
+import { Conflicts } from "./Conflicts";
+import { StartingContext } from "./Context";
+import { Memory, Remember } from "./Memory";
+import { AskForTickets, OneProposal, Proposals } from "./Proposals";
+import { NewTemplate, OneTemplate, Templates } from "./Templates";
 import { One } from "./Ticket";
 import { TicketFields, fieldsOf } from "./fields";
 import { TicketRows, useFlow } from "./state";
@@ -35,28 +40,29 @@ const empty: Record<string, string> = {
   closed: t("Nothing has been closed yet. Tickets come here when they are done or cancelled."),
 };
 
-function List(p: { teams: Place[]; team?: string; view?: string }) {
-  const at = useParams();
-  const { team = p.team ?? "", view = p.view ?? "ready" } = at;
+type Showing = { team: string; view: string; teams: Place[] };
+
+/** What the pages of one team have in common: which team, and which of its lists. */
+function TeamPage(p: Showing & { actions?: ReactNode; children: ReactNode }) {
+  const { team, view, teams } = p;
   const go = useNavigate();
-  const [limit, setLimit] = useState(100);
-  const ready = useRead("tickets.ready", { team, limit: 100 }, view === "ready");
-  const list = useRead("tickets.list", { team, closed: view === "closed", limit }, view !== "ready");
-  const here = p.teams.find((x) => idOf(x) === team);
-  const show = (tickets: Brief[]) =>
-    tickets.length ? (
-      <TicketRows label={t("Tickets")} tickets={tickets} />
-    ) : (
-      <Notice title={t("Nothing here")}>
-        <p>{empty[view]}</p>
-      </Notice>
-    );
+  const here = teams.find((x) => idOf(x) === team);
+  const waiting = useRead("tickets.conflicts", { team }).data?.items.length ?? 0;
+  const tabs: [string, string][] = [
+    ["ready", t("Ready")],
+    ["open", t("Open")],
+    ["closed", t("Closed")],
+    ["proposals", t("Proposals")],
+    ["templates", t("Templates")],
+    ["memory", t("Memory")],
+    ...(waiting > 0 || view === "conflicts" ? [["conflicts", t("Edits to decide on")] as [string, string]] : []),
+  ];
   return (
     <Page
       title={t("Tickets")}
       actions={
         <>
-          {p.teams.length > 1 && (
+          {teams.length > 1 && (
             <Menu
               label={t("Choose a team")}
               button={
@@ -64,38 +70,79 @@ function List(p: { teams: Place[]; team?: string; view?: string }) {
                   <bdi>{here?.name ?? team}</bdi> <ChevronDown aria-hidden="true" />
                 </>
               }
-              choices={p.teams.map((x) => ({ name: x.name, chosen: idOf(x) === team, run: () => void go(`/tickets/${idOf(x)}/${view}`) }))}
+              choices={teams.map((x) => ({ name: x.name, chosen: idOf(x) === team, run: () => void go(`/tickets/${idOf(x)}/${view}`) }))}
             />
           )}
-          <NewTicket team={team} />
+          {p.actions}
         </>
       }
       tabs={
         <Tabs
           label={t("Which tickets")}
           at={`/tickets/${team}/${view}`}
-          tabs={[
-            { to: `/tickets/${team}/ready`, name: t("Ready") },
-            { to: `/tickets/${team}/open`, name: t("Open") },
-            { to: `/tickets/${team}/closed`, name: t("Closed") },
-          ]}
+          tabs={tabs.map(([path, name]) => ({ to: `/tickets/${team}/${path}`, name, ...(path === "conflicts" ? { count: waiting } : {}) }))}
         />
       }
     >
-      {view === "ready" ? (
-        <Loaded read={ready}>{(r) => show(r.tickets)}</Loaded>
-      ) : (
-        <Loaded read={list}>
-          {(r) => (
-            <>
-              {show(r.items)}
-              <More next={limit < 500 ? r.next : null} busy={list.isFetching} onMore={() => setLimit(Math.min(500, limit + 100))} />
-            </>
-          )}
-        </Loaded>
-      )}
+      {p.children}
     </Page>
   );
+}
+
+const shown = (tickets: Brief[], view: string): ReactNode =>
+  tickets.length ? (
+    <TicketRows label={t("Tickets")} tickets={tickets} />
+  ) : (
+    <Notice title={t("Nothing here")}>
+      <p>{empty[view]}</p>
+    </Notice>
+  );
+function Ready(p: { team: string }) {
+  const read = useRead("tickets.ready", { team: p.team, limit: 100 });
+  return <Loaded read={read}>{(r) => shown(r.tickets, "ready")}</Loaded>;
+}
+function Listed(p: { team: string; view: string }) {
+  const [limit, setLimit] = useState(100);
+  const read = useRead("tickets.list", { team: p.team, closed: p.view === "closed", limit });
+  return (
+    <Loaded read={read}>
+      {(r) => (
+        <>
+          {shown(r.items, p.view)}
+          <More next={limit < 500 ? r.next : null} busy={read.isFetching} onMore={() => setLimit(Math.min(500, limit + 100))} />
+        </>
+      )}
+    </Loaded>
+  );
+}
+
+function Team(p: { teams: Place[]; team?: string; view?: string }) {
+  const { team = p.team ?? "", view = p.view ?? "ready" } = useParams();
+  const page = (children: ReactNode, actions: ReactNode = <NewTicket team={team} />) => (
+    <TeamPage key={team} teams={p.teams} team={team} view={view} actions={actions}>
+      {children}
+    </TeamPage>
+  );
+  switch (view) {
+    case "proposals":
+      return page(<Proposals team={team} />, <AskForTickets team={team} primary />);
+    case "templates":
+      return page(
+        <Templates team={team} />,
+        <Link className="button primary" to={`/tickets/${team}/new-template`}>
+          <Plus aria-hidden="true" />
+          {t("New template")}
+        </Link>,
+      );
+    case "memory":
+      return page(<Memory team={team} />, <Remember team={team} />);
+    case "conflicts":
+      return page(<Conflicts team={team} />);
+    case "ready":
+      return page(<Ready team={team} />);
+    default:
+      return page(<Listed team={team} view={view === "closed" ? "closed" : "open"} />);
+  }
 }
 
 export function Tickets() {
@@ -116,13 +163,17 @@ export function Tickets() {
         return (
           <Routes>
             <Route path="t/:id" element={<One />} />
-            <Route path=":team/:view" element={<List teams={page.items} />} />
+            <Route path="t/:id/context" element={<StartingContext />} />
+            <Route path="proposal/:id" element={<OneProposal />} />
+            <Route path="template/:id" element={<OneTemplate />} />
+            <Route path=":team/new-template" element={<NewTemplate />} />
+            <Route path=":team/:view" element={<Team teams={page.items} />} />
             {/* An address without a team, such as /tickets/open, is that list of the first team. It is
                 shown here and not sent on, which could undo where someone went meanwhile. */}
             {!page.items.some((x) => idOf(x) in empty) &&
-              Object.keys(empty).map((view) => <Route key={view} path={view} element={<List teams={page.items} team={idOf(first)} view={view} />} />)}
-            <Route path=":team" element={<List teams={page.items} />} />
-            <Route path="*" element={<List teams={page.items} team={idOf(first)} />} />
+              Object.keys(empty).map((view) => <Route key={view} path={view} element={<Team teams={page.items} team={idOf(first)} view={view} />} />)}
+            <Route path=":team" element={<Team teams={page.items} />} />
+            <Route path="*" element={<Team teams={page.items} team={idOf(first)} />} />
           </Routes>
         );
       }}
