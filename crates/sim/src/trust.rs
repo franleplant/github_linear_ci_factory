@@ -126,7 +126,8 @@ const REALM: &str = "trust";
 
 pub fn run(seed: u64, steps: usize) -> Tally {
     let mut rng = Rng(seed);
-    let store = Arc::new(FaultyStore::new(seed ^ 0x77, [0, 4][rng.below(2)]));
+    let every = [0, 4][rng.below(2)];
+    let store = Arc::new(FaultyStore::new(seed ^ 0x77, every));
     let registry = || {
         Registry::default()
             .command::<Write>()
@@ -193,22 +194,11 @@ pub fn run(seed: u64, steps: usize) -> Tally {
             ["posts.write", "posts.write", "posts.fetch", "posts.read", "posts.peek", "posts.accept"][rng.below(6)];
         let input = json!({ "id": id, "text": text });
         let server = &servers[rng.below(2)];
-        let answer = if who.actor.run.is_some() && rng.one_in(2) {
-            // As the step of a workflow. Doing it again after a lost reply changes nothing here.
-            loop {
-                let r = Request {
-                    actor: who.actor.clone(),
-                    op: op.into(),
-                    input: input.clone(),
-                    key: None,
-                    expect: None,
-                    preview: false,
-                };
-                match server.run_within(REALM, r, 2, |_| Ok(()), |_, _| Ok(())) {
-                    Err(Fault::Store(_)) => {}
-                    answer => break answer,
-                }
-            }
+        let answer = if every == 0 && who.actor.run.is_some() && rng.one_in(2) {
+            // As the step of a workflow. There is no key to repeat it with, so only without failures.
+            let actor = who.actor.clone();
+            let r = Request { actor, op: op.into(), input, key: None, expect: None, preview: false };
+            server.run_within(REALM, r, 2, |_| Ok(()), |_, _| Ok(()))
         } else {
             insist(server, REALM, &who.actor, op, input, &format!("{step}"), 2)
         };
