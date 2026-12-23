@@ -66,7 +66,7 @@ impl Query for Audit {
     fn run(view: &View, i: AuditIn) -> Result<AuditPage, Fault> {
         view.require(&Scope::org(), Level::Manage)?;
         let limit = i.limit.unwrap_or(100).clamp(1, 1000);
-        let end = i.before.unwrap_or(u64::MAX).min(view.position()? + 1);
+        let end = i.before.unwrap_or(u64::MAX).clamp(1, view.position()? + 1);
         // One more than is shown, so that each page is checked against the next.
         let start = end.saturating_sub(READ + 1);
         let records = view.log(start, usize::try_from(end - 1 - start).unwrap_or(0))?;

@@ -6,15 +6,15 @@
 //! `flow` ties the steps of one attempt together.
 
 use crate::front::{Front, random, secret};
-use crate::http::{Shared, fault, text, work};
+use crate::http::{Door, Shared, fault, text, work};
 use crate::now;
 use access::account::model::Session;
 use access::account::ways::{self, Browser, Got, Made, Recovery, Shown, Signed, Site, Starting};
+use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
-use axum::{Json, Router};
 use identity::{base64url, from_base64url, password, totp};
 use kernel::log::sha256_hex;
 use kernel::op::{ACCOUNTS, RefusalCode};
@@ -27,20 +27,81 @@ use tokio::sync::Semaphore;
 const ACCOUNT: &str = "account";
 const FLOW: &str = "flow";
 
-pub fn routes() -> Router<Shared> {
-    Router::new()
-        .route("/auth/email", post(email))
-        .route("/auth/email/check", post(email_check))
-        .route("/auth/email/add", post(email_add))
-        .route("/auth/passkey", post(passkey_ask))
-        .route("/auth/passkey/add", post(passkey_add))
-        .route("/auth/passkey/check", post(passkey_check))
-        .route("/auth/password", post(password_check))
-        .route("/auth/password/code", post(password_code))
-        .route("/auth/password/new", post(password_new))
-        .route("/auth/password/set", post(password_set))
-        .route("/auth/recover", post(recover))
-        .route("/auth/sign-out", post(sign_out))
+pub(crate) fn doors() -> Vec<Door> {
+    vec![
+        Door::new(
+            "/auth/email",
+            "Sends a code to an email address.",
+            "Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request.",
+            || post(email),
+        ),
+        Door::new(
+            "/auth/email/check",
+            "Takes the code from an email.",
+            "Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request.",
+            || post(email_check),
+        ),
+        Door::new(
+            "/auth/email/add",
+            "Adds a proven address to an account.",
+            "Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request.",
+            || post(email_add),
+        ),
+        Door::new(
+            "/auth/passkey",
+            "Asks a passkey to prove who is there.",
+            "Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request.",
+            || post(passkey_ask),
+        ),
+        Door::new(
+            "/auth/passkey/add",
+            "Adds a passkey.",
+            "Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request.",
+            || post(passkey_add),
+        ),
+        Door::new(
+            "/auth/passkey/check",
+            "Signs in with a passkey.",
+            "Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request.",
+            || post(passkey_check),
+        ),
+        Door::new(
+            "/auth/password",
+            "Takes a password.",
+            "Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request.",
+            || post(password_check),
+        ),
+        Door::new(
+            "/auth/password/code",
+            "Takes a code from an authenticator app.",
+            "Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request.",
+            || post(password_code),
+        ),
+        Door::new(
+            "/auth/password/new",
+            "Starts setting a password.",
+            "Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request.",
+            || post(password_new),
+        ),
+        Door::new(
+            "/auth/password/set",
+            "Sets a password.",
+            "Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request.",
+            || post(password_set),
+        ),
+        Door::new(
+            "/auth/recover",
+            "Gets an account back.",
+            "Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request.",
+            || post(recover),
+        ),
+        Door::new(
+            "/auth/sign-out",
+            "Signs a device out.",
+            "account_sign_out ends any of a person's devices. An agent is not signed in between requests.",
+            || post(sign_out),
+        ),
+    ]
 }
 
 /// One request: whose browser, and what goes back in cookies.

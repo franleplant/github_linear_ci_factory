@@ -116,6 +116,24 @@ fn files_are_kept_in_a_bucket_and_read_in_parts() {
 
     // Another server has them at once, and reads only what it needs.
     let two = Files::new(s.open("two", SECRET, 1 << 30));
+    let mut listed = Vec::new();
+    two.each(|h| {
+        listed.push(h.to_owned());
+        Ok(())
+    })
+    .unwrap();
+    let mut hashes: Vec<String> = all.iter().map(|(_, h)| h.clone()).collect();
+    hashes.sort();
+    assert_eq!(listed, hashes);
+    assert_eq!(s.open("two", SECRET, 1 << 30).list(&hashes[1]).unwrap(), hashes[2..]);
+    // All servers have the same secret, also when they start at the same time, and after a restart.
+    let secret = std::thread::scope(|t| {
+        let other = t.spawn(|| one.secret("a").unwrap());
+        assert_eq!(two.secret("a").unwrap(), other.join().unwrap());
+        two.secret("a").unwrap()
+    });
+    assert_eq!(Files::new(s.open("later", SECRET, 1 << 30)).secret("a").unwrap(), secret);
+    assert_ne!(two.secret("b").unwrap(), secret);
     let (large, hash) = &all[3];
     let f = two.open(hash).unwrap();
     let mut some = [0; 100];

@@ -523,7 +523,7 @@ pub fn start(engine: &Arc<Engine>, all: Arc<Advisories>) {
     });
     let done = Mutex::new(Compared::default());
     let (e, a) = (Arc::clone(engine), Arc::clone(&all));
-    std::thread::spawn(move || crate::upkeep::keep(&e, "advisories", |realm| a.compare(&e, realm, &done)));
+    std::thread::spawn(move || crate::upkeep::keep(&e, "advisories", &|realm| a.compare(&e, realm, &done)));
     let e = Arc::clone(engine);
-    std::thread::spawn(move || crate::upkeep::keep(&e, "licenses", |realm| all.ask(&e, realm)));
+    std::thread::spawn(move || crate::upkeep::keep(&e, "licenses", &|realm| all.ask(&e, realm)));
 }

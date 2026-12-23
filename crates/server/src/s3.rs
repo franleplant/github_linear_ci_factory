@@ -14,7 +14,7 @@ use std::io::{self, Read, Seek, SeekFrom};
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 use ureq::http::{Request, Response};
 use ureq::{Agent, Body, SendBody};
@@ -32,6 +32,8 @@ pub struct Bucket {
 
 /// What is read at once and kept.
 const BLOCK: u64 = 4 << 20;
+/// The name of the secret that servers share. No hash is like it.
+const SECRET: &str = "server-key";
 /// Larger files are sent in parts of this size.
 pub const PART: u64 = 256 << 20;
 
@@ -47,6 +49,8 @@ pub struct S3 {
     next: AtomicU64,
     /// Files that someone has open now, so that all of them share what was read.
     open: Mutex<BTreeMap<String, Weak<Far>>>,
+    /// The secret that all servers with this bucket share, once it was read.
+    secret: OnceLock<[u8; 32]>,
 }
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -121,18 +125,20 @@ impl S3 {
             room,
             next: AtomicU64::new(0),
             open: Mutex::default(),
+            secret: OnceLock::new(),
         })
     }
+    /// Asks for what has this name, or with none for the bucket itself.
     fn ask(
         &self,
         method: &str,
-        hash: &str,
+        name: &str,
         query: &str,
-        range: Option<(u64, u64)>,
+        header: Option<(&str, String)>,
         body: Option<(&mut dyn Read, u64, &str)>,
     ) -> io::Result<Response<Body>> {
         let b = &self.bucket;
-        let path = format!("/{}/{}{hash}", b.name, b.prefix);
+        let path = if name.is_empty() { format!("/{}", b.name) } else { format!("/{}/{}{name}", b.name, b.prefix) };
         let empty = hex(&Sha256::digest(b""));
         let digest = body.as_ref().map_or(empty.as_str(), |x| x.2);
         let mut r = Request::builder().method(method).uri(format!(
@@ -143,8 +149,8 @@ impl S3 {
         for (name, value) in b.signed(method, &path, query, digest, &stamp(now())) {
             r = r.header(name, value);
         }
-        if let Some((from, to)) = range {
-            r = r.header("range", format!("bytes={from}-{}", to - 1));
+        if let Some((name, value)) = header {
+            r = r.header(name, value);
         }
         let done = match body {
             Some((from, size, _)) => {
@@ -165,6 +171,19 @@ impl S3 {
             }
             404 => Ok(None),
             other => Err(failed("whether a file is there", other)),
+        }
+    }
+    /// The shared secret as the bucket has it, if it has one.
+    fn shared_secret(&self) -> io::Result<Option<[u8; 32]>> {
+        let r = self.ask("GET", SECRET, "", None, None)?;
+        match r.status().as_u16() {
+            200 => {
+                let mut key = Vec::new();
+                r.into_body().into_reader().take(33).read_to_end(&mut key)?;
+                key.try_into().map(Some).map_err(|_| io::Error::other(format!("{SECRET} is not 32 bytes long")))
+            }
+            404 => Ok(None),
+            other => Err(failed("reading the secret of this server", other)),
         }
     }
     fn send(&self, file: &mut File, kept: &Kept) -> io::Result<()> {
@@ -294,6 +313,53 @@ impl Shelf for Shared {
         open.insert(hash.to_owned(), Arc::downgrade(&f));
         Ok(Some(f))
     }
+    fn key(&self) -> io::Result<[u8; 32]> {
+        let s = &self.0;
+        if let Some(k) = s.secret.get() {
+            return Ok(*k);
+        }
+        let key = match s.shared_secret()? {
+            Some(k) => k,
+            None => {
+                let mut new = [0; 32];
+                getrandom::fill(&mut new).map_err(|e| io::Error::other(e.to_string()))?;
+                let sum = hex(&Sha256::digest(new));
+                let body = Some((&mut new.as_slice() as &mut dyn Read, 32, sum.as_str()));
+                // Of several servers that start at once, only one gets to write it.
+                let r = s.ask("PUT", SECRET, "", Some(("if-none-match", "*".into())), body)?;
+                match r.status().as_u16() {
+                    200 | 409 | 412 => {}
+                    other => return Err(failed("a new secret", other)),
+                }
+                // Some services let the last one write it. Then all of them have to read that one.
+                std::thread::sleep(Duration::from_secs(2));
+                s.shared_secret()?.ok_or_else(|| io::Error::other("the bucket did not keep the secret"))?
+            }
+        };
+        Ok(*s.secret.get_or_init(|| key))
+    }
+    fn list(&self, after: &str) -> io::Result<Vec<String>> {
+        let s = &self.0;
+        let prefix = &s.bucket.prefix;
+        let mut from = format!("{prefix}{after}");
+        loop {
+            let query = format!("list-type=2&prefix={}&start-after={}", encode(prefix), encode(&from));
+            let mut r = s.ask("GET", "", &query, None, None)?;
+            if r.status() != 200 {
+                return Err(failed("what files there are", r.status().as_u16()));
+            }
+            let text = r.body_mut().read_to_string().map_err(io::Error::other)?;
+            let names: Vec<&str> =
+                text.split("<Key>").skip(1).filter_map(|x| Some(x.split_once("</Key>")?.0)).collect();
+            let hashes = names.iter().filter_map(|n| n.strip_prefix(prefix.as_str()));
+            let hashes: Vec<String> = hashes.filter(|h| files::store::is_hash(h)).map(Into::into).collect();
+            // Something else can be in the bucket too, even so much that it fills an answer.
+            match names.last() {
+                Some(last) if hashes.is_empty() => from = (*last).to_owned(),
+                _ => return Ok(hashes),
+            }
+        }
+    }
     fn remove(&self, hash: &str) -> io::Result<()> {
         if !files::store::is_hash(hash) {
             return Ok(());
@@ -340,7 +406,7 @@ impl Far {
         }
         let from = block * BLOCK;
         let to = (from + BLOCK).min(self.size);
-        let r = self.s.ask("GET", &self.hash, "", Some((from, to)), None)?;
+        let r = self.s.ask("GET", &self.hash, "", Some(("range", format!("bytes={from}-{}", to - 1))), None)?;
         if r.status() != 206 && !(r.status() == 200 && to - from == self.size) {
             return Err(failed("reading a file", r.status().as_u16()));
         }

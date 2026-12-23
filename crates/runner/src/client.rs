@@ -114,7 +114,7 @@ impl Server for Http {
     fn call(&self, operation: &str, mut input: Value) -> std::result::Result<Value, Unanswered> {
         input["machine"] = json!(self.me.machine);
         input["key"] = json!(self.me.key);
-        let r = self.agent.post(format!("{}/api/{}/{operation}", self.url, self.org));
+        let r = self.agent.post(format!("{}/api/v1/{}/{operation}", self.url, self.org));
         let r = r.config().timeout_global(Some(PATIENCE)).build();
         let r = r.header("content-type", "application/json").send(input.to_string()).map_err(away)?;
         let text = checked(r)?.body_mut().with_config().limit(64 << 20).read_to_string().map_err(away)?;
