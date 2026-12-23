@@ -4,6 +4,7 @@ import { activity } from "./areas/activity/area";
 import { members } from "./areas/access/area";
 import { outgoing } from "./areas/outgoing/area";
 import { tickets } from "./areas/tickets/area";
+import { organization } from "./areas/access/settings";
 import type { Area } from "./ui";
 
 export const areas: Area[] = [
@@ -11,4 +12,5 @@ export const areas: Area[] = [
   members,
   activity,
   outgoing,
+  organization,
 ];

@@ -660,7 +660,7 @@ impl<'a> Tx<'a> {
         }
     }
 
-    /// The organization this is in, by its name in addresses.
+    /// The organization whose log this is.
     pub fn realm(&self) -> &str {
         &self.realm
     }

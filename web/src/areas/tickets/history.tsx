@@ -8,7 +8,7 @@ type Data = Record<string, string | number | boolean | string[] | null | undefin
 /** What happened, in a sentence that calls the ticket "it". `undefined` where another line already says it. */
 export function sentence(h: Happened, ticket: string): ReactNode | undefined {
   const d = h.event.data as Data;
-  const by = h.actor.route === "system" ? null : <Who id={h.actor.member} />;
+  const by = h.actor.route === "system" ? null : <Who id={h.actor.member} client={h.actor.client} />;
   const other = d.other && (d.ticket === ticket ? d.other : d.ticket);
   const link = other ? <Reference subject={`${d.kind === "pull_request" ? "pull" : d.kind === "run" || d.kind === "decision" ? d.kind : "ticket"}:${other}`} plain /> : null;
   switch (h.event.kind) {
@@ -28,7 +28,7 @@ export function sentence(h: Happened, ticket: string): ReactNode | undefined {
     case "ticket.closed":
       return undefined;
     case "ticket.claimed":
-      return rich("{who} claimed it", { who: <Who id={String(d.holder)} /> });
+      return rich("{who} claimed it", { who: <Who id={String(d.holder)} client={h.actor.member === d.holder ? h.actor.client : null} /> });
     case "ticket.taken_over":
       return rich("{who} took it over from {holder}", { who: by, holder: <Who id={String(d.from)} /> });
     case "ticket.released":

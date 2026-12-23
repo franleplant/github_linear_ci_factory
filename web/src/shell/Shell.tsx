@@ -1,8 +1,11 @@
-import { Bot, CircleHelp, CloudOff, Contrast, Keyboard, LogOut, Menu as MenuIcon, Search } from "lucide-react";
+import { Bot, CircleHelp, CloudOff, Contrast, Keyboard, LogOut, Menu as MenuIcon, Search, UserRound } from "lucide-react";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
-import { org, signOut, useLive, useRead } from "../api/client";
+import { org, rememberOrg, signOut, useLive, useRead } from "../api/client";
 import type { Member } from "../api/ops.gen";
+import { ConfirmPerson } from "../account/ConfirmPerson";
+import { NoWayIn } from "../account/NoWayIn";
+import { Personal } from "../account/Personal";
 import { areas } from "../areas";
 import { t } from "../text";
 import { Avatar, Dialog, Keys, Loaded, Menu, Notice, useCommand } from "../ui";
@@ -12,7 +15,7 @@ import { type Area, Areas, At } from "../ui/things";
 import { Toasts } from "../ui/toast";
 import { CommandMenu } from "./CommandMenu";
 import { PlumbMark } from "./Mark";
-import { SignIn } from "./SignIn";
+import { Switcher } from "./Switcher";
 import { Standing } from "./Standing";
 import { Appearance, ForAgents, Shortcuts } from "./dialogs";
 import "./shell.css";
@@ -57,6 +60,7 @@ function SignedIn(p: { me: Member }) {
   const close = () => setOpen(null);
   useKeys();
   const settings = [
+    { id: "set:account", name: t("Your account"), icon: <UserRound aria-hidden="true" />, run: () => location.assign("/account/signing-in") },
     { id: "set:agents", name: t("This page for an agent"), icon: <Bot aria-hidden="true" />, run: () => setOpen("agents") },
     { id: "set:help", name: t("Help"), icon: <CircleHelp aria-hidden="true" />, run: () => location.assign("/help/") },
     { id: "set:look", name: t("Appearance and language"), icon: <Contrast aria-hidden="true" />, run: () => setOpen("look") },
@@ -77,7 +81,7 @@ function SignedIn(p: { me: Member }) {
       <div className="side">
         <header>
           <PlumbMark swinging={!live} />
-          <strong dir="auto">{org()}</strong>
+          <Switcher />
         </header>
         <button type="button" className="button find-button" onClick={() => setOpen("find")}>
           <Search aria-hidden="true" />
@@ -178,8 +182,21 @@ function SignedIn(p: { me: Member }) {
 }
 
 export function Shell() {
-  const me = useRead("access.me", {}, org() !== "");
-  if (org() === "" || me.error?.refusal.code === "sign_in") return <SignIn />;
+  return (
+    <>
+      {org() === "" ? <Personal /> : <Organization />}
+      <ConfirmPerson />
+    </>
+  );
+}
+
+function Organization() {
+  const me = useRead("access.me", {});
+  const inside = me.data !== undefined;
+  useEffect(() => {
+    if (inside) rememberOrg();
+  }, [inside]);
+  if (me.error?.refusal.code === "sign_in") return <NoWayIn refusal={me.error.refusal} />;
   if (me.data)
     return (
       <Areas.Provider value={areas}>

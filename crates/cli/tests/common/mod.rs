@@ -55,6 +55,7 @@ impl Server {
             Ok(access::found(tx, "acme", "Sam", access::members::Founder::Token(hash))?.id.into())
         };
         engine.system("acme", "org.found", clock.load(Ordering::SeqCst), found).unwrap();
+        sim::world::account(&engine, "acme", "Sam", clock.load(Ordering::SeqCst));
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
         let time = clock.clone();
         let router = server::http::router_at(engine.clone(), Arc::new(move || time.load(Ordering::SeqCst)), None);
@@ -123,8 +124,9 @@ impl Server {
     pub fn ask(&self, op: &str, input: Value, preview: bool) -> Result<Reply, kernel::Fault> {
         let now = self.clock.load(Ordering::SeqCst);
         let actor = self.engine.sign_in("acme", OWNER, "api", now)?;
+        let (realm, actor) = server::who::place(&self.engine, "acme", actor, op, now)?;
         let r = kernel::Request { actor, op: op.into(), input, key: None, expect: None, preview };
-        self.engine.run("acme", r, now)
+        self.engine.run(&realm, r, now)
     }
 }
 

@@ -83,6 +83,7 @@ impl Side {
                 })
                 .unwrap();
         }
+        sim::world::account(&s.engine, "r", "Owner", 1000);
         s
     }
     async fn must(&self, op: &str, input: Value) -> Value {

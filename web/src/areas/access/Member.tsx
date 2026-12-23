@@ -1,0 +1,191 @@
+import { ImagePlus } from "lucide-react";
+import { useState } from "react";
+import { useNavigate, useParams } from "react-router";
+import { useAct, useRead } from "../../api/client";
+import type { Member, RoleName } from "../../api/ops.gen";
+import { t } from "../../text";
+import {
+  Act,
+  Avatar,
+  Facts,
+  FormButton,
+  Loaded,
+  ObjectPage,
+  Picker,
+  RefusalText,
+  Row,
+  Rows,
+  Said,
+  Section,
+  SelectField,
+  Side,
+  StatusMark,
+  SubjectName,
+  Tag,
+  TextField,
+  levels,
+  subjectFrom,
+  useSubjects,
+  useTeams,
+} from "../../ui";
+import { Explain } from "./Explain";
+import { roleOptions, roles } from "./Members";
+import { Tokens } from "./Tokens";
+
+/** A picture as small as it is shown, so that it is quick to load wherever the member appears. */
+async function small(file: File): Promise<string> {
+  const image = await createImageBitmap(file);
+  const side = Math.min(image.width, image.height);
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  canvas.getContext("2d")?.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 128, 128);
+  return canvas.toDataURL("image/png");
+}
+
+function PictureField(p: { member: Member }) {
+  const set = useAct("access.set_profile");
+  const [problem, setProblem] = useState("");
+  const send = (picture: string) => set.mutate({ member: p.member.id, picture });
+  return (
+    <div className="picture-field">
+      <Avatar member={p.member} large />
+      <label className="button">
+        <ImagePlus aria-hidden="true" />
+        {t("Choose a picture")}
+        <input
+          type="file"
+          className="unseen"
+          accept="image/*"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            setProblem("");
+            if (file) small(file).then(send, () => setProblem(t("This file is not a picture that your browser can read.")));
+          }}
+        />
+      </label>
+      <button type="button" className="button quiet" onClick={() => send("")}>
+        {t("Remove picture")}
+      </button>
+      {problem && <p className="refusal">{problem}</p>}
+      <RefusalText error={set.error} />
+    </div>
+  );
+}
+
+function ChangeSponsor(p: { agent: string }) {
+  const subjects = useSubjects({ agents: false });
+  return (
+    <FormButton op="access.set_sponsor" label={t("Change sponsor")} input={(form) => ({ agent: p.agent, sponsor: form.get("sponsor") ? subjectFrom(String(form.get("sponsor"))) : null })}>
+      <Picker name="sponsor" label={t("Sponsor")} options={subjects} placeholder={t("You. Or find someone else, or a team")} />
+      <p className="hint">{t("From now on the agent can do what the new sponsor can, and no more.")}</p>
+    </FormButton>
+  );
+}
+
+export function OneMember() {
+  const { id = "" } = useParams();
+  const go = useNavigate();
+  const read = useRead("access.member", { member: id });
+  const me = useRead("access.me", {});
+  const teams = useTeams();
+  return (
+    <Loaded read={read}>
+      {({ member: m, about, paused, teams: inside, access, sponsors, can }) => {
+        const mine = me.data?.id === m.id;
+        const agent = m.kind === "agent";
+        return (
+          <ObjectPage
+            subject={`member:${m.id}`}
+            title={m.name}
+            crumbs={[{ name: t("Members"), to: "/members" }]}
+            status={
+              !m.active ? (
+                <StatusMark mark="crossed">{t("Left")}</StatusMark>
+              ) : paused ? (
+                <StatusMark mark="paused" tone="wait">
+                  {t("Paused")}
+                </StatusMark>
+              ) : (
+                <StatusMark mark="done" tone="good">
+                  {t("Active")}
+                </StatusMark>
+              )
+            }
+            facts={
+              <>
+                {agent && <Tag>{t("Agent")}</Tag>}
+                {mine && <Tag tone="active">{t("You")}</Tag>}
+              </>
+            }
+            actions={
+              <>
+                {can.remove && (
+                  <Act op="access.remove_member" input={{ member: m.id }} label={mine ? t("Leave organization") : t("Remove from organization")} onDone={() => (mine ? location.reload() : void go("/members"))} />
+                )}
+                {can.change_role && !agent && (
+                  <FormButton op="access.set_role" input={(form) => ({ member: m.id, role: String(form.get("role")) as RoleName })}>
+                    <SelectField name="role" label={t("Role")} options={roleOptions} defaultValue={m.role} />
+                  </FormButton>
+                )}
+                {can.sponsor && !paused && <ChangeSponsor agent={m.id} />}
+                {can.edit && (
+                  <FormButton op="access.set_profile" primary submit={t("Save")} input={(form) => ({ member: m.id, name: String(form.get("name")), about: String(form.get("about")) })}>
+                    <PictureField member={m} />
+                    <TextField name="name" label={t("Name")} required autoFocus defaultValue={m.name} maxLength={100} />
+                    <TextField name="about" label={agent ? t("What it is for") : t("About you")} rows={4} defaultValue={about} />
+                  </FormButton>
+                )}
+              </>
+            }
+            side={
+              <Side title={t("Details")}>
+                <Facts
+                  facts={[
+                    [t("Role"), roles[m.role]],
+                    ...(agent ? [[t("Sponsor"), m.sponsor ? <SubjectName key="sponsor" subject={m.sponsor} /> : t("None")] as [string, React.ReactNode]] : []),
+                  ]}
+                />
+              </Side>
+            }
+          >
+            {paused && (
+              <div className="notice boxed">
+                <strong>{t("This agent is paused")}</strong>
+                <p>{t("Nobody answers for it, because its sponsor left or it never had one. It can do nothing until someone does.")}</p>
+                {can.sponsor && <Act op="access.set_sponsor" input={{ agent: m.id }} primary done={t("You now answer for {name}", { name: m.name })} />}
+              </div>
+            )}
+            {about ? <Said text={about} /> : <p className="muted">{t("No description.")}</p>}
+            <Section title={t("Teams and access")}>
+              {inside.length + access.length === 0 ? (
+                <p className="muted">{t("Nothing of their own, beyond what their role gives them.")}</p>
+              ) : (
+                <Rows label={t("Teams and access")}>
+                  {inside.map((x) => (
+                    <Row key={x} to={`/members/t/${x}`} title={teams.get(x) ?? x} meta={t("In the team")} />
+                  ))}
+                  {access.map((g) => (
+                    <Row key={g.scope} title={teams.get(g.scope.replace(/^team:/, "")) ?? g.scope} to={`/at/${g.scope}`} meta={levels[g.level]} />
+                  ))}
+                </Rows>
+              )}
+            </Section>
+            {sponsors.length > 0 && (
+              <Section title={t("Answers for")}>
+                <Rows label={t("Answers for")}>
+                  {sponsors.map((a) => (
+                    <Row key={a.id} to={`/members/m/${a.id}`} lead={<Avatar member={a} />} title={a.name} status={<Tag>{t("Agent")}</Tag>} />
+                  ))}
+                </Rows>
+              </Section>
+            )}
+            {m.active && <Tokens member={m.id} />}
+            <Section title={t("Can they do this, and why?")}>
+              <Explain member={m.id} />
+            </Section>
+          </ObjectPage>
+        );
+      }}
+    </Loaded>
+  );
+}

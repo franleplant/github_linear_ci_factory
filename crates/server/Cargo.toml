@@ -21,7 +21,6 @@ access.workspace = true
 store-pg.workspace = true
 cli.workspace = true
 outgoing.workspace = true
-ureq.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 axum.workspace = true
@@ -30,13 +29,18 @@ tokio-stream.workspace = true
 tokio-util.workspace = true
 tower-http.workspace = true
 getrandom.workspace = true
+identity.workspace = true
+ring.workspace = true
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "pool", "rustls-tls", "ring", "webpki-roots"] }
+ureq = { workspace = true, features = ["json"] }
 
 [dev-dependencies]
 docs.workspace = true
-ring.workspace = true
 sim.workspace = true
 code.workspace = true
 objects.workspace = true
 tower.workspace = true
 sha2.workspace = true
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+axum = { workspace = true, features = ["form"] }
 hmac.workspace = true

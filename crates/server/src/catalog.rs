@@ -12,6 +12,7 @@ pub fn catalog(r: &Registry) -> Value {
             json!({
                 "name": o.name, "tool": crate::mcp::tool_name(o.name), "title": o.title, "about": o.about,
                 "query": o.is_query(), "destructive": o.destructive, "needs_person": o.needs_person,
+                "personal": o.personal,
                 "input": o.input, "output": o.output,
             })
         })

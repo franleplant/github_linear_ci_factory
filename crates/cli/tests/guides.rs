@@ -124,6 +124,7 @@ fn examples(text: &str) -> impl Iterator<Item = &str> {
 
 /// Shown only as refused, until what they need is there. Take them out then, and show them working.
 const NOT_YET: &[(&str, &str)] = &[
+    ("account.cancel_recovery", "needs someone recovering the account, and nobody is"),
     ("tickets.hand_back", "needs a pull request, and there are none yet"),
     ("tickets.guidance", "needs a repository with files in it, and guides push nothing"),
 ];
@@ -164,6 +165,7 @@ fn owed(op: &str) -> bool {
 
 #[test]
 fn every_example_in_the_guides_works() {
+    let registry = app::registry();
     let mut shown = BTreeSet::new();
     let mut ran = 0;
     let mut wrong = Vec::new();
@@ -188,7 +190,9 @@ fn every_example_in_the_guides_works() {
                 break;
             }
             ran += 1;
-            if !refused || NOT_YET.iter().any(|(o, _)| *o == op) {
+            // What only a person can confirm is shown as refused, because nobody is here in person.
+            let person = registry.ops.get(op.as_str()).is_some_and(|o| o.needs_person);
+            if !refused || person || NOT_YET.iter().any(|(o, _)| *o == op) {
                 shown.insert(op);
             }
         }
@@ -196,7 +200,6 @@ fn every_example_in_the_guides_works() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     println!("{ran} examples");
-    let registry = app::registry();
     let missing: Vec<&&str> = registry.ops.keys().filter(|o| !shown.contains(**o) && !owed(o)).collect();
     assert!(
         missing.is_empty(),
