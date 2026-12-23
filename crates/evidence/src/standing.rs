@@ -31,7 +31,7 @@ pub struct Shot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub says: Option<Statement>,
     pub source: Provenance,
-    pub by: String,
+    pub by: Author,
     pub at: u64,
     pub commit: Oid,
     /// It was made from the exact version shown, or from inputs shown to be the same (G6).
@@ -230,7 +230,7 @@ impl<'a> Pool<'a> {
         let mut groups: BTreeMap<Said<'_>, Vec<(usize, usize)>> = BTreeMap::new();
         for (b, n) in self.by_check.get(check).into_iter().flatten() {
             let batch = &self.batches[*b].batch;
-            let sender = if batch.ours() { "" } else { batch.by.as_str() };
+            let sender = if batch.ours() { "" } else { batch.by.member.as_str() };
             groups.entry((!batch.ours(), sender, Some(batch.tree) == self.together)).or_default().push((*b, *n));
         }
         let mut out = Vec::new();
@@ -250,9 +250,9 @@ impl<'a> Pool<'a> {
     /// One result as it is shown, settled with others on its own contents.
     pub fn shot(&self, batch: &str, id: &str, check: &str) -> Result<Option<Shot>, Fault> {
         let Some(at) = self.batches.iter().position(|l| l.batch.id == batch) else { return Ok(None) };
-        let (ours, by) = (self.batches[at].batch.ours(), &self.batches[at].batch.by);
+        let (ours, by) = (self.batches[at].batch.ours(), &self.batches[at].batch.by.member);
         let tree = self.batches[at].batch.tree;
-        let alike = |b: &Batch| b.tree == tree && b.ours() == ours && (ours || b.by == *by);
+        let alike = |b: &Batch| b.tree == tree && b.ours() == ours && (ours || b.by.member == *by);
         let all: Vec<(usize, usize)> = self.by_check.get(check).into_iter().flatten().copied().collect();
         let same: Vec<_> = all.iter().copied().filter(|(b, _)| alike(&self.batches[*b].batch)).collect();
         let Some(mut settled) = self.settle(check, &same).map_err(damaged)? else { return Ok(None) };
@@ -388,7 +388,7 @@ pub fn judge(v: &View, pool: &Pool, claim: Known) -> Result<Judged, Fault> {
             let now = accepts(&claim.text, &m, r.as_ref().map(|r| (&r.shot, r.tree)));
             let same_change = |a: &Accepted| a.on.as_deref() == Some(pool.change.subject.as_str());
             // Whoever joins in after accepting is no longer independent of this change.
-            let holds = |a: &&Accepted| a.of == now && !(same_change(a) && producers.contains(&a.by));
+            let holds = |a: &&Accepted| a.of == now && !(same_change(a) && producers.contains(&a.by.member));
             let accepted = m.accepted.as_ref().filter(holds);
             let model = r.as_ref().map_or(m.model, |r| is_about_a_model(&m, &r.shot, accepted.is_some()));
             // Naming a source as accepted accepts what it says against a claim as well (EV-5). Otherwise
@@ -438,10 +438,10 @@ pub fn judge(v: &View, pool: &Pool, claim: Known) -> Result<Judged, Fault> {
     let mut vouches = v.list::<Vouch>(&(repo, &claim.id), None, usize::MAX)?.items;
     vouches.sort_by_key(|x| x.said.at);
     // What someone said last is what they say.
-    let last: BTreeMap<String, Vouch> = vouches.into_iter().map(|x| (x.said.by.clone(), x)).collect();
+    let last: BTreeMap<String, Vouch> = vouches.into_iter().map(|x| (x.said.by.member.clone(), x)).collect();
     let mut reviews = Vec::new();
     for vouch in last.into_values() {
-        let by_producer = producers.contains(&vouch.said.by);
+        let by_producer = producers.contains(&vouch.said.by.member);
         let e = rule::Evidence {
             level: rule::Level::Reviewed,
             outcome: if vouch.holds { Outcome::Pass } else { Outcome::Fail },

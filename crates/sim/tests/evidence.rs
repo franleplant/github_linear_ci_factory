@@ -231,13 +231,30 @@ fn authors_cannot_remove_what_others_ask() {
     assert!(refused(l.ask(&ada, "evidence.withdraw_claim", why.clone())).contains("manage"));
     l.ask(&ada, "evidence.dispute_claim", why.clone()).unwrap();
     let s = standing(&mut l, &c);
-    assert_eq!(s["state"]["disputed"]["by"], ada.member.as_str());
+    assert_eq!(s["state"]["disputed"]["by"]["member"], ada.member.as_str());
     assert!(l.view(&ben, "pull:1")["summary"].as_str().unwrap().contains("1 is disputed"));
     let ask = json!({ "repo": repo, "claim": c, "at_least": "tested", "why": "Try a few", "assignee": ada.member, "on": "pull:1" });
     l.ask(&ben, "evidence.ask", ask).unwrap();
     assert_eq!(standing(&mut l, &c)["state"]["wanted"]["at_least"], "tested");
     l.ask(&boss, "evidence.withdraw_claim", why).unwrap();
     assert!(l.view(&ben, "pull:1")["claims"].as_array().unwrap().is_empty());
+}
+
+/// ACC-5, ACC-11: what a program does for someone, or a run, says so.
+#[test]
+fn evidence_names_the_program_or_run_behind_it() {
+    let (mut l, _, head) = lab();
+    let (ada, ben) = (l.ada.clone(), l.ben.clone());
+    let program = Actor { client: Some("an editor".into()), ..ada.clone() };
+    let c = claim(&mut l, &program, "A cap holds");
+    link(&mut l, &program, &c, CHECK);
+    l.ran(&Ran::new(head, Format::Kani, PASS));
+    accept(&mut l, &ben, &c, CHECK).unwrap();
+    let s = standing(&mut l, &c);
+    assert_eq!(s["support"][0]["result"]["by"]["run"], "run1");
+    let by = json!({ "member": ada.member, "client": "an editor" });
+    assert_eq!((&s["claim"]["by"], &s["support"][0]["link"]["by"]), (&by, &by), "{s}");
+    assert_eq!(s["support"][0]["link"]["accepted"]["by"], json!({ "member": ben.member }));
 }
 
 /// EV-4: a review counts as a review, and not for whoever made the change.
@@ -303,7 +320,7 @@ fn a_branch_can_demand_evidence() {
     let robot = l.member("Robot", "agent", "write");
     assert!(l.ask(&robot, "evidence.accept_warning", say.clone()).is_err());
     l.ask(&ben, "evidence.accept_warning", say).unwrap();
-    assert_eq!(l.view(&ben, "pull:2")["warnings"][0]["accepted"]["by"], ben.member.as_str());
+    assert_eq!(l.view(&ben, "pull:2")["warnings"][0]["accepted"]["by"]["member"], ben.member.as_str());
 }
 
 /// EV-21: a rule can be for some kinds of change, and it is the branch a change goes into that asks.

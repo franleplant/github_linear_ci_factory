@@ -3,7 +3,7 @@
 /** An independent reviewer accepted that a check matches a claim (EV-26). It holds for exactly what they saw. */
 export type AcceptedMatch = {
   at: number;
-  by: string;
+  by: Author;
   /** A hash of the claim's words, what the check states, and what the match says about it. */
   of: string;
   /** The change they accepted it on. */
@@ -496,7 +496,7 @@ export type CheckShown = {
   all_findings?: number | null;
   assumes?: (CheckAssumption)[];
   at: number;
-  by: string;
+  by: Author;
   cases?: number | null;
   check: string;
   /** Claims it is meant for, by their identifiers. That is a proposal, for a reviewer to accept. */
@@ -586,7 +586,7 @@ export type ClaimExamined = {
 export type ClaimMatch = {
   accepted?: AcceptedMatch | null;
   at: number;
-  by: string;
+  by: Author;
   /** The tool and what it calls the check, such as `Kani/proofs::a_cap_holds`. */
   check: string;
   claim: string;
@@ -672,7 +672,7 @@ export type ClaimSupport = {
 /** A claim, wherever it is kept. */
 export type ClaimText = {
   /** Whoever added it. Absent for a ticket's. */
-  by?: string | null;
+  by?: Author | null;
   from: ClaimSource;
   id: string;
   text: string;
@@ -990,7 +990,7 @@ export type EvidenceAsked = {
 export type EvidenceBatch = {
   at: number;
   /** The member it was made or sent in by. For a run, whoever it ran for. */
-  by: string;
+  by: Author;
   commit: Oid;
   failed: number;
   /** Files that belong to it: the output itself first, then recordings and pictures. */
@@ -1039,7 +1039,7 @@ export type EvidencePolicy = {
   /** A pass within the retry limit counts. */
   retries_count?: boolean;
   set_at: number;
-  set_by: string;
+  set_by: Author;
   /** Reports from these count, and stay labelled as reported. */
   trusted?: (TrustedSource)[];
   /** 0 when nobody has set anything. */
@@ -2304,7 +2304,7 @@ export type RunState = "running" | "paused" | "succeeded" | "failed" | "cancelle
 /** Something a member said about a claim, and when. */
 export type SaidAbout = {
   at: number;
-  by: string;
+  by: Author;
   origin: Origin;
   why: string;
 };
@@ -2795,7 +2795,7 @@ export type WantedEvidence = {
   assignee?: string | null;
   at: number;
   at_least: EvidenceStrength;
-  by: string;
+  by: Author;
   origin: Origin;
   why: string;
 };
@@ -4019,7 +4019,7 @@ export interface Ops {
 }; output: {
   accepted?: AcceptedMatch | null;
   at: number;
-  by: string;
+  by: Author;
   /** The tool and what it calls the check, such as `Kani/proofs::a_cap_holds`. */
   check: string;
   claim: string;
@@ -4065,7 +4065,7 @@ export interface Ops {
   text: string;
 }; output: {
   at: number;
-  by: string;
+  by: Author;
   from: ClaimSource;
   /** Stays the same across pull requests, and when the words change. */
   id: string;
@@ -4140,7 +4140,7 @@ export interface Ops {
   text?: string | null;
 }; output: {
   at: number;
-  by: string;
+  by: Author;
   from: ClaimSource;
   /** Stays the same across pull requests, and when the words change. */
   id: string;
@@ -4176,7 +4176,7 @@ export interface Ops {
 }; output: {
   accepted?: AcceptedMatch | null;
   at: number;
-  by: string;
+  by: Author;
   /** The tool and what it calls the check, such as `Kani/proofs::a_cap_holds`. */
   check: string;
   claim: string;
@@ -4295,7 +4295,7 @@ export interface Ops {
   /** A pass within the retry limit counts. */
   retries_count?: boolean;
   set_at: number;
-  set_by: string;
+  set_by: Author;
   /** Reports from these count, and stay labelled as reported. */
   trusted?: (TrustedSource)[];
   /** 0 when nobody has set anything. */
@@ -4317,7 +4317,7 @@ export interface Ops {
 }; output: {
   at: number;
   /** The member it was made or sent in by. For a run, whoever it ran for. */
-  by: string;
+  by: Author;
   commit: Oid;
   failed: number;
   /** Files that belong to it: the output itself first, then recordings and pictures. */
@@ -4349,7 +4349,7 @@ export interface Ops {
 }; output: {
   accepted?: AcceptedMatch | null;
   at: number;
-  by: string;
+  by: Author;
   /** The tool and what it calls the check, such as `Kani/proofs::a_cap_holds`. */
   check: string;
   claim: string;

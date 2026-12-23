@@ -4,7 +4,7 @@ import { Link, Route, Routes, useLocation, useNavigate, useParams } from "react-
 import { fileUrl, useRead } from "../../api/client";
 import type { ClaimPoint, Ops } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { Act, CheckField, type Crumb, Facts, Form, FormButton, Loaded, More, Notice, ObjectPage, Page, Picker, Reference, Row, Rows, Said, Section, Side, StatusMark, Tabs, Tag, TextField, Time, Who, useMembers } from "../../ui";
+import { Act, By, CheckField, Facts, Form, FormButton, Loaded, More, Notice, ObjectPage, Page, Picker, Reference, Row, Rows, Said, Section, Side, StatusMark, Tabs, Tag, TextField, Time, type Crumb, useMembers, Who } from "../../ui";
 import { BatchRow } from "./Batch";
 import { Custom } from "./Custom";
 import { Claim, From } from "./Claim";
@@ -139,7 +139,7 @@ function Properties() {
                 <ul className="plain-list">
                   {v.withdrawn.map((w) => (
                     <li key={w.claim.id}>
-                      <span dir="auto">{w.claim.text}</span> <Who id={w.said.by} /> <span dir="auto">{w.said.why}</span>
+                      <span dir="auto">{w.claim.text}</span> <By of={w.said.by} /> <span dir="auto">{w.said.why}</span>
                       <Act op="evidence.withdraw_claim" input={{ repo, claim: w.claim.id, undo: true, why: "" }} label={t("Count it again")} />
                     </li>
                   ))}
@@ -232,7 +232,7 @@ function ClaimPage() {
               {/* How it stands changes by itself, and is listed above. */}
               {v.events.filter((e) => e.event.kind !== "claim.standing_changed").map((e) => (
                 <li key={e.seq}>
-                  <Who id={e.actor.member} /> {did(e.event.kind, e.event.data)} <Time at={e.at} />
+                  <By of={e.actor} /> {did(e.event.kind, e.event.data)} <Time at={e.at} />
                 </li>
               ))}
             </ul>
@@ -293,7 +293,7 @@ function Report() {
         <Page title={[b.tool, b.version].filter(Boolean).join(" ")} crumbs={[home, at(repo), { name: t("Results"), to: `/evidence/r/${repo}/results` }]}>
           <p className="facts">
             <span className="mono">{b.commit.slice(0, 7)}</span>
-            <span className="from">{rich("reported by {who}", { who: <Who id={b.by} /> })}</span>
+            <span className="from">{rich("reported by {who}", { who: <By of={b.by} /> })}</span>
             <Time at={b.at} />
             <span>{plural(b.results, { one: "{n} result", other: "{n} results" })}</span>
           </p>
@@ -387,7 +387,7 @@ function Change() {
           subject={`pull:${p.id}`}
           title={p.title}
           crumbs={[home]}
-          facts={<span className="from">{rich("{who} wants to put {from} into {into}", { who: <Who id={p.author.member} />, from: <span className="mono">{p.from.branch}</span>, into: <span className="mono">{p.into}</span> })}</span>}
+          facts={<span className="from">{rich("{who} wants to put {from} into {into}", { who: <By of={p.author} />, from: <span className="mono">{p.from.branch}</span>, into: <span className="mono">{p.into}</span> })}</span>}
         >
           <EvidenceView
             subject={`pull:${p.id}`}
@@ -497,7 +497,7 @@ function One() {
                   facts={[
                     [t("Commit"), <span key="c" className="mono">{r.commit.slice(0, 12)}</span>],
                     [t("Tool"), <bdi key="v">{[r.tool, r.version].filter(Boolean).join(" ")}</bdi>],
-                    [t("From"), <Who key="w" id={r.by} />],
+                    [t("From"), <By key="w" of={r.by} />],
                     [t("When"), <Time key="t" at={r.at} />],
                     ...(v.kept_for ? [[t("Kept for"), v.kept_for] as [string, string]] : []),
                   ]}
@@ -616,7 +616,7 @@ function Settings() {
                 <ul className="plain-list">
                   {before.map((b) => (
                     <li key={b.version}>
-                      {b.set_by ? <Who id={b.set_by} /> : t("As every repository begins")} {b.set_at > 0 && <Time at={b.set_at} />}
+                      {b.version > 0 ? <By of={b.set_by} /> : t("As every repository begins")} {b.set_at > 0 && <Time at={b.set_at} />}
                     </li>
                   ))}
                 </ul>

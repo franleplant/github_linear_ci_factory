@@ -459,3 +459,12 @@ covers = "code"
 file = "web/e2e/what-holds.spec.ts"
 check = "a ticket shows how what it asks for stands, wherever that is shown"
 limits = "One ticket and one pull request. Runs give their evidence to agents, and have no page yet. Releases, deployments and chat do not show evidence yet."
+
+[[claim]]
+supports = ["EV-8", "ACC-11"]
+claim = "A claim, a link to a check and an acceptance name the program that acted for a person, and a result names its run."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "evidence_names_the_program_or_run_behind_it"
+limits = "One program, one person and one run."

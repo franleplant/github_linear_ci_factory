@@ -609,7 +609,7 @@ impl Command for PickCode {
             return Err(Fault::invalid("Give the reason in at most 2,000 bytes."));
         }
         let origin = tx.origin(&scope, &[why], None)?;
-        let said = Said { by: tx.actor().member.clone(), at: tx.now(), why: why.into(), origin };
+        let said = Said { by: tx.actor().author(), at: tx.now(), why: why.into(), origin };
         let p = Pick { repo: c.repo.clone(), on: c.subject.clone(), path: i.path, name: i.name, shown: i.shown, said };
         tx.put(&p)?;
         tx.emit(&scope, &c.subject, &Picked { repo: c.repo, on: c.subject.clone(), shown: i.shown })?;

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useRead, useStart } from "../../api/client";
 import type { CheckWarning, CriticalCode, EvidenceAsked, Ops } from "../../api/ops.gen";
 import { list, number, plural, t } from "../../text";
-import { Act, Anchored, FormButton, Loaded, Picker, Row, Rows, Section, StatusMark, Tag, TextField, Time, Who } from "../../ui";
+import { Act, Anchored, By, FormButton, Loaded, Picker, Row, Rows, Section, StatusMark, Tag, TextField, Time } from "../../ui";
 import { Claim } from "./Claim";
 import { compare } from "./compare";
 import { ChangedLines } from "./lines";
@@ -38,7 +38,7 @@ function Warning(p: { of: CheckWarning; on: string; here: string; open: boolean 
           {w.accepted ? (
             <div className="aside">
               <span>{t("Accepted by")}</span>
-              <Who id={w.accepted.by} />
+              <By of={w.accepted.by} />
               <Time at={w.accepted.at} />
               <span dir="auto">{w.accepted.why}</span>
             </div>
@@ -145,7 +145,7 @@ function CodeToRead(p: { of: Page; on: string; here: string }) {
           <ul className="plain-list">
             {critical.hidden.map((h) => (
               <li key={`${h.path} ${h.name}`}>
-                <span className="mono">{h.name ?? h.path}</span> <Who id={h.said.by} /> <Time at={h.said.at} />
+                <span className="mono">{h.name ?? h.path}</span> <By of={h.said.by} /> <Time at={h.said.at} />
                 <Act op="evidence.pick_code" input={{ on: p.on, path: h.path, name: h.name ?? null, shown: true, why: "" }} label={t("Show it again")} icon={Eye} />
               </li>
             ))}

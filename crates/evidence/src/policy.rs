@@ -59,7 +59,7 @@ impl Command for Set {
             repo: repo.clone(),
             version: old.version + 1,
             settings: i.settings,
-            set_by: tx.actor().member.clone(),
+            set_by: tx.actor().author(),
             set_at: tx.now(),
         };
         tx.put(&p)?;
@@ -278,7 +278,7 @@ impl Command for AcceptWarning {
             return Err(Fault::invalid("Say why it is right to weaken this, in at most 20,000 bytes."));
         }
         let origin = tx.origin(&scope, &[why], None)?;
-        let said = Said { by: tx.actor().member.clone(), at: tx.now(), why: why.into(), origin };
+        let said = Said { by: tx.actor().author(), at: tx.now(), why: why.into(), origin };
         let a = WarningAccepted { repo: c.repo.clone(), on: c.subject.clone(), warning: w.id, said };
         tx.put(&a)?;
         let e = WarningSettled { repo: c.repo, on: c.subject.clone(), warning: a.warning.clone() };
