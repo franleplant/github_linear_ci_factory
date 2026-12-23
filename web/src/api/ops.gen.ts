@@ -1151,7 +1151,7 @@ export type QueueRow = {
 export type QueueSettings = {
   /** How many groups are tested at the same time, each on the expectation that those ahead pass. */
   at_once?: number;
-  /** How many times a pull request can be removed for a failed or timed-out check before its own contents have to change. No limit, if absent. Those that merge with no person involved always have one. */
+  /** How many times a pull request can be removed for a failed or timed-out check before its own contents have to change. No limit, if absent. Those that merge with no person involved always have one, and for them the same contents count in every pull request. */
   failures?: number | null;
   /** Wait until there are this many to test together. */
   least?: number;
@@ -3642,8 +3642,20 @@ export interface Ops {
   pulls: (QueuePull)[];
   /** Every test it was in, oldest first, and those that looked for the cause of its failure. */
   tests: (QueueTestShown)[];
+  /** Why it cannot be queued again with these contents, if it cannot. `queue.allow_try` lets it. */
+  too_often?: string | null;
   /** Why it is where it is. */
   why: string;
+} };
+  /** Lets a pull request into the merge queue once more although it failed too often with the same contents, for example because the machines that run checks had failed. If that try fails too, it is refused again. */
+  "queue.allow_try": { input: {
+  pull: number;
+  /** Kept on record. */
+  reason: string;
+}; output: {
+  /** The commit it can be queued at. */
+  head: Oid;
+  pull: number;
 } };
   /** One entry of a merge queue: where it stands and why, every test it was in, and everything that happened to it. */
   "queue.entry": { input: {
@@ -3664,6 +3676,8 @@ export interface Ops {
   pulls: (QueuePull)[];
   /** Every test it was in, oldest first, and those that looked for the cause of its failure. */
   tests: (QueueTestShown)[];
+  /** Why it cannot be queued again with these contents, if it cannot. `queue.allow_try` lets it. */
+  too_often?: string | null;
   /** Why it is where it is. */
   why: string;
 } };
@@ -3839,6 +3853,8 @@ export interface Ops {
   pulls: (QueuePull)[];
   /** Every test it was in, oldest first, and those that looked for the cause of its failure. */
   tests: (QueueTestShown)[];
+  /** Why it cannot be queued again with these contents, if it cannot. `queue.allow_try` lets it. */
+  too_often?: string | null;
   /** Why it is where it is. */
   why: string;
 } };
@@ -6385,6 +6401,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.unready": { title: "Mark as draft", about: "Says that a pull request is not ready after all. It leaves the merge queue if it is in it.", query: false, destructive: false },
   "pulls.versions": { title: "Versions", about: "Every version of a pull request's commits, with who pushed it and when.", query: true, destructive: false },
   "queue.add": { title: "Add to merge queue", about: "Puts a pull request in line to merge, once nothing else is missing. It is tested exactly as it will land, together with everything ahead of it.", query: false, destructive: false },
+  "queue.allow_try": { title: "Allow one more try", about: "Lets a pull request into the merge queue once more although it failed too often with the same contents, for example because the machines that run checks had failed. If that try fails too, it is refused again.", query: false, destructive: false },
   "queue.entry": { title: "Queue entry", about: "One entry of a merge queue: where it stands and why, every test it was in, and everything that happened to it.", query: true, destructive: false },
   "queue.freeze": { title: "Freeze merging", about: "Merges nothing through the queue until a time you set. Testing goes on, so whatever passed merges when the freeze ends.", query: false, destructive: false },
   "queue.get": { title: "Merge queue", about: "The merge queue of a branch: who is in line and why, what is being tested on top of what, when each should merge, and what happened last.", query: true, destructive: false },
@@ -6533,6 +6550,7 @@ export const events: Record<string, string> = {
   "queue.tested": "All checks passed on a combined version, or one failed for good.",
   "queue.testing": "A combined version is ready for checks to run on: exactly what would be on the branch.",
   "queue.thawed": "A freeze was ended early.",
+  "queue.try_allowed": "Someone allowed one more try for a pull request that failed too often in a merge queue.",
   "queue.unreliable_check": "A check failed and then passed on exactly the same contents.",
   "repository.changed": "A repository was renamed, or its settings changed.",
   "repository.created": "A repository was created.",
