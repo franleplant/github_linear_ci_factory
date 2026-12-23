@@ -319,7 +319,7 @@ check = "critical_code_comes_first_and_its_owners_are_asked_first"
 limits = "One chosen change, with marks on definitions by name and one owning team."
 
 [[claim]]
-supports = ["PR-4"]
+supports = ["PR-4", "FAC-28"]
 claim = "Anyone whose own approval would count can set aside an agent's request for changes, with a reason. Nobody who worked on the change can, and what a person asked for stays."
 level = "tested"
 covers = "code"
@@ -328,7 +328,7 @@ check = "what_an_agent_holds_up_is_let_go_by_whoever_could_approve_it"
 limits = "One chosen change with four people and two agents. The simulation compares the same rule with a model over random histories, with rules that count agents never, always, or for some files. Pauses and freezes of the queue belong to its own area."
 
 [[claim]]
-supports = ["PR-4"]
+supports = ["PR-4", "FAC-28"]
 claim = "Whatever a branch's rules say, being allowed to approve never lets someone who worked on a change set a review aside, and never touches a person's review."
 level = "checked_within_limits"
 covers = "code"

@@ -69,7 +69,7 @@ export function Replies(p: { thread: string }) {
     <>
       {read.data?.messages.map((m) => (
         <div key={m.id} className="reply">
-          <p className="byline">
+          <p className="pulls-byline">
             <By of={{ member: m.by, ...(m.client ? { client: m.client } : {}), ...(m.run ? { run: m.run } : {}) }} /> <Time at={m.at} />
           </p>
           <Words m={m} />
@@ -121,7 +121,7 @@ export function ThreadBox(p: { pull: PullRequest; thread: PullThreadView; commen
   return (
     <Anchored subject={`pull:${pull.id}`} part={`comment-${x.id}`} label={t("comment")}>
       <article className="thread" data-program={!x.by_person} aria-label={t("Comment")}>
-        <p className="byline">
+        <p className="pulls-byline">
           <By of={x.by} />
           <Time at={x.at} />
           {x.resolved && <StatusMark mark="done">{t("Settled")}</StatusMark>}

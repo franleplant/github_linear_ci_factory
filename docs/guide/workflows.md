@@ -155,6 +155,16 @@ VERSION=$(plumbline workflows in-code $WEB --only files.0.waits.version)
 plumbline workflows accept $PUBLISH $VERSION
 ```
 
+## Let it publish what it reads in private
+
+A run that read something in a restricted place cannot write where people see it who cannot read that place. Whoever manages the restricted place can allow it, for one workflow and one place to publish to. `outside` stands for services outside Plumbline.
+
+```sh
+plumbline workflows allow-publishing team:core $FLOW outside
+plumbline workflows publishing team:core
+plumbline workflows allow-publishing team:core $FLOW outside --allowed=false
+```
+
 ## Remove it
 
 Its runs stop. The record of what they did stays.

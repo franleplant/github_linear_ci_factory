@@ -60,7 +60,7 @@ function Seen(p: { review: Review; detail: Detail }) {
       {saw.length === 0 ? (
         <p className="muted small">{t("No evidence counted yet when this was written.")}</p>
       ) : (
-        <details className="seen small" onToggle={(e) => setOpen(e.currentTarget.open)}>
+        <details className="pulls-seen small" onToggle={(e) => setOpen(e.currentTarget.open)}>
           <summary className="muted">{plural(saw.length, { one: "{n} item of evidence counted then", other: "{n} items of evidence counted then" })}</summary>
           {open && (
             <ul>
@@ -95,7 +95,7 @@ function OneReview(p: { review: Review; detail: Detail }) {
   return (
     <Anchored subject={`pull:${x.id}`} part={`review-${r.id}`} label={t("review")}>
       <article className="thread" aria-label={t("Review")}>
-        <p className="byline">
+        <p className="pulls-byline">
           <By of={r.by} />
           <StatusMark mark={r.set_aside || old ? "dashed" : mark} {...(tone && !old && !r.set_aside ? { tone } : {})}>
             {name}

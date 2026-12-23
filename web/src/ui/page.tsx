@@ -168,6 +168,7 @@ export function ObjectPage(p: {
           {p.children}
           {Discussion && !p.quiet && (
             <Section title={t("Discussion")}>
+              {/* The rest of the page does not wait for it. */}
               <Suspense fallback={<Waiting />}>
                 <Discussion subject={p.subject} />
               </Suspense>

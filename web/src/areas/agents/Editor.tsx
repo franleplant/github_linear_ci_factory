@@ -5,6 +5,7 @@ import { titleOf, useRead } from "../../api/client";
 import type { AgentDefinition, AgentHand, AgentProblem, Effort, MachineSize, Ops } from "../../api/ops.gen";
 import { fromServer, t } from "../../text";
 import { Form, Loaded, Notice, Page } from "../../ui";
+import { Describe } from "./Describe";
 import { Choose, Labelled, Line, Tick } from "./fields";
 import { areaName, areas } from "./tools";
 
@@ -32,7 +33,7 @@ function Tools(p: { tools: string[]; onChange: (tools: string[]) => void }) {
   }));
   const own = areas.map(({ area, all }) => ({ area, name: areaName(area), whole: t("Everything here, also what is added later"), all: all.map((op) => ({ op: op as string, title: titleOf(op) })) }));
   return (
-    <div className="tools">
+    <div className="agents-tools">
       {[...connected, ...own].map((g) => {
         const whole = `${g.area}.*`;
         const some = g.all.filter((x) => has(x.op)).length;
@@ -148,7 +149,7 @@ function Fields(p: { d: AgentDefinition; providers: Provider[]; problems: AgentP
       <Labelled label={t("Instructions")} hint={t("How it should work, in plain words. It reads this before every task. The task itself comes from the workflow.")} problem={problem("instructions")}>
         {(id) => <textarea id={id} dir="auto" required rows={10} value={d.instructions ?? ""} onChange={(e) => set({ instructions: e.target.value })} />}
       </Labelled>
-      <div className="side-by-side">
+      <div className="agents-side-by-side">
         <Labelled label={t("Model")} problem={problem("model")}>
           {model("model", t("The first one connected"))}
         </Labelled>
@@ -180,7 +181,7 @@ function Fields(p: { d: AgentDefinition; providers: Provider[]; problems: AgentP
           <Tick key={hand} label={name} value={hands.includes(hand)} onChange={(on) => set(withHands(d, on ? [...hands, hand] : hands.filter((h) => h !== hand)))} />
         ))}
         {hands.length > 0 && (
-          <div className="side-by-side">
+          <div className="agents-side-by-side">
             <Line label={t("Container image")} hint={t("With the programs it needs. The usual one if left empty.")} mono value={d.machine?.image ?? ""} onChange={(image) => set({ machine: { ...d.machine, image: image || null } })} />
             <Choose label={t("Size")} value={d.machine?.size ?? "small"} options={sizes} onChange={(size) => set({ machine: { ...d.machine, size } })} />
           </div>
@@ -210,7 +211,7 @@ function Fields(p: { d: AgentDefinition; providers: Provider[]; problems: AgentP
       </fieldset>
       <fieldset>
         <legend>{t("Limits")}</legend>
-        <div className="side-by-side">
+        <div className="agents-side-by-side">
           <Labelled label={t("One task, in dollars")} problem={problem("limits.dollars")}>
             {limit("dollars", "0", "any")}
           </Labelled>
@@ -256,8 +257,18 @@ function Editor(p: { agent?: string; version?: number; start: Draft; onDone: (ag
     if (wanted === "form" && draft.by === "text" && current.definition) setDraft({ by: "form", definition: current.definition, text: draft.text });
     setWanted(undefined);
   }, [wanted, current, draft]);
+  // Written from what someone said, it is shown the way they were looking at it.
+  const take = (text: string) => {
+    const by = draft.by;
+    const next: Draft = { by: "text", text };
+    setDraft(next);
+    setAsked(next);
+    setWanted(by);
+  };
+  const isBlank = draft.by === "form" ? !draft.definition.name && !draft.definition.instructions : !draft.text.trim();
   return (
     <>
+      <Describe what="agent" isNew={isBlank} text={draft.by === "text" ? draft.text : (current?.text ?? draft.text ?? "")} onText={take} />
       <div className="switch" role="group" aria-busy={!current} aria-label={t("How to edit")}>
         <button type="button" className="button" aria-pressed={draft.by === "form"} disabled={draft.by === "text" && current !== undefined && !current.definition} onClick={() => show("form")}>
           {t("Form")}

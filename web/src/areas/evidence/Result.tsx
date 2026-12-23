@@ -155,7 +155,7 @@ export function Failure(p: { of: CheckShown; claim?: string }) {
         </ul>
       )}
       {r.ended === "failed" && (
-        <div className="choices">
+        <div className="evidence-choices">
           <ToTicket evidence={r.id} />
           {r.counterexample?.replay && (
             <details className="fold">

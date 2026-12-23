@@ -29,6 +29,8 @@ Messages and decisions are found too, by those who can read the conversation. A 
 plumbline search find --text "crane" --kinds decision --open
 ```
 
+Evidence is found through what it is evidence for: look for the words of a claim, or the name of a check.
+
 Something new is found within a minute, and nearly always at once.
 
 ## Ask a question

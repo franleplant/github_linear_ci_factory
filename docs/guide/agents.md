@@ -41,6 +41,72 @@ plumbline agents versions $TRIAGE
 plumbline agents get $TRIAGE --version 1
 ```
 
+## Have one written for you
+
+Say what you want in your own words. A model writes the text, Plumbline checks it, and nothing is saved until you save it. This needs a [provider](providers.md).
+
+```sh
+plumbline providers connect anthropic --name "Claude" --key an-api-key
+DRAFT=$(plumbline agents draft agent "Answer questions about our refund rules" --only id)
+plumbline agents get-draft $DRAFT
+```
+
+`agents draft workflow` does the same for a [workflow](workflows.md), and `--text` gives it something to change instead of starting anew.
+
+## Give one a task
+
+A task of its own needs no workflow. The agent can do no more for you than you could, and tells how it went.
+
+```sh
+plumbline agents assign $TRIAGE "Find tickets about the same thing" --place team:core --dollars 0.2
+```
+
+## Start from a ready-made one
+
+Some workflows come with the product, with the agents that work in them. Once added, they are yours to change. They start nothing until you turn them on.
+
+```sh
+plumbline agents ready-made
+plumbline agents add-ready-made goal-to-tickets --team team:core
+```
+
+If the answer lists places under `waits for`, someone who manages those has to give the agents access first.
+
+## See what they do
+
+`flow` shows the work in every place you can see, from what waits to what is done. `quality` shows what became of an agent's changes: how many were merged, taken back or abandoned, and what each merged one cost.
+
+```sh
+plumbline agents flow --days 14
+plumbline agents quality --agent $TRIAGE
+```
+
+## See what one remembers
+
+An agent keeps what it learned from one task to the next, with where each thing came from. You see what comes from places you can read. You can correct an entry, or make it forget one or all of them.
+
+```sh
+plumbline agents memory $TRIAGE
+plumbline agents correct-memory $TRIAGE k3f9a "Payments are in the repository shop"   # refused
+plumbline agents forget $TRIAGE
+```
+
+There is nothing to correct yet in this example. What an agent learned from outside, such as from a stranger's message, does not count until a person accepts it with their own sign-in:
+
+```sh
+plumbline agents accept-memory $TRIAGE k3f9a   # refused
+```
+
+## Compare two versions
+
+`agents compare` has two versions of an agent do the same past tasks again. They only rehearse, so nothing they do is kept. It takes at least 10 finished tasks to say which one is better.
+
+```sh
+COMPARISON=$(plumbline agents compare $TRIAGE 1 2 --most 10 --only id)
+plumbline agents comparison $COMPARISON
+plumbline agents comparisons $TRIAGE
+```
+
 ## Stop all of them at once
 
 If agents do something they should not, stop them first and find out why afterwards. Every run with an agent in that place pauses where it is, and no new one starts. Nothing is thrown away.
