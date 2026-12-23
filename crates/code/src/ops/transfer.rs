@@ -38,7 +38,7 @@ impl Command for OfferTransfer {
     fn run(tx: &mut Tx, i: OfferIn) -> Result<Offered, Fault> {
         let r = find(tx, &i.repo)?;
         tx.require(&r.scope(), Level::Manage)?;
-        tx.allow(Action::ChangePolicy, &r.scope())?;
+        tx.allow(Action::ChangeAccess, &r.scope())?;
         if r.state == RepoState::Moved {
             return Err(super::closed(tx, &r)?);
         }
