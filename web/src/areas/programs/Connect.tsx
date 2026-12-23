@@ -90,6 +90,7 @@ export function Connect() {
               <Form
                 op="programs.approve"
                 submit={t("Allow")}
+                undo={t("What it does is shown as done by this program for you. You can disconnect it at any time under Connected programs.")}
                 input={(form) => {
                   const days = Number(form.get("days"));
                   return {
@@ -119,7 +120,6 @@ export function Connect() {
                     { value: "30", name: t("30 days") },
                   ]}
                 />
-                <p className="muted small">{t("What it does is shown as done by this program for you. You can disconnect it at any time under Connected programs.")}</p>
               </Form>
             </div>
           );

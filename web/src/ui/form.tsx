@@ -161,6 +161,8 @@ type FormProps<O extends OpName> = {
   submit?: string;
   onDone?: (output: Ops[O]["output"]) => void;
   onCancel?: () => void;
+  /** How to take it back, for an operation with consequences. Without this it says that there is no way. */
+  undo?: string;
   /** What the button for `onCancel` says, where leaving is an answer of its own. */
   cancel?: string;
   children: ReactNode;
@@ -323,7 +325,7 @@ export function Form<O extends OpName>(p: FormProps<O>) {
         </div>
       )}
       <RefusalText error={act.error} />
-      {ops[p.op].destructive && <p className="muted">{t("This takes effect at once, and there is no undo.")}</p>}
+      {ops[p.op].destructive && <p className="muted">{p.undo ?? t("This takes effect at once, and there is no undo.")}</p>}
       <div className="end">
         {p.onCancel && (
           <button type="button" className="button" onClick={p.onCancel}>
