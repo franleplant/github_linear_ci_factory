@@ -652,7 +652,7 @@ test("a person sees what an agent had a part in, and accepts it", { tag: "@film"
   await expect(all.getByText("Change things in Customs")).toBeVisible();
   await say(page, "Sam reads what it does, and what it may do from now on, and accepts it.");
   await look(page);
-  await all.getByRole("button", { name: "Accept as it stands" }).click();
+  await all.getByRole("button", { name: "Accept workflow" }).click();
   await expect(made).toHaveCount(0);
 
   // The agent may change it no longer by itself.
