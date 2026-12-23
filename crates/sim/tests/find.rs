@@ -197,3 +197,86 @@ fn what_is_connected_to_what_someone_looks_at_comes_first_and_everything_once() 
     let find = |about: Value| o.at(&ada, "search.find", json!({ "text": "lamp", "about": about })).unwrap();
     assert_eq!(find(json!(format!("ticket:{hidden}"))), find(Value::Null));
 }
+
+#[test]
+fn what_was_said_and_decided_is_found_by_those_who_were_there() {
+    let o = Org::new();
+    let [ada, eve] = ["Ada", "Eve"].map(|n| o.add(n));
+    let new = json!({ "name": "harbour", "purpose": "The harbour", "private": true });
+    let channel = o.ok("chat.create_channel", new)["id"].as_str().unwrap().to_owned();
+    o.ok("chat.add_members", json!({ "channel": channel, "members": [ada.member] }));
+    let at = format!("channel:{channel}");
+    let say = |text: &str| {
+        let m = o.ok("chat.post", json!({ "conversation": at, "text": text }))["message"]["id"].clone();
+        m.as_str().unwrap().to_owned()
+    };
+    let (first, second) = (say("The crane groans at night.\nAlways after rain."), say("Who hears the crane?"));
+    let ask = json!({
+        "conversation": at, "question": "Do we oil the crane?", "ask": [ada.member],
+        "options": [{ "label": "Oil it", "consequence": "Quiet by noon" }, { "label": "Leave it" }],
+    });
+    let d = o.ok("decisions.ask", ask)["id"].as_str().unwrap().to_owned();
+
+    let found = |who: &Actor, more: Value| {
+        let mut input = json!({ "text": "crane" });
+        input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let mut all = o.found(who, input);
+        all.sort();
+        all
+    };
+    let (groans, hears, oil) = ("The crane groans at night.", "Who hears the crane?", "Do we oil the crane?");
+    // The message that asks for the decision is not there as well.
+    assert_eq!(found(&ada, json!({})), [oil, groans, hears]);
+    assert_eq!(found(&eve, json!({})), [""; 0]);
+    assert_eq!(found(&ada, json!({ "text": "always rain", "kinds": ["message"] })), [groans]);
+    assert_eq!(found(&ada, json!({ "text": "quiet noon", "open": true })), [oil]);
+
+    let answer = json!({ "decision": d, "option": 0, "comment": "Before the regatta" });
+    o.at(&ada, "decisions.answer", answer).unwrap();
+    assert_eq!(found(&ada, json!({ "text": "regatta", "open": false })), [oil]);
+    o.ok("chat.edit", json!({ "message": second, "text": "Who hears it?" }));
+    o.ok("chat.delete", json!({ "message": first }));
+    assert_eq!(found(&ada, json!({})), [oil]);
+
+    // Past the time that messages are kept, one is not found, although nothing has removed it yet.
+    let hears = json!({ "text": "hears" });
+    assert_eq!(found(&ada, hears.clone()), ["Who hears it?"]);
+    o.ok("chat.edit_channel", json!({ "channel": channel, "keep_days": 1 }));
+    o.read();
+    let days = |n: u64| {
+        let out = world::ask(&o.engine, "r", &ada, "search.find", hears.clone(), None, n * 24 * 60 * 60_000).unwrap();
+        out.output["items"].as_array().unwrap().len()
+    };
+    assert_eq!((days(0), days(2)), (1, 0));
+}
+
+#[test]
+fn claims_with_their_checks_and_releases_are_found() {
+    let o = Org::new();
+    let ada = o.add("Ada");
+    let repo = o.ok("code.create", json!({ "name": "crane" }))["id"].as_str().unwrap().to_owned();
+    let p = Pushing { repo: &repo, branch: "main", from: None, parents: &[], files: &[("a", "1")] };
+    world::push(&o.engine, &o.files, "r", &o.boss, &p, 10).unwrap();
+    let new = json!({ "repo": repo, "text": "It never drops its load." });
+    let claim = o.ok("evidence.add_claim", new)["id"].as_str().unwrap().to_owned();
+    let is = |who: &Actor, text: &str, titles: &[&str]| {
+        assert_eq!(o.found(who, json!({ "text": text })), titles, "{text}");
+    };
+    is(&ada, "drops load", &["It never drops its load."]);
+    let link = json!({ "repo": repo, "claim": claim, "check": "Kani/grip::holds", "reading": "The hook stays shut." });
+    o.ok("evidence.link", link);
+    is(&ada, "hook shut", &["It never drops its load."]);
+    is(&ada, "grip", &["It never drops its load."]);
+
+    // A draft is found only by those who can write there.
+    let new =
+        json!({ "repo": repo, "tag": "v1", "title": "First", "notes": "Lifts ten tons.", "at": "main", "draft": true });
+    let release = o.ok("code.create_release", new)["id"].clone();
+    is(&o.boss, "ten tons", &["First"]);
+    is(&ada, "ten tons", &[]);
+    let publish = json!({ "repo": repo, "release": release, "tag": "v1", "title": "First", "notes": "Lifts ten tons.", "publish": true });
+    o.ok("code.edit_release", publish);
+    is(&ada, "ten tons", &["First"]);
+    o.ok("code.delete_release", json!({ "repo": repo, "release": release }));
+    is(&ada, "ten tons", &[]);
+}

@@ -1,6 +1,9 @@
 //! What needs someone in each area. An area where something can wait for a person adds it here. See
 //! `inbox::home`.
 
+use ::chat::decisions::may_answer;
+use ::chat::model::{Decision, Outcome, Why};
+use ::chat::text::excerpt;
 use ::inbox::home::{Action, AgentWork, AllFinished, Desk, Finished, Need, NeedKind};
 use ::pulls::model::Review;
 use ::pulls::{Pull, State};
@@ -17,15 +20,17 @@ const MOST: usize = 200;
 const MERGED: usize = 1000;
 
 pub fn desk() -> Desk {
-    Desk { needs, kinds: &["ticket", "pull"], doing, finished }
+    Desk { needs, kinds: &["ticket", "pull", "decision"], doing, finished }
 }
 fn action(op: &str, input: Value) -> Action {
-    Action { label: None, op: op.into(), input }
+    Action { label: None, op: op.into(), input, then: None, recommended: false }
 }
 
 fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     let me = v.actor().member.clone();
     let mut all = reviews(v, &me, teams)?;
+    all.extend(decisions(v, &me)?);
+    all.extend(conversations(v)?);
     for p in v.by::<Pull>("author", &(&me, false), None, MOST)?.items {
         if p.needs_work && matches!(p.state, State::Open | State::Draft) {
             all.push(own(v, &me, p)?);
@@ -33,6 +38,97 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     }
     for t in v.by::<Ticket>("assignee", &(&me, false), None, MOST)?.items {
         all.extend(ticket(v, &me, t)?);
+    }
+    Ok(all)
+}
+
+/// How much of a question or a message is shown.
+const BEGINNING: usize = 200;
+
+/// Decisions that name them, with the options to choose from.
+fn decisions(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    let mut all = Vec::new();
+    for d in v.by::<Decision>("asked", &(me,), None, MOST)?.items {
+        let d = d.at(v.now());
+        if d.state != Outcome::Open || !may_answer(v, &d)? {
+            continue;
+        }
+        let mut actions: Vec<Action> = d
+            .options
+            .iter()
+            .enumerate()
+            .map(|(i, o)| Action {
+                label: Some(o.label.clone()),
+                op: "decisions.answer".into(),
+                input: json!({ "decision": d.id, "option": i }),
+                then: Some(o.consequence.clone()).filter(|c| !c.trim().is_empty()),
+                recommended: d.recommended == Some(i),
+            })
+            .collect();
+        actions.sort_by_key(|a| !a.recommended);
+        let what = match d.ask.len() {
+            1 => "Only you were asked to decide this.",
+            _ => "You and others were asked to decide this. The first answer counts.",
+        };
+        let tickets = d.about.iter().filter_map(|a| a.strip_prefix("ticket:").map(Into::into));
+        let day = d.deadline.map(dates::of);
+        all.push(Need {
+            about: d.subject(),
+            title: Some(excerpt(&d.question, BEGINNING)),
+            place: d.scope(),
+            kind: NeedKind::Decision,
+            what: what.into(),
+            said: None,
+            work: open(v, tickets)?.len() as u64,
+            holds_up: Some(d.asked_by).into_iter().filter(|m| m != me).collect(),
+            urgent: day.is_some_and(|day| day <= dates::of(v.now())),
+            due: day.map(dates::text),
+            since: d.asked_at,
+            actions,
+        });
+    }
+    Ok(all)
+}
+
+/// Conversations where something was said to them that they have not read. What is unread but was
+/// not meant for them in particular can wait until they open Talk.
+fn conversations(v: &View) -> Result<Vec<Need>, Fault> {
+    let mut all = Vec::new();
+    for c in ::chat::reading::to_you::<crate::objects::Product>(v)? {
+        let ((Some((first, said)), Some((last, _))), whys) =
+            ((c.alerts.first(), c.alerts.last()), c.alerts.iter().map(|(a, _)| a.why).collect::<Vec<_>>())
+        else {
+            continue;
+        };
+        let what = match () {
+            () if whys.contains(&Why::Mention) => "You were mentioned here.",
+            () if whys.contains(&Why::Direct) => "Someone wrote to you.",
+            () if whys.contains(&Why::NotSent) => "A message you scheduled could not be sent.",
+            () if whys.contains(&Why::Group) => "A team or group you are in was mentioned here.",
+            () => "Everyone here was mentioned.",
+        };
+        // A person who says something to them by name waits for an answer. An agent or a program that
+        // cannot go on without one asks for a decision.
+        let waits = c.alerts.iter().filter(|(a, m)| matches!(a.why, Why::Mention | Why::Direct) && !m.automatic);
+        let holds_up: BTreeSet<String> = waits.map(|(a, _)| a.by.clone()).collect();
+        all.push(Need {
+            // A thread opens at what was said.
+            about: match c.conversation.starts_with("thread:") {
+                true => format!("message:{}", first.message),
+                false => c.conversation.clone(),
+            },
+            title: Some(c.name),
+            place: c.place,
+            kind: NeedKind::Conversation,
+            what: what.into(),
+            said: Some(excerpt(&said.text, BEGINNING)).filter(|s| !s.is_empty()),
+            holds_up: holds_up.into_iter().collect(),
+            work: 0,
+            urgent: c.alerts.iter().any(|(_, m)| m.urgent),
+            due: None,
+            since: first.at,
+            actions: vec![action("chat.mark_read", json!({ "conversation": c.conversation, "upto": last.n }))],
+        });
     }
     Ok(all)
 }
@@ -75,6 +171,7 @@ fn reviews(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
                 place: p.scope(),
                 kind: NeedKind::Review,
                 what: what.into(),
+                said: None,
                 holds_up: vec![p.author.member],
                 work,
                 urgent: false,
@@ -102,6 +199,7 @@ fn own(v: &View, me: &str, p: Pull) -> Result<Need, Fault> {
         place: p.scope(),
         kind: NeedKind::Change,
         what: what.into(),
+        said: None,
         work: open(v, p.closes)?.len() as u64,
         holds_up: p.asked_by.into_iter().filter(|m| m != me).collect(),
         urgent: false,
@@ -138,6 +236,7 @@ fn ticket(v: &View, me: &str, t: Ticket) -> Result<Option<Need>, Fault> {
         place: t.scope(),
         kind: NeedKind::Ticket,
         what: what.into(),
+        said: None,
         holds_up: waiting.into_iter().collect(),
         work: after.len() as u64,
         urgent: t.priority == 0 || is_due,

@@ -65,7 +65,7 @@ pub fn version(v: &View, workflow: &str, number: u64) -> Result<Version, Fault> 
 }
 
 /// Whether agent activity in this place is stopped (FAC-17).
-fn stopped(v: &View, place: &Scope) -> Result<bool, Fault> {
+pub fn stopped(v: &View, place: &Scope) -> Result<bool, Fault> {
     Ok(v.get::<Stop>(&place.0)?.is_some() || v.get::<Stop>(&Scope::org().0)?.is_some())
 }
 /// Whether someone is accountable for what `owner` owns: they are a member, and an agent has a sponsor.
@@ -171,6 +171,8 @@ pub struct Start {
     pub untrusted: bool,
     /// Of a version that only a branch has. See [`crate::in_code`].
     pub edited: bool,
+    /// Nothing else starts because of it. Whoever starts it keeps its steps from changing anything.
+    pub rehearsal: bool,
     /// It is help for this agent.
     pub within: Option<Within>,
     /// The run that led to this one.
@@ -192,6 +194,7 @@ impl Start {
             audience: None,
             untrusted: false,
             edited: false,
+            rehearsal: false,
             within: None,
             parent: None,
             draws: Vec::new(),
@@ -308,6 +311,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         within: s.within,
         untrusted,
         edited: s.edited,
+        rehearsal: s.rehearsal,
         cases,
         started: false,
         pause: None,
@@ -1481,6 +1485,7 @@ impl Doing {
                 when_untrusted: me.when_untrusted,
                 helps: me.helps,
             }),
+            connection: None,
         };
         hold.client = Some(t.client());
         tx.put(&t)

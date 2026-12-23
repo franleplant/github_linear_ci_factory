@@ -234,7 +234,7 @@ export function Composer(p: { conversation: string; label: string; inThread?: bo
         }}
       />
       {files.length > 0 && (
-        <ul className="attached">
+        <ul className="chat-attached">
           {files.map((f) => (
             <li key={f.key} aria-busy={!f.file}>
               <Paperclip aria-hidden="true" />

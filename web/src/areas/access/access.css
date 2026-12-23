@@ -1,6 +1,6 @@
 .ask-why { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--s3); align-items: end; }
 .ask-one { display: grid; grid-template-columns: minmax(0, 40ch) auto; justify-content: start; gap: var(--s3); align-items: end; }
-.answer { display: grid; gap: var(--s2); padding-block: var(--s2); max-inline-size: 72ch; }
+.access-answer { display: grid; gap: var(--s2); padding-block: var(--s2); max-inline-size: 72ch; }
 /* Each limit follows from the one above it, so they hang on the line. */
 .steps { list-style: none; padding-block: 0; padding-inline: var(--s4) 0; display: grid; gap: var(--s1); border-inline-start: 1px solid var(--edge); }
 .steps li { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); align-items: center; }

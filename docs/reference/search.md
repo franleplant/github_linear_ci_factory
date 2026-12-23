@@ -108,9 +108,9 @@ It answers:
 | `next` | text | Optional. Pass as `after` to go on. Absent when nothing else fits. |
 
 ```sh
+plumbline search find --text "crane" --kinds decision --open
 plumbline search find --text crane --about ticket:$CRANE
 plumbline search find --place team:core --who $ME
-plumbline search find --text "crane wind" --kinds ticket --open
 ```
 
 ## Your questions
