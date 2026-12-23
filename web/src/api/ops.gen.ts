@@ -1,24 +1,6 @@
 // Written by `cargo xtask generate` from the operation registry. Do not edit.
 import type { Kind } from "./command";
 
-export type About = {
-  /** `channel:…`, `thread:…`, or an object such as `ticket:k3f9`. */
-  id: string;
-  /** What to call it, for you. */
-  name: string;
-  channel?: Channel | null;
-  /** The number of the newest message. Numbers go up by one, so a missing one shows. */
-  last: number;
-  upto: number;
-  /** Whether you follow this thread or discussion. */
-  follows: boolean;
-  can_write: boolean;
-  can_manage: boolean;
-  /** Messages go after this many days. */
-  keep_days?: number | null;
-  /** The log position of the newest change here. Pass it to `chat.changes`. */
-  changed: number;
-};
 export type ActStep = {
   /** Any operation, such as `tickets.create`. */
   op: string;
@@ -212,23 +194,6 @@ export type AgentWork = {
   ended_at?: number | null;
   can_steer: boolean;
 };
-/** A message that is meant for someone in particular (CHAT-4, CHAT-11). */
-export type Alert = {
-  member: string;
-  conversation: string;
-  n: number;
-  message: string;
-  by: string;
-  why: Why;
-  at: number;
-  /** Not before this time, because they are off or do not want to be disturbed. */
-  deliver_at: number;
-  read: boolean;
-};
-export type Alerted = {
-  alert: Alert;
-  found: MessageFound;
-};
 /** Another ticket that is like this one. */
 export type Alike = {
   ticket: Brief;
@@ -243,6 +208,19 @@ export type ApprovalGiven = {
   /** They asked for the work or sponsor it, which is allowed but worth knowing. */
   asked_for_it?: boolean;
 };
+/** A repository that someone takes over from another organization. */
+export type Arrival = {
+  /** The repository it becomes. */
+  repo: string;
+  name: string;
+  /** The organization it comes from. */
+  from: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  state: ArrivalState;
+};
+export type ArrivalState = "arrived" | "on_its_way" | "refused";
 /** A file that a step left behind. */
 export type Artifact = {
   /** Also the identifier to download it with. */
@@ -274,14 +252,6 @@ export type AskStep = {
   recommend?: string | null;
   /** The step fails if nobody answers in time. No answer is never an approval. */
   hours?: number | null;
-};
-/** A file on a message. */
-export type Attached = {
-  id: string;
-  name: string;
-  /** Such as `image/png`. */
-  media: string;
-  size: number;
 };
 /** One time it was sent. */
 export type Attempt = {
@@ -332,7 +302,9 @@ export type Branch = {
   default: boolean;
   /** Rules decide what can go into it. */
   protected: boolean;
-  moved_by: string;
+  /** The outside host that decides what is in it, such as `github.com`, if one does. It can then be neither changed nor protected here. */
+  decided_by?: string | null;
+  moved_by: Author;
   /** Milliseconds since 1970. */
   moved_at: number;
 };
@@ -350,11 +322,15 @@ export type BranchRule = {
   evidence?: (EvidenceDemand)[];
   /** How many approvals a pull request needs. */
   approvals?: number;
+  /** What it asks for as well when a change touches critical code. */
+  critical?: CriticalDemand | null;
   review?: ReviewRules;
   /** Left out: squash where merge commits are not allowed, and a merge commit elsewhere. Where several rules say, the one set last counts. */
   method?: Method | null;
   /** No merge commits. */
   linear?: boolean;
+  /** Every commit it gains is signed by a member, or by Plumbline for one. */
+  signed?: boolean;
   /** Let a push take commits off the branch. */
   allow_rewrite?: boolean;
   allow_delete?: boolean;
@@ -446,26 +422,6 @@ export type Caps = {
   /** The only operations allowed: names such as `tickets.claim`, or `tickets.*` for a whole area. Every operation, if left out. */
   operations?: (string)[] | null;
 };
-/** An object as it is now, small enough to show inside a message. */
-export type Card = {
-  /** Such as `ticket:k3f9`. */
-  object: string;
-  /** What it is, in the product's words, such as `Ticket`. */
-  kind: string;
-  title: string;
-  state: string;
-  tone: Tone;
-  /** Its address in the web app. */
-  path: string;
-  actions: (CardAction)[];
-};
-/** Something to do to an object from wherever it is shown. */
-export type CardAction = {
-  /** The operation, such as `tickets.claim`, and what to give it. */
-  op: string;
-  label: string;
-  input: unknown;
-};
 /** The fixed categories. A team's own statuses each belong to one (PLAN-1). */
 export type Category = "triage" | "backlog" | "not_started" | "in_progress" | "in_review" | "done" | "cancelled" | "duplicate";
 export type Cause = {
@@ -492,7 +448,6 @@ export type Change = {
 } | {
   reopen: Which;
 };
-export type ChangeSide = "before" | "after";
 /** A file that differs between two versions. */
 export type Changed = {
   path: string;
@@ -510,59 +465,10 @@ export type Changed = {
   lines_removed?: number | null;
   kind: FileKind;
 };
-/** Lines of a file, in one version of the pull request. */
-export type ChangedLinesAt = {
-  path: string;
-  side: ChangeSide;
-  /** Counts from 1. */
-  from: number;
-  to: number;
-  /** The last commit of the pull request when they were looked at. */
-  head: Oid;
-};
 export type Changes = {
   files: (FileChange)[];
   /** How many files changed in all, if not all are listed. */
   total: number;
-};
-export type Channel = {
-  id: string;
-  kind: ChannelKind;
-  /** Empty for direct messages, which are called after who is in them. */
-  name: string;
-  /** What it is for. */
-  purpose: string;
-  /** What is going on now. */
-  topic: string;
-  created_by: string;
-  created_at: number;
-  /** Nothing can be added while it is archived. */
-  archived: boolean;
-  /** Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. */
-  keep_days?: number | null;
-  /** For direct messages: who is in it. */
-  between?: (string)[];
-};
-export type ChannelKind = "public" | "private" | "direct";
-export type ChannelLine = {
-  channel: Channel;
-  name: string;
-  /** For direct messages, the others. */
-  with: (Writer)[];
-  /** How many messages you have not seen, leaving out muted ones. */
-  unread: number;
-  /** How many of them are meant for you. */
-  mentions: number;
-  muted: boolean;
-  bots_muted: boolean;
-  last_at: number;
-};
-export type ChannelMember = {
-  author: Writer;
-  level: LevelName;
-  /** The team they are here through. */
-  team?: string | null;
-  presence?: PresenceNow | null;
 };
 /** A pass or fail result about exact contents. Every result is kept, so a check that failed and then passed on the same contents can be recognised as unreliable (MQ-5, CI-8). */
 export type Check = {
@@ -705,6 +611,22 @@ export type CreateIn = {
   /** Yours alone for this many hours, then removed, leaving a line on the parent, which it needs. For an agent's own steps. */
   temporary_hours?: number | null;
 };
+export type CredentialAllowed = {
+  by: Author;
+  at: number;
+  /** Why it does no harm, such as that it was replaced. */
+  reason: string;
+};
+/** A credential in one of the objects of a repository. */
+export type CredentialAt = {
+  /** The same wherever the same credential is. */
+  id: string;
+  /** What it is, as in "an AWS access key". */
+  kind: string;
+  /** The file, commit or tag it is in. */
+  object: Oid;
+  line: number;
+};
 /** One thing that has to be true for the ticket to be done. It becomes a claim on the pull request that addresses it (TKT-3). */
 export type Criterion = {
   id: string;
@@ -713,6 +635,29 @@ export type Criterion = {
   supported?: boolean;
   /** An independent reviewer accepted that the evidence matches it (EV-26). */
   accepted?: boolean;
+};
+/** A mark where it is in one version of a file. */
+export type CriticalCode = {
+  path: string;
+  reason: string;
+  /** The name that is marked, if it is one. */
+  symbol?: string | null;
+  /** The whole file, if absent. */
+  lines?: LineRange | null;
+};
+/** What a change to code marked critical needs on top (CODE-10). */
+export type CriticalDemand = {
+  /** This many approvals, if the rule does not ask for more anyway. */
+  approvals?: number;
+  /** Evidence of this strength or more for the critical code that changes. */
+  evidence?: Strength | null;
+};
+export type CriticalMark = {
+  line: number;
+  /** Which files, as in a file of owners. */
+  pattern: string;
+  part: MarkedPart;
+  reason: string;
 };
 /** Repeating cycles (PLAN-5). */
 export type CyclePlan = {
@@ -744,43 +689,14 @@ export type CycleStanding = {
   planned: number;
   finished_work: number;
 };
-export type Decision = {
-  id: string;
-  question: string;
-  options: (PollChoice)[];
-  /** The option that whoever asks would take, counted from 0. */
-  recommended?: number | null;
-  /** Who should answer. With nobody named, anyone with write access. */
-  ask: (string)[];
-  /** Only a person can answer it, with their own sign-in. */
-  needs_person: boolean;
-  deadline?: number | null;
-  on_silence: Silence;
-  asked_by: string;
-  asked_at: number;
-  conversation: string;
-  message: string;
-  place: Scope;
-  /** What the answer affects: a ticket, a pull request, a run. */
-  about: (string)[];
-  /** The run and step that wait for it. */
-  run?: string | null;
-  step?: string | null;
-  /** An earlier decision that this one replaces. */
-  instead_of?: string | null;
-  state: Outcome;
-  /** The option that was chosen, or taken when nobody answered. */
-  chosen?: number | null;
-  closed_by?: string | null;
-  closed_at?: number | null;
-  comment?: string;
-};
-export type DecisionOut = {
-  decision: Decision;
-  /** Whether you can answer it now. */
-  can_answer: boolean;
-  asked_by: Writer;
-  closed_by?: Writer | null;
+/** What kind of thing a name stands for. */
+export type Defines = "function" | "method" | "type" | "interface" | "alias" | "module" | "constant" | "variable" | "field" | "macro" | "theorem";
+export type Definition = {
+  name: string;
+  kind: Defines;
+  /** What it is inside of, such as the class of a method. */
+  inside: string;
+  line: number;
 };
 export type DelayCause = {
   chain: {
@@ -794,6 +710,16 @@ export type DelayCause = {
   early?: string | null;
   late?: string | null;
 };
+};
+/** A repository that can still be brought back. */
+export type DeletedView = {
+  repo: string;
+  name: string;
+  by: Author;
+  /** Milliseconds since 1970, as is the other. */
+  at: number;
+  /** Until when it can be restored. */
+  until: number;
 };
 export type Deletion = "started" | {
   needs_owner: (string)[];
@@ -819,6 +745,17 @@ export type Delivery = {
   failures: number;
 };
 export type DeliveryState = "delivered" | "waiting" | "failed";
+export type Dependency = {
+  ecosystem: Ecosystem;
+  name: string;
+  version: string;
+  /** Asked for by the repository itself, and not only by another package. Absent if its files do not say. */
+  direct?: boolean | null;
+  /** As the package says, such as `MIT OR Apache-2.0`. Absent if it is not known. */
+  license?: string | null;
+  /** The files that name it. */
+  files: (string)[];
+};
 export type Device = {
   device: string;
   /** What the browser says it is. */
@@ -831,8 +768,16 @@ export type Device = {
   /** The one you are asking from. */
   this: boolean;
 };
+/** Which side decides. */
+export type Direction = "from" | "to";
 /** Why an approval does not count. */
 export type Discounted = "no_write" | "contributed" | "took_part" | "agent" | "same_sponsor" | "asked" | "outdated";
+export type DismissedAs = {
+  by: Author;
+  at: number;
+  /** Why it does no harm here. */
+  reason: string;
+};
 export type Doc = {
   id: string;
   /** The team or project it belongs to, such as `team:core`. Its readers can read it. */
@@ -904,19 +849,14 @@ export type DocReply = {
   text: string;
   origin: Origin;
 };
-/** Something not sent yet, on every device of whoever wrote it. */
-export type Draft = {
-  member: string;
-  conversation: string;
-  text: string;
-  at: number;
-};
 /** What a fact said before it was corrected. */
 export type Earlier = {
   text: string;
   by: Author;
   at: number;
 };
+/** Where packages with the same kind of name and version come from. */
+export type Ecosystem = "crates.io" | "npm" | "Go" | "PyPI" | "RubyGems" | "Packagist" | "NuGet" | "Maven";
 /** Something done to a ticket without a connection. */
 export type Edit = {
   create: {
@@ -937,13 +877,6 @@ export type Edit = {
 };
 };
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
-export type Emoji = {
-  /** Written between colons, as in `:shipit:`. */
-  name: string;
-  /** The picture as a data address: `data:image/png;base64,…`. */
-  image: string;
-  by: string;
-};
 /** How a cycle ended. */
 export type Ended = {
   finished: number;
@@ -1074,8 +1007,39 @@ export type FileChange = {
   lines_added?: number | null;
   lines_removed?: number | null;
 };
+/** One change to the files. Paths are from the top of the repository, such as `src/main.rs`. */
+export type FileEdit = {
+  do: "write";
+  path: string;
+  text: string;
+} | {
+  do: "add";
+  path: string;
+  text: string;
+} | {
+  do: "upload";
+  path: string;
+  /** As given by `files.put` or an upload. */
+  file: string;
+} | {
+  do: "move";
+  path: string;
+  to: string;
+} | {
+  do: "delete";
+  path: string;
+};
 /** What a file is for, those worth reading first at the top. */
 export type FileKind = "code" | "settings" | "test" | "docs" | "rules" | "generated";
+/** Says that someone is changing a file that cannot be merged, such as a drawing. */
+export type FileLock = {
+  id: string;
+  repo: string;
+  path: string;
+  member: string;
+  /** Milliseconds since 1970. */
+  at: number;
+};
 /** What to leave out of a list. Everything given has to match. */
 export type Filter = {
   /** Only these categories. */
@@ -1173,21 +1137,11 @@ export type Grant = {
   subject: Subject;
   level: LevelName;
 };
-/** Several members under one name to mention, across teams. */
-export type Group = {
-  /** What to write after the @. */
-  handle: string;
-  name: string;
-  members: (string)[];
-  created_by: string;
-};
 export type GroupBy = "status" | "assignee" | "priority" | "type" | "label" | "project" | "milestone" | "cycle" | "parent" | "team" | {
   field: string;
 };
 /** What the agent should settle. */
 export type HandedOver = {
-  comment: string;
-} | {
   review: number;
 } | {
   check: string;
@@ -1222,15 +1176,8 @@ export type Happened = {
   actor: Actor;
   event: Event;
 };
-export type Has = "file" | "decision" | "reaction" | "link";
 /** How the lead says it is going. What the numbers say is shown beside it. */
 export type Health = "on_track" | "at_risk" | "off_track";
-export type Highlight = {
-  why: Worth;
-  message: MessageShown;
-  /** Its beginning. */
-  excerpt: string;
-};
 /** A time-limited hold on a ticket. */
 export type Hold = {
   holder: string;
@@ -1276,6 +1223,15 @@ export type InboxItem = {
   by_hand: boolean;
 };
 export type InboxPart = "open" | "later" | "done";
+/** A merged pull request. */
+export type Included = {
+  /** Such as `pull:12`. Its page has the evidence for it. */
+  subject: string;
+  title: string;
+  by: string;
+  /** The tickets it finished, such as `ticket:k3f9`. */
+  tickets: (string)[];
+};
 /** A larger goal that several projects serve. */
 export type Initiative = {
   id: string;
@@ -1343,17 +1299,6 @@ export type Lane = {
   percent: number;
   projects: (ProjectBrief)[];
 };
-/** A message that waits for its time. */
-export type Later = {
-  id: string;
-  conversation: string;
-  text: string;
-  files: (string)[];
-  /** Milliseconds since 1970. */
-  at: number;
-  /** Why it could not be sent at that time. Schedule it again or cancel it. */
-  refused?: string | null;
-};
 /** One pull request in a stack. */
 export type Layer = {
   pull: number;
@@ -1388,6 +1333,11 @@ export type LeftQueue = {
   at: number;
 };
 export type LevelName = "none" | "read" | "write" | "manage";
+export type LicenseCount = {
+  /** Empty for those whose license is not known. */
+  license: string;
+  packages: number;
+};
 export type LikelyCause = {
   at: number;
   item: number;
@@ -1417,6 +1367,11 @@ export type Line = {
   before?: number | null;
   after?: number | null;
   text: string;
+};
+/** Lines from one to another, counted from 1, both included. */
+export type LineRange = {
+  from: number;
+  to: number;
 };
 export type LinkIn = {
   ticket: string;
@@ -1534,6 +1489,36 @@ export type Marked = {
   from: number;
   to: number;
 };
+/** Which part of the files a mark is about. */
+export type MarkedPart = "all" | {
+  symbol: string;
+} | {
+  lines: {
+  range: LineRange;
+  /** Absent if that was longer ago than was looked. Then they are the lines as they are now. */
+  at?: Oid | null;
+};
+};
+export type Match = {
+  repo: string;
+  repo_name: string;
+  /** The commit it was found in, which may be a moment behind the branch. */
+  commit: Oid;
+  path: string;
+  /** The first few lines that match. None in a search for files. */
+  lines: (MatchedLine)[];
+  /** How many more lines of the file match. */
+  more: number;
+  /** In a search for a symbol, what was found. */
+  symbol?: Definition | null;
+};
+export type MatchedLine = {
+  line: number;
+  /** The line, or the part of a long one that matches. */
+  text: string;
+  /** Where in the text it matches, from and to, counted as JavaScript does. */
+  at: (Span)[];
+};
 /** Who may push to a branch directly. Merging a pull request is not a push. */
 export type MayPush = "managers" | "writers" | {
   only: (Subject)[];
@@ -1604,125 +1589,6 @@ export type MergeTrial = {
   /** Files that both sides changed in ways that do not go together. */
   conflicts: (string)[];
 };
-export type Message = {
-  id: string;
-  /** `channel:…`, `thread:…`, or the object it is about. */
-  conversation: string;
-  /** Its place in the conversation, from 1. */
-  n: number;
-  place: Scope;
-  channel?: string | null;
-  by: string;
-  at: number;
-  /** Markdown. `@ada` mentions, and `ticket:k3f9` links. */
-  text: string;
-  /** It was written by an agent, a workflow or a connected program, not by a person on screen. */
-  automatic: boolean;
-  /** How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`. */
-  route?: string | null;
-  /** The program that wrote it for them. It is shown as posted by that program (ACC-11). */
-  client?: string | null;
-  /** The run it came from. */
-  run?: string | null;
-  /** The person an agent wrote it for. */
-  asked_by?: string | null;
-  /** Where the text came from, and whether agents may rely on it (ACC-14). */
-  origin: Origin;
-  urgent?: boolean;
-  edited_at?: number | null;
-  /** Who deleted it. Its text and files are gone. */
-  deleted_by?: string | null;
-  /** The log position of its newest change, counting reactions and replies. */
-  changed: number;
-  /** Identifiers of files. Read them with `files.get`. */
-  files?: (string)[];
-  /** Objects the text links to. */
-  objects?: (string)[];
-  /** It is here because this object's discussion is followed here. Its thread is that discussion. */
-  shows?: string | null;
-  /** The part of the object it is about, such as `pull:12#line-3`. Whoever owns the object keeps what that means. */
-  part?: string | null;
-  /** This only repeats a reply from a thread, which has this identifier. */
-  repeats?: string | null;
-  /** For a reply that was also sent to the channel: the message that repeats it there. */
-  repeated_in?: string | null;
-  decision?: string | null;
-  /** What was made from it, such as a ticket. */
-  became?: (string)[];
-  progress?: MessageProgress | null;
-  pinned?: boolean;
-};
-/** A message on its own, away from its conversation. */
-export type MessageFound = {
-  message: MessageShown;
-  /** What the conversation is called, for you. */
-  place_name: string;
-};
-/** A lengthy task told in one message that changes, instead of many (CHAT-8). */
-export type MessageProgress = {
-  state: TaskState;
-  /** What is going on now, in a few words. */
-  note?: string;
-};
-/** A message as one reader sees it. */
-export type MessageShown = {
-  id: string;
-  /** `channel:…`, `thread:…`, or the object it is about. */
-  conversation: string;
-  /** Its place in the conversation, from 1. */
-  n: number;
-  place: Scope;
-  channel?: string | null;
-  by: string;
-  at: number;
-  /** Markdown. `@ada` mentions, and `ticket:k3f9` links. */
-  text: string;
-  /** It was written by an agent, a workflow or a connected program, not by a person on screen. */
-  automatic: boolean;
-  /** How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`. */
-  route?: string | null;
-  /** The program that wrote it for them. It is shown as posted by that program (ACC-11). */
-  client?: string | null;
-  /** The run it came from. */
-  run?: string | null;
-  /** The person an agent wrote it for. */
-  asked_by?: string | null;
-  /** Where the text came from, and whether agents may rely on it (ACC-14). */
-  origin: Origin;
-  urgent?: boolean;
-  edited_at?: number | null;
-  /** Who deleted it. Its text and files are gone. */
-  deleted_by?: string | null;
-  /** The log position of its newest change, counting reactions and replies. */
-  changed: number;
-  /** Identifiers of files. Read them with `files.get`. */
-  files?: (string)[];
-  /** Objects the text links to. */
-  objects?: (string)[];
-  /** It is here because this object's discussion is followed here. Its thread is that discussion. */
-  shows?: string | null;
-  /** The part of the object it is about, such as `pull:12#line-3`. Whoever owns the object keeps what that means. */
-  part?: string | null;
-  /** This only repeats a reply from a thread, which has this identifier. */
-  repeats?: string | null;
-  /** For a reply that was also sent to the channel: the message that repeats it there. */
-  repeated_in?: string | null;
-  decision?: string | null;
-  /** What was made from it, such as a ticket. */
-  became?: (string)[];
-  progress?: MessageProgress | null;
-  pinned?: boolean;
-  author: Writer;
-  attached?: (Attached)[];
-  /** The name of the program that posted it for them. */
-  client_name?: string | null;
-  reactions: (Reacted)[];
-  thread?: ThreadInfo | null;
-  /** For a message that shows an object's discussion which you cannot read: only that there is a private conversation. */
-  private?: boolean;
-  /** The message in a thread that this repeats. */
-  original?: Message | null;
-};
 /** How a pull request's commits are put on a branch (MQ-11). */
 export type Method = "merge" | "squash" | "rebase";
 export type Milestone = {
@@ -1746,6 +1612,27 @@ export type Mine = {
   name: string;
   /** Who you are there. */
   member: string;
+};
+export type MirrorHealth = "waiting" | "in_step" | "failing";
+/** How a repository and another Git host are kept in step. */
+export type MirrorView = {
+  direction: Direction;
+  /** Such as `github.com`. */
+  host: string;
+  state: MirrorHealth;
+  /** Patterns for the branches it is for. All branches and tags if empty. */
+  branches: (string)[];
+  /** How many branches and tags are in step. */
+  known: number;
+  /** Milliseconds since 1970, as are the other times. */
+  tried_at?: number | null;
+  good_at?: number | null;
+  set_by: string;
+  /** What went wrong, and what to do. For those who can write. */
+  problem?: string | null;
+  /** The whole address, for those who manage the repository. */
+  url?: string | null;
+  user?: string | null;
 };
 /** A model and what it costs, in dollars for a million tokens. */
 export type Model = {
@@ -1842,6 +1729,16 @@ export type MovedLines = {
   to_line: number;
   lines: number;
 };
+/** Where a repository went. Whoever could read it here is sent on. */
+export type MovedTo = {
+  repo: string;
+  /** The organization, as it is in addresses. */
+  org: string;
+  /** Its name there when it arrived. It goes on leading there after another change of name. */
+  name: string;
+  /** Milliseconds since 1970. */
+  at: number;
+};
 export type NamedFile = {
   path: string;
   line?: number | null;
@@ -1869,7 +1766,7 @@ export type NeededAction = {
 };
 /** Whose move it is. */
 export type NeededFrom = "author" | "reviewers" | "checks" | "writer" | "manager" | "others";
-export type NeededWhat = "draft" | "branch_gone" | "conflicts" | "changes_requested" | "check_failed" | "check_waiting" | "approvals" | "evidence" | "rules" | "untrusted" | "before" | "nothing_to_merge" | "commits" | "threads" | "left_queue" | "queue";
+export type NeededWhat = "draft" | "branch_gone" | "conflicts" | "changes_requested" | "check_failed" | "check_waiting" | "approvals" | "evidence" | "rules" | "untrusted" | "before" | "nothing_to_merge" | "commits" | "left_queue" | "queue";
 /** A ticket to create as part of something larger. */
 export type NewTicket = {
   /** What to call it in the changes after this one, as `$name`. */
@@ -1949,10 +1846,13 @@ export type Notification = {
   waits: boolean;
   open: boolean;
 };
-/** The lines a comment is about, as they are now. */
-export type Now = {
-  from: number;
-  to: number;
+/** That a repository can be taken over by whoever has the code. */
+export type Offered = {
+  by: Author;
+  /** Milliseconds since 1970, as is the other. */
+  at: number;
+  /** When the code stops working. */
+  until: number;
 };
 /** A Git object identifier: 40 hexadecimal digits. */
 export type Oid = string;
@@ -1963,7 +1863,19 @@ export type Origin = {
   /** Absent when it was trusted from the start. */
   untrusted?: Untrusted | null;
 };
-export type Outcome = "open" | "answered" | "withdrawn" | "expired";
+/** One line that says who owns some paths. */
+export type Owned = {
+  line: number;
+  pattern: string;
+  /** Nobody, if empty: these paths need no owner's review. */
+  owners: (Subject)[];
+};
+export type PackageFile = {
+  path: string;
+  packages: number;
+  /** It is not as its tool writes it, so nothing is known about what it names. */
+  unreadable: boolean;
+};
 /** Something to fill in when the template is used. Texts have it as `{{name}}`. */
 export type Parameter = {
   name: string;
@@ -2011,21 +1923,10 @@ export type Place = {
   name: string;
   visibility: VisibilityName;
 };
-export type PollChoice = {
-  label: string;
-  /** What happens if it is chosen. */
-  consequence?: string;
-  /** Choosing it approves something. It then cannot be what happens when nobody answers. */
-  approves?: boolean;
-};
-/** What others see about someone now. */
-export type PresenceNow = {
-  emoji: string;
+/** Something in a settings file that has no effect as it is. */
+export type Problem = {
+  line: number;
   text: string;
-  /** They are off, or do not want to be disturbed. */
-  quiet: boolean;
-  /** When messages reach them again, if they are quiet. */
-  back_at?: number | null;
 };
 /** What a submitter is told about where their ticket is. Nothing about how the team works. */
 export type Progress = "started" | "done" | "received" | "planned" | "closed";
@@ -2213,35 +2114,6 @@ export type PullRequest = {
 };
 export type PullRequestState = "draft" | "open" | "merged" | "closed" | "queued";
 export type PullState = "draft" | "open" | "queued" | "merged" | "closed";
-/** What a pull request knows about one comment and the replies to it. */
-export type PullThreadView = {
-  pull: number;
-  repo: string;
-  /** The identifier of the message that began it. */
-  id: string;
-  by: Author;
-  /** Written by a person on screen, and not by an agent or a program. */
-  by_person: boolean;
-  /** Milliseconds since 1970. */
-  at: number;
-  on?: ChangedLinesAt | null;
-  /** Where the file was at that time, for lines as they were before the change. */
-  base?: Oid | null;
-  /** What those lines should be instead. */
-  suggestion?: string | null;
-  origin: Origin;
-  /** The commit that took the suggestion. */
-  applied?: Oid | null;
-  /** What a program reports about here. It has one comment for each, and changes it. */
-  topic?: string | null;
-  /** How often it was changed since. */
-  updates: number;
-  /** The person who thought it worth everyone's attention. */
-  promoted?: Author | null;
-  resolved?: ThreadResolved | null;
-  /** Where the lines are in the latest version. Absent if they changed since, or if it is not about lines. */
-  now?: Now | null;
-};
 /** The commits of a pull request at one time (PR-5). */
 export type PullVersion = {
   pull: number;
@@ -2554,14 +2426,6 @@ export type QueuedPull = {
   /** Stands for what the pull request itself changes. It stays the same when the branch moves on, and when a new commit changes nothing. */
   own: string;
 };
-export type Reacted = {
-  emoji: string;
-  count: number;
-  /** Whether you are one of them. */
-  mine: boolean;
-  /** The first few, by name. */
-  names: (string)[];
-};
 /** Why someone has the level they have, one step for each thing that decided it (ACC-7). */
 export type Reason = "role" | "visibility" | "given" | "team" | "own" | "not_member" | "nothing" | "sponsor" | "paused" | "asked_by" | "owner" | "limit";
 export type Recurring = {
@@ -2599,6 +2463,29 @@ export type Related = {
 };
 /** A link that carries information and holds nothing up. */
 export type RelationKind = "related_to" | "found_while" | "replaces" | "duplicates";
+export type Release = {
+  id: string;
+  repo: string;
+  tag: string;
+  title: string;
+  /** Markdown. */
+  notes: string;
+  files: (File)[];
+  /** Try it before others rely on it. */
+  early: boolean;
+  /** The commit it is made of. Absent for a draft whose tag does not exist yet. */
+  commit?: Oid | null;
+  /** The release that it says what changed since. */
+  since?: string | null;
+  /** The merged pull requests in it, as they were when it was published. */
+  pulls: (Included)[];
+  made_by: Author;
+  /** Milliseconds since 1970. */
+  made_at: number;
+  /** Absent for a draft, which only those who can write see. */
+  published_at?: number | null;
+  origin: Origin;
+};
 export type Replace = {
   /** A passage exactly as it is in the text. It has to be there once. */
   find: string;
@@ -2610,7 +2497,7 @@ export type RepoContents = {
   repo: string;
   commit: string;
 };
-export type RepoState = "active" | "archived" | "deleted";
+export type RepoState = "active" | "archived" | "deleted" | "moved";
 /** A repository, and what you can do in it. */
 export type RepoView = {
   /** Never changes, unlike the name. */
@@ -2619,7 +2506,7 @@ export type RepoView = {
   description: string;
   default_branch: string;
   state: RepoState;
-  created_by: string;
+  created_by: Author;
   /** Milliseconds since 1970. */
   created_at: number;
   visibility: VisibilityName;
@@ -2627,6 +2514,10 @@ export type RepoView = {
   access: LevelName;
   /** Whether anything has been pushed yet. */
   empty: boolean;
+  /** The repository this is a copy of, if you can read that. */
+  forked_from?: string | null;
+  /** Where it is now, if another organization took it over. */
+  moved_to?: MovedTo | null;
 };
 export type Retired = {
   by: Author;
@@ -2711,11 +2602,15 @@ export type Rule = {
   evidence?: (EvidenceDemand)[];
   /** How many approvals a pull request needs. */
   approvals?: number;
+  /** What it asks for as well when a change touches critical code. */
+  critical?: CriticalDemand | null;
   review?: ReviewRules;
   /** Left out: squash where merge commits are not allowed, and a merge commit elsewhere. Where several rules say, the one set last counts. */
   method?: Method | null;
   /** No merge commits. */
   linear?: boolean;
+  /** Every commit it gains is signed by a member, or by Plumbline for one. */
+  signed?: boolean;
   /** Let a push take commits off the branch. */
   allow_rewrite?: boolean;
   allow_delete?: boolean;
@@ -2838,6 +2733,18 @@ export type Secret = {
   set_at: number;
   used_at?: number | null;
 };
+/** A credential that is in a repository, or that may be brought to it. */
+export type SecretView = {
+  repo: string;
+  id: string;
+  /** Where it was seen first. Absent if it was allowed before it came. */
+  seen?: CredentialAt | null;
+  /** Milliseconds since 1970. */
+  at: number;
+  allowed?: CredentialAllowed | null;
+  /** The commit and file it came in with, as far as could be found. */
+  from: Whereabouts;
+};
 export type Section = {
   title: string;
   text: string;
@@ -2866,6 +2773,8 @@ export type SettledFile = {
   path: string;
   choice: Choice;
 };
+/** How bad it is, as its publisher says or as its CVSS score comes out. */
+export type Severity = "unknown" | "low" | "medium" | "high" | "notice" | "critical";
 /** A wait, as shown to someone. */
 export type Shown = {
   /** `ticket`, `pull_request`, `run`, or `decision`. */
@@ -2875,9 +2784,49 @@ export type Shown = {
   /** The parent that the wait comes from, if it is not the ticket's own. */
   through?: string | null;
 };
-/** What happens when the deadline passes without an answer. Silence never approves anything. */
-export type Silence = "stop" | "wait" | {
-  take: number;
+/** What can be said about who signed something. */
+export type Signed = {
+  state: "no";
+} | {
+  state: "by";
+  member: string;
+  key: string;
+} | {
+  state: "by_plumbline";
+} | {
+  state: "removed";
+  member: string;
+  key: string;
+} | {
+  state: "unknown";
+  key?: string | null;
+} | {
+  state: "wrong";
+  key: string;
+};
+/** A public key that signatures are recognized by. It stays on record when it is removed, so that what it signed can still be explained. */
+export type SigningKey = {
+  /** Tells it apart from every other key. */
+  fingerprint: string;
+  /** Whose it is. Absent for the key Plumbline signs with. */
+  member?: string | null;
+  /** What its owner calls it. */
+  name: string;
+  /** The public key itself. */
+  key: string;
+  /** How signatures refer to it. */
+  names: (string)[];
+  /** Milliseconds since 1970, as is the other. */
+  added_at: number;
+  added_by: string;
+  /** Absent while it counts. */
+  removed_at?: number | null;
+  /** When someone last connected to Git with it, to within an hour. */
+  last_used?: number | null;
+  /** What connecting with it is limited to: the same as the access token it was added with. */
+  caps?: (Caps)[];
+  /** Connecting with it ends with the access token it was added with. */
+  until?: number | null;
 };
 /** Edits that one person made without a long pause. */
 export type Sitting = {
@@ -2892,6 +2841,23 @@ export type Sitting = {
   removed: number;
 };
 export type SortBy = "priority" | "created" | "updated" | "due" | "title" | "estimate";
+export type Span = {
+  from: number;
+  to: number;
+};
+export type SshAddress = {
+  /** Such as `ssh://git@code.example.com`. A repository is at `/organization/name.git` after it. */
+  address: string;
+  /** Of the server's key. Compare it with what SSH shows when you first connect. */
+  fingerprint: string;
+};
+export type Stand = {
+  ecosystem: Ecosystem;
+  /** Everything published until then is known. Milliseconds since 1970. Absent before the first time. */
+  at?: number | null;
+  /** Why newer ones could not be fetched, if so. */
+  problem?: string | null;
+};
 export type StatusDef = {
   /** Lower case, such as `ready_for_design`. Permanent, unlike the name. */
   id: string;
@@ -3059,7 +3025,11 @@ export type TagView = {
   name: string;
   /** A commit, or a tag object that says more about one. */
   target: Oid;
-  moved_by: string;
+  /** What the tag says about itself, if it says anything. */
+  message?: string | null;
+  /** Who signed the tag. Whether the commit is signed is a different question. */
+  signed: Signed;
+  moved_by: Author;
   /** Milliseconds since 1970. */
   moved_at: number;
 };
@@ -3077,7 +3047,6 @@ export type Target = {
   /** It has to be closed within this many hours. */
   resolve_hours?: number | null;
 };
-export type TaskState = "working" | "done" | "failed";
 export type Template = {
   id: string;
   team: string;
@@ -3126,18 +3095,6 @@ export type TestSetAside = {
   reason: string;
   until: number;
   by: string;
-  at: number;
-};
-export type ThreadInfo = {
-  /** Read it with `chat.read`. */
-  conversation: string;
-  replies: number;
-  last_at: number;
-  lately: (Writer)[];
-};
-export type ThreadResolved = {
-  by: Author;
-  /** Milliseconds since 1970. */
   at: number;
 };
 export type Ticket = {
@@ -3246,8 +3203,6 @@ export type Told = {
   from_team: boolean;
   text: string;
 };
-/** How a state is shown, next to its word. */
-export type Tone = "waiting" | "active" | "done" | "off";
 /** What came of something the model wanted done. */
 export type ToolResult = {
   id: string;
@@ -3296,12 +3251,6 @@ export type TranscriptPart = {
 export type TypeDef = {
   id: string;
   name: string;
-};
-export type Unread = {
-  about: About;
-  /** The first 20 you have not seen. */
-  messages: (MessageShown)[];
-  count: number;
 };
 /** A test that passed and failed on the same contents (CI-8). */
 export type UnreliableTest = {
@@ -3359,7 +3308,6 @@ export type UpdateIn = {
   /** Fields to empty: `assignee`, `estimate`, `start`, `due`, `project`, `milestone`, or `cycle`. */
   clear?: (string)[];
 };
-export type UrgentFrom = "people" | "nobody" | "anyone";
 export type Verdict = "approve" | "request_changes" | "comment";
 export type VersionWhy = "opened" | "pushed" | "rewritten" | "reopened";
 export type Viewed = {
@@ -3368,6 +3316,32 @@ export type Viewed = {
   id?: Oid | null;
 };
 export type VisibilityName = "public" | "organization" | "private" | "sealed";
+/** A known vulnerability in a package that a repository uses. */
+export type Vulnerability = {
+  repo: string;
+  /** The first name it was published under, and a code for the package. It stays the same when the version changes. */
+  id: string;
+  ecosystem: Ecosystem;
+  package: string;
+  /** Under which it was published, such as its CVE number. */
+  names: (string)[];
+  summary: string;
+  severity: Severity;
+  /** When it was published, as in `2026-12-22T09:45:02Z`. */
+  published: string;
+  uses: (VulnerableUse)[];
+  found_at: number;
+  /** Since when no vulnerable version is used any more. */
+  gone_at?: number | null;
+  dismissed?: DismissedAs | null;
+};
+export type VulnerableUse = {
+  version: string;
+  /** The nearest later version without it. Absent if there is none. */
+  fixed_in?: string | null;
+  /** The files that name it. */
+  files: (string)[];
+};
 /** `minutes`, or `event` with an optional condition. */
 export type WaitStep = {
   minutes?: number | null;
@@ -3405,12 +3379,16 @@ export type Week = {
   reopened: Figure;
 };
 export type What = "folder" | "file" | "program" | "link" | "submodule";
+export type Whereabouts = {
+  path?: string | null;
+  /** The commit that brought it. */
+  commit?: Oid | null;
+};
 export type Which = {
   ticket: string;
 };
 /** Whose work it is. */
 export type Whose = "people" | "agents" | "plumbline";
-export type Why = "mention" | "group" | "everyone" | "direct" | "decision" | "not_sent";
 export type Work = {
   id: string;
   /** The operation that started it. */
@@ -3659,24 +3637,6 @@ export type WorkflowWaits = {
   widens: (string)[];
   /** Who brought it to the default branch. */
   by: string;
-};
-/** When someone works. Minutes are after midnight in their own time. */
-export type WorkingHours = {
-  /** 1 is Monday and 7 is Sunday. */
-  days: (number)[];
-  from: number;
-  /** Earlier than `from` when they work past midnight. */
-  to: number;
-  /** Minutes to add to UTC to get their time: -180 in Buenos Aires. */
-  utc_offset: number;
-};
-/** Why a message is worth reading first. */
-export type Worth = "mentions_you" | "open_decision" | "decided" | "became_work" | "urgent" | "pinned" | "discussed" | "question";
-/** Who wrote something, for readers who may not see the list of members, such as guests. */
-export type Writer = {
-  id: string;
-  name: string;
-  kind: MemberKind;
 };
 
 export interface Ops {
@@ -4311,642 +4271,6 @@ export interface Ops {
   period?: number | null;
   since: number;
 } };
-  /** Adds a picture that everyone in the organization can use as an emoji. */
-  "chat.add_emoji": { input: {
-  /** Written between colons: `shipit` for `:shipit:`. */
-  name: string;
-  /** A PNG, GIF, JPEG or WebP picture of up to 64 KB, in base64. */
-  base64: string;
-}; output: {
-  /** Written between colons, as in `:shipit:`. */
-  name: string;
-  /** The picture as a data address: `data:image/png;base64,…`. */
-  image: string;
-  by: string;
-} };
-  /** Adds members or whole teams to a channel. In a private channel, or for a guest or a team, this needs manage access. */
-  "chat.add_members": { input: {
-  channel: string;
-  members?: (string)[];
-  teams?: (string)[];
-}; output: Record<string, never> };
-  /** Closes a channel to new messages, or opens it again. Everything in it stays and can be searched. */
-  "chat.archive_channel": { input: {
-  channel: string;
-  /** False to open it again. */
-  archived: boolean;
-}; output: {
-  id: string;
-  kind: ChannelKind;
-  /** Empty for direct messages, which are called after who is in them. */
-  name: string;
-  /** What it is for. */
-  purpose: string;
-  /** What is going on now. */
-  topic: string;
-  created_by: string;
-  created_at: number;
-  /** Nothing can be added while it is archived. */
-  archived: boolean;
-  /** Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. */
-  keep_days?: number | null;
-  /** For direct messages: who is in it. */
-  between?: (string)[];
-} };
-  /** What happened in a conversation since you last read it: who wrote, what was decided or became work, and the messages that matter most. Every item is an original message, and nothing is written by a model. */
-  "chat.catch_up": { input: {
-  conversation: string;
-  /** The number of the last message you know. What you have read, if left out. */
-  since?: number | null;
-  /** Instead, everything written at this time or later. Milliseconds since 1970. */
-  from?: number | null;
-}; output: {
-  since: number;
-  messages: number;
-  from_people: number;
-  by: (Writer)[];
-  /** Objects that were linked, most often first. */
-  objects: (string)[];
-  /** The messages that matter most, in the order they were written. */
-  highlights: (Highlight)[];
-  /** Older messages that were not looked at, because there are too many. */
-  not_looked_at: number;
-} };
-  /** What was posted, edited, deleted or reacted to since you last looked. Ask again from the position you get, and nothing is missed or repeated, however long you were away. */
-  "chat.changes": { input: {
-  conversation: string;
-  /** The position from the last answer, or 0 for everything. */
-  after: number;
-  /** About how many messages to get at once. 100 if left out, and at most. */
-  limit?: number | null;
-}; output: {
-  about: About;
-  /** For a thread, the message it is under. */
-  root?: MessageShown | null;
-  /** Each message as it is now, once, in the order they last changed. */
-  messages: (MessageShown)[];
-  /** Pass as `after` next time. */
-  at: number;
-  /** There is more now. Ask again at once. */
-  more: boolean;
-  /** Messages with lower numbers than this are no longer kept. */
-  first: number;
-} };
-  /** A channel, who is in it, and how long its messages are kept. */
-  "chat.channel": { input: {
-  channel: string;
-}; output: {
-  channel: Channel;
-  name: string;
-  members: (ChannelMember)[];
-  teams: (string)[];
-  /** Whether you are in it. */
-  joined: boolean;
-  muted: boolean;
-  bots_muted: boolean;
-  /** What applies now, from this channel's setting and the organization's. */
-  keep_days?: number | null;
-  can_manage: boolean;
-  /** Pass as `expect` when changing the channel, to be refused if it changed in between. */
-  version: number;
-} };
-  /** Channels you can see, by name, whether or not you are in them. */
-  "chat.channels": { input: {
-  archived?: boolean;
-  after?: string | null;
-}; output: {
-  items: (Channel)[];
-  /** Pass as `after` to get the next page. Absent when this is the last one. */
-  next?: string | null;
-} };
-  /** Creates a channel, with you managing it. Anyone in the organization can find and join it, unless it is private. */
-  "chat.create_channel": { input: {
-  name: string;
-  /** What it is for. */
-  purpose?: string;
-  /** Only for those invited. Not even owners of the organization see that it exists. */
-  private?: boolean;
-  /** Everyone in these teams is in it, now and later. */
-  teams?: (string)[];
-  members?: (string)[];
-}; output: {
-  id: string;
-  kind: ChannelKind;
-  /** Empty for direct messages, which are called after who is in them. */
-  name: string;
-  /** What it is for. */
-  purpose: string;
-  /** What is going on now. */
-  topic: string;
-  created_by: string;
-  created_at: number;
-  /** Nothing can be added while it is archived. */
-  archived: boolean;
-  /** Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. */
-  keep_days?: number | null;
-  /** For direct messages: who is in it. */
-  between?: (string)[];
-} };
-  /** Deletes a message you wrote, or any message in a place you manage. Its text and files are gone for good, and a mark says that it was there. */
-  "chat.delete": { input: {
-  message: string;
-}; output: Record<string, never> };
-  /** Deletes a group. Messages that mentioned it stay as they are. */
-  "chat.delete_group": { input: {
-  handle: string;
-}; output: Record<string, never> };
-  /** Messages you began and have not sent. */
-  "chat.drafts": { input: Record<string, never>; output: {
-  drafts: (Draft)[];
-} };
-  /** Changes a message you wrote. It is marked as edited. An agent also uses this to move its progress on, which is not marked. */
-  "chat.edit": { input: {
-  message: string;
-  /** Stays as it is, if left out. */
-  text?: string | null;
-  progress?: MessageProgress | null;
-  reaches?: number | null;
-}; output: {
-  message: Message;
-  /** Members that the text mentions but who cannot read this conversation. They were not told. */
-  cannot_read: (string)[];
-  /** Names in the text that several members have. Nobody was told. Write `@member:` and the identifier. */
-  unclear: (string)[];
-} };
-  /** Changes a channel's name, purpose, topic, or how long its messages are kept. What you leave out stays as it is. Anyone who can write can set the topic. */
-  "chat.edit_channel": { input: {
-  channel: string;
-  name?: string | null;
-  purpose?: string | null;
-  topic?: string | null;
-  /** Remove messages after this many days. 0 to follow the organization's setting again. */
-  keep_days?: number | null;
-}; output: {
-  id: string;
-  kind: ChannelKind;
-  /** Empty for direct messages, which are called after who is in them. */
-  name: string;
-  /** What it is for. */
-  purpose: string;
-  /** What is going on now. */
-  topic: string;
-  created_by: string;
-  created_at: number;
-  /** Nothing can be added while it is archived. */
-  archived: boolean;
-  /** Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. */
-  keep_days?: number | null;
-  /** For direct messages: who is in it. */
-  between?: (string)[];
-} };
-  /** The organization's own emoji. */
-  "chat.emoji": { input: {
-  after?: string | null;
-}; output: {
-  items: (Emoji)[];
-  /** Pass as `after` to get the next page. Absent when this is the last one. */
-  next?: string | null;
-} };
-  /** Follows a thread or an object's discussion, so that new replies show as unread, or stops that. Taking part follows by itself. */
-  "chat.follow": { input: {
-  conversation: string;
-  follow: boolean;
-}; output: Record<string, never> };
-  /** One message and the conversation it is in. */
-  "chat.get": { input: {
-  message: string;
-}; output: {
-  message: MessageShown;
-  /** What the conversation is called, for you. */
-  place_name: string;
-} };
-  /** Groups of members that can be mentioned under one name. */
-  "chat.groups": { input: {
-  after?: string | null;
-}; output: {
-  items: (Group)[];
-  /** Pass as `after` to get the next page. Absent when this is the last one. */
-  next?: string | null;
-} };
-  /** Joins a public channel, so that you can write in it and see what is new. */
-  "chat.join_channel": { input: {
-  channel: string;
-}; output: {
-  id: string;
-  kind: ChannelKind;
-  /** Empty for direct messages, which are called after who is in them. */
-  name: string;
-  /** What it is for. */
-  purpose: string;
-  /** What is going on now. */
-  topic: string;
-  created_by: string;
-  created_at: number;
-  /** Nothing can be added while it is archived. */
-  archived: boolean;
-  /** Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. */
-  keep_days?: number | null;
-  /** For direct messages: who is in it. */
-  between?: (string)[];
-} };
-  /** Leaves a channel. You can join a public one again, but have to be invited to a private one. */
-  "chat.leave_channel": { input: {
-  channel: string;
-}; output: Record<string, never> };
-  /** Messages you can read that link to an object, show its discussion, or that it was made from, newest first. */
-  "chat.linked": { input: {
-  /** Such as `ticket:k3f9`. */
-  object: string;
-  after?: string | null;
-}; output: {
-  items: (MessageFound)[];
-  /** Pass as `after` to get the next page. Absent when this is the last one. */
-  next?: string | null;
-} };
-  /** Creates a ticket from a message, or from its whole thread. The ticket links back, and the message shows how the ticket is doing. What was written is copied, so everyone who can see the team can then read it. */
-  "chat.make_ticket": { input: {
-  message: string;
-  team: string;
-  /** The beginning of the message, if left out. */
-  title?: string | null;
-  /** Include the replies. */
-  with_thread?: boolean;
-}; output: {
-  id: string;
-  /** `channel:…`, `thread:…`, or the object it is about. */
-  conversation: string;
-  /** Its place in the conversation, from 1. */
-  n: number;
-  place: Scope;
-  channel?: string | null;
-  by: string;
-  at: number;
-  /** Markdown. `@ada` mentions, and `ticket:k3f9` links. */
-  text: string;
-  /** It was written by an agent, a workflow or a connected program, not by a person on screen. */
-  automatic: boolean;
-  /** How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`. */
-  route?: string | null;
-  /** The program that wrote it for them. It is shown as posted by that program (ACC-11). */
-  client?: string | null;
-  /** The run it came from. */
-  run?: string | null;
-  /** The person an agent wrote it for. */
-  asked_by?: string | null;
-  /** Where the text came from, and whether agents may rely on it (ACC-14). */
-  origin: Origin;
-  urgent?: boolean;
-  edited_at?: number | null;
-  /** Who deleted it. Its text and files are gone. */
-  deleted_by?: string | null;
-  /** The log position of its newest change, counting reactions and replies. */
-  changed: number;
-  /** Identifiers of files. Read them with `files.get`. */
-  files?: (string)[];
-  /** Objects the text links to. */
-  objects?: (string)[];
-  /** It is here because this object's discussion is followed here. Its thread is that discussion. */
-  shows?: string | null;
-  /** The part of the object it is about, such as `pull:12#line-3`. Whoever owns the object keeps what that means. */
-  part?: string | null;
-  /** This only repeats a reply from a thread, which has this identifier. */
-  repeats?: string | null;
-  /** For a reply that was also sent to the channel: the message that repeats it there. */
-  repeated_in?: string | null;
-  decision?: string | null;
-  /** What was made from it, such as a ticket. */
-  became?: (string)[];
-  progress?: MessageProgress | null;
-  pinned?: boolean;
-} };
-  /** Says that you have read a conversation up to a message. It never goes backwards, so several devices can say it in any order. */
-  "chat.mark_read": { input: {
-  conversation: string;
-  /** The number of the message. The newest, if left out. */
-  upto?: number | null;
-}; output: Record<string, never> };
-  /** Makes a message, and everything after it, unread for you again. */
-  "chat.mark_unread": { input: {
-  message: string;
-}; output: Record<string, never> };
-  /** Messages that mention you or were sent to you directly, newest first. Those held back while you are off are left out. */
-  "chat.mentions": { input: {
-  after?: string | null;
-}; output: {
-  items: (Alerted)[];
-  /** Pass as `after` to get the next page. Absent when this is the last one. */
-  next?: string | null;
-} };
-  /** Chooses what you hear from a channel. Messages that mention you by name still reach you. */
-  "chat.mute_channel": { input: {
-  channel: string;
-  /** Everything. */
-  muted: boolean;
-  /** What agents, workflows and connected programs post. */
-  bots_muted: boolean;
-}; output: Record<string, never> };
-  /** Opens the direct conversation between you and up to 8 others, and creates it the first time. An agent's sponsor is always part of it. */
-  "chat.open_direct": { input: {
-  /** The others. Nobody, for notes to yourself. */
-  members: (string)[];
-}; output: {
-  id: string;
-  kind: ChannelKind;
-  /** Empty for direct messages, which are called after who is in them. */
-  name: string;
-  /** What it is for. */
-  purpose: string;
-  /** What is going on now. */
-  topic: string;
-  created_by: string;
-  created_at: number;
-  /** Nothing can be added while it is archived. */
-  archived: boolean;
-  /** Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. */
-  keep_days?: number | null;
-  /** For direct messages: who is in it. */
-  between?: (string)[];
-} };
-  /** Your channels, direct messages and threads, with what you have not read. */
-  "chat.overview": { input: Record<string, never>; output: {
-  channels: (ChannelLine)[];
-  direct: (ChannelLine)[];
-  /** Threads and discussions you follow that have replies you have not seen, newest first. */
-  threads: (string)[];
-  /** Mentions and direct messages you have not read, leaving out those held back while you are off. */
-  mentions: number;
-} };
-  /** Keeps a message at hand for everyone in the conversation, or stops that. */
-  "chat.pin": { input: {
-  message: string;
-  pinned?: boolean;
-}; output: Record<string, never> };
-  /** The messages pinned in a conversation, newest first. */
-  "chat.pinned": { input: {
-  conversation: string;
-}; output: {
-  messages: (MessageShown)[];
-} };
-  /** Posts a message to a channel, a thread, or the discussion of an object. Markdown works, @name mentions someone, and ticket:k3f9 links to an object. */
-  "chat.post": { input: {
-  /** `channel:…`, `thread:…` with the identifier of the message to reply to, or an object such as `ticket:k3f9`. */
-  conversation: string;
-  text?: string;
-  /** Identifiers of files you uploaded. */
-  files?: (string)[];
-  /** For a reply: show it in the channel as well. */
-  in_channel_too?: boolean;
-  /** Reaches people who are off or do not want to be disturbed, if they allow it. */
-  urgent?: boolean;
-  /** Needed to mention more than 20 people: how many you agree to reach. */
-  reaches?: number | null;
-  /** For a lengthy task: post one message, and change it with `chat.edit` as the task goes on. */
-  progress?: MessageProgress | null;
-}; output: {
-  message: Message;
-  /** Members that the text mentions but who cannot read this conversation. They were not told. */
-  cannot_read: (string)[];
-  /** Names in the text that several members have. Nobody was told. Write `@member:` and the identifier. */
-  unclear: (string)[];
-} };
-  /** The current state of linked objects, and what can be done with each from here. */
-  "chat.previews": { input: {
-  /** Such as `ticket:k3f9`. At most 100. */
-  objects: (string)[];
-}; output: {
-  /** One for each object asked for, in the same order. Nothing, where you do not have access or there is no such object. */
-  cards: (Card | null)[];
-} };
-  /** Adds your reaction to a message, or takes it back. */
-  "chat.react": { input: {
-  message: string;
-  /** An emoji, or one of the organization's own as `:shipit:`. */
-  emoji: string;
-  /** False to take it back. */
-  on?: boolean;
-}; output: Record<string, never> };
-  /** Messages of a channel, a thread, or the discussion of an object, oldest first. Without a block you get the newest. */
-  "chat.read": { input: {
-  /** `channel:…`, `thread:…` with the identifier of the message it is under, or an object such as `ticket:k3f9`. */
-  conversation: string;
-  /** Which 50 messages: block 0 has numbers 1 to 50. The newest, if left out. */
-  block?: number | null;
-}; output: {
-  about: About;
-  block: number;
-  messages: (MessageShown)[];
-  /** Whether there are earlier ones that are still kept. */
-  earlier: boolean;
-  /** For a thread, the message it is under. */
-  root?: MessageShown | null;
-} };
-  /** Removes one of the organization's own emoji. Where it was used, its name shows instead. */
-  "chat.remove_emoji": { input: {
-  name: string;
-}; output: Record<string, never> };
-  /** Takes a member or a team out of a channel. What they wrote stays. */
-  "chat.remove_member": { input: {
-  channel: string;
-  who: Subject;
-}; output: Record<string, never> };
-  /** How many days messages are kept in each kind of channel. A channel can have a shorter time of its own. */
-  "chat.retention": { input: Record<string, never>; output: {
-  public?: number | null;
-  private?: number | null;
-  direct?: number | null;
-} };
-  /** Keeps what you are writing in a conversation, on all your devices. Nobody else sees it. */
-  "chat.save_draft": { input: {
-  conversation: string;
-  /** Empty to throw the draft away. */
-  text: string;
-}; output: Record<string, never> };
-  /** Creates a group of members to mention under one name, or changes who is in it. */
-  "chat.save_group": { input: {
-  /** What to write after the @: lower-case letters, digits and dashes. */
-  handle: string;
-  name: string;
-  members: (string)[];
-}; output: {
-  /** What to write after the @. */
-  handle: string;
-  name: string;
-  members: (string)[];
-  created_by: string;
-} };
-  /** Sends a message at a time you choose. Whether you may write there is checked again then, and you are told if it could not be sent. */
-  "chat.schedule": { input: {
-  conversation: string;
-  text: string;
-  files?: (string)[];
-  /** Milliseconds since 1970, up to a year from now. */
-  at: number;
-}; output: {
-  id: string;
-  conversation: string;
-  text: string;
-  files: (string)[];
-  /** Milliseconds since 1970. */
-  at: number;
-  /** Why it could not be sent at that time. Schedule it again or cancel it. */
-  refused?: string | null;
-} };
-  /** Your messages that wait for their time, and those that could not be sent. */
-  "chat.scheduled": { input: Record<string, never>; output: {
-  messages: (Later)[];
-} };
-  /** Messages you can read that have all of the words, newest first. Narrow it down by who wrote them, where, when, and what they have attached. */
-  "chat.search": { input: {
-  text?: string;
-  /** The member who wrote it. */
-  by?: string | null;
-  /** The channel it is in, threads included. */
-  channel?: string | null;
-  /** Written at or after this time. Milliseconds since 1970. */
-  from?: number | null;
-  /** Written before this time. */
-  to?: number | null;
-  has?: Has | null;
-  after?: string | null;
-}; output: {
-  items: (MessageFound)[];
-  /** Pass as `after` to get the next page. Absent when this is the last one. */
-  next?: string | null;
-} };
-  /** Sets your working hours, do not disturb, and whose urgent messages reach you all the same. What is held back arrives when you are back. */
-  "chat.set_quiet": { input: {
-  /** When you work. Outside these hours, messages wait until you are back. Leave it out to be reached at any time. */
-  hours?: WorkingHours | null;
-  /** Hold everything back until then. Milliseconds since 1970. */
-  do_not_disturb_until?: number | null;
-  urgent_from?: UrgentFrom;
-}; output: {
-  member: string;
-  emoji?: string;
-  text?: string;
-  /** When the status ends. Milliseconds since 1970. */
-  until?: number | null;
-  hours?: WorkingHours | null;
-  /** Hold everything back until then. */
-  do_not_disturb_until?: number | null;
-  /** Whose urgent messages reach them all the same. */
-  urgent_from?: UrgentFrom;
-} };
-  /** Sets how many days messages are kept in public channels, private channels and direct messages. Older ones are removed for good. Discussions of tickets, pull requests and runs are kept as long as those are. */
-  "chat.set_retention": { input: {
-  public?: number | null;
-  private?: number | null;
-  direct?: number | null;
-}; output: {
-  public?: number | null;
-  private?: number | null;
-  direct?: number | null;
-} };
-  /** Tells others what you are doing, until a time you choose. */
-  "chat.set_status": { input: {
-  /** Empty to clear the status. */
-  text?: string;
-  emoji?: string;
-  /** When it ends. Milliseconds since 1970. */
-  until?: number | null;
-}; output: {
-  member: string;
-  emoji?: string;
-  text?: string;
-  /** When the status ends. Milliseconds since 1970. */
-  until?: number | null;
-  hours?: WorkingHours | null;
-  /** Hold everything back until then. */
-  do_not_disturb_until?: number | null;
-  /** Whose urgent messages reach them all the same. */
-  urgent_from?: UrgentFrom;
-} };
-  /** Shows the discussion of a ticket, pull request or run as a thread in a channel. Replies in either place are the same messages. Only those with access to the object can read them. */
-  "chat.show_discussion": { input: {
-  channel: string;
-  /** Such as `ticket:k3f9`. */
-  object: string;
-}; output: {
-  id: string;
-  /** `channel:…`, `thread:…`, or the object it is about. */
-  conversation: string;
-  /** Its place in the conversation, from 1. */
-  n: number;
-  place: Scope;
-  channel?: string | null;
-  by: string;
-  at: number;
-  /** Markdown. `@ada` mentions, and `ticket:k3f9` links. */
-  text: string;
-  /** It was written by an agent, a workflow or a connected program, not by a person on screen. */
-  automatic: boolean;
-  /** How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`. */
-  route?: string | null;
-  /** The program that wrote it for them. It is shown as posted by that program (ACC-11). */
-  client?: string | null;
-  /** The run it came from. */
-  run?: string | null;
-  /** The person an agent wrote it for. */
-  asked_by?: string | null;
-  /** Where the text came from, and whether agents may rely on it (ACC-14). */
-  origin: Origin;
-  urgent?: boolean;
-  edited_at?: number | null;
-  /** Who deleted it. Its text and files are gone. */
-  deleted_by?: string | null;
-  /** The log position of its newest change, counting reactions and replies. */
-  changed: number;
-  /** Identifiers of files. Read them with `files.get`. */
-  files?: (string)[];
-  /** Objects the text links to. */
-  objects?: (string)[];
-  /** It is here because this object's discussion is followed here. Its thread is that discussion. */
-  shows?: string | null;
-  /** The part of the object it is about, such as `pull:12#line-3`. Whoever owns the object keeps what that means. */
-  part?: string | null;
-  /** This only repeats a reply from a thread, which has this identifier. */
-  repeats?: string | null;
-  /** For a reply that was also sent to the channel: the message that repeats it there. */
-  repeated_in?: string | null;
-  decision?: string | null;
-  /** What was made from it, such as a ticket. */
-  became?: (string)[];
-  progress?: MessageProgress | null;
-  pinned?: boolean;
-} };
-  /** Your own status, working hours, and do not disturb. */
-  "chat.status": { input: Record<string, never>; output: {
-  member: string;
-  emoji?: string;
-  text?: string;
-  /** When the status ends. Milliseconds since 1970. */
-  until?: number | null;
-  hours?: WorkingHours | null;
-  /** Hold everything back until then. */
-  do_not_disturb_until?: number | null;
-  /** Whose urgent messages reach them all the same. */
-  urgent_from?: UrgentFrom;
-} };
-  /** Everything you have not read, in one place, by conversation. */
-  "chat.unread": { input: {
-  /** Only threads and discussions you follow. */
-  threads_only?: boolean;
-}; output: {
-  conversations: (Unread)[];
-} };
-  /** Takes back a message that waits for its time. You get its text back. */
-  "chat.unschedule": { input: {
-  id: string;
-}; output: {
-  id: string;
-  conversation: string;
-  text: string;
-  files: (string)[];
-  /** Milliseconds since 1970. */
-  at: number;
-  /** Why it could not be sent at that time. Schedule it again or cancel it. */
-  refused?: string | null;
-} };
   /** Every check on one exact version of a repository, with all of its results. */
   "checks.list": { input: {
   repo: string;
@@ -4954,6 +4278,108 @@ export interface Ops {
 }; output: {
   checks: (Check)[];
 } };
+  /** Who owns a file, and which parts of it are critical and why, by what the same version of the repository says. */
+  "code.about_path": { input: {
+  repo: string;
+  at?: string | null;
+  path: string;
+}; output: {
+  owners: (Subject)[];
+  /** The parts of it that are critical. */
+  critical: (CriticalCode)[];
+} };
+  /** Accepts exactly one change to a file that decides what automation may do, such as a workflow that asks for more than it had. A person who manages the repository has to do this. Until then the earlier version stays in force. */
+  "code.accept": { input: {
+  repo: string;
+  path: string;
+  /** The identifier of the file's contents before, as Git gives it. Absent if there is no file. */
+  from?: Oid | null;
+  /** And after. Absent if the change deletes the file. */
+  to?: Oid | null;
+}; output: {
+  repo: string;
+  path: string;
+  /** What the file holds before. Absent if there is none. */
+  from?: Oid | null;
+  /** And after. Absent if the change deletes it. */
+  to?: Oid | null;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+} };
+  /** Adds a public key. Commits signed with it show who signed them, and an SSH key also lets you clone, fetch and push over SSH. A key belongs to one member. */
+  "code.add_key": { input: {
+  /** What to call it, such as the computer it is on. */
+  name: string;
+  /** The public key: a line that starts with `ssh-ed25519` or similar, or an OpenPGP public key block. */
+  key: string;
+  /** You if left out, or an agent you answer for. */
+  member?: string | null;
+}; output: {
+  /** Tells it apart from every other key. */
+  fingerprint: string;
+  /** Whose it is. Absent for the key Plumbline signs with. */
+  member?: string | null;
+  /** What its owner calls it. */
+  name: string;
+  /** The public key itself. */
+  key: string;
+  /** How signatures refer to it. */
+  names: (string)[];
+  /** Milliseconds since 1970, as is the other. */
+  added_at: number;
+  added_by: string;
+  /** Absent while it counts. */
+  removed_at?: number | null;
+  /** When someone last connected to Git with it, to within an hour. */
+  last_used?: number | null;
+  /** What connecting with it is limited to: the same as the access token it was added with. */
+  caps?: (Caps)[];
+  /** Connecting with it ends with the access token it was added with. */
+  until?: number | null;
+} };
+  /** Lets one credential be in the repository, with a reason that stays on record. For one that was replaced, or that opens nothing. Needs manage access. */
+  "code.allow_secret": { input: {
+  repo: string;
+  /** The code of the credential, from the refusal or from `code.secrets`. */
+  secret: string;
+  /** Why it does no harm, such as that it was replaced or is only for a test. */
+  reason: string;
+}; output: {
+  repo: string;
+  id: string;
+  /** Where it was seen first. Absent if it was allowed before it came. */
+  seen?: CredentialAt | null;
+  /** Milliseconds since 1970. */
+  at: number;
+  allowed?: CredentialAllowed | null;
+} };
+  /** Keeps a repository as it is: it can be read and not changed, until someone opens it again. */
+  "code.archive": { input: {
+  /** Its name or identifier. */
+  repo: string;
+}; output: {
+  /** Never changes, unlike the name. */
+  id: string;
+  name: string;
+  description: string;
+  default_branch: string;
+  state: RepoState;
+  created_by: Author;
+  /** Milliseconds since 1970. */
+  created_at: number;
+  visibility: VisibilityName;
+  /** Your own level: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Whether anything has been pushed yet. */
+  empty: boolean;
+  /** The repository this is a copy of, if you can read that. */
+  forked_from?: string | null;
+  /** Where it is now, if another organization took it over. */
+  moved_to?: MovedTo | null;
+} };
+  /** The repositories you took over from other organizations lately, and whether they are here. */
+  "code.arrivals": { input: Record<string, never>; output: (Arrival)[] };
   /** For each line of a file, the commit that wrote it, also where the file has moved since. */
   "code.blame": { input: {
   repo: string;
@@ -4965,6 +4391,8 @@ export interface Ops {
   commit: Oid;
   pieces: (Piece)[];
   commits: Record<string, CommitView>;
+  /** The pull requests that brought them, with their tickets, by commit. */
+  brought: Record<string, Included>;
 } };
   /** A repository's branches, by name, with the commit each is at. */
   "code.branches": { input: {
@@ -4977,7 +4405,12 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
-  /** One commit: its message, who wrote it, and which files it changed. */
+  /** Makes the code for taking over a repository useless. Nothing changes if nobody used it yet. */
+  "code.cancel_transfer": { input: {
+  /** Its name or identifier. */
+  repo: string;
+}; output: Record<string, never> };
+  /** One commit: its message, who wrote it, who signed it, and which files it changed. */
   "code.commit": { input: {
   repo: string;
   /** The commit, or enough of its first digits. A branch or tag also works. */
@@ -4992,10 +4425,13 @@ export interface Ops {
   /** Who put it where it is, if it was not the author. */
   committer?: Person | null;
   parents: (Oid)[];
+  signed: Signed;
   /** Against its first parent. */
   changes: Changes;
   /** Branches that are exactly here now. */
   branches: (string)[];
+  /** The pull request that brought it, with its tickets. */
+  brought?: Included | null;
 } };
   /** The lines of one file that a commit changed, against its first parent. */
   "code.commit_diff": { input: {
@@ -5054,6 +4490,21 @@ export interface Ops {
   behind: number;
   changes: Changes;
 } };
+  /** How far a branch of a fork is behind the original, and what only the fork has. */
+  "code.compare_fork": { input: {
+  /** The copy. */
+  repo: string;
+  /** The default branch if left out. */
+  branch?: string | null;
+}; output: {
+  /** The original. */
+  original: string;
+  branch: string;
+  /** Commits the copy does not have yet. At most 10,000 are counted. */
+  behind: number;
+  /** Commits only the copy has. */
+  ahead: number;
+} };
   /** Creates an empty repository, with you managing it. Push to it with Git, or add files here. */
   "code.create": { input: {
   /** Such as `payments`. Used in its address. */
@@ -5070,7 +4521,7 @@ export interface Ops {
   description: string;
   default_branch: string;
   state: RepoState;
-  created_by: string;
+  created_by: Author;
   /** Milliseconds since 1970. */
   created_at: number;
   visibility: VisibilityName;
@@ -5078,6 +4529,102 @@ export interface Ops {
   access: LevelName;
   /** Whether anything has been pushed yet. */
   empty: boolean;
+  /** The repository this is a copy of, if you can read that. */
+  forked_from?: string | null;
+  /** Where it is now, if another organization took it over. */
+  moved_to?: MovedTo | null;
+} };
+  /** Releases a version of the repository, with a tag, notes and files to download. Makes the tag if there is none. Everyone who can read the repository sees it, unless it is a draft. */
+  "code.create_release": { input: {
+  repo: string;
+  tag: string;
+  title?: string;
+  /** Markdown. */
+  notes?: string;
+  /** Try it before others rely on it. */
+  early?: boolean;
+  /** Files to download: identifiers of uploads of yours, or of files it has already. */
+  files?: (string)[];
+  /** The branch or commit to release, if the tag does not exist yet. The tag is then made, and signed. */
+  at?: string | null;
+  /** Only save it, for those who can write. Publish it later with `code.edit_release`. */
+  draft?: boolean;
+}; output: {
+  id: string;
+  repo: string;
+  tag: string;
+  title: string;
+  /** Markdown. */
+  notes: string;
+  files: (File)[];
+  /** Try it before others rely on it. */
+  early: boolean;
+  /** The commit it is made of. Absent for a draft whose tag does not exist yet. */
+  commit?: Oid | null;
+  /** The release that it says what changed since. */
+  since?: string | null;
+  /** The merged pull requests in it, as they were when it was published. */
+  pulls: (Included)[];
+  made_by: Author;
+  /** Milliseconds since 1970. */
+  made_at: number;
+  /** Absent for a draft, which only those who can write see. */
+  published_at?: number | null;
+  origin: Origin;
+} };
+  /** What the repository marks as critical in .forge/critical, each with the reason: files, definitions by name, or lines. Changes to it can need more approvals and stronger evidence. */
+  "code.critical": { input: {
+  repo: string;
+  /** A branch, a tag or a commit. The default branch if left out. */
+  at?: string | null;
+}; output: {
+  marks: (CriticalMark)[];
+  problems: (Problem)[];
+} };
+  /** Takes a repository away from everyone, with its pull requests, tickets and releases. Those who managed it can restore it for 30 days. Then it is gone for good. */
+  "code.delete": { input: {
+  repo: string;
+  /** The name of the repository, to confirm that you mean this one. */
+  confirm: string;
+}; output: {
+  repo: string;
+  name: string;
+  by: Author;
+  /** Milliseconds since 1970, as is the other. */
+  at: number;
+  /** Until when it can be restored. */
+  until: number;
+} };
+  /** Deletes a release with its notes and files. The tag and the commits stay. */
+  "code.delete_release": { input: {
+  repo: string;
+  /** Its tag, or its identifier. */
+  release: string;
+}; output: Record<string, never> };
+  /** Repositories deleted in the last 30 days that you can restore. */
+  "code.deleted": { input: Record<string, never>; output: (DeletedView)[] };
+  /** The packages that the default branch uses, with their versions and licenses, from the lock files in it. Reads Cargo, npm, pnpm, Yarn, Go, Python, Ruby, PHP, NuGet, Gradle and Maven files. */
+  "code.dependencies": { input: {
+  repo: string;
+  /** Only packages with this in their name. */
+  search?: string | null;
+  /** Only packages with this license, as given by `licenses`. An empty text is for those whose license is not known. */
+  license?: string | null;
+  /** Only packages that a file of the repository asks for by name. */
+  direct?: boolean;
+  /** How many to leave out from the start. */
+  skip?: number;
+}; output: {
+  /** At most 100, by name. */
+  items: (Dependency)[];
+  /** How many fit what was asked for. */
+  total: number;
+  /** Over all packages, the most frequent first. */
+  licenses: (LicenseCount)[];
+  /** Those that were read, on the default branch. */
+  files: (PackageFile)[];
+  /** The code changed, and this is from before. */
+  reading: boolean;
 } };
   /** The lines of one file that differ between two branches, tags or commits. */
   "code.diff": { input: {
@@ -5102,6 +4649,128 @@ export interface Ops {
   /** Not all changed lines are here. */
   cut: boolean;
 } };
+  /** Says that a known vulnerability does no harm in this repository, with a reason that stays on record. It stays dismissed when the version changes. Needs write access. */
+  "code.dismiss_vulnerability": { input: {
+  repo: string;
+  /** Its `id`, from `code.vulnerabilities`. */
+  vulnerability: string;
+  /** Why it does no harm here, such as that the part with the problem is never used. */
+  reason: string;
+}; output: {
+  repo: string;
+  /** The first name it was published under, and a code for the package. It stays the same when the version changes. */
+  id: string;
+  ecosystem: Ecosystem;
+  package: string;
+  /** Under which it was published, such as its CVE number. */
+  names: (string)[];
+  summary: string;
+  severity: Severity;
+  /** When it was published, as in `2026-12-22T09:45:02Z`. */
+  published: string;
+  uses: (VulnerableUse)[];
+  found_at: number;
+  /** Since when no vulnerable version is used any more. */
+  gone_at?: number | null;
+  dismissed?: DismissedAs | null;
+} };
+  /** Writes a first version of the notes for a release, from the pull requests and tickets merged since the one before. Saves nothing. */
+  "code.draft_notes": { input: {
+  repo: string;
+  /** The tag it will have. It need not exist yet. */
+  tag: string;
+  /** The branch or commit to release, if the tag does not exist. */
+  at?: string | null;
+}; output: {
+  commit: Oid;
+  /** The tag of the release before it. Absent for the first one. */
+  since?: string | null;
+  /** Markdown, from the titles of what was merged since. */
+  notes: string;
+} };
+  /** Changes, adds, moves and deletes files as one signed commit, on a branch or on a new one. The rules for the branch apply, as with git push. To propose a change, give new_branch and open a pull request from it. */
+  "code.edit": { input: {
+  repo: string;
+  /** The branch to change, or to start from. The default branch if left out. */
+  branch?: string | null;
+  /** The commit you were looking at. The edit is refused if a file it touches has changed on the branch since. Leave it out only while the repository is empty. */
+  from?: Oid | null;
+  /** Puts the commit on a new branch with this name and leaves the other as it is. For proposing a change, and for branches you cannot push to. */
+  new_branch?: string | null;
+  /** What the change is for. The first line is its title. */
+  message: string;
+  /** Made in this order, as one commit. At most 1,000. */
+  changes: (FileEdit)[];
+}; output: {
+  commit: Oid;
+  branch: string;
+} };
+  /** Changes the title, notes and files of a release, or publishes a draft. The tag of a published release stays as it is. */
+  "code.edit_release": { input: {
+  repo: string;
+  /** Its tag, or its identifier. */
+  release: string;
+  tag: string;
+  title?: string;
+  /** Markdown. */
+  notes?: string;
+  /** Try it before others rely on it. */
+  early?: boolean;
+  /** Files to download: identifiers of uploads of yours, or of files it has already. */
+  files?: (string)[];
+  /** Make a draft visible to everyone who can read the repository. */
+  publish?: boolean;
+}; output: {
+  id: string;
+  repo: string;
+  tag: string;
+  title: string;
+  /** Markdown. */
+  notes: string;
+  files: (File)[];
+  /** Try it before others rely on it. */
+  early: boolean;
+  /** The commit it is made of. Absent for a draft whose tag does not exist yet. */
+  commit?: Oid | null;
+  /** The release that it says what changed since. */
+  since?: string | null;
+  /** The merged pull requests in it, as they were when it was published. */
+  pulls: (Included)[];
+  made_by: Author;
+  /** Milliseconds since 1970. */
+  made_at: number;
+  /** Absent for a draft, which only those who can write see. */
+  published_at?: number | null;
+  origin: Origin;
+} };
+  /** Renames a repository, or changes its description or default branch. Links and Git addresses with the old name keep working. */
+  "code.edit_repository": { input: {
+  repo: string;
+  /** The old name goes on leading here. */
+  name?: string | null;
+  description?: string | null;
+  /** Another branch that people see first, and that new work starts from. Owners, critical code and workflows are then read from it. */
+  default_branch?: string | null;
+}; output: {
+  /** Never changes, unlike the name. */
+  id: string;
+  name: string;
+  description: string;
+  default_branch: string;
+  state: RepoState;
+  created_by: Author;
+  /** Milliseconds since 1970. */
+  created_at: number;
+  visibility: VisibilityName;
+  /** Your own level: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Whether anything has been pushed yet. */
+  empty: boolean;
+  /** The repository this is a copy of, if you can read that. */
+  forked_from?: string | null;
+  /** Where it is now, if another organization took it over. */
+  moved_to?: MovedTo | null;
+} };
   /** One file at a branch, tag or commit, with its text. */
   "code.file": { input: {
   repo: string;
@@ -5122,7 +4791,13 @@ export interface Ops {
   media: string;
   /** Absent if it is not text or too large to show. It can be downloaded either way. */
   text?: string | null;
+  /** It is kept with Git LFS, and all this is about its real contents. False if those were never uploaded, so there is only a pointer to them. */
+  large?: boolean | null;
 } };
+  /** Files that someone has locked because changes to them cannot be merged, such as drawings. */
+  "code.file_locks": { input: {
+  repo: string;
+}; output: (FileLock)[] };
   /** The paths of all files under a folder at a branch, tag or commit. */
   "code.files": { input: {
   repo: string;
@@ -5162,6 +4837,177 @@ export interface Ops {
   /** The path of the file that introduces this folder, if it has one. */
   readme?: string | null;
 } };
+  /** Makes a copy that you manage, with all branches and tags. Change it as you like, and propose changes back with a pull request. Its workflows run when you push to it, but not for someone outside the organization. */
+  "code.fork": { input: {
+  /** What to copy. */
+  repo: string;
+  /** The name of the copy. The original's name with yours, if left out. */
+  name?: string | null;
+  /** As open as the original if left out, and never more. */
+  visibility?: VisibilityName | null;
+}; output: {
+  /** Never changes, unlike the name. */
+  id: string;
+  name: string;
+  description: string;
+  default_branch: string;
+  state: RepoState;
+  created_by: Author;
+  /** Milliseconds since 1970. */
+  created_at: number;
+  visibility: VisibilityName;
+  /** Your own level: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Whether anything has been pushed yet. */
+  empty: boolean;
+  /** The repository this is a copy of, if you can read that. */
+  forked_from?: string | null;
+  /** Where it is now, if another organization took it over. */
+  moved_to?: MovedTo | null;
+} };
+  /** The copies of a repository that you can read. */
+  "code.forks": { input: {
+  /** Its name or identifier. */
+  repo: string;
+}; output: (RepoView)[] };
+  /** A release with its notes, files, and the pull requests in it. Each pull request has the evidence for its change. */
+  "code.get_release": { input: {
+  repo: string;
+  /** Its tag, or its identifier. */
+  release: string;
+}; output: {
+  id: string;
+  repo: string;
+  tag: string;
+  title: string;
+  /** Markdown. */
+  notes: string;
+  files: (File)[];
+  /** Try it before others rely on it. */
+  early: boolean;
+  /** The commit it is made of. Absent for a draft whose tag does not exist yet. */
+  commit?: Oid | null;
+  /** The release that it says what changed since. */
+  since?: string | null;
+  /** The merged pull requests in it, as they were when it was published. */
+  pulls: (Included)[];
+  made_by: Author;
+  /** Milliseconds since 1970. */
+  made_at: number;
+  /** Absent for a draft, which only those who can write see. */
+  published_at?: number | null;
+  origin: Origin;
+} };
+  /** What would happen if a repository became public, visible to the organization, or private. Read this before you change it. */
+  "code.if_visibility": { input: {
+  repo: string;
+  visibility: VisibilityName;
+}; output: {
+  from: VisibilityName;
+  to: VisibilityName;
+  /** More people will see everything in it: code and its whole history, pull requests, evidence, check results, and tickets not marked private. What someone has copied cannot be taken back. */
+  opens: boolean;
+  /** Fewer people will see it. Only those invited, if it becomes private. */
+  closes: boolean;
+  /** Possible credentials in its history that nobody has allowed. Replace them first. */
+  credentials: number;
+  /** Copies that stay as open as they are now. */
+  forks: number;
+  /** How many members and teams are invited, who keep their access. */
+  invited: number;
+} };
+  /** The public keys a member signs commits and connects to Git over SSH with, also those removed since. Everyone in the organization can see them. */
+  "code.keys": { input: {
+  /** Whose. Yours if left out. */
+  member?: string | null;
+}; output: (SigningKey)[] };
+  /** Tells others that you are changing a file that cannot be merged. Git LFS then keeps them from pushing changes to it. */
+  "code.lock_file": { input: {
+  repo: string;
+  path: string;
+}; output: {
+  id: string;
+  repo: string;
+  path: string;
+  member: string;
+  /** Milliseconds since 1970. */
+  at: number;
+} };
+  /** Where a name is defined and where it is used, for Rust, TypeScript, JavaScript, Python, Go, Java and Lean. Goes by names and not by types, so it lists every definition with that name, the likeliest first. */
+  "code.look_up": { input: {
+  repo: string;
+  /** The name, such as `pay` or `Wallet.pay`. */
+  name: string;
+  /** The file it was read in, which decides the language and what is nearest. */
+  path?: string | null;
+}; output: {
+  /** Where it is defined, the likeliest first. */
+  defined: (Match)[];
+  /** Where else it is written in code, in this repository. */
+  used: (Match)[];
+  /** There are more uses than are listed. */
+  more: boolean;
+} };
+  /** Brings a mirror in step now, without waiting for the next time. */
+  "code.mirror_now": { input: {
+  repo: string;
+  direction: Direction;
+}; output: {
+  direction: Direction;
+  /** Such as `github.com`. */
+  host: string;
+  state: MirrorHealth;
+  /** Patterns for the branches it is for. All branches and tags if empty. */
+  branches: (string)[];
+  /** How many branches and tags are in step. */
+  known: number;
+  /** Milliseconds since 1970, as are the other times. */
+  tried_at?: number | null;
+  good_at?: number | null;
+  set_by: string;
+  /** What went wrong, and what to do. For those who can write. */
+  problem?: string | null;
+  /** The whole address, for those who manage the repository. */
+  url?: string | null;
+  user?: string | null;
+} };
+  /** The other Git hosts a repository is kept in step with, in which direction, and whether that works. */
+  "code.mirrors": { input: {
+  /** Its name or identifier. */
+  repo: string;
+}; output: (MirrorView)[] };
+  /** Makes a code with which someone in another organization can take a repository over, within 7 days. Once they do, it is theirs: code, branches, releases and rules move, old addresses lead there, and nobody here can change it. Pull requests and tickets stay here, and open pull requests are closed. */
+  "code.offer_transfer": { input: {
+  repo: string;
+  /** SHA-256, in lower-case hexadecimal, of a random secret of at least 32 bytes. You keep the secret. The code to give to the new owner is the name of this organization in addresses, a dot, and the secret. */
+  hash: string;
+  /** The name of the repository, to confirm that you mean this one. */
+  confirm: string;
+}; output: {
+  by: Author;
+  /** Milliseconds since 1970, as is the other. */
+  at: number;
+  /** When the code stops working. */
+  until: number;
+} };
+  /** Whether a repository can be taken over by another organization right now, and who offered that. For those who manage it. */
+  "code.offered_transfer": { input: {
+  /** Its name or identifier. */
+  repo: string;
+}; output: Offered | null };
+  /** Who owns which files, as said by .forge/owners or CODEOWNERS on a branch. The last line that covers a file decides. Owners are asked to review changes to it. */
+  "code.owners": { input: {
+  repo: string;
+  /** A branch, a tag or a commit. The default branch if left out. */
+  at?: string | null;
+}; output: {
+  /** The file this comes from. Absent if the repository has none. */
+  file?: string | null;
+  lines: (Owned)[];
+  problems: (Problem)[];
+  /** How many files have no owner. */
+  unowned: number;
+} };
   /** Creates, moves or deletes branches and tags, to commits that are already in the repository. The rules for each branch apply, as with git push. */
   "code.push": { input: {
   repo: string;
@@ -5173,6 +5019,39 @@ export interface Ops {
   received?: string | null;
 }; output: {
   moves: (Moved)[];
+} };
+  /** The versions of a repository that were released, with notes, files, and the pull requests in each. */
+  "code.releases": { input: {
+  repo: string;
+}; output: {
+  /** Drafts come first, for those who can write. Then the newest. */
+  items: (Release)[];
+} };
+  /** Stops recognizing a key, also for connecting to Git. Commits signed with it stay, and say that the key was removed. Administrators can remove anyone's. */
+  "code.remove_key": { input: {
+  fingerprint: string;
+}; output: {
+  /** Tells it apart from every other key. */
+  fingerprint: string;
+  /** Whose it is. Absent for the key Plumbline signs with. */
+  member?: string | null;
+  /** What its owner calls it. */
+  name: string;
+  /** The public key itself. */
+  key: string;
+  /** How signatures refer to it. */
+  names: (string)[];
+  /** Milliseconds since 1970, as is the other. */
+  added_at: number;
+  added_by: string;
+  /** Absent while it counts. */
+  removed_at?: number | null;
+  /** When someone last connected to Git with it, to within an hour. */
+  last_used?: number | null;
+  /** What connecting with it is limited to: the same as the access token it was added with. */
+  caps?: (Caps)[];
+  /** Connecting with it ends with the access token it was added with. */
+  until?: number | null;
 } };
   /** Ends a rule. The branches it covered can then change without it. What it said stays on record. */
   "code.remove_rule": { input: {
@@ -5198,7 +5077,7 @@ export interface Ops {
   description: string;
   default_branch: string;
   state: RepoState;
-  created_by: string;
+  created_by: Author;
   /** Milliseconds since 1970. */
   created_at: number;
   visibility: VisibilityName;
@@ -5206,6 +5085,34 @@ export interface Ops {
   access: LevelName;
   /** Whether anything has been pushed yet. */
   empty: boolean;
+  /** The repository this is a copy of, if you can read that. */
+  forked_from?: string | null;
+  /** Where it is now, if another organization took it over. */
+  moved_to?: MovedTo | null;
+} };
+  /** Brings a deleted repository back as it was, with everyone's access. */
+  "code.restore": { input: {
+  /** Its identifier, from `code.deleted`. */
+  repo: string;
+}; output: {
+  /** Never changes, unlike the name. */
+  id: string;
+  name: string;
+  description: string;
+  default_branch: string;
+  state: RepoState;
+  created_by: Author;
+  /** Milliseconds since 1970. */
+  created_at: number;
+  visibility: VisibilityName;
+  /** Your own level: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Whether anything has been pushed yet. */
+  empty: boolean;
+  /** The repository this is a copy of, if you can read that. */
+  forked_from?: string | null;
+  /** Where it is now, if another organization took it over. */
+  moved_to?: MovedTo | null;
 } };
   /** Every version of a branch rule, oldest first, with who set it and when. */
   "code.rule_history": { input: {
@@ -5221,6 +5128,58 @@ export interface Ops {
   branch?: string | null;
 }; output: {
   rules: (Rule)[];
+} };
+  /** Searches the default branch of every repository you can read: text, regular expressions, file paths, and definitions by name. */
+  "code.search": { input: {
+  /** Words that all have to be in a file, `"text with spaces"` or `/a regular expression/`. `symbol:name` finds definitions and `path:name` files. Narrow it down with `repo:`, `path:`, `-path:` and `lang:`. Large and small letters are the same unless you add `case:yes`. */
+  query: string;
+  /** `next` of the page before. */
+  after?: string | null;
+}; output: {
+  items: (Match)[];
+  /** Give it as `after` for more. Absent if everything was looked through. */
+  next?: string | null;
+  /** Repositories that are not ready to be searched yet, which takes a moment after the first push. */
+  waiting: (string)[];
+} };
+  /** Keys, tokens and passwords that are in the repository's history, with where they came in. The credentials themselves are not shown. Replace each at the service it is for, because everyone who can read the code has it. */
+  "code.secrets": { input: {
+  repo: string;
+}; output: {
+  /** Those that need something done come first. */
+  items: (SecretView)[];
+} };
+  /** Keeps a repository in step with one on another Git host. With `from`, the other host decides: its branches cannot be changed or protected here. With `to`, everything the branches contain is sent there. Large files kept with Git LFS stay where they are. */
+  "code.set_mirror": { input: {
+  repo: string;
+  /** `from`: the other host decides, and its branches come here. `to`: what changes here is sent there. */
+  direction: Direction;
+  /** The address for Git, such as https://github.com/acme/app.git. */
+  url: string;
+  /** The name to sign in with there. Many hosts take any name with an access token. */
+  user?: string | null;
+  /** A password or access token for the other host. It is kept sealed and never shown. Left out, the one given before for the same address and name is used. */
+  secret?: string | null;
+  /** Only these branches, such as main or release/*. All branches and tags if left out. */
+  branches?: (string)[];
+}; output: {
+  direction: Direction;
+  /** Such as `github.com`. */
+  host: string;
+  state: MirrorHealth;
+  /** Patterns for the branches it is for. All branches and tags if empty. */
+  branches: (string)[];
+  /** How many branches and tags are in step. */
+  known: number;
+  /** Milliseconds since 1970, as are the other times. */
+  tried_at?: number | null;
+  good_at?: number | null;
+  set_by: string;
+  /** What went wrong, and what to do. For those who can write. */
+  problem?: string | null;
+  /** The whole address, for those who manage the repository. */
+  url?: string | null;
+  user?: string | null;
 } };
   /** Adds a rule for branches, or changes one. All rules that cover a branch apply together. Every change is recorded. */
   "code.set_rule": { input: {
@@ -5245,11 +5204,15 @@ export interface Ops {
   evidence?: (EvidenceDemand)[];
   /** How many approvals a pull request needs. */
   approvals?: number;
+  /** What it asks for as well when a change touches critical code. */
+  critical?: CriticalDemand | null;
   review?: ReviewRules;
   /** Left out: squash where merge commits are not allowed, and a merge commit elsewhere. Where several rules say, the one set last counts. */
   method?: Method | null;
   /** No merge commits. */
   linear?: boolean;
+  /** Every commit it gains is signed by a member, or by Plumbline for one. */
+  signed?: boolean;
   /** Let a push take commits off the branch. */
   allow_rewrite?: boolean;
   allow_delete?: boolean;
@@ -5261,7 +5224,48 @@ export interface Ops {
   /** This version ended the rule. */
   removed?: boolean;
 } };
-  /** A repository's tags, by name. */
+  /** Makes a repository public, visible to the organization, or private. Look at code.if_visibility first: what others have copied while it was open stays with them. */
+  "code.set_visibility": { input: {
+  repo: string;
+  visibility: VisibilityName;
+  /** The name of the repository, to confirm that you know what this means. */
+  confirm: string;
+}; output: {
+  from: VisibilityName;
+  to: VisibilityName;
+  /** More people will see everything in it: code and its whole history, pull requests, evidence, check results, and tickets not marked private. What someone has copied cannot be taken back. */
+  opens: boolean;
+  /** Fewer people will see it. Only those invited, if it becomes private. */
+  closes: boolean;
+  /** Possible credentials in its history that nobody has allowed. Replace them first. */
+  credentials: number;
+  /** Copies that stay as open as they are now. */
+  forks: number;
+  /** How many members and teams are invited, who keep their access. */
+  invited: number;
+} };
+  /** Where to connect for Git over SSH, and the fingerprint of the server's key. Empty if there is only Git over HTTPS. */
+  "code.ssh": { input: Record<string, never>; output: SshAddress | null };
+  /** Ends a mirror. What was copied stays on both sides. Branches that the other host decided can be changed and protected here from now on. */
+  "code.stop_mirror": { input: {
+  repo: string;
+  direction: Direction;
+}; output: (MirrorView)[] };
+  /** Brings what is new in the original to a branch of your copy. If the copy has commits of its own there, the two are merged. */
+  "code.sync_fork": { input: {
+  /** The copy. */
+  repo: string;
+  /** The default branch if left out. */
+  branch?: string | null;
+}; output: {
+  /** In full, such as `refs/heads/main` or `refs/tags/v1`. */
+  name: string;
+  /** Where it is now, as far as you know. Absent if it does not exist. The move is refused if it has moved since. */
+  from?: Oid | null;
+  /** Where it should be. Absent to delete it. */
+  to?: Oid | null;
+} };
+  /** A repository's tags, by name, with what each says and who signed it. */
   "code.tags": { input: {
   repo: string;
   /** Only names that start with this. */
@@ -5271,6 +5275,98 @@ export interface Ops {
   items: (TagView)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here. */
+  "code.take_over": { input: {
+  /** As you got it from whoever gives the repository away. */
+  code: string;
+  /** What it is called here. */
+  name: string;
+}; output: {
+  /** The repository it becomes. */
+  repo: string;
+  name: string;
+  /** The organization it comes from. */
+  from: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  state: ArrivalState;
+} };
+  /** Lets an archived repository be changed again. */
+  "code.unarchive": { input: {
+  /** Its name or identifier. */
+  repo: string;
+}; output: {
+  /** Never changes, unlike the name. */
+  id: string;
+  name: string;
+  description: string;
+  default_branch: string;
+  state: RepoState;
+  created_by: Author;
+  /** Milliseconds since 1970. */
+  created_at: number;
+  visibility: VisibilityName;
+  /** Your own level: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Whether anything has been pushed yet. */
+  empty: boolean;
+  /** The repository this is a copy of, if you can read that. */
+  forked_from?: string | null;
+  /** Where it is now, if another organization took it over. */
+  moved_to?: MovedTo | null;
+} };
+  /** Puts a dismissed vulnerability back among those that need something done. Needs write access. */
+  "code.undismiss_vulnerability": { input: {
+  repo: string;
+  /** Its `id`, from `code.vulnerabilities`. */
+  vulnerability: string;
+}; output: {
+  repo: string;
+  /** The first name it was published under, and a code for the package. It stays the same when the version changes. */
+  id: string;
+  ecosystem: Ecosystem;
+  package: string;
+  /** Under which it was published, such as its CVE number. */
+  names: (string)[];
+  summary: string;
+  severity: Severity;
+  /** When it was published, as in `2026-12-22T09:45:02Z`. */
+  published: string;
+  uses: (VulnerableUse)[];
+  found_at: number;
+  /** Since when no vulnerable version is used any more. */
+  gone_at?: number | null;
+  dismissed?: DismissedAs | null;
+} };
+  /** Lets others change the file again. */
+  "code.unlock_file": { input: {
+  repo: string;
+  /** The identifier of the lock. */
+  lock: string;
+  /** Also if someone else locked it. Only for those who manage the repository. */
+  force?: boolean;
+}; output: {
+  id: string;
+  repo: string;
+  path: string;
+  member: string;
+  /** Milliseconds since 1970. */
+  at: number;
+} };
+  /** Published vulnerabilities in the versions of packages that the default branch uses, with the version that fixes each. Compared again every hour with what was published since, and whenever the code changes. Needs write access. */
+  "code.vulnerabilities": { input: {
+  repo: string;
+}; output: {
+  /** Those that need something done come first, the worst before the others. */
+  items: (Vulnerability)[];
+  /** How far what is published is known, for each place that packages come from. */
+  stands: (Stand)[];
+  /** Something changed, and is not compared yet. */
+  checking: boolean;
+  /** Whether any file names packages. */
+  has_packages: boolean;
 } };
   /** One cycle of a team, and how much is planned and finished in it. Use tickets.list with the cycle in the filter for its tickets. */
   "cycles.get": { input: {
@@ -5299,158 +5395,6 @@ export interface Ops {
   "cycles.list": { input: {
   team: string;
 }; output: (CycleStanding)[] };
-  /** Chooses an option of an open decision. Only the first answer counts, and it cannot be changed. */
-  "decisions.answer": { input: {
-  decision: string;
-  /** Counted from 0. */
-  option: number;
-  /** Why, for whoever reads it later. */
-  comment?: string;
-}; output: {
-  id: string;
-  question: string;
-  options: (PollChoice)[];
-  /** The option that whoever asks would take, counted from 0. */
-  recommended?: number | null;
-  /** Who should answer. With nobody named, anyone with write access. */
-  ask: (string)[];
-  /** Only a person can answer it, with their own sign-in. */
-  needs_person: boolean;
-  deadline?: number | null;
-  on_silence: Silence;
-  asked_by: string;
-  asked_at: number;
-  conversation: string;
-  message: string;
-  place: Scope;
-  /** What the answer affects: a ticket, a pull request, a run. */
-  about: (string)[];
-  /** The run and step that wait for it. */
-  run?: string | null;
-  step?: string | null;
-  /** An earlier decision that this one replaces. */
-  instead_of?: string | null;
-  state: Outcome;
-  /** The option that was chosen, or taken when nobody answered. */
-  chosen?: number | null;
-  closed_by?: string | null;
-  closed_at?: number | null;
-  comment?: string;
-} };
-  /** Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time. */
-  "decisions.ask": { input: {
-  /** Where to ask: `channel:…`, `thread:…`, or the object it is about, such as `ticket:k3f9`. */
-  conversation: string;
-  question: string;
-  /** 2 to 9 options. */
-  options: (PollChoice)[];
-  /** The option you would take, counted from 0. */
-  recommended?: number | null;
-  /** Members who should answer. With nobody named, anyone with write access can. */
-  ask?: (string)[];
-  /** Only a person can answer, with their own sign-in. */
-  needs_person?: boolean;
-  /** Milliseconds since 1970. */
-  deadline?: number | null;
-  /** What happens when nobody answers in time. */
-  on_silence?: Silence;
-  /** What the answer affects, such as `ticket:k3f9`. */
-  about?: (string)[];
-  /** An earlier decision that this one replaces. */
-  instead_of?: string | null;
-  /** Ask in reply to this message, which then links to the decision. */
-  from_message?: string | null;
-}; output: {
-  id: string;
-  question: string;
-  options: (PollChoice)[];
-  /** The option that whoever asks would take, counted from 0. */
-  recommended?: number | null;
-  /** Who should answer. With nobody named, anyone with write access. */
-  ask: (string)[];
-  /** Only a person can answer it, with their own sign-in. */
-  needs_person: boolean;
-  deadline?: number | null;
-  on_silence: Silence;
-  asked_by: string;
-  asked_at: number;
-  conversation: string;
-  message: string;
-  place: Scope;
-  /** What the answer affects: a ticket, a pull request, a run. */
-  about: (string)[];
-  /** The run and step that wait for it. */
-  run?: string | null;
-  step?: string | null;
-  /** An earlier decision that this one replaces. */
-  instead_of?: string | null;
-  state: Outcome;
-  /** The option that was chosen, or taken when nobody answered. */
-  chosen?: number | null;
-  closed_by?: string | null;
-  closed_at?: number | null;
-  comment?: string;
-} };
-  /** A decision, its options, and how it ended. */
-  "decisions.get": { input: {
-  decision: string;
-}; output: {
-  decision: Decision;
-  /** Whether you can answer it now. */
-  can_answer: boolean;
-  asked_by: Writer;
-  closed_by?: Writer | null;
-} };
-  /** Decisions you can see, newest first: those still open, those waiting on you, or those about an object. */
-  "decisions.list": { input: {
-  /** Only those that name you. */
-  mine?: boolean;
-  /** Only those that affect this object, such as `ticket:k3f9`, open or not. */
-  about?: string | null;
-  /** Those that are over, instead of those still open. */
-  closed?: boolean;
-  /** Only those with all of these words in the question, an option or the comment. */
-  text?: string | null;
-  after?: string | null;
-}; output: {
-  items: (DecisionOut)[];
-  /** Pass as `after` to get the next page. Absent when this is the last one. */
-  next?: string | null;
-} };
-  /** Closes a decision you asked for that is no longer needed. */
-  "decisions.withdraw": { input: {
-  decision: string;
-}; output: {
-  id: string;
-  question: string;
-  options: (PollChoice)[];
-  /** The option that whoever asks would take, counted from 0. */
-  recommended?: number | null;
-  /** Who should answer. With nobody named, anyone with write access. */
-  ask: (string)[];
-  /** Only a person can answer it, with their own sign-in. */
-  needs_person: boolean;
-  deadline?: number | null;
-  on_silence: Silence;
-  asked_by: string;
-  asked_at: number;
-  conversation: string;
-  message: string;
-  place: Scope;
-  /** What the answer affects: a ticket, a pull request, a run. */
-  about: (string)[];
-  /** The run and step that wait for it. */
-  run?: string | null;
-  step?: string | null;
-  /** An earlier decision that this one replaces. */
-  instead_of?: string | null;
-  state: Outcome;
-  /** The option that was chosen, or taken when nobody answered. */
-  chosen?: number | null;
-  closed_by?: string | null;
-  closed_at?: number | null;
-  comment?: string;
-} };
   /** Every page of the documentation: a guide and a reference for each area, and guides to getting connected. */
   "docs.list": { input: Record<string, never>; output: {
   pages: (DocPage)[];
@@ -6795,17 +6739,6 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
-  /** Changes the lines as suggested, in one commit on the pull request's branch, and settles those comments. */
-  "pulls.apply_suggestions": { input: {
-  pull: number;
-  /** The last commit you looked at. */
-  head: Oid;
-  /** The comments whose suggestions to take, all in one commit. */
-  threads: (string)[];
-}; output: {
-  /** The last commit of the pull request now. */
-  head: Oid;
-} };
   /** Says that a version of a pull request should merge. It counts if you have write access and did not work on it yourself, unless the branch's rules say otherwise. */
   "pulls.approve": { input: {
   pull: number;
@@ -6961,43 +6894,6 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
-  /** Comments on a pull request, or on some of its lines, perhaps with what they should be instead. To reply, use chat.post with thread: and the comment's identifier. */
-  "pulls.comment": { input: {
-  pull: number;
-  /** Markdown. */
-  text?: string;
-  /** The lines it is about. The whole pull request, if left out. */
-  on?: ChangedLinesAt | null;
-  /** What those lines should be instead. It can be applied with one action. */
-  suggestion?: string | null;
-  /** For programs and agents: what you report on, such as `coverage`. Reporting on it again changes your earlier comment and does not add another. */
-  topic?: string | null;
-}; output: {
-  pull: number;
-  repo: string;
-  /** The identifier of the message that began it. */
-  id: string;
-  by: Author;
-  /** Written by a person on screen, and not by an agent or a program. */
-  by_person: boolean;
-  /** Milliseconds since 1970. */
-  at: number;
-  on?: ChangedLinesAt | null;
-  /** Where the file was at that time, for lines as they were before the change. */
-  base?: Oid | null;
-  /** What those lines should be instead. */
-  suggestion?: string | null;
-  origin: Origin;
-  /** The commit that took the suggestion. */
-  applied?: Oid | null;
-  /** What a program reports about here. It has one comment for each, and changes it. */
-  topic?: string | null;
-  /** How often it was changed since. */
-  updates: number;
-  /** The person who thought it worth everyone's attention. */
-  promoted?: Author | null;
-  resolved?: ThreadResolved | null;
-} };
   /** The commits of a pull request that its target branch does not have, oldest first. */
   "pulls.commits": { input: {
   pull: number;
@@ -7138,7 +7034,7 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
-  /** Asks an agent to settle a comment, what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits. */
+  /** Asks an agent to settle what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits. */
   "pulls.hand_over": { input: {
   pull: number;
   /** The agent to ask. */
@@ -7230,38 +7126,6 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
-  /** Puts a comment by a program or agent among those of people, with your name on it. */
-  "pulls.promote_comment": { input: {
-  pull: number;
-  thread: string;
-  /** `false` to fold it away again. */
-  on: boolean;
-}; output: {
-  pull: number;
-  repo: string;
-  /** The identifier of the message that began it. */
-  id: string;
-  by: Author;
-  /** Written by a person on screen, and not by an agent or a program. */
-  by_person: boolean;
-  /** Milliseconds since 1970. */
-  at: number;
-  on?: ChangedLinesAt | null;
-  /** Where the file was at that time, for lines as they were before the change. */
-  base?: Oid | null;
-  /** What those lines should be instead. */
-  suggestion?: string | null;
-  origin: Origin;
-  /** The commit that took the suggestion. */
-  applied?: Oid | null;
-  /** What a program reports about here. It has one comment for each, and changes it. */
-  topic?: string | null;
-  /** How often it was changed since. */
-  updates: number;
-  /** The person who thought it worth everyone's attention. */
-  promoted?: Author | null;
-  resolved?: ThreadResolved | null;
-} };
   /** Says that a draft is ready for review. */
   "pulls.ready": { input: {
   pull: number;
@@ -7349,37 +7213,6 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
-  /** Says that a comment is not settled after all. */
-  "pulls.reopen_thread": { input: {
-  pull: number;
-  /** The identifier of the message that began it. */
-  thread: string;
-}; output: {
-  pull: number;
-  repo: string;
-  /** The identifier of the message that began it. */
-  id: string;
-  by: Author;
-  /** Written by a person on screen, and not by an agent or a program. */
-  by_person: boolean;
-  /** Milliseconds since 1970. */
-  at: number;
-  on?: ChangedLinesAt | null;
-  /** Where the file was at that time, for lines as they were before the change. */
-  base?: Oid | null;
-  /** What those lines should be instead. */
-  suggestion?: string | null;
-  origin: Origin;
-  /** The commit that took the suggestion. */
-  applied?: Oid | null;
-  /** What a program reports about here. It has one comment for each, and changes it. */
-  topic?: string | null;
-  /** How often it was changed since. */
-  updates: number;
-  /** The person who thought it worth everyone's attention. */
-  promoted?: Author | null;
-  resolved?: ThreadResolved | null;
-} };
   /** Says what has to change first. If you have write access, this holds up the merge until you approve or someone who manages the repository sets it aside. */
   "pulls.request_changes": { input: {
   pull: number;
@@ -7417,37 +7250,6 @@ export interface Ops {
 }; output: {
   /** Oldest first. */
   requests: (Handoff)[];
-} };
-  /** Says that a comment and its replies are settled. */
-  "pulls.resolve_thread": { input: {
-  pull: number;
-  /** The identifier of the message that began it. */
-  thread: string;
-}; output: {
-  pull: number;
-  repo: string;
-  /** The identifier of the message that began it. */
-  id: string;
-  by: Author;
-  /** Written by a person on screen, and not by an agent or a program. */
-  by_person: boolean;
-  /** Milliseconds since 1970. */
-  at: number;
-  on?: ChangedLinesAt | null;
-  /** Where the file was at that time, for lines as they were before the change. */
-  base?: Oid | null;
-  /** What those lines should be instead. */
-  suggestion?: string | null;
-  origin: Origin;
-  /** The commit that took the suggestion. */
-  applied?: Oid | null;
-  /** What a program reports about here. It has one comment for each, and changes it. */
-  topic?: string | null;
-  /** How often it was changed since. */
-  updates: number;
-  /** The person who thought it worth everyone's attention. */
-  promoted?: Author | null;
-  resolved?: ThreadResolved | null;
 } };
   /** Opens a pull request that takes back what a merged one did, and nothing that came after it. Say why. */
   "pulls.revert": { input: {
@@ -7582,13 +7384,6 @@ export interface Ops {
   each: number;
   /** Members who are not chosen for now. */
   skip: (string)[];
-} };
-  /** What is known about each comment on a pull request: its lines, its suggestion, and whether it is settled. The words are in chat.read, with pull: and the number. */
-  "pulls.threads": { input: {
-  pull: number;
-}; output: {
-  /** Oldest first. */
-  threads: (PullThreadView)[];
 } };
   /** Puts the pull request together with its target branch as that is now, so that checks run on exactly what would land. */
   "pulls.try_merge": { input: {
@@ -10625,82 +10420,76 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agents.work": { title: "Agent at work", about: "How far an agent is with its step of a run: its plan, what it does now, and what it cost so far.", query: true, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json"} },
   "budgets.get": { title: "Budget", about: "What a team, repository, workflow, agent, run or the organization may spend, and has spent. Amounts are in millionths of a dollar.", query: true, destructive: false, needs: ["budget"], fields: {"budget":"text"} },
   "budgets.set": { title: "Set budget", about: "Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost.", query: false, destructive: false, needs: ["budget","dollars"], fields: {"budget":"text","dollars":"json","days":"json"} },
-  "chat.add_emoji": { title: "Add emoji", about: "Adds a picture that everyone in the organization can use as an emoji.", query: false, destructive: false, needs: ["name","base64"], fields: {"name":"text","base64":"text"} },
-  "chat.add_members": { title: "Add to channel", about: "Adds members or whole teams to a channel. In a private channel, or for a guest or a team, this needs manage access.", query: false, destructive: false, needs: ["channel"], fields: {"channel":"text","members":"texts","teams":"texts"} },
-  "chat.archive_channel": { title: "Archive channel", about: "Closes a channel to new messages, or opens it again. Everything in it stays and can be searched.", query: false, destructive: false, needs: ["channel","archived"], fields: {"channel":"text","archived":"flag"} },
-  "chat.catch_up": { title: "Catch up", about: "What happened in a conversation since you last read it: who wrote, what was decided or became work, and the messages that matter most. Every item is an original message, and nothing is written by a model.", query: true, destructive: false, needs: ["conversation"], fields: {"conversation":"text","since":"json","from":"json"} },
-  "chat.changes": { title: "Changes in a conversation", about: "What was posted, edited, deleted or reacted to since you last looked. Ask again from the position you get, and nothing is missed or repeated, however long you were away.", query: true, destructive: false, needs: ["conversation","after"], fields: {"conversation":"text","after":"json","limit":"json"} },
-  "chat.channel": { title: "Channel details", about: "A channel, who is in it, and how long its messages are kept.", query: true, destructive: false, needs: ["channel"], fields: {"channel":"text"} },
-  "chat.channels": { title: "Channels", about: "Channels you can see, by name, whether or not you are in them.", query: true, destructive: false, needs: [], fields: {"archived":"flag","after":"text"} },
-  "chat.create_channel": { title: "New channel", about: "Creates a channel, with you managing it. Anyone in the organization can find and join it, unless it is private.", query: false, destructive: false, needs: ["name"], fields: {"name":"text","purpose":"text","private":"flag","teams":"texts","members":"texts"} },
-  "chat.delete": { title: "Delete message", about: "Deletes a message you wrote, or any message in a place you manage. Its text and files are gone for good, and a mark says that it was there.", query: false, destructive: true, needs: ["message"], fields: {"message":"text"} },
-  "chat.delete_group": { title: "Delete group", about: "Deletes a group. Messages that mentioned it stay as they are.", query: false, destructive: true, needs: ["handle"], fields: {"handle":"text"} },
-  "chat.drafts": { title: "Drafts", about: "Messages you began and have not sent.", query: true, destructive: false, needs: [], fields: {} },
-  "chat.edit": { title: "Edit message", about: "Changes a message you wrote. It is marked as edited. An agent also uses this to move its progress on, which is not marked.", query: false, destructive: false, needs: ["message"], fields: {"message":"text","text":"text","progress":"json","reaches":"json"} },
-  "chat.edit_channel": { title: "Edit channel", about: "Changes a channel's name, purpose, topic, or how long its messages are kept. What you leave out stays as it is. Anyone who can write can set the topic.", query: false, destructive: false, needs: ["channel"], fields: {"channel":"text","name":"text","purpose":"text","topic":"text","keep_days":"json"} },
-  "chat.emoji": { title: "Emoji", about: "The organization's own emoji.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
-  "chat.follow": { title: "Follow", about: "Follows a thread or an object's discussion, so that new replies show as unread, or stops that. Taking part follows by itself.", query: false, destructive: false, needs: ["conversation","follow"], fields: {"conversation":"text","follow":"flag"} },
-  "chat.get": { title: "Message", about: "One message and the conversation it is in.", query: true, destructive: false, needs: ["message"], fields: {"message":"text"} },
-  "chat.groups": { title: "Groups", about: "Groups of members that can be mentioned under one name.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
-  "chat.join_channel": { title: "Join channel", about: "Joins a public channel, so that you can write in it and see what is new.", query: false, destructive: false, needs: ["channel"], fields: {"channel":"text"} },
-  "chat.leave_channel": { title: "Leave channel", about: "Leaves a channel. You can join a public one again, but have to be invited to a private one.", query: false, destructive: false, needs: ["channel"], fields: {"channel":"text"} },
-  "chat.linked": { title: "Mentioned in", about: "Messages you can read that link to an object, show its discussion, or that it was made from, newest first.", query: true, destructive: false, needs: ["object"], fields: {"object":"text","after":"text"} },
-  "chat.make_ticket": { title: "Make a ticket", about: "Creates a ticket from a message, or from its whole thread. The ticket links back, and the message shows how the ticket is doing. What was written is copied, so everyone who can see the team can then read it.", query: false, destructive: false, needs: ["message","team"], fields: {"message":"text","team":"text","title":"text","with_thread":"flag"} },
-  "chat.mark_read": { title: "Mark as read", about: "Says that you have read a conversation up to a message. It never goes backwards, so several devices can say it in any order.", query: false, destructive: false, needs: ["conversation"], fields: {"conversation":"text","upto":"json"} },
-  "chat.mark_unread": { title: "Mark as unread", about: "Makes a message, and everything after it, unread for you again.", query: false, destructive: false, needs: ["message"], fields: {"message":"text"} },
-  "chat.mentions": { title: "Mentions", about: "Messages that mention you or were sent to you directly, newest first. Those held back while you are off are left out.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
-  "chat.mute_channel": { title: "Mute channel", about: "Chooses what you hear from a channel. Messages that mention you by name still reach you.", query: false, destructive: false, needs: ["channel","muted","bots_muted"], fields: {"channel":"text","muted":"flag","bots_muted":"flag"} },
-  "chat.open_direct": { title: "New direct message", about: "Opens the direct conversation between you and up to 8 others, and creates it the first time. An agent's sponsor is always part of it.", query: false, destructive: false, needs: ["members"], fields: {"members":"texts"} },
-  "chat.overview": { title: "Chat", about: "Your channels, direct messages and threads, with what you have not read.", query: true, destructive: false, needs: [], fields: {} },
-  "chat.pin": { title: "Pin", about: "Keeps a message at hand for everyone in the conversation, or stops that.", query: false, destructive: false, needs: ["message"], fields: {"message":"text","pinned":"flag"} },
-  "chat.pinned": { title: "Pinned", about: "The messages pinned in a conversation, newest first.", query: true, destructive: false, needs: ["conversation"], fields: {"conversation":"text"} },
-  "chat.post": { title: "Send", about: "Posts a message to a channel, a thread, or the discussion of an object. Markdown works, @name mentions someone, and ticket:k3f9 links to an object.", query: false, destructive: false, needs: ["conversation"], fields: {"conversation":"text","text":"text","files":"texts","in_channel_too":"flag","urgent":"flag","reaches":"json","progress":"json"} },
-  "chat.previews": { title: "Previews", about: "The current state of linked objects, and what can be done with each from here.", query: true, destructive: false, needs: ["objects"], fields: {"objects":"texts"} },
-  "chat.react": { title: "React", about: "Adds your reaction to a message, or takes it back.", query: false, destructive: false, needs: ["message","emoji"], fields: {"message":"text","emoji":"text","on":"flag"} },
-  "chat.read": { title: "Conversation", about: "Messages of a channel, a thread, or the discussion of an object, oldest first. Without a block you get the newest.", query: true, destructive: false, needs: ["conversation"], fields: {"conversation":"text","block":"json"} },
-  "chat.remove_emoji": { title: "Remove emoji", about: "Removes one of the organization's own emoji. Where it was used, its name shows instead.", query: false, destructive: true, needs: ["name"], fields: {"name":"text"} },
-  "chat.remove_member": { title: "Remove from channel", about: "Takes a member or a team out of a channel. What they wrote stays.", query: false, destructive: false, needs: ["channel","who"], fields: {"channel":"text","who":"json"} },
-  "chat.retention": { title: "How long messages are kept", about: "How many days messages are kept in each kind of channel. A channel can have a shorter time of its own.", query: true, destructive: false, needs: [], fields: {} },
-  "chat.save_draft": { title: "Save draft", about: "Keeps what you are writing in a conversation, on all your devices. Nobody else sees it.", query: false, destructive: false, needs: ["conversation","text"], fields: {"conversation":"text","text":"text"} },
-  "chat.save_group": { title: "Save group", about: "Creates a group of members to mention under one name, or changes who is in it.", query: false, destructive: false, needs: ["handle","name","members"], fields: {"handle":"text","name":"text","members":"texts"} },
-  "chat.schedule": { title: "Send later", about: "Sends a message at a time you choose. Whether you may write there is checked again then, and you are told if it could not be sent.", query: false, destructive: false, needs: ["conversation","text","at"], fields: {"conversation":"text","text":"text","files":"texts","at":"json"} },
-  "chat.scheduled": { title: "Scheduled", about: "Your messages that wait for their time, and those that could not be sent.", query: true, destructive: false, needs: [], fields: {} },
-  "chat.search": { title: "Search messages", about: "Messages you can read that have all of the words, newest first. Narrow it down by who wrote them, where, when, and what they have attached.", query: true, destructive: false, needs: [], fields: {"text":"text","by":"text","channel":"text","from":"json","to":"json","has":"text","after":"text"} },
-  "chat.set_quiet": { title: "Set quiet times", about: "Sets your working hours, do not disturb, and whose urgent messages reach you all the same. What is held back arrives when you are back.", query: false, destructive: false, needs: [], fields: {"hours":"json","do_not_disturb_until":"json","urgent_from":"text"} },
-  "chat.set_retention": { title: "Set how long messages are kept", about: "Sets how many days messages are kept in public channels, private channels and direct messages. Older ones are removed for good. Discussions of tickets, pull requests and runs are kept as long as those are.", query: false, destructive: true, needs: [], fields: {"public":"json","private":"json","direct":"json"} },
-  "chat.set_status": { title: "Set status", about: "Tells others what you are doing, until a time you choose.", query: false, destructive: false, needs: [], fields: {"text":"text","emoji":"text","until":"json"} },
-  "chat.show_discussion": { title: "Follow in channel", about: "Shows the discussion of a ticket, pull request or run as a thread in a channel. Replies in either place are the same messages. Only those with access to the object can read them.", query: false, destructive: false, needs: ["channel","object"], fields: {"channel":"text","object":"text"} },
-  "chat.status": { title: "Your status", about: "Your own status, working hours, and do not disturb.", query: true, destructive: false, needs: [], fields: {} },
-  "chat.unread": { title: "Unread", about: "Everything you have not read, in one place, by conversation.", query: true, destructive: false, needs: [], fields: {"threads_only":"flag"} },
-  "chat.unschedule": { title: "Do not send", about: "Takes back a message that waits for its time. You get its text back.", query: false, destructive: false, needs: ["id"], fields: {"id":"text"} },
   "checks.list": { title: "Checks", about: "Every check on one exact version of a repository, with all of its results.", query: true, destructive: false, needs: ["repo","commit"], fields: {"repo":"text","commit":"text"} },
+  "code.about_path": { title: "Who owns a file", about: "Who owns a file, and which parts of it are critical and why, by what the same version of the repository says.", query: true, destructive: false, needs: ["repo","path"], fields: {"repo":"text","at":"text","path":"text"} },
+  "code.accept": { title: "Accept change to rules", about: "Accepts exactly one change to a file that decides what automation may do, such as a workflow that asks for more than it had. A person who manages the repository has to do this. Until then the earlier version stays in force.", query: false, destructive: false, needs: ["repo","path"], fields: {"repo":"text","path":"text","from":"text","to":"text"} },
+  "code.add_key": { title: "Add key", about: "Adds a public key. Commits signed with it show who signed them, and an SSH key also lets you clone, fetch and push over SSH. A key belongs to one member.", query: false, destructive: false, needs: ["name","key"], fields: {"name":"text","key":"text","member":"text"} },
+  "code.allow_secret": { title: "Allow credential", about: "Lets one credential be in the repository, with a reason that stays on record. For one that was replaced, or that opens nothing. Needs manage access.", query: false, destructive: false, needs: ["repo","secret","reason"], fields: {"repo":"text","secret":"text","reason":"text"} },
+  "code.archive": { title: "Archive repository", about: "Keeps a repository as it is: it can be read and not changed, until someone opens it again.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
+  "code.arrivals": { title: "Repositories on their way", about: "The repositories you took over from other organizations lately, and whether they are here.", query: true, destructive: false, needs: [], fields: {} },
   "code.blame": { title: "Who wrote each line", about: "For each line of a file, the commit that wrote it, also where the file has moved since.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text","path":"text"} },
   "code.branches": { title: "Branches", about: "A repository's branches, by name, with the commit each is at.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","starting":"text","after":"text"} },
-  "code.commit": { title: "Commit", about: "One commit: its message, who wrote it, and which files it changed.", query: true, destructive: false, needs: ["repo","commit"], fields: {"repo":"text","commit":"text"} },
+  "code.cancel_transfer": { title: "Cancel transfer", about: "Makes the code for taking over a repository useless. Nothing changes if nobody used it yet.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
+  "code.commit": { title: "Commit", about: "One commit: its message, who wrote it, who signed it, and which files it changed.", query: true, destructive: false, needs: ["repo","commit"], fields: {"repo":"text","commit":"text"} },
   "code.commit_diff": { title: "Lines changed by a commit", about: "The lines of one file that a commit changed, against its first parent.", query: true, destructive: false, needs: ["repo","commit","path"], fields: {"repo":"text","commit":"text","path":"text","around":"json","ignore_space":"flag"} },
   "code.commits": { title: "Commits", about: "The commits that led to a branch, tag or commit, newest first. With a path, only those that changed it, and where the file was before if it has moved.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text","path":"text","after":"text"} },
   "code.compare": { title: "Compare", about: "What one branch, tag or commit has that another does not: commits, and the files that differ.", query: true, destructive: false, needs: ["repo","to"], fields: {"repo":"text","from":"text","to":"text","directly":"flag"} },
+  "code.compare_fork": { title: "Compare with original", about: "How far a branch of a fork is behind the original, and what only the fork has.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
   "code.create": { title: "New repository", about: "Creates an empty repository, with you managing it. Push to it with Git, or add files here.", query: false, destructive: false, needs: ["name"], fields: {"name":"text","description":"text","visibility":"text","default_branch":"text"} },
+  "code.create_release": { title: "New release", about: "Releases a version of the repository, with a tag, notes and files to download. Makes the tag if there is none. Everyone who can read the repository sees it, unless it is a draft.", query: false, destructive: false, needs: ["repo","tag"], fields: {"repo":"text","tag":"text","title":"text","notes":"text","early":"flag","files":"texts","at":"text","draft":"flag"} },
+  "code.critical": { title: "Critical code", about: "What the repository marks as critical in .forge/critical, each with the reason: files, definitions by name, or lines. Changes to it can need more approvals and stronger evidence.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text"} },
+  "code.delete": { title: "Delete repository", about: "Takes a repository away from everyone, with its pull requests, tickets and releases. Those who managed it can restore it for 30 days. Then it is gone for good.", query: false, destructive: true, needs: ["repo","confirm"], fields: {"repo":"text","confirm":"text"} },
+  "code.delete_release": { title: "Delete release", about: "Deletes a release with its notes and files. The tag and the commits stay.", query: false, destructive: true, needs: ["repo","release"], fields: {"repo":"text","release":"text"} },
+  "code.deleted": { title: "Deleted repositories", about: "Repositories deleted in the last 30 days that you can restore.", query: true, destructive: false, needs: [], fields: {} },
+  "code.dependencies": { title: "Dependencies", about: "The packages that the default branch uses, with their versions and licenses, from the lock files in it. Reads Cargo, npm, pnpm, Yarn, Go, Python, Ruby, PHP, NuGet, Gradle and Maven files.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","search":"text","license":"text","direct":"flag","skip":"json"} },
   "code.diff": { title: "Changed lines", about: "The lines of one file that differ between two branches, tags or commits.", query: true, destructive: false, needs: ["repo","to","path"], fields: {"repo":"text","from":"text","to":"text","directly":"flag","path":"text","around":"json","ignore_space":"flag"} },
+  "code.dismiss_vulnerability": { title: "Dismiss vulnerability", about: "Says that a known vulnerability does no harm in this repository, with a reason that stays on record. It stays dismissed when the version changes. Needs write access.", query: false, destructive: false, needs: ["repo","vulnerability","reason"], fields: {"repo":"text","vulnerability":"text","reason":"text"} },
+  "code.draft_notes": { title: "Draft release notes", about: "Writes a first version of the notes for a release, from the pull requests and tickets merged since the one before. Saves nothing.", query: true, destructive: false, needs: ["repo","tag"], fields: {"repo":"text","tag":"text","at":"text"} },
+  "code.edit": { title: "Edit files", about: "Changes, adds, moves and deletes files as one signed commit, on a branch or on a new one. The rules for the branch apply, as with git push. To propose a change, give new_branch and open a pull request from it.", query: false, destructive: false, needs: ["repo","message","changes"], fields: {"repo":"text","branch":"text","from":"text","new_branch":"text","message":"text","changes":"json"} },
+  "code.edit_release": { title: "Edit release", about: "Changes the title, notes and files of a release, or publishes a draft. The tag of a published release stays as it is.", query: false, destructive: false, needs: ["repo","release","tag"], fields: {"repo":"text","release":"text","tag":"text","title":"text","notes":"text","early":"flag","files":"texts","publish":"flag"} },
+  "code.edit_repository": { title: "Edit repository", about: "Renames a repository, or changes its description or default branch. Links and Git addresses with the old name keep working.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","name":"text","description":"text","default_branch":"text"} },
   "code.file": { title: "File", about: "One file at a branch, tag or commit, with its text.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text","path":"text"} },
+  "code.file_locks": { title: "Locked files", about: "Files that someone has locked because changes to them cannot be merged, such as drawings.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "code.files": { title: "All files", about: "The paths of all files under a folder at a branch, tag or commit.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text","path":"text"} },
   "code.find_version": { title: "Find a branch or tag", about: "Branches and tags whose names contain some text, up to 50 of each.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","text":"text"} },
   "code.folder": { title: "Folder", about: "What is in a folder at a branch, tag or commit, and which commit last changed each thing.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text","path":"text"} },
+  "code.fork": { title: "Fork repository", about: "Makes a copy that you manage, with all branches and tags. Change it as you like, and propose changes back with a pull request. Its workflows run when you push to it, but not for someone outside the organization.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","name":"text","visibility":"text"} },
+  "code.forks": { title: "Forks", about: "The copies of a repository that you can read.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
+  "code.get_release": { title: "One release", about: "A release with its notes, files, and the pull requests in it. Each pull request has the evidence for its change.", query: true, destructive: false, needs: ["repo","release"], fields: {"repo":"text","release":"text"} },
+  "code.if_visibility": { title: "What a change of visibility means", about: "What would happen if a repository became public, visible to the organization, or private. Read this before you change it.", query: true, destructive: false, needs: ["repo","visibility"], fields: {"repo":"text","visibility":"text"} },
+  "code.keys": { title: "Keys", about: "The public keys a member signs commits and connects to Git over SSH with, also those removed since. Everyone in the organization can see them.", query: true, destructive: false, needs: [], fields: {"member":"text"} },
+  "code.lock_file": { title: "Lock file", about: "Tells others that you are changing a file that cannot be merged. Git LFS then keeps them from pushing changes to it.", query: false, destructive: false, needs: ["repo","path"], fields: {"repo":"text","path":"text"} },
+  "code.look_up": { title: "Look up name", about: "Where a name is defined and where it is used, for Rust, TypeScript, JavaScript, Python, Go, Java and Lean. Goes by names and not by types, so it lists every definition with that name, the likeliest first.", query: true, destructive: false, needs: ["repo","name"], fields: {"repo":"text","name":"text","path":"text"} },
+  "code.mirror_now": { title: "Mirror now", about: "Brings a mirror in step now, without waiting for the next time.", query: false, destructive: false, needs: ["repo","direction"], fields: {"repo":"text","direction":"text"} },
+  "code.mirrors": { title: "Mirrors", about: "The other Git hosts a repository is kept in step with, in which direction, and whether that works.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
+  "code.offer_transfer": { title: "Transfer repository", about: "Makes a code with which someone in another organization can take a repository over, within 7 days. Once they do, it is theirs: code, branches, releases and rules move, old addresses lead there, and nobody here can change it. Pull requests and tickets stay here, and open pull requests are closed.", query: false, destructive: true, needs: ["repo","hash","confirm"], fields: {"repo":"text","hash":"text","confirm":"text"} },
+  "code.offered_transfer": { title: "Offered transfer", about: "Whether a repository can be taken over by another organization right now, and who offered that. For those who manage it.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
+  "code.owners": { title: "Code owners", about: "Who owns which files, as said by .forge/owners or CODEOWNERS on a branch. The last line that covers a file decides. Owners are asked to review changes to it.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text"} },
   "code.push": { title: "Move branches", about: "Creates, moves or deletes branches and tags, to commits that are already in the repository. The rules for each branch apply, as with git push.", query: false, destructive: true, needs: ["repo","moves"], fields: {"repo":"text","moves":"json","all_or_nothing":"flag","received":"text"} },
+  "code.releases": { title: "Releases", about: "The versions of a repository that were released, with notes, files, and the pull requests in each.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
+  "code.remove_key": { title: "Remove key", about: "Stops recognizing a key, also for connecting to Git. Commits signed with it stay, and say that the key was removed. Administrators can remove anyone's.", query: false, destructive: true, needs: ["fingerprint"], fields: {"fingerprint":"text"} },
   "code.remove_rule": { title: "Remove branch rule", about: "Ends a rule. The branches it covered can then change without it. What it said stays on record.", query: false, destructive: true, needs: ["repo","id"], fields: {"repo":"text","id":"text"} },
   "code.repositories": { title: "Repositories", about: "The repositories you can read, by name.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "code.repository": { title: "Repository", about: "One repository: its settings, who can see it, and what you can do in it.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
+  "code.restore": { title: "Restore repository", about: "Brings a deleted repository back as it was, with everyone's access.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "code.rule_history": { title: "Rule history", about: "Every version of a branch rule, oldest first, with who set it and when.", query: true, destructive: false, needs: ["repo","id"], fields: {"repo":"text","id":"text"} },
   "code.rules": { title: "Branch rules", about: "What has to be true before branches change: who can push, checks, approvals, evidence, and the merge queue.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
+  "code.search": { title: "Search code", about: "Searches the default branch of every repository you can read: text, regular expressions, file paths, and definitions by name.", query: true, destructive: false, needs: ["query"], fields: {"query":"text","after":"text"} },
+  "code.secrets": { title: "Credentials in code", about: "Keys, tokens and passwords that are in the repository's history, with where they came in. The credentials themselves are not shown. Replace each at the service it is for, because everyone who can read the code has it.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
+  "code.set_mirror": { title: "Set mirror", about: "Keeps a repository in step with one on another Git host. With `from`, the other host decides: its branches cannot be changed or protected here. With `to`, everything the branches contain is sent there. Large files kept with Git LFS stay where they are.", query: false, destructive: true, needs: ["repo","direction","url"], fields: {"repo":"text","direction":"text","url":"text","user":"text","secret":"text","branches":"texts"} },
   "code.set_rule": { title: "Set branch rule", about: "Adds a rule for branches, or changes one. All rules that cover a branch apply together. Every change is recorded.", query: false, destructive: true, needs: ["repo","rule"], fields: {"repo":"text","id":"text","rule":"json"} },
-  "code.tags": { title: "Tags", about: "A repository's tags, by name.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","starting":"text","after":"text"} },
+  "code.set_visibility": { title: "Change visibility", about: "Makes a repository public, visible to the organization, or private. Look at code.if_visibility first: what others have copied while it was open stays with them.", query: false, destructive: true, needs: ["repo","visibility","confirm"], fields: {"repo":"text","visibility":"text","confirm":"text"} },
+  "code.ssh": { title: "Git over SSH", about: "Where to connect for Git over SSH, and the fingerprint of the server's key. Empty if there is only Git over HTTPS.", query: true, destructive: false, needs: [], fields: {} },
+  "code.stop_mirror": { title: "Stop mirror", about: "Ends a mirror. What was copied stays on both sides. Branches that the other host decided can be changed and protected here from now on.", query: false, destructive: true, needs: ["repo","direction"], fields: {"repo":"text","direction":"text"} },
+  "code.sync_fork": { title: "Sync fork", about: "Brings what is new in the original to a branch of your copy. If the copy has commits of its own there, the two are merged.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
+  "code.tags": { title: "Tags", about: "A repository's tags, by name, with what each says and who signed it.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","starting":"text","after":"text"} },
+  "code.take_over": { title: "Take over repository", about: "Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here.", query: false, destructive: false, needs: ["code","name"], fields: {"code":"text","name":"text"} },
+  "code.unarchive": { title: "Open archived repository", about: "Lets an archived repository be changed again.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
+  "code.undismiss_vulnerability": { title: "Take back dismissal", about: "Puts a dismissed vulnerability back among those that need something done. Needs write access.", query: false, destructive: false, needs: ["repo","vulnerability"], fields: {"repo":"text","vulnerability":"text"} },
+  "code.unlock_file": { title: "Unlock file", about: "Lets others change the file again.", query: false, destructive: false, needs: ["repo","lock"], fields: {"repo":"text","lock":"text","force":"flag"} },
+  "code.vulnerabilities": { title: "Known vulnerabilities", about: "Published vulnerabilities in the versions of packages that the default branch uses, with the version that fixes each. Compared again every hour with what was published since, and whenever the code changes. Needs write access.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "cycles.get": { title: "Cycle", about: "One cycle of a team, and how much is planned and finished in it. Use tickets.list with the cycle in the filter for its tickets.", query: true, destructive: false, needs: ["cycle"], fields: {"cycle":"text"} },
   "cycles.list": { title: "Cycles", about: "The cycles of a team, latest first: the ones to come, the current one, and those before it, with how much is planned and finished in each.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
-  "decisions.answer": { title: "Answer", about: "Chooses an option of an open decision. Only the first answer counts, and it cannot be changed.", query: false, destructive: false, needs: ["decision","option"], fields: {"decision":"text","option":"json","comment":"text"} },
-  "decisions.ask": { title: "Ask for a decision", about: "Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time.", query: false, destructive: false, needs: ["conversation","question","options"], fields: {"conversation":"text","question":"text","options":"json","recommended":"json","ask":"texts","needs_person":"flag","deadline":"json","on_silence":"json","about":"texts","instead_of":"text","from_message":"text"} },
-  "decisions.get": { title: "Decision", about: "A decision, its options, and how it ended.", query: true, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
-  "decisions.list": { title: "Decisions", about: "Decisions you can see, newest first: those still open, those waiting on you, or those about an object.", query: true, destructive: false, needs: [], fields: {"mine":"flag","about":"text","closed":"flag","text":"text","after":"text"} },
-  "decisions.withdraw": { title: "Withdraw", about: "Closes a decision you asked for that is no longer needed.", query: false, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
   "docs.list": { title: "Documentation", about: "Every page of the documentation: a guide and a reference for each area, and guides to getting connected.", query: true, destructive: false, needs: [], fields: {} },
   "docs.read": { title: "Read documentation", about: "One page of the documentation, as Markdown. The names are in the list of pages.", query: true, destructive: false, needs: ["page"], fields: {"page":"text"} },
   "docs.search": { title: "Search documentation", about: "Finds the sections of the documentation that contain all the given words.", query: true, destructive: false, needs: ["words"], fields: {"words":"text"} },
@@ -10784,7 +10573,6 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "providers.list": { title: "Model providers", about: "The services whose models agents think with: which models each has, what they cost, and whether it answers. Each receives what the agents that use it read and write. Never their keys.", query: true, destructive: false, needs: [], fields: {} },
   "pulls.accept_content": { title: "Accept commits from outside", about: "Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text"} },
   "pulls.accept_rules": { title: "Accept change to rules", about: "Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text"} },
-  "pulls.apply_suggestions": { title: "Apply suggestion", about: "Changes the lines as suggested, in one commit on the pull request's branch, and settles those comments.", query: false, destructive: false, needs: ["pull","head","threads"], fields: {"pull":"json","head":"text","threads":"texts"} },
   "pulls.approve": { title: "Approve", about: "Says that a version of a pull request should merge. It counts if you have write access and did not work on it yourself, unless the branch's rules say otherwise.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text"} },
   "pulls.ask_review": { title: "Ask for review", about: "Asks members or teams to review a pull request, or to look again after changes. Can also take a request back.", query: false, destructive: false, needs: ["pull","who"], fields: {"pull":"json","who":"json","take_back":"flag"} },
   "pulls.auto_merge": { title: "Merge when ready", about: "Merges a pull request, or adds it to the merge queue, as soon as nothing is missing any more. New commits do not stop it.", query: false, destructive: false, needs: ["pull","on"], fields: {"pull":"json","on":"flag"} },
@@ -10792,26 +10580,22 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.changes": { title: "Changed files", about: "The files a pull request changes, most worth reading first, or only what changed since one of its versions.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json","since":"json"} },
   "pulls.checks": { title: "Checks", about: "How each check settled on exactly what this pull request would leave on its target branch, and which ones are required.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.close": { title: "Close", about: "Closes a pull request without merging it. It can be reopened while its branch exists.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
-  "pulls.comment": { title: "Comment", about: "Comments on a pull request, or on some of its lines, perhaps with what they should be instead. To reply, use chat.post with thread: and the comment's identifier.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json","text":"text","on":"json","suggestion":"text","topic":"text"} },
   "pulls.commits": { title: "Commits", about: "The commits of a pull request that its target branch does not have, oldest first.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.conflicts": { title: "Conflicts", about: "What a pull request and its target branch both changed in ways that do not go together, and which merged pull requests that comes from.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.create": { title: "New pull request", about: "Proposes the commits of a branch for another branch. Say what was asked and what changes, or link the ticket.", query: false, destructive: false, needs: ["repo","branch","title"], fields: {"repo":"text","branch":"text","from_repo":"text","into":"text","title":"text","description":"text","closes":"texts","after":"json","draft":"flag"} },
   "pulls.diff": { title: "Changed lines", about: "The lines of one file that a pull request changes, or only what changed since one of its versions.", query: true, destructive: false, needs: ["pull","path"], fields: {"pull":"json","since":"json","path":"text","around":"json","ignore_space":"flag"} },
   "pulls.edit": { title: "Edit pull request", about: "Changes what a pull request says, the branch it goes into, the tickets it closes, or what it waits for. Leave out what stays. Sending the description again confirms that it fits the latest commits.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json","title":"text","description":"text","into":"text","closes":"texts","after":"json"} },
   "pulls.get": { title: "Pull request", about: "One pull request: what it is for, its reviews, and everything it still needs before it can merge.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
-  "pulls.hand_over": { title: "Ask an agent", about: "Asks an agent to settle a comment, what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits.", query: false, destructive: false, needs: ["pull","to","about"], fields: {"pull":"json","to":"text","about":"json","note":"text"} },
+  "pulls.hand_over": { title: "Ask an agent", about: "Asks an agent to settle what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits.", query: false, destructive: false, needs: ["pull","to","about"], fields: {"pull":"json","to":"text","about":"json","note":"text"} },
   "pulls.history": { title: "History", about: "Everything that happened to a pull request, latest first, with who did it, for whom, and through which route.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json","before":"json"} },
   "pulls.list": { title: "Pull requests", about: "Pull requests you can see, newest first: open ones, or finished ones. Narrow them by repository, author or reviewer.", query: true, destructive: false, needs: [], fields: {"repo":"text","author":"text","reviewer":"json","finished":"flag","after":"text"} },
   "pulls.mark_viewed": { title: "Mark as viewed", about: "Notes for yourself that you have looked at a file as it is now. The mark goes when the file changes.", query: false, destructive: false, needs: ["pull","path","viewed"], fields: {"pull":"json","path":"text","id":"text","viewed":"flag"} },
   "pulls.merge": { title: "Merge", about: "Merges a pull request into its branch, if nothing is missing any more. Where the branch has a merge queue, add it to that instead.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text","bypass":"text"} },
-  "pulls.promote_comment": { title: "Show to everyone", about: "Puts a comment by a program or agent among those of people, with your name on it.", query: false, destructive: false, needs: ["pull","thread","on"], fields: {"pull":"json","thread":"text","on":"flag"} },
   "pulls.ready": { title: "Mark ready", about: "Says that a draft is ready for review.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.remark": { title: "Review without a verdict", about: "Says what you think of a version without approving it or asking for changes.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text"} },
   "pulls.reopen": { title: "Reopen", about: "Opens a closed pull request again, with whatever its branch has now.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
-  "pulls.reopen_thread": { title: "Reopen", about: "Says that a comment is not settled after all.", query: false, destructive: false, needs: ["pull","thread"], fields: {"pull":"json","thread":"text"} },
   "pulls.request_changes": { title: "Request changes", about: "Says what has to change first. If you have write access, this holds up the merge until you approve or someone who manages the repository sets it aside.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text"} },
   "pulls.requests": { title: "Requests to agents", about: "What agents were asked to settle on a pull request, and what came of it.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
-  "pulls.resolve_thread": { title: "Resolve", about: "Says that a comment and its replies are settled.", query: false, destructive: false, needs: ["pull","thread"], fields: {"pull":"json","thread":"text"} },
   "pulls.revert": { title: "Revert", about: "Opens a pull request that takes back what a merged one did, and nothing that came after it. Say why.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text"} },
   "pulls.set_aside_review": { title: "Set review aside", about: "Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any.", query: false, destructive: false, needs: ["pull","review","reason"], fields: {"pull":"json","review":"json","reason":"text"} },
   "pulls.set_team_reviews": { title: "Share reviews in a team", about: "Hands each review a team is asked for to its members who have the fewest waiting.", query: false, destructive: false, needs: ["team","each","skip"], fields: {"team":"text","each":"json","skip":"texts"} },
@@ -10820,7 +10604,6 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.suggest_reviewers": { title: "Suggest reviewers", about: "People who know the files a pull request changes and are not too busy with other reviews, with the reasons.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.take_back": { title: "Take request back", about: "Tells an agent that it does not have to settle this any more.", query: false, destructive: false, needs: ["pull","request"], fields: {"pull":"json","request":"json"} },
   "pulls.team_reviews": { title: "How a team shares reviews", about: "Whether a team hands reviews to its members by itself, and to how many.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
-  "pulls.threads": { title: "Comments", about: "What is known about each comment on a pull request: its lines, its suggestion, and whether it is settled. The words are in chat.read, with pull: and the number.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.try_merge": { title: "Test with the latest version", about: "Puts the pull request together with its target branch as that is now, so that checks run on exactly what would land.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.unready": { title: "Mark as draft", about: "Says that a pull request is not ready after all. It leaves the merge queue if it is in it.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.versions": { title: "Versions", about: "Every version of a pull request's commits, with who pushed it and when.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
@@ -10955,23 +10738,11 @@ export const events: Record<string, string> = {
   "branch_rule.changed": "A rule for branches was added, changed or removed.",
   "branch_rule.would_refuse": "A rule that only reports would have refused a change to a branch.",
   "budget.set": "Someone changed how much may be spent.",
-  "channel.archived": "A channel was archived, or opened again.",
-  "channel.changed": "A channel's name, topic, purpose or settings changed.",
-  "channel.created": "A channel or direct conversation was created.",
-  "channel.joined": "Someone joined a channel or was added to it.",
-  "channel.left": "Someone left a channel or was removed from it.",
-  "chat.draft": "A draft or scheduled message of yours changed. Only you see this.",
-  "chat.read": "You read a conversation, or changed whether you follow it. Only you see this.",
-  "chat.retention": "How long messages are kept changed.",
   "check.finished": "A check gave a result about an exact version.",
   "check.reported": "A check passed or failed on an exact version of the code.",
   "cycle.ended": "A cycle of a team ended, and its unfinished tickets went on to the next.",
   "cycle.planned": "The coming cycles of a team were laid out, or changed.",
   "cycle.started": "A cycle of a team began.",
-  "decision.answered": "A decision was made by choosing an option.",
-  "decision.asked": "A decision was asked for.",
-  "decision.expired": "Nobody answered a decision in time, and what was announced for that case applies.",
-  "decision.withdrawn": "A decision is no longer needed.",
   "document.archived": "A document was put away, or brought back.",
   "document.changed": "The text of a document changed. While someone types, this comes several times a minute.",
   "document.comment_resolved": "A comment on a document was settled, or opened again.",
@@ -10980,8 +10751,6 @@ export const events: Record<string, string> = {
   "document.renamed": "A document has a new title.",
   "emergency.lifted": "An emergency stop was lifted. Runs it paused can be continued.",
   "emergency.stopped": "All agent activity in a place was stopped at once.",
-  "emoji.changed": "One of the organization's own emoji was added or removed.",
-  "group.changed": "A group that can be mentioned was changed or deleted.",
   "inbox.changed": "Something arrived in an inbox, came back, or was cleared.",
   "inbox.follow_changed": "Someone chose what they follow.",
   "initiative.changed": "A larger goal for projects was edited.",
@@ -10993,7 +10762,6 @@ export const events: Record<string, string> = {
   "machine.removed": "A machine was detached and gets no more work.",
   "member.added": "Someone joined the organization, or an agent was created.",
   "member.changed": "A member's name, description or picture changed.",
-  "member.presence": "Someone changed their status, working hours, or do not disturb.",
   "member.removed": "Someone left the organization or was removed from it.",
   "member.role_changed": "A member was given another role in the organization.",
   "memory.accepted": "A person said that a fact from outside can be relied on.",
@@ -11002,15 +10770,6 @@ export const events: Record<string, string> = {
   "memory.restored": "A retired fact holds again.",
   "memory.retired": "A saved fact no longer holds.",
   "memory.saved": "A lasting fact was saved.",
-  "message.became": "Something was made from a message, such as a ticket.",
-  "message.deleted": "A message was deleted.",
-  "message.discussion_shown": "The discussion of an object is now followed in a channel.",
-  "message.edited": "A message was edited, or a task it reports on moved on.",
-  "message.expired": "Messages reached the end of the time they are kept, and were removed.",
-  "message.mentioned": "A message mentioned members, by name or as part of a team, group or channel.",
-  "message.pinned": "A message was pinned or unpinned.",
-  "message.posted": "A message, reply or comment was posted.",
-  "message.reacted": "Someone reacted to a message, or took a reaction back.",
   "organization.changed": "A setting of the whole organization changed.",
   "organization.provisioning_changed": "Whether the identity provider can add and remove members changed.",
   "organization.single_sign_on_changed": "How members sign in through the identity provider changed.",
@@ -11028,9 +10787,6 @@ export const events: Record<string, string> = {
   "provider.disconnected": "A model provider was disconnected.",
   "pull.accepted": "A person accepted content from outside, or a change to the rules for judging changes.",
   "pull.auto_merge": "Someone asked for a pull request to merge once it is ready, or took that back.",
-  "pull.comment_changed": "A program brought its comment on a pull request up to date.",
-  "pull.comment_promoted": "A person showed a program's comment to everyone, or folded it away again.",
-  "pull.commented": "Someone commented on a pull request.",
   "pull.created": "A pull request was opened, perhaps as a draft.",
   "pull.edited": "A pull request's title, description, links or target branch changed.",
   "pull.handed_over": "Someone asked an agent to settle something about a pull request.",
@@ -11043,7 +10799,6 @@ export const events: Record<string, string> = {
   "pull.review_asked": "Someone was asked to review a pull request.",
   "pull.review_set_aside": "A review no longer counts.",
   "pull.reviewed": "Someone approved a pull request, asked for changes, or commented on it.",
-  "pull.thread_settled": "A comment on a pull request was resolved, or reopened.",
   "pull.tried": "The files a pull request would leave on its target branch are ready for checks to run on.",
   "pull.updated": "A pull request has new commits.",
   "queue.added": "A pull request, or a stack of them, was added to a merge queue.",
@@ -11061,13 +10816,37 @@ export const events: Record<string, string> = {
   "queue.thawed": "A freeze was ended early.",
   "queue.try_allowed": "Someone allowed one more try for a pull request that failed too often in a merge queue.",
   "queue.unreliable_check": "A check failed and then passed on exactly the same contents.",
+  "release.changed": "The notes or files of a release changed, or a draft was saved.",
+  "release.deleted": "A release was deleted. Its tag stays.",
+  "release.published": "A version of a repository was released.",
+  "repository.arrived": "A repository from another organization is here, or could not be taken over.",
+  "repository.change_accepted": "A person accepted a change to a file that decides what automation may do.",
   "repository.changed": "A repository was renamed, or its settings changed.",
   "repository.created": "A repository was created.",
+  "repository.deleted": "A repository was deleted. It can be restored for 30 days.",
+  "repository.file_locked": "Someone locked a file that cannot be merged.",
+  "repository.file_unlocked": "A locked file can be changed by others again.",
+  "repository.forked": "Someone made a copy of a repository.",
+  "repository.mirror_set": "A repository is kept in step with another Git host.",
+  "repository.mirror_state": "A mirror stopped working, or works again.",
+  "repository.mirror_stopped": "A repository is no longer kept in step with another Git host.",
+  "repository.moved": "Another organization took a repository over.",
+  "repository.packages_changed": "The packages that a repository uses changed, and were compared with what is known about them.",
+  "repository.restored": "A deleted repository was brought back.",
+  "repository.secret_allowed": "Someone allowed a credential to be in a repository.",
+  "repository.secret_found": "A credential was found in a repository's history.",
+  "repository.transfer_offered": "A repository can be taken over by another organization, or no longer.",
+  "repository.visibility_changed": "More or fewer people can see a repository.",
+  "repository.vulnerabilities_found": "Packages that a repository uses turned out to have known vulnerabilities.",
+  "repository.vulnerabilities_gone": "Known vulnerabilities are not in a repository any more, because its packages changed or an advisory did.",
+  "repository.vulnerability_dismissed": "Someone said that a known vulnerability does no harm in a repository.",
   "run.changed": "A run was queued, started, or is waiting, paused or stopping.",
   "run.finished": "A run succeeded, failed, or was cancelled.",
   "secret.removed": "A secret was removed.",
   "secret.set": "A secret was added, or its value or limits were changed.",
   "secret.used": "A step of a run was given a secret.",
+  "signing_key.added": "A member added a key that their signatures are recognized by.",
+  "signing_key.removed": "A key stopped being recognized.",
   "step.agent": "A run handed a step to an agent, or handed it back after a pause.",
   "step.asks": "A run asked for a decision and waits for it.",
   "step.changed": "A step of a run started, ended, or is waiting.",

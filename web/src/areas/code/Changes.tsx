@@ -4,7 +4,8 @@ import { useRead } from "../../api/client";
 import type { Changes, FileChange, Ops, RepoView } from "../../api/ops.gen";
 import { plural, t } from "../../text";
 import { ChangedLines, Counts, Facts, Loaded, Notice, ObjectPage, Said, Section, Side, Tag, Time } from "../../ui";
-import { Arrow, CommitRows, RepoPage, VersionFinder, short } from "./parts";
+import { Arrow, Behind, CommitRows, RepoPage, VersionFinder, short } from "./parts";
+import { SignedBy } from "./Signing";
 import * as links from "./links";
 
 type FileDiff = Ops["code.diff"]["output"];
@@ -113,7 +114,9 @@ export function OneCommit(p: { repo: RepoView }) {
                       {short(x)}
                     </Link>,
                   ]),
-                  ...(c.committer ? [[t("Added by"), <bdi key="by">{c.committer.name}</bdi>] as [string, ReactNode]] : []),
+                  ...(c.committer && c.signed.state !== "by_plumbline" ? [[t("Added by"), <bdi key="by">{c.committer.name}</bdi>] as [string, ReactNode]] : []),
+                  [t("Signature"), <SignedBy key="signed" signed={c.signed} />],
+                  ...(c.brought ? [[t("Came with"), <Behind key="why" why={c.brought} />] as [string, ReactNode]] : []),
                   ...c.branches.map((b): [string, ReactNode] => [
                     t("Branch"),
                     <Link key={b} className="mono" to={links.files(repo.name, "", b)}>

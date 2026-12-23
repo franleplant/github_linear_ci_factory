@@ -14,7 +14,7 @@ use code::packs::{Reader, fault};
 use kernel::record::index;
 use kernel::*;
 use objects::merge::{self, With};
-use objects::{Commit, Object, Oid, Source, diff, walk};
+use objects::{Oid, Source, diff, walk};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -436,8 +436,7 @@ impl Command for Apply {
             let o = change::person(tx, &n)?;
             message += &format!("Co-authored-by: {} <{}>\n", o.name, o.email);
         }
-        let c = Commit { tree, parents: vec![p.head], author: me.clone(), committer: me, signature: None, message };
-        let head = with.make(Object::from_commit(&c));
+        let head = with.make(change::commit(tx, tree, vec![p.head], me, &message)?);
         change::store(tx, &from, &with.made())?;
         let to = Move { name: format!("{HEADS}{}", p.from.branch), from: Some(p.head), to: Some(head) };
         gate::move_ref(tx, &from, &to, &Through::Push)?;

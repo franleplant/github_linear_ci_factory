@@ -19,7 +19,8 @@ export class Project {
   }
   git(...args: string[]): string {
     const email = `${this.name.toLowerCase()}@example.com`;
-    const env = { ...process.env, GIT_AUTHOR_NAME: this.name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: this.name, GIT_COMMITTER_EMAIL: email, GIT_TERMINAL_PROMPT: "0" };
+    // Whatever this computer has set up for git stays out of it.
+    const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_AUTHOR_NAME: this.name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: this.name, GIT_COMMITTER_EMAIL: email, GIT_TERMINAL_PROMPT: "0" };
     return execFileSync("git", args, { cwd: this.at, encoding: "utf8", env, stdio: "pipe" }).trim();
   }
   commit(message: string, files: Record<string, string | Buffer>): string {

@@ -45,6 +45,7 @@ pub struct Chat {
 type Enqueue = fn(&mut Tx, &Pull, &Actor) -> Result<(), Fault>;
 #[derive(Clone, Copy)]
 pub struct Others {
+    /// The rules it gets ask for something on top for critical code only if this touches some.
     pub evidence: fn(&View, &Pull, &[Rule]) -> Result<Evidence, Fault>,
     /// What it waits on through the tickets it closes (TKT-7).
     pub waits: fn(&View, &Pull) -> Result<Vec<Wait>, Fault>,
@@ -61,7 +62,7 @@ impl Default for Others {
     }
 }
 fn none_yet(_: &View, _: &Pull, rules: &[Rule]) -> Result<Evidence, Fault> {
-    let asks = rules.iter().filter(|r| !r.rule.evidence.is_empty());
+    let asks = rules.iter().filter(|r| r.rule.asks_evidence(true));
     let text = "This branch asks for evidence, and there is none yet.".to_owned();
     let unmet = asks.map(|r| (r.id.clone(), vec![Unmet { text: text.clone(), resolve: None, needs_person: false }]));
     Ok(Evidence { unmet: unmet.collect(), shown: vec![] })

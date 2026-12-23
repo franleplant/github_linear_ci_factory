@@ -78,7 +78,7 @@ impl Server {
         let folder = std::env::temp_dir().join(format!("plumbline-server-{}-{n}", std::process::id()));
         let host = githost::Host::new(engine.clone(), &folder).unwrap();
         let router = server::http::router_at(engine.clone(), Arc::new(move || time.load(Ordering::SeqCst)), None)
-            .merge(server::git::routes(engine.clone(), host));
+            .merge(server::git::routes(engine.clone(), Arc::new(host)));
         let lose = Arc::new(AtomicU64::new(0));
         let left = lose.clone();
         let router =

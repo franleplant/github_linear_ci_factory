@@ -4,6 +4,7 @@
 use super::to_change;
 use crate::gate::{self, Move, Through};
 use crate::model::*;
+use crate::secrets::{self, CredentialAt};
 use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -16,6 +17,9 @@ pub struct Received {
     pub id: String,
     pub by: String,
     pub pack: Pack,
+    /// Credentials in it.
+    #[serde(default)]
+    pub secrets: Vec<CredentialAt>,
 }
 impl Record for Received {
     const TABLE: &'static str = "received";
@@ -33,8 +37,8 @@ const HOUR: u64 = 3_600_000;
 
 /// For the server that received a push, before it asks for [`Push`]. No operation does this,
 /// because only the server knows that it checked them.
-pub fn received(tx: &mut Tx, pack: Pack) -> Result<Received, Fault> {
-    let r = Received { id: tx.new_id(), by: tx.actor().member.clone(), pack };
+pub fn received(tx: &mut Tx, pack: Pack, secrets: Vec<CredentialAt>) -> Result<Received, Fault> {
+    let r = Received { id: tx.new_id(), by: tx.actor().member.clone(), pack, secrets };
     tx.put(&r)?;
     tx.at(FORGET, &r.scope(), json!({ "received": r.id }), tx.now() + HOUR)?;
     Ok(r)
@@ -84,6 +88,10 @@ impl Command for Push {
                 tx.put(&r.pack)?;
             }
             tx.remove(&r)?;
+            if !r.secrets.is_empty() {
+                let tips: Vec<_> = i.moves.iter().filter_map(|m| m.to).collect();
+                secrets::check(tx, &repo, &r.secrets, &repo.reader(tx)?, &tips)?;
+            }
         }
         first_branch(tx, &mut repo, &i.moves)?;
         let mut moves = Vec::new();
@@ -110,7 +118,7 @@ impl Command for Push {
 
 /// The first push to an empty repository says what its main branch is called, if it brings only
 /// one and that is not the name chosen before.
-fn first_branch(tx: &mut Tx, repo: &mut Repo, moves: &[Move]) -> Result<(), Fault> {
+pub(crate) fn first_branch(tx: &mut Tx, repo: &mut Repo, moves: &[Move]) -> Result<(), Fault> {
     let mut new = moves.iter().filter_map(|m| m.name.strip_prefix(HEADS).filter(|_| m.to.is_some()));
     if let (Some(name), None) = (new.next(), new.next())
         && name != repo.default_branch

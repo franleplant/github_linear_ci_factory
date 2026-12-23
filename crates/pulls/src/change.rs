@@ -3,13 +3,14 @@
 
 use crate::model::*;
 use code::Repo;
+use code::commits::{self, NewCommit};
 use code::gate;
 use code::model::{HEADS, Method, Rule};
 use code::packs::{Packs, Reader, fault};
 use kernel::*;
 use objects::merge::{self, Conflict, Merged, With};
 use objects::pack::refers_to;
-use objects::{Commit, Object, Oid, Person, Source, walk};
+use objects::{Commit, Kind, Object, Oid, Person, Source, walk};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -92,6 +93,7 @@ pub fn store(tx: &mut Tx, repo: &Repo, made: &[Object]) -> Result<(), Fault> {
     if made.is_empty() {
         return Ok(());
     }
+    commits::kept(tx)?;
     let pack = tx.service::<Arc<Packs>>()?.keep(&repo.id, made)?;
     tx.as_system("they belong to a change that was allowed", |tx| tx.put(&pack))
 }
@@ -141,6 +143,11 @@ pub fn person(v: &View, member: &str) -> Result<Person, Fault> {
     Ok(Person { name: name.unwrap_or_else(|| "Plumbline".into()), email, at: seconds(v), zone: 0 })
 }
 
+/// A signed commit for `author`, made by Plumbline (CODE-11). [`store`] keeps it.
+pub(crate) fn commit(v: &View, tree: Oid, parents: Vec<Oid>, author: Person, message: &str) -> Result<Object, Fault> {
+    commits::draft(v, NewCommit { tree, parents, message, author: Some(author) })
+}
+
 /// The commit that merging makes, with everything new it needs.
 pub struct Landing {
     pub commit: Oid,
@@ -185,26 +192,36 @@ pub fn landing_from(
         }
         own = all.into_iter().map(|c| c.0).collect();
     }
-    let commit = match method {
+    let tip = match method {
         Method::Rebase => {
             let r = merge::replay(s, &own, t.onto, &me).map_err(fault)?.ok();
             let Some(r) = r else { return Ok(None) };
+            let unsigned = With::over(s);
             for o in r.made {
-                with.make(o);
+                if o.kind == Kind::Commit {
+                    unsigned.make(o)
+                } else {
+                    with.make(o)
+                };
             }
-            if with.commit(r.tip).map_err(fault)?.tree != tree {
+            if unsigned.commit(r.tip).map_err(fault)?.tree != tree {
                 return Ok(None);
             }
-            r.tip
+            // Those that already are where they belong stay as they are, with their own signatures.
+            let mut at = t.onto;
+            for (id, c) in commits(&unsigned, t.onto, r.tip, usize::MAX)? {
+                at = if c.parents == [at] && own.contains(&id) {
+                    id
+                } else {
+                    with.make(commit(v, c.tree, vec![at], c.author, &c.message)?)
+                };
+            }
+            at
         }
-        Method::Merge => with.make(Object::from_commit(&Commit {
-            tree,
-            parents: vec![t.onto, p.head],
-            author: me.clone(),
-            committer: me,
-            signature: None,
-            message: words(format!("Merge pull request {}: {}", p.id, p.title)),
-        })),
+        Method::Merge => {
+            let message = words(format!("Merge pull request {}: {}", p.id, p.title));
+            with.make(commit(v, tree, vec![t.onto, p.head], me, &message)?)
+        }
         Method::Squash => {
             let mut message = words(format!("{} (pull request {})", p.title, p.id));
             let others: BTreeSet<&String> =
@@ -214,9 +231,8 @@ pub fn landing_from(
                 message += &format!("{}Co-authored-by: {} <{}>\n", if n == 0 { "\n" } else { "" }, o.name, o.email);
             }
             let author = person(v, &p.author.member)?;
-            let parents = vec![t.onto];
-            with.make(Object::from_commit(&Commit { tree, parents, author, committer: me, signature: None, message }))
+            with.make(commit(v, tree, vec![t.onto], author, &message)?)
         }
     };
-    Ok(Some(Landing { commit, method, made: with.made() }))
+    Ok(Some(Landing { commit: tip, method, made: with.made() }))
 }
