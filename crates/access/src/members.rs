@@ -26,17 +26,21 @@ pub fn found(tx: &mut Tx, organization: &str, owner: &str, how: Founder) -> Resu
     let mut m = Member::new(tx.new_id(), named(owner)?, MemberKind::Person, Role::Owner);
     match how {
         Founder::Account(a) => m.account = Some(a),
-        Founder::Token(hash) => tx.put(&Token {
-            hash,
-            member: m.id.clone(),
-            name: "First sign-in".into(),
-            caps: vec![],
-            expires: None,
-            created: tx.now(),
-            last_used: None,
-            made_by: None,
-            for_run: None,
-        })?,
+        Founder::Token(hash) => {
+            let t = Token {
+                hash,
+                member: m.id.clone(),
+                name: "First sign-in".into(),
+                caps: vec![],
+                expires: None,
+                created: tx.now(),
+                last_used: None,
+                made_by: None,
+                for_run: None,
+            };
+            tx.put(&Client { id: t.client(), name: t.name.clone(), member: m.id.clone() })?;
+            tx.put(&t)?;
+        }
     }
     tx.put(&m)?;
     tx.emit(&Scope::org(), &subject(&m.id), &MemberAdded { member: m.id.clone() })?;
