@@ -13,6 +13,7 @@ use kernel::record::index;
 use kernel::tx::Page;
 use kernel::*;
 use rules::access::Level;
+use rules::queue::Repeat;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -408,39 +409,59 @@ pub(crate) fn repeated(v: &View, run: &Run, s: &StepRun) -> Result<Repeated, Fau
     })
 }
 
-/// Which of these cases the steps of a run that ended did not try, though they were to. `check` is
-/// one that the run just gave, so the step that gives it has ended as well. A test that someone set
-/// aside may fail, and one in a step that the workflow no longer has was not tried.
-pub fn untried(v: &View, run: &Run, check: &str, cases: Vec<FailedCase>) -> Result<Vec<FailedCase>, Fault> {
+/// What a run did with each of these tests. `check` is one that the run just gave, so the step that
+/// gives it has ended as well. Those marked `true` failed in an earlier run and have to pass. The
+/// others failed in this run, and it is enough that the step that gives the check tried them again.
+/// A test that someone set aside may fail, and so may one in a step that is allowed to. One in a
+/// step that the workflow no longer has was left out.
+pub fn became(v: &View, run: &Run, check: &str, cases: &BTreeMap<FailedCase, bool>) -> Result<Vec<Repeat>, Fault> {
     if cases.is_empty() {
-        return Ok(cases);
+        return Ok(vec![]);
     }
     let d = crate::engine::version(v, &run.workflow, run.version)?.definition;
     let steps = v.list::<StepRun>(&(&run.id,), None, usize::MAX)?.items;
-    let mut tried: BTreeMap<String, Option<Vec<Case>>> = BTreeMap::new();
-    for id in cases.iter().map(|c| &c.step) {
-        if tried.contains_key(id) {
+    let mut found: BTreeMap<&String, Vec<Case>> = BTreeMap::new();
+    for c in cases.keys() {
+        if found.contains_key(&c.step) {
             continue;
         }
-        let gives = d.steps.iter().any(|s| s.id == *id && s.check.as_deref() == Some(check));
-        let whole = steps.iter().find(|s| s.id == *id && s.item == 0);
-        let ended = gives
-            || !d.steps.iter().any(|s| s.id == *id)
-            || whole.is_some_and(|s| rules::runs::Step::from(s.state).has_ended());
-        let mut found = Vec::new();
-        for s in steps.iter().filter(|s| s.id == *id) {
+        let mut all = Vec::new();
+        for s in steps.iter().filter(|s| s.id == c.step) {
             let from = s.reused_from.as_ref().unwrap_or(&s.run);
             for suite in v.list::<Suite>(&(from, s.at, s.item, s.attempt), None, usize::MAX)?.items {
-                found.extend(suite.cases(v)?.into_iter().filter(|c| c.outcome != TestOutcome::Skipped));
+                all.extend(suite.cases(v)?.into_iter().filter(|c| c.outcome != TestOutcome::Skipped));
             }
         }
-        tried.insert(id.clone(), ended.then_some(found));
+        found.insert(&c.step, all);
     }
-    let was = |c: &FailedCase| match tried.get(&c.step) {
-        Some(Some(all)) => all.iter().any(|o| o.test == c.test && (c.seed.is_none() || o.seed == c.seed)),
-        _ => true,
-    };
-    Ok(cases.into_iter().filter(|c| !was(c)).collect())
+    let mut out = Vec::new();
+    for (c, must_pass) in cases {
+        let step = d.steps.iter().find(|s| s.id == c.step);
+        let gives = step.is_some_and(|s| s.check.as_deref() == Some(check));
+        let of: Vec<_> = steps.iter().filter(|s| s.id == c.step).map(|s| rules::runs::Step::from(s.state)).collect();
+        let ended =
+            gives || run.state.is_final() || step.is_none() || (!of.is_empty() && of.iter().all(|s| s.has_ended()));
+        let same = |o: &&Case| o.test == c.test && (c.seed.is_none() || o.seed == c.seed);
+        let mut tries = found.get(&c.step).into_iter().flatten().filter(same).map(|o| o.outcome).peekable();
+        out.push(if step.is_some_and(|s| s.may_fail) {
+            Repeat::Passed
+        } else if !ended {
+            if *must_pass { Repeat::Awaited } else { Repeat::Passed }
+        } else if tries.peek().is_none() {
+            // Without an end of its own, nobody knows whether the step would have tried it.
+            let broken = of.iter().any(|s| matches!(s, rules::runs::Step::Failed | rules::runs::Step::Cancelled));
+            if broken { Repeat::FailedAgain } else { Repeat::LeftOut }
+        } else if *must_pass && tries.any(|o| o == TestOutcome::Failed) && !is_aside(v, &run.workflow, c)? {
+            Repeat::FailedAgain
+        } else {
+            Repeat::Passed
+        });
+    }
+    Ok(out)
+}
+fn is_aside(v: &View, workflow: &str, c: &FailedCase) -> Result<bool, Fault> {
+    let u = v.get::<Unsteady>(&(workflow.to_owned(), c.step.clone(), c.test.clone()))?;
+    Ok(u.and_then(|u| u.aside).is_some_and(|x| x.until > v.now()))
 }
 
 /// If every test that failed in this attempt is set aside, how many there are.

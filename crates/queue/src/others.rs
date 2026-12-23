@@ -3,6 +3,7 @@
 
 use crate::model::Case;
 use kernel::*;
+pub use rules::queue::Repeat;
 
 /// A run that ended, and the version it ran on.
 #[derive(Clone, Debug, PartialEq)]
@@ -15,7 +16,7 @@ pub struct Ended {
 
 /// The new run, or why there is none.
 type Again = Result<Result<String, String>, Fault>;
-type Cases = Result<Vec<Case>, Fault>;
+type Repeats = Result<Vec<(Case, Repeat)>, Fault>;
 
 #[derive(Clone, Copy)]
 pub struct Others {
@@ -32,8 +33,8 @@ pub struct Others {
     /// it is a run of (MQ-5). Nothing, if nothing failed there.
     pub covers: fn(&View, run: &str, pull: u64) -> Result<Option<bool>, Fault>,
     /// What failed before for a pull request in the workflow of this run, or earlier in this very
-    /// run, and was not tried again by the steps that ended. `check` is one that the run just gave.
-    pub untried: fn(&View, run: &str, check: &str, pull: u64) -> Cases,
+    /// run, and what the run did with it. `check` is one that the run just gave.
+    pub repeated: fn(&View, run: &str, check: &str, pull: u64) -> Repeats,
     /// The runs on a version, by identifier.
     pub runs: fn(&View, repo: &str, commit: &str) -> Result<Vec<String>, Fault>,
 }
@@ -46,7 +47,7 @@ impl Default for Others {
             stop: |_, _, _| Ok(()),
             cost: |_, _, _| Ok(0),
             covers: |_, _, _| Ok(None),
-            untried: |_, _, _, _| Ok(vec![]),
+            repeated: |_, _, _, _| Ok(vec![]),
             runs: |_, _, _| Ok(vec![]),
         }
     }

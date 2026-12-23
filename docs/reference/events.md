@@ -961,12 +961,13 @@ An entry's priority changed, or it was put ahead of all others.
 
 ## queue.paused
 
-A merge queue was paused. It tests and merges nothing.
+A merge queue was paused. It tests and merges nothing until someone resumes it, or until the time given.
 
 | Field | Value | |
 |---|---|---|
 | `repo` | text |  |
 | `branch` | text |  |
+| `until` | number | Optional. |
 
 
 ## queue.removed
