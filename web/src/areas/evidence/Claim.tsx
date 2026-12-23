@@ -179,7 +179,7 @@ function Forms(p: About & { asking: Asking | undefined; close: () => void }) {
     edit: [
       t("Edit claim"),
       () => (
-        <Form op="evidence.edit_claim" {...done} input={(f) => ({ ...base, text: text(f, "text") })}>
+        <Form op="evidence.edit_claim" editing={`claim:${claim.id}`} {...done} input={(f) => ({ ...base, text: text(f, "text") })}>
           <TextField name="text" label={t("Claim")} hint={t("Matches that were accepted for the old words have to be accepted again.")} rows={3} defaultValue={claim.text} required />
         </Form>
       ),

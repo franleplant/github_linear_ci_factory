@@ -114,7 +114,7 @@ export function Organizations(p: Mine) {
                     {o.name}
                   </span>
                 </a>
-                <span className="mono muted">{o.org}</span>
+                <span className="row-end mono muted">{o.org}</span>
               </li>
             ))}
             {v.waiting.map((w) => (

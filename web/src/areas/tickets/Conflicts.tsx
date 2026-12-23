@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useRead } from "../../api/client";
 import type { Conflict } from "../../api/ops.gen";
 import { list, rich, t } from "../../text";
-import { Act, Loaded, Notice, Reference, Said, Section, Time, Who } from "../../ui";
+import { Act, By, Loaded, Notice, Reference, Said, Section, Time } from "../../ui";
 import { fieldNames } from "./Ticket";
 import { priorities } from "./state";
 
@@ -26,7 +26,7 @@ function OneConflict(p: { conflict: Conflict; withTicket: boolean }) {
     <li>
       {p.withTicket && <Reference subject={`ticket:${c.ticket}`} />}
       <p>
-        {rich("{who} set the {field} without a connection, {when}:", { who: <Who key="who" id={c.by} />, field: <bdi key="field">{name}</bdi>, when: <Time key="when" at={c.at} /> })}
+        {rich("{who} set the {field} without a connection, {when}:", { who: <By key="who" of={c.by} />, field: <bdi key="field">{name}</bdi>, when: <Time key="when" at={c.at} /> })}
       </p>
       <div className="held-back">{value(c)}</div>
       <p className="muted small">{c.field === "link" ? t("This link would close a circle.") : t("Someone else had changed it by then, so it was not taken.")}</p>

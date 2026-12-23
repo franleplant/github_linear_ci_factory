@@ -48,6 +48,9 @@ const READ = new Set(["label", "title", "placeholder", "alt", "aria-label", "ari
 const FIELD = new Set(["input", "select", "textarea", "TextField", "SelectField", "CheckField", "Picker", "ComboBox"]);
 const letters = (s: unknown): s is string => typeof s === "string" && /\p{L}{2}/u.test(s);
 
+/** Operations that replace something others can change too. */
+const EDITS = /^(?!account\.).*\.(set|change|update|edit|correct|rename)(_|$)/;
+
 export function check(code: string, file: string): { problems: string[]; texts: string[] } {
   const problems: string[] = [];
   const texts: string[] = [];
@@ -77,6 +80,10 @@ export function check(code: string, file: string): { problems: string[]; texts: 
     if (x.type === "JSXText" && letters(x.value)) raw(x, x.value);
     if (x.type === "JSXElement") {
       const name = (x.openingElement as { name: { name?: string } }).name.name ?? "";
+      const given = ((x.openingElement as Any).attributes as Any[]).map((a) => [String((a.name as Any)?.name), (a.value as Any | null)?.value] as const);
+      const op = given.find(([n]) => n === "op")?.[1];
+      if ((name === "Form" || name === "FormButton") && typeof op === "string" && EDITS.test(op) && !given.some(([n]) => n === "editing"))
+        say(x, `${op} changes what is there, so two people could overwrite each other. Say what it edits: editing="ticket:…".`);
       walk(x.openingElement, name);
       for (const c of x.children as Any[]) {
         if (c.type === "JSXExpressionContainer") shown(c.expression);
@@ -146,6 +153,9 @@ export function checkStyle(css: string, file: string): string[] {
   return problems;
 }
 
+/** What forms say they edit, such as `ticket:`, where it is written in the code. */
+export const edited = (code: string): string[] => [...code.matchAll(/\bediting=\{?[^"`>}]*["`]([a-z_]+:?)/g)].map((m) => m[1] ?? "");
+
 const root = join(import.meta.dirname, "..");
 const files = readdirSync(join(root, "src"), { recursive: true, withFileTypes: true })
   .filter((f) => f.isFile() && !f.name.endsWith(".gen.ts"))
@@ -154,10 +164,13 @@ const files = readdirSync(join(root, "src"), { recursive: true, withFileTypes: t
 if (process.argv[1] === import.meta.filename) {
   const problems: string[] = [];
   const texts = new Set<string>();
+  const subjects = new Map<string, string>();
   for (const path of files) {
     const file = relative(join(root, ".."), path);
     if (/\.tsx?$/.test(path)) {
-      const r = check(readFileSync(path, "utf8"), file);
+      const code = readFileSync(path, "utf8");
+      const r = check(code, file);
+      for (const s of edited(code)) subjects.set(s, file);
       problems.push(...r.problems);
       for (const x of r.texts) texts.add(x);
     } else if (path.endsWith(".css")) problems.push(...checkStyle(readFileSync(path, "utf8"), file));
@@ -165,11 +178,15 @@ if (process.argv[1] === import.meta.filename) {
   const crates = join(root, "../crates");
   // Not the simulation and the repository tasks, which nobody using Plumbline sees.
   for (const crate of readdirSync(crates).filter((c) => c !== "sim" && c !== "xtask"))
-    for (const f of readdirSync(join(crates, crate, "src"), { recursive: true }).map(String).filter((f) => f.endsWith(".rs")))
-      for (const text of sentences(readFileSync(join(crates, crate, "src", f), "utf8"))) {
+    for (const f of readdirSync(join(crates, crate, "src"), { recursive: true }).map(String).filter((f) => f.endsWith(".rs"))) {
+      const code = readFileSync(join(crates, crate, "src", f), "utf8");
+      for (const s of subjects.keys()) if (code.includes(`"${s}`)) subjects.delete(s);
+      for (const text of sentences(code)) {
         texts.add(text);
         for (const w of wordsIn(text)) problems.push(`crates/${crate}/src/${f}: ${w}`);
       }
+    }
+  for (const [s, file] of subjects) problems.push(`${file}: no event is about "${s}", so changes to it would not be noticed. Use the subject that the operation gives to tx.emit.`);
   for (const [op, { title, about }] of Object.entries(ops)) {
     texts.add(title);
     for (const w of [...wordsIn(title), ...wordsIn(about)]) problems.push(`operation ${op}: ${w}`);
