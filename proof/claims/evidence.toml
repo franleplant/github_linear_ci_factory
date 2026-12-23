@@ -288,6 +288,25 @@ check = "a_few_pieces_are_picked_each_with_a_reason"
 limits = "Reasons come from names, patterns and markings, so they can miss what only a reader would see."
 
 [[claim]]
+supports = ["EV-12"]
+claim = "Marked code that a change alters, removes or moves is always shown with its reason, though the change unmarks it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "marked_code_is_always_shown_and_owners_are_named"
+limits = "One change with one mark of each kind. At most 12 pieces are shown at first. The rest are listed with their reasons."
+completes = true
+
+[[claim]]
+supports = ["EV-18", "CODE-9", "CODE-10", "CODE-17"]
+claim = "Marks and owners are those of the branch a change goes into, and the owners of what it touches are named as affected."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "marked_code_is_always_shown_and_owners_are_named"
+limits = "One owner, who is a member. Services that a change affects are not worked out."
+
+[[claim]]
 supports = ["EV-18"]
 claim = "What a change affects is listed, with whether it can be taken back."
 level = "tested"
