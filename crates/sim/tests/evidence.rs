@@ -1041,3 +1041,25 @@ fn an_agent_does_not_accept_matches_of_one_it_added_or_changed() {
     l.ran(&Ran::new(again, Format::Kani, PASS));
     assert!(!says(&mut l, &c).2);
 }
+
+/// EV-5: the recording that a claim rests on comes before others, whatever they are called.
+#[test]
+fn the_recording_of_a_claim_is_shown_first() {
+    let (mut l, _, head) = lab();
+    let ada = l.ada.clone();
+    let film = |scene: &str, side: &str| {
+        json!({ "name": format!("{scene}, {side}"), "kind": "output", "ended": "passed",
+            "recording": { "scene": scene, "side": side, "text": "Paid 2" } })
+    };
+    let all: Vec<Value> = ["Browsing", "Paying"].iter().flat_map(|s| [film(s, "before"), film(s, "after")]).collect();
+    let made = json!({ "evidence": 1, "tool": "film", "results": all }).to_string();
+    l.ran(&Ran::new(head, Format::Evidence, &made));
+    let scenes = |l: &mut Lab| {
+        let page = l.view(&ada, "pull:1");
+        page["scenes"].as_array().unwrap().iter().map(|s| s["name"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    assert_eq!(scenes(&mut l), ["Browsing", "Paying"]);
+    let c = claim(&mut l, &ada, "A customer can pay");
+    link(&mut l, &ada, &c, "film/Paying, after");
+    assert_eq!(scenes(&mut l), ["Paying", "Browsing"]);
+}
