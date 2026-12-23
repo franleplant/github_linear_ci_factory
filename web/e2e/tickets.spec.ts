@@ -51,7 +51,7 @@ test("a person plans work, and an agent claims and finishes it over MCP while th
   await look(page);
   await say(page, "Under Open, Sam can see who is working on what.");
   await page.getByRole("link", { name: "Open" }).click();
-  await expect(page.getByText("In progress, Ada")).toBeVisible();
+  await expect(page.locator(".grouped").filter({ has: page.getByRole("heading", { name: "In progress" }) }).locator(".row")).toContainText("Ada");
   await page.screenshot({ path: "../evidence-out/tickets-open.png" });
   await say(page, "One person and one agent, on the same tickets, with the same rules.");
 });

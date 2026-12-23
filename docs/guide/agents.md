@@ -58,7 +58,32 @@ plumbline agents get-draft $DRAFT
 A task of its own needs no workflow. The agent can do no more for you than you could, and tells how it went.
 
 ```sh
-plumbline agents assign $TRIAGE "Find tickets about the same thing" --place team:core --dollars 0.2
+RUN=$(plumbline agents assign $TRIAGE "Find tickets about the same thing" --place team:core --dollars 0.2 --only id)
+```
+
+See how far it is, and read everything it was told, said and did. A task has one step, so its position is 0.
+
+```sh
+plumbline agents work $RUN 0
+plumbline agents transcript $RUN 0
+plumbline agents transcript $RUN 0 --search tickets
+```
+
+While it works, you can tell it something, or change what it may cost. This one has finished already, so both are refused:
+
+```sh
+plumbline agents tell $RUN 0 "Only look at open tickets."   # refused
+plumbline agents set-limit $RUN 0 1   # refused
+```
+
+## Answer what one asks
+
+An agent that needs a person asks in the discussion of its run. It gives options, says what each leads to and which it would take, and says what happens if nobody answers: it waits, it stops, or it takes an option that needs no approval. No answer is never an approval. While it waits it costs nothing.
+
+It asks whoever gave it the work, or else whoever answers for it. Anyone it asked can answer on the page of the run or in chat. This lists what is open.
+
+```sh
+plumbline decisions list
 ```
 
 ## Start from a ready-made one
@@ -105,6 +130,12 @@ plumbline agents accept-memory $TRIAGE k3f9a   # refused
 COMPARISON=$(plumbline agents compare $TRIAGE 1 2 --most 10 --only id)
 plumbline agents comparison $COMPARISON
 plumbline agents comparisons $TRIAGE
+```
+
+What the agents say of their own work can be wrong. A person who has read both can say which did a task better, and that counts instead:
+
+```sh
+plumbline agents judge $COMPARISON $RUN --better second   # refused
 ```
 
 ## Stop all of them at once

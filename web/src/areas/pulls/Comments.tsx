@@ -1,6 +1,7 @@
 // Comments on lines: what was said, whether it is settled, and what should be there instead (PR-10, PR-11).
 import { MessageSquarePlus } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { useLocation } from "react-router";
 import { useAct, useRead } from "../../api/client";
 import type { Line, MessageShown, PullRequest, PullThreadView } from "../../api/ops.gen";
 import { plural, t } from "../../text";
@@ -57,23 +58,28 @@ export const partOfThread = (x: PullThreadView): string | undefined => {
   return `${x.on.path}:${s}${from}-${s}${to}`;
 };
 
+/** The address of a comment in its pull request. That of a reply is the same with its own id behind it. */
+const partOf = (thread: string): string => `comment-${thread}`;
+
 function Words(p: { m: MessageShown | undefined }) {
   if (!p.m) return <p className="muted">{t("What was said is not available.")}</p>;
   if (p.m.deleted_by) return <p className="muted">{t("This was deleted.")}</p>;
   return <Said text={p.m.text} lines />;
 }
 
-export function Replies(p: { thread: string }) {
+function Replies(p: { pull: number; thread: string }) {
   const read = useRead("chat.read", { conversation: `thread:${p.thread}` });
   return (
     <>
       {read.data?.messages.map((m) => (
-        <div key={m.id} className="reply">
-          <p className="pulls-byline">
-            <By of={{ member: m.by, ...(m.client ? { client: m.client } : {}), ...(m.run ? { run: m.run } : {}) }} /> <Time at={m.at} />
-          </p>
-          <Words m={m} />
-        </div>
+        <Anchored key={m.id} subject={`pull:${p.pull}`} part={`${partOf(p.thread)}.${m.id}`} label={t("reply")}>
+          <div className="reply">
+            <p className="pulls-byline">
+              <By of={{ member: m.by, ...(m.client ? { client: m.client } : {}), ...(m.run ? { run: m.run } : {}) }} /> <Time at={m.at} />
+            </p>
+            <Words m={m} />
+          </div>
+        </Anchored>
       ))}
     </>
   );
@@ -107,7 +113,8 @@ function Suggested(p: { pull: PullRequest; thread: PullThreadView }) {
 export function ThreadBox(p: { pull: PullRequest; thread: PullThreadView; comments: Comments; away?: boolean; children?: ReactNode }) {
   const { pull, thread: x } = p;
   const m = p.comments.message(x.id);
-  const [open, setOpen] = useState(!x.resolved);
+  const asked = decodeURIComponent(useLocation().hash.slice(1)).split(".")[0] === partOf(x.id);
+  const [open, setOpen] = useState(!x.resolved || asked);
   const [replying, setReplying] = useState(false);
   const which = { pull: pull.id, thread: x.id };
   if (!open)
@@ -119,7 +126,7 @@ export function ThreadBox(p: { pull: PullRequest; thread: PullThreadView; commen
       </button>
     );
   return (
-    <Anchored subject={`pull:${pull.id}`} part={`comment-${x.id}`} label={t("comment")}>
+    <Anchored subject={`pull:${pull.id}`} part={partOf(x.id)} label={t("comment")}>
       <article className="thread" data-program={!x.by_person} aria-label={t("Comment")}>
         <p className="pulls-byline">
           <By of={x.by} />
@@ -135,7 +142,7 @@ export function ThreadBox(p: { pull: PullRequest; thread: PullThreadView; commen
         {p.children}
         <Words m={m} />
         <Suggested pull={pull} thread={x} />
-        <Replies thread={x.id} />
+        <Replies pull={pull.id} thread={x.id} />
         {replying ? (
           <Form
             op="chat.post"

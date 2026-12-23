@@ -124,10 +124,12 @@ function Thread(p: { subject: string; comment: DocComment; here: string | undefi
           <ul className="replies">
             {c.replies.map((r) => (
               <li key={`${r.at} ${r.by.member} ${r.text}`}>
-                <Said text={r.text} lines />
-                <p className="muted small by">
-                  <By of={r.by} /> <Time at={r.at} />
-                </p>
+                <Anchored subject={p.subject} part={`${c.id}.${r.at}`} label={t("reply")}>
+                  <Said text={r.text} lines />
+                  <p className="muted small by">
+                    <By of={r.by} /> <Time at={r.at} />
+                  </p>
+                </Anchored>
               </li>
             ))}
           </ul>

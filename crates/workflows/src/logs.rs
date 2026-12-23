@@ -174,6 +174,13 @@ impl Command for Say {
                 place: Some(doing.run.place.clone()),
                 ..StepLog::default()
             });
+            // Written by the runner itself, in brackets of their own (FAC-15). A program can write the
+            // same, which only makes someone look at it.
+            // Told also when the log is full, so that filling it first hides nothing.
+            if i.part >= log.parts && i.text.lines().any(|l| l.contains("[Blocked a connection to ")) {
+                let e = Blocked { run: a.run.clone(), at: a.at, item: a.item };
+                tx.emit(&doing.run.place, &run_subject(&a.run), &e)?;
+            }
             if i.part < log.parts || i.text.is_empty() || log.cut {
                 return Ok(Said { parts: log.parts });
             }

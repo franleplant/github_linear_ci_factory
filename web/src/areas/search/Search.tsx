@@ -20,6 +20,7 @@ const kinds = (): [string, string][] => [
   ["decision", t("Decisions")],
   ["claim", t("Claims and evidence")],
   ["release", t("Releases")],
+  ["deployment", t("Deployments")],
   ["project", t("Projects")],
   ["initiative", t("Initiatives")],
   ["document", t("Documents")],
@@ -196,10 +197,11 @@ function Finding() {
     );
   // What is typed is in the address once whoever types it pauses.
   const typed = useDeferredValue(text);
+  const pause = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
     if (typed === get("q")) return;
-    const timer = setTimeout(() => set("q", typed), 180);
-    return () => clearTimeout(timer);
+    pause.current = setTimeout(() => set("q", typed), 180);
+    return () => clearTimeout(pause.current);
   }, [typed]);
   // Someone went back, or came here again from the command menu.
   const inAddress = get("q");
@@ -265,7 +267,13 @@ function Finding() {
           <Choose label={t("When it changed")} all={t("Any time")} value={asked.days} options={times()} onChange={(v) => set("days", v)} />
         </div>
         {/* The address has it at once. Later, that would lead back here from the answer. */}
-        <AskThis question={text} onAsk={() => text !== get("q") && set("q", text)} />
+        <AskThis
+          question={text}
+          onAsk={() => {
+            clearTimeout(pause.current);
+            if (text !== get("q")) set("q", text);
+          }}
+        />
       </search>
       {asks ? (
         <>

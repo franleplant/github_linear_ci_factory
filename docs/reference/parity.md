@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-537 views and actions. 500 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+543 views and actions. 506 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -279,7 +279,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Answer | chat | `decisions_answer` | `plumbline decisions answer` |
 | Ask for a decision | chat | `decisions_ask` | `plumbline decisions ask` |
 | Decision | chat | `decisions_get` | `plumbline decisions get` |
-| Decisions | chat | `decisions_list` | `plumbline decisions list` |
+| Decisions | chat, tickets | `decisions_list` | `plumbline decisions list` |
 | Withdraw | chat | `decisions_withdraw` | `plumbline decisions withdraw` |
 
 ## deployments
@@ -328,7 +328,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Evidence of a run or ticket | evidence | `evidence_about` | `plumbline evidence about` |
+| Evidence behind something | evidence | `evidence_about` | `plumbline evidence about` |
 | Accept match | evidence | `evidence_accept_match` | `plumbline evidence accept-match` |
 | Accept report against claim | evidence | `evidence_accept_report` | `plumbline evidence accept-report` |
 | Accept weakened check | evidence | `evidence_accept_warning` | `plumbline evidence accept-warning` |
@@ -362,6 +362,17 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Discard upload | Not on screen | `files_discard` | `plumbline files discard` |
 | File | Not on screen | `files_get` | `plumbline files get` |
 | Upload file | Not on screen | `files_put` | `plumbline files put` |
+
+## flags
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Accept a repaired version | agents | `flags_accept` | `plumbline flags accept` |
+| Decide about a flag | agents | `flags_decide` | `plumbline flags decide` |
+| Flag | agents | `flags_get` | `plumbline flags get` |
+| Flags on the work of agents | agents | `flags_list` | `plumbline flags list` |
+| Change what is watched for | agents | `flags_watch` | `plumbline flags watch` |
+| What is watched for | agents | `flags_watched` | `plumbline flags watched` |
 
 ## home
 
@@ -473,7 +484,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Close preview | workflows | `previews_close` | `plumbline previews close` |
 | Enter preview | Not on screen | `previews_enter` | `plumbline previews enter` |
 | Preview | workflows | `previews_get` | `plumbline previews get` |
-| Previews | workflows | `previews_list` | `plumbline previews list` |
+| Previews | evidence, workflows | `previews_list` | `plumbline previews list` |
 | Start preview again | workflows | `previews_start_again` | `plumbline previews start-again` |
 
 ## programs
@@ -538,10 +549,10 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | New pull request | pulls | `pulls_create` | `plumbline pulls create` |
 | Changed lines | pulls | `pulls_diff` | `plumbline pulls diff` |
 | Edit pull request | pulls | `pulls_edit` | `plumbline pulls edit` |
-| Pull request | pulls, queue | `pulls_get` | `plumbline pulls get` |
+| Pull request | agents, pulls, queue | `pulls_get` | `plumbline pulls get` |
 | Ask an agent | pulls | `pulls_hand_over` | `plumbline pulls hand-over` |
 | History | pulls | `pulls_history` | `plumbline pulls history` |
-| Pull requests | evidence, pulls, queue | `pulls_list` | `plumbline pulls list` |
+| Pull requests | evidence, pulls, queue, tickets | `pulls_list` | `plumbline pulls list` |
 | Mark as viewed | pulls | `pulls_mark_viewed` | `plumbline pulls mark-viewed` |
 | Merge | pulls | `pulls_merge` | `plumbline pulls merge` |
 | Show to everyone | pulls | `pulls_promote_comment` | `plumbline pulls promote-comment` |
@@ -609,7 +620,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Files of a run | workflows | `runs_files` | `plumbline runs files` |
 | Run | agents, workflows | `runs_get` | `plumbline runs get` |
 | Who can fix it | workflows | `runs_helpers` | `plumbline runs helpers` |
-| Runs | workflows | `runs_list` | `plumbline runs list` |
+| Runs | tickets, workflows | `runs_list` | `plumbline runs list` |
 | Log | workflows | `runs_log` | `plumbline runs log` |
 | Open terminal | workflows | `runs_open_terminal` | `plumbline runs open-terminal` |
 | Pause run | agents, workflows | `runs_pause` | `plumbline runs pause` |
@@ -795,6 +806,9 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Accept change to rules. Accepts exactly one change to a file that decides what automation may do, such as a workflow that asks for more than it had. A person who manages the repository has to do this. Until then the earlier version stays in force.
 - Transfer repository. Makes a code with which someone in another organization can take a repository over, within 7 days. Once they do, it is theirs: code, branches, releases and rules move, old addresses lead there, and nobody here can change it. Pull requests and tickets stay here, and open pull requests are closed.
 - Take over repository. Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here.
+- Accept a repaired version. After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. Any other version stays held.
+- Decide about a flag. Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.
+- Change what is watched for. Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.
 - Accept commits from outside. Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.
 - Accept change to rules. Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.
 - Show to everyone. Puts a comment by a program or agent among those of people, with your name on it.
@@ -815,8 +829,6 @@ An agent cannot do these. It is told what is needed and given a link for the per
 | `/connections/{org}/{connection}` | A connected service says that something happened there. It signs what it sends. | Only the service itself can sign it. An agent reads what arrived with connections_get. |
 | `/machines/{org}/files` | A machine keeps a file or cache of the step it is running. | Only a machine that holds the step can use it, with its own key. An agent reads what was kept from the run. |
 | `/machines/{org}/files/{file}` | A machine gets a file or cache that its step uses. | Only a machine that holds the step can use it, with its own key. An agent reads what was kept from the run. |
-| `/sign-in/{org}` | Signs a person in, in their browser. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
-| `/sign-out` | Forgets the browser's sign-in. | Nothing to do: an agent is not signed in between requests. |
 | `/.well-known/oauth-protected-resource/mcp/{org}` | Tells a program where to ask for access. | The same: programs read it by themselves. |
 | `/.well-known/oauth-authorization-server/oauth/{org}` | Tells a program how to ask for access. | The same: programs read it by themselves. |
 | `/oauth/{org}/authorize` | Takes a person to the page where they decide about a program. | programs_review and programs_approve do what that page does. |

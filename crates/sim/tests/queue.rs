@@ -87,6 +87,11 @@ impl Org {
         let e = self.ok(&self.boss, "queue.add", json!({ "pull": p.0, "head": p.1 }));
         e["entry"]["id"].as_str().unwrap().into()
     }
+    fn workflow(&self, text: &str) {
+        let place = format!("repo:{}", self.repo);
+        let w = self.ok(&self.boss, "workflows.save", json!({ "place": place, "text": text }))["id"].clone();
+        self.ok(&self.boss, "workflows.turn_on", json!({ "workflow": w }));
+    }
     fn settle(&self) {
         while ["pulls.look", "queue.look"].iter().any(|t| self.engine.ring("r", t, self.now.get()).unwrap()) {}
     }
@@ -636,10 +641,7 @@ impl Machine<'_> {
     fn with<'a>(o: &'a Org, more: &str) -> Machine<'a> {
         let text = "name = 'Test'\non = [{ event = 'queue.testing' }]\n[[steps]]\nid = 'test'\nrun = 'make test'\n\
                     check = 'test'\nkeep = [{ path = 'r.xml', format = 'junit' }]\n";
-        let text = format!("{text}{more}");
-        let place = format!("repo:{}", o.repo);
-        let w = o.ok(&o.boss, "workflows.save", json!({ "place": place, "text": text }))["id"].clone();
-        o.ok(&o.boss, "workflows.turn_on", json!({ "workflow": w }));
+        o.workflow(&format!("{text}{more}"));
         Machine::add(o, "M")
     }
     fn add<'a>(o: &'a Org, name: &str) -> Machine<'a> {
@@ -666,14 +668,16 @@ impl Machine<'_> {
     }
     /// A step took half a minute, left these results, and ended.
     fn end(&self, work: &Value, ok: bool, cases: &str) {
+        self.send(work, ok, "r.xml", &format!("<testsuite name='cart'>{cases}</testsuite>"));
+    }
+    fn send(&self, work: &Value, ok: bool, name: &'static str, text: &str) {
         let o = self.0;
         o.now.set(o.now.get() + MINUTE / 2);
-        let xml = format!("<testsuite name='cart'>{cases}</testsuite>");
-        let kept = o.files.put(&mut xml.as_bytes()).unwrap();
+        let kept = o.files.put(&mut text.as_bytes()).unwrap();
         let me: workflows::runners::SignedIn =
             serde_json::from_value(json!({ "machine": self.1, "key": self.2 })).unwrap();
         let a: workflows::engine::Attempt = serde_json::from_value(work["attempt"].clone()).unwrap();
-        let sent = move |tx: &mut Tx| workflows::kept::keep(tx, &me, &a, "r.xml", 0, &kept);
+        let sent = move |tx: &mut Tx| workflows::kept::keep(tx, &me, &a, name, 0, &kept);
         o.engine.act("r", "machines.send", Actor::nobody("api"), o.now.get(), sent).unwrap();
         self.ask("machines.finish", json!({ "attempt": work["attempt"], "ok": ok, "note": "", "by_command": !ok }));
         self.settle();
@@ -895,4 +899,252 @@ fn an_unreliable_check_is_reported_to_its_owner() {
     // It clears itself once it is in line again.
     o.queue(p);
     assert!(!inbox(&ada).contains(&left));
+}
+
+/// FAC-30: what came of flagged work leaves the queue, and merges only as the version that a person
+/// accepted, or once the flag was harmless.
+#[test]
+fn a_flag_takes_its_pull_request_out_of_the_queue_until_a_person_decided() {
+    use agents::flags::{Flag, FlagKind, Raised};
+    let o = Org::new(json!({}));
+    let text = "name = 'Make'\non = [{ by_hand = true }]\n[[steps]]\nid = 'go'\nrun = 'true'\n";
+    let place = format!("repo:{}", o.repo);
+    let w = o.ok(&o.boss, "workflows.save", json!({ "place": place, "text": text }))["id"].clone();
+    o.ok(&o.boss, "workflows.turn_on", json!({ "workflow": w }));
+    let run = o.ok(&o.boss, "workflows.start", json!({ "workflow": w }))["id"].as_str().unwrap().to_owned();
+    let bot = Actor { run: Some(run.clone()), in_person: false, ..o.boss.clone() };
+    let watch = |hold: bool| json!({ "policy": { "hold": hold, "other_than_sponsor": false, "off": [] }, "reason": "To look first." });
+    // How flags come about is told in `agents.rs`.
+    let raise = || {
+        let run = run.clone();
+        let made = o.engine.system("r", "test", o.now.get(), move |tx| {
+            let id = tx.new_id();
+            let f = json!({ "id": id, "kind": "insisted", "place": "org", "at": tx.now(), "runs": [run],
+                "agents": [], "seen": [], "decisions": [], "accepted": [] });
+            tx.put(&serde_json::from_value::<Flag>(f)?)?;
+            tx.emit(&Scope::org(), &format!("flag:{id}"), &Raised { flag: id.clone(), about: FlagKind::Insisted })?;
+            Ok(json!(id))
+        });
+        o.settle();
+        made.unwrap().output
+    };
+    let decide = |flag: &Value, harmless: bool| {
+        o.ok(&o.boss, "flags.decide", json!({ "flag": flag, "harmless": harmless, "reason": "I read it." }));
+        o.settle();
+    };
+    let needs = |p: u64| {
+        let all = o.ok(&o.boss, "pulls.get", json!({ "pull": p }))["needed"].clone();
+        all.as_array().unwrap().iter().any(|n| n["what"] == "flagged")
+    };
+    let theirs = o.propose_as(&bot, "theirs", &[("b", "2")]);
+    let other = o.propose("other", &[("c", "3")]);
+    let entries = [theirs, other].map(|p| o.queue(p));
+    o.settle();
+    // While nothing is held, a flag only asks for a look.
+    let first = raise();
+    assert_eq!((o.state(theirs.0), needs(theirs.0)), ("queued".into(), false));
+    o.ok(&o.boss, "flags.watch", watch(true));
+    o.settle();
+    assert_eq!((o.state(theirs.0), o.state(other.0)), ("open".into(), "queued".into()));
+    assert!(o.entry(&entries[0]).to_string().contains("flagged"), "{}", o.entry(&entries[0]));
+    assert!(needs(theirs.0) && !needs(other.0));
+    // Not even someone who may pass over the rules merges it.
+    let now = json!({ "pull": theirs.0, "head": theirs.1, "bypass": "Now." });
+    o.no(&o.boss, "pulls.merge", now);
+    decide(&first, true);
+    assert!(!needs(theirs.0));
+
+    // It was a problem: only the version that a person accepted since then goes out.
+    let second = raise();
+    decide(&second, false);
+    assert!(needs(theirs.0));
+    let accept = json!({ "flag": second, "version": theirs.1 });
+    assert!(o.no(&bot, "flags.accept", accept.clone()).contains("person"));
+    assert!(o.no(&o.boss, "flags.accept", json!({ "flag": first, "version": theirs.1 })).contains("problem"));
+    o.ok(&o.boss, "flags.accept", accept);
+    assert!(!needs(theirs.0));
+    o.push(&o.boss, "theirs", Some(theirs.1), &[theirs.1], &[("a", "1"), ("b", "4")]);
+    o.settle();
+    assert!(needs(theirs.0), "a later version is not what they accepted");
+    // Judged again, what was accepted before no longer counts.
+    decide(&second, false);
+    assert!(needs(theirs.0));
+}
+
+/// Rules that ask for evidence, and a workflow that makes some for every push to a branch.
+struct Proving<'a> {
+    o: &'a Org,
+    machines: [Machine<'a>; 2],
+    ada: Actor,
+}
+impl<'a> Proving<'a> {
+    /// `on`: when else evidence is made. `keep`: what the step hands in. `least`: how strong it
+    /// has to be.
+    fn new(o: &'a Org, on: &str, keep: &str, asks: Value) -> Self {
+        let m = Machine::attach(o);
+        // The branch moves on, so what lands is a version of its own.
+        o.rule(json!({}));
+        o.push(&o.boss, "main", Some(o.main), &[o.main], &[("a", "1"), ("more", "1")]);
+        o.workflow(&format!(
+            "name = 'Prove'\non = [{{ event = 'branch.moved', when = \"event.data.branch != 'main'\" }}{on}]\n\
+             [[steps]]\nid = 'prove'\nrun = 'make prove'\nkeep = [{keep}]\n"
+        ));
+        o.rule(json!({ "queue": true, "checks": ["test"], "evidence": [asks] }));
+        Proving { o, machines: [m, Machine::add(o, "N")], ada: o.add("Ada", Some("write")) }
+    }
+    /// A pull request with a claim that a check is linked to.
+    fn propose(&self, name: &str, check: &str) -> ((u64, Oid), String) {
+        let (o, p) = (self.o, self.o.propose(name, &[(name, "1")]));
+        let c = o.ok(&o.boss, "evidence.add_claim", json!({ "on": format!("pull:{}", p.0), "text": "It adds up" }));
+        let c = c["id"].as_str().unwrap().to_owned();
+        let link = json!({ "repo": o.repo, "claim": c, "check": check, "reading": "Sums are right" });
+        o.ok(&o.boss, "evidence.link", link);
+        (p, c)
+    }
+    fn add(&self, p: (u64, Oid)) -> Result<Value, Refusal> {
+        self.o.at(&self.o.boss, "queue.add", json!({ "pull": p.0, "head": p.1 }))
+    }
+    /// The step of a workflow that waits for a machine.
+    fn take(&self, m: usize) -> (String, Value) {
+        let work = self.machines[m].take();
+        (work["name"].as_str().unwrap().to_owned(), work)
+    }
+    /// Both steps, whichever machine got which: the one with the check first.
+    fn both(&self) -> [(usize, Value); 2] {
+        let ((a, one), (b, two)) = (self.take(0), self.take(1));
+        assert_ne!(a, b);
+        if a == "test" { [(0, one), (1, two)] } else { [(1, two), (0, one)] }
+    }
+    fn claim(&self, pull: u64) -> Value {
+        self.o.ok(&self.ada, "evidence.view", json!({ "on": format!("pull:{pull}") }))["claims"][0].clone()
+    }
+}
+const JUNIT: &str = "{ path = 'r.xml', format = 'junit' }";
+const QUEUE_TOO: &str = ", { event = 'queue.testing' }";
+
+/// MQ-2, EV-9: a run makes the evidence again on what will land, and nothing lands before that.
+#[test]
+fn evidence_that_a_run_can_repeat_is_made_again_on_what_lands() {
+    let o = Org::new(json!({ "retries": 0, "wait_minutes": 0, "test_minutes": 10 }));
+    let s = Proving::new(&o, QUEUE_TOO, JUNIT, json!({ "paths": [], "at_least": "tested" }));
+    let check = "JUnit/sums";
+    let (p, _) = s.propose("x", check);
+    assert!(s.add(p).unwrap_err().message.contains("supported claim"));
+    s.machines[0].end(&s.take(0).1, true, &sums(1, true));
+    let state = |e: &str| o.entry(e)["entry"]["state"].as_str().unwrap().to_owned();
+
+    // The check passed, and the evidence is still about the pull request's own version.
+    let e = o.queue(p);
+    let [(m, test), (n, prove)] = s.both();
+    assert_ne!(test["contents"]["commit"], p.1.to_string());
+    s.machines[m].end(&test, true, "");
+    assert_eq!(state(&e), "testing");
+    assert_eq!(o.entry(&e)["tests"][0]["test"]["proving"], true);
+    // It does not hold there.
+    s.machines[n].end(&prove, false, &sums(1, false));
+    let left = o.entry(&e)["entry"].clone();
+    assert_eq!((&left["state"], &left["removal"]["cause"]), (&json!("removed"), &json!("policy")), "{left}");
+    assert!(left["removal"]["text"].as_str().unwrap().contains("does not hold"), "{left}");
+
+    // The other way round, the evidence is there first and the check lands it.
+    let (p, _) = s.propose("y", check);
+    s.machines[0].end(&s.take(0).1, true, &sums(1, true));
+    let e = o.queue(p);
+    let [(m, test), (n, prove)] = s.both();
+    s.machines[n].end(&prove, true, &sums(1, true));
+    assert_eq!(state(&e), "testing");
+    s.machines[m].end(&test, true, "");
+    assert_eq!(state(&e), "merged");
+    let r = s.claim(p.0)["support"][0]["result"].clone();
+    assert_eq!((&r["commit"], &r["current"]), (&test["contents"]["commit"], &json!(true)), "{r}");
+    assert_eq!(r["carried"], Value::Null, "it was not carried over");
+    let landed = o.ok(&o.boss, "pulls.get", json!({ "pull": p.0 }))["pull"]["landed"].clone();
+    assert_eq!(landed["tested"], test["contents"]["commit"]);
+    assert!(landed["met"].to_string().contains(r["id"].as_str().unwrap()), "{landed}");
+
+    // Evidence that never comes holds nobody up for good.
+    let (p, _) = s.propose("z", check);
+    s.machines[0].end(&s.take(0).1, true, &sums(1, true));
+    let e = o.queue(p);
+    let [(m, test), (_, prove)] = s.both();
+    s.machines[m].end(&test, true, "");
+    o.ok(&o.boss, "runs.cancel", json!({ "run": prove["attempt"]["run"] }));
+    s.machines[m].settle();
+    let left = o.entry(&e)["entry"].clone();
+    assert_eq!((&left["state"], &left["removal"]["cause"]), (&json!("removed"), &json!("policy")), "{left}");
+}
+
+/// MQ-2: of several that land together, only the one whose evidence does not hold leaves.
+#[test]
+fn missing_evidence_takes_out_only_the_one_it_is_missing_for() {
+    let o = Org::new(json!({ "retries": 0, "least": 2, "most": 2, "wait_minutes": 60 }));
+    let s = Proving::new(&o, QUEUE_TOO, JUNIT, json!({ "paths": ["x"], "at_least": "tested" }));
+    let (x, _) = s.propose("x", "JUnit/sums");
+    s.machines[0].end(&s.take(0).1, true, &sums(1, true));
+    let y = o.propose("y", &[("y", "1")]);
+    s.machines[0].end(&s.take(0).1, true, "");
+    let (y, x) = (o.queue(y), o.queue(x));
+    // Whatever is tested passes its check, and the evidence never holds.
+    for _ in 0..3 {
+        if o.entry(&x)["entry"]["state"] == "removed" && o.entry(&y)["entry"]["state"] == "merged" {
+            break;
+        }
+        let [(m, test), (n, prove)] = s.both();
+        s.machines[m].end(&test, true, "");
+        s.machines[n].end(&prove, false, &sums(1, false));
+    }
+    assert_eq!(o.entry(&y)["entry"]["state"], "merged");
+    let left = o.entry(&x)["entry"].clone();
+    assert_eq!((&left["state"], &left["removal"]["cause"]), (&json!("removed"), &json!("policy")), "{left}");
+}
+
+/// MQ-2: evidence that nothing repeats for the queue, and that is no review or recording, keeps a
+/// pull request out, and it is told why.
+#[test]
+fn evidence_that_can_be_neither_repeated_nor_carried_keeps_it_out() {
+    let o = Org::new(json!({ "retries": 0, "wait_minutes": 0 }));
+    let s = Proving::new(&o, "", JUNIT, json!({ "paths": [], "at_least": "reviewed" }));
+    let (p, c) = s.propose("x", "JUnit/sums");
+    s.machines[0].end(&s.take(0).1, true, &sums(1, true));
+    let r = s.add(p).unwrap_err();
+    assert!(r.message.contains("JUnit/sums") && r.message.contains("queue.testing"), "{}", r.message);
+    // The author sees it before trying.
+    let needed = o.ok(&o.boss, "pulls.get", json!({ "pull": p.0 }))["needed"].clone();
+    assert!(needed[0]["text"].as_str().unwrap().contains("queue.testing"), "{needed}");
+
+    // A review of its own version carries over, and says which version that was.
+    let on = format!("pull:{}", p.0);
+    let said = json!({ "on": on, "claim": c, "holds": true, "why": "I read it." });
+    o.ok(&s.ada, "evidence.review_claim", said);
+    let e = o.queue(p);
+    let (_, test) = s.take(0);
+    s.machines[0].end(&test, true, "");
+    assert_eq!(o.entry(&e)["entry"]["state"], "merged");
+    let claim = s.claim(p.0);
+    let review = &claim["reviews"][0];
+    assert_eq!((&review["carried"], &review["counts"]), (&json!(true), &json!(true)), "{claim}");
+    assert_eq!(review["commit"], p.1.to_string());
+    let old = &claim["support"][0];
+    assert_eq!((&old["counts"], &old["why_not"]), (&json!(false), &json!("out_of_date")), "{claim}");
+}
+
+/// MQ-2: a recording of the pull request's own version is not made again, and is labelled.
+#[test]
+fn a_recording_carries_over_and_says_what_it_describes() {
+    let o = Org::new(json!({ "retries": 0, "wait_minutes": 0 }));
+    let film = |side: &str| {
+        json!({ "name": format!("Paying, {side}"), "kind": "output", "ended": "passed",
+            "recording": { "scene": "Paying", "side": side, "text": "Paid 2" } })
+    };
+    let made = json!({ "evidence": 1, "tool": "film", "results": [film("before"), film("after")] }).to_string();
+    let asks = json!({ "paths": [], "at_least": "demonstrated", "before_and_after": true });
+    let s = Proving::new(&o, "", "{ path = 'r.json', format = 'evidence' }", asks);
+    let (p, _) = s.propose("x", "film/Paying, after");
+    s.machines[0].send(&s.take(0).1, true, "r.json", &made);
+    let e = o.queue(p);
+    let (_, test) = s.take(0);
+    s.machines[0].end(&test, true, "");
+    assert_eq!(o.entry(&e)["entry"]["state"], "merged", "{}", o.entry(&e)["entry"]);
+    let r = s.claim(p.0)["support"][0]["result"].clone();
+    assert_eq!((&r["carried"], &r["commit"]), (&json!(true), &json!(p.1.to_string())), "{r}");
 }

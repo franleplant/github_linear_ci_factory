@@ -1,5 +1,5 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { org, signOut, singleSignOn, useRead, whenPersonNeeded } from "../api/client";
+import { useEffect, useRef, useState } from "react";
+import { org, singleSignOn, useRead, whenPersonNeeded } from "../api/client";
 import { t } from "../text";
 import { Dialog, Loaded } from "../ui";
 import { PasswordSteps } from "./password";
@@ -44,24 +44,13 @@ function Provider(p: { name: string }) {
 }
 
 function Ways(p: { onDone: () => void }) {
-  const devices = useRead("account.devices", {});
   const me = useRead("account.me", {});
   const [password, setPassword] = useState(false);
   // An organization's word for who someone is opens nothing but that organization.
   if (me.error?.refusal.code === "forbidden") return <Provider name={org()} />;
-  const token: ReactNode = (
-    <div className="step">
-      <p>{t("You signed in with an access token, and this needs you in person. Sign out, and sign in with your own account.")}</p>
-      <button type="button" className="button primary" onClick={() => void signOut().then(() => location.reload())}>
-        {t("Sign out")}
-      </button>
-    </div>
-  );
-  if (me.error?.refusal.code === "conflict") return token;
   return (
     <Loaded read={me}>
       {(account) => {
-        if (devices.data && !devices.data.some((d) => d.this)) return token;
         const other = account.password && (
           <button type="button" className="button" onClick={() => setPassword(true)}>
             {t("Use a password")}

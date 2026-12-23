@@ -1,4 +1,5 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
+import { ChevronDown } from "lucide-react";
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { t } from "../text";
 import { Repeated, useCommand } from "./commands";
@@ -73,14 +74,55 @@ export function Row(p: { to?: string; id?: string; title: string; lead?: ReactNo
   );
 }
 
+type TabShown = { to: string; name: string; count?: number | undefined; /** Opened now and then. It waits behind "More", unless it is the one that is open. */ rare?: boolean };
 /** Views of the same thing. Each has its own address. */
-export function Tabs(p: { label: string; at: string; tabs: { to: string; name: string; count?: number | undefined }[] }) {
+export function Tabs(p: { label: string; at: string; tabs: TabShown[] }) {
+  const rare = p.tabs.filter((x) => x.rare && x.to !== p.at);
   return (
     <nav className="tabs" aria-label={p.label}>
-      {p.tabs.map((x) => (
-        <Tab key={x.to} {...x} here={x.to === p.at} />
-      ))}
+      {p.tabs
+        .filter((x) => !rare.includes(x))
+        .map((x) => (
+          <Tab key={x.to} {...x} here={x.to === p.at} />
+        ))}
+      {rare.length > 0 && <Rare tabs={rare} />}
     </nav>
+  );
+}
+/** On a phone they follow the others, because that bar scrolls anyway. */
+function Rare(p: { tabs: TabShown[] }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+  return (
+    <div
+      ref={box}
+      className="tabs-rare"
+      data-open={open}
+      onBlur={(e) => e.relatedTarget && !box.current?.contains(e.relatedTarget) && setOpen(false)}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !open) return;
+        e.stopPropagation();
+        setOpen(false);
+        box.current?.querySelector("button")?.focus();
+      }}
+    >
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+        {t("More")} <ChevronDown aria-hidden="true" />
+      </button>
+      {/* A tab that was chosen leaves this list, and the list closes with the focus. */}
+      <div id={id} onClick={() => setOpen(false)}>
+        {p.tabs.map((x) => (
+          <Tab key={x.to} {...x} here={false} />
+        ))}
+      </div>
+    </div>
   );
 }
 /** Also in the command menu, unless it is the one being shown. */

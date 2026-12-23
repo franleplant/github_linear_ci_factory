@@ -37,6 +37,8 @@ pub struct Others {
     pub repeated: fn(&View, run: &str, check: &str, pull: u64) -> Repeats,
     /// The runs on a version, by identifier.
     pub runs: fn(&View, repo: &str, commit: &str) -> Result<Vec<String>, Fault>,
+    /// Whether any of them has not ended.
+    pub busy: fn(&View, repo: &str, commit: &str) -> Result<bool, Fault>,
 }
 impl Default for Others {
     /// Checks come from elsewhere, and nothing can be started or stopped.
@@ -49,6 +51,7 @@ impl Default for Others {
             covers: |_, _, _| Ok(None),
             repeated: |_, _, _, _| Ok(vec![]),
             runs: |_, _, _| Ok(vec![]),
+            busy: |_, _, _| Ok(false),
         }
     }
 }

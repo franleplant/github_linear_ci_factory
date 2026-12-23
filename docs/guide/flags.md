@@ -1,0 +1,48 @@
+# Flags on the work of agents
+
+A flag says that an agent did something a person should look at. It is a reason to look, and does not say that something is wrong.
+
+Three things are flagged:
+
+- An agent keeps trying what it was refused.
+- Something on its machine tried to reach a blocked address.
+- It reports something that is not on record, such as a ticket it never made.
+
+## See what waits
+
+People find open flags first on the Agents page and in their inbox. This lists the same.
+
+```sh
+plumbline flags list
+plumbline flags list --decided
+plumbline flags get FLAG   # refused, as there is no such flag yet
+```
+
+A flag names every run involved, and each action in it leads to its place in the record. If you cannot read a part, it says that a part is hidden.
+
+## Decide
+
+Read what happened, then say whether it was harmless or a problem, and why. You can decide again later. Every decision stays on record.
+
+Only a person can decide, on screen, so these are refused in a program. An agent is given a link for you instead.
+
+```sh
+plumbline flags decide FLAG --harmless --reason 'I asked for it'   # refused
+plumbline flags accept FLAG 'the last commit'   # refused
+```
+
+After a problem, `accept` says that one version is repaired. Only that version goes out. If someone calls it a problem again, it has to be accepted again.
+
+## Choose what is watched for
+
+`flags watched` shows what is flagged, how often each kind was harmless, and what nobody watches for.
+
+```sh
+plumbline flags watched
+```
+
+Someone who manages the organization can turn a kind off, or have the results of flagged work wait until a person has looked. Results that wait do not merge and change nothing outside Plumbline. The change needs a reason, which everyone it holds up can read.
+
+```sh
+plumbline flags watch --policy '{"hold": true, "other_than_sponsor": false, "off": []}' --reason 'Look before it goes out'   # refused
+```
