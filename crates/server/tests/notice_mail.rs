@@ -20,7 +20,7 @@ const MINUTE: u64 = 60_000;
 /// Carries out what waits at a moment, and returns the letters in the folder, oldest first.
 fn letters(engine: &Engine, at: u64, folder: &Path) -> Vec<(String, String, String)> {
     let post = Post::new(None, None, folder.to_str()).unwrap();
-    while inbox::sort::work(engine, "r", at).unwrap() {}
+    while world::follow(engine, "r", at).unwrap() {}
     for kind in engine.registry().timers.keys() {
         while engine.ring("r", kind, at).unwrap() {}
     }
