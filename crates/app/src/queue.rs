@@ -1,0 +1,187 @@
+//! The merge queue and workflows, connected. The queue makes versions and counts tries, and
+//! workflows run the checks.
+
+use ::pulls::model::Version;
+use ::queue::model::{Case, Failure, LetGo, Test, Testing};
+use ::queue::others::{Ended, Others};
+use ::queue::same::with_earlier;
+use kernel::*;
+use std::collections::BTreeSet;
+use workflows::engine::{self, Start};
+use workflows::model::{Cause, Check, Contents, FailedCase, Money, Run, RunEnded, StartedBy, Status, Workflow};
+use workflows::results;
+
+pub fn others() -> Others {
+    Others { ended, again, stop, cost, covers, untried, runs }
+}
+pub fn connect(r: Registry) -> Registry {
+    r.reaction(remember)
+}
+
+fn ended(v: &View, run: &str) -> Result<Option<Ended>, Fault> {
+    let Some(run) = v.get::<Run>(&run.to_owned())?.filter(|r| r.state.is_final() && !r.edited) else {
+        return Ok(None);
+    };
+    let Some(c) = run.contents else { return Ok(None) };
+    let d = engine::version(v, &run.workflow, run.version)?.definition;
+    let mut silent = Vec::new();
+    for name in d.steps.into_iter().filter_map(|s| s.check) {
+        let known = v.get::<Check>(&(c.repo.clone(), c.commit.clone(), name.clone()))?;
+        let said = |c: Check| c.results.iter().any(|r| r.run.as_ref() == Some(&run.id));
+        if !known.is_some_and(said) {
+            silent.push(name);
+        }
+    }
+    Ok(Some(Ended { repo: c.repo, commit: c.commit, silent }))
+}
+
+fn again(tx: &mut Tx, run: &str) -> Result<Result<String, String>, Fault> {
+    let gone = || Ok(Err("Its workflow is not on any more.".into()));
+    let Some(old) = tx.get::<Run>(&run.to_owned())? else { return gone() };
+    let Some(w) = tx.get::<Workflow>(&old.workflow)?.filter(|w| w.status == Status::On) else { return gone() };
+    let mut cases = results::failed(tx, &old.id)?;
+    cases.extend(old.cases.iter().cloned());
+    let known = cases.clone();
+    let cause = Cause { by: StartedBy::Plumbline, repeats: Some(old.id.clone()), ..old.cause.clone() };
+    let s = Start {
+        cases,
+        inputs: old.inputs.clone(),
+        contents: old.contents.clone(),
+        asked_by: old.asked_by.clone(),
+        untrusted: old.untrusted || tx.is_untrusted_run(&old.id)?,
+        ..Start::new(cause)
+    };
+    Ok(match engine::start(tx, &w, old.version, s)? {
+        Ok(new) => {
+            // What passed did so without the cases that are new, so then all of it is done again.
+            if new.cases.iter().all(|c| known.contains(c)) {
+                engine::keep_successes(tx, &old, &new)?;
+            }
+            Ok(new.id)
+        }
+        Err((_, why)) => Err(why),
+    })
+}
+
+/// The runs that the queue caused on a version. Someone may also have started one by hand.
+fn ours(v: &View, repo: &str, commit: &str) -> Result<Vec<Run>, Fault> {
+    let mut all = v.by::<Run>("contents", &(repo, commit), None, usize::MAX)?.items;
+    all.retain(|r| r.cause.event["kind"] == Testing::KIND);
+    Ok(all)
+}
+fn stop(tx: &mut Tx, repo: &str, commit: &str) -> Result<(), Fault> {
+    for r in ours(tx, repo, commit)?.into_iter().filter(|r| !r.state.is_final()) {
+        engine::stop(tx, &r.id, "The merge queue does not need this version any more.")?;
+    }
+    Ok(())
+}
+fn cost(v: &View, repo: &str, commit: &str) -> Result<u64, Fault> {
+    let mut all = 0_u64;
+    for r in ours(v, repo, commit)? {
+        all = all.saturating_add(v.get::<Money>(&format!("run:{}", r.id))?.map_or(0, |m| m.spent));
+    }
+    Ok(all)
+}
+fn runs(v: &View, repo: &str, commit: &str) -> Result<Vec<String>, Fault> {
+    Ok(ours(v, repo, commit)?.into_iter().map(|r| r.id).collect())
+}
+
+/// The pull requests that a run was about.
+fn about(v: &View, run: &Run, c: &Contents) -> Result<BTreeSet<u64>, Fault> {
+    let mut all = BTreeSet::new();
+    for t in v.by::<Test>("commit", &(&c.repo, &c.commit), None, usize::MAX)?.items {
+        for e in &t.entries {
+            all.extend(::queue::line::entry(v, e)?.ids());
+        }
+    }
+    for p in v.by::<Version>("head", &(&c.repo, &c.commit), None, usize::MAX)?.items {
+        all.insert(p.pull);
+    }
+    let data = &run.cause.event["data"];
+    if run.cause.event["kind"].as_str().is_some_and(|k| k.starts_with("pull.")) && data["repo"] == c.repo.as_str() {
+        all.extend(data["pull"].as_u64());
+    }
+    Ok(all)
+}
+/// Keeps in mind which runs had tests that failed for a pull request (MQ-5).
+fn remember(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    if e.kind != RunEnded::KIND {
+        return Ok(());
+    }
+    let id = e.data["run"].as_str().unwrap_or_default().to_owned();
+    let Some(run) = tx.get::<Run>(&id)? else { return Ok(()) };
+    let Some(c) = run.contents.clone() else { return Ok(()) };
+    if results::failed(tx, &run.id)?.is_empty() {
+        return Ok(());
+    }
+    for pull in about(tx, &run, &c)? {
+        let f =
+            Failure { pull, repo: c.repo.clone(), workflow: run.workflow.clone(), run: run.id.clone(), at: tx.now() };
+        tx.put(&f)?;
+    }
+    Ok(())
+}
+/// Everything that failed in a workflow for a pull request, or for an earlier one with the same
+/// contents, in runs other than one, unless someone
+/// has accepted since that it can no longer be tried.
+fn failed(v: &View, pull: u64, workflow: &str, but: &str) -> Result<Vec<FailedCase>, Fault> {
+    let mut all = Vec::new();
+    let mut found = Vec::new();
+    for p in with_earlier(v, pull)? {
+        found.extend(v.list::<Failure>(&(p, workflow), None, usize::MAX)?.items);
+    }
+    for f in found.iter().filter(|f| f.run != but) {
+        for c in results::failed(v, &f.run)? {
+            if v.get::<LetGo>(&(pull, named(workflow, &c).key()))?.is_none_or(|l| l.at < f.at) {
+                all.push(c);
+            }
+        }
+    }
+    Ok(all)
+}
+/// What failed for a pull request, or in an earlier try within this run, and was not tried again.
+fn untried(v: &View, run: &str, check: &str, pull: u64) -> Result<Vec<Case>, Fault> {
+    let Some(r) = v.get::<Run>(&run.to_owned())? else { return Ok(vec![]) };
+    let mut cases: BTreeSet<FailedCase> = failed(v, pull, &r.workflow, "")?.into_iter().collect();
+    // It is kept in mind only once the run has ended.
+    if v.get::<Failure>(&(pull, r.workflow.clone(), r.id.clone()))?.is_none() {
+        cases.extend(results::failed(v, &r.id)?);
+    }
+    let left = results::untried(v, &r, check, cases.into_iter().collect())?;
+    Ok(left.iter().map(|c| named(&r.workflow, c)).collect())
+}
+fn named(workflow: &str, c: &FailedCase) -> Case {
+    Case { workflow: workflow.into(), step: c.step.clone(), test: c.test.clone(), seed: c.seed.clone() }
+}
+/// What has to pass again in a run on a version that the queue tests.
+pub fn cases(v: &View, workflow: &str, c: &Contents) -> Result<Vec<FailedCase>, Fault> {
+    let mut all = BTreeSet::new();
+    for t in v.by::<Test>("commit", &(&c.repo, &c.commit), None, usize::MAX)?.items {
+        for e in &t.entries {
+            for pull in ::queue::line::entry(v, e)?.ids() {
+                all.extend(failed(v, pull, workflow, "")?);
+            }
+        }
+    }
+    Ok(all.into_iter().collect())
+}
+/// Whether a run tried again everything that failed for a pull request in its workflow. It tries
+/// its own failures again by itself. Gives nothing if nothing ever failed.
+fn covers(v: &View, run: &str, pull: u64) -> Result<Option<bool>, Fault> {
+    let Some(r) = v.get::<Run>(&run.to_owned())? else {
+        for p in with_earlier(v, pull)? {
+            if !v.list::<Failure>(&(p,), None, 1)?.items.is_empty() {
+                return Ok(Some(false));
+            }
+        }
+        return Ok(None);
+    };
+    let mut any = false;
+    for p in with_earlier(v, pull)? {
+        any |= !v.list::<Failure>(&(p, &r.workflow), None, 1)?.items.is_empty();
+    }
+    if !any {
+        return Ok(None);
+    }
+    Ok(Some(failed(v, pull, &r.workflow, &r.id)?.iter().all(|c| r.cases.contains(c))))
+}

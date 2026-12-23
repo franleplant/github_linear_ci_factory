@@ -3,6 +3,7 @@
 mod checks;
 mod guides;
 mod pulls;
+mod queue;
 
 use agents::hands::Library;
 use files::store::Files;
@@ -20,6 +21,7 @@ pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
         .with(Repositories(Arc::new(checks::Trust)))
         .with(Library(Arc::new(guides::InCode)))
         .with(pulls::others())
+        .with(queue::others())
 }
 
 pub fn registry() -> Registry {
@@ -30,6 +32,9 @@ pub fn registry() -> Registry {
     let r = code::register(r);
     let r = pulls::connect(::pulls::register(r));
     let r = r.reaction(checks::on_branch).reaction(checks::on_check);
+    // Before the queue hears that a run ended and starts it again.
+    let r = queue::connect(r);
+    let r = ::queue::register(r);
     let r = workflows::register(r);
     agents::register(r)
 }
