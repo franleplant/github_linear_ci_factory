@@ -148,7 +148,7 @@ fn text(v: &View, l: &Line) -> Result<Option<String>, Fault> {
             if kind == "asked" {
                 return Ok(r.inputs.get("task").and_then(|t| t.as_str()).map(Into::into));
             }
-            Ok(Some(r.output["report"].as_str().map_or(r.note, Into::into)))
+            Ok(Some(r.output["report"]["summary"].as_str().map_or(r.note, Into::into)))
         }
         _ => Ok(None),
     }

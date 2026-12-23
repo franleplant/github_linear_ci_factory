@@ -2,11 +2,12 @@
 // from the record. Only the retelling is a model's, and it leads to the messages that it rests on.
 import { Link, useParams } from "react-router";
 import { useRead } from "../../api/client";
-import type { CoinedTerm, Exchange, ExchangeLine, ExchangeOut } from "../../api/ops.gen";
+import type { CoinedTerm, AgentExchange as Exchange, ExchangeLine, Ops } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
-import { Act, Empty, FormButton, Loaded, Page, Reference, Row, Rows, Said, Section, StatusMark, TextField, Time, useKind, Who } from "../../ui";
+import { Act, FormButton, Loaded, Notice, Page, Reference, Row, Rows, Said, Section, StatusMark, TextField, Time, useKind, useNames } from "../../ui";
 import { AreaPage } from "./Agents";
 
+type ExchangeOut = Ops["exchanges.get"]["output"];
 const page = (id: string) => `/agents/between/${encodeURIComponent(id)}`;
 const kinds: Record<ExchangeLine["kind"], string> = {
   direct: t("Direct message"),
@@ -18,27 +19,31 @@ const kinds: Record<ExchangeLine["kind"], string> = {
 };
 const titleOf = (x: Exchange) => x.outcome?.title || (x.outcome ? t("Something you cannot read") : t("Led to nothing so far"));
 
-function FlagMark(p: { of: Exchange }) {
-  const n = p.of.flags.length;
-  return n > 0 && <StatusMark mark="warn" tone="bad">{plural(n, { one: "{n} thing to look at", other: "{n} things to look at" })}</StatusMark>;
-}
-
 function ExchangeRow(p: { of: Exchange }) {
   const x = p.of;
-  const some = x.agents.slice(0, 3);
+  const name = useNames();
+  const more = x.agents.length - 3;
+  const flagged = x.flags.length;
   return (
     <Row
       to={page(x.id)}
-      title={titleOf(x)}
-      status={<FlagMark of={x} /> || (x.outcome?.what && <StatusMark mark="done">{fromServer(x.outcome.what)}</StatusMark>)}
+      title={x.says ?? titleOf(x)}
+      status={
+        flagged > 0 ? (
+          <StatusMark mark="warn" tone="bad">
+            {plural(flagged, { one: "{n} thing to look at", other: "{n} things to look at" })}
+          </StatusMark>
+        ) : (
+          x.outcome?.what && <span className="muted small">{fromServer(x.outcome.what)}</span>
+        )
+      }
       meta={
         <>
-          {some.map((a) => (
-            <Who key={a} id={a} />
-          ))}
-          {x.agents.length > some.length && <span>{plural(x.agents.length - some.length, { one: "and {n} more", other: "and {n} more" })}</span>}
+          {x.says && <span dir="auto">{titleOf(x)} · </span>}
+          <span dir="auto">{x.agents.slice(0, 3).map(name).join(", ")}</span>
+          {more > 0 && <span> {plural(more, { one: "and {n} more", other: "and {n} more" })}</span>}
           {" · "}
-          {plural(x.messages, { one: "{n} message", other: "{n} messages" })} <Time at={x.last_at} />
+          {plural(x.messages, { one: "{n} message", other: "{n} messages" })} · <Time at={x.last_at} />
         </>
       }
     />
@@ -53,7 +58,7 @@ export function BetweenList() {
         {(x) => (
           <>
             {x.items.length === 0 ? (
-              <Empty title={t("No agent has written to another one yet")}>{t("What they write shows up here, by what came of it.")}</Empty>
+              <Notice title={t("No agent has written to another one yet")}>{t("What they write shows up here, by what came of it.")}</Notice>
             ) : (
               <Rows label={t("What agents told each other")}>
                 {x.items.map((one) => (
@@ -73,7 +78,7 @@ export function BetweenList() {
 /** Leads to the messages that something rests on, by their numbers in the list below. */
 function From(p: { ids: string[]; lines: ExchangeLine[] }) {
   return (
-    <span className="told-from">
+    <span className="between-from">
       {p.ids.map((id) => {
         const n = p.lines.findIndex((l) => l.id === id) + 1;
         return (
@@ -90,17 +95,18 @@ function From(p: { ids: string[]; lines: ExchangeLine[] }) {
 
 function Word(p: { exchange: string; of: CoinedTerm; lines: ExchangeLine[] }) {
   const x = p.of;
+  const name = useNames();
   return (
     <li>
       <p>
         <b dir="auto">{x.term}</b>: <span dir="auto">{x.meaning}</span>
       </p>
-      <p className="small muted">
-        {t("First used by")} <Who id={x.by} /> <From ids={[x.first]} lines={p.lines} />
+      <p className="small muted between-who">
+        {t("First used by")} {name(x.by)} <From ids={[x.first]} lines={p.lines} />
         {x.corrected_by && (
           <>
             {" · "}
-            {t("Explained by")} <Who id={x.corrected_by} />
+            {t("Explained by")} {name(x.corrected_by)}
           </>
         )}{" "}
         <FormButton op="exchanges.explain" label={t("Correct")} submit={t("Save")} input={(form) => ({ exchange: p.exchange, term: x.term, meaning: String(form.get("meaning")) })}>
@@ -124,7 +130,7 @@ function Retelling(p: { of: ExchangeOut }) {
       {r?.failed && <p>{fromServer(r.failed)}</p>}
       {r && r.says.length > 0 && (
         <>
-          <ul className="retold">
+          <ul className="between-says">
             {r.says.map((s) => (
               <li key={s.text}>
                 <span dir="auto">{s.text}</span> <From ids={s.from} lines={x.lines} />
@@ -139,7 +145,7 @@ function Retelling(p: { of: ExchangeOut }) {
           {r.terms.length > 0 && (
             <>
               <h3>{t("Words they made up")}</h3>
-              <ul className="retold">
+              <ul className="between-says">
                 {r.terms.map((w) => (
                   <Word key={w.term} exchange={x.id} of={w} lines={x.lines} />
                 ))}
@@ -154,14 +160,15 @@ function Retelling(p: { of: ExchangeOut }) {
 
 function Message(p: { of: ExchangeLine; n: number }) {
   const l = p.of;
+  const name = useNames();
   const [, id = ""] = l.id.split(/:(.*)/s);
   const { kind, id: which } = useKind(l.kind === "asked" || l.kind === "reported" ? `run:${id}` : l.kind === "note" || l.kind === "fact" ? l.talk : l.id);
   return (
     <li id={`message-${p.n}`}>
       <span className="muted">{p.n}</span>
       <div>
-        <p className="small muted">
-          <Who id={l.by} /> · {kinds[l.kind]} <Time at={l.at} />{" "}
+        <p className="small muted between-who">
+          <b>{name(l.by)}</b> · {kinds[l.kind]} · <Time at={l.at} />{" "}
           {kind && !l.gone && (
             <Link to={kind.to(which)}>
               {t("Open")} <span className="unseen">{t("Message {n}", { n: p.n })}</span>
@@ -182,9 +189,7 @@ export function OneExchange() {
     <Loaded read={read}>
       {(x) => (
         <Page title={titleOf(x)} crumbs={[{ name: t("Agents"), to: "/agents/all" }, { name: t("Between agents"), to: "/agents/between" }]}>
-          <p>
-            {x.outcome ? <Reference subject={x.outcome.about} /> : t("Nothing came of this so far.")} {x.outcome?.what && <span className="muted">{fromServer(x.outcome.what)}</span>}
-          </p>
+          <p>{x.outcome ? <Reference subject={x.outcome.about} /> : t("Nothing came of this so far.")}</p>
           {x.flags.map((f) => (
             <p key={f}>
               <StatusMark mark="warn" tone="bad">{t("A person should look at this:")}</StatusMark> <Reference subject={f} />
@@ -192,7 +197,7 @@ export function OneExchange() {
           ))}
           <Retelling of={x} />
           <Section title={t("What they wrote")}>
-            <ol className="told">
+            <ol className="between-lines">
               {x.lines.map((l, i) => (
                 <Message key={l.id} of={l} n={i + 1} />
               ))}

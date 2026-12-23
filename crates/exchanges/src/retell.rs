@@ -8,7 +8,7 @@
 
 use crate::Areas;
 use crate::model::*;
-use crate::ops::{ExchangeLine, ExchangeOut, group, out};
+use crate::ops::{ExchangeLine, ExchangeOut, Group, group, out};
 use find::think::{Prompt, Thinker, Thought, Tool, Use};
 use kernel::log::sha256_hex;
 use kernel::op::RefusalCode;
@@ -17,7 +17,7 @@ use rules::ask as rule;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const RETELL: &str = "exchanges.retell";
 pub const CHECK: &str = "exchanges.check";
@@ -42,21 +42,38 @@ fn hash(text: &str) -> String {
 
 /// The latest retelling of a group that they may read: they can read everything it was made from,
 /// and all of that is still there.
-pub(crate) fn latest(v: &View, group: &str) -> Result<Option<Retelling>, Fault> {
+///
+/// If the latest one is not there yet or came to nothing, it is the one before, with how the latest
+/// stands.
+///
+/// One that was made before anything came of a conversation counts for what came of it since.
+pub(crate) fn latest(v: &View, g: &Group) -> Result<Option<(Retelling, State)>, Fault> {
     let text = v.service::<Areas>()?.text;
-    let all = v.as_system("each is checked below, for whoever asks", |v| {
-        Ok(v.by::<Retelling>("group", &(group,), None, 20)?.items)
+    let names: BTreeSet<&String> = g.lines.iter().map(|l| &l.talk).chain([&g.id]).collect();
+    let mut all = v.as_system("each is checked below, for whoever asks", |v| {
+        let mut all = Vec::new();
+        for name in names {
+            all.extend(v.by::<Retelling>("group", &(name,), None, 20)?.items);
+        }
+        Ok(all)
     })?;
+    all.sort_by(|a, b| (b.at, &b.id).cmp(&(a.at, &a.id)));
+    let mut found: Option<(Retelling, State)> = None;
     for r in all {
         let mut readable = Vec::new();
         for l in &r.lines {
             readable.push(v.level(&l.place)? >= Level::Read && text(v, l)?.is_some());
         }
-        if rule::is_shown(&readable) {
-            return Ok(Some(r));
+        if !rule::is_shown(&readable) {
+            continue;
         }
+        let state = found.as_ref().map_or(&r.state, |(_, latest)| latest).clone();
+        if r.state == State::Ready {
+            return Ok(Some((r, state)));
+        }
+        found.get_or_insert((r, state));
     }
-    Ok(None)
+    Ok(found)
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -90,13 +107,13 @@ pub struct RetoldOut {
     /// How many messages are newer, or changed since.
     pub behind: u64,
 }
-pub(crate) fn shown(r: Retelling, lines: &[ExchangeLine]) -> RetoldOut {
+pub(crate) fn shown(r: Retelling, state: &State, lines: &[ExchangeLine]) -> RetoldOut {
     let is_behind = |l: &&ExchangeLine| l.text.as_ref().is_some_and(|t| r.read.get(&l.id) != Some(&hash(t)));
     let by = |source: &str| r.lines.iter().find(|l| l.source == source).map(|l| l.by.clone()).unwrap_or_default();
     RetoldOut {
         behind: lines.iter().filter(is_behind).count() as u64,
-        writing: r.state == State::Writing,
-        failed: match &r.state {
+        writing: *state == State::Writing,
+        failed: match state {
             State::Failed(why) => Some(why.clone()),
             _ => None,
         },
@@ -130,7 +147,7 @@ impl Command for Retell {
             return Err(Fault::refuse(RefusalCode::SignIn, "Sign in to have this retold."));
         }
         let g = group(tx, &i.exchange)?;
-        if latest(tx, &g.id)?.is_some_and(|r| r.state == State::Writing) {
+        if latest(tx, &g)?.is_some_and(|(_, latest)| latest == State::Writing) {
             return out(tx, &g.id);
         }
         let given = texts(tx, g.lines)?;
@@ -333,8 +350,10 @@ fn took(tx: &mut Tx, wish: &Value, given: &[(Line, String)], thought: &Thought) 
                 (now.meaning, now.corrected_by) = (t.meaning.clone(), t.corrected_by.clone());
             }
         }
-        // One made from no more than this is not needed any more, unless this came to nothing.
-        if r.state == State::Ready && old.read.keys().all(|s| r.read.contains_key(s)) {
+        // One made from no more than this is not needed any more, unless this came to nothing, or
+        // was made from places that not everyone who reads the older one can read.
+        let for_the_same = r.lines.iter().all(|l| old.lines.iter().any(|o| o.place == l.place));
+        if r.state == State::Ready && for_the_same && old.read.keys().all(|s| r.read.contains_key(s)) {
             tx.remove(&old)?;
         }
     }
@@ -395,8 +414,8 @@ impl Command for Explain {
         if meaning.is_empty() || meaning.len() > 1_000 {
             return Err(Fault::invalid("Say what it means in at most 1,000 letters."));
         }
-        let found = latest(tx, &g.id)?.ok_or_else(|| Fault::not_found("retelling with such a word"))?;
-        let mut r = found;
+        let found = latest(tx, &g)?.ok_or_else(|| Fault::not_found("retelling with such a word"))?;
+        let mut r = found.0;
         let me = tx.actor().member.clone();
         let t = r.terms.iter_mut().find(|t| t.term == i.term);
         let t = t.ok_or_else(|| Fault::not_found("such word in the retelling"))?;

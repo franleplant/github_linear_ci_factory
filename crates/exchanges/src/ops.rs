@@ -15,6 +15,7 @@ const NOT_COVERED: &str = "This covers direct messages between agents, what an a
 
 /// What came of what agents told each other.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "ExchangeOutcome")]
 pub struct Outcome {
     /// Such as `pull:12`.
     pub about: String,
@@ -24,6 +25,7 @@ pub struct Outcome {
 }
 /// Conversations of agents with one thing that came of them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "AgentExchange")]
 pub struct Exchange {
     /// Pass it to `exchanges.get`.
     pub id: String,
@@ -76,11 +78,18 @@ pub(crate) struct Group {
 }
 /// The latest conversations that they can read, together with others that led to the same.
 fn groups(v: &View) -> Result<(Vec<Group>, bool), Fault> {
-    let led_to = v.service::<Areas>()?.led_to;
+    let areas = v.service::<Areas>()?;
+    let led_to = areas.led_to;
     let page = v.by::<Talk>("last", &(), None, TALKS)?;
     let mut all: Vec<Group> = Vec::new();
     for t in page.items {
-        let mut lines = v.list::<Line>(&(&t.id,), None, LINES)?.items;
+        let mut lines = Vec::new();
+        for l in v.list::<Line>(&(&t.id,), None, LINES)?.items {
+            // Whoever came to a conversation later is not told that something was said before.
+            if l.kind != Kind::Direct || (areas.text)(v, &l)?.is_some() || !is_there(v, &l)? {
+                lines.push(l);
+            }
+        }
         if lines.is_empty() {
             continue;
         }
@@ -95,6 +104,10 @@ fn groups(v: &View) -> Result<(Vec<Group>, bool), Fault> {
         g.lines.sort_by(|a, b| (a.at, &a.source).cmp(&(b.at, &b.source)));
     }
     Ok((all, page.next.is_some()))
+}
+fn is_there(v: &View, l: &Line) -> Result<bool, Fault> {
+    let is_there = v.service::<Areas>()?.is_there;
+    v.as_system("only whether it is still there, and they can read where it was", |v| is_there(v, l))
 }
 pub(crate) fn group(v: &View, id: &str) -> Result<Group, Fault> {
     let found = groups(v)?.0.into_iter().find(|g| g.id == id);
@@ -123,7 +136,7 @@ fn exchange(v: &View, g: &Group) -> Result<Exchange, Fault> {
         first_at: g.lines.first().map_or(0, |l| l.at),
         last_at: g.lines.last().map_or(0, |l| l.at),
         flags: (areas.flags)(v, &runs)?,
-        says: retell::latest(v, &g.id)?.and_then(|r| r.says.into_iter().next()).map(|s| s.text),
+        says: retell::latest(v, g)?.and_then(|(r, _)| r.says.into_iter().next()).map(|s| s.text),
     })
 }
 
@@ -170,13 +183,12 @@ impl Query for Get {
 pub(crate) fn out(v: &View, id: &str) -> Result<ExchangeOut, Fault> {
     let g = group(v, id)?;
     let areas = v.service::<Areas>()?;
-    let told = retell::latest(v, id)?;
-    let cited: BTreeSet<&String> = told.iter().flat_map(|r| &r.says).flat_map(|s| &s.from).collect();
+    let told = retell::latest(v, &g)?;
+    let cited: BTreeSet<&String> = told.iter().flat_map(|(r, _)| &r.says).flat_map(|s| &s.from).collect();
     let mut lines = Vec::new();
     for l in &g.lines {
         let text = (areas.text)(v, l)?;
-        let gone = text.is_none()
-            && !v.as_system("only whether it is still there, and they can read where it was", |v| (areas.is_there)(v, l))?;
+        let gone = text.is_none() && !is_there(v, l)?;
         lines.push(ExchangeLine {
             id: l.source.clone(),
             kind: l.kind,
@@ -184,7 +196,7 @@ pub(crate) fn out(v: &View, id: &str) -> Result<ExchangeOut, Fault> {
             by: l.by.clone(),
             run: l.run.clone(),
             at: l.at,
-            left_out: text.is_some() && told.is_some() && !cited.contains(&l.source),
+            left_out: text.is_some() && !cited.is_empty() && !cited.contains(&l.source),
             text,
             gone,
         });
@@ -192,7 +204,7 @@ pub(crate) fn out(v: &View, id: &str) -> Result<ExchangeOut, Fault> {
     let ready = (v.service::<find::think::Ready>()?.0)(v)?;
     Ok(ExchangeOut {
         exchange: exchange(v, &g)?,
-        retelling: told.map(|r| retell::shown(r, &lines)),
+        retelling: told.map(|(r, state)| retell::shown(r, &state, &lines)),
         lines,
         cannot: (!ready).then(|| "No model is connected, so nothing can be retold. Someone who manages the organization can connect one under Agents, Models.".into()),
         covers: NOT_COVERED.into(),

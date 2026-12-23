@@ -191,8 +191,9 @@
 .rule-says { list-style: none; padding: 0; display: grid; gap: var(--s1); margin-block: var(--s2); }
 .proposed-rule { padding-block: var(--s3); border-block-start: 1px solid var(--line); }
 .proposed-rule h3 { font-size: var(--body); font-weight: 560; }
-.retold { list-style: none; padding: 0; display: grid; gap: var(--s2); max-inline-size: 72ch; }
-.told-from { display: inline-flex; gap: var(--s1); font-size: var(--small); font-variant-numeric: tabular-nums; }
-.told { list-style: none; padding: 0; }
-.told > li { display: grid; grid-template-columns: 2.5ch 1fr; gap: var(--s2); padding-block: var(--s2); border-block-start: 1px solid var(--line); }
-.told > li:target { background: var(--sunk, transparent); }
+.between-says { list-style: none; padding: 0; display: grid; gap: var(--s2); max-inline-size: 72ch; }
+.between-from { display: inline-flex; gap: var(--s1); font-size: var(--small); font-variant-numeric: tabular-nums; }
+.between-who { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s1); }
+.between-lines { list-style: none; padding: 0; }
+.between-lines > li { display: grid; grid-template-columns: 2.5ch 1fr; gap: var(--s2); padding-block: var(--s2); border-block-start: 1px solid var(--line); }
+.between-lines > li:target { background: var(--chosen); }
