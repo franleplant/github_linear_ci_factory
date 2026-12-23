@@ -23,6 +23,14 @@
 .field > label .muted { font-weight: 400; }
 .hint { color: var(--muted); font-size: var(--small); }
 .field input, .field textarea, .field select { inline-size: 100%; min-block-size: calc(var(--control) + 4px); padding: 6px 10px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--surface); }
+/* The browser's own arrow looks different on every system. */
+select:not([multiple], [size]) {
+  --stroke: transparent calc(50% - 0.8px), var(--muted) calc(50% - 0.8px) calc(50% + 0.6px), transparent calc(50% + 0.6px);
+  appearance: none; padding-inline-end: 26px;
+  background-image: linear-gradient(45deg, var(--stroke)), linear-gradient(-45deg, var(--stroke)); background-repeat: no-repeat;
+  background-size: 4px 4px; background-position: right 14px top calc(50% + 1px), right 10px top calc(50% + 1px);
+}
+select:not([multiple], [size]):dir(rtl) { background-position: left 10px top calc(50% + 1px), left 14px top calc(50% + 1px); }
 .field textarea { resize: vertical; line-height: 1.5; field-sizing: content; min-block-size: 6lh; max-block-size: 50vh; }
 .field ::placeholder { color: var(--muted); opacity: 1; }
 /* Its day, month, year and calendar are each a stop, and the browser shows the focus on none of them. */
@@ -74,8 +82,8 @@ input[type="range"]::-moz-range-thumb { inline-size: 12px; block-size: 12px; bor
 .notice > :is(strong, h1) { color: var(--text); font-size: var(--large); font-weight: 600; }
 .notice .button { margin-block-start: var(--s2); }
 /* A list in it is as wide as any other. */
-.notice:has(> .rows) { max-inline-size: none; justify-items: stretch; }
-.notice:has(> .rows) > p { max-inline-size: 60ch; }
+.notice:has(.rows) { max-inline-size: none; justify-items: stretch; }
+.notice:has(.rows) > p { max-inline-size: 60ch; }
 .notice.boxed { max-inline-size: none; padding: var(--s4); border-radius: var(--radius); background: var(--warn-soft); color: var(--text); }
 /* Stays in sight above the end of a long form, whichever field it is about. */
 .form > .clashes { position: sticky; inset-block-end: var(--s4); max-block-size: 46vh; overflow: auto; box-shadow: var(--lift); }
@@ -136,7 +144,7 @@ a.row-main:focus-visible { outline: none; }
 .copyable { display: flex; gap: var(--s2); align-items: stretch; }
 .copyable code { flex: 1; white-space: pre-wrap; min-inline-size: 0; display: flex; align-items: center; padding: 6px 10px; border-radius: var(--radius); background: var(--sunk); font-family: var(--mono); font-size: var(--small); overflow-wrap: anywhere; user-select: all; }
 .copyable .button { inline-size: auto; }
-.inline-select { min-block-size: var(--control); padding: 0 var(--s2); border: 1px solid var(--rim); border-radius: var(--radius); background: var(--surface); cursor: pointer; }
+.inline-select { min-block-size: var(--control); padding-block: 0; padding-inline: 10px 26px; border: 1px solid var(--rim); border-radius: var(--radius); background: var(--surface); cursor: pointer; }
 .avatar img { inline-size: 100%; block-size: 100%; object-fit: cover; border-radius: inherit; }
 .tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
 .tabs a { display: inline-flex; align-items: center; gap: 6px; flex: none; min-block-size: calc(var(--control) - 2px); padding-inline: 10px; border-radius: var(--radius); text-decoration: none; color: var(--muted); white-space: nowrap; outline-offset: -2px; }
@@ -160,6 +168,7 @@ a.row-main:focus-visible { outline: none; }
 .page { --pad: var(--s5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-content: start; padding: 0 var(--pad) var(--s7); }
 .page > * { min-inline-size: 0; }
 .page:not([data-wide="true"]) > :not(header, .tabs) { max-inline-size: 1180px; }
+.page > .notice:not(.boxed, :has(.rows)) { max-inline-size: 60ch; }
 /* The title and the views of a page are lines across it. What the page is about starts under them. */
 .page > header, .page > .tabs { margin-inline: calc(-1 * var(--pad)); padding-inline: var(--pad); border-block-end: 1px solid var(--line); }
 .page > header { padding-block: 10px; min-block-size: 52px; }
@@ -203,7 +212,8 @@ html:has(.object[data-sticky="true"]) { scroll-padding-block: 165px 40px; }
 summary { cursor: pointer; }
 .side-block h2 { font-weight: 600; }
 .connected { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--s1); }
-.connected > .reference { min-block-size: 24px; }
+/* One that stands by itself is large enough for a finger. In running text it follows the line. */
+.finger a.reference, .connected > .reference { min-block-size: 24px; }
 .fact-list { display: grid; gap: var(--s2); }
 .fact-list > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--s2); }
 /* The side is narrow: a title may take two lines, and its state goes below. */

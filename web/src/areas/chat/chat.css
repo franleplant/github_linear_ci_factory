@@ -197,7 +197,8 @@ div.choice { border-color: transparent; padding-inline: 0; min-block-size: 0; pa
   .chat { grid-template-columns: minmax(0, 1fr); }
   .chat-side { border: 0; padding: var(--s4); }
   .chat-side nav a { min-block-size: 44px; }
-  .chat-side > footer { inset-block-end: calc(-1 * var(--s4)); }
+  /* At the end of the list, where it covers no channel. */
+  .chat-side > footer { position: static; }
   .pane-head { padding-inline: var(--s2); flex-wrap: wrap; gap: 0 var(--s2); }
   .pane-tools { flex-basis: 100%; }
   .message { padding-inline: var(--s3); }

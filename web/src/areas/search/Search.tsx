@@ -75,7 +75,7 @@ function Found(p: { thing: FoundThing }) {
         {thing.open === false && <Tag>{t("Closed")}</Tag>}
         <span className="meta found-where">
           {!thing.subject.startsWith("repo:") && <Where place={thing.place} />}
-          {thing.at > 0 && <Time at={thing.at} />}
+          {thing.at > 0 && <Time at={thing.at} style="age" />}
         </span>
       </span>
     </li>
@@ -185,16 +185,13 @@ function Finding() {
   const [text, setText] = useState(get("q"));
   const input = useRef<HTMLInputElement>(null);
   const members = useMembers();
-  const set = (name: string, value: string) =>
-    setQuery(
-      (q) => {
-        const next = new URLSearchParams(q);
-        if (value) next.set(name, value);
-        else next.delete(name);
-        return next;
-      },
-      { replace: true },
-    );
+  const set = (name: string, value: string) => {
+    // From the address itself. What is drawn can be older, and a second change right away would undo the first.
+    const next = new URLSearchParams(location.search);
+    if (value) next.set(name, value);
+    else next.delete(name);
+    setQuery(next, { replace: true });
+  };
   // What is typed is in the address once whoever types it pauses.
   const typed = useDeferredValue(text);
   const pause = useRef<ReturnType<typeof setTimeout>>(undefined);

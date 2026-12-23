@@ -209,13 +209,13 @@ export function Side(p: { title: string; children: ReactNode }) {
   );
 }
 
-/** Names and values, such as "Priority: High". */
-export function Facts(p: { facts: [string, ReactNode][] }) {
+/** Names and values, such as "Priority: High". `named` says that people chose the names, so they are not translated. */
+export function Facts(p: { facts: [string, ReactNode][]; named?: boolean }) {
   return (
     <dl className="fact-list">
       {p.facts.map(([name, value]) => (
         <div key={name}>
-          <dt>{name}</dt>
+          <dt>{p.named ? <bdi>{name}</bdi> : name}</dt>
           <dd>{value}</dd>
         </div>
       ))}
