@@ -380,6 +380,18 @@ The words of a claim, or where it applies, changed.
 | `claim` | text |  |
 
 
+## claim.evidence_settled
+
+Stronger evidence that someone asked for is there, or is not asked for any more.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `claim` | text |  |
+| `on` | text | Optional. |
+| `supplied` | yes or no |  |
+
+
 ## claim.evidence_wanted
 
 Someone asked for stronger evidence for a claim.

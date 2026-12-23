@@ -5707,6 +5707,12 @@ export type WantedEvidence = {
   origin: Origin;
   /** Who is to supply it. */
   assignee?: string | null;
+  /** The change it is asked for on. Without one it is asked for on the main branch. */
+  on?: string | null;
+  /** The run in which the agent that was asked works on it. */
+  run?: string | null;
+  /** Why the agent that was asked did not start. */
+  not_started?: string | null;
 };
 /** What a ticket was promised, and whether that was kept. */
 export type Watch = {
@@ -10351,6 +10357,19 @@ export interface Ops {
   keep_days?: number | null;
   set_by: Author;
   set_at: number;
+} };
+  /** Takes back that stronger evidence is asked for. For whoever asked, or someone who manages the repository. An agent that works on it already goes on until its run is stopped. */
+  "evidence.stop_asking": { input: {
+  repo: string;
+  claim: string;
+}; output: {
+  repo: string;
+  claim: string;
+  /** The author disagrees with it. It still counts (EV-3). */
+  disputed?: SaidAbout | null;
+  /** It no longer counts. */
+  withdrawn?: SaidAbout | null;
+  wanted?: WantedEvidence | null;
 } };
   /** Sends in what a tool printed about one version of the code. It is shown as reported, and only counts if the repository accepts reports from you. */
   "evidence.submit": { input: {
@@ -16819,6 +16838,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "evidence.results": { title: "Results of one report", about: "Each result in what a tool said, the failed ones first.", query: true, destructive: false, needs: ["report"], fields: {"report":"text","from":"json"} },
   "evidence.review_claim": { title: "Review claim", about: "Says that you examined this version and whether the claim holds. It counts as reviewed evidence, and not as more than that.", query: false, destructive: false, needs: ["on","claim","holds","why"], fields: {"on":"text","claim":"text","holds":"flag","why":"text"} },
   "evidence.set_policy": { title: "Change evidence settings", about: "Sets whose reports count, what has to be accepted by a reviewer, and how long evidence is kept. Every version stays on record.", query: false, destructive: false, needs: ["repo","settings"], fields: {"repo":"text","settings":"json"} },
+  "evidence.stop_asking": { title: "Stop asking for stronger evidence", about: "Takes back that stronger evidence is asked for. For whoever asked, or someone who manages the repository. An agent that works on it already goes on until its run is stopped.", query: false, destructive: false, needs: ["repo","claim"], fields: {"repo":"text","claim":"text"} },
   "evidence.submit": { title: "Send evidence", about: "Sends in what a tool printed about one version of the code. It is shown as reported, and only counts if the repository accepts reports from you.", query: false, destructive: false, needs: ["repo","commit","format","files"], fields: {"repo":"text","commit":"text","format":"text","files":"texts","from":"text","link":"text"} },
   "evidence.take_back_match": { title: "Take back match", about: "Takes back that a check matches a claim, whoever accepted it. The check stays linked, and someone can compare the two again.", query: false, destructive: false, needs: ["repo","claim","check"], fields: {"repo":"text","claim":"text","check":"text"} },
   "evidence.unlink": { title: "Unlink check from claim", about: "Says that a check is not evidence for a claim after all. The check and its results stay.", query: false, destructive: false, needs: ["repo","claim","check"], fields: {"repo":"text","claim":"text","check":"text"} },
@@ -17140,6 +17160,7 @@ export const events: Record<string, string> = {
   "claim.added": "A claim was added to a repository or a pull request.",
   "claim.disputed": "The author of a change disputes a claim, or no longer does.",
   "claim.edited": "The words of a claim, or where it applies, changed.",
+  "claim.evidence_settled": "Stronger evidence that someone asked for is there, or is not asked for any more.",
   "claim.evidence_wanted": "Someone asked for stronger evidence for a claim.",
   "claim.match_accepted": "A reviewer accepted that a check matches a claim.",
   "claim.match_proposed": "Someone says that a check is evidence for a claim.",
