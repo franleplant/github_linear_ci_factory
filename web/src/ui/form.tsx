@@ -93,29 +93,29 @@ export function CheckField(p: { name: string; label: string; hint?: string; defa
 
 /** Finds one of many by typing. Use `name` in a form, or `onPick` to act at once. */
 export function Picker(p: { label: string; options: Option[]; name?: string; onPick?: (value: string) => void; placeholder?: string; busy?: boolean; required?: boolean }) {
-  const [text, setText] = useState("");
+  // A new, empty one after each pick, with the focus still in it.
+  const [round, setRound] = useState(0);
   return (
     <ComboBox
+      key={round}
       className="field picker"
       aria-label={p.label}
-      menuTrigger="focus"
       allowsEmptyCollection
       isDisabled={p.busy ?? false}
       isRequired={p.required ?? false}
       {...(p.name ? { name: p.name } : {})}
       defaultItems={p.options.map((o) => ({ ...o, id: o.value }))}
-      {...(p.onPick ? { inputValue: text, onInputChange: setText, selectedKey: null } : {})}
       onSelectionChange={(key) => {
         if (key === null || !p.onPick) return;
         p.onPick(String(key));
-        setText("");
+        setRound(round + 1);
       }}
     >
       <span className="label" aria-hidden="true">
         {p.label}
       </span>
       <div className="with-button">
-        <Input placeholder={p.placeholder ?? t("Type to find")} dir="auto" />
+        <Input autoFocus={round > 0} placeholder={p.placeholder ?? t("Type to find")} dir="auto" />
         <Press className="icon-button" aria-label={t("Show all")}>
           <ChevronDown aria-hidden="true" />
         </Press>

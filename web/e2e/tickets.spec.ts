@@ -56,7 +56,7 @@ test("a circle of waits is refused, and work can be found from the keyboard", as
   await open(page, "tickets/finished");
   await page.getByText("Retry failed payments once").click();
   await page.getByRole("button", { name: "Reopen" }).click();
-  await page.getByRole("combobox", { name: "Wait on another ticket" }).click();
+  await page.getByRole("combobox", { name: "Wait on another ticket" }).press("ArrowDown");
   await page.getByRole("option", { name: /Show the retry on the receipt/ }).click();
   await expect(page.getByRole("alert")).toContainText("in a circle");
   await page.screenshot({ path: "../evidence-out/tickets-circle.png" });

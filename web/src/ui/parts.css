@@ -35,8 +35,7 @@
 .modal { inline-size: min(560px, 100%); border-radius: var(--radius-large); background: var(--raised); box-shadow: var(--lift); border: 1px solid var(--line); }
 .modal.wide { inline-size: min(860px, 100%); }
 .dialog { outline: none; }
-.dialog > header { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); padding: var(--s3) var(--s3) var(--s3) var(--s5); border-block-end: 1px solid var(--line); }
-[dir="rtl"] .dialog > header { padding: var(--s3) var(--s5) var(--s3) var(--s3); }
+.dialog > header { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); padding-block: var(--s3); padding-inline: var(--s5) var(--s3); border-block-end: 1px solid var(--line); }
 .dialog > header h2 { font-size: var(--large); font-stretch: 90%; }
 .dialog-body { display: grid; gap: var(--s4); padding: var(--s5); }
 .dialog > footer { padding: 0 var(--s5) var(--s5); }
@@ -49,8 +48,7 @@
 .nothing { padding: var(--s3); color: var(--muted); }
 
 .toasts { position: fixed; z-index: 30; inset-block-end: var(--s4); inset-inline-end: var(--s4); display: grid; gap: var(--s2); inline-size: min(400px, calc(100vw - 32px)); pointer-events: none; }
-.toast { display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s1) var(--s1) var(--s4); min-block-size: 44px; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); box-shadow: var(--lift); pointer-events: auto; }
-[dir="rtl"] .toast { padding: var(--s1) var(--s4) var(--s1) var(--s1); }
+.toast { display: flex; align-items: center; gap: var(--s2); padding-block: var(--s1); padding-inline: var(--s4) var(--s1); min-block-size: 44px; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); box-shadow: var(--lift); pointer-events: auto; }
 .toast > span { flex: 1; overflow-wrap: anywhere; }
 .toast[data-problem="true"] { border-color: var(--bad); }
 
@@ -82,14 +80,16 @@
 .avatar[data-kind="agent"] { border-radius: 4px; }
 .avatar[data-large="true"] { inline-size: 36px; block-size: 36px; font-size: var(--large); }
 
-.reference { display: inline-flex; align-items: center; gap: 5px; max-inline-size: 100%; vertical-align: bottom; font-weight: 560; text-decoration-color: var(--line); }
-a.reference:hover { text-decoration-color: currentColor; }
+.reference { display: inline-flex; align-items: center; gap: 5px; max-inline-size: 100%; vertical-align: bottom; font-weight: 560; text-decoration: none; }
+.reference > span:not(.status) { text-decoration: underline var(--edge); }
+a.reference:hover > span:not(.status) { text-decoration-color: currentColor; }
 .reference > .lucide { inline-size: 14px; block-size: 14px; color: var(--muted); }
 .reference > span:not(.status) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .rows { list-style: none; padding: 0; border-block-start: 1px solid var(--line); }
 .row { position: relative; display: flex; align-items: center; gap: var(--s3); min-block-size: var(--row); padding: 6px var(--s2); border-block-end: 1px solid var(--line); }
-.row > .mono { inline-size: 7ch; flex: none; }
+.row > .mono { inline-size: 54px; flex: none; }
+.tabs + .rows { border-block-start: 0; margin-block-start: calc(-1 * var(--s5)); }
 .row-main { flex: 1; min-inline-size: 0; text-decoration: none; }
 /* The whole line is the link, and what is on top of it still works. */
 a.row-main::after { content: ""; position: absolute; inset: 0; }
@@ -107,11 +107,12 @@ a.row-main:focus-visible { outline: none; }
 .tabs a[aria-current] { color: var(--text); border-color: var(--chalk); }
 .count { color: var(--muted); font-size: var(--tiny); font-variant-numeric: tabular-nums; }
 
-.page { display: grid; gap: var(--s5); align-content: start; padding: var(--s5) clamp(var(--s4), 4vw, var(--s7)) var(--s7); max-inline-size: 1180px; }
+.page { display: grid; gap: var(--s5); align-content: start; padding-block: var(--s5) var(--s7); padding-inline: clamp(var(--s4), 4vw, var(--s7)); max-inline-size: 1180px; }
 .page[data-wide="true"] { max-inline-size: none; }
 .page > * { min-inline-size: 0; }
 .page > header { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s5); justify-content: space-between; align-items: flex-start; }
-.page > header > div:first-child { display: grid; gap: var(--s1); min-inline-size: 0; flex: 1 1 320px; }
+.page > header > div:first-child { display: grid; gap: var(--s1); min-inline-size: 0; flex: 1 1 160px; }
+.object > header > div:first-child { flex-basis: 320px; }
 .actions { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: start; }
 .crumbs { display: flex; flex-wrap: wrap; color: var(--muted); font-size: var(--small); }
 .crumbs > span { display: inline-flex; align-items: center; gap: 2px; }
@@ -146,6 +147,8 @@ a.row-main:focus-visible { outline: none; }
 .anchor { position: absolute; inset-block-start: 0; inset-inline-end: 0; opacity: 0; }
 .anchored:hover .anchor, .anchor:focus-visible { opacity: 1; }
 @media (hover: none) { .anchor { opacity: 1; } }
+/* Keys mean nothing without a keyboard. */
+@media (hover: none), (max-width: 720px) { .button .keys { display: none; } }
 
 .said { display: grid; gap: var(--s3); max-inline-size: 72ch; overflow-wrap: anywhere; line-height: 1.6; }
 .said > * { min-inline-size: 0; }
@@ -166,8 +169,9 @@ a.row-main:focus-visible { outline: none; }
   .object .main > section::before { inset-inline-start: calc(-1 * var(--s4) - 4px); }
   .overlay { padding: var(--s4) var(--s2); }
   .row { flex-wrap: wrap; row-gap: 0; }
-  .row-main { flex-basis: calc(100% - 9ch); }
-  .row > .status, .row > .meta { margin-inline-start: calc(7ch + var(--s3)); }
+  .row-main { flex-basis: calc(100% - 54px - var(--s3)); }
+  .row > .status, .row > .meta { margin-inline-start: calc(54px + var(--s3)); }
+  .tabs + .rows { margin-block-start: calc(-1 * var(--s4)); }
   .toasts { inset-block-end: calc(68px + env(safe-area-inset-bottom)); }
 }
 
@@ -190,4 +194,4 @@ a.row-main:focus-visible { outline: none; }
 }
 
 /* A page that has not loaded has no layout of its own yet. */
-main > .waiting, main > [role="alert"] { padding: var(--s5) clamp(var(--s4), 4vw, var(--s7)); max-inline-size: 1180px; }
+main > .waiting, main > [role="alert"] { padding-block: var(--s5); padding-inline: clamp(var(--s4), 4vw, var(--s7)); max-inline-size: 1180px; }

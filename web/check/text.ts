@@ -1,0 +1,156 @@
+// Checks every text and style in the web app, by reading the code:
+//
+// - Text on screen goes through `t`, `plural` or `rich`, so it can be translated (QUAL-9).
+// - Texts use the words of PRODUCT.md, section 4, and no filler (QUAL-12).
+// - Styles use the visual language's names, and work from right to left (QUAL-8, QUAL-9).
+// - Operations with the same verb start with the same word (NAV-1).
+//
+// `node web/check/text.ts` prints what is wrong. `--list` prints every text, for a translator.
+import { readFileSync, readdirSync } from "node:fs";
+import { join, relative } from "node:path";
+import { parseAst } from "vite";
+import { ops } from "../src/api/ops.gen.ts";
+import { verbs } from "../src/ui/verbs.ts";
+
+type Any = Record<string, unknown> & { type?: string; start?: number };
+
+/** A word people here do not use, and the one they do. */
+const WORDS: [RegExp, string][] = [
+  [/\bissues?\b/i, "ticket"],
+  [/\bmerge requests?\b/i, "pull request"],
+  [/\bPRs?\b/, "pull request"],
+  [/\bpipelines?\b/i, "workflow"],
+  [/\brepos?\b/i, "repository"],
+  [/\borgs?\b/i, "organization"],
+  [/\bworkspaces?\b/i, "organization"],
+  [/\bnon-?human\b/i, "agent"],
+  [/\bwebhooks?\b/i, "outgoing web request"],
+  [/\bsuccess(fully|ful)?\b/i, "say what is now true"],
+  [/\b(oops|whoops|uh-oh|sorry|please)\b/i, "say what happened and what to do"],
+  [/\bsomething went wrong\b/i, "say what happened and what to do"],
+  [/\binvalid\b/i, "say what is not right about it"],
+  [/\b(leverage|utili[sz]e|seamless(ly)?)\b/i, "plain words"],
+  [/!$/, "a full stop"],
+  [/\.\.\.|…/, "no dots: say what is happening"],
+];
+export function wordsIn(text: string): string[] {
+  return WORDS.filter(([w]) => w.test(text)).map(([w, use]) => `"${text}" has "${w.exec(text)?.[0]}". Use: ${use}.`);
+}
+
+/** Attributes and properties that people read. */
+const READ = new Set(["label", "title", "placeholder", "alt", "aria-label", "aria-description", "aria-roledescription", "hint", "submit", "done", "name", "note"]);
+/** Where `name` and `title` are not text: a form field, or an icon. */
+const FIELD = new Set(["input", "select", "textarea", "TextField", "SelectField", "CheckField", "Picker", "ComboBox"]);
+const letters = (s: unknown): s is string => typeof s === "string" && /\p{L}{2}/u.test(s);
+
+export function check(code: string, file: string): { problems: string[]; texts: string[] } {
+  const problems: string[] = [];
+  const texts: string[] = [];
+  const say = (n: Any, what: string) => problems.push(`${file}:${code.slice(0, n.start ?? 0).split("\n").length}: ${what}`);
+  const raw = (n: Any, value: string) => say(n, `"${value.trim().slice(0, 60)}" is shown but cannot be translated. Write t("…").`);
+  const literal = (n: unknown): string | undefined => {
+    const x = n as Any | null;
+    if (x?.type === "Literal" && letters(x.value)) return x.value;
+    if (x?.type === "TemplateLiteral") {
+      const text = (x.quasis as { value: { cooked: string } }[]).map((q) => q.value.cooked).join(" ");
+      if (/\p{L}{2,}\s+\p{L}{2,}/u.test(text)) return text;
+    }
+    return undefined;
+  };
+  /** Text a JSX expression would show: `a ? "x" : "y"`, `a && "x"`. */
+  const shown = (n: unknown): void => {
+    const x = n as Any | null;
+    const text = literal(x);
+    if (x && text) raw(x, text);
+    if (x?.type === "ConditionalExpression") [x.consequent, x.alternate].forEach(shown);
+    if (x?.type === "LogicalExpression") shown(x.right);
+  };
+  const walk = (n: unknown, element = ""): void => {
+    if (Array.isArray(n)) return n.forEach((x) => walk(x, element));
+    if (!n || typeof n !== "object") return;
+    const x = n as Any;
+    if (x.type === "JSXText" && letters(x.value)) raw(x, x.value);
+    if (x.type === "JSXElement") {
+      const name = (x.openingElement as { name: { name?: string } }).name.name ?? "";
+      walk(x.openingElement, name);
+      for (const c of x.children as Any[]) {
+        if (c.type === "JSXExpressionContainer") shown(c.expression);
+        walk(c, name);
+      }
+      return;
+    }
+    if (x.type === "JSXAttribute") {
+      const name = String((x.name as Any).name);
+      const value = x.value as Any | null;
+      if (READ.has(name) && !(name === "name" && FIELD.has(element))) shown(value?.type === "JSXExpressionContainer" ? value.expression : value);
+    }
+    if (x.type === "CallExpression") {
+      const called = (x.callee as Any).name;
+      const [first, second] = x.arguments as Any[];
+      if (called === "t" || called === "rich") {
+        if (first?.type === "Literal" && typeof first.value === "string") texts.push(first.value);
+        else if (first?.type === "TemplateLiteral") say(x, "a translator cannot see what is inside `…`. Write t(\"… {name}\", { name }).");
+      }
+      if (called === "plural" && second?.type === "ObjectExpression")
+        for (const p of second.properties as Any[]) if (letters((p.value as Any)?.value)) texts.push(String((p.value as Any).value));
+      if (called === "toast" && first?.type === "ObjectExpression")
+        for (const p of first.properties as Any[]) if ((p.key as Any)?.name === "text") shown(p.value);
+    }
+    for (const [k, v] of Object.entries(x)) if (k !== "type") walk(v, element);
+  };
+  walk(parseAst(code, { lang: file.endsWith("x") ? "tsx" : "ts" }));
+  for (const text of texts) for (const w of wordsIn(text)) problems.push(`${file}: ${w}`);
+  return { problems, texts };
+}
+
+const SIDES = /(?:^|[;{\s])((?:margin|padding|border)-(?:left|right)(?:-\w+)?|left|right|float)\s*:|text-align\s*:\s*(left|right)/;
+/** Shorthands with four values say left and right without naming them. */
+const FOUR = /(?:^|[;{\s])(?:margin|padding|inset)\s*:\s*((?:calc\([^;]*?\)\)?|var\([^)]*\)|\S+)(?:\s+(?:calc\([^;]*?\)\)?|var\([^)]*\)|[^\s;]+)){3})\s*[;}]/;
+export function checkStyle(css: string, file: string): string[] {
+  const problems: string[] = [];
+  const language = file.endsWith("ui/tokens.css");
+  css
+    .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "))
+    .split("\n")
+    .forEach((line, i) => {
+      const say = (what: string) => problems.push(`${file}:${i + 1}: ${what}`);
+      const side = SIDES.exec(line);
+      if (side) say(`"${(side[1] ?? side[2])?.trim()}" is wrong from right to left. Use inline-start and inline-end.`);
+      const four = FOUR.exec(line)?.[1]?.split(/\s+(?![^(]*\))/);
+      if (four && four[1] !== four[3] && !line.includes('[dir="rtl"]') && !line.includes("rtl:")) say("four different sides are wrong from right to left. Use padding-inline and padding-block.");
+      if (!language && /#[0-9a-f]{3,8}\b|\b(rgb|hsl|oklch)a?\((?!from)/i.test(line) && !/light-dark|--lift|:has/.test(line)) say("a raw color. Use a name from ui/tokens.css.");
+      if (/font-size\s*:\s*\d+(\.\d+)?px/.test(line)) say("a size in pixels does not grow with the reader's settings. Use a name from ui/tokens.css.");
+    });
+  return problems;
+}
+
+const root = join(import.meta.dirname, "..");
+const files = readdirSync(join(root, "src"), { recursive: true, withFileTypes: true })
+  .filter((f) => f.isFile() && !f.name.endsWith(".gen.ts"))
+  .map((f) => join(f.parentPath, f.name));
+
+if (process.argv[1] === import.meta.filename) {
+  const problems: string[] = [];
+  const texts = new Set<string>();
+  for (const path of files) {
+    const file = relative(join(root, ".."), path);
+    if (/\.tsx?$/.test(path)) {
+      const r = check(readFileSync(path, "utf8"), file);
+      problems.push(...r.problems);
+      for (const x of r.texts) texts.add(x);
+    } else if (path.endsWith(".css")) problems.push(...checkStyle(readFileSync(path, "utf8"), file));
+  }
+  for (const [op, { title, about }] of Object.entries(ops)) {
+    texts.add(title);
+    for (const w of [...wordsIn(title), ...wordsIn(about)]) problems.push(`operation ${op}: ${w}`);
+    const verb = op.split(".")[1]?.split("_")[0] ?? "";
+    const starts = verb in verbs ? verbs[verb as keyof typeof verbs].starts : "";
+    if (!title.startsWith(starts)) problems.push(`operation ${op}: "${title}" should start with "${starts}", as every other "${verb}" does. See web/src/ui/verbs.ts.`);
+  }
+  if (process.argv.includes("--list")) console.log(JSON.stringify(Object.fromEntries([...texts].sort().map((x) => [x, ""])), null, 2));
+  else if (problems.length === 0) console.log(`${texts.size} texts, all of them translatable and in plain words.`);
+  else {
+    console.error(problems.join("\n"));
+    process.exitCode = 1;
+  }
+}

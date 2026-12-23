@@ -362,7 +362,7 @@ export type OpName = keyof Ops;
 export const ops: Record<OpName, { title: string; about: string; query: boolean; destructive: boolean }> = {
   "access.add_member": { title: "Add member", about: "Adds a person, or an agent with a sponsor, to the organization.", query: false, destructive: false },
   "access.add_token": { title: "Create access token", about: "Creates a token for signing in from a program, limited to what you choose.", query: false, destructive: false },
-  "access.create_team": { title: "Create team", about: "Creates a team, with you managing it.", query: false, destructive: false },
+  "access.create_team": { title: "New team", about: "Creates a team, with you managing it.", query: false, destructive: false },
   "access.give": { title: "Give access", about: "Sets what a member or team can do in a team, repository or channel.", query: false, destructive: true },
   "access.me": { title: "Who am I", about: "The member you are signed in as.", query: true, destructive: false },
   "access.members": { title: "Members", about: "Everyone in the organization, people and agents.", query: true, destructive: false },

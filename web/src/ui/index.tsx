@@ -1,6 +1,6 @@
 // Shared parts. Areas use these and do not make their own, so every view has the same states
 // (QUAL-8) and moving between areas never feels like changing products (NAV-1).
-// `docs/INTERFACE.md` shows how they go together, and `web/gallery` shows each of them.
+// `docs/INTERFACE.md` shows how they go together.
 export { Act, type ActProps } from "./act";
 export { type Command, Keys, Repeated, useCommand } from "./commands";
 export { Dialog } from "./dialog";
