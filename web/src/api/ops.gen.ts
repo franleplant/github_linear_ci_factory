@@ -7917,6 +7917,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -7947,6 +7949,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -7989,6 +7993,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -8020,6 +8026,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -8050,6 +8058,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -8113,6 +8123,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -8209,6 +8221,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -8262,6 +8276,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -8290,6 +8306,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -8382,6 +8400,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -8442,6 +8462,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -8473,6 +8495,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -8501,6 +8525,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -8563,6 +8589,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -8631,6 +8659,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -8642,7 +8672,7 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
-  /** Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any. */
+  /** Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any. If an agent asked for changes, anyone whose approval would count can too. */
   "pulls.set_aside_review": { input: {
   pull: number;
   review: number;
@@ -8661,6 +8691,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -8770,6 +8802,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -8798,6 +8832,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -12023,7 +12059,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.requests": { title: "Requests to agents", about: "What agents were asked to settle on a pull request, and what came of it.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.resolve_thread": { title: "Resolve", about: "Says that a comment and its replies are settled.", query: false, destructive: false, needs: ["pull","thread"], fields: {"pull":"json","thread":"text"} },
   "pulls.revert": { title: "Revert", about: "Opens a pull request that takes back what a merged one did, and nothing that came after it. Say why.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text"} },
-  "pulls.set_aside_review": { title: "Set review aside", about: "Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any.", query: false, destructive: false, needs: ["pull","review","reason"], fields: {"pull":"json","review":"json","reason":"text"} },
+  "pulls.set_aside_review": { title: "Set review aside", about: "Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any. If an agent asked for changes, anyone whose approval would count can too.", query: false, destructive: false, needs: ["pull","review","reason"], fields: {"pull":"json","review":"json","reason":"text"} },
   "pulls.set_team_reviews": { title: "Share reviews in a team", about: "Hands each review a team is asked for to its members who have the fewest waiting.", query: false, destructive: false, needs: ["team","each","skip"], fields: {"team":"text","each":"json","skip":"texts"} },
   "pulls.settle_conflicts": { title: "Settle conflicts", about: "Decides what each file in conflict should have in it, and commits that to the pull request's branch, joined with the target branch.", query: false, destructive: false, needs: ["pull","head","onto","files"], fields: {"pull":"json","head":"text","onto":"text","files":"json"} },
   "pulls.stack": { title: "Stack", about: "The pull requests that build on each other around one of them, in the order in which they have to merge.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },

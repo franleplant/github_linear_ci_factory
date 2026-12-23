@@ -843,6 +843,40 @@ fn moved_lines_are_told_from_new_ones() {
     );
 }
 
+/// FAC-28: an agent's request for changes holds up a merge, and does not need a manager to go.
+#[test]
+fn what_an_agent_holds_up_is_let_go_by_whoever_could_approve_it() {
+    let o = Org::new();
+    let [ada, bo, eve] = ["Ada", "Bo", "Eve"].map(|n| o.add(n, "person", (n != "Eve").then_some("write")));
+    let (bot, other) = (o.add("Bot", "agent", Some("write")), o.add("Other", "agent", Some("write")));
+    let (p, head) = o.propose(&ada, "one", json!({}));
+    let ask = |who: &Actor| {
+        let all = o.ok(who, "pulls.request_changes", json!({ "pull": p, "head": head, "text": "No." }));
+        all["reviews"].as_array().unwrap().last().unwrap()["id"].as_u64().unwrap()
+    };
+    let may = |who: &Actor| o.ok(who, "pulls.get", json!({ "pull": p }))["may_set_aside"].clone();
+    let aside = |r: u64, reason: &str| json!({ "pull": p, "review": r, "reason": reason });
+    let (by_bot, by_boss) = (ask(&bot), ask(&o.boss));
+    assert_eq!(may(&bo), json!([by_bot]), "what a person asked for stays");
+    assert_eq!((may(&bot), may(&o.boss)), (json!([by_bot]), json!([by_bot, by_boss])));
+    // Not whoever made the change, cannot write, or is an agent where those do not count.
+    for who in [&ada, &eve, &other] {
+        assert_eq!(may(who), json!([]));
+        o.no(who, "pulls.set_aside_review", aside(by_bot, "It is wrong."));
+    }
+    o.no(&bo, "pulls.set_aside_review", aside(by_boss, "It is wrong."));
+    o.no(&bo, "pulls.set_aside_review", aside(by_bot, " "));
+    o.ok(&bo, "pulls.set_aside_review", aside(by_bot, "It is wrong."));
+    let left = o.get(p)["needed"].clone();
+    assert_eq!(left.as_array().unwrap().len(), 1, "{left}");
+    assert_eq!(left[0]["who"], json!([{ "member": o.boss.member }]));
+    // Where agents' approvals count, an agent can too.
+    let again = ask(&bot);
+    let rule = json!({ "pattern": "main", "approvals": 1, "review": { "agents": "always", "same_sponsor": true } });
+    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule }));
+    assert_eq!(may(&other), json!([again]));
+}
+
 #[test]
 fn critical_code_comes_first_and_its_owners_are_asked_first() {
     let mut o = Org::new();

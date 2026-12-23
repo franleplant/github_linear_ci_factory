@@ -302,13 +302,13 @@ export function OnePull() {
             case "code":
               return <Changes detail={d} me={me} />;
             case "conversation":
-              return <Conversation detail={d} me={me} />;
+              return <Conversation detail={d} />;
             case "runs":
               return <Runs detail={d} />;
             case "history":
               return <History detail={d} />;
             default:
-              return <Evidence subject={`pull:${id}`} intent={<Intent detail={d} />} people={<People detail={d} me={me} />} rest={<Rest detail={d} />} />;
+              return <Evidence subject={`pull:${id}`} intent={<Intent detail={d} />} people={<People detail={d} />} rest={<Rest detail={d} />} />;
           }
         };
         return (

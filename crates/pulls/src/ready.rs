@@ -216,7 +216,7 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
     let latest = count::latest(&all);
     let mut known = Vec::new();
     for r in &latest {
-        let f = count::facts(v, p, r)?;
+        let f = count::facts(v, p, &r.by, r.head)?;
         if r.verdict == Verdict::Approve {
             known.push((*r, f));
             continue;

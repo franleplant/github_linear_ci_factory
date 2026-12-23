@@ -1,12 +1,14 @@
 //! Which reviews count (PR-5, PR-6). The rule is `rules::pulls::counts`. Here are the facts it
 //! goes by.
 
+use crate::change;
 use crate::model::*;
 use crate::others::others;
+use code::gate;
 use code::model::{AgentApprovals, BranchRule};
 use kernel::access::TeamMember;
 use kernel::*;
-use objects::names;
+use objects::{Oid, names};
 use rules::pulls::{self as rule, Approval, Policy};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -85,55 +87,105 @@ pub struct Facts {
     behind: Option<Subject>,
     is_agent: bool,
 }
-pub fn facts(v: &View, p: &Pull, r: &Review) -> Result<Facts, Fault> {
-    let me = member(v, &r.by.member)?;
+pub fn facts(v: &View, p: &Pull, by: &Author, head: Oid) -> Result<Facts, Fault> {
+    let me = member(v, &by.member)?;
     let sponsor = me.as_ref().filter(|m| m.is_agent()).and_then(|m| m.sponsor.clone());
     let is_agent = me.as_ref().is_some_and(Member::is_agent);
-    let runs = runs_behind(v, &r.by.run)?;
+    let runs = runs_behind(v, &by.run)?;
     let (mut contributed, mut took_part, mut same_sponsor) = (false, false, false);
-    let mut asked = p.asked_by.as_ref() == Some(&r.by.member);
+    let mut asked = p.asked_by.as_ref() == Some(&by.member);
     for c in &p.contributors {
-        contributed |= c.member == r.by.member;
+        contributed |= c.member == by.member;
         took_part |= c.run.as_ref().is_some_and(|run| runs.contains(run));
-        asked |= c.asked_by.as_ref() == Some(&r.by.member);
+        asked |= c.asked_by.as_ref() == Some(&by.member);
         let theirs = member(v, &c.member)?.and_then(|m| m.sponsor);
         if let Some(s) = &sponsor {
             same_sponsor |= is_or_has(v, s, &c.member)? || theirs.as_ref() == Some(s);
         } else if let Some(theirs) = theirs {
-            asked |= is_or_has(v, &theirs, &r.by.member)?;
+            asked |= is_or_has(v, &theirs, &by.member)?;
         }
     }
-    let write = v.level_for(&Actor::member(&r.by.member, "system"), &Scope::repo(&p.repo))? >= Level::Write;
+    let write = v.level_for(&Actor::member(&by.member, "system"), &Scope::repo(&p.repo))? >= Level::Write;
     let approval = Approval {
         write,
-        agent: is_agent || r.by.client.is_some() || r.by.run.is_some(),
+        agent: is_agent || by.client.is_some() || by.run.is_some(),
         contributed,
         took_part,
         same_sponsor,
         asked,
-        current: r.head == p.head,
+        current: head == p.head,
     };
-    let behind = sponsor.or_else(|| (!is_agent).then(|| Subject::Member(r.by.member.clone())));
+    let behind = sponsor.or_else(|| (!is_agent).then(|| Subject::Member(by.member.clone())));
     Ok(Facts { approval, behind, is_agent })
+}
+
+/// Which of these reviews whoever asks may set aside.
+pub fn may_set_aside(v: &View, p: &Pull, reviews: &[&Review]) -> Result<Vec<u64>, Fault> {
+    let me = v.actor().author();
+    if p.state.is_finished() || me.member.is_empty() {
+        return Ok(vec![]);
+    }
+    let manages = v.level(&p.scope())? >= Level::Manage;
+    v.as_system("whose approval would count does not depend on what they see", |v| {
+        let mut approval = None;
+        let mut out = Vec::new();
+        for r in reviews.iter().filter(|r| r.set_aside.is_none() && r.verdict != Verdict::Comment) {
+            let own = r.by.member == me.member;
+            let by_agent =
+                r.verdict == Verdict::RequestChanges && member(v, &r.by.member)?.is_some_and(|m| m.is_agent());
+            let mut counts = Err(rule::Discounted::NoWrite);
+            if by_agent && !own && !manages {
+                counts = match approval {
+                    Some(c) => c,
+                    None => *approval.insert(would_count(v, p, &me)?),
+                };
+            }
+            if rule::may_set_aside(own, manages, by_agent, counts) {
+                out.push(r.id);
+            }
+        }
+        Ok(out)
+    })
+}
+/// Whether an approval that they gave now would count for every rule of the target branch.
+fn would_count(v: &View, p: &Pull, by: &Author) -> Result<Result<(), rule::Discounted>, Fault> {
+    if p.is_author(&by.member) {
+        return Ok(Err(rule::Discounted::Contributed));
+    }
+    let repo = change::repo(v, &p.repo)?;
+    let approval = facts(v, p, by, p.head)?.approval;
+    // Without rules, what holds everywhere.
+    let mut policies = vec![Policy { agents: false, same_sponsor: false, not_by_askers: false, keep: false }];
+    let rules = gate::rules_for(v, &repo, &p.into)?;
+    let binding: Vec<_> = rules.iter().filter(|r| !r.rule.report_only).collect();
+    if !binding.is_empty() {
+        policies = binding.iter().map(|r| policy(&r.rule, &|| change::paths(v, p))).collect::<Result<_, _>>()?;
+    }
+    Ok(policies.into_iter().try_for_each(|x| rule::counts(x, approval)))
 }
 
 /// An approval, and whether it counts.
 pub type Judged<'a> = (&'a Review, Result<(), Discounted>);
-/// Each reviewer's approval, and whether it counts for one rule.
-pub fn approvals<'a>(
-    known: &'a [(&'a Review, Facts)],
-    rule: &BranchRule,
-    paths: &dyn Fn() -> Result<Vec<String>, Fault>,
-) -> Result<Vec<Judged<'a>>, Fault> {
-    let agents = match &rule.review.agents {
+/// What one rule says about approvals of a change to these files.
+fn policy(rule: &BranchRule, paths: &dyn Fn() -> Result<Vec<String>, Fault>) -> Result<Policy, Fault> {
+    let r = &rule.review;
+    let agents = match &r.agents {
         AgentApprovals::Never => false,
         AgentApprovals::Always => true,
         AgentApprovals::Within(patterns) => {
             paths()?.iter().all(|path| patterns.iter().any(|p| names::matches(p, path)))
         }
     };
+    Ok(Policy { agents, same_sponsor: r.same_sponsor, not_by_askers: r.not_by_askers, keep: r.keep })
+}
+/// Each reviewer's approval, and whether it counts for one rule.
+pub fn approvals<'a>(
+    known: &'a [(&'a Review, Facts)],
+    rule: &BranchRule,
+    paths: &dyn Fn() -> Result<Vec<String>, Fault>,
+) -> Result<Vec<Judged<'a>>, Fault> {
+    let p = policy(rule, paths)?;
     let r = &rule.review;
-    let p = Policy { agents, same_sponsor: r.same_sponsor, not_by_askers: r.not_by_askers, keep: r.keep };
     let mut out = Vec::new();
     // People first, so that a person's approval is the one that counts and not their agent's.
     let mut behind = Vec::new();

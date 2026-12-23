@@ -116,6 +116,8 @@ pub struct Detail {
     pub approvals: Vec<Counted>,
     /// Reviews, oldest first.
     pub reviews: Vec<Review>,
+    /// Which of the reviews you may set aside.
+    pub may_set_aside: Vec<u64>,
     /// The description was written for an earlier version.
     pub description_is_old: bool,
     /// The commits come from outside and nobody has accepted them.
@@ -131,12 +133,14 @@ pub fn show(v: &View, p: Pull) -> Result<Detail, Fault> {
     let s =
         v.as_system("what is missing does not depend on who looks", |v| ready::standing(v, &p, &Asking::default()))?;
     let (pull, hidden_links) = seen(v, p.clone())?;
+    let reviews = count::reviews(v, p.id)?;
     Ok(Detail {
+        may_set_aside: count::may_set_aside(v, &p, &reviews.iter().collect::<Vec<_>>())?,
         needed: if p.state.is_finished() { vec![] } else { ready::visible(v, s.items)? },
         needs_queue: s.needs_queue,
         method: s.method,
         approvals: s.approvals,
-        reviews: count::reviews(v, p.id)?,
+        reviews,
         description_is_old: p.description_is_old(),
         untrusted: !v.is_trusted(&p.scope(), &p.content)?,
         access: v.level(&p.scope())?.into(),
@@ -695,7 +699,7 @@ impl Command for Remark {
     }
 }
 
-operation!(SetAsideReview: SetAsideIn => Detail, "pulls.set_aside_review", "Set review aside", "Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any.");
+operation!(SetAsideReview: SetAsideIn => Detail, "pulls.set_aside_review", "Set review aside", "Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any. If an agent asked for changes, anyone whose approval would count can too.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct SetAsideIn {
     pub pull: u64,
@@ -706,7 +710,7 @@ impl Command for SetAsideReview {
     fn run(tx: &mut Tx, i: SetAsideIn) -> Result<Detail, Fault> {
         let p = get(tx, i.pull)?;
         let mut r = tx.get::<Review>(&(p.id, i.review))?.ok_or_else(|| Fault::not_found("such review"))?;
-        if r.by.member != tx.actor().member || tx.actor().member.is_empty() {
+        if !count::may_set_aside(tx, &p, &[&r])?.contains(&r.id) {
             tx.require(&p.scope(), Level::Manage)?;
         }
         if i.reason.trim().is_empty() {

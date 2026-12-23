@@ -49,13 +49,13 @@ const whyNot: Record<Discounted, string> = {
   outdated: t("Does not count any more, because it was for an earlier version"),
 };
 
-function OneReview(p: { review: Review; detail: Detail; me: string | undefined }) {
+function OneReview(p: { review: Review; detail: Detail }) {
   const { review: r, detail } = p;
-  const { pull: x, approvals, access } = detail;
+  const { pull: x, approvals } = detail;
   const { mark, tone, name } = verdicts[r.verdict];
   const counted = approvals.find((a) => a.review === r.id);
   const old = r.version < x.versions;
-  const may = !isFinished(x) && !r.set_aside && r.verdict !== "comment" && (access === "manage" || r.by.member === p.me);
+  const may = detail.may_set_aside.includes(r.id);
   return (
     <Anchored subject={`pull:${x.id}`} part={`review-${r.id}`} label={t("review")}>
       <article className="thread" aria-label={t("Review")}>
@@ -95,7 +95,7 @@ function OneReview(p: { review: Review; detail: Detail; me: string | undefined }
 type Voice = { at: number; key: string; show: ReactNode };
 
 /** Reviews and comments by people, and by agents whose review holds this up, in order. */
-function useVoices(detail: Detail, me: string | undefined) {
+function useVoices(detail: Detail) {
   const { pull: x, reviews } = detail;
   const comments = useComments(x);
   const members = useMembers();
@@ -123,7 +123,7 @@ function useVoices(detail: Detail, me: string | undefined) {
   const loud = comments.all.filter((c) => c.by_person || c.promoted);
   const quiet = comments.all.filter((c) => !c.by_person && !c.promoted);
   const people: Voice[] = [
-    ...reviews.filter(holds).map((r) => ({ at: r.at, key: `r${r.id}`, show: <OneReview review={r} detail={detail} me={me} /> })),
+    ...reviews.filter(holds).map((r) => ({ at: r.at, key: `r${r.id}`, show: <OneReview review={r} detail={detail} /> })),
     ...loud.map((c) => ({ at: c.at, key: c.id, show: box(c) })),
   ].sort((a, b) => a.at - b.at);
   return { comments, people, quiet, quietReviews: reviews.filter((r) => !holds(r)), box };
@@ -132,7 +132,7 @@ function useVoices(detail: Detail, me: string | undefined) {
 const firstLine = (m: MessageShown | undefined): string => (m?.text ?? "").replace(/^[#>*\s-]+/, "").split("\n")[0] ?? "";
 
 /** One folded line for each program, with how much it said and the last of it. */
-function Programs(p: { detail: Detail; voices: ReturnType<typeof useVoices>; me: string | undefined }) {
+function Programs(p: { detail: Detail; voices: ReturnType<typeof useVoices> }) {
   const { quiet, quietReviews, comments, box } = p.voices;
   const x = p.detail.pull;
   const members = useMembers();
@@ -157,7 +157,7 @@ function Programs(p: { detail: Detail; voices: ReturnType<typeof useVoices>; me:
               <span className="one-line muted">{verdict && (!last || verdict.at > last.at) ? verdicts[verdict.verdict].name : firstLine(last && comments.message(last.id))}</span>
             </summary>
             {judged.map((r) => (
-              <OneReview key={r.id} review={r} detail={p.detail} me={p.me} />
+              <OneReview key={r.id} review={r} detail={p.detail} />
             ))}
             {mine.map((c) => (
               <div key={c.id}>
@@ -173,8 +173,8 @@ function Programs(p: { detail: Detail; voices: ReturnType<typeof useVoices>; me:
 }
 
 /** What people said about it. For the evidence tab too (EV-1). */
-export function People(p: { detail: Detail; me: string | undefined }) {
-  const { people } = useVoices(p.detail, p.me);
+export function People(p: { detail: Detail }) {
+  const { people } = useVoices(p.detail);
   if (people.length === 0) return null;
   return (
     <Section title={t("From people")}>
@@ -203,9 +203,9 @@ export function Rest(p: { detail: Detail }) {
   );
 }
 
-export function Conversation(p: { detail: Detail; me: string | undefined }) {
+export function Conversation(p: { detail: Detail }) {
   const x = p.detail.pull;
-  const voices = useVoices(p.detail, p.me);
+  const voices = useVoices(p.detail);
   return (
     <>
       <Intent detail={p.detail} />
@@ -219,7 +219,7 @@ export function Conversation(p: { detail: Detail; me: string | undefined }) {
         <Say pull={x.id} />
       </Section>
       <Requests pull={x.id} />
-      <Programs detail={p.detail} voices={voices} me={p.me} />
+      <Programs detail={p.detail} voices={voices} />
     </>
   );
 }

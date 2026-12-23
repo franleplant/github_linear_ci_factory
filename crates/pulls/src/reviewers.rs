@@ -8,7 +8,7 @@ use code::owners;
 use code::packs::fault;
 use kernel::access::TeamMember;
 use kernel::*;
-use objects::{Oid, Source, diff};
+use objects::Source;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -84,11 +84,7 @@ fn who_knows(v: &View, p: &Pull) -> Result<BTreeMap<String, SuggestedReviewer>, 
     let Some(t) = &p.trial else { return Ok(BTreeMap::new()) };
     let repo = change::repo(v, &p.repo)?;
     let s = repo.reader(v)?;
-    let paths = |a: Option<Oid>, b: Oid| -> Result<BTreeSet<String>, Fault> {
-        let tree = |c| s.commit(c).map(|c| c.tree).map_err(fault);
-        let changes = diff::trees(&s, a.map(tree).transpose()?, Some(tree(b)?)).map_err(fault)?;
-        Ok(changes.into_iter().map(|c| c.path).collect())
-    };
+    let paths = |from, to| Ok::<BTreeSet<String>, Fault>(change::changed(&s, from, to)?.into_iter().collect());
     let mine = paths(t.base, p.head)?;
     let owned = owners::read(v, &s, s.commit(t.onto).map_err(fault)?.tree)?;
     let mut owns: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();

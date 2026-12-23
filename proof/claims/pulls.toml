@@ -267,3 +267,21 @@ covers = "code"
 file = "crates/sim/tests/pulls.rs"
 check = "critical_code_comes_first_and_its_owners_are_asked_first"
 limits = "One chosen change, with marks on definitions by name and one owning team. How the page shows it is not part of this."
+
+[[claim]]
+supports = ["PR-4"]
+claim = "Anyone whose own approval would count can set aside an agent's request for changes, with a reason. Nobody who worked on the change can, and what a person asked for stays."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "what_an_agent_holds_up_is_let_go_by_whoever_could_approve_it"
+limits = "One chosen change with four people and two agents. Pauses and freezes of the queue belong to its own area."
+
+[[claim]]
+supports = ["PR-4"]
+claim = "Whatever a branch's rules say, being allowed to approve never lets someone who worked on a change set a review aside, and never touches a person's review."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/pulls.rs"
+check = "who_worked_on_it_cannot_set_a_review_aside"
+limits = "All cases of the rule. That the facts it goes by are right is shown by simulation. Those who manage the repository can set any review aside."

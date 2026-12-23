@@ -8,6 +8,7 @@ use code::gate;
 use code::model::{HEADS, Method, Rule};
 use code::packs::{Packs, Reader, fault};
 use kernel::*;
+use objects::diff;
 use objects::merge::{self, Conflict, Merged, With};
 use objects::pack::refers_to;
 use objects::{Commit, Kind, Object, Oid, Person, Source, walk};
@@ -126,6 +127,18 @@ pub fn commits(s: &impl Source, onto: Oid, head: Oid, limit: usize) -> Result<Ve
     let mut all = walk::log(s, &[head], &[onto], 0, limit).map_err(fault)?;
     all.reverse();
     Ok(all)
+}
+
+/// The files that a pull request itself changes.
+pub fn paths(v: &View, p: &Pull) -> Result<Vec<String>, Fault> {
+    let Some(t) = &p.trial else { return Ok(vec![]) };
+    changed(&repo(v, &p.repo)?.reader(v)?, t.base, p.head)
+}
+/// The files that differ between two commits.
+pub fn changed(s: &impl Source, from: Option<Oid>, to: Oid) -> Result<Vec<String>, Fault> {
+    let tree = |c| s.commit(c).map(|c| c.tree).map_err(fault);
+    let changes = diff::trees(s, from.map(tree).transpose()?, Some(tree(to)?)).map_err(fault)?;
+    Ok(changes.into_iter().map(|c| c.path).collect())
 }
 
 /// How a branch wants changes put on it (MQ-11).
