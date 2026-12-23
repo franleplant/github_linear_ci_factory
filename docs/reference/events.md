@@ -308,6 +308,24 @@ All agent activity in a place was stopped at once.
 | `place` | text |  |
 
 
+## inbox.changed
+
+Something arrived in an inbox, came back, or was cleared.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+
+
+## inbox.follow_changed
+
+Someone chose what they follow.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+
+
 ## initiative.changed
 
 A larger goal for projects was edited.
@@ -653,6 +671,18 @@ A pull request's title, description, links or target branch changed.
 | `repo` | text |  |
 
 
+## pull.handed_over
+
+Someone asked an agent to settle something about a pull request.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `request` | number |  |
+| `to` | text |  |
+
+
 ## pull.merged
 
 A pull request was merged.
@@ -689,6 +719,32 @@ Something a pull request still needs waits on its author, or nothing does any mo
 | `pull` | number |  |
 | `repo` | text |  |
 | `needs_work` | yes or no |  |
+
+
+## pull.request_ended
+
+An agent answered what it was asked on a pull request, or does not have to any more.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `request` | number |  |
+| `to` | text |  |
+| `state` | asked\|taken_back\|answered\|over |  |
+
+
+## pull.retargeted
+
+What a pull request built on has merged, so it goes into the same branch as that did.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `from` | text |  |
+| `to` | text |  |
+| `after` | number |  |
 
 
 ## pull.reverted
@@ -1105,6 +1161,16 @@ A member left a team or was taken out of it.
 |---|---|---|
 | `team` | text |  |
 | `member` | text |  |
+
+
+## team.reviews_changed
+
+A team changed how it shares reviews among its members.
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `each` | number |  |
 
 
 ## team.workflow_changed
