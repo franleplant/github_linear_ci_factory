@@ -9,11 +9,15 @@ const owner = process.env.E2E_TOKEN ?? "";
 /** Opens an address inside the organization, such as `tickets/open`. */
 export const open = (page: Page, path: string) => page.goto(`/${org}/${path}`);
 
-export async function signIn(page: Page): Promise<void> {
+export const signIn = (page: Page) => signInTo(page, org, owner);
+/** An organization that nobody has put anything in. */
+export const signInToEmpty = (page: Page) => signInTo(page, "empty", process.env.E2E_EMPTY_TOKEN ?? "");
+
+async function signInTo(page: Page, name: string, token: string): Promise<void> {
   await page.goto("/");
   await say(page, "Signing in.");
-  await page.getByLabel("Organization").fill(org);
-  await page.getByLabel("Access token").fill(owner);
+  await page.getByLabel("Organization").fill(name);
+  await page.getByLabel("Access token").fill(token);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("navigation", { name: "Areas" }).filter({ visible: true })).toBeVisible();
 }
@@ -24,6 +28,11 @@ export class Agent {
   private constructor(request: APIRequestContext, token: string) {
     this.request = request;
     this.token = token;
+  }
+
+  /** The organization's owner, through an access token. */
+  static owner(request: APIRequestContext): Agent {
+    return new Agent(request, owner);
   }
 
   /** Adds an agent sponsored by the owner, with write access to a team, all through MCP. */

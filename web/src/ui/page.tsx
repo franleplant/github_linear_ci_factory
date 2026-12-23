@@ -40,7 +40,9 @@ export function Page(p: { title: string; crumbs?: Crumb[]; actions?: ReactNode; 
       <header>
         <div>
           {p.crumbs && <Crumbs crumbs={p.crumbs} />}
-          <h1 dir="auto">{p.title}</h1>
+          <h1>
+            <bdi>{p.title}</bdi>
+          </h1>
         </div>
         {p.actions && <div className="actions">{p.actions}</div>}
       </header>
@@ -106,7 +108,9 @@ export function ObjectPage(p: {
       <header>
         <div>
           <Crumbs crumbs={p.crumbs} />
-          <h1 dir="auto">{p.title}</h1>
+          <h1>
+            <bdi>{p.title}</bdi>
+          </h1>
           <div className="facts">
             {p.status}
             <button type="button" className="subject mono" onClick={copy} title={t("Copy link")}>

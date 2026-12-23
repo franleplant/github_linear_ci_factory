@@ -1,0 +1,182 @@
+// Checks every view there is, found by following links as a person would, so an area that is
+// added later is checked without anyone remembering to (QUAL-6 to QUAL-9, QUAL-12).
+//
+// Runs after the recordings, which leave real content behind.
+import AxeBuilder from "@axe-core/playwright";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./film";
+import { open, org, signIn, signInToEmpty } from "./product";
+import { fits, settle, views } from "./views";
+
+async function accessible(page: Page, where: string): Promise<void> {
+  const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
+  const { violations } = await new AxeBuilder({ page }).withTags(tags).analyze();
+  const said = violations.map((v) => `${v.id}: ${v.help}\n    ${v.nodes.map((n) => `${n.target.join(" ")} ${n.failureSummary?.split("\n")[1]?.trim() ?? ""}`).join("\n    ")}`);
+  expect.soft(said, where).toEqual([]);
+}
+const prefer = (page: Page, prefs: object) => page.addInitScript((p) => localStorage.setItem("prefs", JSON.stringify(p)), prefs);
+
+test.describe.configure({ mode: "parallel", timeout: 300_000 });
+test.use({ video: "off", contextOptions: { reducedMotion: "reduce" } });
+
+test("every view meets WCAG 2.2 AA as far as a program can tell, light and dark", async ({ page }) => {
+  for (const { path } of await views(page)) {
+    await open(page, path);
+    await settle(page);
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await accessible(page, `${path}, ${colorScheme}`);
+    }
+  }
+});
+
+test("every view fits a phone and the narrowest screen, with room for fingers", async ({ browser, page }) => {
+  const all = await views(page);
+  const phone = await browser.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
+  const small = await phone.newPage();
+  await signIn(small);
+  for (const { path } of all) {
+    await small.setViewportSize({ width: 390, height: 800 });
+    await open(small, path);
+    await settle(small);
+    await accessible(small, `${path}, phone`);
+    await fits(small, `${path} at 390`);
+    // WCAG 1.4.10: what someone sees who enlarges a 1280 pixel wide window four times.
+    await small.setViewportSize({ width: 320, height: 640 });
+    await fits(small, `${path} at 320`);
+  }
+  await phone.close();
+});
+
+test("every view can be used with the keyboard alone, and shows where it is", async ({ page }) => {
+  for (const { path } of await views(page)) {
+    await open(page, path);
+    await settle(page);
+    const wanted = await page.evaluate(() => {
+      const all = [...document.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, [tabindex='0']")];
+      const seen = all.filter((e) => e.checkVisibility() && !e.matches(":disabled, [tabindex='-1']") && !e.closest("[inert], [aria-hidden=true]"));
+      seen.forEach((e, i) => {
+        e.dataset.stop = String(i);
+      });
+      return seen.length;
+    });
+    const reached = new Set<string>();
+    for (let i = 0; i < wanted + 3; i++) {
+      await page.keyboard.press("Tab");
+      const at = await page.evaluate(() => {
+        const e = document.activeElement as HTMLElement | null;
+        if (!e?.dataset.stop) return null;
+        const marked = (x: Element | null) => {
+          const s = x && getComputedStyle(x);
+          return Boolean(s && ((s.outlineStyle !== "none" && s.outlineWidth !== "0px") || s.boxShadow.includes("inset")));
+        };
+        return { stop: e.dataset.stop, marked: marked(e) || marked(e.closest(".row")), what: e.outerHTML.slice(0, 120) };
+      });
+      if (!at) continue;
+      reached.add(at.stop);
+      expect.soft(at.marked, `${path}: focus does not show on ${at.what}`).toBe(true);
+    }
+    const missed = await page.evaluate((r) => [...document.querySelectorAll<HTMLElement>("[data-stop]")].filter((e) => !r.includes(e.dataset.stop ?? "")).map((e) => e.outerHTML.slice(0, 120)), [...reached]);
+    expect.soft(missed, `${path}: not reached with Tab`).toEqual([]);
+  }
+});
+
+const refusal = (code: string, status: number) => ({ status, json: { code, message: `Said by the check: ${code}.` } });
+const failures = [
+  { name: "no access", state: "no-access", answer: refusal("forbidden", 403) },
+  { name: "not there", state: "no-access", answer: refusal("not_found", 404) },
+  { name: "a defect", state: "error", answer: refusal("broken", 500) },
+  { name: "offline", state: "offline", answer: null },
+];
+test("every view says so when it is loading, offline, broken or closed to the reader", async ({ page }) => {
+  const defects: string[] = [];
+  page.on("pageerror", (e) => defects.push(`${page.url()}: ${e.message}`));
+  for (const { path, reads } of await views(page)) {
+    const failing = async (ops: string[], answer: (typeof failures)[number]["answer"] | "never") => {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await page.route(new RegExp(`/api/${org}/(${ops.join("|").replaceAll(".", "\\.")})$`), async (route) => {
+        if (answer === "never") return;
+        await (answer ? route.fulfill(answer) : route.abort());
+      });
+      await open(page, path);
+    };
+    if (reads.length === 0) continue;
+    await failing(reads, "never");
+    await expect.soft(page.locator('#main [data-state="loading"]').first(), `${path} loading`).toBeVisible();
+    for (const f of failures) {
+      await failing(reads, f.answer);
+      await expect.soft(page.locator(`#main [data-state="${f.state}"]`).first(), `${path}, ${f.name}`).toBeVisible();
+      await expect.soft(page.getByRole("button", { name: "Try again" }).first(), `${path}, ${f.name}`).toBeVisible();
+    }
+    // One part failing alone leaves the rest standing.
+    for (const op of reads) {
+      await failing([op], failures[2]?.answer ?? null);
+      await expect(page.locator("#main")).not.toBeEmpty();
+      await page.waitForTimeout(100);
+    }
+    expect.soft(defects, path).toEqual([]);
+  }
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("a new organization is told what to do on every view", async ({ page }) => {
+  await signInToEmpty(page);
+  const links = await page.locator(".side nav a").evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).pathname));
+  for (const path of links) {
+    await page.goto(path);
+    await settle(page);
+    await accessible(page, `${path}, empty`);
+    const notice = page.locator('#main [data-state="empty"]').first();
+    const something = page.locator("#main .row").first();
+    await expect(notice.or(something).first(), `${path} shows something`).toBeVisible();
+    if (await notice.isVisible()) await expect.soft(notice.locator("p"), `${path} says what to do`).not.toHaveCount(0);
+  }
+});
+
+test("no text on any view is left out of translation", async ({ page }) => {
+  const all = await views(page);
+  await prefer(page, { language: "en-XA" });
+  for (const { path } of all) {
+    await open(page, path);
+    await settle(page);
+    const left = await page.evaluate(() => {
+      const out: string[] = [];
+      const theirs = "[dir=auto], bdi, .mono, .keys, time, pre, code, script, style, option[lang], .avatar";
+      const plain = (s: string) => {
+        let last = "";
+        for (let now = s; now !== last; ) {
+          last = now;
+          now = now.replace(/⟦[^⟦⟧]*⟧/g, "");
+          s = now;
+        }
+        return s;
+      };
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        const e = n.parentElement;
+        if (e && !e.closest(theirs) && e.checkVisibility() && /\p{L}{2}/u.test(plain(n.textContent ?? ""))) out.push(n.textContent ?? "");
+      }
+      for (const e of document.querySelectorAll("[aria-label], [title], [placeholder]"))
+        for (const a of ["aria-label", "title", "placeholder"]) {
+          const v = e.getAttribute(a);
+          if (v && e.tagName !== "TIME" && /\p{L}{2}/u.test(plain(v))) out.push(`${a}: ${v}`);
+        }
+      return out;
+    });
+    expect.soft(left, path).toEqual([]);
+  }
+});
+
+test("every view works from right to left", async ({ page }) => {
+  const all = await views(page);
+  await prefer(page, { language: "ar-XB" });
+  for (const { path } of all) {
+    await open(page, path);
+    await settle(page);
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    await fits(page, `${path} from right to left`);
+    const [side, main] = await Promise.all([page.locator(".side").boundingBox(), page.locator("#main").boundingBox()]);
+    expect.soft(side?.x, path).toBeGreaterThan(main?.x ?? 0);
+  }
+  await page.screenshot({ path: "../evidence-out/right-to-left.png" });
+});

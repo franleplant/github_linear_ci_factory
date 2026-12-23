@@ -62,7 +62,7 @@ async function drawNow(page: Page, drawing: Drawing): Promise<void> {
         #menu { position:absolute; padding:4px; border-radius:8px; background:#fff; color:#1d1c1a; font:14px/1.4 system-ui,sans-serif; box-shadow:0 8px 28px rgb(0 0 0/.3); }
         #menu:empty { display:none; }
         #menu div { padding:6px 10px; border-radius:5px; }
-        #menu .chosen { background:#0b6b5d; color:#fff; }
+        #menu .chosen { background:#2443d0; color:#fff; }
       </style><div id="menu"></div><div id="caption"></div>
       <div id="pointer"><div id="ring"></div><svg width="26" height="26" viewBox="0 0 24 24" style="position:relative"><path d="M3 2l7.5 18 2.6-7.4L20.5 10z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg></div>`;
       document.documentElement.append(host);
