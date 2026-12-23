@@ -17,6 +17,7 @@ use kernel::op::RefusalCode;
 use kernel::{Actor, Engine, Fault, Refusal, Request};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::path::Path as FilePath;
 use std::sync::Arc;
 use tower_http::services::{ServeDir, ServeFile};
@@ -130,6 +131,12 @@ pub fn doors() -> Vec<Door> {
             "Another service starts a workflow with a web request it signs.",
             "Start the workflow yourself with runs_start. This is for services that can only send web requests.",
             || post(hook),
+        ),
+        Door::new(
+            "/connections/{org}/{connection}",
+            "A connected service says that something happened there. It signs what it sends.",
+            "Only the service itself can sign it. An agent reads what arrived with connections_get.",
+            || post(outside),
         ),
         Door::new(
             "/machines/{org}/files",
@@ -342,6 +349,29 @@ async fn hook(
     };
     match work(move || s.run(&org, request, s.now())).await {
         Ok(r) => (StatusCode::ACCEPTED, Json(r.output)).into_response(),
+        Err(f) => fault(f),
+    }
+}
+
+async fn outside(
+    State(s): State<Shared>,
+    Path((org, connection)): Path<(String, String)>,
+    h: HeaderMap,
+    body: String,
+) -> Response {
+    let headers: BTreeMap<String, String> =
+        h.iter().filter_map(|(n, v)| Some((n.as_str().to_owned(), v.to_str().ok()?.to_owned()))).collect();
+    let request = Request {
+        actor: Actor::nobody("hook"),
+        op: "connections.receive".into(),
+        input: json!({ "connection": connection, "headers": headers, "body": body }),
+        key: None,
+        expect: None,
+        preview: false,
+    };
+    match work(move || s.run(&org, request, s.now())).await {
+        // Slack only accepts an address that says back what it was asked.
+        Ok(r) => Json(r.output).into_response(),
         Err(f) => fault(f),
     }
 }

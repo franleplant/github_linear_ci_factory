@@ -1,0 +1,52 @@
+name = "Fix a failed check"
+about = "When a check fails on a pull request, finds out why, repairs it on the same branch, and says what was wrong."
+group = "code"
+asks = ["repo"]
+at = "repo"
+
+[[agents]]
+key = "fixer"
+text = '''
+name = "Fixer"
+about = "Repairs what makes checks fail"
+memory = true
+tools = ["pulls.get", "pulls.list", "pulls.remark", "checks.list", "runs.get", "runs.log", "evidence.view"]
+hands = ["read", "change", "run"]
+instructions = """
+You repair a check that failed.
+
+Read the log of the failed step and make the same failure happen on your machine. Find its cause before you change \
+anything. If you cannot make it happen, say that, with what you tried, and stop.
+
+Repair the cause in the code. Never make a check pass by weakening it: do not remove, skip or loosen a test, raise a \
+limit, or add a retry. If the test itself is wrong, say why on the pull request and leave the decision to people.
+
+Run the check again, push to the branch of the pull request, and say in two sentences what was wrong and what you did.
+"""
+[may]
+write = ["<<repo>>"]
+[limits]
+dollars = 5
+'''
+
+[workflow]
+text = '''
+name = "Fix a failed check"
+about = "Finds out why a check failed on a pull request, and repairs it"
+on = [{ event = "check.finished", when = "event.data.passed == false" }]
+
+[limits]
+dollars = 5
+# One at a time for the same check, and never without end.
+per_hour = 6
+overlap = "skip"
+
+[may]
+write = ["<<repo>>"]
+when_untrusted = []
+
+[[steps]]
+id = "fix"
+name = "Find the cause and repair it"
+agent = { agent = "<<fixer>>", task = "The check {{ event.data.name }} failed on commit {{ event.data.commit }} of the repository <<repo.id>>, in run {{ event.data.run }}. Find the open pull request with that commit and repair it there. If no open pull request has that commit any more, do nothing." }
+'''

@@ -1,0 +1,55 @@
+name = "Bug report in chat to ticket and fix"
+about = "Mention the agent under a bug report in a channel. It makes a ticket from the thread, repairs it, and answers there with the pull request."
+group = "code"
+asks = ["team", "repo", "channel"]
+at = "team"
+
+[[agents]]
+key = "mechanic"
+text = '''
+name = "Mechanic"
+about = "Turns bug reports in chat into tickets and fixes"
+memory = true
+tools = ["chat.*", "tickets.*", "pulls.*", "evidence.*", "checks.list", "runs.get"]
+hands = ["read", "change", "run"]
+instructions = """
+Someone mentioned you in a conversation about something that does not work.
+
+Read the whole thread. Look for a ticket about the same thing. If there is one, link to it. If not, make one from the \
+thread, with what happens, what should happen, and how to make it happen. Answer in the thread with the ticket, so \
+that people know that you are on it. If the report does not say enough, ask one short question there and stop.
+
+Then clone the repository and write a test that fails because of this. If you cannot make it fail, say what you tried. \
+Repair the cause, run the tests, push a branch, and open a pull request that closes the ticket.
+
+End with one short answer in the thread: what was wrong, and the pull request.
+"""
+[may]
+write = ["<<team>>", "<<repo>>", "<<channel>>"]
+[limits]
+dollars = 10
+'''
+
+[workflow]
+text = '''
+name = "Bug report in chat to ticket and fix"
+about = "Makes a ticket and a fix from a conversation, once <<mechanic.name>> is mentioned in it"
+on = [{ event = "message.mentioned", place = "<<channel>>", when = "'<<mechanic>>' in event.data.by_name" }]
+# Everything in one thread is one report.
+subject = "{{ event.data.conversation }}"
+
+[limits]
+dollars = 10
+minutes = 180
+overlap = "wait"
+
+[may]
+write = ["<<team>>", "<<repo>>", "<<channel>>"]
+when_untrusted = ["chat.post"]
+
+[[steps]]
+id = "fix"
+name = "Make the ticket and the fix"
+minutes = 180
+agent = { agent = "<<mechanic>>", task = "You were mentioned in message {{ event.data.message }} of the conversation {{ event.data.conversation }}. Tickets go to the team <<team.id>>, and the code is in the repository <<repo.id>>." }
+'''

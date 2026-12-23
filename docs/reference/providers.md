@@ -22,7 +22,7 @@ It takes:
 | `name` | text | Optional. |
 | `address` | text | Optional. Where it is reached, such as `https://models.example.com/v1`. The Claude API's own if left out. |
 | `key` | text | Optional. For the Claude API, an API key from the Claude Console. Leave out to keep the one there is, or if your service asks for none. |
-| `models` | list of {name, title, context, output, costs, long} | Optional. The models agents can use. Known already for the Claude API. |
+| `models` | list of {name, title, context, output, costs, long, sees} | Optional. The models agents can use. Known already for the Claude API. |
 
 It answers:
 
@@ -32,7 +32,7 @@ It answers:
 | `name` | text |  |
 | `kind` | anthropic\|compatible |  |
 | `address` | text | Where it is reached. |
-| `models` | list of {name, title, context, output, costs, long} |  |
+| `models` | list of {name, title, context, output, costs, long, sees} |  |
 | `has_key` | yes or no |  |
 | `connected_by` | text |  |
 | `since` | number | The position in the log at which it was connected. Earlier ones are preferred. |
@@ -70,7 +70,7 @@ It answers:
 | `name` | text |  |
 | `kind` | anthropic\|compatible |  |
 | `address` | text | Where it is reached. |
-| `models` | list of {name, title, context, output, costs, long} |  |
+| `models` | list of {name, title, context, output, costs, long, sees} |  |
 | `has_key` | yes or no |  |
 | `connected_by` | text |  |
 | `since` | number | The position in the log at which it was connected. Earlier ones are preferred. |

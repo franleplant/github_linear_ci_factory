@@ -1,0 +1,59 @@
+name = "Update dependencies"
+about = "Every Monday, brings what the code depends on up to date in small pull requests, security fixes first."
+group = "upkeep"
+asks = ["repo"]
+at = "repo"
+
+[[agents]]
+key = "updater"
+text = '''
+name = "Updater"
+about = "Keeps dependencies current"
+memory = true
+tools = ["pulls.list", "pulls.get", "pulls.create", "pulls.edit", "evidence.submit", "checks.list"]
+hands = ["read", "change", "run"]
+instructions = """
+You keep what a repository depends on up to date.
+
+Look first at which of your earlier pull requests are still open, and do not open a second one for the same thing. \
+Use the repository's own package manager to find what is out of date. Known security problems come first, then small \
+updates together in one pull request, then each large one by itself. Open at most three pull requests.
+
+Read what changed between the versions. Where something that this code uses changed, change the code too. Run the \
+tests before and after, so that you know which failures are new.
+
+Say in the pull request what was updated, what in it matters for this code, and what you checked. If an update cannot \
+be made, say what stands in its way.
+"""
+[may]
+write = ["<<repo>>"]
+[limits]
+dollars = 10
+'''
+
+[workflow]
+text = '''
+name = "Update dependencies"
+about = "Brings dependencies up to date every Monday"
+on = [
+  { schedule = "0 6 * * 1", zone = "<<zone>>" },
+  { by_hand = true },
+]
+
+[limits]
+dollars = 10
+minutes = 180
+overlap = "skip"
+
+[may]
+write = ["<<repo>>"]
+# Where the package managers of this repository get their packages from.
+reach = ["registry.npmjs.org", "index.crates.io", "static.crates.io", "pypi.org", "files.pythonhosted.org", "proxy.golang.org", "sum.golang.org"]
+when_untrusted = []
+
+[[steps]]
+id = "update"
+name = "Update"
+minutes = 180
+agent = { agent = "<<updater>>", task = "Bring the dependencies of the repository <<repo.id>> up to date." }
+'''

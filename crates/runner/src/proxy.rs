@@ -6,6 +6,7 @@
 //! many sites share one address, a program could ask that address for another of them.
 
 use network::is_public;
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream, ToSocketAddrs};
@@ -127,6 +128,7 @@ pub struct Proxy {
     folder: File,
     done: Arc<AtomicBool>,
     refused: Arc<Mutex<Vec<String>>>,
+    reached: Arc<Mutex<BTreeSet<String>>>,
 }
 impl Proxy {
     /// Listens at `proxy` in the folder. `say` is told of each host that was refused, once.
@@ -135,7 +137,8 @@ impl Proxy {
         let listener = UnixListener::bind(short(&folder))?;
         let done = Arc::new(AtomicBool::new(false));
         let refused = Arc::new(Mutex::new(Vec::new()));
-        let (over, list) = (done.clone(), refused.clone());
+        let reached = Arc::new(Mutex::new(BTreeSet::new()));
+        let (over, list, known) = (done.clone(), refused.clone(), reached.clone());
         let (reach, say) = (Arc::new(reach), Arc::new(say));
         thread::spawn(move || {
             for c in listener.incoming() {
@@ -143,9 +146,14 @@ impl Proxy {
                     return;
                 }
                 let Ok(c) = c else { continue };
-                let (reach, say, list) = (reach.clone(), say.clone(), list.clone());
+                let (reach, say, list, known) = (reach.clone(), say.clone(), list.clone(), known.clone());
                 thread::spawn(move || {
-                    let _ = one(c, &reach, &|host| {
+                    let reached = |host: &str| {
+                        if let Ok(mut l) = known.lock() {
+                            l.insert(host.to_owned());
+                        }
+                    };
+                    let _ = one(c, &reach, &reached, &|host| {
                         let new = list.lock().is_ok_and(|mut l| {
                             let new = !l.contains(&host) && l.len() < 100;
                             if new {
@@ -160,7 +168,11 @@ impl Proxy {
                 });
             }
         });
-        Ok(Proxy { folder, done, refused })
+        Ok(Proxy { folder, done, refused, reached })
+    }
+    /// The hosts that something in the step was connected to, without the server.
+    pub fn reached(&self) -> Vec<String> {
+        self.reached.lock().map(|l| l.iter().cloned().collect()).unwrap_or_default()
     }
     /// The hosts that were asked for and not allowed.
     pub fn refused(&self) -> Vec<String> {
@@ -183,7 +195,7 @@ fn answer(s: &mut UnixStream, status: &str, why: &str) -> io::Result<()> {
     )
 }
 
-fn one(mut from: UnixStream, reach: &Reach, refuse: &dyn Fn(String)) -> io::Result<()> {
+fn one(mut from: UnixStream, reach: &Reach, reached: &dyn Fn(&str), refuse: &dyn Fn(String)) -> io::Result<()> {
     from.set_read_timeout(Some(PATIENCE))?;
     let (text, _) = head(&mut from)?;
     from.set_read_timeout(None)?;
@@ -204,6 +216,10 @@ fn one(mut from: UnixStream, reach: &Reach, refuse: &dyn Fn(String)) -> io::Resu
         let why = format!("This workflow may not reach {host}. Add it to may.reach in the workflow.");
         refuse(host);
         return answer(&mut from, "403 Forbidden", &why);
+    }
+    // Before anything can come back from there.
+    if !reach.is_server(&host, port) {
+        reached(&host);
     }
     let mut to = match reach.connect(&host, port) {
         Ok(s) => s,

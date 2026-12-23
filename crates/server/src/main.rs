@@ -1,3 +1,4 @@
+use agents::reach::Mail;
 use agents::talk::Minds;
 use app::Ssh;
 use code::mirror::Mirroring;
@@ -68,7 +69,7 @@ project, if it is not set. All of them are fetched, so nobody learns which packa
 another address, or a directory, with the same files. Licenses that lock files leave out are asked for at the
 public registry of each kind of package, unless this is a directory. With off, neither is looked for.";
 
-fn engine(files: &str, url: &str, key: Option<&str>, ssh: Ssh) -> Result<Arc<Engine>, String> {
+fn engine(files: &str, url: &str, key: Option<&str>, ssh: Ssh, post: Arc<Post>) -> Result<Arc<Engine>, String> {
     let database = std::env::var("DATABASE_URL").map_err(|_| format!("DATABASE_URL is not set.\n\n{HELP}"))?;
     let store = PgStore::open(&database).map_err(|e| format!("Cannot open the database: {e:?}"))?;
     let keys = secret_keys(files.as_ref())?;
@@ -93,7 +94,8 @@ fn engine(files: &str, url: &str, key: Option<&str>, ssh: Ssh) -> Result<Arc<Eng
             .with(minds)
             .with(signing)
             .with(ssh)
-            .with(mirroring),
+            .with(mirroring)
+            .with(Mail(post)),
     ))
 }
 
@@ -153,12 +155,12 @@ fn init(org: &str, owner: &str, files: &str) -> Result<(), String> {
             "The name is used in addresses: lower-case letters, digits and dashes, starting with a letter.".into()
         );
     }
-    engine(files, "http://localhost", None, Ssh(None))?.system(org, "org.found", now(), found).map_err(
-        |e| match e {
-            Fault::Refused(r) => r.message,
-            other => format!("{other:?}"),
-        },
-    )?;
+    engine(files, "http://localhost", None, Ssh(None), Arc::new(Post::Print))?
+        .system(org, "org.found", now(), found)
+        .map_err(|e| match e {
+        Fault::Refused(r) => r.message,
+        other => format!("{other:?}"),
+    })?;
     println!("{secret}");
     Ok(())
 }
@@ -186,9 +188,10 @@ fn serve(s: Serve) -> Result<(), String> {
     let port = listen.rsplit(':').next().unwrap_or("8080");
     let url = set("PUBLIC_URL").unwrap_or_else(|| format!("http://localhost:{port}"));
     let post = Post::new(set("SMTP_URL").as_deref(), set("MAIL_FROM").as_deref(), set("MAIL_DIR").as_deref())?;
+    let post = Arc::new(post);
     let address: Arc<str> = url.trim_end_matches('/').into();
     let told = door.as_ref().map_or(Ssh(None), |(at, key)| key.told(s.ssh_name.unwrap_or(at)));
-    let engine = engine(files, &url, s.signing_key, told)?;
+    let engine = engine(files, &url, s.signing_key, told, Arc::clone(&post))?;
     let host = Host::new(Arc::clone(&engine), copies.as_ref());
     let host = Arc::new(host.map_err(|e| format!("Cannot use {copies} for working copies: {e}"))?);
     let local = url.starts_with("http://");

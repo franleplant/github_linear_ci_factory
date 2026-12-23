@@ -2,7 +2,7 @@
 
 use crate::op::{Fault, RefusalCode};
 use crate::record::{Record, index, primary};
-use crate::tx::State;
+use crate::tx::{State, untrusted_run};
 use rules::access as rule;
 use rules::access::{Level, Standing};
 use schemars::JsonSchema;
@@ -79,6 +79,7 @@ impl Member {
 }
 impl Record for Member {
     const TABLE: &'static str = "member";
+    const IS_DIRECTORY: bool = true;
     const WRITE: Level = Level::Manage;
     type Key = String;
     fn key(&self) -> String {
@@ -115,6 +116,7 @@ pub struct Organization {
 }
 impl Record for Organization {
     const TABLE: &'static str = "organization";
+    const IS_DIRECTORY: bool = true;
     const WRITE: Level = Level::Manage;
     type Key = ();
     fn key(&self) {}
@@ -134,6 +136,7 @@ pub struct Place {
 }
 impl Record for Place {
     const TABLE: &'static str = "place";
+    const IS_DIRECTORY: bool = true;
     const WRITE: Level = Level::Manage;
     type Key = String;
     fn key(&self) -> String {
@@ -173,6 +176,7 @@ pub struct Grant {
 }
 impl Record for Grant {
     const TABLE: &'static str = "grant";
+    const IS_DIRECTORY: bool = true;
     const WRITE: Level = Level::Manage;
     type Key = (String, String, String);
     fn key(&self) -> Self::Key {
@@ -217,6 +221,7 @@ pub struct TeamMember {
 }
 impl Record for TeamMember {
     const TABLE: &'static str = "team_member";
+    const IS_DIRECTORY: bool = true;
     const WRITE: Level = Level::Manage;
     type Key = (String, String);
     fn key(&self) -> Self::Key {
@@ -250,14 +255,24 @@ impl Caps {
         Caps { elsewhere: level, places: BTreeMap::new(), operations: None }
     }
     pub fn allows(&self, operation: &str) -> bool {
-        let area = operation.split_once('.').map_or(operation, |(a, _)| a);
-        self.operations
-            .as_ref()
-            .is_none_or(|all| all.contains(operation) || all.iter().any(|o| o.strip_suffix(".*") == Some(area)))
+        self.operations.as_ref().is_none_or(|all| lists(all, operation))
     }
     fn at(&self, scope: &Scope) -> Level {
         self.places.get(scope).copied().unwrap_or(self.elsewhere)
     }
+}
+
+/// The operations that both lists have, each as in [`Caps::operations`].
+pub fn in_both(a: &BTreeSet<String>, b: &BTreeSet<String>) -> BTreeSet<String> {
+    let within = |x: &BTreeSet<String>, y: &BTreeSet<String>| -> Vec<String> {
+        x.iter().filter(|o| lists(y, o)).cloned().collect()
+    };
+    within(a, b).into_iter().chain(within(b, a)).collect()
+}
+/// Whether a list of operations has this one, by its name or as part of an area such as `tickets.*`.
+fn lists(all: &BTreeSet<String>, operation: &str) -> bool {
+    let area = operation.split_once('.').map_or(operation, |(a, _)| a);
+    all.contains(operation) || all.iter().any(|o| o.strip_suffix(".*") == Some(area))
 }
 
 /// An access token. Only its SHA-256 is stored.
@@ -291,6 +306,12 @@ pub struct ForRun {
     /// See [`Actor::owner`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<String>,
+    /// See [`Actor::when_untrusted`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when_untrusted: Option<BTreeSet<String>>,
+    /// See [`Actor::helps`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub helps: Vec<String>,
 }
 impl Token {
     /// Names the token without helping anyone to use it.
@@ -309,6 +330,7 @@ pub struct Client {
 }
 impl Record for Client {
     const TABLE: &'static str = "client";
+    const IS_DIRECTORY: bool = true;
     type Key = String;
     fn key(&self) -> String {
         self.id.clone()
@@ -366,6 +388,10 @@ pub struct Actor {
     /// never does more than its owner could, whichever agent works in it (ACC-12).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<String>,
+    /// The members whose work this is a part of: an agent that asked another one for help, and who
+    /// answers for its workflow. A helper never does more than any of them could (FAC-10).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub helps: Vec<String>,
     /// From the token, the workflow and the run.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub caps: Vec<Caps>,
@@ -383,10 +409,18 @@ pub struct Actor {
     /// This run has executed or read untrusted content, so what it produces is untrusted (ACC-14).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub untrusted: bool,
+    /// The only operations with which its run can still change anything once it is untrusted
+    /// (FAC-14), as in [`Caps::operations`]. There is no such limit if this is absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when_untrusted: Option<BTreeSet<String>>,
     /// The person confirmed this themselves with their own sign-in (ACC-11). Never set for a
     /// token, a connected client or an agent.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub in_person: bool,
+    /// The person who approved exactly this operation with exactly this input, in a run that has to
+    /// ask (FAC-9, FAC-27). Only set by Plumbline, on what it then carries out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approved_by: Option<String>,
 }
 impl Actor {
     pub fn member(id: &str, route: &str) -> Self {
@@ -394,13 +428,16 @@ impl Actor {
             member: id.into(),
             asked_by: None,
             owner: None,
+            helps: Vec::new(),
             caps: Vec::new(),
             route: route.into(),
             client: None,
             device: None,
             run: None,
             untrusted: false,
+            when_untrusted: None,
             in_person: false,
+            approved_by: None,
         }
     }
     pub fn nobody(route: &str) -> Self {
@@ -437,6 +474,8 @@ pub enum Reason {
     AskedBy,
     /// A workflow never does more than the person or agent who answers for it.
     Owner,
+    /// A helper never does more than whoever it helps.
+    Helps,
     /// The access token, workflow or run is limited.
     Limit,
 }
@@ -459,7 +498,7 @@ pub struct Decided {
     pub steps: Vec<Step>,
 }
 
-fn visibility_of(state: &State, scope: &Scope) -> Result<rule::Visibility, Fault> {
+pub(crate) fn visibility_of(state: &State, scope: &Scope) -> Result<rule::Visibility, Fault> {
     if *scope == Scope::org() {
         return Ok(rule::Visibility::Organization);
     }
@@ -577,6 +616,7 @@ pub(crate) fn decide(state: &State, actor: &Actor, scope: &Scope) -> Result<Deci
         steps.push(step);
     };
     let others = [(actor.asked_by.as_ref(), Reason::AskedBy), (actor.owner.as_ref(), Reason::Owner)];
+    let others = others.into_iter().chain(actor.helps.iter().map(|h| (Some(h), Reason::Helps)));
     for (id, reason) in [(Some(&actor.member), Reason::Own)].into_iter().chain(others) {
         let Some(id) = id else { continue };
         if *id != actor.member {
@@ -617,6 +657,28 @@ pub(crate) fn may_run(state: &State, actor: &Actor, operation: &str) -> Result<(
         ));
     }
     Ok(())
+}
+
+/// Refuses a change by a run that worked with untrusted content, unless its workflow lists the
+/// operation for that case (FAC-14). However it is asked for: by an agent, by a command with the
+/// run's token, or by Git.
+pub(crate) fn may_change(state: &State, actor: &Actor, operation: &str) -> Result<(), Fault> {
+    let Some(listed) = &actor.when_untrusted else { return Ok(()) };
+    let untrusted = actor.untrusted
+        || match &actor.run {
+            Some(run) => state.get_raw(&untrusted_run(run))?.is_some(),
+            None => false,
+        };
+    if rules::agents::may_use(true, true, untrusted, lists(listed, operation)) {
+        return Ok(());
+    }
+    Err(Fault::refuse(
+        RefusalCode::Forbidden,
+        format!(
+            "This run has worked with something from outside that nobody accepted, and its workflow does not list {operation} for that case. Say what you would have done instead."
+        ),
+    )
+    .with(serde_json::json!({ "when_untrusted": listed })))
 }
 
 /// Up to three people who can give access to a place, best known first: those who manage it, then
