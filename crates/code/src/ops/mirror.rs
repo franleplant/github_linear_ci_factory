@@ -31,7 +31,7 @@ pub struct MirrorView {
     /// Milliseconds since 1970, as are the other times.
     pub tried_at: Option<u64>,
     pub good_at: Option<u64>,
-    pub set_by: String,
+    pub set_by: kernel::Author,
     /// What went wrong, and what to do. For those who can write.
     pub problem: Option<String>,
     /// The whole address, for those who manage the repository.

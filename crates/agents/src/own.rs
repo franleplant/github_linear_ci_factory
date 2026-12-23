@@ -145,7 +145,7 @@ pub fn start(tx: &mut Tx, t: Task) -> Result<Result<Run, String>, Fault> {
 }
 /// Tells an agent more while it works on what [`start`] gave it, and says whether it was in time.
 /// The caller decided that whoever writes may.
-pub fn tell(tx: &mut Tx, run: &str, by: &str, text: &str, untrusted: bool) -> Result<bool, Fault> {
+pub fn tell(tx: &mut Tx, run: &str, by: Author, text: &str, untrusted: bool) -> Result<bool, Fault> {
     let Some(mut s) = tx.get::<Session>(&(run.to_owned(), 0, 0))? else { return Ok(false) };
     let over = tx.get::<StepRun>(&(run.to_owned(), 0, 0))?.is_none_or(|s| s.state.is_over());
     if over || s.phase == work::Phase::Ended || s.told.len() >= 50 {
@@ -154,7 +154,7 @@ pub fn tell(tx: &mut Tx, run: &str, by: &str, text: &str, untrusted: bool) -> Re
     if untrusted {
         tx.mark_untrusted(run);
     }
-    s.told.push(work::Told { by: by.to_owned(), text: expr::cut(text.trim(), LONGEST) });
+    s.told.push(work::Told { by, text: expr::cut(text.trim(), LONGEST) });
     tx.put(&s)?;
     Ok(true)
 }

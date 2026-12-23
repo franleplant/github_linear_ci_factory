@@ -387,7 +387,9 @@ impl Record for Client {
 }
 
 /// Who did something, to keep on what they made and show beside it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(from = "Kept")]
+#[schemars(!from)]
 pub struct Author {
     pub member: String,
     /// The program that did it for them. It is then shown as done by that program, and never as
@@ -397,6 +399,27 @@ pub struct Author {
     /// The run it came from (ACC-5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
+}
+/// How a record may have kept it: some kept only the member before programs were shown.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Kept {
+    Member(String),
+    Whole {
+        member: String,
+        #[serde(default)]
+        client: Option<String>,
+        #[serde(default)]
+        run: Option<String>,
+    },
+}
+impl From<Kept> for Author {
+    fn from(k: Kept) -> Self {
+        match k {
+            Kept::Member(member) => Author { member, client: None, run: None },
+            Kept::Whole { member, client, run } => Author { member, client, run },
+        }
+    }
 }
 impl Record for Token {
     const TABLE: &'static str = "token";

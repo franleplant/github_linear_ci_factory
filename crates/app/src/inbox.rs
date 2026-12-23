@@ -433,7 +433,7 @@ fn decision(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "decision.expired" => "Nobody answered your question in time.",
         _ => return Ok(()),
     };
-    tell(tx, h, &d.asked_by, Why::Yours, &notice(h, Kind::Outcome, what))
+    tell(tx, h, &d.asked_by.member, Why::Yours, &notice(h, Kind::Outcome, what))
 }
 
 /// Whoever can approve a deployment is asked, and whoever started it hears if it needs them.
