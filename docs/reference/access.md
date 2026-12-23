@@ -306,6 +306,26 @@ plumbline access give team:payments "{\"member\": \"$ADA\"}" write
 plumbline access give team:payments "{\"member\": \"$ADA\"}" write --preview
 ```
 
+## What is held up
+
+What should have followed from something that happened and failed, such as telling another service. Each is tried again every minute. For administrators. If something stays here, its cause is in what the server prints.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `access_held_up` |
+| Command line | `plumbline access held-up` |
+| API | `POST /api/v1/ORGANIZATION/access.held_up` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {part, event, object, at} |  |
+| `more` | yes or no | There are more than these. |
+
+
 ## Invitations
 
 Open invitations you can withdraw.

@@ -4,6 +4,7 @@
 pub mod account;
 pub mod audit;
 pub mod explain;
+pub mod held_up;
 pub mod invitations;
 pub mod members;
 pub mod model;
@@ -46,6 +47,7 @@ pub fn register(r: Registry) -> Registry {
         .command::<tokens::RevokeToken>()
         .query::<explain::Explain>()
         .query::<audit::Audit>()
+        .query::<held_up::HeldUp>()
         .query::<sso::GetSingleSignOn>()
         .command::<sso::SetSingleSignOn>()
         .command::<sso::SetProvisioning>()

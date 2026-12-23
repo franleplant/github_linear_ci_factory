@@ -95,6 +95,20 @@ fn later(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
 fn refuse_cursed(_: &mut Tx, e: &Event) -> Result<(), Fault> {
     if e.subject == "note:cursed" { Err(Fault::conflict("Another area refused.")) } else { Ok(()) }
 }
+/// Writes down what it hears, in order. Has a defect with some notes until there is one called `mended`.
+fn write_down(tx: &mut Tx, h: &tx::Happened) -> Result<(), Fault> {
+    let id = h.event.subject.trim_start_matches("note:");
+    if tx.get::<Note>(&"mended".to_owned())?.is_none() {
+        match id {
+            "bad" => return Err(Fault::Broken("a defect in a follower".into())),
+            "worse" => panic!("a defect in a follower"),
+            _ => {}
+        }
+    }
+    let mut n = tx.get::<Note>(&"heard".to_owned())?.unwrap_or(Note { id: "heard".into(), text: String::new() });
+    n.text += &format!(" {id}{}", h.seq);
+    tx.put(&n)
+}
 
 /// Holds the first commit after `closed` is set until told to go on, so that others line up.
 struct Gate {
@@ -132,7 +146,8 @@ fn world() -> World {
         .event::<Written>()
         .reaction(refuse_cursed)
         .effect("send", sent)
-        .timer("later", later);
+        .timer("later", later)
+        .follower("writer", |e| e.kind == "note.written", write_down);
     let (open, rx) = mpsc::channel();
     let gate = Arc::new(Gate { inner: MemStore::default(), closed: AtomicBool::new(false), open: rx.into() });
     let engine = Engine::new(registry, gate.clone());
@@ -390,4 +405,71 @@ fn the_order_of_fields_is_not_an_alteration() {
     let first = record(turned(&[a, b])).compute_hash().unwrap();
     assert_eq!(first, record(turned(&[d, c])).compute_hash().unwrap());
     assert_ne!(first, record(turned(&[("a", json!(1))])).compute_hash().unwrap());
+}
+
+/// A follower that is broken stops no command, and only what is about the same object waits.
+#[test]
+fn a_broken_follower_holds_up_only_what_it_fails_at() {
+    let w = world();
+    let hear = || while w.engine.registry().workers["follow"](&w.engine, "r", 1).unwrap() {};
+    let heard = || {
+        w.notes().as_array().unwrap().iter().find_map(|n| n.as_str().unwrap().strip_prefix("heard").map(str::to_owned))
+    };
+    // The first entry of the log founds the organization, so these are 2 to 7.
+    for id in ["a", "bad", "b", "worse", "bad", "a"] {
+        w.write(id, "").unwrap();
+    }
+    hear();
+    assert_eq!(heard().unwrap(), " a2 b4 a7");
+    let behind = || {
+        let all = w
+            .engine
+            .look("r", Actor::nobody("test"), 1, |v| v.as_system("a test", |v| follow::behind(v, 9)))
+            .unwrap()
+            .0;
+        all.into_iter().map(|b| b.happened.seq).collect::<Vec<_>>()
+    };
+    assert_eq!(behind(), [3, 6, 5]);
+
+    // Still broken a minute later, and nothing is heard twice.
+    let again = |now| w.engine.ring("r", "follow.again", now);
+    assert!(!again(60_000).unwrap());
+    assert!(again(60_001).is_err() && again(60_001).is_err() && !again(60_001).unwrap());
+    assert_eq!((heard().unwrap().as_str(), behind()), (" a2 b4 a7", vec![3, 6, 5]));
+
+    // Once it works, it catches up. What is about one object is heard in order.
+    w.write("mended", "").unwrap();
+    w.write("bad", "").unwrap();
+    hear();
+    let last = behind()[2];
+    assert_eq!(behind(), [3, 6, last, 5], "it could be heard now, but what came before it could not yet");
+    while again(200_000).unwrap() {}
+    let text = heard().unwrap();
+    let at = |x: &str| text.split(' ').position(|t| t == x).unwrap();
+    assert!(text.starts_with(" a2 b4 a7 mended") && at("bad3") < at("bad6"), "{text}");
+    assert!(at("bad6") < at(&format!("bad{last}")) && at("worse5") > 0, "{text}");
+    assert_eq!((text.split(' ').count(), behind()), (9, vec![]));
+}
+
+/// However many servers follow at once, each event is heard once.
+#[test]
+fn many_servers_hear_each_event_once() {
+    let w = world();
+    std::thread::scope(|s| {
+        for t in 0..4 {
+            let w = &w;
+            s.spawn(move || {
+                for n in 0..40 {
+                    w.write(&format!("n{t}x{n}y"), "").unwrap();
+                    w.engine.registry().workers["follow"](&w.engine, "r", 1).unwrap();
+                }
+            });
+        }
+    });
+    while w.engine.registry().workers["follow"](&w.engine, "r", 1).unwrap() {}
+    let notes = w.notes();
+    let heard = notes.as_array().unwrap().iter().find_map(|n| n.as_str().unwrap().strip_prefix("heard")).unwrap();
+    let heard: Vec<&str> = heard.split_whitespace().collect();
+    let once: std::collections::BTreeSet<_> = heard.iter().collect();
+    assert_eq!((heard.len(), once.len()), (160, 160));
 }
