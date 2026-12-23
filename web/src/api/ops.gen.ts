@@ -378,6 +378,16 @@ export type Attempt = {
   /** How long the answer took. */
   milliseconds: number;
 };
+/** How one version did one task. */
+export type Attempted = {
+  run: string;
+  /** Absent while it is at work. */
+  outcome?: AgentOutcome | null;
+  /** In millionths of a dollar. */
+  cost: number;
+  /** In milliseconds. */
+  time: number;
+};
 /** One command, with what it did. */
 export type AuditEntry = {
   /** Its position in the organization's log. */
@@ -405,10 +415,13 @@ export type Author = {
 };
 /** Someone asked for it to merge as soon as it is ready (PR-15). */
 export type Auto = {
-  /** With all their limits, because it is still them who merges. */
+  /** With all their limits, because it is still them who merges. For a policy, whoever set it. */
   by: Actor;
   at: number;
+  /** Nobody asked, and this policy covers it. */
+  under?: UnderPolicy | null;
 };
+export type Became = "merged" | "open" | "reverted" | "abandoned";
 /** The same thing before the change and after it (EV-14). */
 export type BeforeAfter = {
   name: string;
@@ -417,6 +430,7 @@ export type BeforeAfter = {
   before?: CapturedSide | null;
   after?: CapturedSide | null;
 };
+export type Better = "first" | "second" | "same";
 export type Branch = {
   name: string;
   commit: Oid;
@@ -627,6 +641,26 @@ export type Change = {
 } | {
   reopen: Which;
 };
+/** A change that a run made, and what became of it. */
+export type ChangeByRun = {
+  /** Such as `pull:12`. */
+  subject: string;
+  place: Scope;
+  run: string;
+  workflow: string;
+  /** The version of the workflow. */
+  version: number;
+  agent?: string | null;
+  agent_version?: number | null;
+  became: Became;
+  /** How often a reviewer asked for changes. */
+  sent_back: number;
+  /** About how long people spent on it, in milliseconds, going by when they did something. */
+  human: number;
+  /** When each of them last did something. */
+  seen?: Record<string, number>;
+  at: number;
+};
 export type ChangeImpact = {
   effects: (ImpactEffect)[];
   revert: RevertSafety;
@@ -635,6 +669,8 @@ export type ChangeImpact = {
 };
 /** What a change does, as far as reading it tells (EV-21). */
 export type ChangeKind = "public_interface" | "stored_data" | "permissions" | "dependencies" | "configuration" | "cost" | "critical_code";
+/** How much can go wrong with a change, as far as what it touches tells. */
+export type ChangeRisk = "low" | "medium" | "high";
 /** A file that differs between two versions. */
 export type Changed = {
   path: string;
@@ -975,6 +1011,51 @@ export type CommitView = {
   committer?: Person | null;
   parents: (Oid)[];
 };
+export type ComparedTask = {
+  /** The run that did this task in the past. */
+  past: string;
+  /** How the task begins. */
+  task: string;
+  first: Attempted;
+  second: Attempted;
+  judged?: Judgement | null;
+};
+/** Everything that one version did. */
+export type ComparedTotal = {
+  done: number;
+  partly: number;
+  failed: number;
+  /** In millionths of a dollar. */
+  cost: number;
+  /** In milliseconds. */
+  time: number;
+};
+export type ComparisonLine = {
+  id: string;
+  first: number;
+  second: number;
+  tasks: number;
+  by: string;
+  at: number;
+};
+/** How the versions compare at one thing, task by task. */
+export type ComparisonMeasure = {
+  /** On how many tasks the first version was better, the second, and neither. */
+  first: number;
+  second: number;
+  same: number;
+  verdict: ComparisonVerdict;
+};
+export type ComparisonPair = {
+  /** The run that did this task in the past. */
+  past: string;
+  /** The rehearsals by the first and by the second version. */
+  first: string;
+  second: string;
+  /** What a person said about it, which counts instead of how the agents say it went. */
+  judged?: Judgement | null;
+};
+export type ComparisonVerdict = "second" | "too_few" | "not_clear" | "first";
 /** An edit that could not be combined with what others did meanwhile. Neither is lost. */
 export type Conflict = {
   id: string;
@@ -1439,6 +1520,8 @@ export type Draft = {
   text: string;
   at: number;
 };
+export type DraftOf = "workflow" | "agent";
+export type DraftState = "writing" | "ready" | "unclear" | "failed";
 /** What a fact said before it was corrected. */
 export type Earlier = {
   text: string;
@@ -2097,6 +2180,10 @@ export type JudgedClaim = {
   support: (ClaimSupport)[];
   reviews: (ClaimExamined)[];
 };
+export type Judgement = {
+  better: Better;
+  by: string;
+};
 /** What a change does, for rules that ask for evidence of some changes only. */
 export type KindOfChange = "public_interface" | "stored_data" | "permissions" | "dependencies" | "configuration" | "cost" | "critical_code";
 /** How a pull request merged, kept for good (PR-17). */
@@ -2497,7 +2584,13 @@ export type MergeCondition = {
   content_accepted: {
   by: string;
 };
-} | "queue";
+} | "queue" | {
+  unattended: {
+  policy: string;
+  version: number;
+  set_by: string;
+};
+};
 /** How a condition for merging was met (PR-17). */
 export type MergeConditionMet = {
   /** The branch rule that asked for it. Absent if it always applies. */
@@ -2818,7 +2911,7 @@ export type NeededAction = {
 };
 /** Whose move it is. */
 export type NeededFrom = "author" | "reviewers" | "checks" | "writer" | "manager" | "others";
-export type NeededWhat = "draft" | "branch_gone" | "conflicts" | "changes_requested" | "check_failed" | "check_waiting" | "approvals" | "evidence" | "rules" | "untrusted" | "before" | "nothing_to_merge" | "commits" | "left_queue" | "queue";
+export type NeededWhat = "draft" | "branch_gone" | "conflicts" | "changes_requested" | "check_failed" | "check_waiting" | "approvals" | "evidence" | "rules" | "untrusted" | "before" | "nothing_to_merge" | "commits" | "left_queue" | "policy" | "queue";
 /** A ticket to create as part of something larger. */
 export type NewTicket = {
   /** What to call it in the changes after this one, as `$name`. */
@@ -3151,6 +3244,16 @@ export type Provider = {
 };
 /** The kind of service a model is reached through. */
 export type ProviderKind = "anthropic" | "compatible";
+export type PublishingItem = {
+  workflow: string;
+  /** Left out if you cannot see the workflow. */
+  workflow_name?: string | null;
+  to: Scope;
+  /** Left out if you cannot see the place, and for services outside Plumbline. */
+  to_name?: string | null;
+  by: string;
+  at: number;
+};
 /** What tickets need to know about a pull request, reported by its area like [`Outside`]. */
 export type Pull = {
   id: string;
@@ -3233,6 +3336,8 @@ export type PullRequest = {
   after: (number)[];
   reviewers: (ReviewAsked)[];
   auto?: Auto | null;
+  /** Someone wants a person to merge it, so no policy does. */
+  by_hand?: boolean;
   /** Something it still needs waits on its author (TKT-24), as of the last look. */
   needs_work: boolean;
   rules_accepted?: RulesAccepted | null;
@@ -3272,6 +3377,30 @@ export type PutOffIn = {
   ticket: string;
   /** Milliseconds since 1970. Leave it out to take the date away. */
   until?: number | null;
+};
+export type Quality = {
+  /** Runs or tasks that began. */
+  runs: number;
+  /** In millionths of a dollar. */
+  cost: number;
+  open: number;
+  /** Merged, and not taken back. */
+  merged: number;
+  reverted: number;
+  abandoned: number;
+  /** Changes for which a reviewer asked for more at least once. */
+  sent_back: number;
+  /** About how long people spent on the changes, in milliseconds. */
+  human: number;
+};
+export type QualityVersion = {
+  version: number;
+  quality: Quality;
+};
+export type QualityWeek = {
+  /** The end of these 7 days. The last ones end now. */
+  until: number;
+  quality: Quality;
 };
 export type QueueCauseCount = {
   cause: QueueRemovalCause;
@@ -3858,6 +3987,8 @@ export type Run = {
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
+  /** It only shows what would happen: no other workflow starts because of it. */
+  rehearsal?: boolean;
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
@@ -4518,6 +4649,98 @@ export type TrustedSource = {
 export type TypeDef = {
   id: string;
   name: string;
+};
+export type UnattendedJudged = {
+  policy: string;
+  version: number;
+  mode: UnattendedMode;
+  /** Nothing here but what only reports means that it covers the pull request. */
+  why_not: (UnattendedWhyNot)[];
+};
+export type UnattendedMode = "on" | "report";
+/** What a policy would have done with a pull request that people merged. */
+export type UnattendedPast = {
+  pull: number;
+  /** It would have merged by itself. */
+  would: boolean;
+  why_not: (UnattendedWhyNot)[];
+  /** It was taken back later. */
+  reverted: boolean;
+};
+/** Which changes merge by themselves, once nothing that the branch asks for is missing. */
+export type UnattendedPolicy = {
+  id: string;
+  repo: string;
+  /** Goes up by one with each change. */
+  version: number;
+  /** The branches it is for: a name, or a pattern such as `release/*`. */
+  pattern: string;
+  mode?: UnattendedMode;
+  /** Only changes that touch nothing but paths these patterns cover, such as `docs/**`. All, if empty. */
+  paths?: (string)[];
+  /** No change that touches a path these patterns cover. */
+  except?: (string)[];
+  /** The most files a change may touch. */
+  files?: number | null;
+  /** The most lines a change may add and remove, together. */
+  lines?: number | null;
+  risk?: ChangeRisk;
+  /** Only what they opened. Anyone, if empty. */
+  authors?: (Subject)[];
+  /** Evidence it has to come with, besides what the branch asks for. */
+  evidence?: (EvidenceDemand)[];
+  /** It may contain what nobody with write access accepted. That then runs with the secrets of this branch (ACC-14). */
+  allow_untrusted?: boolean;
+  /** It counts only while they manage the repository. */
+  set_by: string;
+  /** Milliseconds since 1970. */
+  set_at: number;
+  removed?: boolean;
+};
+/** Which changes merge by themselves, once nothing that the branch asks for is missing. */
+export type UnattendedRule = {
+  /** The branches it is for: a name, or a pattern such as `release/*`. */
+  pattern: string;
+  mode?: UnattendedMode;
+  /** Only changes that touch nothing but paths these patterns cover, such as `docs/**`. All, if empty. */
+  paths?: (string)[];
+  /** No change that touches a path these patterns cover. */
+  except?: (string)[];
+  /** The most files a change may touch. */
+  files?: number | null;
+  /** The most lines a change may add and remove, together. */
+  lines?: number | null;
+  risk?: ChangeRisk;
+  /** Only what they opened. Anyone, if empty. */
+  authors?: (Subject)[];
+  /** Evidence it has to come with, besides what the branch asks for. */
+  evidence?: (EvidenceDemand)[];
+  /** It may contain what nobody with write access accepted. That then runs with the secrets of this branch (ACC-14). */
+  allow_untrusted?: boolean;
+};
+export type UnattendedStop = "set_by" | "rules" | "untrusted" | "author" | "path" | "files" | "lines" | "risk" | "evidence" | "report";
+export type UnattendedTried = {
+  /** What this means, in plain words, the most serious first. */
+  consequences: (string)[];
+  /** The latest pull requests that merged into these branches, latest first. */
+  past: (UnattendedPast)[];
+  /** How many of those would have merged by themselves. */
+  would: number;
+  /** How many of those that would have were taken back later. */
+  reverted: number;
+};
+/** Why a policy does not cover a change. */
+export type UnattendedWhyNot = {
+  what: UnattendedStop;
+  /** In plain words. */
+  text: string;
+  /** The files it is about, where that is known. Not more than ten. */
+  about?: (string)[];
+};
+/** A policy for merging without a person (FAC-25). */
+export type UnderPolicy = {
+  id: string;
+  version: number;
 };
 export type Unread = {
   about: About;
@@ -5530,6 +5753,8 @@ export interface Ops {
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
+  /** It only shows what would happen: no other workflow starts because of it. */
+  rehearsal?: boolean;
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
@@ -5561,6 +5786,61 @@ export interface Ops {
   definition?: AgentDefinition | null;
   problems: (AgentProblem)[];
 } };
+  /** Has two versions of an agent do the same past tasks again, to compare how they went, what they cost and how long they took. They only rehearse: nothing they do is kept. It costs what the models cost, for each version and task. */
+  "agents.compare": { input: {
+  /** Its identifier or its name. */
+  agent: string;
+  /** The versions to compare. */
+  first: number;
+  second: number;
+  /** Runs whose tasks they do again. The agent's latest ones, if left out. */
+  tasks?: (string)[] | null;
+  /** How many of the latest tasks, up to 100. 20 if left out. */
+  most?: number | null;
+  /** The most that one version may spend on one task. What the agent may spend, if left out. */
+  dollars?: number | null;
+}; output: {
+  id: string;
+  agent: string;
+  /** The versions that are compared. */
+  first: number;
+  second: number;
+  by: string;
+  at: number;
+  tasks: (ComparisonPair)[];
+} };
+  /** How two versions of an agent did on the same past tasks: how each task went, what it cost and how long it took. It says how many tasks count, and names a better version only if there were enough. */
+  "agents.comparison": { input: {
+  comparison: string;
+}; output: {
+  id: string;
+  agent: string;
+  first: number;
+  second: number;
+  by: string;
+  at: number;
+  /** How many tasks both versions finished. Only these count. */
+  counted: number;
+  /** Tasks that are still being done. */
+  open: number;
+  /** Tasks left out because you cannot read all that was read for them. */
+  hidden: number;
+  totals: (ComparedTotal)[];
+  /** By how each went, as the agent says or as a person judged it. */
+  outcome: ComparisonMeasure;
+  /** Only tasks that neither version failed. */
+  cost: ComparisonMeasure;
+  time: ComparisonMeasure;
+  tasks: (ComparedTask)[];
+} };
+  /** Which versions of an agent were compared with each other, the latest first. */
+  "agents.comparisons": { input: {
+  /** Its identifier. */
+  agent: string;
+}; output: {
+  /** The latest first. */
+  items: (ComparisonLine)[];
+} };
   /** Changes one thing that an agent remembers. It works by your words from its next task on. */
   "agents.correct_memory": { input: {
   agent: string;
@@ -5580,6 +5860,29 @@ export interface Ops {
   corrected_by?: string | null;
   at: number;
   seq: number;
+} };
+  /** Has a model write a workflow or an agent from what you want in your own words, or change one you have. It takes a moment: read it with agents.get_draft. Nothing is saved until you save the text. */
+  "agents.draft": { input: {
+  what: DraftOf;
+  /** What it should do, or what should change, in your words. */
+  wish: string;
+  /** The text to change. Leave out for something new. */
+  text?: string | null;
+  /** Where a workflow belongs, such as `team:core`. Not for an agent. */
+  place?: Scope | null;
+  /** The model that writes it, such as `claude-opus-5-6`. The organization's first one if left out. */
+  model?: string | null;
+}; output: {
+  id: string;
+  state: DraftState;
+  /** What it wrote, once it is ready. It is not saved. */
+  text: string;
+  /** What the model says about it, or why there is no text. */
+  said: string;
+  /** The model that writes it. */
+  model: string;
+  /** What it cost so far, in millionths of a dollar. */
+  cost: number;
 } };
   /** All work of all workflows at once: what is waiting, running, blocked on a person and done, with how much ended, what failed and what it cost. */
   "agents.flow": { input: {
@@ -5620,6 +5923,38 @@ export interface Ops {
   /** Pass as `expect` for `member:` and its identifier when changing it. */
   at: number;
 } };
+  /** What became of a workflow or an agent that you had written from a description. */
+  "agents.get_draft": { input: {
+  draft: string;
+}; output: {
+  id: string;
+  state: DraftState;
+  /** What it wrote, once it is ready. It is not saved. */
+  text: string;
+  /** What the model says about it, or why there is no text. */
+  said: string;
+  /** The model that writes it. */
+  model: string;
+  /** What it cost so far, in millionths of a dollar. */
+  cost: number;
+} };
+  /** Says which version did a task better, after reading what both did. That counts instead of how the agents say it went. */
+  "agents.judge": { input: {
+  comparison: string;
+  /** The run that did the task in the past. */
+  task: string;
+  /** Which did it better. Leave it out to go by what the agents say again. */
+  better?: Better | null;
+}; output: {
+  id: string;
+  agent: string;
+  /** The versions that are compared. */
+  first: number;
+  second: number;
+  by: string;
+  at: number;
+  tasks: (ComparisonPair)[];
+} };
   /** Lets agents work again. Runs that were paused stay paused unless you choose to continue them all. */
   "agents.lift_stop": { input: {
   place: Scope;
@@ -5646,6 +5981,26 @@ export interface Ops {
   items: (Remembered)[];
   /** Give this as `after` for more. */
   next?: number | null;
+} };
+  /** What became of the changes that a workflow or an agent made: how many were merged, taken back, sent back by a reviewer or abandoned, about how much time people spent on them, and what a merged change cost. Only work in places you can read is counted. */
+  "agents.quality": { input: {
+  /** Either a workflow, or an agent. */
+  workflow?: string | null;
+  agent?: string | null;
+  /** How far to look back, up to 52. 12 if left out. */
+  weeks?: number | null;
+}; output: {
+  total: Quality;
+  /** What everything cost for each change that was merged and stayed, in millionths of a dollar. Absent if there is none. */
+  cost_of_merged?: number | null;
+  /** Oldest first. Work counts in the week in which it began. */
+  weeks: (QualityWeek)[];
+  /** Latest first. */
+  versions: (QualityVersion)[];
+  /** The latest changes. */
+  changes: (ChangeByRun)[];
+  /** There was more than could be counted. */
+  cut: boolean;
 } };
   /** Workflows that you can add as they are, with the agents that work in them. Once added, they are yours to change. */
   "agents.ready_made": { input: Record<string, never>; output: {
@@ -9657,7 +10012,7 @@ export interface Ops {
   /** Merges a pull request, or adds it to the merge queue, as soon as nothing is missing any more. New commits do not stop it. */
   "pulls.auto_merge": { input: {
   pull: number;
-  /** `false` to take it back. */
+  /** `false` to take it back. It then waits for a person, whatever a policy says. */
   on: boolean;
 }; output: {
   pull: PullRequest;
@@ -10038,6 +10393,11 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
+  /** Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record. */
+  "pulls.remove_unattended": { input: {
+  repo: string;
+  id: string;
+}; output: Record<string, never> };
   /** Opens a closed pull request again, with whatever its branch has now. */
   "pulls.reopen": { input: {
   pull: number;
@@ -10178,6 +10538,16 @@ export interface Ops {
   /** Members who are not chosen for now. */
   skip: (string)[];
 } };
+  /** Lets changes merge with no person involved, within limits on what they touch, how large and risky they are, their evidence, and who made them. It takes away nothing that the branch asks for. Try it first: a preview says what it means. Only a person can turn it on. */
+  "pulls.set_unattended": { input: {
+  repo: string;
+  /** The policy to change. A new one, if left out. */
+  id?: string | null;
+  policy: UnattendedRule;
+}; output: {
+  policy: UnattendedPolicy;
+  tried: UnattendedTried;
+} };
   /** Decides what each file in conflict should have in it, and commits that to the pull request's branch, joined with the target branch. */
   "pulls.settle_conflicts": { input: {
   pull: number;
@@ -10266,6 +10636,27 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
+  /** What a policy for merging without a person would have done with the latest pull requests that merged, and what it means to turn it on. It changes nothing. */
+  "pulls.try_unattended": { input: {
+  repo: string;
+  policy: UnattendedRule;
+}; output: {
+  /** What this means, in plain words, the most serious first. */
+  consequences: (string)[];
+  /** The latest pull requests that merged into these branches, latest first. */
+  past: (UnattendedPast)[];
+  /** How many of those would have merged by themselves. */
+  would: number;
+  /** How many of those that would have were taken back later. */
+  reverted: number;
+} };
+  /** The policies of a repository that let changes merge with no person involved. There are none to begin with. */
+  "pulls.unattended": { input: {
+  repo: string;
+}; output: {
+  items: (UnattendedPolicy)[];
+  can_manage: boolean;
+} };
   /** Says that a pull request is not ready after all. It leaves the merge queue if it is in it. */
   "pulls.unready": { input: {
   pull: number;
@@ -10306,6 +10697,14 @@ export interface Ops {
   pull: number;
 }; output: {
   files: (Viewed)[];
+} };
+  /** What each policy for merging without a person says about a pull request, and why it does not cover it. */
+  "pulls.why_unattended": { input: {
+  pull: number;
+}; output: {
+  /** Someone wants a person to merge it, so no policy does. */
+  by_hand: boolean;
+  policies: (UnattendedJudged)[];
 } };
   /** Puts a pull request in line to merge, once nothing else is missing. It is tested exactly as it will land, together with everything ahead of it. */
   "queue.add": { input: {
@@ -10741,6 +11140,8 @@ export interface Ops {
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
+  /** It only shows what would happen: no other workflow starts because of it. */
+  rehearsal?: boolean;
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
@@ -10863,6 +11264,8 @@ export interface Ops {
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
+  /** It only shows what would happen: no other workflow starts because of it. */
+  rehearsal?: boolean;
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
@@ -10919,6 +11322,8 @@ export interface Ops {
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
+  /** It only shows what would happen: no other workflow starts because of it. */
+  rehearsal?: boolean;
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
@@ -10973,6 +11378,8 @@ export interface Ops {
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
+  /** It only shows what would happen: no other workflow starts because of it. */
+  rehearsal?: boolean;
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
@@ -11025,6 +11432,8 @@ export interface Ops {
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
+  /** It only shows what would happen: no other workflow starts because of it. */
+  rehearsal?: boolean;
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
@@ -12934,6 +13343,19 @@ export interface Ops {
   created_at: number;
   created_by: string;
 } };
+  /** Lets one workflow put what it reads in a restricted place where people can see it who cannot read that place, or stops letting it. For whoever manages the restricted place. */
+  "workflows.allow_publishing": { input: {
+  /** The restricted place it reads, such as `repo:web` or `team:core`. */
+  from: Scope;
+  workflow: string;
+  /** The place it may publish to. Write `outside` for services outside Plumbline. */
+  to: Scope;
+  /** Leave it out to allow it, and give false to stop allowing it. */
+  allowed?: boolean;
+}; output: {
+  /** The workflows that may publish what they read here, and where. */
+  items: (PublishingItem)[];
+} };
   /** Finds the mistakes in a workflow's text without saving it, and says in words what it could do. */
   "workflows.check": { input: {
   place: Scope;
@@ -13016,6 +13438,14 @@ export interface Ops {
   created_at: number;
   created_by: string;
 } };
+  /** The workflows that may put what they read in a place where people can see it who cannot read that place. */
+  "workflows.publishing": { input: {
+  /** The place they read, such as `repo:web` or `team:core`. */
+  from: Scope;
+}; output: {
+  /** The workflows that may publish what they read here, and where. */
+  items: (PublishingItem)[];
+} };
   /** For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account. */
   "workflows.receive": { input: {
   workflow: string;
@@ -13066,6 +13496,8 @@ export interface Ops {
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
+  /** It only shows what would happen: no other workflow starts because of it. */
+  rehearsal?: boolean;
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
@@ -13163,6 +13595,8 @@ export interface Ops {
   untrusted: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
+  /** It only shows what would happen: no other workflow starts because of it. */
+  rehearsal?: boolean;
   /** Any step was started, so stopping it cleans up. */
   started: boolean;
   pause?: RunPause | null;
@@ -13307,13 +13741,20 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agents.add_ready_made": { title: "Add ready-made workflow", about: "Creates a workflow that comes with the product, and the agents that work in it. You answer for both. It starts nothing until it is turned on.", query: false, destructive: false, needs: ["ready_made"], fields: {"ready_made":"text","team":"text","repo":"text","channel":"text","zone":"text","turn_on":"flag"} },
   "agents.assign": { title: "Assign a task to an agent", about: "Starts an agent on a task of its own. It can do no more for you than you could, and tells how it went when it is done.", query: false, destructive: false, needs: ["agent","task"], fields: {"agent":"text","task":"text","about":"text","place":"text","dollars":"json"} },
   "agents.check": { title: "Check an agent", about: "Finds the mistakes in the description of an agent without saving it, and turns its text into a form or a form into text.", query: true, destructive: false, needs: [], fields: {"text":"text","definition":"json"} },
+  "agents.compare": { title: "Compare versions of an agent", about: "Has two versions of an agent do the same past tasks again, to compare how they went, what they cost and how long they took. They only rehearse: nothing they do is kept. It costs what the models cost, for each version and task.", query: false, destructive: false, needs: ["agent","first","second"], fields: {"agent":"text","first":"json","second":"json","tasks":"texts","most":"json","dollars":"json"} },
+  "agents.comparison": { title: "Comparison of two versions", about: "How two versions of an agent did on the same past tasks: how each task went, what it cost and how long it took. It says how many tasks count, and names a better version only if there were enough.", query: true, destructive: false, needs: ["comparison"], fields: {"comparison":"text"} },
+  "agents.comparisons": { title: "Comparisons of an agent", about: "Which versions of an agent were compared with each other, the latest first.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text"} },
   "agents.correct_memory": { title: "Correct what an agent remembers", about: "Changes one thing that an agent remembers. It works by your words from its next task on.", query: false, destructive: false, needs: ["agent","memory","text"], fields: {"agent":"text","memory":"text","text":"text"} },
+  "agents.draft": { title: "Write from a description", about: "Has a model write a workflow or an agent from what you want in your own words, or change one you have. It takes a moment: read it with agents.get_draft. Nothing is saved until you save the text.", query: false, destructive: false, needs: ["what","wish"], fields: {"what":"text","wish":"text","text":"text","place":"text","model":"text"} },
   "agents.flow": { title: "Flow of work", about: "All work of all workflows at once: what is waiting, running, blocked on a person and done, with how much ended, what failed and what it cost.", query: true, destructive: false, needs: [], fields: {"place":"text","days":"json"} },
   "agents.forget": { title: "Make an agent forget", about: "Removes one thing that an agent remembers, or everything that you can see of it. It cannot be brought back.", query: false, destructive: true, needs: ["agent"], fields: {"agent":"text","memory":"text"} },
   "agents.get": { title: "Agent", about: "One agent: how it should work, its model, what it may use and where, its limits, and who answers for it.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text","version":"json"} },
+  "agents.get_draft": { title: "Read a draft", about: "What became of a workflow or an agent that you had written from a description.", query: true, destructive: false, needs: ["draft"], fields: {"draft":"text"} },
+  "agents.judge": { title: "Judge a task", about: "Says which version did a task better, after reading what both did. That counts instead of how the agents say it went.", query: false, destructive: false, needs: ["comparison","task"], fields: {"comparison":"text","task":"text","better":"text"} },
   "agents.lift_stop": { title: "Lift emergency stop", about: "Lets agents work again. Runs that were paused stay paused unless you choose to continue them all.", query: false, destructive: false, needs: ["place"], fields: {"place":"text","resume":"flag"} },
   "agents.list": { title: "Agents", about: "The agents of the organization: what each is for, the model it thinks with, and who answers for it.", query: true, destructive: false, needs: [], fields: {} },
   "agents.memory": { title: "What an agent remembers", about: "What an agent keeps from one task to the next, and where each thing came from. You see what came only from places that you can read.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text","search":"text","after":"json"} },
+  "agents.quality": { title: "Quality of work", about: "What became of the changes that a workflow or an agent made: how many were merged, taken back, sent back by a reviewer or abandoned, about how much time people spent on them, and what a merged change cost. Only work in places you can read is counted.", query: true, destructive: false, needs: [], fields: {"workflow":"text","agent":"text","weeks":"json"} },
   "agents.ready_made": { title: "Ready-made workflows", about: "Workflows that you can add as they are, with the agents that work in them. Once added, they are yours to change.", query: true, destructive: false, needs: [], fields: {} },
   "agents.save": { title: "Save agent", about: "Creates an agent from its text or its form, or saves a new version of one. You answer for an agent you create, and it can never do more than you can. Where you manage a place it asks for, it is given access there.", query: false, destructive: false, needs: [], fields: {"agent":"text","text":"text","definition":"json","sponsor":"json"} },
   "agents.set_limit": { title: "Change an agent's limit", about: "Changes the most a working agent may cost in this step. The budgets of its run, workflow, team and organization still hold.", query: false, destructive: false, needs: ["run","at","dollars"], fields: {"run":"text","at":"json","item":"json","dollars":"json"} },
@@ -13586,21 +14027,26 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.merge": { title: "Merge", about: "Merges a pull request into its branch, if nothing is missing any more. Where the branch has a merge queue, add it to that instead.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text","bypass":"text"} },
   "pulls.ready": { title: "Mark ready", about: "Says that a draft is ready for review.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.remark": { title: "Review without a verdict", about: "Says what you think of a version without approving it or asking for changes.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text"} },
+  "pulls.remove_unattended": { title: "Remove policy for merging without a person", about: "Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record.", query: false, destructive: false, needs: ["repo","id"], fields: {"repo":"text","id":"text"} },
   "pulls.reopen": { title: "Reopen", about: "Opens a closed pull request again, with whatever its branch has now.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.request_changes": { title: "Request changes", about: "Says what has to change first. If you have write access, this holds up the merge until you approve or someone who manages the repository sets it aside.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text"} },
   "pulls.requests": { title: "Requests to agents", about: "What agents were asked to settle on a pull request, and what came of it.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.revert": { title: "Revert", about: "Opens a pull request that takes back what a merged one did, and nothing that came after it. Say why.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text"} },
   "pulls.set_aside_review": { title: "Set review aside", about: "Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any.", query: false, destructive: false, needs: ["pull","review","reason"], fields: {"pull":"json","review":"json","reason":"text"} },
   "pulls.set_team_reviews": { title: "Share reviews in a team", about: "Hands each review a team is asked for to its members who have the fewest waiting.", query: false, destructive: false, needs: ["team","each","skip"], fields: {"team":"text","each":"json","skip":"texts"} },
+  "pulls.set_unattended": { title: "Set policy for merging without a person", about: "Lets changes merge with no person involved, within limits on what they touch, how large and risky they are, their evidence, and who made them. It takes away nothing that the branch asks for. Try it first: a preview says what it means. Only a person can turn it on.", query: false, destructive: true, needs: ["repo","policy"], fields: {"repo":"text","id":"text","policy":"json"} },
   "pulls.settle_conflicts": { title: "Settle conflicts", about: "Decides what each file in conflict should have in it, and commits that to the pull request's branch, joined with the target branch.", query: false, destructive: false, needs: ["pull","head","onto","files"], fields: {"pull":"json","head":"text","onto":"text","files":"json"} },
   "pulls.stack": { title: "Stack", about: "The pull requests that build on each other around one of them, in the order in which they have to merge.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.suggest_reviewers": { title: "Suggest reviewers", about: "People who know the files a pull request changes and are not too busy with other reviews, with the reasons.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.take_back": { title: "Take request back", about: "Tells an agent that it does not have to settle this any more.", query: false, destructive: false, needs: ["pull","request"], fields: {"pull":"json","request":"json"} },
   "pulls.team_reviews": { title: "How a team shares reviews", about: "Whether a team hands reviews to its members by itself, and to how many.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "pulls.try_merge": { title: "Test with the latest version", about: "Puts the pull request together with its target branch as that is now, so that checks run on exactly what would land.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "pulls.try_unattended": { title: "Try a policy", about: "What a policy for merging without a person would have done with the latest pull requests that merged, and what it means to turn it on. It changes nothing.", query: true, destructive: false, needs: ["repo","policy"], fields: {"repo":"text","policy":"json"} },
+  "pulls.unattended": { title: "Merging without a person", about: "The policies of a repository that let changes merge with no person involved. There are none to begin with.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "pulls.unready": { title: "Mark as draft", about: "Says that a pull request is not ready after all. It leaves the merge queue if it is in it.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.versions": { title: "Versions", about: "Every version of a pull request's commits, with who pushed it and when.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.viewed": { title: "Files you viewed", about: "Which files of a pull request you have marked as viewed, and what was in them then.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "pulls.why_unattended": { title: "Whether it merges by itself", about: "What each policy for merging without a person says about a pull request, and why it does not cover it.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "queue.add": { title: "Add to merge queue", about: "Puts a pull request in line to merge, once nothing else is missing. It is tested exactly as it will land, together with everything ahead of it.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","stack":"flag","bypass":"text"} },
   "queue.allow_try": { title: "Allow one more try", about: "Lets a pull request into the merge queue once more although it failed too often with the same contents, for example because the machines that run checks had failed. If that try fails too, it is refused again.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text"} },
   "queue.entry": { title: "Queue entry", about: "One entry of a merge queue: where it stands and why, every test it was in, and everything that happened to it.", query: true, destructive: false, needs: [], fields: {"entry":"text","pull":"json"} },
@@ -13693,12 +14139,14 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "work.get": { title: "Lengthy work", about: "How far something is that takes a while: what is done, whether it goes on, and why it stopped if it failed.", query: true, destructive: false, needs: ["work"], fields: {"work":"text"} },
   "work.list": { title: "All lengthy work", about: "What takes a while and was started in places you can see. What still goes on comes first, then the newest.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "workflows.accept": { title: "Accept workflow", about: "Accepts a change to a workflow in a repository that lets it do more than before. Until then the earlier version runs.", query: false, destructive: false, needs: ["workflow","version"], fields: {"workflow":"text","version":"json"} },
+  "workflows.allow_publishing": { title: "Allow publishing", about: "Lets one workflow put what it reads in a restricted place where people can see it who cannot read that place, or stops letting it. For whoever manages the restricted place.", query: false, destructive: true, needs: ["from","workflow","to"], fields: {"from":"text","workflow":"text","to":"text","allowed":"flag"} },
   "workflows.check": { title: "Check a workflow", about: "Finds the mistakes in a workflow's text without saving it, and says in words what it could do.", query: true, destructive: false, needs: ["place","text"], fields: {"place":"text","text":"text"} },
   "workflows.get": { title: "Workflow", about: "One workflow: its text, the same as data, what it may do, and what it may do in words.", query: true, destructive: false, needs: ["workflow"], fields: {"workflow":"text","version":"json"} },
   "workflows.history": { title: "What it considered", about: "The events a workflow looked at, newest first, with the run each started or the reason it did not.", query: true, destructive: false, needs: ["workflow"], fields: {"workflow":"text","missed":"flag","after":"text"} },
   "workflows.in_code": { title: "Workflows in code", about: "The workflows that a repository keeps in its code: which wait to be accepted, which cannot be used and why, and what a branch says differently.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
   "workflows.list": { title: "Workflows", about: "The workflows of a team, a repository or the organization, by name.", query: true, destructive: false, needs: ["place"], fields: {"place":"text","after":"text"} },
   "workflows.pause": { title: "Pause workflow", about: "Stops a workflow from starting runs. Runs already started go on. Events it misses are kept, and can be replayed.", query: false, destructive: false, needs: ["workflow"], fields: {"workflow":"text"} },
+  "workflows.publishing": { title: "Allowed publishing", about: "The workflows that may put what they read in a place where people can see it who cannot read that place.", query: true, destructive: false, needs: ["from"], fields: {"from":"text"} },
   "workflows.receive": { title: "Receive a web request", about: "For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account.", query: false, destructive: false, needs: ["workflow","name","body","signature"], fields: {"workflow":"text","name":"text","body":"text","signature":"text"} },
   "workflows.remove": { title: "Remove workflow", about: "Removes a workflow and stops its runs. The record of its runs is kept.", query: false, destructive: true, needs: ["workflow"], fields: {"workflow":"text"} },
   "workflows.replay": { title: "Replay event", about: "Starts a workflow on purpose from an event it considered before, such as one it missed while paused.", query: false, destructive: false, needs: ["considered"], fields: {"considered":"text"} },
@@ -13723,6 +14171,9 @@ export const events: Record<string, string> = {
   "account.signed_out": "A device was signed out.",
   "account.way_in_added": "A passkey, password or email address was added to an account.",
   "account.way_in_removed": "A passkey, password or email address was removed from an account.",
+  "agent.compared": "Two versions of an agent began to do the same past tasks, to compare them.",
+  "agent.draft_moved": "A workflow or an agent that is being written from a description got further.",
+  "agent.judged": "A person said which version did a task better.",
   "agent.memory_changed": "Something that an agent remembers was added, changed or removed.",
   "agent.saved": "An agent was described, or its description was changed.",
   "agent.sponsor_changed": "Someone else became accountable for an agent.",
@@ -13825,6 +14276,7 @@ export const events: Record<string, string> = {
   "proposal.written": "Tickets were proposed for a goal, or the proposal was edited.",
   "provider.connected": "A model provider was connected, or its settings were changed.",
   "provider.disconnected": "A model provider was disconnected.",
+  "publishing.changed": "Someone allowed a workflow to publish what it reads in a place, or stopped that.",
   "pull.accepted": "A person accepted content from outside, or a change to the rules for judging changes.",
   "pull.auto_merge": "Someone asked for a pull request to merge once it is ready, or took that back.",
   "pull.created": "A pull request was opened, perhaps as a draft.",
@@ -13940,6 +14392,7 @@ export const events: Record<string, string> = {
   "ticket.unlinked": "A link of a ticket was removed.",
   "token.added": "A member created an access token.",
   "token.revoked": "An access token was revoked.",
+  "unattended_policy.changed": "A policy for merging without a person was set, changed or removed.",
   "view.pinned": "Someone pinned or unpinned a view.",
   "view.removed": "A view of tickets was removed.",
   "view.saved": "A view of tickets was saved or changed.",
