@@ -1,0 +1,7 @@
+.import-counts { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.import-counts :is(th, td) { padding-block: var(--s2); padding-inline-end: var(--s5, var(--s4)); text-align: end; border-block-end: 1px solid var(--line); }
+.import-counts :is(th, td):first-child { text-align: start; }
+.import-counts th { font-weight: inherit; }
+.import-counts thead th { color: var(--muted); font-size: var(--small); }
+.import-missed { display: grid; gap: var(--s1); padding-block: var(--s3); overflow-wrap: anywhere; }
+.import-file { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }

@@ -609,6 +609,19 @@ impl<'a> View<'a> {
         let from = hex(&secondary::<R>(index, &encode(from)));
         self.state.pages(secondary::<R>(index, &encode(prefix)), Some(&from), limit, true, &|r| self.can_see(r))
     }
+    /// The record at place `n` of an index, counted from 0. Reads no other, so it is the way to ask
+    /// whether there are more than `n`. Only for deciding, inside [`View::as_system`], because it
+    /// also counts what the actor cannot see.
+    pub fn nth_by<R: Record>(&self, index: &str, prefix: &impl KeyPart, n: usize) -> Result<Option<R>, Fault> {
+        if !self.system.get() {
+            return Err(Fault::Broken(format!("{}: only the system can count what is there", R::TABLE)));
+        }
+        let entries = self.state.scan_raw(&secondary::<R>(index, &encode(prefix)), None, n.saturating_add(1))?;
+        match entries.get(n) {
+            Some((_, key)) => self.state.decode(self.state.get_raw(key)?),
+            None => Ok(None),
+        }
+    }
     /// Records in key order.
     pub fn list<R: Record>(&self, prefix: &impl KeyPart, after: Option<&str>, limit: usize) -> Result<Page<R>, Fault> {
         self.state.pages(primary_prefix::<R>(prefix), after, limit, false, &|r| self.can_see(r))
@@ -717,6 +730,7 @@ pub struct Tx<'a> {
     ids: u64,
     from_outside: bool,
     pub(crate) events: Vec<Event>,
+    pub(crate) prepared: Value,
 }
 impl<'a> Deref for Tx<'a> {
     type Target = View<'a>;
@@ -727,7 +741,7 @@ impl<'a> Deref for Tx<'a> {
 
 impl<'a> Tx<'a> {
     pub(crate) fn new(view: View<'a>, seq: u64) -> Self {
-        Tx { view, seq, ids: 0, from_outside: false, events: Vec::new() }
+        Tx { view, seq, ids: 0, from_outside: false, events: Vec::new(), prepared: Value::Null }
     }
 
     /// Runs `f` without access checks. Only for consequences the actor did not choose, such as
@@ -788,6 +802,18 @@ impl<'a> Tx<'a> {
         }
         self.put_acceptance(scope, content, set_by.into(), How::Policy { set_by: set_by.into() })
     }
+    /// Accepts exact content that an import brought, because `by` accepted the import (ACC-14). They
+    /// have to be a person who still administers the organization.
+    pub fn accept_import(&mut self, scope: &Scope, content: &Origin, import: &str, by: &str) -> Result<(), Fault> {
+        let who = self.state.get::<Member>(&by.to_owned())?;
+        let level = access::decide(self.state, &Actor::member(by, "system"), &Scope::org())?.standing.level;
+        if !who.is_some_and(|m| m.is_active_person()) || level < Level::Manage {
+            return Err(Fault::conflict(
+                "Whoever accepted this import no longer administers the organization. Someone who does can accept it.",
+            ));
+        }
+        self.put_acceptance(scope, content, by.into(), How::Import { import: import.into() })
+    }
     fn put_acceptance(&mut self, scope: &Scope, content: &Origin, by: String, how: How) -> Result<(), Fault> {
         let a = Acceptance { place: scope.clone(), hash: content.hash.clone(), by, at: self.now(), how };
         self.as_system("whether it may be accepted was decided just before", |tx| tx.put(&a))
@@ -843,6 +869,13 @@ impl<'a> Tx<'a> {
         if [Member::TABLE, Place::TABLE, Grant::TABLE, TeamMember::TABLE, Copy::TABLE].contains(&R::TABLE) {
             self.view.decided.borrow_mut().clear();
         }
+    }
+
+    /// What [`Command::prepare`] gave. Nothing if it was not asked, so do without it then.
+    ///
+    /// [`Command::prepare`]: crate::op::Command::prepare
+    pub fn prepared(&self) -> &Value {
+        &self.prepared
     }
 
     /// The log position this command will have. Orders things created in the same millisecond.

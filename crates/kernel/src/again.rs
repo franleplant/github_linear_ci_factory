@@ -35,16 +35,21 @@ const AT_ONCE: usize = 100;
 const WORKER: &str = "put_again";
 
 /// Stores some again, and gives where to go on.
-pub(crate) type Step = fn(&mut Tx, Option<&str>) -> Result<Option<String>, Fault>;
+type Step = fn(&mut Tx, Option<&'static str>, Option<&str>) -> Result<Option<String>, Fault>;
+/// How it is done, and the index that has those it is about, if not all are.
+pub(crate) type Again = (Step, Option<&'static str>);
 
-fn step<R: Record>(tx: &mut Tx, after: Option<&str>) -> Result<Option<String>, Fault> {
-    let page = tx.list::<R>(&(), after, AT_ONCE)?;
+fn step<R: Record>(tx: &mut Tx, index: Option<&'static str>, after: Option<&str>) -> Result<Option<String>, Fault> {
+    let page = match index {
+        Some(index) => tx.by::<R>(index, &(), after, AT_ONCE)?,
+        None => tx.list::<R>(&(), after, AT_ONCE)?,
+    };
     page.items.iter().try_for_each(|r| tx.put(r))?;
     Ok(page.next)
 }
 
 fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
-    for (&name, &step) in &engine.registry().put_again {
+    for (&name, &(step, index)) in &engine.registry().put_again {
         let reached = |v: &crate::View| v.as_system("a position", |v| v.get::<PutAgain>(&name.to_owned()));
         let is_done = |p: &Option<PutAgain>| p.as_ref().is_some_and(|p| p.after.is_none());
         let (now_at, _) = engine.look(realm, Actor::nobody("system"), now, reached)?;
@@ -55,7 +60,7 @@ fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
             let at = tx.get::<PutAgain>(&name.to_owned())?;
             // Otherwise another server was faster.
             if !is_done(&at) {
-                let after = step(tx, at.and_then(|p| p.after).as_deref())?;
+                let after = step(tx, index, at.and_then(|p| p.after).as_deref())?;
                 tx.put(&PutAgain { name: name.into(), after })?;
             }
             Ok(Value::Null)
@@ -67,9 +72,10 @@ fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
 
 impl Registry {
     /// Stores every record of a type once more, because it got another index. `name` says which
-    /// change that was, such as `tickets by due day`, and is never used again.
-    pub fn put_again<R: Record>(mut self, name: &'static str) -> Self {
-        if self.put_again.insert(name, step::<R>).is_some() {
+    /// change that was, such as `tickets by due day`, and is never used again. If only those in an
+    /// older index can be in the new one, `within` names it, and the rest is left alone.
+    pub fn put_again<R: Record>(mut self, name: &'static str, within: Option<&'static str>) -> Self {
+        if self.put_again.insert(name, (step::<R>, within)).is_some() {
             self.duplicates.push(name);
         }
         #[cfg(feature = "stored")]

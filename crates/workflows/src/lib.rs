@@ -45,6 +45,7 @@ use model::Check;
 
 pub fn register(r: Registry) -> Registry {
     let r = model::register_events(r);
+    let r = r.put_again::<model::StepRun>("steps on offer by place", Some("offered"));
     let r = ops::register(r);
     let r = secrets::register(r);
     let r = logs::register(r);

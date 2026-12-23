@@ -626,6 +626,7 @@ pub mod said {
     use super::{Category, Cause};
     crate::events! {
         Created "ticket.created" "A ticket was created." { ticket: String }
+        Imported "ticket.imported" "An import brought a ticket from another service, or changes to it." { ticket: String, import: String }
         Changed "ticket.changed" "Someone edited a ticket." { ticket: String, fields: Vec<String> }
         Assigned "ticket.assigned" "A ticket was assigned to someone, or to no one." { ticket: String, member: Option<String> }
         Moved "ticket.moved" "A ticket changed status." { ticket: String, from: Category, to: Category, status: String, cause: Cause }
