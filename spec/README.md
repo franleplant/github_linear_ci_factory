@@ -54,14 +54,16 @@ compare.
 | `ticket.put_off` | `ticket`, `until` |
 | `ticket.list` | none |
 | `merge.withdraw`, `merge.waive_approval`, `merge.enqueue` | `pr` |
-| `merge.push` | `pr`; `files` (optional): a name for what the pull request itself contains now. The same name means the same files, `first` is what it began with, and no name means files like no others |
+| `merge.push` | `pr`; `files` (optional): a name for what the pull request itself contains now. The same name means the same files, also in another pull request. `first` is what this one began with, and no name means files like no others |
 | `merge.remove` | `pr`; `failed` (optional): whether it was for a failed or timed-out check |
 | `merge.approve` | `pr`, `version` |
 | `merge.require` | `checks`: all required checks |
 | `merge.result` | `contents`: list of `pr` and `version` in order; `check`, `pass`, `entry` (which time in the queue, optional) |
 | `merge.record_case` | `pr`, `case`: a run found a failing case. From then on `case` must pass, reported with `merge.result` as a `check` of that name. Name cases differently from checks |
 | `merge.retire_case` | `pr`, `case`: it can no longer be run, and that was accepted as a weakened check |
-| `merge.limit` | `times` a pull request can be removed for failed checks with the same files before it is refused, or nothing for no limit. It starts at 3 |
+| `merge.limit` | `times` a pull request can be removed for failed checks with the same files before it is refused, or nothing for no limit. It starts at 3. For a pull request that merges unattended, no limit means 3 |
+| `merge.allow_try` | `pr`: someone with manage access allows one more try with files that are refused now |
+| `merge.unattended` | `pr`, `on`: whether it merges with no person involved. Then failures of the same files in every pull request count. Refused while it is queued |
 | `merge.land` | `count`: how many entries from the front |
 | `evidence.headline` | `version`; `evidence`: list of `level`, `outcome`, `origin`, `version`, `inputs`, and optional flags |
 | `access.allowed` | `action`, `level` (`null` for no access to a private object), `person` |
