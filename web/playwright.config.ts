@@ -8,11 +8,13 @@ export default defineConfig({
   workers: 3,
   timeout: filming ? 600_000 : 30_000,
   expect: { timeout: 5_000 },
+  // The journeys of PRODUCT.md use real containers, so they are a check of their own: scripts/check.sh journeys.
   // The check of every view comes last, when the others have left content in every area.
   projects: [
     // Whoever installs Plumbline: everything else needs their account and organization.
     { name: "setup", testMatch: "setup.spec.ts" },
-    { name: "scripts", testIgnore: ["setup.spec.ts", "crawl.spec.ts", "every-view.spec.ts", "browsers.spec.ts"], workers: 1, dependencies: ["setup"] },
+    { name: "scripts", testIgnore: ["setup.spec.ts", "crawl.spec.ts", "every-view.spec.ts", "browsers.spec.ts", "journeys/**"], workers: 1, dependencies: ["setup"] },
+    ...(process.env.JOURNEYS === "1" ? [{ name: "journeys", testMatch: "journeys/**/*.spec.ts", workers: 1, timeout: 900_000, dependencies: ["setup"], use: { actionTimeout: 15_000 } }] : []),
     { name: "crawl", testMatch: "crawl.spec.ts", dependencies: ["scripts"] },
     { name: "every view", testMatch: "every-view.spec.ts", dependencies: ["crawl"] },
     // The engines behind the main browsers (QUAL-7). Chrome and Edge share the one used above.

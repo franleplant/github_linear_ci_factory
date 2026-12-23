@@ -55,7 +55,8 @@ impl Model {
         }
         let open = usize::from(seen == 2 || (seen == 1 && role == 2));
         let given = holders.iter().filter_map(|h| self.given.get(&(place.to_owned(), h.clone()))).max();
-        if role == 0 { open } else { open.max(given.copied().unwrap_or(0)) }
+        let most = [0, 2, 3][role];
+        open.max(given.copied().unwrap_or(0).min(most))
     }
     fn level(&self, id: &str, place: &str) -> usize {
         let m = &self.members[id];
@@ -203,10 +204,11 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 let to = if to_team { format!("t{place}") } else { format!("m{who}") };
                 let itself = if to_team { ids.iter().any(|x| is_in(&place, x, &m) && m.own(&by, x)) } else { own };
                 let key = (team.clone(), to.clone());
-                raising = by_agent && itself && level > m.given.get(&key).copied().unwrap_or(0);
+                let guest = !to_team && m.members[&who].role == 1 && level == 3;
+                raising = by_agent && itself && !guest && level > m.given.get(&key).copied().unwrap_or(0);
                 // A team can be given access only by someone who can see it.
                 let known = if to_team { m.level(&by, &place) > 0 } else { there };
-                let fits = manages && known && !raising;
+                let fits = manages && known && !guest && !raising;
                 raising &= manages && known;
                 if fits {
                     m.given.insert(key, level);
@@ -306,7 +308,13 @@ pub fn run(seed: u64, steps: usize) -> Tally {
             }
             Err(Fault::Refused(r)) => {
                 assert!(!fits, "{}: {op} {input} by {:?} was refused: {}", at(), before.members[&by], r.message);
-                assert!(!matches!(r.code, RefusalCode::Invalid) || op == "access.set_sponsor", "{}: {r:?}", at());
+                // Only what no one may ask for at all: nobody to answer for an agent, or a guest who manages.
+                let guest = op == "access.give" && input["level"] == "manage" && before.members[&who].role == 1;
+                assert!(
+                    !matches!(r.code, RefusalCode::Invalid) || op == "access.set_sponsor" || guest,
+                    "{}: {r:?}",
+                    at()
+                );
                 tally.refused += 1;
                 tally.agent_stopped_from_raising += usize::from(raising && can_act);
             }

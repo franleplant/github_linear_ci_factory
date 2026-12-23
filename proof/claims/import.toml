@@ -113,7 +113,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/imports.rs"
 check = "what_arrives_counts_as_written_outside_until_a_person_accepts_it"
-limits = "Chosen cases. The export has no authors with write access, so accepting only members accepts nothing here."
+limits = "Chosen cases. That what members wrote is accepted has a claim of its own."
 
 [[claim]]
 supports = ["ADM-6", "ACC-1"]
@@ -231,3 +231,12 @@ covers = "code"
 file = "crates/server/tests/moving_in/beside.rs"
 check = "a_repository_is_worked_on_here_and_on_github_at_once"
 limits = "One repository. The commits go over HTTP through Git's own server, and the rest through a made-up GitHub. Not tried with the real service."
+
+[[claim]]
+supports = ["ACC-14"]
+claim = "Accepting only members takes exactly what authors matched to members with write access wrote, going by the access they have when it is accepted, and not what someone from outside changed since."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/imports.rs"
+check = "accepting_only_members_takes_what_those_who_may_write_here_wrote"
+limits = "One export with three authors. The author is who created a ticket there: Beads does not say who edited it last. Later services need their own way to tell authors."

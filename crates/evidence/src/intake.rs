@@ -48,9 +48,9 @@ pub fn produced(tx: &mut Tx, p: Produced) -> Result<Batch, Fault> {
         let scope = Scope::repo(&p.repo);
         let hashes: Vec<&str> = p.files.iter().map(|f| f.1.hash.as_str()).collect();
         let mut origin = tx.origin(&scope, &hashes, None)?;
-        if tx.is_untrusted_run(&p.made.run)? {
-            origin.untrusted = Some(Untrusted::Run);
-        }
+        // Only what the run worked with decides. That its workflow may not write in the repository says
+        // nothing about its results.
+        origin.untrusted = tx.is_untrusted_run(&p.made.run)?.then_some(Untrusted::Run);
         let mut files = Vec::new();
         for (name, k) in p.files {
             let f = File {

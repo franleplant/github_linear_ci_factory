@@ -1276,6 +1276,35 @@ fn evidence_that_can_be_neither_repeated_nor_carried_keeps_it_out() {
     assert_eq!((&old["counts"], &old["why_not"]), (&json!(false), &json!("out_of_date")), "{claim}");
 }
 
+/// ACC-14, EV-9: what a run makes is as trusted as what it worked with. Whether its workflow may write
+/// in the repository makes no difference: most only read it.
+#[test]
+fn evidence_of_a_run_is_as_trusted_as_the_run() {
+    let o = Org::new(json!({ "retries": 0, "wait_minutes": 0 }));
+    let s = Proving::new(&o, "", JUNIT, json!({ "paths": [], "at_least": "tested" }));
+    for (name, taint) in [("x", false), ("y", true)] {
+        o.propose(name, &[(name, "1")]);
+        let work = s.take(0).1;
+        let run = work["attempt"]["run"].as_str().unwrap().to_owned();
+        if taint {
+            let run = run.clone();
+            let mark = move |tx: &mut Tx| {
+                tx.mark_untrusted(&run);
+                Ok(Value::Null)
+            };
+            o.engine.system("r", "test", o.now.get(), mark).unwrap();
+        }
+        s.machines[0].end(&work, true, &sums(1, true));
+        let made = o.engine.system("r", "test", o.now.get(), move |tx| {
+            Ok(json!(tx.by::<evidence::model::Batch>("run", &(&run,), None, 9)?.items))
+        });
+        let made = made.unwrap().output;
+        assert_eq!(made.as_array().unwrap().len(), 1, "{made}");
+        let why = if taint { json!("run") } else { Value::Null };
+        assert_eq!(made[0]["origin"]["untrusted"], why, "{made}");
+    }
+}
+
 /// MQ-2: a recording of the pull request's own version is not made again, and is labelled.
 #[test]
 fn a_recording_carries_over_and_says_what_it_describes() {
