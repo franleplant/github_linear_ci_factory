@@ -518,7 +518,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Targets | workflows | `targets_list` | `plumbline targets list` |
+| Targets | agents, workflows | `targets_list` | `plumbline targets list` |
 | Remove target | workflows | `targets_remove` | `plumbline targets remove` |
 | Save target | workflows | `targets_set` | `plumbline targets set` |
 

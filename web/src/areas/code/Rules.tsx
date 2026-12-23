@@ -1,6 +1,6 @@
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import type { AgentApprovals, BranchRule, MayPush, Method, RepoView, Rule, Strength, Subject } from "../../api/ops.gen";
+import type { AgentApprovals, BranchRule, ChangeKind, MayPush, Method, RepoView, Rule, Strength, Subject } from "../../api/ops.gen";
 import { useRead } from "../../api/client";
 import { list, plural, t } from "../../text";
 import { Act, CheckField, FormButton, Loaded, Notice, Picker, SelectField, StatusMark, Tag, TextField, keyOf, SubjectName, subjectFrom, useNames, useSubjects, useTeams } from "../../ui";
@@ -13,6 +13,15 @@ const strengths: [Strength, string][] = [
   ["tested", t("Tested")],
   ["demonstrated", t("Demonstrated")],
   ["reviewed", t("Reviewed")],
+];
+const kinds: [ChangeKind, string][] = [
+  ["critical_code", t("Critical code")],
+  ["permissions", t("Permissions")],
+  ["stored_data", t("Stored data")],
+  ["public_interface", t("Public interface")],
+  ["dependencies", t("Dependencies")],
+  ["configuration", t("Configuration")],
+  ["cost", t("Cost")],
 ];
 const pushes: [string, string][] = [
   ["nobody", t("Nobody, only pull requests")],
@@ -43,8 +52,12 @@ function useSentences(): (r: BranchRule) => string[] {
     if (r.approvals) out.push(plural(r.approvals, { one: "{n} approval is needed.", other: "{n} approvals are needed." }));
     for (const e of r.evidence ?? []) {
       const level = strengths.find(([s]) => s === e.at_least)?.[1] ?? e.at_least;
-      out.push(e.paths?.length ? t("Changes to {paths} need evidence of this strength or more: {level}.", { paths: list(e.paths), level }) : t("Every change needs evidence of this strength or more: {level}.", { level }));
+      const because = (e.kinds ?? []).map((k) => kinds.find(([x]) => x === k)?.[1].toLowerCase() ?? k);
+      if (because.length) {
+        out.push(e.paths?.length ? t("Changes to {paths} that touch {kinds} need evidence of this strength or more: {level}.", { paths: list(e.paths), kinds: list(because), level }) : t("Changes that touch {kinds} need evidence of this strength or more: {level}.", { kinds: list(because), level }));
+      } else out.push(e.paths?.length ? t("Changes to {paths} need evidence of this strength or more: {level}.", { paths: list(e.paths), level }) : t("Every change needs evidence of this strength or more: {level}.", { level }));
     }
+    if (r.evidence?.some((e) => e.before_and_after)) out.push(t("A recording or picture from before and after is needed too."));
     const more = r.critical;
     if (more?.approvals && more.approvals > (r.approvals ?? 0)) out.push(plural(more.approvals, { one: "{n} approval is needed for changes to critical code.", other: "{n} approvals are needed for changes to critical code." }));
     if (more?.evidence) out.push(t("Changes to critical code need evidence of this strength or more: {level}.", { level: strengths.find(([s]) => s === more.evidence)?.[1] ?? more.evidence }));
@@ -134,7 +147,7 @@ function RuleForm(p: { repo: RepoView; rule?: Rule }) {
             checks: words(form.get("checks")),
             queue: form.get("queue") === "on",
             approvals: Number(form.get("approvals")) || 0,
-            evidence: strength ? [{ at_least: strength as Strength, paths: words(form.get("paths")) }, ...(r?.evidence?.slice(1) ?? [])] : [],
+            evidence: strength ? [{ ...evidence, at_least: strength as Strength, paths: words(form.get("paths")), kinds: kinds.map(([k]) => k).filter((k) => form.get(`kind-${k}`) === "on"), before_and_after: form.get("before_and_after") === "on" }, ...(r?.evidence?.slice(1) ?? [])] : [],
             critical: more || stronger ? { approvals: more, evidence: (stronger || null) as Strength | null } : null,
             review: {
               agents: agents === "within" ? { within: words(form.get("agent_paths")) } : (agents as "never"),
@@ -178,6 +191,14 @@ function RuleForm(p: { repo: RepoView; rule?: Rule }) {
       <CheckField name="allow_untrusted" label={t("Merge by itself also what came from outside")} hint={t("Contents that nobody with write access accepted can then run with this branch's secrets.")} defaultChecked={review?.allow_untrusted ?? false} />
       <SelectField name="strength" label={t("Evidence")} defaultValue={evidence?.at_least ?? ""} options={[{ value: "", name: t("Not required") }, ...strengths.map(([value, name]) => ({ value, name }))]} />
       <TextField name="paths" label={t("Evidence only for changes to")} hint={t("Patterns such as billing/**, one on each line")} rows={1} defaultValue={evidence?.paths?.join("\n") ?? ""} mono />
+      <fieldset className="field kinds">
+        <legend className="label">{t("Evidence only for changes that touch")}</legend>
+        <p className="hint">{t("Every change, if none is chosen.")}</p>
+        {kinds.map(([k, name]) => (
+          <CheckField key={k} name={`kind-${k}`} label={name} defaultChecked={evidence?.kinds?.includes(k) ?? false} />
+        ))}
+      </fieldset>
+      <CheckField name="before_and_after" label={t("Also a recording or picture from before and after")} defaultChecked={evidence?.before_and_after ?? false} />
       <TextField name="critical_approvals" label={t("Approvals for critical code")} hint={t("If a change touches code marked in .forge/critical")} type="number" defaultValue={String(r?.critical?.approvals ?? 0)} />
       <SelectField name="critical_strength" label={t("Evidence for critical code")} defaultValue={r?.critical?.evidence ?? ""} options={[{ value: "", name: t("The same as for other code") }, ...strengths.map(([value, name]) => ({ value, name }))]} />
       <CheckField name="queue" label={t("Use the merge queue")} hint={t("Changes go in one after the other, each tested together with those before it.")} defaultChecked={r?.queue ?? false} />

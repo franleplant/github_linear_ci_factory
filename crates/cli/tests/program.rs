@@ -50,7 +50,7 @@ fn the_program_gives_the_same_results_as_the_api() {
     let team = json!({ "name": "Core", "handle": "core" });
     seen.add("team", "core");
     let (mut yes, mut no) = (0, 0);
-    for step in 0..600 {
+    for step in 0..700 {
         let op = &ops[rng.below(ops.len())];
         // Taking back the token in use would leave nothing but refusals.
         if op.name == "access.revoke_token" {
