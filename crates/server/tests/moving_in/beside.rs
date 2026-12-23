@@ -229,6 +229,12 @@ fn a_repository_is_worked_on_here_and_on_github_at_once() {
     hub.lock().unwrap().change(pr["number"].as_u64().unwrap(), json!({ "headRefOid": next }));
     let pulls = || s.all::<pulls::Pull>().into_iter().find(|p| p.title == "Weigh the bread").unwrap();
     let said = || s.ask("chat.read", json!({ "conversation": subject }))["messages"].as_array().unwrap().len();
+    // Something that changes here is told soon, and what is new there comes along.
+    let nudge = |n: u32| {
+        let cake = s.all::<tickets::model::Ticket>().into_iter().find(|t| t.title.contains("cake")).unwrap();
+        s.ask("tickets.update", json!({ "ticket": cake.id, "estimate": n }));
+    };
+    nudge(1);
     s.until_so("here", || {
         let cake = s.all::<tickets::model::Ticket>().iter().any(|t| t.title == "Sell more cake");
         said() == 2 && cake && pulls().head.to_string() == next
@@ -241,6 +247,7 @@ fn a_repository_is_worked_on_here_and_on_github_at_once() {
     let merge = git_in(&work, &["rev-parse", "HEAD"]);
     let done = json!({ "state": "MERGED", "mergedAt": at(), "closedAt": at(), "mergedBy": owner(), "mergeCommit": { "oid": merge } });
     hub.lock().unwrap().change(pr["number"].as_u64().unwrap(), done);
+    nudge(2);
     s.until_so("merged", || pulls().state == pulls::State::Merged);
     assert_eq!(pulls().landed.unwrap().commit.to_string(), merge);
     let log = s.items("code.commits", json!({ "repo": "shop", "at": "main" }));

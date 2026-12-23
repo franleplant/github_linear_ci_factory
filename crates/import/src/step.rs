@@ -202,7 +202,7 @@ fn next(tx: &mut Tx, mut i: Import) -> Result<(), Fault> {
 enum Ordered {
     Nothing,
     Wait,
-    Order(What, Map<String, Value>, Order),
+    Order(What, Map<String, Value>, Box<Order>),
 }
 /// What there is to tell about something, and what it says here now.
 fn order(v: &View, i: &Import, subject: &str) -> Result<Ordered, Fault> {
@@ -231,7 +231,8 @@ fn order(v: &View, i: &Import, subject: &str) -> Result<Ordered, Fault> {
         _ => return Ok(Ordered::Nothing),
     };
     let within = i.within.first().cloned().unwrap_or_default();
-    Ok(Ordered::Order(what, sent, Order { key: old.map(|a| a.key), within, token, again: false, change }))
+    let order = Order { key: old.map(|a| a.key), within, token, again: false, change };
+    Ok(Ordered::Order(what, sent, Box::new(order)))
 }
 
 #[derive(Serialize, Deserialize)]

@@ -104,7 +104,7 @@ pub fn beside(tx: &mut Tx, repo: &str, me: &str, from: Source) -> Result<(), Fau
     let r = ops::to_change(tx, repo, Level::Manage)?;
     let Source { url, user, secret, pulls } = from;
     for direction in [Direction::From, Direction::To] {
-        let pulls = Some(pulls.clone()).filter(|_| direction == Direction::From);
+        let pulls = (direction == Direction::From).then(|| pulls.clone());
         let new = NewMirror {
             direction,
             url: url.clone(),

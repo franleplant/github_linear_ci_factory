@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-492 views and actions. 431 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+493 views and actions. 432 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -349,6 +349,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Import conflicts | imports | `imports_conflicts` | `plumbline imports conflicts` |
 | Import | imports | `imports_get` | `plumbline imports get` |
 | What was found | imports | `imports_items` | `plumbline imports items` |
+| Keep in step | imports | `imports_keep_in_step` | `plumbline imports keep-in-step` |
 | Imports | imports | `imports_list` | `plumbline imports list` |
 | Match person | imports | `imports_match_person` | `plumbline imports match-person` |
 | Not imported | imports | `imports_missed` | `plumbline imports missed` |
@@ -720,6 +721,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Transfer repository. Makes a code with which someone in another organization can take a repository over, within 7 days. Once they do, it is theirs: code, branches, releases and rules move, old addresses lead there, and nobody here can change it. Pull requests and tickets stay here, and open pull requests are closed.
 - Take over repository. Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here.
 - Accept import. Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.
+- Keep in step. Keeps an import and the service it came from in step, in both directions, about once a minute: what changes there changes here, and what changes here is changed there with the key of the import. A field that changed on both sides waits for someone to decide. For GitHub, Linear and Jira.
 - Accept commits from outside. Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.
 - Accept change to rules. Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.
 - Show to everyone. Puts a comment by a program or agent among those of people, with your name on it.

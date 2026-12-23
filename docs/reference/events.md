@@ -1258,6 +1258,17 @@ Someone asked an agent to settle something about a pull request.
 | `to` | text |  |
 
 
+## pull.imported
+
+An import brought a pull request from another service, or a change to it.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `import` | text |  |
+
+
 ## pull.merged
 
 A pull request was merged.
