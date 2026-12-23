@@ -187,7 +187,9 @@ fn about(v: &View, s: &Spot) -> Result<About, Fault> {
         changed: c.as_ref().map_or(0, |c| c.changed),
         upto: r.as_ref().map_or(0, |r| r.upto),
         follows: r.is_some_and(|r| r.follows == Some(true)),
-        can_write: level >= s.needs && !v.actor().member.is_empty() && s.channel.as_ref().is_none_or(|c| !c.archived),
+        can_write: level >= s.needs
+            && !v.actor().member.is_empty()
+            && s.channel.as_ref().is_none_or(|c| !c.archived && !c.over),
         can_manage: level >= Level::Manage,
         keep_days: s.channel.as_ref().map(|c| spot::days(v, c)).transpose()?.flatten(),
         channel: s.channel.clone(),
@@ -373,8 +375,7 @@ fn unread(v: &View, c: &Channel, j: Option<&Joined>, my: &str) -> Result<(u64, u
     let id = c.subject();
     let Some(l) = line(v, &id)? else { return Ok((0, 0)) };
     let upto = own::<Reading>(v, &(my.to_owned(), id))?.map_or(0, |r| r.upto).max(spot::first_kept(v, &l)? - 1);
-    let (muted, bots) = j.map_or((false, false), |j| (j.muted, j.bots_muted));
-    let n = match (muted, bots) {
+    let n = match (is_quiet(c, j), j.is_some_and(|j| j.bots_muted)) {
         (true, _) => 0,
         // Not counting bots means looking at each, so only say whether there is any.
         (_, true) => u64::from(l.last_by_person > upto),
@@ -414,7 +415,7 @@ impl<O: Objects> Query for Overview<O> {
                 with,
                 unread,
                 mentions: alerts.get(&c.subject()).copied().unwrap_or(0),
-                muted: j.as_ref().is_some_and(|j| j.muted),
+                muted: is_quiet(&c, j.as_ref()),
                 bots_muted: j.is_some_and(|j| j.bots_muted),
                 last_at,
                 channel: c,
@@ -422,7 +423,7 @@ impl<O: Objects> Query for Overview<O> {
             if l.channel.kind == ChannelKind::Direct { direct.push(l) } else { channels.push(l) }
         }
         channels.sort_by_key(|l| l.name.to_lowercase());
-        direct.sort_by_key(|l| std::cmp::Reverse(l.last_at.max(l.channel.created_at)));
+        direct.sort_by_key(|l| (l.channel.over, std::cmp::Reverse(l.last_at.max(l.channel.created_at))));
         let threads = threads::<O>(v, &my)?.into_iter().map(|(s, ..)| s.id).collect();
         Ok(OverviewOut { channels, direct, threads, mentions: alerts.values().sum() })
     }
@@ -536,7 +537,7 @@ impl<O: Objects> Query for CatchUp<O> {
             .as_system("the actor's own", |v| v.list::<Alert>(&(&my, &s.id), None, 1000))?
             .items
             .into_iter()
-            .filter(|a| matches!(a.why, Why::Mention | Why::Decision))
+            .filter(|a| matches!(a.why, Why::Mention | Why::Decision | Why::Answer))
             .map(|a| a.n)
             .collect();
         let mut by = Vec::new();
@@ -553,7 +554,7 @@ impl<O: Objects> Query for CatchUp<O> {
                 continue;
             }
             let decision = match &m.decision {
-                Some(d) => v.get::<Decision>(d)?.map(|d| d.at(v.now()).state),
+                Some(d) => spot::decision(v, d)?.map(|d| d.state),
                 None => None,
             };
             let replies = line(v, &m.thread())?.map_or(0, |c| c.count);

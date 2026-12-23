@@ -5,7 +5,7 @@ import { Link, useNavigate } from "react-router";
 import { Refused, fileUrl, useRead, useStart } from "../../api/client";
 import type { Card, OpName, Ops, MessageShown } from "../../api/ops.gen";
 import { clock, plural, rich, t } from "../../text";
-import { Asked, Avatar, type Choice, Dialog, Emoji, Form, Menu, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, type Tone, copyLink, toast, useEmoji } from "../../ui";
+import { Asked, Avatar, type Choice, Dialog, Emoji, Form, Menu, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, type Tone, copyLink, toast, useEmoji, useKinds } from "../../ui";
 import { AskDecision, DecisionCard } from "./Decision";
 import { EMOJI, QUICK } from "./emoji";
 import { useMe } from "./talk";
@@ -173,6 +173,7 @@ const states = {
 
 /** What a message says: its text, files, decision, and what it links to. */
 export function Content(p: { m: MessageShown }) {
+  const seesRuns = useKinds().some((k) => k.kind === "run");
   const { m } = p;
   const cards = useContext(Cards);
   if (m.deleted_by)
@@ -203,6 +204,11 @@ export function Content(p: { m: MessageShown }) {
         <StatusMark mark={progress[0]} tone={progress[1]}>
           <span dir="auto">{m.progress?.note || progress[2]}</span>
         </StatusMark>
+      )}
+      {progress && m.run && seesRuns && (
+        <Link className="small" to={`/at/run:${m.run}`}>
+          {t("See the work")}
+        </Link>
       )}
       {m.attached && <Files m={m} />}
       {linked.map((o) => {
@@ -235,8 +241,7 @@ export function Byline(p: { m: MessageShown }) {
   return (
     <>
       <bdi className="author">{m.author.name}</bdi>
-      {m.author.kind === "agent" && !m.run && <Tag>{t("Agent")}</Tag>}
-      {m.run && <Tag>{t("Workflow")}</Tag>}
+      {m.author.kind === "agent" ? <Tag>{t("Agent")}</Tag> : m.run && <Tag>{t("Workflow")}</Tag>}
       {posted(m) && m.client_name && <span className="muted small">{rich("with {program}", { program: <bdi key="p">{m.client_name}</bdi> })}</span>}
       {asked && <span className="muted small">{rich("for {person}", { person: <bdi key="p">{asked.name}</bdi> })}</span>}
       {m.urgent && <Tag tone="wait">{t("Urgent")}</Tag>}
@@ -245,25 +250,27 @@ export function Byline(p: { m: MessageShown }) {
   );
 }
 
-function MakeTicket(p: { m: MessageShown; onClose: () => void }) {
+/** A ticket or a document made from what was said (CHAT-7). */
+function Make(p: { m: MessageShown; what: "ticket" | "document"; onClose: () => void }) {
   const teams = useRead("access.teams", {});
   const go = useNavigate();
   const options = teams.data?.items.map((x) => ({ value: x.scope.slice("team:".length), name: x.name })) ?? [];
   const replies = p.m.thread?.replies ?? 0;
+  const ticket = p.what === "ticket";
   return (
     <Form
-      op="chat.make_ticket"
+      op={ticket ? "chat.make_ticket" : "chat.make_document"}
       input={(f) => ({ message: p.m.id, team: String(f.get("team")), title: String(f.get("title")) || null, with_thread: f.has("thread") })}
-      submit={t("Make ticket")}
+      submit={ticket ? t("Make ticket") : t("Make document")}
       onCancel={p.onClose}
       onDone={(m) => {
         p.onClose();
         const made = m.became?.at(-1);
-        if (made) toast({ text: t("Ticket made. The message links to it.") });
+        if (made) toast({ text: ticket ? t("Ticket made. The message links to it.") : t("Document made. The message links to it.") });
         else void go(`/chat/m/${m.id}`);
       }}
     >
-      <TextField name="title" label={t("Title")} hint={t("The beginning of the message, if you leave this empty.")} maxLength={500} autoFocus />
+      <TextField name="title" label={t("Title")} hint={t("The beginning of the message, if you leave this empty.")} maxLength={ticket ? 500 : 200} autoFocus />
       <SelectField name="team" label={t("Team")} options={options} />
       {replies > 0 && (
         <div className="check">
@@ -328,7 +335,7 @@ export function Message(p: { m: MessageShown; place: Place; head: boolean; here?
   const act = useDo();
   const go = useNavigate();
   const me = useMe();
-  const [doing, setDoing] = useState<"edit" | "delete" | "ticket" | "decision" | null>(null);
+  const [doing, setDoing] = useState<"edit" | "delete" | "ticket" | "document" | "decision" | null>(null);
   const close = () => setDoing(null);
   const mine = m.by === me && !m.automatic;
   const alive = !m.deleted_by && !m.private;
@@ -337,6 +344,7 @@ export function Message(p: { m: MessageShown; place: Place; head: boolean; here?
     ? [
         ...(thread ? [{ name: t("Reply in thread"), run: () => void go(thread) }] : []),
         ...(place.canWrite && !m.shows ? [{ name: t("Make a ticket"), run: () => setDoing("ticket") }] : []),
+        ...(place.canWrite && !m.shows ? [{ name: t("Make a document"), run: () => setDoing("document") }] : []),
         ...(place.canWrite && !m.shows ? [{ name: t("Ask for a decision"), run: () => setDoing("decision") }] : []),
         ...(place.canWrite ? [{ name: m.pinned ? t("Unpin") : t("Pin"), run: () => act("chat.pin", { message: m.id, pinned: !m.pinned }) }] : []),
         { name: t("Mark as unread from here"), run: () => act("chat.mark_unread", { message: m.id }) },
@@ -425,7 +433,10 @@ export function Message(p: { m: MessageShown; place: Place; head: boolean; here?
       </div>
       {doing === "delete" && <Asked op="chat.delete" input={{ message: m.id }} done={t("Message deleted")} onClose={close} />}
       <Dialog open={doing === "ticket"} label={t("Make a ticket")} onClose={close}>
-        <MakeTicket m={m} onClose={close} />
+        <Make m={m} what="ticket" onClose={close} />
+      </Dialog>
+      <Dialog open={doing === "document"} label={t("Make a document")} onClose={close}>
+        <Make m={m} what="document" onClose={close} />
       </Dialog>
       <Dialog open={doing === "decision"} label={t("Ask for a decision")} onClose={close} wide>
         <AskDecision conversation={m.conversation} from={m} onClose={close} />

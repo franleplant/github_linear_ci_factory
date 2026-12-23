@@ -524,7 +524,7 @@ fn save(tx: &mut Tx, repo: &Repo, old: Option<Policy>, limits: Limits, removed: 
     Ok(p)
 }
 
-operation!(Remove: WhichPolicy => Removed, "pulls.remove_unattended", "Remove policy for merging without a person", "Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record.");
+operation!(Remove: WhichPolicy => Removed, "pulls.remove_unattended", "Remove policy for merging without a person", "Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record.", DESTRUCTIVE);
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "UnattendedWhich")]
 pub struct WhichPolicy {

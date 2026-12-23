@@ -78,6 +78,18 @@ pub(crate) fn contents(v: &View, repo: &Repo, s: &Reader, to: Oid, since: Option
     Ok(Contents { pulls, others })
 }
 
+/// Removes some of a repository's releases, with their files. Says how many.
+pub(crate) fn forget(tx: &mut Tx, repo: &str, most: usize) -> Result<usize, Fault> {
+    let all = tx.list::<Release>(&(repo,), None, most)?.items;
+    for r in &all {
+        for f in &r.files {
+            kept::remove(tx, &f.id)?;
+        }
+        tx.remove(r)?;
+    }
+    Ok(all.len())
+}
+
 /// Published releases, newest first, then drafts for those who can write.
 pub(crate) fn all(v: &View, repo: &Repo) -> Result<Vec<Release>, Fault> {
     let mut all = v.list::<Release>(&(&repo.id,), None, 1000)?.items;

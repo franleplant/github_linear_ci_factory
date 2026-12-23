@@ -1,0 +1,273 @@
+# Pull requests
+
+A pull request proposes the commits of a branch for another branch. It says what was asked, collects what people and agents think of it, and always says what is still missing before it can merge.
+
+## Open one
+
+Suppose the shop keeps its prices in this file.
+
+```toml
+# prices.toml
+coffee = 12
+tea = 9
+```
+
+```sh
+plumbline code create shop
+git clone $SERVER/git/acme/shop
+cd shop
+cp ../prices.toml prices.toml
+git add .
+git commit -m "Write down the prices"
+git push origin HEAD:main
+```
+
+Someone wants to sell cakes, and pushes a branch that says so.
+
+```toml
+# cakes.toml
+coffee = 12
+tea = 9
+cake = 15
+```
+
+```sh
+git checkout -b cakes
+cp ../cakes.toml prices.toml
+git commit -a -m "Sell cakes"
+git push origin HEAD:cakes
+PULL=$(plumbline pulls create shop cakes "Sell cakes" --description "Customers ask for them every day." --only pull.id)
+```
+
+Say what was asked and what changes, so that whoever judges it does not have to guess. A ticket that says so is enough: link it with `--closes`, and it is done when this merges. A change can also come from a copy of the repository, with `--from-repo`.
+
+```sh
+plumbline pulls edit $PULL --title "Sell cakes in the shop"
+plumbline pulls list --repo shop
+plumbline pulls unready $PULL
+plumbline pulls ready $PULL
+```
+
+A draft is not offered to anyone for review.
+
+## See what is missing
+
+`get` answers what everyone asks first. Under `needed` is each thing that is still missing, whose move it is, and what settles it.
+
+```sh
+plumbline pulls get $PULL
+plumbline pulls checks $PULL
+```
+
+Checks run on what the target branch would be after the merge, not on the branch alone. If the target has moved, ask for a new test.
+
+```sh
+plumbline pulls try-merge $PULL
+```
+
+## Read the change
+
+Files are listed with the ones most worth reading first.
+
+```sh
+HEAD=$(plumbline pulls get $PULL --only pull.head)
+plumbline pulls changes $PULL
+plumbline pulls diff $PULL prices.toml
+plumbline pulls commits $PULL
+plumbline pulls versions $PULL
+```
+
+Each push makes a version. With `--since`, `changes` and `diff` show only what is new after a version you have read.
+
+Mark a file as viewed to remember where you were. Only you see that, and the mark goes when the file changes.
+
+```sh
+FILE=$(plumbline pulls changes $PULL --only files.0.id_after)
+plumbline pulls mark-viewed $PULL --path prices.toml --viewed --id $FILE
+plumbline pulls viewed $PULL
+```
+
+## Ask for a review
+
+Plumbline suggests people who know these files and are not too busy.
+
+```sh
+plumbline pulls suggest-reviewers $PULL
+LIN=$(plumbline access add-member "Lin" agent --only id)
+SHOP=$(plumbline code repository shop --only id)
+plumbline access give repo:$SHOP "{\"member\": \"$LIN\"}" write
+plumbline pulls ask-review $PULL "[{\"member\": \"$LIN\"}]"
+```
+
+You can also ask a team. It can hand each review to the members who have the fewest waiting, and leave out those who should only be asked by name.
+
+```sh
+plumbline pulls set-team-reviews core 1 --skip $LIN
+plumbline pulls team-reviews core
+```
+
+## Review
+
+A review is about the exact commits you read, so it takes the last one. If there are newer ones, everyone sees that your review is about the older ones.
+
+```sh
+SECRET=$(plumbline new-secret)
+HASH=$(plumbline hash $SECRET)
+plumbline access add-token "Lin's work" $HASH --member $LIN
+PLUMBLINE_TOKEN=$SECRET plumbline pulls remark $PULL $HEAD --text "Reads well."
+PLUMBLINE_TOKEN=$SECRET plumbline pulls request-changes $PULL $HEAD --text "Fifteen is too much for a cake."
+```
+
+Nobody can approve what they worked on themselves.
+
+```sh
+plumbline pulls approve $PULL $HEAD   # refused
+```
+
+## Comment on lines
+
+A comment can be about some lines, and suggest what they should be instead. It stays with the lines when the code around them moves.
+
+```sh
+THREAD=$(PLUMBLINE_TOKEN=$SECRET plumbline pulls comment $PULL --text "Ten is what others ask." --on "{\"path\": \"prices.toml\", \"side\": \"after\", \"from\": 4, \"to\": 4, \"head\": \"$HEAD\"}" --suggestion "cake = 10" --only id)
+plumbline pulls threads $PULL
+```
+
+To reply, write in the conversation of the comment with `plumbline chat post`.
+
+Take the suggestion with one command. It becomes a commit on the branch, and settles the comment.
+
+```sh
+plumbline pulls apply-suggestions $PULL $HEAD $THREAD
+HEAD=$(plumbline pulls get $PULL --only pull.head)
+plumbline pulls reopen-thread $PULL $THREAD
+plumbline pulls resolve-thread $PULL $THREAD
+```
+
+What agents and programs write is folded away, so that the words of people come first. A person can show one of these comments to everyone, on screen.
+
+```sh
+plumbline pulls promote-comment $PULL $THREAD --on   # refused
+```
+
+## Ask an agent
+
+An agent can settle a comment, what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits.
+
+```sh
+REQUEST=$(plumbline pulls hand-over $PULL $LIN "{\"comment\": \"$THREAD\"}" --note "Please check the price of tea too." --only id)
+plumbline pulls requests $PULL
+plumbline pulls take-back $PULL $REQUEST
+```
+
+## Settle conflicts
+
+Meanwhile, coffee went up on the main branch, on the lines next to the cakes.
+
+```toml
+# coffee.toml
+coffee = 12
+tea = 11
+```
+
+```sh
+git checkout main
+cp ../coffee.toml prices.toml
+git commit -a -m "Tea costs more"
+git push origin HEAD:main
+plumbline pulls conflicts $PULL
+```
+
+The answer has each file piece by piece, both sides, and the merged pull requests that caused it. Say what each file should have in it. `here` takes the pull request's version, and `there` the target's.
+
+```sh
+ONTO=$(plumbline pulls conflicts $PULL --only onto)
+plumbline pulls settle-conflicts $PULL $HEAD $ONTO '[{"path": "prices.toml", "choice": {"text": "coffee = 12\ntea = 11\ncake = 10\n"}}]'
+```
+
+When nothing is in conflict, `catch-up` brings what is new on the target into the branch.
+
+```sh
+git commit --allow-empty -m "Open on Sundays"
+git push origin HEAD:main
+plumbline pulls catch-up $PULL
+```
+
+## Build on another one
+
+A pull request can go into the branch of another one. Together they are a stack, and the lower one merges first.
+
+```sh
+git fetch origin cakes
+git checkout -b tarts FETCH_HEAD
+git commit --allow-empty -m "Sell tarts"
+git push origin HEAD:tarts
+TARTS=$(plumbline pulls create shop tarts "Sell tarts" --into cakes --description "They sell well elsewhere." --only pull.id)
+plumbline pulls stack $TARTS
+```
+
+## Merge
+
+```sh
+HEAD=$(plumbline pulls get $PULL --only pull.head)
+PLUMBLINE_TOKEN=$SECRET plumbline pulls approve $PULL $HEAD --text "Ten is fair."
+plumbline pulls merge $PULL $HEAD
+plumbline pulls history $PULL
+```
+
+`merge` is refused while something is missing, and says what. With `auto-merge` it happens by itself as soon as nothing is. A branch with a merge queue takes pull requests through the queue instead.
+
+```sh
+plumbline pulls auto-merge $TARTS --on=false
+```
+
+A review that no longer applies can be set aside, with a reason.
+
+```sh
+ASIDE=$(plumbline pulls get $TARTS --only pull.head)
+REVIEW=$(PLUMBLINE_TOKEN=$SECRET plumbline pulls request-changes $TARTS $ASIDE --text "Which tarts?" --only reviews.0.id)
+plumbline pulls set-aside-review $TARTS $REVIEW "The menu says which."
+```
+
+Close what is not wanted. It can be reopened while its branch exists.
+
+```sh
+plumbline pulls close $TARTS
+plumbline pulls reopen $TARTS
+```
+
+## Take it back
+
+A revert is a pull request of its own. It takes back what this one did, and nothing that came after it.
+
+```sh
+plumbline pulls revert $PULL "Nobody bought any cake."
+```
+
+## What comes from outside
+
+Commits by someone who is not trusted here run no checks with secrets, and no agent follows what they say, until a person has read them. A change to code owners, critical paths, or the definitions of checks needs the same. Only a person can say so, on screen.
+
+```sh
+plumbline pulls accept-content $TARTS $ASIDE   # refused
+plumbline pulls accept-rules $TARTS $ASIDE   # refused
+```
+
+## Merge small changes without a person
+
+A policy lets changes merge by themselves, within limits: which files, how many lines, what risk, by whom. There is none to begin with. It takes away nothing that the branch asks for. `try-unattended` says what a policy would have done with the latest pull requests that merged.
+
+```sh
+plumbline pulls try-unattended shop --policy '{"pattern": "main", "paths": ["*.toml"], "files": 1, "lines": 5}'
+```
+
+Until you turn it on, a policy only reports what it would let through. `why-unattended` says what keeps a pull request out.
+
+```sh
+POLICY=$(plumbline pulls set-unattended shop --policy '{"pattern": "main", "paths": ["*.toml"], "files": 1, "lines": 5}' --only policy.id)
+plumbline pulls unattended shop
+plumbline pulls why-unattended $TARTS
+plumbline pulls remove-unattended shop $POLICY
+```
+
+Only a person can turn one on, with `"mode": "on"`. It counts only while that person manages the repository.

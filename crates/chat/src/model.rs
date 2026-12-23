@@ -1,6 +1,6 @@
 use kernel::record::index;
 use kernel::trust::Origin;
-use kernel::{Actor, EventType, Level, Record, Scope};
+use kernel::{Actor, EventType, Level, Record, Scope, Subject};
 use rules::chat::Hours;
 use rules::decision;
 use schemars::JsonSchema;
@@ -48,9 +48,26 @@ pub struct Channel {
     /// Messages go after this many days. The organization's own setting applies too, and the
     /// shorter of the two counts.
     pub keep_days: Option<u32>,
-    /// For direct messages: who is in it.
+    /// The shortest time of the organizations it is shared with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub partner_days: Option<u32>,
+    /// For direct messages: whom it was opened for, with whoever opened it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub between: Vec<String>,
+    /// For direct messages: who answers for the agents in it, and so reads it too (CHAT-17).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sponsors: Vec<Sponsoring>,
+    /// An agent in it got another sponsor, so it goes on in a new conversation. This one can only
+    /// be read, and not by the agent.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub over: bool,
+}
+/// Who answered for an agent when a direct conversation began.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "SponsorHere")]
+pub struct Sponsoring {
+    pub agent: String,
+    pub sponsor: Subject,
 }
 impl Channel {
     pub fn place(&self) -> Scope {
@@ -59,6 +76,15 @@ impl Channel {
     pub fn subject(&self) -> String {
         format!("channel:{}", self.id)
     }
+}
+/// What makes a direct conversation the same one: who reads it, whether or not they were chosen.
+pub fn direct_key(between: &[String], sponsors: &[Sponsoring]) -> String {
+    let mut readers: std::collections::BTreeSet<&str> = between.iter().map(String::as_str).collect();
+    readers.extend(sponsors.iter().filter_map(|s| match &s.sponsor {
+        Subject::Member(m) => Some(m.as_str()),
+        Subject::Team(_) => None,
+    }));
+    readers.into_iter().collect::<Vec<_>>().join(" ")
 }
 impl Record for Channel {
     const TABLE: &'static str = "channel";
@@ -71,7 +97,8 @@ impl Record for Channel {
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         match self.kind {
-            ChannelKind::Direct => vec![index("between", (self.between.join(" "),))],
+            ChannelKind::Direct if self.over => Vec::new(),
+            ChannelKind::Direct => vec![index("between", (direct_key(&self.between, &self.sponsors),))],
             _ => vec![index("name", (self.archived, self.name.to_lowercase()))],
         }
     }
@@ -89,6 +116,11 @@ pub struct Joined {
     /// The same, for what agents, workflows and connected programs post.
     #[serde(default)]
     pub bots_muted: bool,
+}
+/// Whether someone is not told about each message: they chose that, or only answer for an agent in a
+/// direct conversation through a team, and did not ask to be told.
+pub fn is_quiet(c: &Channel, j: Option<&Joined>) -> bool {
+    j.map_or(c.kind == ChannelKind::Direct, |j| j.muted)
 }
 impl Record for Joined {
     const TABLE: &'static str = "channel_member";
@@ -338,6 +370,8 @@ pub enum Why {
     Direct,
     /// You were asked to decide something.
     Decision,
+    /// An agent is done with what you asked.
+    Answer,
     /// A message you scheduled could not be sent.
     NotSent,
 }
@@ -536,6 +570,25 @@ impl Record for Retention {
     }
 }
 
+/// Since when someone reads a direct conversation because they joined the team that answers for an
+/// agent in it. They see nothing from before (CHAT-17).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Arrived {
+    pub channel: String,
+    pub member: String,
+    pub at: u64,
+}
+impl Record for Arrived {
+    const TABLE: &'static str = "chat_arrived";
+    type Key = (String, String);
+    fn key(&self) -> Self::Key {
+        (self.channel.clone(), self.member.clone())
+    }
+    fn scope(&self) -> Scope {
+        Scope::channel(&self.channel)
+    }
+}
+
 /// Up to when everything is gone because of an earlier setting, so that a longer one does not
 /// bring anything back.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -594,6 +647,9 @@ pub struct Decision {
     pub recommended: Option<usize>,
     /// Who should answer. With nobody named, anyone with write access.
     pub ask: Vec<String>,
+    /// Whom it waits on although anyone who can write may answer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub told: Vec<String>,
     /// Only a person can answer it, with their own sign-in.
     pub needs_person: bool,
     pub deadline: Option<u64>,
@@ -665,7 +721,7 @@ impl Record for Decision {
             if let Some(run) = &self.run {
                 all.push(index("run", (run,)));
             }
-            for m in &self.ask {
+            for m in self.ask.iter().chain(self.told.iter().filter(|m| !self.ask.contains(m))) {
                 all.push(index("asked", (m, newest(self.asked_at))));
             }
         }
@@ -693,6 +749,8 @@ events! {
     ChannelArchived "channel.archived" "A channel was archived, or opened again." { channel: String, archived: bool }
     ChannelJoined "channel.joined" "Someone joined a channel or was added to it." { channel: String, member: String }
     ChannelLeft "channel.left" "Someone left a channel or was removed from it." { channel: String, member: String }
+    ChannelShared "channel.shared" "A channel was offered to another organization, or how it is shared changed." AUDITED { share: String, channel: String }
+    ChannelConnected "channel.connected" "A channel of another organization was connected, or something about it changed." AUDITED { share: String }
     MessagePosted "message.posted" "A message, reply or comment was posted." { message: String, conversation: String, n: u64, by: String, automatic: bool }
     MessageMentioned "message.mentioned" "A message mentioned members, by name or as part of a team, group or channel." { message: String, conversation: String, members: Vec<String>, by_name: Vec<String> }
     MessageEdited "message.edited" "A message was edited, or a task it reports on moved on." { message: String, conversation: String }

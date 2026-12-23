@@ -175,7 +175,9 @@ fn examples(text: &str) -> impl Iterator<Item = &str> {
 const NOT_YET: &[(&str, &str)] = &[
     ("account.cancel_recovery", "needs someone recovering the account, and nobody is"),
     ("tickets.hand_back", "needs a pull request, and there are none yet"),
-    ("tickets.guidance", "nothing reads these files from a repository yet"),
+    ("search.ask", "needs a model, and guides connect none"),
+    ("search.answer", "needs a question that was asked"),
+    ("tickets.guidance", "needs a repository with files in it, and guides push nothing"),
 ];
 
 /// What arrived before its guide was written: an operation, or a whole area when it ends with a
@@ -196,10 +198,8 @@ const OWED: &[&str] = &[
     "deployments.",
     "documents.",
     "evidence.",
-    "inbox.",
     "insights.",
     "intake.",
-    "pulls.",
     "queue.",
     "recurring.",
     "targets.",

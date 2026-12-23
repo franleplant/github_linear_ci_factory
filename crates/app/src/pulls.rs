@@ -1,9 +1,12 @@
-//! Pull requests and tickets, connected. A ticket follows the pull requests that close it, and a
-//! pull request waits for what those tickets wait on.
+//! Pull requests, connected with tickets and chat. A ticket follows the pull requests that close
+//! it, and a pull request waits for what those tickets wait on. Comments are messages in the
+//! discussion of the pull request, wherever they were written.
 
-use ::pulls::others::{Others, Wait};
+use crate::objects::Product;
+use ::pulls::others::{Chat, Others, Wait};
 use ::pulls::{Pull, State};
 use agents::quality::Became;
+use chat::model::Message;
 use code::brought::{Included, Merged};
 use code::model::Repo;
 use kernel::*;
@@ -17,8 +20,20 @@ pub fn others() -> Others {
         flagged,
         evidence: crate::evidence::lacks,
         enqueue: Some(::queue::enqueue),
+        chat: Some(Chat { post, change }),
         ..Others::default()
     }
+}
+
+fn post(tx: &mut Tx, to: &str, text: &str, part: Option<String>) -> Result<::pulls::comments::Posted, Fault> {
+    let who = tx.actor().clone();
+    let new = chat::messages::New { text: text.into(), part, ..Default::default() };
+    let m = chat::messages::post::<Product>(tx, &who, to, new)?.message;
+    Ok(::pulls::comments::Posted { id: m.id, by_person: !m.automatic })
+}
+fn change(tx: &mut Tx, message: &str, text: &str) -> Result<(), Fault> {
+    let i = chat::messages::EditIn { message: message.into(), text: Some(text.into()), progress: None, reaches: None };
+    chat::messages::Edit::<Product>::run(tx, i).map(|_| ())
 }
 
 fn waits(v: &View, p: &Pull) -> Result<Vec<Wait>, Fault> {
@@ -135,6 +150,16 @@ fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             let by = tx.actor().clone();
             tell(tx, &p, (opened && p.state == State::Open).then_some(&by))
         }
+        "message.posted" => {
+            let word = |k: &str| e.data[k].as_str().unwrap_or_default().to_owned();
+            let to = word("conversation").strip_prefix("pull:").and_then(|n| n.parse().ok());
+            let (Some(to), Some(m)) = (to, tx.by::<Message>("id", &(word("message"),), None, 1)?.items.pop()) else {
+                return Ok(());
+            };
+            let by = Author { member: m.by.clone(), client: m.client.clone(), run: m.run.clone() };
+            ::pulls::comments::heard(tx, to, &m.id, by, !m.automatic, m.origin)
+        }
+        "message.deleted" => ::pulls::comments::gone(tx, e.data["message"].as_str().unwrap_or_default()),
         "pull.merged" => {
             let Some(p) = tx.get::<Pull>(&pull())? else { return Ok(()) };
             if let (Some(l), Some(repo)) = (&p.landed, tx.get::<Repo>(&p.repo)?) {
@@ -179,5 +204,11 @@ fn tell(tx: &mut Tx, p: &Pull, opened_by: Option<&Actor>) -> Result<(), Fault> {
         waiting_since: None,
         merged: None,
     };
-    tickets::outside::pull_changed(tx, new, opened_by)
+    let mut told: BTreeSet<String> =
+        tx.get::<Known>(&new.id)?.map(|k| k.closes).unwrap_or_default().into_iter().collect();
+    told.extend(new.closes.iter().cloned());
+    tickets::outside::pull_changed(tx, new, opened_by)?;
+    tx.as_system("which tickets hear of its evidence is not the choice of whoever changed it", |tx| {
+        ::evidence::standing::moved(tx, &p.repo, &p.subject(), p.state == State::Merged, told)
+    })
 }

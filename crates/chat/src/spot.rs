@@ -122,6 +122,11 @@ pub fn needs(v: &View, who: &Actor, place: &Scope, level: Level) -> Result<(), F
 /// Refuses unless `who` can write here now.
 pub fn may_write(v: &View, who: &Actor, s: &Spot) -> Result<(), Fault> {
     needs(v, who, &s.place, s.needs)?;
+    if s.channel.as_ref().is_some_and(|c| c.over) {
+        return Err(Fault::conflict(
+            "An agent in this conversation has a new sponsor, who may not read what was said here. Open a direct message with the same members to go on.",
+        ));
+    }
     if s.channel.as_ref().is_some_and(|c| c.archived) {
         return Err(Fault::conflict(
             "This channel is archived, so nothing can be added to it. Someone who manages it can open it again.",
@@ -130,21 +135,21 @@ pub fn may_write(v: &View, who: &Actor, s: &Spot) -> Result<(), Fault> {
     Ok(())
 }
 
-fn setting(all: &Retention, kind: ChannelKind) -> Option<u32> {
+pub(crate) fn setting(all: &Retention, kind: ChannelKind) -> Option<u32> {
     match kind {
         ChannelKind::Public => all.public,
         ChannelKind::Private => all.private,
         ChannelKind::Direct => all.direct,
     }
 }
-fn settings(v: &View) -> Result<Retention, Fault> {
+pub(crate) fn settings(v: &View) -> Result<Retention, Fault> {
     let found = v.as_system("the setting applies to everyone, including guests", |v| v.get::<Retention>(&()))?;
     Ok(found.unwrap_or_default())
 }
 
 /// How many days messages stay in a channel: the shortest of the settings that apply (CHAT-15).
 pub fn days(v: &View, c: &Channel) -> Result<Option<u32>, Fault> {
-    Ok(chat::shortest(&[setting(&settings(v)?, c.kind), c.keep_days]))
+    Ok(chat::shortest(&[setting(&settings(v)?, c.kind), c.keep_days, c.partner_days]))
 }
 
 /// Whether something said in a channel at `at` is still there. Past its time it counts as gone at
@@ -160,7 +165,37 @@ pub fn is_kept_at(v: &View, c: &Channel, at: u64) -> Result<bool, Fault> {
             return Ok(false);
         }
     }
-    Ok(true)
+    was_here(v, c, at)
+}
+/// Whether the actor could already read a conversation at that time. This only differs for those
+/// who joined a team that answers for an agent in it.
+pub fn was_here(v: &View, c: &Channel, at: u64) -> Result<bool, Fault> {
+    if c.sponsors.is_empty() {
+        return Ok(true);
+    }
+    let key = (c.id.clone(), v.actor().member.clone());
+    let arrived = v.as_system("deciding what they may see", |v| v.get::<Arrived>(&key))?;
+    if v.actor().audience.as_ref() == Some(&c.place()) && at <= all_here_since(v, c)? {
+        return Ok(false);
+    }
+    Ok(arrived.is_none_or(|a| at > a.at))
+}
+/// Since when everyone who reads a conversation now could read it. An agent that answers there says
+/// nothing from before (CHAT-8).
+pub fn all_here_since(v: &View, c: &Channel) -> Result<u64, Fault> {
+    let all = v.as_system("deciding what an answer may say", |v| v.list::<Arrived>(&(&c.id,), None, usize::MAX))?;
+    Ok(all.items.into_iter().map(|a| a.at).max().unwrap_or(0))
+}
+/// A decision that the actor can read.
+pub fn decision(v: &View, id: &str) -> Result<Option<Decision>, Fault> {
+    let Some(d) = v.get::<Decision>(&id.to_owned())? else { return Ok(None) };
+    Ok(reads(v, &d)?.then(|| d.at(v.now())))
+}
+/// Whether a decision was asked for while the actor could read the place.
+pub fn reads(v: &View, d: &Decision) -> Result<bool, Fault> {
+    let Some(id) = d.place.0.strip_prefix("channel:") else { return Ok(true) };
+    let c = v.as_system("deciding what they may see", |v| v.get::<Channel>(&id.to_owned()))?;
+    c.map_or(Ok(true), |c| was_here(v, &c, d.asked_at))
 }
 /// Notes what a setting has made go, before the setting changes.
 pub fn clear(tx: &mut Tx, setting: &str, days: Option<u32>) -> Result<(), Fault> {

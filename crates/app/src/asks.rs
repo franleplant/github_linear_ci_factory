@@ -10,9 +10,10 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     let text = |name: &str| e.data[name].as_str().unwrap_or_default().to_owned();
     match e.kind.as_str() {
         "decision.answered" | "decision.expired" | "decision.withdrawn" => ended(tx, &text("decision")),
-        "step.changed" | "run.finished" => {
+        // When the whole run is over, `bridges` withdraws all of them.
+        "step.changed" => {
             for d in decisions::open_of_run(tx, &text("run"))? {
-                if e.kind == "run.finished" || people::is_over(tx, &d)? {
+                if people::is_over(tx, &d)? {
                     decisions::no_longer_needed(tx, &d)?;
                 }
             }

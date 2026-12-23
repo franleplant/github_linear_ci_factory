@@ -1,13 +1,18 @@
 //! The whole product as one registry. Adding an area is one line here and one in `Cargo.toml`.
 
 mod asks;
+mod ask;
+mod bridges;
 mod checks;
 mod evidence;
+mod find;
 mod guidance;
 mod guides;
+mod home;
 mod inbox;
 mod pulls;
 mod queue;
+mod trace;
 pub use evidence::links;
 mod waits;
 
@@ -20,6 +25,8 @@ use kernel::store::Store;
 use std::sync::Arc;
 use workflows::in_code::Repositories;
 
+/// The product on top of its storage: the log and state in one, large bytes in the other.
+/// Search finds only what this process read, until it is given an index that servers share.
 /// The product on top of its storage: the log and state in one, large bytes in the other. Commits
 /// it makes are not signed until it is given a [`Signing`] with a key.
 pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
@@ -40,6 +47,12 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(queue::others())
         .with(code::gate::Guard(pulls::may_push))
         .with(inbox::sources())
+        .with(home::desk())
+        .with(find::sources())
+        .with(trace::links())
+        .with(ask::thinker())
+        .with(ask::ready())
+        .with(::find::Indexed(Arc::new(::find::index::InMemory::default())))
 }
 
 // Each area has a line of its own, the last one too, so that two can be added at once: see .gitattributes.
@@ -56,21 +69,21 @@ pub fn registry() -> Registry {
     let r = tickets::register(r);
     let r = code::register(r);
     let r = pulls::connect(::pulls::register(r));
-    let r = r.reaction(checks::on_branch).reaction(checks::on_check);
     let r = evidence::connect(::evidence::register(r));
     let r = r.reaction(checks::on_branch).reaction(checks::on_repository).reaction(checks::on_check);
     // Before the queue hears that a run ended and starts it again.
     let r = queue::connect(r);
     let r = ::queue::register(r);
-    let r = workflows::register(r);
+    let r = workflows::register(r).reaction(bridges::on_event).timer(bridges::MENTIONED, bridges::begin);
     let r = r.reaction(waits::on_run).reaction(guidance::on_code);
     let r = ::inbox::register(r);
+    let r = ::find::register(r);
     let r = agents::register(r);
     let r = r.reaction(asks::on_event);
     r
 }
 
-mod objects;
+pub mod objects;
 
 #[cfg(test)]
 mod tests {

@@ -39,6 +39,8 @@ pub struct New {
     pub tell: Vec<String>,
     /// Where the text came from, when it was not written just now.
     pub origin: Option<Origin>,
+    /// Alerts nobody, because what they wait for comes later.
+    pub quietly: bool,
 }
 
 /// Who a text is meant for, each for the strongest reason.
@@ -56,7 +58,7 @@ fn reach(tx: &View, who: &Actor, s: &Spot, refs: &References, tell: &[String]) -
     let mut out = Reach::default();
     let rank = |w: Why| match w {
         Why::Decision => 0,
-        Why::Mention => 1,
+        Why::Answer | Why::Mention => 1,
         Why::Direct => 2,
         Why::Group => 3,
         _ => 4,
@@ -113,7 +115,10 @@ fn reach(tx: &View, who: &Actor, s: &Spot, refs: &References, tell: &[String]) -
     if s.channel.as_ref().is_some_and(|c| c.kind == ChannelKind::Direct) {
         here.into_iter().for_each(|m| want(m, Why::Direct));
     }
-    wanted.remove(&who.member);
+    // A run writes in the name of whoever answers for its workflow, who may be the one to ask.
+    if who.run.is_none() || !tell.contains(&who.member) {
+        wanted.remove(&who.member);
+    }
     for (m, why) in wanted {
         if tx.level_for(&Actor::member(&m, "system"), &s.place)? >= Level::Read {
             out.to.insert(m, why);
@@ -136,7 +141,7 @@ fn alert(tx: &mut Tx, s: &Spot, m: &Message, to: &BTreeMap<String, Why>) -> Resu
             && matches!(why, Why::Group | Why::Everyone | Why::Direct)
         {
             let j = tx.as_system("what they chose to hear", |tx| tx.get::<Joined>(&(c.id.clone(), member.clone())))?;
-            if j.is_some_and(|j| j.muted || (j.bots_muted && m.automatic)) {
+            if is_quiet(c, j.as_ref()) || j.is_some_and(|j| j.bots_muted && m.automatic) {
                 continue;
             }
         }
@@ -387,9 +392,15 @@ pub fn post<O: Objects>(tx: &mut Tx, who: &Actor, conversation: &str, new: New) 
         touch_shown(tx, &s.id)?;
     }
 
-    let told = alert(tx, &s, &m, &r.to)?;
+    let told = if new.quietly { Vec::new() } else { alert(tx, &s, &m, &r.to)? };
     if !told.is_empty() {
-        let by_name = told.iter().filter(|t| matches!(r.to[*t], Why::Mention | Why::Direct)).cloned().collect();
+        let meant = |to: &&String| match r.to[*to] {
+            Why::Mention => true,
+            // With several people in it, they may be talking to each other.
+            Why::Direct => s.channel.as_ref().is_some_and(|c| c.between.len() <= 2),
+            _ => false,
+        };
+        let by_name = told.iter().filter(meant).cloned().collect();
         let e =
             MessageMentioned { message: m.id.clone(), conversation: m.conversation.clone(), members: told, by_name };
         tx.emit(&m.place, &m.subject(), &e)?;
@@ -461,19 +472,76 @@ impl<O: Objects> Command for Post<O> {
     }
 }
 
-/// A message of the actor's own, which they can still change.
-fn my_message<O: Objects>(tx: &Tx, id: &str) -> Result<(Message, Spot), Fault> {
-    let my = me(tx)?;
+/// A message that `who` wrote and can still change.
+fn message_of<O: Objects>(tx: &Tx, who: &Actor, id: &str) -> Result<(Message, Spot), Fault> {
     let m = spot::message(tx, id)?;
-    let s = spot::spot::<O>(tx, tx.actor(), &m.conversation)?;
-    if m.by != my || m.repeats.is_some() {
+    let s = spot::spot::<O>(tx, who, &m.conversation)?;
+    if m.by != who.member || m.repeats.is_some() {
         return Err(Fault::refuse(RefusalCode::Forbidden, "Only whoever wrote a message can change it."));
     }
     if m.deleted_by.is_some() {
         return Err(Fault::conflict("This message was deleted."));
     }
-    may_write(tx, tx.actor(), &s)?;
+    may_write(tx, who, &s)?;
     Ok((m, s))
+}
+
+/// What becomes of a message. Whatever is left out stays as it is.
+#[derive(Default)]
+pub struct Change {
+    pub text: Option<String>,
+    pub progress: Option<MessageProgress>,
+    pub reaches: Option<usize>,
+    /// The member who waited for this. It is new to them again.
+    pub answers: Option<String>,
+}
+/// Changes a message as `who`, who has to have written it.
+pub fn change<O: Objects>(tx: &mut Tx, who: &Actor, id: &str, i: Change) -> Result<Posted, Fault> {
+    let (mut m, s) = message_of::<O>(tx, who, id)?;
+    let mut told = Reach::default();
+    if m.progress.is_none() && i.progress.is_some() {
+        return Err(Fault::invalid("This message does not report on a task. Post one with `progress` for that."));
+    }
+    if let Some(text) = i.text {
+        if m.decision.is_some() {
+            return Err(Fault::conflict("People may have answered this question. Withdraw it and ask a new one."));
+        }
+        let text = checked(&text, !m.files.is_empty())?;
+        let refs = text::references::<O>(&text);
+        told = reach(tx, who, &s, &refs, &[])?;
+        enough_said(&told, i.reaches)?;
+        if text != m.text && m.progress.is_none() {
+            m.edited_at = Some(tx.now());
+        }
+        m.origin = tx.origin(&m.place, &[&text], Some(&m.origin))?;
+        if who.run.as_ref().map(|r| tx.is_untrusted_run(r)).transpose()?.unwrap_or(false) {
+            m.origin.untrusted = m.origin.untrusted.or(Some(Untrusted::Run));
+        }
+        (m.text, m.objects) = (text, refs.objects);
+    }
+    if i.progress.is_some() {
+        m.progress = i.progress;
+    }
+    touch(tx, &mut m)?;
+    let e = MessageEdited { message: m.id.clone(), conversation: m.conversation.clone() };
+    tx.emit(&m.place, &m.subject(), &e)?;
+    if let Some(a) = i.answers
+        && tx.level_for(&Actor::member(&a, "system"), &m.place)? >= Level::Read
+    {
+        // They may have seen it while it only said that work was under way.
+        let seen = tx.get::<Reading>(&(a.clone(), s.id.clone()))?;
+        if seen.is_some_and(|r| r.upto >= m.n) {
+            mark(tx, &a, &s, m.n - 1)?;
+        }
+        told.to.insert(a, Why::Answer);
+    }
+    let new = alert(tx, &s, &m, &told.to)?;
+    if !new.is_empty() {
+        let by_name = new.iter().filter(|t| told.to[*t] == Why::Mention).cloned().collect();
+        let e = MessageMentioned { message: m.id.clone(), conversation: m.conversation.clone(), members: new, by_name };
+        tx.emit(&m.place, &m.subject(), &e)?;
+    }
+    Ok(Posted { message: m, cannot_read: told.cannot_read, unclear: told.unclear })
 }
 
 operation!(Edit: EditIn => Posted, "chat.edit", "Edit message", "Changes a message you wrote. It is marked as edited. An agent also uses this to move its progress on, which is not marked.");
@@ -490,40 +558,10 @@ pub struct EditIn {
 }
 impl<O: Objects> Command for Edit<O> {
     fn run(tx: &mut Tx, i: EditIn) -> Result<Posted, Fault> {
-        let (mut m, s) = my_message::<O>(tx, &i.message)?;
+        me(tx)?;
         let who = tx.actor().clone();
-        let mut told = Reach::default();
-        if m.progress.is_none() && i.progress.is_some() {
-            return Err(Fault::invalid("This message does not report on a task. Post one with `progress` for that."));
-        }
-        if let Some(text) = i.text {
-            if m.decision.is_some() {
-                return Err(Fault::conflict("People may have answered this question. Withdraw it and ask a new one."));
-            }
-            let text = checked(&text, !m.files.is_empty())?;
-            let refs = text::references::<O>(&text);
-            told = reach(tx, &who, &s, &refs, &[])?;
-            enough_said(&told, i.reaches)?;
-            if text != m.text && m.progress.is_none() {
-                m.edited_at = Some(tx.now());
-            }
-            m.origin = tx.origin(&m.place, &[&text], Some(&m.origin))?;
-            (m.text, m.objects) = (text, refs.objects);
-        }
-        if i.progress.is_some() {
-            m.progress = i.progress;
-        }
-        touch(tx, &mut m)?;
-        let e = MessageEdited { message: m.id.clone(), conversation: m.conversation.clone() };
-        tx.emit(&m.place, &m.subject(), &e)?;
-        let new = alert(tx, &s, &m, &told.to)?;
-        if !new.is_empty() {
-            let by_name = new.iter().filter(|t| told.to[*t] == Why::Mention).cloned().collect();
-            let e =
-                MessageMentioned { message: m.id.clone(), conversation: m.conversation.clone(), members: new, by_name };
-            tx.emit(&m.place, &m.subject(), &e)?;
-        }
-        Ok(Posted { message: m, cannot_read: told.cannot_read, unclear: told.unclear })
+        let what = Change { text: i.text, progress: i.progress, reaches: i.reaches, answers: None };
+        change::<O>(tx, &who, &i.message, what)
     }
 }
 
@@ -714,8 +752,12 @@ impl<O: Objects> Query for Pinned<O> {
 
 fn mark(tx: &mut Tx, my: &str, s: &Spot, upto: u64) -> Result<(), Fault> {
     let key = (my.to_owned(), s.id.clone());
-    let mut r =
-        own::<Reading>(tx, &key)?.unwrap_or(Reading { member: key.0, conversation: key.1, upto: 0, follows: None });
+    let mut r = tx.as_system("their own", |tx| tx.get::<Reading>(&key))?.unwrap_or(Reading {
+        member: key.0,
+        conversation: key.1,
+        upto: 0,
+        follows: None,
+    });
     r.upto = upto;
     save(tx, &r)?;
     let all = tx.as_system("the actor's own", |tx| tx.list::<Alert>(&(my, &s.id), None, usize::MAX))?;
@@ -828,39 +870,55 @@ pub struct MakeTicketIn {
 }
 impl<O: Objects> Command for MakeTicket<O> {
     fn run(tx: &mut Tx, i: MakeTicketIn) -> Result<Message, Fault> {
-        me(tx)?;
-        let mut m = spot::message(tx, &i.message)?;
-        if m.deleted_by.is_some() || m.repeats.is_some() || m.shows.is_some() {
-            return Err(Fault::conflict(
-                "A ticket is made from what someone wrote, and this message has no text of its own.",
-            ));
-        }
-        let s = spot::spot::<O>(tx, tx.actor(), &m.conversation)?;
-        may_write(tx, tx.actor(), &s)?;
-        let title = match i.title.map(|t| t.trim().to_owned()).filter(|t| !t.is_empty()) {
-            Some(t) => t,
-            None => text::excerpt(&m.text, 120),
-        };
-        let team = Scope::team(&i.team);
-        let mut description = quoted(tx, &m)?;
-        let mut trusted = is_trusted_at(tx, &m, &team)?;
-        if i.with_thread {
-            let thread = m.thread();
-            let last = line(tx, &thread)?.map_or(0, |c| c.last);
-            for reply in crate::reading::from_number(tx, &thread, 1, last, 200)? {
-                if reply.deleted_by.is_none() {
-                    trusted &= is_trusted_at(tx, &reply, &team)?;
-                    description.push_str(&quoted(tx, &reply)?);
-                }
+        make::<O>(tx, i, O::make_ticket)
+    }
+}
+
+operation!(MakeDocument: MakeTicketIn => Message, "chat.make_document", "Make a document", "Creates a document from a message, or from its whole thread, for a team to go on writing in. The document links back, and the message links to it. What was written is copied, so everyone who can see the team can then read it.");
+impl<O: Objects> Command for MakeDocument<O> {
+    fn run(tx: &mut Tx, i: MakeTicketIn) -> Result<Message, Fault> {
+        make::<O>(tx, i, O::make_document)
+    }
+}
+
+/// Copies what was said into something new in a team. `create` gets the team, a title and the text.
+fn make<O: Objects>(
+    tx: &mut Tx,
+    i: MakeTicketIn,
+    create: fn(&mut Tx, &str, &str, &str) -> Result<String, Fault>,
+) -> Result<Message, Fault> {
+    me(tx)?;
+    let mut m = spot::message(tx, &i.message)?;
+    if m.deleted_by.is_some() || m.repeats.is_some() || m.shows.is_some() {
+        return Err(Fault::conflict(
+            "This message has no text of its own. Choose one in which someone wrote something.",
+        ));
+    }
+    let s = spot::spot::<O>(tx, tx.actor(), &m.conversation)?;
+    may_write(tx, tx.actor(), &s)?;
+    let title = match i.title.map(|t| t.trim().to_owned()).filter(|t| !t.is_empty()) {
+        Some(t) => t,
+        None => text::excerpt(&m.text, 120),
+    };
+    let team = Scope::team(&i.team);
+    let mut copied = quoted(tx, &m)?;
+    let mut trusted = is_trusted_at(tx, &m, &team)?;
+    if i.with_thread {
+        let thread = m.thread();
+        let last = line(tx, &thread)?.map_or(0, |c| c.last);
+        for reply in crate::reading::from_number(tx, &thread, 1, last, 200)? {
+            if reply.deleted_by.is_none() {
+                trusted &= is_trusted_at(tx, &reply, &team)?;
+                copied.push_str(&quoted(tx, &reply)?);
             }
         }
-        description.push_str(&format!("From message:{}", m.id));
-        // Copying what someone wrote does not make it trusted, whoever copies it (ACC-14).
-        let make = |tx: &mut Tx| O::make_ticket(tx, &i.team, &title, &description);
-        let object = if trusted { make(tx)? } else { tx.from_outside(make)? };
-        became(tx, &mut m, object)?;
-        Ok(m)
     }
+    copied.push_str(&format!("From message:{}", m.id));
+    // Copying what someone wrote does not make it trusted, whoever copies it (ACC-14).
+    let create = |tx: &mut Tx| create(tx, &i.team, &title, &copied);
+    let object = if trusted { create(tx)? } else { tx.from_outside(create)? };
+    became(tx, &mut m, object)?;
+    Ok(m)
 }
 /// Whether what a message says may be relied on in a team: it may where it was said, and whoever
 /// wrote it could have written it in the team too.

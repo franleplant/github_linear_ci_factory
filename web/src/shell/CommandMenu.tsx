@@ -1,18 +1,20 @@
 import { useQueries } from "@tanstack/react-query";
-import { Search } from "lucide-react";
+import { MessageCircleQuestion, Search } from "lucide-react";
 import { type ReactNode, useDeferredValue, useEffect, useId, useState } from "react";
 import { useNavigate } from "react-router";
+import { useRead } from "../api/client";
+import { useAsking } from "../areas/search/Answer";
 import { t } from "../text";
-import { Dialog, Keys } from "../ui";
+import { Dialog, Keys, RefusalText } from "../ui";
 import { useCommands } from "../ui/commands";
-import { useKinds } from "../ui/things";
+import { useKinds, useViewed } from "../ui/things";
 
 type Line = { id: string; group: string; name: string; icon?: ReactNode; keys?: string | undefined; end?: ReactNode; run: () => void };
 
 /** Every word has to appear, in any order. */
 const fits = (name: string, words: string[]): boolean => words.every((w) => name.toLowerCase().includes(w));
 
-/** Reaches any page, action and object (NAV-7). */
+/** The one box to ask or tell (NAV-12): reaches any page, action and object (NAV-7), and answers questions (NAV-6). */
 export function CommandMenu(p: { open: boolean; onClose: () => void }) {
   return (
     <Dialog open={p.open} label={t("Command menu")} onClose={p.onClose} bare>
@@ -29,6 +31,11 @@ function Inside(p: { onClose: () => void }) {
   const [text, setText] = useState("");
   const [at, setAt] = useState(0);
   const wanted = useDeferredValue(text.trim());
+  const asking = useAsking();
+  const about = useViewed();
+  const model = useRead("search.questions", {}).data?.ready;
+  // One word is something to look for, and not a question.
+  const question = text.trim().includes(" ") ? text.trim() : "";
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
 
   const answers = useQueries({
@@ -49,13 +56,31 @@ function Inside(p: { onClose: () => void }) {
     .filter((c) => fits(c.name, words) && !seen.has(c.name) && seen.add(c.name))
     .map((c) => ({ ...c, group: c.id.startsWith("go:") ? t("Go to") : c.id.startsWith("set:") ? t("Settings") : t("On this page") }));
   const order = [t("On this page"), t("Go to"), t("Settings")];
-  lines.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
+  // What came last is nearest on the page itself. Places keep the order of the menu at the side.
+  const place = (l: Line) => (l.group === order[0] ? 0 : commands.findLastIndex((c) => c.id === l.id));
+  lines.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || place(a) - place(b));
   for (const f of answers.flatMap((a) => a.data ?? [])) {
     const kind = kinds.find((k) => f.subject.startsWith(`${k.kind}:`));
     if (!kind) continue;
     const name = f.subject.slice(kind.kind.length + 1);
     lines.push({ id: f.subject, group: t("Found"), name: f.title, icon: <kind.icon aria-hidden="true" />, end: f.status, run: () => void go(kind.to(name)) });
   }
+  if (question && model)
+    lines.push({
+      id: "ask",
+      group: t("Ask"),
+      name: t("Ask “{text}”", { text: question }),
+      icon: <MessageCircleQuestion aria-hidden="true" />,
+      run: () => undefined,
+    });
+  if (wanted)
+    lines.push({
+      id: "search",
+      group: t("Look further"),
+      name: t("Search everything for “{text}”", { text: text.trim() }),
+      icon: <Search aria-hidden="true" />,
+      run: () => void go(`/search?q=${encodeURIComponent(text.trim())}`),
+    });
   const chosen = Math.min(at, lines.length - 1);
   useEffect(() => {
     document.getElementById(`${id}-${chosen}`)?.scrollIntoView({ block: "nearest" });
@@ -63,6 +88,8 @@ function Inside(p: { onClose: () => void }) {
 
   const run = (line: Line | undefined) => {
     if (!line) return;
+    // It stays open until the question has arrived, so that a refusal is seen.
+    if (line.id === "ask") return asking.ask(question, { about, then: p.onClose });
     p.onClose();
     // After the menu has given back the focus, so that what opens next can take it.
     setTimeout(line.run, 0);
@@ -77,8 +104,8 @@ function Inside(p: { onClose: () => void }) {
           aria-expanded="true"
           aria-controls={`${id}-list`}
           aria-activedescendant={lines.length ? `${id}-${chosen}` : undefined}
-          aria-label={t("Find a page, action or object")}
-          placeholder={t("Find a page, action or object")}
+          aria-label={t("Find, do or ask")}
+          placeholder={t("Find, do or ask")}
           value={text}
           dir="auto"
           onChange={(e) => {
@@ -120,6 +147,8 @@ function Inside(p: { onClose: () => void }) {
           </div>
         ))}
       </div>
+      <RefusalText error={asking.error} />
+      {question && model === false && <p className="muted small asking-off">{t("Questions are answered once an administrator has connected a model.")}</p>}
       {lines.length === 0 && (
         <p className="nothing" role="status">
           {searching ? t("Looking") : t("Nothing matches. Try fewer or other words.")}

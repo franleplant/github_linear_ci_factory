@@ -184,6 +184,7 @@ pub fn keeps_out(i: &Item) -> bool {
         | What::Untrusted
         | What::Policy
         | What::Flagged
+        | What::Threads
         | What::Before => true,
         What::Conflicts
         | What::NothingToMerge

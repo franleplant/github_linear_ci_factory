@@ -7,7 +7,7 @@ use code::gate::{self, Move, Through};
 use code::model::HEADS;
 use code::packs::fault;
 use kernel::*;
-use objects::{Commit, Object, Oid, Source, merge};
+use objects::{Oid, Source, merge};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -56,14 +56,8 @@ impl Command for Revert {
             format!("Revert pull request {}", p.id)
         };
         let me = change::person(tx, &tx.actor().member)?;
-        let c = Object::from_commit(&Commit {
-            tree: m.tree,
-            parents: vec![onto],
-            author: me.clone(),
-            committer: me,
-            signature: None,
-            message: format!("{title}\n\nThis takes back pull request {}.\n\n{}\n", p.id, i.reason.trim()),
-        });
+        let message = format!("{title}\n\nThis takes back pull request {}.\n\n{}", p.id, i.reason.trim());
+        let c = change::commit(tx, m.tree, vec![onto], me, &message)?;
         let to = c.id();
         let mut made = m.made;
         made.push(c);

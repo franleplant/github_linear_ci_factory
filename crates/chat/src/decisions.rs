@@ -51,8 +51,15 @@ pub struct AskIn {
     pub from_message: Option<String>,
 }
 
-/// Asks as `who`. A step of a run gives its name, so that the answer finds its way back.
-pub fn ask<O: Objects>(tx: &mut Tx, who: &Actor, i: AskIn, step: Option<String>) -> Result<Decision, Fault> {
+/// Asks as `who`. A step of a run gives its name, so that the answer finds its way back. `tell`
+/// are those who hear of it although it is not asked of them by name.
+pub fn ask<O: Objects>(
+    tx: &mut Tx,
+    who: &Actor,
+    i: AskIn,
+    step: Option<String>,
+    tell: &[String],
+) -> Result<Decision, Fault> {
     let question = i.question.trim().to_owned();
     if question.is_empty() || question.chars().count() > 2000 {
         return Err(Fault::invalid("A question has 1 to 2000 characters."));
@@ -92,10 +99,11 @@ pub fn ask<O: Objects>(tx: &mut Tx, who: &Actor, i: AskIn, step: Option<String>)
         return Err(Fault::invalid("What it is about is up to 20 objects, each written like ticket:k3f9."));
     }
     if let Some(old) = &i.instead_of {
-        tx.get::<Decision>(old)?.ok_or_else(|| Fault::not_found("such earlier decision"))?;
+        spot::decision(tx, old)?.ok_or_else(|| Fault::not_found("such earlier decision"))?;
     }
     let id = tx.new_id();
-    let new = New { text: question.clone(), decision: Some(id.clone()), tell: i.ask.clone(), ..New::default() };
+    let new =
+        New { text: question.clone(), decision: Some(id.clone()), tell: [&i.ask, tell].concat(), ..New::default() };
     let m = post::<O>(tx, who, &i.conversation, new)?.message;
     let mut about = about;
     if s.channel.is_none() && !about.contains(&s.id) {
@@ -107,6 +115,7 @@ pub fn ask<O: Objects>(tx: &mut Tx, who: &Actor, i: AskIn, step: Option<String>)
         options: i.options,
         recommended: i.recommended,
         ask: i.ask,
+        told: tell.to_vec(),
         needs_person: i.needs_person,
         deadline: i.deadline,
         on_silence: i.on_silence,
@@ -143,7 +152,7 @@ impl<O: Objects> Command for Ask<O> {
     fn run(tx: &mut Tx, i: AskIn) -> Result<Decision, Fault> {
         me(tx)?;
         let who = tx.actor().clone();
-        ask::<O>(tx, &who, i, None)
+        ask::<O>(tx, &who, i, None, &[])
     }
 }
 
@@ -164,8 +173,7 @@ pub fn may_answer(v: &View, d: &Decision) -> Result<bool, Fault> {
 }
 
 fn decision(v: &View, id: &str) -> Result<Decision, Fault> {
-    let d = v.get::<Decision>(&id.to_owned())?.ok_or_else(|| Fault::not_found("such decision"))?;
-    Ok(d.at(v.now()))
+    spot::decision(v, id)?.ok_or_else(|| Fault::not_found("such decision"))
 }
 
 /// Tells later comers how it ended.
@@ -251,12 +259,12 @@ pub fn no_longer_needed(tx: &mut Tx, id: &str) -> Result<(), Fault> {
         _ => Ok(()),
     }
 }
-/// Withdraws a decision for the system: the run that asked has ended (LIFE-6).
-pub fn withdraw_for_run(tx: &mut Tx, run: &str) -> Result<(), Fault> {
+/// Withdraws a decision for the system: the run that asked has ended (LIFE-6), or only the step.
+pub fn withdraw_for_run(tx: &mut Tx, run: &str, step: Option<&str>) -> Result<(), Fault> {
     let open = tx.as_system("the run has ended", |tx| tx.by::<Decision>("run", &(run,), None, usize::MAX))?;
     for d in open.items {
         let d = d.at(tx.now());
-        if d.state == Outcome::Open {
+        if d.state == Outcome::Open && (step.is_none() || d.step.as_deref() == step) {
             withdraw(tx, d, None)?;
         }
     }
@@ -367,7 +375,7 @@ impl<O: Objects> Query for Decisions<O> {
         for d in page.items {
             let d = d.at(v.now());
             // One whose deadline passed is still filed under open until the timer has rung.
-            if i.about.is_none() && (d.state == Outcome::Open) == i.closed {
+            if (i.about.is_none() && (d.state == Outcome::Open) == i.closed) || !spot::reads(v, &d)? {
                 continue;
             }
             let labels: Vec<&str> = d.options.iter().map(|o| o.label.as_str()).collect();

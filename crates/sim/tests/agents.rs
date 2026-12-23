@@ -742,12 +742,14 @@ fn a_rehearsal_only_looks_at_connected_services() {
 fn ready_made_workflows_work_as_they_are() {
     let o = Org::new().with_a_model();
     let repo = o.ok(&o.owner, "code.create", json!({ "name": "site" }))["id"].as_str().unwrap().to_owned();
+    let channel = o.ok(&o.owner, "chat.create_channel", json!({ "name": "reports" }));
+    let channel = format!("channel:{}", channel["id"].as_str().unwrap());
     let all = o.ok(&o.owner, "agents.ready_made", json!({}));
     let all = all["items"].as_array().unwrap();
     println!("{} of 15", all.len());
     for r in all {
         let id = &r["id"];
-        let input = json!({ "ready_made": id, "team": "team:core", "repo": format!("repo:{repo}"), "zone": "America/Argentina/Buenos_Aires", "turn_on": true });
+        let input = json!({ "ready_made": id, "team": "team:core", "repo": format!("repo:{repo}"), "channel": channel, "zone": "America/Argentina/Buenos_Aires", "turn_on": true });
         let added = o.ok(&o.owner, "agents.add_ready_made", input);
         assert_eq!((&added["workflow"]["status"], &added["waits_for"]), (&json!("on"), &json!([])), "{id}");
         let got = o.ok(&o.owner, "workflows.get", json!({ "workflow": added["workflow"]["id"] }));
@@ -1322,4 +1324,17 @@ fn without_an_answer_an_agent_does_what_it_said_it_would() {
             assert!(r["steps"][0]["note"].as_str().unwrap().contains("Nobody answered"), "{r}");
         }
     }
+
+    // An option that approves something is never taken for want of an answer. The agent is told so.
+    let o = Org::new().with_a_model();
+    o.agent(&o.owner, "").unwrap();
+    let options = json!([{ "label": "Wait", "consequence": "Later." }, { "label": "Go", "consequence": "Now.", "approves": true }]);
+    let q = json!({ "question": "Go?", "options": options, "recommended": 1, "hours": 1, "on_silence": "recommended" });
+    o.says(vec![vec![("ask", q)], finish()]);
+    o.ok(&o.owner, "agents.assign", json!({ "agent": "Helper", "task": "Go.", "place": "team:core" }));
+    o.settle();
+    let heard = o.script.heard.lock().unwrap();
+    assert_eq!(heard.len(), 2);
+    let Some(Turn::Results(all)) = heard[1].turns.last() else { panic!("{:?}", heard[1].turns) };
+    assert!(all[0].failed && all[0].text.contains("an option that approves something cannot be taken"), "{all:?}");
 }

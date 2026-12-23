@@ -1036,6 +1036,7 @@ fn act(tx: &mut Tx, mut s: Session) -> Result<(), Fault> {
                 _ => done("Give a list of up to 50 milestones, each with text and done.".into(), true),
             },
             "find" => done(find(tx, &s, what.input["words"].as_str().unwrap_or_default())?, false),
+            "finish" if !s.told.is_empty() => done("Someone wrote to you since. Read that first.".into(), true),
             "finish" => match serde_json::from_value::<Outcome>(what.input.clone()) {
                 Ok(o) => {
                     s.wanted[n].result = done("Reported.".into(), false);

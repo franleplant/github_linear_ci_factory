@@ -645,6 +645,86 @@ fn reverting_takes_back_one_change_and_nothing_after_it() {
     }
 }
 
+/// Stands in for the chat area, which has its own tests.
+#[test]
+fn a_comment_stays_with_its_lines_and_its_suggestion_becomes_a_commit() {
+    let o = Org::new();
+    let (ada, bot) = (o.add("Ada", "person", Some("write")), o.add("Bot", "agent", Some("write")));
+    let rule = json!({ "pattern": "main", "review": { "threads": true } });
+    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule }));
+    let head = o.push(&ada, "one", None, &[o.main], &[("a", "one\ntwo\nthree\nfour\n")]);
+    let p = o.open(&ada, "one", "main");
+    let on =
+        |from: u32, to: u32, head: Oid| json!({ "path": "a", "side": "after", "from": from, "to": to, "head": head });
+    let say = |who: &Actor, input: Value| {
+        let mut all = json!({ "pull": p, "text": "Hm." });
+        all.as_object_mut().unwrap().extend(input.as_object().unwrap().clone());
+        o.at(10, who, "pulls.comment", all)
+    };
+    let id = |v: &Value| v["id"].as_str().unwrap().to_owned();
+    assert!(say(&o.boss, json!({ "on": on(3, 5, head) })).unwrap_err().message.contains("4 lines"));
+    let first = id(&say(&o.boss, json!({ "on": on(2, 2, head), "suggestion": "TWO\nand a half" })).unwrap());
+    let second = id(&say(&o.boss, json!({ "on": on(4, 4, head), "suggestion": "" })).unwrap());
+    let general = id(&say(&o.boss, json!({})).unwrap());
+    let by_bot = id(&say(&bot, json!({ "on": on(1, 1, head) })).unwrap());
+    // Only what people say about lines has to be settled.
+    assert_eq!(o.needs(p), ["threads"]);
+    assert_eq!(o.get(p)["needed"][0]["about"].as_array().unwrap().len(), 2);
+
+    // A line is added above. The comments go along with theirs.
+    let next = o.push(&ada, "one", Some(head), &[head], &[("a", "zero\none\ntwo\nthree\nfour\n")]);
+    let now = |t: &str| {
+        let all = o.ok(&ada, "pulls.threads", json!({ "pull": p }));
+        let all = all["threads"].as_array().unwrap().clone();
+        all.into_iter().find(|x| x["id"] == json!(t)).unwrap()["now"].clone()
+    };
+    assert_eq!((now(&first), now(&general)), (json!({ "from": 3, "to": 3 }), Value::Null));
+
+    // Both suggestions, in one commit. Whoever wrote them is named in it, and they are settled.
+    let input = json!({ "pull": p, "head": next, "threads": [first, second] });
+    assert!(
+        o.no(&ada, "pulls.apply_suggestions", json!({ "pull": p, "head": head, "threads": [first] }))
+            .message
+            .contains("newer")
+    );
+    let done: Oid = o.ok(&ada, "pulls.apply_suggestions", input)["head"].as_str().unwrap().parse().unwrap();
+    assert_eq!(o.on("one")[0].1, "zero\none\nTWO\nand a half\nthree\n");
+    assert_eq!((o.head(p), o.needs(p).len(), now(&first)), (done, 0, Value::Null));
+    let again = o.no(&ada, "pulls.apply_suggestions", json!({ "pull": p, "head": done, "threads": [first] }));
+    assert!(again.message.contains("already"));
+
+    // Reopened, it holds up the merge again.
+    o.ok(&ada, "pulls.reopen_thread", json!({ "pull": p, "thread": first }));
+    assert_eq!(o.needs(p), ["threads"]);
+    o.ok(&ada, "pulls.resolve_thread", json!({ "pull": p, "thread": first }));
+
+    // What a program says is folded away until a person thinks it matters.
+    let promote = json!({ "pull": p, "thread": by_bot, "on": true });
+    o.no(&bot, "pulls.promote_comment", promote.clone());
+    assert_eq!(o.ok(&ada, "pulls.promote_comment", promote)["promoted"]["member"], json!(ada.member));
+}
+
+#[test]
+fn a_program_has_one_comment_for_each_thing_it_reports() {
+    let o = Org::new();
+    let (ada, bot) = (o.add("Ada", "person", Some("write")), o.add("Bot", "agent", Some("write")));
+    let (p, _) = o.propose(&ada, "one", json!({}));
+    let say =
+        |who: &Actor, topic: &str| o.at(10, who, "pulls.comment", json!({ "pull": p, "text": "80 %", "topic": topic }));
+    let first = say(&bot, "coverage").unwrap();
+    let thread = json!({ "pull": p, "thread": first["id"] });
+    o.ok(&ada, "pulls.resolve_thread", thread);
+    let again = say(&bot, "coverage").unwrap();
+    assert_eq!((&again["id"], &again["updates"], &again["resolved"]), (&first["id"], &json!(1), &Value::Null));
+    assert_ne!(say(&bot, "size").unwrap()["id"], first["id"]);
+    // Another program under the same name is another program.
+    let other = Actor { client: Some("ci".into()), ..bot.clone() };
+    assert_ne!(say(&other, "coverage").unwrap()["id"], first["id"]);
+    assert!(say(&ada, "coverage").is_err());
+    let all = o.ok(&ada, "pulls.threads", json!({ "pull": p }))["threads"].as_array().unwrap().len();
+    assert_eq!(all, 3);
+}
+
 #[test]
 fn an_agent_is_asked_and_answers_with_a_new_version() {
     let o = Org::new();
@@ -725,6 +805,40 @@ fn files_count_as_viewed_until_they_change_and_only_for_whoever_viewed_them() {
     assert_eq!(o.ok(&ada, "pulls.mark_viewed", mark(true))["files"], json!([{ "path": "one", "id": o.main }]));
     assert_eq!(o.ok(&o.boss, "pulls.viewed", json!({ "pull": p }))["files"], json!([]));
     assert_eq!(o.ok(&ada, "pulls.mark_viewed", mark(false))["files"], json!([]));
+}
+
+use proptest::prelude::*;
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 500, failure_persistence: None, ..ProptestConfig::default() })]
+    /// Every line is different, so where some went is never in doubt.
+    #[test]
+    fn lines_are_found_again_exactly_when_nobody_changed_them(
+        ops in prop::collection::vec((any::<prop::sample::Index>(), 0..3u8), 0..8), a in 1u32..20, more in 0u32..4,
+    ) {
+        let mut lines: Vec<String> = (1..=24).map(|n| format!("line {n}")).collect();
+        let before = lines.join("\n") + "\n";
+        for (n, (at, op)) in ops.iter().enumerate() {
+            let at = at.index(lines.len());
+            match op {
+                0 => lines.insert(at, format!("new {n}")),
+                1 => drop(lines.remove(at)),
+                _ => lines[at] = format!("other {n}"),
+            }
+        }
+        let after = lines.join("\n") + "\n";
+        let wanted: Vec<String> = (a..=a + more).map(|n| format!("line {n}")).collect();
+        let there = lines.windows(wanted.len()).position(|w| w == wanted).map(|i| i as u32 + 1);
+        let found = pulls::comments::carried(&before, &after, a, a + more);
+        prop_assert_eq!(found, there.map(|i| (i, i + more)));
+
+        // Replacing them where they are now replaces them and nothing else.
+        if let Some((from, to)) = found {
+            let new = pulls::comments::applied(&after, &[(from, to, "X".into())]);
+            let mut expected = lines.clone();
+            expected.splice(from as usize - 1..to as usize, ["X".to_owned()]);
+            prop_assert_eq!(new, expected.join("\n") + "\n");
+        }
+    }
 }
 
 #[test]
@@ -996,4 +1110,110 @@ fn a_policy_can_be_tried_on_past_pull_requests() {
     assert_eq!(past, [(back, true), (code, false), (docs, true)]);
     assert_eq!((&t["would"], &t["reverted"]), (&json!(2), &json!(1)));
     assert_eq!(seq(&o), was, "trying changes nothing");
+}
+
+/// FAC-28: an agent's request for changes holds up a merge, and does not need a manager to go.
+#[test]
+fn what_an_agent_holds_up_is_let_go_by_whoever_could_approve_it() {
+    let o = Org::new();
+    let [ada, bo, eve] = ["Ada", "Bo", "Eve"].map(|n| o.add(n, "person", (n != "Eve").then_some("write")));
+    let (bot, other) = (o.add("Bot", "agent", Some("write")), o.add("Other", "agent", Some("write")));
+    let (p, head) = o.propose(&ada, "one", json!({}));
+    let ask = |who: &Actor| {
+        let all = o.ok(who, "pulls.request_changes", json!({ "pull": p, "head": head, "text": "No." }));
+        all["reviews"].as_array().unwrap().last().unwrap()["id"].as_u64().unwrap()
+    };
+    let may = |who: &Actor| o.ok(who, "pulls.get", json!({ "pull": p }))["may_set_aside"].clone();
+    let aside = |r: u64, reason: &str| json!({ "pull": p, "review": r, "reason": reason });
+    let (by_bot, by_boss) = (ask(&bot), ask(&o.boss));
+    assert_eq!(may(&bo), json!([by_bot]), "what a person asked for stays");
+    assert_eq!((may(&bot), may(&o.boss)), (json!([by_bot]), json!([by_bot, by_boss])));
+    // Not whoever made the change, cannot write, or is an agent where those do not count.
+    for who in [&ada, &eve, &other] {
+        assert_eq!(may(who), json!([]));
+        o.no(who, "pulls.set_aside_review", aside(by_bot, "It is wrong."));
+    }
+    o.no(&bo, "pulls.set_aside_review", aside(by_boss, "It is wrong."));
+    o.no(&bo, "pulls.set_aside_review", aside(by_bot, " "));
+    o.ok(&bo, "pulls.set_aside_review", aside(by_bot, "It is wrong."));
+    let left = o.get(p)["needed"].clone();
+    assert_eq!(left.as_array().unwrap().len(), 1, "{left}");
+    assert_eq!(left[0]["who"], json!([{ "member": o.boss.member }]));
+    // Where agents' approvals count, an agent can too.
+    let again = ask(&bot);
+    let rule = json!({ "pattern": "main", "approvals": 1, "review": { "agents": "always", "same_sponsor": true } });
+    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule }));
+    assert_eq!(may(&other), json!([again]));
+}
+
+#[test]
+fn critical_code_comes_first_and_its_owners_are_asked_first() {
+    let mut o = Org::new();
+    let boss = &o.boss;
+    let [ada, bo, cy] = ["Ada", "Bo", "Cy"].map(|n| o.add(n, "person", Some("write")));
+    o.ok(boss, "access.create_team", json!({ "name": "Money", "handle": "money" }));
+    o.ok(boss, "access.add_to_team", json!({ "team": "money", "member": bo.member }));
+    o.ok(boss, "access.add_to_team", json!({ "team": "money", "member": ada.member }));
+    let pay = "fn pay() {\n    one();\n}\n\nfn log() {\n    two();\n}\n\nfn old() {}\n";
+    let marks = "pay.rs#pay -- Moves money.\npay.rs#old -- Used by banks.\n";
+    let owners = "pay.rs @money\n";
+    let start = [("a", "1"), ("pay.rs", pay), (".forge/critical", marks), (".forge/owners", owners)];
+    o.main = o.push(boss, "main", Some(o.main), &[o.main], &start);
+
+    // Ada changes marked and unmarked code, and takes the marks and the owners away.
+    let new = "use x;\n\nfn pay() {\n    more();\n}\n\nfn log() {\n    two();\n}\n";
+    let more = "word\n".repeat(30);
+    o.push(&ada, "own", None, &[o.main], &[("a", "1"), ("pay.rs", new), ("big.rs", &more)]);
+    let p = o.open(&ada, "own", "main");
+    let c = o.ok(&cy, "pulls.changes", json!({ "pull": p }));
+    let files = c["files"].as_array().unwrap();
+    assert_eq!(files[0]["path"], "pay.rs", "before larger files, and before the rules it changes");
+    let pay = |symbol: &str, from: u32, to: u32, reason: &str, gone: bool| json!({ "path": "pay.rs", "reason": reason, "symbol": symbol, "lines": { "from": from, "to": to }, "gone": gone });
+    let expected = json!([pay("pay", 3, 5, "Moves money.", false), pay("old", 9, 9, "Used by banks.", true)]);
+    assert_eq!(files[0]["critical"], expected);
+    assert!(files[1..].iter().all(|f| f["critical"] == json!([])));
+
+    // Its owners are suggested although nobody has worked on it, but not its author.
+    let s = o.ok(&cy, "pulls.suggest_reviewers", json!({ "pull": p }));
+    let expected = json!({ "member": bo.member, "knows": 0, "files": 0, "owns": 1, "waiting": 0 });
+    assert_eq!(s["reviewers"][0], expected);
+    assert!(!s["reviewers"].as_array().unwrap().iter().any(|r| r["member"] == json!(ada.member)));
+
+    // The same is said after it merged.
+    let (head, before) = (o.head(p), files[0].clone());
+    o.ok(boss, "pulls.accept_rules", json!({ "pull": p, "head": head }));
+    o.merge(&ada, p, head).unwrap();
+    assert_eq!(o.ok(&cy, "pulls.changes", json!({ "pull": p }))["files"][0], before);
+}
+
+/// CODE-11: a branch that takes only signed commits takes every way of merging, because what
+/// Plumbline makes is signed.
+#[test]
+fn whatever_a_merge_makes_is_signed() {
+    let mut o = Org::new();
+    let signer = signatures::Signer::from_seed(&[1; 32]).unwrap();
+    o.engine = o.engine.with(app::Signing::with(signer).unwrap());
+    let commit = |branch: &str| o.ok(&o.boss, "code.commit", json!({ "repo": o.repo, "commit": branch }));
+    let state = |branch: &str| commit(branch)["signed"]["state"].as_str().unwrap().to_owned();
+    // On screen, so signed as well.
+    let edit = |branch: &str, new: Option<&str>, file: &str| {
+        let change = json!({ "do": "add", "path": file, "text": file });
+        let from = commit(branch)["id"].clone();
+        let input = json!({ "repo": o.repo, "branch": branch, "from": from, "new_branch": new, "message": file, "changes": [change] });
+        o.ok(&o.boss, "code.edit", input);
+    };
+    let mut rule_id = Value::Null;
+    for method in ["merge", "squash", "rebase"] {
+        edit("main", Some(method), &format!("{method}-new"));
+        edit("main", None, &format!("{method}-meanwhile"));
+        let rule = json!({ "pattern": "main", "signed": true, "method": method });
+        let set = o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "id": rule_id, "rule": rule }));
+        rule_id = set["id"].clone();
+        let p = o.open(&o.boss, method, "main");
+        assert!(o.needs(p).is_empty(), "{method}: {:?}", o.needs(p));
+        o.merge(&o.boss, p, o.head(p)).unwrap();
+        assert_eq!(state("main"), "by_plumbline", "{method}");
+        let back = o.ok(&o.boss, "pulls.revert", json!({ "pull": p, "reason": "Not now." }));
+        assert_eq!(state(back["pull"]["from"]["branch"].as_str().unwrap()), "by_plumbline", "{method}");
+    }
 }
