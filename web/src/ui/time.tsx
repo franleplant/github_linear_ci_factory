@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { clock, fullTime, relative } from "../text";
+import { clock, duration, fullTime, relative } from "../text";
 
 // One clock for every time on the page.
 let now = Date.now();
@@ -26,3 +26,6 @@ export function Time(p: { at: number; style?: "relative" | "clock" }) {
     </time>
   );
 }
+
+/** How long something took, such as 1 h 20 min. */
+export const Lasting = (p: { ms: number }) => <time dateTime={`PT${Math.round(p.ms / 1000)}S`}>{duration(p.ms)}</time>;

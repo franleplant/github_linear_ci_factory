@@ -25,6 +25,7 @@ import {
   TextField,
   levels,
   subjectFrom,
+  useKinds,
   useSubjects,
   useTeams,
 } from "../../ui";
@@ -88,6 +89,7 @@ export function OneMember() {
   const read = useRead("access.member", { member: id });
   const me = useRead("access.me", {});
   const teams = useTeams();
+  const kinds = useKinds();
   return (
     <Loaded read={read}>
       {({ member: m, about, paused, teams: inside, access, sponsors, can }) => {
@@ -165,7 +167,7 @@ export function OneMember() {
                     <Row key={x} to={`/members/t/${x}`} title={teams.get(x) ?? x} meta={t("In the team")} />
                   ))}
                   {access.map((g) => (
-                    <Row key={g.scope} title={teams.get(g.scope.replace(/^team:/, "")) ?? g.scope} to={`/at/${g.scope}`} meta={levels[g.level]} />
+                    <Row key={g.scope} title={teams.get(g.scope.replace(/^team:/, "")) ?? g.scope} {...(kinds.some((k) => g.scope.startsWith(`${k.kind}:`)) ? { to: `/at/${g.scope}` } : {})} meta={levels[g.level]} />
                   ))}
                 </Rows>
               )}

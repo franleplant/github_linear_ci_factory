@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useRead } from "../../api/client";
-import { duration, number, plural, shortDate, t } from "../../text";
-import { Loaded, Menu, Notice, Section } from "../../ui";
+import { number, plural, rich, shortDate, t } from "../../text";
+import { Lasting, Loaded, Menu, Notice, Section } from "../../ui";
 import { type QueueNow, causes, money } from "./state";
 
 const spans = [7, 14, 30, 90];
@@ -36,8 +36,8 @@ export function Measured(p: { queue: QueueNow }) {
                 <div>
                   <dt>{t("Usual time from queued to merged")}</dt>
                   <dd>
-                    {all.usual_time == null ? "–" : duration(all.usual_time)}
-                    {all.long_time != null && <div className="small">{t("Nine of ten within {time}", { time: duration(all.long_time) })}</div>}
+                    {all.usual_time == null ? "–" : <Lasting ms={all.usual_time} />}
+                    {all.long_time != null && <div className="small">{rich("Nine of ten within {time}", { time: <Lasting key="t" ms={all.long_time} /> })}</div>}
                   </dd>
                 </div>
                 <div>

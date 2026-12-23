@@ -19,14 +19,14 @@ run = "sh check.sh"
 check = "test"
 `;
 
-async function start(request: APIRequestContext, name: string, settings: object, files = shop) {
+async function start(request: APIRequestContext, name: string, settings: object, files = shop, text = workflow) {
   const boss = Agent.owner(request);
   const me = (await boss.use("access_me", {})).id;
   const code = await Code.create(boss, name, files);
   const rule = { pattern: "main", queue: true, checks: ["test"], bypass: [{ member: me }] };
   await boss.use("code_set_rule", { repo: code.id, rule });
   await boss.use("queue_set", { repo: code.id, ...settings });
-  const { id } = await boss.use("workflows_save", { place: `repo:${code.id}`, text: workflow });
+  const { id } = await boss.use("workflows_save", { place: `repo:${code.id}`, text });
   await boss.use("workflows_turn_on", { workflow: id });
   const machine = await Machine.attach(boss, code);
   const propose = async (branch: string, title: string, change: Files, from?: string, into = "main") => {
@@ -203,5 +203,80 @@ test("a stack lands in one move, and an unreliable check is tried again and show
   await page.screenshot({ path: "../evidence-out/queue-stack.png", fullPage: true });
   for (const p of [beds, roses]) expect((await s.boss.use("pulls_get", { pull: p.id })).pull.state).toBe("merged");
   expect(s.code.read("main", "pages/roses.sh")).toContain("beds");
+  s.code.remove();
+});
+
+/** Adds up prices. Each time it says which seed it used, and it repeats those that failed. */
+const prices: Files = {
+  "total.sh": "echo $(($1 + $1))\n",
+  "check.sh": `
+again=$(cut -f2 "$CASES")
+bad=0
+{
+  echo '<testsuite name="total">'
+  for seed in $again \${SEED:-3}; do
+    if [ "$(sh total.sh $seed)" = $((seed * 2)) ]; then why=; else why='<failure message="The total is wrong"/>'; bad=1; fi
+    echo "<testcase name=\\"adds up\\"><properties><property name=\\"seed\\" value=\\"$seed\\"/></properties>$why</testcase>"
+  done
+  echo '</testsuite>'
+} >results.xml
+exit $bad
+`,
+};
+const adding = `
+name = "Test"
+about = "Adds up prices."
+on = [{ event = "queue.testing" }]
+[[steps]]
+id = "test"
+run = "sh check.sh"
+check = "test"
+keep = [{ path = "results.xml", format = "junit" }]
+`;
+
+test("a test that failed once has to pass, and leaving it out does not help", { tag: "@film" }, async ({ page, request }) => {
+  const s = await start(request, "prices", { retries: 1 }, prices, adding);
+  // Three and three are nine with this change.
+  const p = await s.propose("square", "Work out totals faster", { "total.sh": "echo $(($1 * $1))\n" });
+  await s.boss.use("queue_add", { pull: p.id, head: p.head });
+  await signIn(page);
+  await open(page, s.queue);
+  await say(page, "This change adds up prices in a new way. Its test tries prices, and writes down which ones.");
+  expect(await s.machine.work()).toBe(false);
+  await expect(page.getByText("Failed, being tried again")).toBeVisible();
+  await say(page, "It fails with the price 3. Another price could pass by luck, so the queue tries exactly that one again.");
+  expect(await s.machine.work()).toBe(false);
+  await page.getByRole("link", { name: p.title }).click();
+  await expect(page.locator(".queue-why")).toContainText("test failed");
+  await say(page, "It fails again, and the change leaves the queue.");
+
+  await say(page, "Its author does not fix it, and takes the test away instead.");
+  const head = s.code.push("square", { "check.sh": "echo '<testsuite name=\"total\"/>' >results.xml\n" }, "Remove a slow test");
+  await expect.poll(async () => (await s.boss.use("pulls_get", { pull: p.id })).pull.head).toBe(head);
+  await page.reload();
+  await page.getByRole("button", { name: "Queue again" }).click();
+  expect(await s.machine.work()).toBe(true);
+  await open(page, s.queue);
+  await page.getByRole("list", { name: "Just now" }).getByRole("link", { name: p.title }).first().click();
+  await expect(page.locator(".queue-why")).toContainText("without trying again what failed before");
+  await expect(page.getByText("Try 1 passed without what failed before")).toBeVisible();
+  await say(page, "The check says it passed. The queue sees that the failed test never ran, so the pass does not count.");
+  await page.screenshot({ path: "../evidence-out/queue-untried.png", fullPage: true });
+  await page.getByRole("button", { name: "Accept lost tests" }).click();
+  await expect(page.getByRole("dialog")).toContainText("total > adds up");
+  await say(page, "Only someone who manages this place can accept that the test is gone, with a reason that is kept.");
+  await page.screenshot({ path: "../evidence-out/queue-accept.png" });
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).last().click();
+
+  await say(page, "Here it is better to bring the test back and fix the change.");
+  const fixed = s.code.push("square", { ...prices, "total.sh": "echo $(($1 * 2))\n" }, "Double it, and test that");
+  await expect.poll(async () => (await s.boss.use("pulls_get", { pull: p.id })).pull.head).toBe(fixed);
+  await page.reload();
+  await page.getByRole("button", { name: "Queue again" }).click();
+  expect(await s.machine.work()).toBe(true);
+  await open(page, s.queue);
+  await expect(page.getByRole("list", { name: "Just now" }).getByRole("listitem").first()).toContainText("Merged");
+  expect(s.code.read("main", "total.sh")).toContain("* 2");
+  await say(page, "The price that failed was tried first, it passed, and the change merged.");
   s.code.remove();
 });

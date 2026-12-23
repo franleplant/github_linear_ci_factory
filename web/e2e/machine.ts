@@ -3,7 +3,7 @@
 // runner program does, one step at a time when the script says so, so that a film can follow.
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type Agent, org } from "./product";
@@ -65,18 +65,23 @@ export class Code {
     git(this.at, "push", "-q", "origin", branch);
     return git(this.at, "rev-parse", "HEAD");
   }
-  /** Runs a command on a commit, as a machine would, and says whether it passed. */
-  run(commit: string, command: string): { ok: boolean; said: string } {
+  /**
+   * Runs a command on a commit, as a machine would, and says whether it passed. `cases` are lines
+   * for the file CASES, as the runner writes it, and `keep` are files wanted afterwards.
+   */
+  run(commit: string, command: string, cases = "", keep: string[] = []): { ok: boolean; said: string; kept: Files } {
     const at = mkdtempSync(join(tmpdir(), "run-"));
+    const kept = (): Files => Object.fromEntries(keep.filter((k) => existsSync(join(at, "code", k))).map((k) => [k, readFileSync(join(at, "code", k), "utf8")]));
     try {
+      writeFileSync(join(at, "cases"), cases);
       git(this.at, "fetch", "-q", "origin", commit);
       git(this.at, "worktree", "add", "-q", "--detach", join(at, "code"), commit);
-      const said = execFileSync("sh", ["-c", command], { cwd: join(at, "code"), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-      return { ok: true, said };
+      const said = execFileSync("sh", ["-c", command], { cwd: join(at, "code"), env: { ...process.env, CASES: join(at, "cases") }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+      return { ok: true, said, kept: kept() };
     } catch (e) {
       const { stdout = "", stderr = "", status } = e as { stdout?: string; stderr?: string; status?: number };
       if (typeof status !== "number") throw e;
-      return { ok: false, said: stdout + stderr };
+      return { ok: false, said: stdout + stderr, kept: kept() };
     } finally {
       rmSync(at, { recursive: true, force: true });
       git(this.at, "worktree", "prune");
@@ -108,6 +113,14 @@ export class Machine {
     const made = await boss.use("machines_add", { place, name: "Build machine", hash: sha256(key) });
     return new Machine(boss, code, { machine: made.id, key });
   }
+  /** Gives the server a file that a step keeps. */
+  private async send(attempt: Record<string, string | number>, keep: number, name: string, text: string): Promise<void> {
+    const which = new URLSearchParams({ keep: String(keep), name });
+    for (const k of ["run", "at", "item", "attempt"]) which.set(k, String(attempt[k]));
+    const headers = { Authorization: `Machine ${this.me.machine}:${this.me.key}` };
+    const sent = await fetch(`${base}/machines/${org}/files?${which}`, { method: "POST", headers, body: text });
+    if (!sent.ok) throw new Error(await sent.text());
+  }
   /** Does all the work there is until something is so. `after` runs after each step. */
   async workUntil(done: () => Promise<boolean>, after: () => Promise<void> = async () => undefined): Promise<void> {
     for (let n = 0; n < 150; n++) {
@@ -127,7 +140,10 @@ export class Machine {
         await new Promise((r) => setTimeout(r, 100));
         continue;
       }
-      const { ok, said } = options.fails ? { ok: false, said: "The network went away." } : this.code.run(work.contents.commit, work.command);
+      const keep = (work.keep ?? []).map((k: { path: string }) => k.path);
+      const cases = (work.cases ?? []).map((c: { test: string; seed?: string }) => `${c.test}\t${c.seed ?? ""}\n`).join("");
+      const { ok, said, kept } = options.fails ? { ok: false, said: "The network went away.", kept: {} } : this.code.run(work.contents.commit, work.command, cases, keep);
+      for (const [name, text] of Object.entries(kept)) await this.send(work.attempt, keep.indexOf(name), name, text);
       const note = ok ? "" : said.trim().slice(-200);
       await this.boss.use("machines_finish", { ...this.me, attempt: work.attempt, ok, note, by_command: true });
       return ok;

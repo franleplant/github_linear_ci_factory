@@ -280,3 +280,12 @@ covers = "code"
 file = "web/e2e/queue.spec.ts"
 check = "a stack lands in one move, and an unreliable check is tried again and shown"
 limits = "The first failure is made up by the script."
+
+[[claim]]
+supports = ["MQ-5", "EV-10"]
+claim = "A test that failed has to pass before the change merges. When its author takes the test away, the queue says so, and someone who manages the place is asked."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/queue.spec.ts"
+check = "a test that failed once has to pass, and leaving it out does not help"
+limits = "One test with one recorded case. The machine is a script that writes CASES the way the runner does."
