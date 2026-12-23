@@ -326,6 +326,13 @@ impl Snapshot for Reader<'_> {
         self.known().learn_scan(prefix, after, limit, &pairs, self.version);
         Ok(pairs)
     }
+    fn pass(&self, after: Option<&[u8]>, limit: usize) -> Result<Pairs, StoreError> {
+        let rows = self.rows(
+            "select key, value from pair where realm = $1 and key > $2 order by key limit $3",
+            &[&self.realm, &after.unwrap_or_default(), &count(limit)],
+        )?;
+        Ok(rows.iter().map(|r| (r.get(0), r.get(1))).collect())
+    }
     fn log(&self, after: u64, limit: usize) -> Result<Vec<LogRecord>, StoreError> {
         let after = i64::try_from(after).unwrap_or(i64::MAX);
         let rows = self.rows(

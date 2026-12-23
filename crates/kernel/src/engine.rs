@@ -418,6 +418,21 @@ impl Engine {
         Ok(self.store.realms()?)
     }
 
+    /// Shows `see` every value that an organization has stored, as they were at one moment. Only for
+    /// looking after storage: what it reads must not be shown to anyone.
+    pub fn each_value(&self, realm: &str, see: &mut dyn FnMut(&[u8])) -> Result<(), Fault> {
+        self.store.read(realm, &mut |snapshot| {
+            let mut after: Option<Vec<u8>> = None;
+            loop {
+                let pairs = snapshot.pass(after.as_deref(), 1000)?;
+                pairs.iter().for_each(|(_, value)| see(value));
+                let Some((last, _)) = pairs.into_iter().last() else { return Ok(()) };
+                after = Some(last);
+            }
+        })?;
+        Ok(())
+    }
+
     /// Calls `heard` when it is worth looking at an organization again. See [`Store::listen`].
     pub fn listen(&self, heard: Heard) {
         self.store.listen(heard);
