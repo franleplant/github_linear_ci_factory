@@ -7,6 +7,7 @@ import { t } from "../text";
 import { FormButton, type Option, Picker, SelectField } from "./form";
 import { Row, Rows } from "./list";
 import { Section } from "./page";
+import { PlacePublishing } from "./publishing";
 import { Loaded, RefusalText } from "./states";
 import { toast } from "./toast";
 import { Avatar, Who, useMembers } from "./who";
@@ -95,7 +96,9 @@ export function PlaceAccess(p: { place: string; actions?: ReactNode }) {
   const read = useRead("access.place", { place: p.place });
   const members = useMembers();
   const teams = useTeams();
+  const restricted = read.data?.place.visibility === "private" || read.data?.place.visibility === "sealed";
   return (
+    <>
     <Section
       title={t("Access")}
       actions={
@@ -132,5 +135,7 @@ export function PlaceAccess(p: { place: string; actions?: ReactNode }) {
         )}
       </Loaded>
     </Section>
+    {read.data && <PlacePublishing place={p.place} restricted={restricted} canManage={read.data.can_manage} />}
+    </>
   );
 }

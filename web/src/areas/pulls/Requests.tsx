@@ -48,7 +48,7 @@ export function Requests(p: { pull: number }) {
   if (all.length === 0) return null;
   return (
     <Section title={t("Handed to agents")}>
-      <ul className="requests">
+      <ul className="pulls-requests">
         {all.map((r) => {
           const [mark, tone, name] = states[r.state];
           return (

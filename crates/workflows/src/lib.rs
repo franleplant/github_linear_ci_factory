@@ -16,6 +16,7 @@ pub mod logs;
 pub mod model;
 pub mod ops;
 pub mod outside;
+mod publishing;
 pub mod results;
 mod reuse;
 pub mod rewrite;
@@ -40,6 +41,7 @@ pub fn register(r: Registry) -> Registry {
     let r = results::register(r);
     let r = explain::register(r);
     let r = hands::register(r);
+    let r = publishing::register(r);
     runners::register(r)
         .command::<triggers::Receive>()
         .reaction(triggers::on_event)

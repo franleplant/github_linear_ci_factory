@@ -33,6 +33,7 @@ function Condition(p: { what: MergeCondition }) {
     );
   if ("evidence" in what) return plural(what.evidence.shown.length, { one: "The evidence it needed was there: {n} item", other: "The evidence it needed was there: {n} items" });
   if ("rules_accepted" in what) return <>{rich("{who} accepted what it changes about how changes are judged", { who: <By of={what.rules_accepted.by} /> })}</>;
+  if ("unattended" in what) return <>{rich("The policy for merging without a person covered it. {who} turned that on", { who: <Who id={what.unattended.set_by} /> })}</>;
   return <>{rich("{who} accepted its content, which came from outside", { who: <Who id={what.content_accepted.by} /> })}</>;
 }
 
@@ -43,7 +44,7 @@ export function WhyMerged(p: { detail: Detail }) {
   const by = <By of={landed.by} />;
   return (
     <Section title={t("Why it merged")}>
-      <p className="sentence">
+      <p className="pulls-sentence">
         {landed.automatic
           ? rich("It merged into {branch} by itself once nothing was missing, as {who} had asked", { branch: <span className="mono">{into}</span>, who: by })
           : rich("{who} merged it into {branch}", { branch: <span className="mono">{into}</span>, who: by })}{" "}

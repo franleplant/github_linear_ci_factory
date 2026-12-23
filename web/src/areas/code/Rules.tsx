@@ -6,8 +6,9 @@ import { list, plural, t } from "../../text";
 import { Act, CheckField, FormButton, Loaded, Notice, Picker, SelectField, StatusMark, Tag, TextField, keyOf, SubjectName, subjectFrom, useNames, useSubjects, useTeams } from "../../ui";
 import { CriticalOf, OwnersOf } from "./Owned";
 import { RepoPage } from "./parts";
+import { Unattended } from "./Unattended";
 
-const strengths: [Strength, string][] = [
+export const strengths: [Strength, string][] = [
   ["proved", t("Proved")],
   ["checked_within_limits", t("Checked within limits")],
   ["tested", t("Tested")],
@@ -80,7 +81,7 @@ function useSentences(): (r: BranchRule) => string[] {
   };
 }
 
-const words = (x: FormDataEntryValue | null): string[] =>
+export const words = (x: FormDataEntryValue | null): string[] =>
   String(x ?? "")
     .split(/[\n,]/)
     .map((s) => s.trim())
@@ -263,6 +264,7 @@ export function Rules(p: { repo: RepoView }) {
           <CriticalOf repo={repo} />
         </div>
       )}
+      <Unattended repo={repo} />
     </RepoPage>
   );
 }

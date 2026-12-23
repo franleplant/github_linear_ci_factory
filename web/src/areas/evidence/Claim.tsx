@@ -56,7 +56,7 @@ function Supporting(p: About & { s: ClaimSupport }) {
         <div className="reading">
           <span className="small muted">{t("In plain words")}</span>
           <p dir="auto">{s.link.reading}</p>
-          <div className="match small">
+          <div className="evidence-match small">
             {agreed && s.link.accepted ? (
               <>
                 <StatusMark mark="done" tone="good">
