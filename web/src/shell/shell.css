@@ -41,6 +41,7 @@
 .command-menu .no-icon { inline-size: 16px; }
 .command-menu .option .small { display: inline-flex; gap: var(--s2); align-items: center; color: var(--muted); }
 .command-menu .nothing { padding: var(--s4); }
+.command-menu .asking-off { padding: var(--s2) var(--s4) var(--s3); }
 
 .shortcuts { columns: 2; column-gap: var(--s5); }
 .shortcuts > div { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); min-block-size: 30px; break-inside: avoid; }

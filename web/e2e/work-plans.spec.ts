@@ -177,7 +177,7 @@ test("everything common on a ticket is done from the keyboard, or found in the c
 
   const menu = async (words: string) => {
     await page.keyboard.press("Control+k");
-    await page.getByRole("combobox", { name: "Find a page, action or object" }).fill(words);
+    await page.getByRole("combobox", { name: "Find, do or ask" }).fill(words);
     await page.keyboard.press("Enter");
   };
   await menu("change priority");

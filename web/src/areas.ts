@@ -10,6 +10,7 @@ import { evidence } from "./areas/evidence/area";
 import { documents } from "./areas/documents/area";
 import { queue } from "./areas/queue/area";
 import { code } from "./areas/code/area";
+import { pulls } from "./areas/pulls/area";
 import { plans } from "./areas/plans/area";
 import { search } from "./areas/search/area";
 import { tickets } from "./areas/tickets/area";
@@ -21,6 +22,8 @@ import type { Area } from "./ui";
 export const start = home;
 
 export const areas: Area[] = [
+  tickets, //
+  pulls,
   home, //
   inbox,
   tickets,
