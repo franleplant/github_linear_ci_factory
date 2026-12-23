@@ -5,6 +5,7 @@ mod asks;
 mod bridges;
 mod checks;
 mod evidence;
+mod exchanges;
 mod find;
 mod guidance;
 mod guides;
@@ -54,8 +55,10 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
             code::ops::rules::RULES,
             ::pulls::unattended::RULES,
             ::evidence::policy::RULES,
+            ::queue::ops::RULES,
             agents::flags::RULES,
         ]))
+        .with(exchanges::areas())
         .with(home::desk())
         .with(find::sources())
         .with(trace::links())
@@ -97,6 +100,7 @@ pub fn registry() -> Registry {
     let r = ::inbox::register(r);
     let r = ::find::register(r);
     let r = agents::register(r);
+    let r = ::exchanges::register(r);
     let r = r.reaction(asks::on_event);
     r
 }

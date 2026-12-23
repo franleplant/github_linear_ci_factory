@@ -84,7 +84,12 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         (Some(r), Some(b)) => in_code::of_branch(tx, r, b)?,
         _ => Vec::new(),
     };
-    if listening.is_empty() && waiting.is_empty() && own.is_empty() {
+    // What a merge queue tests can define its checks itself, once someone accepted that.
+    let agreed = match (repo, e.data["commit"].as_str()) {
+        (Some(r), Some(c)) => in_code::agreed(tx, r, c)?,
+        _ => Vec::new(),
+    };
+    if listening.is_empty() && waiting.is_empty() && own.is_empty() && agreed.is_empty() {
         return Ok(());
     }
     if is_of_test(tx, e)? {
@@ -106,16 +111,24 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         let here = |t: &&Trigger| t.event.as_ref() == Some(&e.kind) && *t.place.as_ref().unwrap_or(&w.place) == e.scope;
         d.on.iter().filter(here).cloned().collect()
     };
-    for w in listening {
+    for w in listening.into_iter().filter(|w| agreed.iter().all(|(id, _)| *id != w.id)) {
         let d = version(tx, &w.id, w.version)?.definition;
         let changed = own.iter().any(|o| o.workflow == w.id && o.widens.is_empty());
         // Where a branch changes a check, both say what they find, and the one that others agreed on
         // is the one that counts (CODE-17). Anything else is done once, as the branch says.
         if !changed || d.steps.iter().any(|s| s.check.is_some()) {
-            consider(tx, &w, &d, w.version, &on(&w, &d), StartedBy::Event, e, &event, parent.as_ref())?;
+            consider(tx, &w, &d, (w.version, false), &on(&w, &d), StartedBy::Event, e, &event, parent.as_ref())?;
         }
     }
-    for o in own.iter().filter(|o| o.widens.is_empty()) {
+    for (id, number) in &agreed {
+        let Some(w) = tx.get::<Workflow>(id)? else { continue };
+        let d = version(tx, id, *number)?.definition;
+        let on = on(&w, &d);
+        if !on.is_empty() {
+            consider(tx, &w, &d, (*number, false), &on, StartedBy::Event, e, &event, parent.as_ref())?;
+        }
+    }
+    for o in own.iter().filter(|o| o.widens.is_empty() && agreed.iter().all(|(id, _)| *id != o.workflow)) {
         let Some(mut w) = tx.get::<Workflow>(&o.workflow)? else { continue };
         let d = version(tx, &w.id, o.version)?.definition;
         let on = on(&w, &d);
@@ -126,7 +139,7 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             // Only this branch has it, so whoever brought it there answers for it.
             w.owner.clone_from(&o.by.member);
         }
-        consider(tx, &w, &d, o.version, &on, StartedBy::Event, e, &event, parent.as_ref())?;
+        consider(tx, &w, &d, (o.version, true), &on, StartedBy::Event, e, &event, parent.as_ref())?;
     }
     for s in waiting {
         awaited(tx, &s, e, &event)?;
@@ -135,12 +148,13 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
 }
 
 /// Starts one run or records one reason (G10), for the triggers `on` that this is an event for.
+/// `edited` says that only a branch has this version, and its results are kept apart (CODE-17).
 #[allow(clippy::too_many_arguments)]
 fn consider(
     tx: &mut Tx,
     w: &Workflow,
     d: &Definition,
-    number: u64,
+    (number, edited): (u64, bool),
     on: &[Trigger],
     by: StartedBy,
     e: &Event,
@@ -170,12 +184,7 @@ fn consider(
                 repeats: None,
                 replays: None,
             };
-            let s = Start {
-                untrusted: e.untrusted,
-                parent: parent.cloned(),
-                edited: number != w.version,
-                ..Start::new(cause)
-            };
+            let s = Start { untrusted: e.untrusted, parent: parent.cloned(), edited, ..Start::new(cause) };
             start(tx, w, number, s)?.map(|r| r.id)
         }
         Err(why) => Err(why),
@@ -266,7 +275,7 @@ pub fn on_due(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
         audited: false,
     };
     let event = seen(tx, &e);
-    consider(tx, &w, &d, w.version, std::slice::from_ref(t), StartedBy::Schedule, &e, &event, None)
+    consider(tx, &w, &d, (w.version, false), std::slice::from_ref(t), StartedBy::Schedule, &e, &event, None)
 }
 
 /// Goes on with a step that waited for this event.
@@ -331,7 +340,7 @@ impl Command for Receive {
                 audited: false,
             };
             let event = seen(tx, &e);
-            consider(tx, &w, &d, w.version, std::slice::from_ref(t), StartedBy::Request, &e, &event, None)?;
+            consider(tx, &w, &d, (w.version, false), std::slice::from_ref(t), StartedBy::Request, &e, &event, None)?;
             Ok(Received { received: true })
         })
     }

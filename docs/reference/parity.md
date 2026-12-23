@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-555 views and actions. 515 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+559 views and actions. 519 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -356,6 +356,15 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Unlink check from claim | Not on screen | `evidence_unlink` | `plumbline evidence unlink` |
 | Evidence | evidence | `evidence_view` | `plumbline evidence view` |
 | Withdraw claim | evidence | `evidence_withdraw_claim` | `plumbline evidence withdraw-claim` |
+
+## exchanges
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Correct what a word means | agents | `exchanges_explain` | `plumbline exchanges explain` |
+| One exchange between agents | agents | `exchanges_get` | `plumbline exchanges get` |
+| What agents told each other | agents | `exchanges_list` | `plumbline exchanges list` |
+| Retell an exchange in plain words | agents | `exchanges_retell` | `plumbline exchanges retell` |
 
 ## files
 
@@ -826,6 +835,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Set branch rule. Adds a rule for branches, or changes one, with a reason. All rules that cover a branch apply together. Only a person can do this. Anyone else can propose it with `rules.propose`.
 - Take over repository. Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here.
 - Approve deployment. Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.
+- Correct what a word means. Corrects how a retelling explains a word that agents made up. It stays when the exchange is retold again.
 - Accept a repaired version. After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. Any other version stays held.
 - Decide about a flag. Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.
 - Change what is watched for. Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.
