@@ -59,7 +59,7 @@ struct Done {
 }
 
 /// How many commands may share one commit.
-const BATCH: usize = 64;
+const BATCH: usize = 256;
 /// How far reactions may set off further reactions.
 const DEPTH: usize = 8;
 
