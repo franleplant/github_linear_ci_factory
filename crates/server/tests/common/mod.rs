@@ -301,9 +301,8 @@ impl Side {
         }
     }
 
-    /// Everything that happened, without what may differ: the route, through which program or
-    /// device, and the seals over it.
-    pub fn history(&self) -> Vec<LogRecord> {
+    /// Everything that happened.
+    pub fn log(&self) -> Vec<LogRecord> {
         let mut out = Vec::new();
         self.store
             .read("r", &mut |s| {
@@ -311,6 +310,12 @@ impl Side {
                 Ok(())
             })
             .unwrap();
+        out
+    }
+    /// The same without what may differ between routes: the route, through which program or device,
+    /// and the seals over it.
+    pub fn history(&self) -> Vec<LogRecord> {
+        let mut out = self.log();
         for r in &mut out {
             r.actor.route.clear();
             (r.actor.client, r.actor.device) = (None, None);
