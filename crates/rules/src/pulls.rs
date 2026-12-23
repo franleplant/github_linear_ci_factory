@@ -29,7 +29,7 @@ pub enum Cause {
 }
 
 /// Who moves it, and what is true at that moment.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Moving {
     pub author: bool,
     /// They have write access to the repository now.

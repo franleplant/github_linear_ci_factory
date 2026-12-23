@@ -1,7 +1,7 @@
 //! Gives whoever starts on a ticket what its repository tells them (TKT-15): the guidance files
 //! of the default branch, as they are there now.
 
-use code::model::{BranchMoved, Changed, HEADS, Ref, Repo};
+use code::model::{BranchMoved, Changed, HEADS, Ref, Repo, RepoState};
 use kernel::{Event, EventType, Fault, Tx};
 use objects::diff::{self, Change};
 use objects::object::Mode;
@@ -23,7 +23,9 @@ pub fn on_code(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     }
     let Some(repo) = e.data["repo"].as_str() else { return Ok(()) };
     tx.as_system("what is kept follows the code, whoever changed it", |tx| {
-        let Some(repo) = tx.get::<Repo>(&repo.to_owned())? else { return Ok(()) };
+        let Some(repo) = tx.get::<Repo>(&repo.to_owned())?.filter(|r| r.state == RepoState::Active) else {
+            return Ok(());
+        };
         if moved && e.data["branch"].as_str() != Some(repo.default_branch.as_str()) {
             return Ok(());
         }
