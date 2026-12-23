@@ -131,6 +131,15 @@ pub fn on_check(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     })
 }
 
+/// Whether a rule for branches asks for a check of this name, in this repository or in any.
+pub fn is_required(v: &View, repo: Option<&str>, name: &str) -> Result<bool, Fault> {
+    let rules = match repo {
+        Some(r) => v.list::<code::model::Rule>(&(r,), None, usize::MAX)?,
+        None => v.list::<code::model::Rule>(&(), None, usize::MAX)?,
+    };
+    Ok(rules.items.iter().any(|r| !r.removed && !r.rule.report_only && r.rule.checks.iter().any(|c| c == name)))
+}
+
 /// Another service has said how its check went (CI-19).
 pub fn on_reported(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     let (Some(passed), true) = (e.data["passed"].as_bool(), e.kind == CheckReceived::KIND) else { return Ok(()) };

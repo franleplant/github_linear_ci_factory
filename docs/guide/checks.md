@@ -35,8 +35,15 @@ plumbline checks list $REPO 1111111111111111111111111111111111111111
 
 ## Report one from another service
 
-A service that checks your code elsewhere can say how it went. That is always shown as reported, and a branch waits for it only if its rules name the check and the service. The version has to exist, so this one is refused:
+A service that checks your code elsewhere can say how it went. That is always shown as reported, and a branch waits for it only if its rules name the check and the service.
 
 ```sh
-plumbline checks report $REPO 1111111111111111111111111111111111111111 licenses passed # refused
+git clone $SERVER/git/acme/web
+cd web
+cp ../test.toml test.toml
+git add .
+git commit -m "Keep how it is tested"
+git push origin HEAD:main
+COMMIT=$(plumbline code commits web --only items.0.id)
+plumbline checks report $REPO $COMMIT licenses passed
 ```

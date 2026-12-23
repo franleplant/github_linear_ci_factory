@@ -180,8 +180,11 @@ impl Command for Set {
             only_for: i.only_for,
             set_by: tx.actor().author(),
             set_at: tx.now(),
-            used_at: old.and_then(|s| s.used_at),
+            used_at: old.as_ref().and_then(|s| s.used_at),
         };
+        if let Some(old) = &old {
+            crate::person::may_open(tx, old, &s)?;
+        }
         if let Some(v) = &i.value {
             // Hiding something shorter would hide ordinary text too.
             if v.trim().len() < SHORTEST || v.len() > 64 * 1024 {

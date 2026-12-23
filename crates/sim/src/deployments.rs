@@ -278,7 +278,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
     let store = Arc::new(FaultyStore::new(seed ^ 0x99, [0, 4, 12][rng.below(3)]));
     let e = server(&store);
     let World { owner, .. } = world::found(&e, REALM);
-    let boss = Actor::member(&owner, "api");
+    let boss = Actor { in_person: true, ..Actor::member(&owner, "api") };
     let mut sim = Sim {
         e,
         store,
@@ -295,7 +295,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
     };
     let eve = sim.must("access.add_member", json!({ "name": "Eve", "kind": "person" }))["id"].clone();
     sim.must("access.give", json!({ "place": "team:core", "to": { "member": eve }, "level": "manage" }));
-    sim.eve = Actor::member(eve.as_str().unwrap(), "api");
+    sim.eve = Actor { in_person: true, ..Actor::member(eve.as_str().unwrap(), "api") };
     let hash = sha256_hex(b"key");
     sim.machine = sim.must("machines.add", json!({ "place": "org", "name": "M", "hash": hash }))["id"].clone();
     let policy = json!({ "approvals": 1, "keep_older": sim.rng.one_in(2) });
