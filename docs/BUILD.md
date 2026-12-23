@@ -29,7 +29,7 @@ How the rest is split so that many threads can work at once. Each row is one thr
 
 | Thread | Owns | Requirements | Waits for |
 |---|---|---|---|
-| 12. Inbox, home, search, and trace | `crates/inbox`, `crates/search` | NAV-2 to NAV-6, NAV-8 | Events from 3 to 8 |
+| 12. Inbox, home, search, and trace | `crates/inbox`, `crates/search` | NAV-2 to NAV-6, NAV-8, NAV-11 | Events from 3 to 8 |
 | 13. Import, export, and administration | `crates/admin`, `crates/import` | ADM, NAV-10 | 3, 4, 6, 8 |
 | 14. Scale and operation | load tests, live updates, recovery, packaging | QUAL-1 to QUAL-5, ADM-9, ADM-10 | Measuring can start now. Final figures come last |
 | 15. Journeys and completeness | `web/e2e/journeys`, claims review | J1 to J10, section 9 | everything |
@@ -43,6 +43,7 @@ The rules for the merge queue, leases through review (TKT-24), and run states ar
 - **Shared files.** Adding an area is one line each in `Cargo.toml`, `crates/app/src/lib.rs`, and `web/src/areas.ts`. Lines added at the same place merge by themselves, because `.gitattributes` keeps both.
 - **Changing the kernel** affects everyone. Make it a pull request of its own, small, and landed quickly.
 - **Needing something from another area:** define a trait in your crate for what you need, use a simple stand-in in tests, and connect it in `crates/app` when the other side lands.
+- **Telling people something:** emit an event, and add it to `crates/app/src/inbox.rs`, which says who hears of it and when it is dealt with. Do not send notifications from an area.
 - **Land small and often.** An operation with its simulation is a good size. Unfinished screens stay out of `web/src/areas.ts`.
 - **PRODUCT.md has its own owner.** If the text and the code cannot both be right, say so there and do not settle it in code.
 

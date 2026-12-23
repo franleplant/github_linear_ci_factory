@@ -21,7 +21,7 @@ It takes:
 | `archived` | yes or no | `false` brings it back. |
 
 ```sh
-plumbline documents archive $DOC
+plumbline documents archive $DOC true
 ```
 
 ## Comment on document
@@ -409,7 +409,7 @@ It answers:
 | `origin` | {hash, untrusted} |  |
 
 ```sh
-plumbline documents resolve $COMMENT
+plumbline documents resolve $COMMENT true
 ```
 
 ## Go back to version

@@ -4,15 +4,19 @@
 //! server needs to be the leader. A server that dies loses its connection, and with it the lock.
 
 mod bell;
+mod known;
+pub mod release;
+pub mod save;
 
 use bell::Bell;
 use kernel::log::LogRecord;
 use kernel::store::{Decide, Heard, Look, Pairs, Snapshot, Store, StoreError};
+use known::Known;
 use postgres::types::ToSql;
-use postgres::{Client, Config, IsolationLevel, NoTls, Statement, Transaction};
+use postgres::{Client, Config, NoTls, SimpleQueryMessage, Statement};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 pub struct PgStore {
@@ -20,7 +24,15 @@ pub struct PgStore {
     pool: Mutex<Pool>,
     returned: Condvar,
     bell: Bell,
+    known: Mutex<BTreeMap<String, Arc<Mutex<Known>>>>,
 }
+
+/// How much a server remembers of what it read, in all, and of how many organizations at once.
+const REMEMBER: usize = 256 << 20;
+const ORGANIZATIONS: usize = 64;
+/// For how many commits it is written down which keys they changed. A server that was away for
+/// longer forgets what it knew.
+const CHANGES: i64 = 1000;
 
 /// How many connections one server uses at most, apart from two for [`Bell`]. Postgres allows 100
 /// in all if nobody changed that.
@@ -73,11 +85,34 @@ impl PgStore {
         let mut config: Config = url.parse().map_err(unavailable)?;
         impatient(&mut config);
         let bell = Bell::new(&config);
-        let store = PgStore { config, pool: Mutex::default(), returned: Condvar::new(), bell };
+        let store = PgStore { config, pool: Mutex::default(), returned: Condvar::new(), bell, known: Mutex::default() };
         // Two servers may start at once, and `create if not exists` is not safe against that.
         let sql = format!("begin; select pg_advisory_xact_lock(7203951); {} commit;", include_str!("schema.sql"));
         store.with(|c, _, _| c.batch_execute(&sql).map_err(unavailable))?;
         Ok(store)
+    }
+
+    /// What this server knows of an organization.
+    fn known(&self, realm: &str) -> Arc<Mutex<Known>> {
+        let mut all = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(known) = all.get(realm) {
+            return Arc::clone(known);
+        }
+        if all.len() >= ORGANIZATIONS {
+            all.clear();
+        }
+        let known = Arc::new(Mutex::new(Known::default()));
+        all.insert(realm.to_owned(), Arc::clone(&known));
+        for k in all.values() {
+            k.lock().unwrap_or_else(PoisonError::into_inner).limit(REMEMBER / all.len());
+        }
+        known
+    }
+
+    /// After a connection broke, another machine may have taken over, and if it was behind, what
+    /// is known here never happened for it.
+    fn forget(&self) {
+        self.known.lock().unwrap_or_else(PoisonError::into_inner).clear();
     }
 
     fn pool(&self) -> MutexGuard<'_, Pool> {
@@ -109,12 +144,16 @@ impl PgStore {
             let mut begun = false;
             match f(&mut c.client, &c.prepared, &mut begun) {
                 Err(_) if !begun => {
+                    self.forget();
                     let mut pool = self.pool();
                     pool.open -= pool.idle.len();
                     pool.idle.clear();
                 }
                 // After a failure the connection may be in any state, so it is not used again.
                 result => {
+                    if result.is_err() {
+                        self.forget();
+                    }
                     place.keep = result.is_ok().then_some(c);
                     return result;
                 }
@@ -123,6 +162,9 @@ impl PgStore {
         let client = self.config.connect(NoTls).map_err(unavailable)?;
         let mut c = Connection { client, prepared: Prepared::default() };
         let result = f(&mut c.client, &c.prepared, &mut false);
+        if result.is_err() {
+            self.forget();
+        }
         place.keep = result.is_ok().then_some(c);
         result
     }
@@ -145,10 +187,13 @@ impl Drop for Place<'_> {
     }
 }
 
-struct Reader<'a, 'b> {
-    tx: RefCell<&'a mut Transaction<'b>>,
+/// One version of an organization's state.
+struct Reader<'a> {
+    client: RefCell<&'a mut Client>,
     realm: &'a str,
     prepared: &'a Prepared,
+    known: Arc<Mutex<Known>>,
+    version: u64,
 }
 
 /// The first key after every key that starts with `prefix`, if there is one.
@@ -162,39 +207,122 @@ fn count(n: usize) -> i64 {
     i64::try_from(n).unwrap_or(i64::MAX)
 }
 
-impl Reader<'_, '_> {
+fn version(n: i64) -> u64 {
+    u64::try_from(n).unwrap_or(0)
+}
+
+/// Begins a transaction and reads the version it sees, in one trip. Nothing if there is no such
+/// organization yet.
+fn begin(client: &mut Client, how: &str, realm: &str, lock: &str) -> Result<Option<u64>, StoreError> {
+    let realm = realm.replace('\'', "''");
+    let sql = format!("begin {how}; select version from realm where id = '{realm}' {lock}");
+    let rows = client.simple_query(&sql).map_err(unavailable)?;
+    let row = rows.iter().find_map(|m| if let SimpleQueryMessage::Row(r) = m { r.get(0) } else { None });
+    Ok(row.and_then(|v| v.parse().ok()))
+}
+
+impl<'a> Reader<'a> {
+    fn new(
+        client: &'a mut Client,
+        prepared: &'a Prepared,
+        realm: &'a str,
+        known: Arc<Mutex<Known>>,
+        version: u64,
+    ) -> Result<Self, StoreError> {
+        let r = Reader { client: RefCell::new(client), realm, prepared, known, version };
+        r.catch_up()?;
+        Ok(r)
+    }
+    fn known(&self) -> MutexGuard<'_, Known> {
+        self.known.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+    /// Drops what others changed since this server last looked.
+    fn catch_up(&self) -> Result<(), StoreError> {
+        let from = self.known().at();
+        if from >= self.version {
+            return Ok(());
+        }
+        let missed = self.version - from;
+        let rows = if missed <= CHANGES.unsigned_abs() {
+            let (from, to) = (from.cast_signed(), self.version.cast_signed());
+            self.rows(
+                "select keys from change where realm = $1 and version > $2 and version <= $3",
+                &[&self.realm, &from, &to],
+            )?
+        } else {
+            vec![]
+        };
+        let mut known = self.known();
+        // Someone else may have caught up meanwhile, and then knows at least as much.
+        if known.at() == from {
+            let all = rows.len() as u64 == missed;
+            let keys: Vec<Vec<&[u8]>> = rows.iter().map(|r| r.get(0)).collect();
+            known.catch_up(all.then(|| keys.iter().flatten().copied()), self.version);
+        }
+        Ok(())
+    }
     fn rows(&self, sql: &'static str, with: &[&(dyn ToSql + Sync)]) -> Result<Vec<postgres::Row>, StoreError> {
-        let mut tx = self.tx.borrow_mut();
+        let mut client = self.client.borrow_mut();
         let known = self.prepared.borrow().get(sql).cloned();
         let statement = match known {
             Some(s) => s,
             None => {
-                let s = tx.prepare(sql).map_err(unavailable)?;
+                let s = client.prepare(sql).map_err(unavailable)?;
                 self.prepared.borrow_mut().insert(sql, s.clone());
                 s
             }
         };
-        tx.query(&statement, with).map_err(unavailable)
+        client.query(&statement, with).map_err(unavailable)
     }
 }
 
-impl Snapshot for Reader<'_, '_> {
+impl Snapshot for Reader<'_> {
     fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>, StoreError> {
+        if let Some(value) = self.known().get(key, self.version) {
+            return Ok(value);
+        }
         let rows = self.rows("select value from pair where realm = $1 and key = $2", &[&self.realm, &key])?;
-        Ok(rows.first().map(|r| r.get(0)))
+        let value: Option<&[u8]> = rows.first().map(|r| r.get(0));
+        self.known().learn(key, value, self.version);
+        Ok(value.map(<[u8]>::to_vec))
     }
     fn get_many(&self, keys: &[Vec<u8>]) -> Result<Pairs, StoreError> {
+        let mut found = Vec::new();
+        let mut unknown = Vec::new();
+        {
+            let mut known = self.known();
+            for k in keys {
+                match known.get(k, self.version) {
+                    Some(v) => found.extend(v.map(|v| (k.clone(), v))),
+                    None => unknown.push(k.as_slice()),
+                }
+            }
+        }
+        if unknown.is_empty() {
+            return Ok(found);
+        }
         let rows =
-            self.rows("select key, value from pair where realm = $1 and key = any($2)", &[&self.realm, &keys])?;
-        Ok(rows.iter().map(|r| (r.get(0), r.get(1))).collect())
+            self.rows("select key, value from pair where realm = $1 and key = any($2)", &[&self.realm, &unknown])?;
+        let new: BTreeMap<&[u8], &[u8]> = rows.iter().map(|r| (r.get(0), r.get(1))).collect();
+        let mut known = self.known();
+        for k in unknown {
+            known.learn(k, new.get(k).copied(), self.version);
+        }
+        found.extend(new.into_iter().map(|(k, v)| (k.to_vec(), v.to_vec())));
+        Ok(found)
     }
     fn scan(&self, prefix: &[u8], after: Option<&[u8]>, limit: usize) -> Result<Pairs, StoreError> {
+        if let Some(pairs) = self.known().scan(prefix, after, limit, self.version) {
+            return Ok(pairs);
+        }
         let rows = self.rows(
             "select key, value from pair where realm = $1 and key >= $2 and ($3::bytea is null or key > $3)
              and ($4::bytea is null or key < $4) order by key limit $5",
             &[&self.realm, &after.filter(|a| *a > prefix).unwrap_or(prefix), &after, &end_of(prefix), &count(limit)],
         )?;
-        Ok(rows.iter().map(|r| (r.get(0), r.get(1))).collect())
+        let pairs = rows.iter().map(|r| (r.get(0), r.get(1))).collect();
+        self.known().learn_scan(prefix, after, limit, &pairs, self.version);
+        Ok(pairs)
     }
     fn log(&self, after: u64, limit: usize) -> Result<Vec<LogRecord>, StoreError> {
         let after = i64::try_from(after).unwrap_or(i64::MAX);
@@ -211,17 +339,22 @@ impl Snapshot for Reader<'_, '_> {
 impl Store for PgStore {
     fn transact(&self, realm: &str, decide: &mut Decide) -> Result<(), StoreError> {
         let done = self.with(|client, prepared, begun| {
-            let mut tx = client.transaction().map_err(unavailable)?;
-            let lock = "select 1 from realm where id = $1 for update";
-            if tx.query(lock, &[&realm]).map_err(unavailable)?.is_empty() {
-                tx.execute("insert into realm values ($1) on conflict do nothing", &[&realm]).map_err(unavailable)?;
-                tx.query(lock, &[&realm]).map_err(unavailable)?;
-            }
+            let version = match begin(client, "", realm, "for update")? {
+                Some(v) => v,
+                None => {
+                    let sql = "insert into realm (id) values ($1) on conflict do nothing";
+                    client.execute(sql, &[&realm]).map_err(unavailable)?;
+                    let sql = "select version from realm where id = $1 for update";
+                    self::version(client.query_one(sql, &[&realm]).map_err(unavailable)?.get(0))
+                }
+            };
             *begun = true;
+            let known = self.known(realm);
             // Each statement sees what was committed before it, and holding the lock means that
             // nothing is committed to this organization until we are done.
-            let Some(commit) = decide(&Reader { tx: RefCell::new(&mut tx), realm, prepared })? else {
-                return tx.rollback().map(|()| false).map_err(unavailable);
+            let reader = Reader::new(client, prepared, realm, Arc::clone(&known), version)?;
+            let Some(commit) = decide(&reader)? else {
+                return client.batch_execute("rollback").map(|()| false).map_err(unavailable);
             };
             let (mut keys, mut values, mut gone) = (Vec::new(), Vec::new(), Vec::new());
             for (k, v) in &commit.writes {
@@ -233,28 +366,30 @@ impl Store for PgStore {
                     None => gone.push(k.as_slice()),
                 }
             }
-            tx.execute("delete from pair where realm = $1 and key = any($2)", &[&realm, &gone]).map_err(unavailable)?;
-            tx.execute(
-                "insert into pair select $1, * from unnest($2::bytea[], $3::bytea[])
-                 on conflict (realm, key) do update set value = excluded.value",
-                &[&realm, &keys, &values],
-            )
-            .map_err(unavailable)?;
             let (mut seqs, mut texts) = (Vec::new(), Vec::new());
             for r in &commit.records {
                 seqs.push(i64::try_from(r.seq).map_err(|e| StoreError::Unavailable(e.to_string()))?);
                 texts.push(serde_json::to_string(r).map_err(|e| StoreError::Unavailable(e.to_string()))?);
             }
-            tx.execute(
-                "insert into log select $1, seq, record::jsonb from unnest($2::bigint[], $3::text[]) as r (seq, record)",
-                &[&realm, &seqs, &texts],
-            )
-            .map_err(unavailable)?;
+            let to = version + 1;
+            // All in one trip. No key is both written and removed.
+            reader.rows(
+                "with gone as (delete from pair where realm = $1 and key = any($2)),
+                 kept as (insert into pair select $1, * from unnest($3::bytea[], $4::bytea[])
+                          on conflict (realm, key) do update set value = excluded.value),
+                 moved as (update realm set version = $5 where id = $1),
+                 noted as (insert into change values ($1, $5, $2::bytea[] || $3::bytea[])),
+                 old as (delete from change where realm = $1 and version <= $5 - $6)
+                 insert into log select $1, seq, record::jsonb from unnest($7::bigint[], $8::text[]) as r (seq, record)",
+                &[&realm, &gone, &keys, &values, &to.cast_signed(), &CHANGES, &seqs, &texts],
+            )?;
             // If the connection drops here, it may or may not have been committed.
-            tx.commit().map(|()| true).map_err(|e| match e.code() {
+            client.batch_execute("commit").map_err(|e| match e.code() {
                 Some(_) => unavailable(e),
                 None => StoreError::Unknown(e.to_string()),
-            })
+            })?;
+            known.lock().unwrap_or_else(PoisonError::into_inner).commit(&commit.writes, to);
+            Ok(true)
         });
         if matches!(done, Ok(true) | Err(StoreError::Unknown(_))) {
             self.bell.ring(realm);
@@ -264,15 +399,12 @@ impl Store for PgStore {
 
     fn read(&self, realm: &str, look: &mut Look) -> Result<(), StoreError> {
         self.with(|client, prepared, begun| {
-            let mut tx = client
-                .build_transaction()
-                .isolation_level(IsolationLevel::RepeatableRead)
-                .read_only(true)
-                .start()
-                .map_err(unavailable)?;
+            let version = begin(client, "isolation level repeatable read read only", realm, "")?;
             *begun = true;
-            look(&Reader { tx: RefCell::new(&mut tx), realm, prepared })?;
-            tx.commit().map_err(unavailable)
+            // Before the first command there is nothing to know.
+            let known = version.map_or_else(|| Arc::new(Mutex::new(Known::default())), |_| self.known(realm));
+            look(&Reader::new(client, prepared, realm, known, version.unwrap_or(0))?)?;
+            client.batch_execute("commit").map_err(unavailable)
         })
     }
 
