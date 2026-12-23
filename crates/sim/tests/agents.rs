@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use agents::talk::{Answer, Ask, Block, Failure, Kind, Minds, Models, Raw, Stop, Turn, Use, Used};
+use files::store::Files;
 use kernel::store::MemStore;
 use kernel::*;
 use serde_json::{Value, json};
@@ -47,7 +48,7 @@ impl Org {
     fn new() -> Self {
         let script = Arc::new(Script::default());
         let vault = Vault::new(vec![[7; 32]]).unwrap();
-        let engine = Engine::new(app::registry(), Arc::new(MemStore::default())).with(vault);
+        let engine = app::engine(Arc::new(MemStore::default()), Files::memory()).with(vault);
         let engine = engine.with(Minds(script.clone())).with(Outside(Arc::new(Page)));
         let owner = world::found(&engine, "r").owner;
         Org { engine, script, owner }
