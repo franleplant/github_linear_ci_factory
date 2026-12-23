@@ -147,7 +147,7 @@ fn trust_agrees_with_the_model_through_failures() {
 #[test]
 fn runs_keep_their_promises_through_failures() {
     let mut t = runs::Tally::default();
-    let (done, enough) = histories(300, |seed| runs::run(seed, 80));
+    let (done, enough) = histories(500, |seed| runs::run(seed, 80));
     done.into_iter().for_each(|one| t.add(one));
     println!("{t:?}");
     if enough {
@@ -163,8 +163,23 @@ fn runs_keep_their_promises_through_failures() {
             t.calls,
             t.unknown,
             t.secrets,
+            t.answers,
+            t.agents_done,
         ];
-        let rare = [t.loops, t.late_results, t.paused, t.retried, t.out_of_money, t.emergencies, t.not_cleaned_up];
+        let rare = [
+            t.loops,
+            t.late_results,
+            t.paused,
+            t.retried,
+            t.out_of_money,
+            t.emergencies,
+            t.not_cleaned_up,
+            t.folded,
+            t.unused_answers,
+            t.refused_things,
+            t.fell_back,
+            t.steered,
+        ];
         assert!(common.iter().all(|n| *n > 200) && rare.iter().all(|n| *n >= 10), "{t:?}");
     }
 }

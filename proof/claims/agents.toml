@@ -1,0 +1,98 @@
+[[claim]]
+supports = ["LIFE-4", "FAC-16"]
+claim = "An agent has at most one request to its model out at a time."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/agents.rs"
+check = "one_request_is_out_at_a_time"
+limits = "One move from any state. That moves happen one at a time comes from the kernel."
+
+[[claim]]
+supports = ["FAC-3", "FAC-16"]
+claim = "The answer to a request is taken once, and an answer to an earlier request is never taken."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/agents.rs"
+check = "an_answer_is_taken_once"
+limits = "The rule only. The simulation covers answers that arrive late, twice, or after a server died."
+
+[[claim]]
+supports = ["LIFE-4"]
+claim = "An agent that ended its work does nothing more."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/agents.rs"
+check = "an_agent_that_ended_stays_ended"
+limits = "One move from any state."
+
+[[claim]]
+supports = ["FAC-14"]
+claim = "A run that read untrusted content changes only what its workflow lists for that case."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/agents.rs"
+check = "an_untrusted_run_changes_only_what_is_listed"
+limits = "The rule only. That everything from outside is marked as such is up to the area it enters by."
+
+[[claim]]
+supports = ["FAC-3", "FAC-7", "FAC-16", "FAC-17", "WF-10"]
+claim = "Agents keep their promises through failures: nothing they do happens twice, after their run stopped, or without being in their record, and no request costs more than was set aside for it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "runs_keep_their_promises_through_failures"
+limits = "A stand-in model with random behaviour, two servers, a store that fails, lost answers, pauses, cancelling and emergency stops. Counts each byte as a token. No real provider, and no work on a machine."
+
+[[claim]]
+supports = ["FAC-2"]
+claim = "The Claude API and services that speak the chat completions protocol are asked and understood, hear what the model said before unchanged, and their errors never hold the key."
+level = "tested"
+covers = "code"
+file = "crates/models/src/tests.rs"
+check = "claude_is_asked_and_understood_and_hears_its_own_words_unchanged"
+limits = "Against a stand-in service on the same machine. No real provider has been asked."
+
+[[claim]]
+supports = ["FAC-14"]
+claim = "What people wrote is set apart from an agent's task and cannot end the part it is set in."
+level = "tested"
+covers = "code"
+file = "crates/agents/src/work.rs"
+check = "what_people_wrote_is_set_apart_from_the_task"
+limits = "How the text reaches the model, not whether a model lets itself be talked into something. What it may do is limited by its access."
+
+[[claim]]
+supports = ["FAC-2", "FAC-3", "FAC-11", "FAC-13", "WF-1"]
+claim = "An event starts an agent, which works with only the access it was given, is told when it is refused, and ends its step with a report. Without a provider or an agent, the step says what is missing."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_event_starts_an_agent_that_works_with_its_own_access_and_reports"
+limits = "The model says what the test wants. Work inside Plumbline only, not on code, in a browser or with outside tools."
+
+[[claim]]
+supports = ["FAC-14"]
+claim = "An agent whose run read an answer from outside changes only what its workflow lists for that case."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_run_that_read_from_outside_is_held_to_what_its_workflow_lists"
+limits = "One way in, a call to an outside service."
+
+[[claim]]
+supports = ["FAC-1", "FAC-26"]
+claim = "Nobody can give an agent more than they have, and an agent cannot change itself."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_never_gets_more_than_whoever_makes_it"
+limits = "Chosen cases. What the agent can do later is decided for each operation by the access rules, which are proved separately."
+
+[[claim]]
+supports = ["FAC-7", "FAC-13"]
+claim = "Only the person who started a run, whoever answers for the agent, or someone who manages the place can steer it, and only those with the right can read its record."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_is_steered_by_whoever_answers_for_it_and_watched_only_with_the_right"
+limits = "Messages and limits. Taking over an environment is not built. The record follows the place of the run, not yet everything the run read."
