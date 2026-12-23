@@ -1,21 +1,38 @@
-// Finding every view there is, by following links as a person would. `map.spec.ts` does it once,
-// and the checks of every view read what it found.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+// Finding every view there is, by following links as a person would.
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { Page, Request } from "@playwright/test";
-import { expect } from "./film";
+import { expect, test } from "./film";
 import { open, org, signIn } from "./product";
 
-/**
- * `kind` is the same for views that differ only in what they are about: they read the same.
- * `own` are the reads that are not made for the frame around every view, or for names.
- */
-export type View = { path: string; reads: string[]; own: string[]; kind: string };
-
-/** At most this many pages of one kind, because the rest are alike. */
+/** At most this many pages of one shape, such as `tickets/t/…`, because the rest are alike. */
 const ALIKE = 4;
-/** Reads for the names and pictures of members, on whatever view mentions one. */
-const NAMES = ["access.members", "access.picture", "access.pictures"];
-const FOUND = "../evidence-out/views.json";
+/** What pages have in common that show the same thing about different parents: `code/…/files` and the kind of file. */
+export const shape = (path: string): string => {
+  const [area, , what] = path.split("/");
+  return what ? `${area}/*/${what} ${/\.\w+$/.exec(path)?.[0] ?? ""}` : path;
+};
+type View = { path: string; reads: string[] };
+/** Goes with the run, so that each view is looked for once and not again in every browser. */
+const kept = process.env.MAIL_DIR ? `${process.env.MAIL_DIR}/../views.json` : undefined;
+
+/**
+ * Every view there is. The caller then has as long as they take, `each` milliseconds for one:
+ * more areas mean more views, and only a view that is slow by itself should fail.
+ */
+export async function views(page: Page, each = 5_000): Promise<View[]> {
+  const start = Date.now();
+  test.setTimeout(600_000);
+  await signIn(page);
+  const all = kept && existsSync(kept) ? (JSON.parse(readFileSync(kept, "utf8")) as View[]) : await crawl(page);
+  if (kept) {
+    // Others may be reading it.
+    const mine = `${kept}.${process.pid}`;
+    writeFileSync(mine, JSON.stringify(all));
+    renameSync(mine, kept);
+  }
+  test.setTimeout(Date.now() - start + 60_000 + all.length * each);
+  return all;
+}
 
 export async function settle(page: Page): Promise<void> {
   // Every view has one, and an address that leads on to another shows nothing for a moment.
@@ -24,24 +41,11 @@ export async function settle(page: Page): Promise<void> {
   await page.waitForLoadState("domcontentloaded");
 }
 
-/** Signs in, and gives every view there is, with up to `each` of one kind. */
-export async function views(page: Page, each = 2): Promise<View[]> {
-  await signIn(page);
-  const count = new Map<string, number>();
-  return (JSON.parse(readFileSync(FOUND, "utf8")) as View[]).filter(({ kind }) => {
-    count.set(kind, (count.get(kind) ?? 0) + 1);
-    return (count.get(kind) ?? 0) <= each;
-  });
-}
-
-export async function findViews(page: Page): Promise<View[]> {
-  await signIn(page);
+async function crawl(page: Page): Promise<View[]> {
   const waiting = [""];
   const known = new Set(waiting);
-  const under = new Map<string, number>();
   const alike = new Map<string, number>();
-  const out: Omit<View, "kind" | "own">[] = [];
-  const at = new Set<string>();
+  const out: View[] = [];
   for (let path = waiting.shift(); path !== undefined; path = waiting.shift()) {
     const reads = new Set<string>();
     const listen = (r: Request) => {
@@ -52,40 +56,31 @@ export async function findViews(page: Page): Promise<View[]> {
     await open(page, path);
     await settle(page);
     page.off("request", listen);
-    // Permanent addresses lead on to the view that has its own.
-    const address = new URL(page.url()).pathname;
-    if (at.has(address)) continue;
-    at.add(address);
-    const kind = `${path.split("/").length}: ${[...reads].sort().join(" ")}`;
-    const n = (alike.get(kind) ?? 0) + 1;
-    alike.set(kind, n);
-    // The links of one more that is alike lead to more that are alike.
-    if (n > ALIKE) continue;
-    out.push({ path: address.slice(org.length + 2), reads: [...reads] });
+    if (path) out.push({ path, reads: [...reads] });
     const links = await page.locator("a[href]").evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).pathname));
     for (const link of links) {
       const next = link.startsWith(`/${org}/`) ? link.slice(org.length + 2) : "";
       const parent = next.slice(0, next.lastIndexOf("/") + 1);
-      const n = under.get(parent) ?? 0;
-      if (!next || known.has(next) || (parent && n >= 2 * ALIKE)) continue;
+      const n = alike.get(parent) ?? 0;
+      const same = alike.get(shape(next)) ?? 0;
+      if (!next || known.has(next) || (parent && n >= ALIKE) || same >= ALIKE) continue;
       known.add(next);
-      under.set(parent, n + 1);
+      alike.set(parent, n + 1);
+      alike.set(shape(next), same + 1);
       waiting.push(next);
     }
   }
-  const common = (op: string): boolean => out.filter((v) => v.reads.includes(op)).length > out.length / 2 || NAMES.includes(op);
-  const all = out.map((v): View => {
-    const own = v.reads.filter((op) => !common(op)).sort();
-    const place = v.path.split("/");
-    return { ...v, own, kind: `${place[0]}/${place.length}: ${own.join(" ")}` };
-  });
   expect(out.length, "the crawl found the areas").toBeGreaterThan(3);
-  mkdirSync("../evidence-out", { recursive: true });
-  writeFileSync(FOUND, JSON.stringify(all, null, 2));
-  return all;
+  return out;
 }
 
 export async function fits(page: Page, where: string): Promise<void> {
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect.soft(wide, `${where} scrolls sideways`).toBeLessThanOrEqual(0);
+  // What sticks out, so that nobody has to look for it.
+  const what = wide <= 0 ? "" : await page.evaluate(() => {
+    const edge = document.documentElement.clientWidth;
+    const out = [...document.querySelectorAll("#main *")].filter((x) => x.getBoundingClientRect().right > edge + 1 && ![...x.children].some((c) => c.getBoundingClientRect().right > edge + 1));
+    return out.slice(0, 3).map((x) => `${x.tagName.toLowerCase()}.${x.className} "${x.textContent?.slice(0, 40)}"`).join(", ");
+  });
+  expect.soft(wide, `${where} scrolls sideways: ${what}`).toBeLessThanOrEqual(0);
 }

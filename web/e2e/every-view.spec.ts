@@ -7,7 +7,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./film";
 import { open, org, signIn, signInToEmpty } from "./product";
 import { Keys, signUp } from "./person";
-import { fits, settle, views } from "./views";
+import { fits, settle, shape, views } from "./views";
 
 async function accessible(page: Page, where: string): Promise<void> {
   const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
@@ -21,7 +21,7 @@ test.describe.configure({ mode: "parallel", timeout: 300_000 });
 test.use({ video: "off", contextOptions: { reducedMotion: "reduce" } });
 
 test("every view meets WCAG 2.2 AA as far as a program can tell, light and dark", async ({ page }) => {
-  for (const { path } of await views(page, 4)) {
+  for (const { path } of await views(page)) {
     await open(page, path);
     await settle(page);
     for (const colorScheme of ["light", "dark"] as const) {
@@ -54,16 +54,18 @@ test("every view can be used with the keyboard alone, and shows where it is", as
     await open(page, path);
     await settle(page);
     const wanted = await page.evaluate(() => {
-      const all = [...document.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, [tabindex='0']")];
+      const all = [...document.querySelectorAll<HTMLElement>("a[href], button, summary, input, select, textarea, [tabindex='0']")];
       const seen = all.filter((e) => e.checkVisibility() && !e.matches(":disabled, [tabindex='-1']") && !e.closest("[inert], [aria-hidden=true]"));
       seen.forEach((e, i) => {
         e.dataset.stop = String(i);
       });
       // A date has a stop for its day, month, year and calendar.
-      return seen.length + 3 * seen.filter((e) => e.matches("[type=date]")).length;
+      return { stops: seen.length, presses: seen.length + 3 * seen.filter((e) => e.matches("[type=date]")).length };
     });
     const reached = new Set<string>();
-    for (let i = 0; i < wanted + 3; i++) {
+    // Focus may start in the middle of the page, and what scrolls by itself, such as long code, takes a press too.
+    // So go on until all are reached, at most twice around.
+    for (let i = 0; i < 2 * wanted.presses + 3 && reached.size < wanted.stops; i++) {
       await page.keyboard.press("Tab");
       const at = await page.evaluate(() => {
         const e = document.activeElement as HTMLElement | null;
@@ -90,40 +92,33 @@ const failures = [
   { name: "a defect", state: "error", answer: refusal("broken", 500) },
   { name: "offline", state: "offline", answer: null },
 ];
-/** Opens a view while some of what it reads gets another answer. */
-async function failing(page: Page, path: string, ops: string[], answer: (typeof failures)[number]["answer"] | "never"): Promise<void> {
-  await page.unrouteAll({ behavior: "ignoreErrors" });
-  await page.route(new RegExp(`/api/${org}/(${ops.join("|").replaceAll(".", "\\.")})$`), async (route) => {
-    if (answer === "never") return;
-    await (answer ? route.fulfill(answer) : route.abort());
-  });
-  await open(page, path);
-}
-
 test("every view says so when it is loading, offline, broken or closed to the reader", async ({ page }) => {
-  for (const { path, reads } of await views(page, 1)) {
+  const defects: string[] = [];
+  page.on("pageerror", (e) => defects.push(`${page.url()}: ${e.message}`));
+  // Pages of one shape fail in the same way, so one of each is enough.
+  const seen = new Set<string>();
+  for (const { path, reads } of await views(page, 15_000)) {
+    if (seen.has(shape(path))) continue;
+    seen.add(shape(path));
+    const failing = async (ops: string[], answer: (typeof failures)[number]["answer"] | "never") => {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await page.route(new RegExp(`/api/${org}/(${ops.join("|").replaceAll(".", "\\.")})$`), async (route) => {
+        if (answer === "never") return;
+        await (answer ? route.fulfill(answer) : route.abort());
+      });
+      await open(page, path);
+    };
     if (reads.length === 0) continue;
-    await failing(page, path, reads, "never");
+    await failing(reads, "never");
     await expect.soft(page.locator('#main [data-state="loading"]').first(), `${path} loading`).toBeVisible();
     for (const f of failures) {
-      await failing(page, path, reads, f.answer);
+      await failing(reads, f.answer);
       await expect.soft(page.locator(`#main [data-state="${f.state}"]`).first(), `${path}, ${f.name}`).toBeVisible();
       await expect.soft(page.getByRole("button", { name: "Try again" }).first(), `${path}, ${f.name}`).toBeVisible();
     }
-  }
-  await page.unrouteAll({ behavior: "ignoreErrors" });
-});
-
-test("one part of a view failing leaves the rest standing", async ({ page }) => {
-  const defects: string[] = [];
-  page.on("pageerror", (e) => defects.push(`${page.url()}: ${e.message}`));
-  const tried = new Set<string>();
-  for (const { path, reads, own } of await views(page, 1)) {
-    // What is read for the frame and for names is made to fail on the first view that reads it.
-    const ops = reads.filter((op) => own.includes(op) || !tried.has(op));
-    for (const op of ops) {
-      tried.add(op);
-      await failing(page, path, [op], failures[2]?.answer ?? null);
+    // One part failing alone leaves the rest standing.
+    for (const op of reads) {
+      await failing([op], failures[2]?.answer ?? null);
       await expect(page.locator("#main")).not.toBeEmpty();
       await page.waitForTimeout(100);
     }
