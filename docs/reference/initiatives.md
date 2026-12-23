@@ -1,0 +1,117 @@
+<!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
+# Reference: initiatives
+
+Everything that can be done with initiatives.
+
+## New initiative
+
+Creates a larger goal that several projects serve.
+
+| Through | Call |
+|---|---|
+| MCP | `initiatives_create` |
+| Command line | `plumbline initiatives create` |
+| API | `POST /api/v1/ORGANIZATION/initiatives.create` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `name` | text |  |
+| `goal` | text | Optional. |
+| `teams` | list of text | Teams that can change it. The first one leads. |
+| `target` | text | Optional. `YYYY-MM-DD`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `name` | text |  |
+| `goal` | text |  |
+| `owner` | text |  |
+| `target` | text | Optional. |
+| `over` | yes or no |  |
+| `created_at` | number |  |
+| `origin` | {hash, untrusted} |  |
+
+
+## Edit initiative
+
+Changes what you give and leaves the rest.
+
+| Through | Call |
+|---|---|
+| MCP | `initiatives_edit` |
+| Command line | `plumbline initiatives edit` |
+| API | `POST /api/v1/ORGANIZATION/initiatives.edit` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `initiative` | text |  |
+| `name` | text | Optional. |
+| `goal` | text | Optional. |
+| `target` | text | Optional. `YYYY-MM-DD`, or empty for none. |
+| `over` | yes or no | Optional. It is reached or given up. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `name` | text |  |
+| `goal` | text |  |
+| `owner` | text |  |
+| `target` | text | Optional. |
+| `over` | yes or no |  |
+| `created_at` | number |  |
+| `origin` | {hash, untrusted} |  |
+
+
+## Initiative
+
+A larger goal, every project that serves it, and how far they have come.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `initiatives_get` |
+| Command line | `plumbline initiatives get` |
+| API | `POST /api/v1/ORGANIZATION/initiatives.get` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `initiative` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `initiative` | {id, name, goal, owner, target, over, created_at, origin} | Optional. Absent for projects that serve no larger goal. |
+| `percent` | number | The average of its projects, by how many tickets they have. |
+| `projects` | list of {project, percent, tickets, forecast, likely_late} |  |
+| `version` | number |  |
+
+
+## Roadmap
+
+Every larger goal and its projects, with their dates, what each has to wait for, and when each is likely to be done.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `initiatives_roadmap` |
+| Command line | `plumbline initiatives roadmap` |
+| API | `POST /api/v1/ORGANIZATION/initiatives.roadmap` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `over` | yes or no | Optional. Also goals that were reached or given up, and projects that are over. |

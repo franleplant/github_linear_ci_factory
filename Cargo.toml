@@ -29,8 +29,14 @@ store-pg = { path = "crates/store-pg" }
 app = { path = "crates/app" }
 server = { path = "crates/server" }
 sim = { path = "crates/sim" }
+work = { path = "crates/work" }
+outgoing = { path = "crates/outgoing" }
+activity = { path = "crates/activity" }
+docs = { path = "crates/docs" }
+cli = { path = "crates/cli" }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# In the order they were written. A library asks for this, and it has to be the same in every build.
+serde_json = { version = "1", features = ["preserve_order"] }
 schemars = "1"
 sha2 = "0.10"
 sha1 = "0.10"
@@ -53,9 +59,10 @@ postgres = "0.19"
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal"] }
 tokio-stream = "0.1"
+tower-http = { version = "0.6", features = ["fs", "set-header"] }
 tokio-util = { version = "0.7", features = ["io", "io-util"] }
-tower-http = { version = "0.6", features = ["fs"] }
 tower = { version = "0.5", features = ["util"] }
+ring = "0.17"
 getrandom = "0.3"
 
 [workspace.lints.rust]

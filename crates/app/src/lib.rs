@@ -25,6 +25,10 @@ pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
 #[allow(clippy::let_and_return)]
 pub fn registry() -> Registry {
     let r = Registry::default();
+    let r = docs::register(r);
+    let r = activity::register(r);
+    let r = work::register(r);
+    let r = outgoing::register(r);
     let r = access::register(r);
     let r = files::register(r);
     let r = tickets::register(r);

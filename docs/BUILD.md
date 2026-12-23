@@ -52,8 +52,9 @@ The rules for the merge queue, leases through review (TKT-24), and run states ar
 2. Put rules that guarantees rest on in `crates/rules`, with Kani proofs.
 3. Add a model and a simulation in `crates/sim`.
 4. Run `cargo xtask generate`, then build the screen from `web/src/ui` as [INTERFACE.md](INTERFACE.md) says, with a recording in `web/e2e`.
-5. Add `proof/claims/<area>.toml`.
-6. Land it with `scripts/land.sh`.
+5. Write `docs/guide/<area>.md` with an example of each operation in a `sh` block, and generate again. The examples are run against the product, and a missing one fails the checks. `docs/guide/tickets.md` shows the form.
+6. Add `proof/claims/<area>.toml`.
+7. Land it with `scripts/land.sh`.
 
 ## Recordings
 

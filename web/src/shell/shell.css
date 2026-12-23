@@ -46,9 +46,10 @@
 .choices label:has(:checked) { border-color: var(--chalk); background: var(--chalk-soft); }
 .choices input { accent-color: var(--chalk); }
 .requests { list-style: none; padding: 0; }
-.requests li { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); padding: var(--s2) 0; border-block-end: 1px solid var(--line); }
-.requests li > div { display: flex; flex-wrap: wrap; gap: 0 var(--s3); align-items: baseline; min-inline-size: 0; }
+.requests li { display: grid; gap: var(--s2); min-inline-size: 0; padding: var(--s3) 0; border-block-end: 1px solid var(--line); }
+.requests li > div { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); }
 .requests strong { font-weight: 560; }
+.requests pre { padding: var(--s3); border-radius: var(--radius); background: var(--sunk); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .gate { min-block-size: 100dvh; display: grid; place-items: center; padding: var(--s4); }
 .gate .mark { inline-size: 34px; block-size: 48px; }
