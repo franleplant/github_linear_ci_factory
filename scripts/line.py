@@ -13,6 +13,7 @@ A pull request is ready when it is labelled and GitHub's own checks passed on it
 
 One that lost to a conflict with main gets the label "land-first" too. Once it is solved and labelled
 again, those that would conflict with it wait while its checks run, so that it does not lose twice.
+Others that lost before do not wait for it: when most of them have lost, nobody would go at all.
 """
 
 import json
@@ -98,7 +99,7 @@ def stack(main, pulls, first=()):
         if land.bring_in(sha):
             made = land.tree("HEAD")
             git("checkout", "-q", "--detach", kept)
-            if kept != main and not land.bring_in(sha):
+            if kept != main and not {FIRST, NEXT} & labels(p) and not land.bring_in(sha):
                 print(f"#{number} waits, because it conflicts with one that goes first.")
                 continue
             top = git("commit-tree", made, "-p", top, "-p", sha, "-m", f"{p['title']} (#{number})")
@@ -109,7 +110,11 @@ def stack(main, pulls, first=()):
             conflicts.append(f"{number}:{sha}")
     git("checkout", "-q", "--detach", top)
     if together:
-        land.make()
+        if why := land.make():
+            print("cargo xtask generate fails:", why, sep="\n")
+            if len(together) == 1:
+                conflicts.append(f"{together[0]['number']}:{together[0]['head']['sha']}:generate")
+                return main, [], conflicts
         if (made := land.tree("HEAD")) != land.tree(top):
             parents = [x for p in git("rev-parse", f"{top}^@").split() for x in ("-p", p)]
             top = git("commit-tree", made, *parents, "-m", git("log", "-1", "--format=%B", top))
@@ -139,11 +144,12 @@ def pick():
 
 
 def tell_conflicts():
-    for number, sha in (x.split(":") for x in os.environ["CONFLICTS"].split()):
+    for number, sha, *generate in (x.split(":") for x in os.environ["CONFLICTS"].split()):
         pull = api(f"pulls/{number}")
         # It may have been told already, or solved meanwhile.
         if READY in labels(pull) and pull["head"]["sha"] == sha:
-            out(int(number), "The branch conflicts with main. Merge main into it and resolve that. It then goes before those it conflicts with.")
+            what = "Together with main, `cargo xtask generate` fails" if generate else "The branch conflicts with main"
+            out(int(number), f"{what}. Merge main into it and resolve that. It then goes before those it conflicts with.")
             api(f"issues/{number}/labels", "-X", "POST", "-f", f"labels[]={FIRST}")
 
 

@@ -52,7 +52,7 @@ impl Site {
         let engine = Arc::new(engine.with(Vault::new(vec![[1; 32]]).unwrap()));
         let boss = Actor::member(&world::found(&engine, "acme").owner, "api");
         let host = Host::new(engine.clone(), &folder.join("copies")).unwrap();
-        let app = server::http::router(engine.clone(), None).merge(server::git::routes(engine.clone(), host));
+        let app = server::http::router(engine.clone(), None).merge(server::git::routes(engine.clone(), Arc::new(host)));
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
         let at = listener.local_addr().unwrap().to_string();
@@ -177,7 +177,7 @@ echo "also $TOKEN" >&2
 echo "made=out/app" >> "$OUTPUT"
 echo "leak=$TOKEN" >> "$OUTPUT"
 ticket='{{"team":"core","title":"From a step"}}'
-{{ printf 'POST %s/api/%s/tickets.create HTTP/1.1\r\nAuthorization: Bearer %s\r\n' "$FORGE_URL" "$FORGE_ORG" "$FORGE_TOKEN"
+{{ printf 'POST %s/api/v1/%s/tickets.create HTTP/1.1\r\nAuthorization: Bearer %s\r\n' "$FORGE_URL" "$FORGE_ORG" "$FORGE_TOKEN"
   printf 'Content-Type: application/json\r\nContent-Length: %s\r\n\r\n%s' "${{#ticket}}" "$ticket"; sleep 1; }} |
   nc 127.0.0.1 3128 | grep "From a step"
 '''

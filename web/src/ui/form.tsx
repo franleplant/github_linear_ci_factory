@@ -39,10 +39,11 @@ const LAST_DAY = "9999-12-31";
 
 /** One line of text, or several with `rows`. */
 export function TextField(
-  p: FieldProps & { defaultValue?: string; rows?: number; maxLength?: number; type?: "text" | "password" | "email" | "url" | "number" | "date" | "datetime-local"; autoComplete?: string; mono?: boolean; pattern?: string; placeholder?: string },
+  p: FieldProps & { defaultValue?: string; rows?: number; maxLength?: number; type?: "text" | "search" | "password" | "email" | "url" | "number" | "date" | "datetime-local"; autoComplete?: string; mono?: boolean; pattern?: string; placeholder?: string; onChange?: (value: string) => void },
 ) {
   const id = useId();
   const shared = {
+    onChange: (e: { target: { value: string } }) => p.onChange?.(e.target.value),
     id,
     name: p.name,
     required: p.required,
@@ -66,11 +67,11 @@ export function TextField(
 export type Option = { value: string; name: string; note?: string };
 
 /** One of a few. For many, or ones that need finding, use `Picker`. */
-export function SelectField(p: FieldProps & { options: Option[]; defaultValue?: string }) {
+export function SelectField(p: FieldProps & { options: Option[]; defaultValue?: string; onChange?: (value: string) => void }) {
   const id = useId();
   return (
     <Labelled label={p.label} hint={p.hint} id={id} required>
-      <select id={id} name={p.name} defaultValue={p.defaultValue} data-now={p.defaultValue ?? p.options[0]?.value} aria-describedby={p.hint ? `${id}-hint` : undefined}>
+      <select id={id} name={p.name} onChange={(e) => p.onChange?.(e.target.value)} defaultValue={p.defaultValue} data-now={p.defaultValue ?? p.options[0]?.value} aria-describedby={p.hint ? `${id}-hint` : undefined}>
         {p.options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.name}
@@ -81,11 +82,11 @@ export function SelectField(p: FieldProps & { options: Option[]; defaultValue?: 
   );
 }
 
-export function CheckField(p: { name: string; label: string; hint?: string; defaultChecked?: boolean }) {
+export function CheckField(p: { name: string; label: string; hint?: string; defaultChecked?: boolean; onChange?: (checked: boolean) => void }) {
   const id = useId();
   return (
     <div className="check">
-      <input type="checkbox" data-now={String(p.defaultChecked ?? false)} id={id} name={p.name} defaultChecked={p.defaultChecked} aria-describedby={p.hint ? `${id}-hint` : undefined} />
+      <input type="checkbox" data-now={String(p.defaultChecked ?? false)} id={id} name={p.name} onChange={(e) => p.onChange?.(e.target.checked)} defaultChecked={p.defaultChecked} aria-describedby={p.hint ? `${id}-hint` : undefined} />
       <label htmlFor={id}>{p.label}</label>
       {p.hint && (
         <p className="hint" id={`${id}-hint`}>
@@ -161,6 +162,8 @@ type FormProps<O extends OpName> = {
   submit?: string;
   onDone?: (output: Ops[O]["output"]) => void;
   onCancel?: () => void;
+  /** For what cannot simply be undone: what remains possible, if anything does. */
+  lasting?: string;
   children: ReactNode;
 };
 
@@ -321,7 +324,7 @@ export function Form<O extends OpName>(p: FormProps<O>) {
         </div>
       )}
       <RefusalText error={act.error} />
-      {ops[p.op].destructive && <p className="muted">{t("This takes effect at once, and there is no undo.")}</p>}
+      {ops[p.op].destructive && <p className="muted">{p.lasting ?? t("This takes effect at once, and there is no undo.")}</p>}
       <div className="end">
         {p.onCancel && (
           <button type="button" className="button" onClick={p.onCancel}>
@@ -336,6 +339,9 @@ export function Form<O extends OpName>(p: FormProps<O>) {
   );
 }
 
+/** What has to be filled in, by name, for showing an agent the request before there is one. */
+const blank = (op: OpName) => Object.fromEntries(ops[op].needs.map((f) => [f, f.toUpperCase()]));
+
 /** A button that opens a form in a dialog. It has the operation's name and key, like `Act`. */
 export function FormButton<O extends OpName>(p: Omit<FormProps<O>, "onCancel"> & { label?: string; primary?: boolean; icon?: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -343,7 +349,7 @@ export function FormButton<O extends OpName>(p: Omit<FormProps<O>, "onCancel"> &
   const name = label ?? titleOf(p.op);
   const verb = verbOf(p.op);
   const keys = verb && verbs[verb].key;
-  useCommand({ id: `form:${p.op}:${name}`, name, keys, icon, run: () => setOpen(true) });
+  useCommand({ id: `form:${p.op}:${name}`, name, keys, icon, request: { op: p.op, input: blank(p.op) }, run: () => setOpen(true) });
   return (
     <>
       <button type="button" className={primary ? "button primary" : "button"} aria-keyshortcuts={keys} aria-haspopup="dialog" onClick={() => setOpen(true)}>

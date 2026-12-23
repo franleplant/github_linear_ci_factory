@@ -1,0 +1,25 @@
+.help { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-block-size: 100dvh; }
+.help aside { display: grid; gap: var(--s4); align-content: start; position: sticky; inset-block-start: 0; block-size: 100dvh; overflow-y: auto; padding: var(--s4); border-inline-end: 1px solid var(--line); }
+.help aside header a { font-weight: 640; text-decoration: none; }
+.help input[type="search"] { inline-size: 100%; min-block-size: var(--control); padding: 0 var(--s3); border: 1px solid var(--edge); border-radius: var(--radius); background: var(--surface); }
+.help nav, .help nav section { display: grid; gap: 1px; }
+.help nav section { margin-block-start: var(--s3); }
+.help nav h2 { padding: 0 var(--s2) var(--s1); }
+.help nav a { display: flex; align-items: center; min-block-size: var(--control); padding: 0 var(--s2); border-radius: var(--radius); text-decoration: none; color: var(--muted); }
+.help nav a:hover { color: var(--text); }
+.help nav a.active { background: var(--chalk-soft); color: var(--text); font-weight: 560; }
+.help main { max-inline-size: 960px; padding-block: var(--s6); padding-inline: clamp(var(--s4), 5vw, 72px); }
+.documentation { gap: var(--s4); max-inline-size: none; }
+.documentation > p, .documentation > ul, .documentation > ol { max-inline-size: 72ch; }
+.documentation h2 { margin-block-start: var(--s4); font-size: var(--large); }
+.documentation table { font-size: var(--small); }
+.documentation th, .documentation td { padding-inline: 0 var(--s4); border: 0; border-block-end: 1px solid var(--line); vertical-align: top; }
+.documentation th { color: var(--muted); font-weight: 560; }
+.hits { list-style: none; padding: 0; display: grid; gap: var(--s4); }
+.hits li { display: grid; gap: 2px; }
+@media (max-width: 720px) {
+  .help { grid-template-columns: minmax(0, 1fr); }
+  .help aside { position: static; block-size: auto; border-inline-end: 0; border-block-end: 1px solid var(--line); }
+  .help nav { max-block-size: 180px; overflow-y: auto; }
+  .help main { padding-block: var(--s5); padding-inline: var(--s4); }
+}

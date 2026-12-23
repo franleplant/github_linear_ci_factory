@@ -70,7 +70,7 @@ fn enter(tx: &mut Tx, p: &mut Pull, to: State, reason: Option<String>) -> Result
     p.closed_at = to.is_finished().then(|| tx.now());
     save(tx, p)?;
     let e = Moved { pull: p.id, repo: p.repo.clone(), from, to, reason };
-    tx.emit(&p.scope(), &p.subject(), &e)
+    change::tell(tx, p, &e)
 }
 /// Moves it because the actor asks for that. Merging has a function of its own.
 pub(crate) fn act(tx: &mut Tx, p: &mut Pull, cause: Cause, s: Option<&Standing>) -> Result<(), Fault> {
@@ -78,6 +78,16 @@ pub(crate) fn act(tx: &mut Tx, p: &mut Pull, cause: Cause, s: Option<&Standing>)
     m.branch_exists = head_of(tx, p)?.is_some();
     let to = rule::moved(p.state.rule(), cause, m).map_err(|e| refuse(e, p, cause))?;
     enter(tx, p, to.into(), None)
+}
+/// Another organization has the repository now, so nothing more can merge into what is left here.
+/// Whoever gave it away could have closed each of them.
+fn repository_left(tx: &mut Tx, repo: &str) -> Result<(), Fault> {
+    let m = Moving { write: true, system: true, ..Moving::default() };
+    for mut p in tx.by::<Pull>("repo", &(repo, false), None, usize::MAX)?.items {
+        let to = rule::moved(p.state.rule(), Cause::Closed, m).map_err(|e| refuse(e, &p, Cause::Closed))?;
+        enter(tx, &mut p, to.into(), Some("The repository is in another organization now.".into()))?;
+    }
+    Ok(())
 }
 /// Moves it as a consequence of something else, such as an entry leaving the queue.
 pub(crate) fn by_itself(tx: &mut Tx, p: &mut Pull, cause: Cause, reason: Option<String>) -> Result<(), Fault> {
@@ -121,6 +131,10 @@ fn provenance(tx: &mut Tx, p: &Pull, from: &Repo, own: &[Oid]) -> Result<(Origin
     let mut who = BTreeSet::new();
     for c in own {
         let by = tx.get::<Pushed>(&(from.id.clone(), c.to_string()))?.map(|p| p.by);
+        // Nobody wrote those that Plumbline made to join two branches.
+        if by.as_ref().is_some_and(|b| b.member.is_empty()) {
+            continue;
+        }
         who.insert(by.unwrap_or_else(|| Contributor { member: at.moved_by().into(), run: None, asked_by: None }));
     }
     Ok((origin, who))
@@ -179,7 +193,7 @@ pub(crate) fn merge(tx: &mut Tx, p: &mut Pull, asking: &Asking, bypass: Option<B
         // It is still whoever asked for this who merges, with what they may do now.
         m.write = tx.level_for(&a.by, &p.scope())? >= Level::Write;
     }
-    let Standing { items, landing, trial, repo, rules, merge, met, method, .. } = s;
+    let Standing { items, landing, trial, repo, rules, merge, met, .. } = s;
     let cause = Cause::MergedDirectly;
     if let Err(e) = rule::moved(p.state.rule(), cause, m) {
         let refusal = refuse(e, p, cause);
@@ -207,7 +221,7 @@ pub(crate) fn merge(tx: &mut Tx, p: &mut Pull, asking: &Asking, bypass: Option<B
     let landed = Landed {
         commit: l.commit,
         before: t.onto,
-        method,
+        method: l.method,
         by: p.auto.as_ref().filter(|_| automatic).map_or_else(|| tx.actor().author(), |a| a.by.author()),
         automatic,
         at: tx.now(),
@@ -246,7 +260,7 @@ pub fn land(tx: &mut Tx, p: &mut Pull, l: Landed) -> Result<(), Fault> {
     p.landed = Some(l);
     p.left_queue = None;
     enter(tx, p, State::Merged, None)?;
-    tx.emit(&p.scope(), &p.subject(), &e)?;
+    change::tell(tx, p, &e)?;
     if let Some(original) = p.reverts {
         let e = Reverted { pull: original, repo: p.repo.clone(), by: p.id };
         tx.emit(&p.scope(), &subject(original), &e)?;
@@ -303,7 +317,7 @@ pub fn touched(tx: &mut Tx, id: u64) -> Result<(), Fault> {
         p.needs_work = s.needs_work();
         tx.put(&p)?;
         let e = WorkNeeded { pull: p.id, repo: p.repo.clone(), needs_work: p.needs_work };
-        tx.emit(&p.scope(), &p.subject(), &e)?;
+        change::tell(tx, &p, &e)?;
     }
     let Some(auto) = auto.filter(|_| s.items.is_empty()) else { return Ok(()) };
     if tx.level_for(&auto.by, &p.scope())? < Level::Write {
@@ -356,9 +370,12 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
                 let why = if e.data["rewritten"] == true { Why::Rewritten } else { Why::Pushed };
                 take_up(tx, &mut p, to, why)?;
                 save(tx, &mut p)?;
+                let by = tx.actor().member.clone();
+                crate::hand::follow(tx, &p, &by)?;
                 let e = Updated { pull: p.id, repo: p.repo.clone(), version: p.versions, head: to };
-                tx.emit(&p.scope(), &p.subject(), &e)?;
+                change::tell(tx, &p, &e)?;
             }
+            crate::stack::follow(tx, &repo, &branch, text("from").parse().ok())?;
             for p in at(tx, "into", &repo, &branch)? {
                 touch_soon(tx, &p)?;
             }
@@ -383,15 +400,22 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         | "team.left" => {
             tx.at("pulls.look", &Scope::org(), json!({}), tx.now())?;
         }
+        "repository.moved" => repository_left(tx, &text("repo"))?,
         "check.reported" => {
             for p in tx.by::<Pull>("tree", &(text("repo"), text("tree")), None, usize::MAX)?.items {
                 touched(tx, p.id)?;
+            }
+        }
+        "pull.moved" if e.data["to"] == "closed" || e.data["to"] == "merged" => {
+            if let Some(p) = tx.get::<Pull>(&e.data["pull"].as_u64().unwrap_or_default())? {
+                crate::hand::follow(tx, &p, "")?;
             }
         }
         "pull.created"
         | "pull.updated"
         | "pull.edited"
         | "pull.moved"
+        | "pull.retargeted"
         | "pull.reviewed"
         | "pull.review_set_aside"
         | "pull.accepted"
@@ -402,6 +426,9 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             }
         }
         "pull.merged" => {
+            if let Some(p) = tx.get::<Pull>(&e.data["pull"].as_u64().unwrap_or_default())? {
+                crate::stack::merged(tx, &p)?;
+            }
             for p in tx.by::<Pull>("after", &(e.data["pull"].as_u64().unwrap_or_default(),), None, usize::MAX)?.items {
                 touched(tx, p.id)?;
             }

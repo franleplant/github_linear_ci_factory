@@ -9,12 +9,11 @@
 
 use crate::files::{body_of, serve};
 use crate::http::{Shared, fault, text, work};
-use crate::now;
+use axum::Json;
 use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::routing::{MethodRouter, get, post};
 use files::store::Files;
 use kernel::op::RefusalCode;
 use kernel::{Actor, Fault};
@@ -27,10 +26,11 @@ use workflows::runners::SignedIn;
 /// The most one file can hold.
 const LARGEST: usize = 5 << 30;
 
-pub fn routes() -> Router<Shared> {
-    Router::new()
-        .route("/machines/{org}/files", post(send).layer(DefaultBodyLimit::max(LARGEST)))
-        .route("/machines/{org}/files/{file}", get(fetch))
+pub fn keeping() -> MethodRouter<Shared> {
+    post(send).layer(DefaultBodyLimit::max(LARGEST))
+}
+pub fn fetching() -> MethodRouter<Shared> {
+    get(fetch)
 }
 
 fn machine(h: &HeaderMap) -> Result<SignedIn, Fault> {
@@ -78,9 +78,9 @@ async fn send(
             kept::may_send(v, &machine, &a)?;
             Ok(v.service::<Files>()?.clone())
         };
-        let files = e.look(&org, nobody.clone(), now(), look)?.0;
+        let files = e.look(&org, nobody.clone(), e.now(), look)?.0;
         let kept = files.put(&mut body)?;
-        e.act(&org, "machines.send", nobody, now(), move |tx| match (q.keep, &q.cache) {
+        e.act(&org, "machines.send", nobody, e.now(), move |tx| match (q.keep, &q.cache) {
             (Some(which), None) => kept::keep(tx, &machine, &a, &q.name, which, &kept),
             (None, Some(name)) => kept::save(tx, &machine, &a, name, &q.key, &kept),
             _ => Err(Fault::invalid("Give either keep or cache.")),
@@ -108,7 +108,7 @@ async fn fetch(
             let contents = v.service::<Files>()?.open(&f.hash)?;
             Ok((f, contents))
         };
-        Ok(e.look(&org, Actor::nobody("api"), now(), look)?.0)
+        Ok(e.look(&org, Actor::nobody("api"), e.now(), look)?.0)
     });
     match found.await {
         Ok((f, contents)) => serve(&h, &f.name, &f.media, &f.hash, contents),

@@ -1,7 +1,7 @@
 //! Members, places, and who may do what where (G8, G9, ACC-3 to ACC-6).
 
 use crate::op::{Fault, RefusalCode};
-use crate::record::{Record, index};
+use crate::record::{Record, index, primary};
 use crate::tx::State;
 use rules::access as rule;
 use rules::access::{Level, Standing};
@@ -189,6 +189,25 @@ impl Record for Grant {
 pub(crate) fn grant_key(scope: &Scope, subject: &Subject) -> (String, String, String) {
     let (kind, id) = subject.parts();
     (scope.0.clone(), kind.into(), id.into())
+}
+
+/// Whose copy of public code a repository is, if that is someone outside the organization. Nobody
+/// outside can be given access, so this is how they have something of their own (CODE-7).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Copy {
+    pub scope: Scope,
+    pub member: String,
+}
+impl Record for Copy {
+    const TABLE: &'static str = "own_copy";
+    const WRITE: Level = Level::Manage;
+    type Key = String;
+    fn key(&self) -> String {
+        self.scope.0.clone()
+    }
+    fn scope(&self) -> Scope {
+        self.scope.clone()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -465,6 +484,13 @@ fn own(state: &State, member: &str, scope: &Scope) -> Result<(Standing, Step), F
     for t in state.by::<TeamMember>("member", &(member,), None, usize::MAX)?.items {
         subjects.push(Subject::Team(t.team));
     }
+    if role == rule::Role::Outsider
+        && let Some(standing) = rule::own_copy(role, visibility_of(state, scope)?)
+        && state.get::<Copy>(&scope.0)?.is_some_and(|c| c.member == member)
+        && state.get::<Member>(&member.to_owned())?.is_some_and(|m| m.active)
+    {
+        return Ok((standing, Step { reason: Reason::Own, level: standing.level, through: None }));
+    }
     from_grants(state, role, &subjects, scope)
 }
 
@@ -477,6 +503,9 @@ fn from_grants(
     let visibility = visibility_of(state, scope)?;
     let mut granted = Level::None;
     let mut through = None;
+    // Someone can be in many teams, and all of them count.
+    let keys: Vec<Vec<u8>> = subjects.iter().map(|s| primary::<Grant>(&grant_key(scope, s))).collect();
+    state.read_ahead(&mut keys.iter())?;
     for s in subjects {
         if let Some(g) = state.get::<Grant>(&grant_key(scope, s))?
             && g.level > granted

@@ -4,7 +4,7 @@ import { useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Ops, QueueNote, QueuePriority, QueueRow, QueueTestShown } from "../../api/ops.gen";
 import { fromServer, plural, rich, t } from "../../text";
-import { Act, Anchored, By, Commit, Facts, FormButton, Loaded, ObjectPage, Reference, Section, SelectField, Side, StatusMark, TextField, Time, Who, short } from "../../ui";
+import { Act, Anchored, By, Commit, Facts, FormButton, Loaded, ObjectPage, Reference, Section, SelectField, Side, StatusMark, TextField, Time, short } from "../../ui";
 import { Checks, EntryState, Expected, Place, VerdictMark, causes, lineAt, money, priorities, pullsNamed, titleOfEntry } from "./state";
 import "./queue.css";
 
@@ -260,7 +260,7 @@ function Shown(p: { detail: Detail }) {
         {entry.bypass && (
           <p>
             {rich("{who} merges it without what is missing: {reason}", {
-              who: <Who key="w" id={entry.bypass.by} />,
+              who: <By key="w" of={entry.bypass.by} />,
               reason: (
                 <span key="r" dir="auto">
                   {entry.bypass.reason}

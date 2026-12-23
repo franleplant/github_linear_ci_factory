@@ -29,7 +29,7 @@ How the rest is split so that many threads can work at once. Each row is one thr
 
 | Thread | Owns | Requirements | Waits for |
 |---|---|---|---|
-| 12. Inbox, home, search, and trace | `crates/inbox`, `crates/search` | NAV-2 to NAV-6, NAV-8 | Events from 3 to 8 |
+| 12. Inbox, home, search, and trace | `crates/inbox`, `crates/search` | NAV-2 to NAV-6, NAV-8, NAV-11 | Events from 3 to 8 |
 | 13. Import, export, and administration | `crates/admin`, `crates/import` | ADM, NAV-10 | 3, 4, 6, 8 |
 | 14. Scale and operation | load tests, live updates, recovery, packaging | QUAL-1 to QUAL-5, ADM-9, ADM-10 | Measuring can start now. Final figures come last |
 | 15. Journeys and completeness | `web/e2e/journeys`, claims review | J1 to J10, section 9 | everything |
@@ -43,6 +43,7 @@ The rules for the merge queue, leases through review (TKT-24), and run states ar
 - **Shared files.** Adding an area is one line each in `Cargo.toml`, `crates/app/src/lib.rs`, and `web/src/areas.ts`. Lines added at the same place merge by themselves, because `.gitattributes` keeps both.
 - **Changing the kernel** affects everyone. Make it a pull request of its own, small, and landed quickly.
 - **Needing something from another area:** define a trait in your crate for what you need, use a simple stand-in in tests, and connect it in `crates/app` when the other side lands.
+- **Telling people something:** emit an event, and add it to `crates/app/src/inbox.rs`, which says who hears of it and when it is dealt with. Do not send notifications from an area.
 - **Land small and often.** An operation with its simulation is a good size. Unfinished screens stay out of `web/src/areas.ts`.
 - **PRODUCT.md has its own owner.** If the text and the code cannot both be right, say so there and do not settle it in code.
 
@@ -52,8 +53,9 @@ The rules for the merge queue, leases through review (TKT-24), and run states ar
 2. Put rules that guarantees rest on in `crates/rules`, with Kani proofs.
 3. Add a model and a simulation in `crates/sim`.
 4. Run `cargo xtask generate`, then build the screen from `web/src/ui` as [INTERFACE.md](INTERFACE.md) says, with a recording in `web/e2e`.
-5. Add `proof/claims/<area>.toml`.
-6. Land it with `scripts/land.sh`.
+5. Write `docs/guide/<area>.md` with an example of each operation in a `sh` block, and generate again. The examples are run against the product, and a missing one fails the checks. `docs/guide/tickets.md` shows the form.
+6. Add `proof/claims/<area>.toml`.
+7. Land it with `scripts/land.sh`.
 
 ## Recordings
 
@@ -95,7 +97,7 @@ scripts/land.sh 12          # ask GitHub to check and merge pull request 12
 - **Its own checks on GitHub have to pass first.** If they fail, push a fix. The label stays, so what you push lands once it passes. Take the label off to stop that.
 - **Everyone ready is tested together.** Each becomes one merge commit on top of the one before, every check runs on the last one, and main moves to it in one step.
 - **When they fail together,** the first half goes next by itself, and so on until the one at fault is alone. That one gets a comment and loses its label.
-- **A conflict with main** gets a comment too. Merge main, resolve it, and run `land.sh` again. It then gets the label `land-first`: while its new checks run, those that conflict with it wait, so that nobody loses again and again.
+- **A conflict with main** gets a comment too. Merge main, resolve it, and run `land.sh` again. It then gets the label `land-first`: while its new checks run, those that conflict with it wait, unless they lost before too, so that nobody loses again and again.
 - **A change to `.github/workflows` lands from your machine,** because GitHub lets no workflow change workflows. `land.sh` sees that by itself. Then stay in the same turn until it has ended, because a cloud session that goes quiet is put to sleep. Leave the checkout and the pull request's description alone meanwhile. `LAND_HERE=1` does the same for any pull request, if Actions does not work. How that goes is in `scripts/land.py`.
 - **A check is not repeated on files it already passed on.** `kani` and the models and proofs in `spec` are slow and read few files, listed in `reads` in `scripts/check.sh`. If you make one of them read something else, add it there, or a change to it could land unchecked.
 - **`postgres` and `e2e` run alone**, because they wait for real time to pass. The rest run side by side. `speed` measures 1,000 claims on main after landing and never stops a merge.

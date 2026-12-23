@@ -1,11 +1,12 @@
 //! Reading a repository's objects out of its packs in the file store.
 
-use crate::model::Pack;
+use crate::model::{Pack, Repo};
 use files::store::{Contents, Files};
 use kernel::store::StoreError;
-use kernel::{Fault, View};
+use kernel::{Fault, Record, Scope, Tx, View};
 use objects::{Damaged, Kind, Object, Oid, Source, pack};
-use std::collections::BTreeMap;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -92,8 +93,88 @@ impl Packs {
         let w = pack::write(objects).map_err(fault)?;
         let hash = self.files.put(&mut w.pack.as_slice())?.hash;
         let index = self.files.put(&mut w.index.as_slice())?.hash;
-        Ok(Pack { repo: repo.into(), hash, index, size: w.pack.len() as u64, objects: w.objects })
+        Ok(Pack { repo: repo.into(), hash, index, size: w.pack.len() as u64, objects: w.objects, looked: 0 })
     }
+    /// Gives every object of a pack to `f`, except folders.
+    pub fn each(&self, p: &Pack, f: impl FnMut(&Object)) -> Result<(), Fault> {
+        let open = self.open(p)?;
+        let places = open.places().map_err(fault)?;
+        open.in_turn().each(&places, crate::secrets::LARGEST as u64, f).map_err(fault)
+    }
+}
+
+/// A repository with so many packs that reading from it takes longer than it should.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct ToTidy {
+    repo: String,
+}
+impl Record for ToTidy {
+    const TABLE: &'static str = "code_to_tidy";
+    type Key = String;
+    fn key(&self) -> String {
+        self.repo.clone()
+    }
+    fn scope(&self) -> Scope {
+        Scope::repo(&self.repo)
+    }
+}
+/// Every push brings a pack, and each is looked in for each object. With this many, some are put
+/// together.
+const MANY: usize = 32;
+/// Call it after a pack was saved.
+pub(crate) fn watch(tx: &mut Tx, repo: &Repo) -> Result<(), Fault> {
+    let new = ToTidy { repo: repo.id.clone() };
+    tx.as_system("how the code is kept is not theirs to decide", |tx| {
+        let many = tx.list::<Pack>(&(&repo.id,), None, MANY)?.items.len() == MANY;
+        if many { tx.put(&new) } else { Ok(()) }
+    })
+}
+/// Which packs of which repository to put together next.
+pub fn untidy(v: &View) -> Result<Option<(Repo, Vec<Pack>)>, Fault> {
+    v.as_system("how the code is kept says nothing about what is in it", |v| {
+        let Some(next) = v.list::<ToTidy>(&(), None, 1)?.items.pop() else { return Ok(None) };
+        let Some(repo) = v.get::<Repo>(&next.repo)? else { return Ok(None) };
+        Ok(Some((repo, together(v.list::<Pack>(&(&next.repo,), None, usize::MAX)?.items))))
+    })
+}
+/// The small ones, so that each of those left has at least twice as many objects as all after it.
+/// So there are few, and an object is packed again only a few times however often someone pushes.
+fn together(mut all: Vec<Pack>) -> Vec<Pack> {
+    all.sort_by_key(|p| std::cmp::Reverse(p.objects));
+    let mut rest: u64 = all.iter().map(|p| p.objects).sum();
+    let keep = all.iter().take_while(|p| {
+        rest -= p.objects;
+        p.objects >= 2 * rest
+    });
+    let small = all.split_off(keep.count());
+    if small.len() > 1 { small } else { vec![] }
+}
+/// Puts one pack in the place of several that have the same objects between them.
+pub fn tidied(tx: &mut Tx, repo: &str, old: &[Pack], new: Option<Pack>) -> Result<(), Fault> {
+    if let Some(t) = tx.get::<ToTidy>(&repo.to_owned())? {
+        tx.remove(&t)?;
+    }
+    let Some(new) = new else { return Ok(()) };
+    let now: BTreeSet<String> =
+        tx.list::<Pack>(&(repo,), None, usize::MAX)?.items.into_iter().map(|p| p.hash).collect();
+    // Another server did it first, or the repository is gone.
+    if old.is_empty() || !old.iter().all(|p| now.contains(&p.hash)) {
+        return Ok(());
+    }
+    // Looked through for credentials only as far as each of them was.
+    let mut looked = u64::MAX;
+    for p in old {
+        let Some(p) = tx.get::<Pack>(&p.key())? else { continue };
+        looked = looked.min(p.looked);
+        tx.remove(&p)?;
+    }
+    tx.put(&Pack { looked, ..new })
+}
+/// Removes the mark of a repository that is gone.
+pub(crate) fn forget(tx: &mut Tx, repo: &str, _: usize) -> Result<usize, Fault> {
+    let Some(t) = tx.get::<ToTidy>(&repo.to_owned())? else { return Ok(0) };
+    tx.remove(&t)?;
+    Ok(1)
 }
 
 /// A repository's code as it is at one position of the log. Give it to the functions of the

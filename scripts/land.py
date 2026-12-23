@@ -185,14 +185,16 @@ def merge(sha):
 
 
 def make():
-    """Writes again what tools write. Committed, because a check is only remembered for committed files."""
+    """Writes again what tools write. Committed, because a check is only remembered for committed files.
+    Returns what the generator said when it failed. The checks then fail too, with less to go by."""
     run("cargo", "metadata", "-q", "--format-version", "1", ok=True)
     if (ROOT / "web/package.json").exists():
         run("npm", "--prefix", "web", "install", "--package-lock-only", "--ignore-scripts", ok=True)
-    run("cargo", "xtask", "generate", ok=True)  # if it does not build, the checks say why
+    generate = run("cargo", "xtask", "generate", ok=True)
     if git("status", "--porcelain"):
         git("add", "-A", "--", *[m for m in MADE if (ROOT / m).exists()])
         git("commit", "-q", "-m", "Generate again")
+    return generate.returncode and (generate.stdout + generate.stderr).strip()
 
 
 class Together:

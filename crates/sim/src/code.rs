@@ -5,12 +5,14 @@
 use crate::faults::FaultyStore;
 use crate::rng::Rng;
 use crate::world;
+use app::Signing;
 use code::gate::{self, Merge, Move, Through};
 use code::packs::Packs;
 use files::store::Files;
 use kernel::{Actor, Fault};
 use objects::{Commit, Entry, Kind, Mode, Object, Oid, Person};
 use serde_json::{Value, json};
+use signatures::Signer;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -24,6 +26,13 @@ pub struct Tally {
     pub unchecked: usize,
     pub queued: usize,
     pub waived: usize,
+    /// Changes made on screen, and those refused because someone else had changed the same file.
+    pub edited: usize,
+    pub overtaken: usize,
+    /// Refused for want of a signature, whatever else was missing.
+    pub unsigned: usize,
+    /// Refused only because the change touches critical code.
+    pub critical: usize,
 }
 
 /// One rule, as the model keeps it.
@@ -34,7 +43,10 @@ struct Rule {
     check: Option<&'static str>,
     queue: bool,
     approvals: u32,
+    /// This many if the change touches critical code.
+    critical: u32,
     linear: bool,
+    signed: bool,
     managers: bool,
     rewrite: bool,
     delete: bool,
@@ -46,6 +58,20 @@ struct Made {
     tree: Oid,
     /// What the file that says who owns code has in it.
     owners: usize,
+    text: usize,
+    signed: bool,
+}
+fn files_with(text: usize, owners: usize) -> [Object; 5] {
+    let text = Object::new(Kind::Blob, format!("{text}").into_bytes());
+    let owned = Object::new(Kind::Blob, format!("* @owner{owners}").into_bytes());
+    let critical = Object::new(Kind::Blob, b"a.txt -- it says how much".to_vec());
+    let file = |name: &str, o: &Object| Entry { mode: Mode::File, name: name.into(), id: o.id() };
+    let folder = Object::from_tree(vec![file("critical", &critical)]);
+    let mut entries = vec![file("a.txt", &text), Entry { mode: Mode::Folder, name: ".forge".into(), id: folder.id() }];
+    if owners > 0 {
+        entries.push(file("CODEOWNERS", &owned));
+    }
+    [Object::from_tree(entries), text, owned, critical, folder]
 }
 struct Model {
     default: String,
@@ -72,6 +98,10 @@ impl Model {
     }
     /// Whether a move is allowed, and whether a missing check is the only thing against it.
     fn allows(&self, branch: &str, to: Option<Oid>, how: &How, boss: bool) -> (bool, bool) {
+        self.judge(branch, to, how, boss, true)
+    }
+    /// `critical` is off to see what would be allowed if no code were critical.
+    fn judge(&self, branch: &str, to: Option<Oid>, how: &How, boss: bool, critical: bool) -> (bool, bool) {
         let from = self.branches.get(branch).copied();
         let default = if self.is_first(how) { branch } else { &self.default };
         let covering: Vec<&Rule> =
@@ -89,6 +119,8 @@ impl Model {
         } else {
             self.branches.get(default).map(|m| self.history(*m)).unwrap_or_default()
         };
+        let before = from.or_else(|| self.branches.get(default).copied());
+        let touches = critical && before.is_some_and(|b| self.commits[&b].text != self.commits[&to].text);
         let (mut other, mut check) = (true, true);
         for r in &covering {
             let waived = r.bypass && matches!(how, How::Merge { waive: true, .. });
@@ -97,21 +129,23 @@ impl Model {
                 How::Merge { approvals, .. } => *approvals,
             };
             other &= !r.queue || matches!(how, How::Merge { queue: true, .. });
-            other &= waived || approvals >= r.approvals;
+            other &= waived || approvals >= if touches { r.approvals.max(r.critical) } else { r.approvals };
             other &= !r.managers || boss || *how != How::Push;
             other &= r.rewrite || from.is_none_or(|f| new.contains(&f));
             other &= !r.linear || new.difference(&base).all(|c| self.commits[c].parents.len() < 2);
+            other &= !r.signed || new.difference(&base).all(|c| self.commits[c].signed);
             if let Some(c) = r.check {
                 check &= self.passed.get(&(self.commits[&to].tree, c)) == Some(&true);
             }
         }
         if branch == default || !covering.is_empty() {
-            let was = from.map_or(0, |f| self.commits[&f].owners);
+            // Which code is critical is said from the first commit on, and that needs accepting too.
+            let same = before.is_some_and(|b| self.commits[&b].owners == self.commits[&to].owners);
             let accepted = match how {
                 How::Push => boss,
                 How::Merge { rules_accepted, .. } => *rules_accepted,
             };
-            other &= self.commits[&to].owners == was || accepted;
+            other &= same || accepted;
         }
         (other && check, other && !check)
     }
@@ -139,7 +173,8 @@ pub fn run(seed: u64, steps: usize) -> Tally {
     let mut rng = Rng(seed);
     let store = Arc::new(FaultyStore::new(seed ^ 0x5eed, [0, 4, 12][rng.below(3)]));
     let files = Files::memory();
-    let server = || app::engine(store.clone(), files.clone());
+    let signing = || Signing::with(Signer::from_seed(&[1; 32]).unwrap()).unwrap();
+    let server = || app::engine(store.clone(), files.clone()).with(signing());
     let mut servers = [server(), server()];
     let boss = Actor::member(&world::found(&servers[0], REALM).owner, "git");
     let ask = |s: &kernel::Engine, who: &Actor, op: &str, input: Value, key: String, now: u64| {
@@ -151,6 +186,10 @@ pub fn run(seed: u64, steps: usize) -> Tally {
     let repo = made["id"].as_str().unwrap().to_owned();
     let give = json!({ "place": format!("repo:{repo}"), "to": { "member": ada.member }, "level": "write" });
     ask(&servers[0], &boss, "access.give", give, "give".into(), 1).unwrap();
+
+    let key = Signer::from_seed(&[2; 32]).unwrap();
+    let known = json!({ "name": "Ada's", "key": key.key().unwrap().text, "member": ada.member });
+    ask(&servers[0], &boss, "code.add_key", known, "key".into(), 1).unwrap();
 
     let mut m = Model {
         default: "main".into(),
@@ -180,8 +219,10 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                     report_only: rng.one_in(4),
                     check: rng.one_in(2).then(|| CHECKS[rng.below(2)]),
                     queue: rng.one_in(4),
-                    approvals: [0, 0, 1, 2][rng.below(4)],
+                    approvals: [0, 0, 0, 1, 2][rng.below(5)],
+                    critical: [0, 0, 0, 0, 1, 2][rng.below(6)],
                     linear: rng.one_in(4),
+                    signed: rng.one_in(4),
                     managers: rng.one_in(4),
                     rewrite: rng.one_in(2),
                     delete: rng.one_in(2),
@@ -198,7 +239,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 let input = json!({ "repo": repo, "id": change, "rule": {
                     "pattern": if new.main_only { "main" } else { "**" }, "report_only": new.report_only,
                     "push": if new.managers { "managers" } else { "writers" }, "queue": new.queue,
-                    "checks": new.check.into_iter().collect::<Vec<_>>(), "approvals": new.approvals, "linear": new.linear,
+                    "checks": new.check.into_iter().collect::<Vec<_>>(), "approvals": new.approvals, "critical": { "approvals": new.critical }, "linear": new.linear, "signed": new.signed,
                     "allow_rewrite": new.rewrite, "allow_delete": new.delete,
                     "bypass": if new.bypass { json!([{ "member": boss.member }]) } else { json!([]) },
                 } });
@@ -228,6 +269,43 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 }
                 continue;
             }
+            // Someone edits a file on screen, on the branch or on a new one, having looked at it now
+            // or earlier.
+            3 => {
+                let Some(tip) = m.branches.get(&branch).copied() else { continue };
+                let saw = if rng.one_in(2) { tip } else { m.order[rng.below(m.order.len())] };
+                let beside = ["main", "topic", "wip"][rng.below(3)];
+                let beside = (rng.one_in(3) && !m.branches.contains_key(beside)).then(|| beside.to_owned());
+                let parent = if beside.is_some() { saw } else { tip };
+                let (text, owners) = (rng.below(6), m.commits[&parent].owners);
+                let tree = files_with(text, owners)[0].id();
+                let overtaken = m.commits[&saw].text != m.commits[&parent].text;
+                let same = m.commits[&parent].text == text;
+                // Stands for the commit until it is known.
+                let new = Object::new(Kind::Blob, format!("edit {step}").into_bytes()).id();
+                m.commits.insert(new, Made { parents: vec![parent], tree, owners, text, signed: true });
+                let to = beside.clone().unwrap_or_else(|| branch.clone());
+                let (allowed, _) = m.allows(&to, Some(new), &How::Push, is_boss);
+                let made = m.commits.remove(&new).unwrap();
+                let input = json!({ "repo": repo, "branch": branch, "from": saw, "new_branch": beside, "message": "Edit",
+                    "changes": [{ "do": "write", "path": "a.txt", "text": format!("{text}") }] });
+                match ask(&servers[s], who, "code.edit", input, format!("{step}"), now) {
+                    Ok(r) => {
+                        assert!(allowed && !overtaken && !same, "{}: an edit of {to} was allowed", at());
+                        let id: Oid = r.output["commit"].as_str().unwrap().parse().unwrap();
+                        m.commits.insert(id, made);
+                        m.order.push(id);
+                        m.branches.insert(to, id);
+                        tally.edited += 1;
+                    }
+                    Err(Fault::Refused(r)) => {
+                        assert!(!allowed || overtaken || same, "{}: an edit of {to} was refused: {}", at(), r.message);
+                        tally.overtaken += usize::from(overtaken);
+                    }
+                    Err(other) => panic!("{}: {other:?}", at()),
+                }
+                continue;
+            }
             _ => {}
         }
 
@@ -247,36 +325,34 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 Some(p) if !rng.one_in(8) => m.commits[p].owners,
                 _ => rng.below(2),
             };
-            let text = Object::new(Kind::Blob, format!("{}", rng.below(6)).into_bytes());
-            let owned = Object::new(Kind::Blob, format!("* @owner{owners}").into_bytes());
-            let file = |name: &str, o: &Object| Entry { mode: Mode::File, name: name.into(), id: o.id() };
-            let mut entries = vec![file("a.txt", &text)];
-            if owners > 0 {
-                entries.push(file("CODEOWNERS", &owned));
-            }
-            let tree = Object::from_tree(entries);
+            let (text, signed) = (rng.below(6), !rng.one_in(3));
+            let [tree, a, owned, critical, folder] = files_with(text, owners);
             let ada = Person { name: "Ada".into(), email: "a@x".into(), at: step as i64, zone: 0 };
-            let c = Object::from_commit(&Commit {
+            let mut c = Commit {
                 tree: tree.id(),
                 parents: parents.clone(),
                 author: ada.clone(),
                 committer: ada,
                 signature: None,
                 message: format!("step {step}"),
-            });
+            };
+            if signed {
+                c.signature = key.sign(&Object::from_commit(&c).data);
+            }
+            let c = Object::from_commit(&c);
             let id = c.id();
-            let pack = Packs::new(files.clone()).keep(&repo, &[text, owned, tree.clone(), c]).unwrap();
+            let pack = Packs::new(files.clone()).keep(&repo, &[a, owned, critical, folder, tree.clone(), c]).unwrap();
             received = Some(
                 until(|| {
                     let pack = pack.clone();
                     servers[s].act(REALM, "code.receive", who.clone(), now, move |tx| {
-                        Ok(code::ops::push::received(tx, pack)?.id.into())
+                        Ok(code::ops::push::received(tx, pack, vec![])?.id.into())
                     })
                 })
                 .unwrap()
                 .output,
             );
-            m.commits.insert(id, Made { parents, tree: tree.id(), owners });
+            m.commits.insert(id, Made { parents, tree: tree.id(), owners, text, signed });
             Some(id)
         } else {
             Some(m.order[rng.below(m.order.len())])
@@ -307,7 +383,18 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 ask(&servers[s], who, "code.push", input, format!("{step}"), now)
             }
             How::Merge { queue, approvals, waive, rules_accepted } => {
-                let have = |r: &&(String, Rule)| *approvals >= r.1.approvals;
+                // Whoever asks for a merge counts approvals for each rule, by whether critical code changes.
+                let before = m.branches.get(&branch).or_else(|| m.branches.get(&m.default));
+                let touched = before.zip(to).map(|(before, to)| {
+                    until(|| {
+                        servers[s].look(REALM, boss.clone(), now, |v| {
+                            gate::critical_touched(&code::ops::find(v, &repo)?.reader(v)?, *before, to)
+                        })
+                    })
+                });
+                let critical = touched.is_some_and(|t| !t.unwrap().0.is_empty());
+                let asks = |r: &Rule| if critical { r.approvals.max(r.critical) } else { r.approvals };
+                let have = |r: &&(String, Rule)| *approvals >= asks(&r.1);
                 let merge = Merge {
                     untrusted: None,
                     queue: *queue,
@@ -367,6 +454,8 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 assert!(!allowed, "{}: {branch} from {from:?} to {to:?} by {how:?} was refused: {}", at(), r.message);
                 tally.refused += 1;
                 tally.unchecked += usize::from(only_check);
+                tally.critical += usize::from(m.judge(&branch, to, &how, is_boss, false).0);
+                tally.unsigned += usize::from(r.message.contains("takes only signed commits"));
                 if let (Some(c), true) = (to, received.is_some()) {
                     m.commits.remove(&c);
                 }

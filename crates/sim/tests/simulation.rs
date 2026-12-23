@@ -8,7 +8,7 @@ use kernel::store::MemStore;
 use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
-use sim::{access, code, pulls, queue, runs, tickets, trust, world};
+use sim::{access, code, inbox, pulls, queue, runs, tickets, trust, world};
 use std::sync::Arc;
 
 /// Runs one history for each seed. Set SIM_SEED to replay one, or SIM_SEEDS to try more. Says
@@ -195,9 +195,15 @@ fn branches_move_only_as_their_rules_allow_through_failures() {
         total.unchecked += t.unchecked;
         total.queued += t.queued;
         total.waived += t.waived;
+        total.edited += t.edited;
+        total.overtaken += t.overtaken;
+        total.unsigned += t.unsigned;
+        total.critical += t.critical;
     }
     println!("{total:?}");
     if many {
+        let edits = total.edited > 500 && total.overtaken > 200 && total.unsigned > 200 && total.critical > 100;
+        assert!(edits, "{total:?}");
         let enough = total.moved > 3000 && total.refused > 3000 && total.checked > 300 && total.unchecked > 300;
         assert!(enough && total.queued > 200 && total.waived > 100, "{total:?}");
     }
@@ -205,7 +211,7 @@ fn branches_move_only_as_their_rules_allow_through_failures() {
 
 #[test]
 fn the_reference_store_keeps_its_own_contract() {
-    sim::contract::check(&MemStore::default(), "r");
+    sim::contract::check(&[&MemStore::default()], "r");
 }
 
 #[test]
@@ -226,6 +232,20 @@ fn any_change_to_history_shows() {
             let mut shorter = log.clone();
             shorter.remove(i);
             assert!(first_tampered(&shorter).is_some());
+        }
+    }
+}
+
+/// How much happened in all is no secret, because every answer says its position in the log. This
+/// makes it the same in both.
+fn as_long(one: &kernel::Engine, other: &kernel::Engine, owner: &str) {
+    let length = |e: &kernel::Engine| e.look("r", Actor::nobody("system"), 1, |v| v.position()).unwrap().0;
+    let most = length(one).max(length(other));
+    for e in [one, other] {
+        while length(e) < most {
+            let name = format!("Core {}", length(e));
+            let rename = json!({ "team": "core", "name": name });
+            world::ask(e, "r", &Actor::member(owner, "api"), "access.change_team", rename, None, 1).unwrap();
         }
     }
 }
@@ -268,11 +288,11 @@ fn an_outsider_cannot_tell_what_is_there() {
         let workflow = saved["id"].as_str().unwrap().to_owned();
         ask("workflows.turn_on", json!({ "workflow": workflow }), 1);
         let run = ask("workflows.start", json!({ "workflow": workflow }), 1)["id"].as_str().unwrap().to_owned();
-        (engine, guest, [t, workflow, run, entry])
+        (engine, (w.owner, guest), [t, workflow, run, entry])
     };
-    let (with, guest, hidden) = build(true);
-    let (without, same_guest, _) = build(false);
-    assert_eq!(guest, same_guest);
+    let (with, (owner, guest), hidden) = build(true);
+    let (without, same_people, _) = build(false);
+    assert_eq!((&owner, &guest), (&same_people.0, &same_people.1));
     let actor = Actor::member(&guest, "mcp");
     for op in app::registry().ops.values() {
         {
@@ -283,9 +303,10 @@ fn an_outsider_cannot_tell_what_is_there() {
                     "title": "T", "name": "N", "handle": "new", "hash": "a".repeat(64), "to": { "member": guest }, "level": "read",
                     "repo": "secret-code", "rule": { "pattern": "main" }, "id": "none", "moves": [{ "name": "refs/heads/x" }],
                     "pull": 1, "branch": "topic", "review": 1, "reason": "R", "head": "0".repeat(40), "who": [], "on": true, "closes": [t],
-                    "entry": e, "until": 1000, "urgent": true, "days": 7,
+                    "entry": e, "subject": format!("ticket:{t}"), "about": [format!("ticket:{t}")], "choice": "follow", "seen": 1, "until": 1000, "urgent": true, "days": 7,
                 })
             };
+            as_long(&with, &without, &owner);
             let a = world::ask(&with, "r", &actor, op.name, input(hidden.each_ref().map(String::as_str)), None, 5);
             let b = world::ask(&without, "r", &actor, op.name, input(["zzzzz"; 4]), None, 5);
             // Asked for its own things, such as a token, a guest succeeds in both.
@@ -350,5 +371,19 @@ fn only_what_passed_lands_and_only_the_responsible_leave_through_failures() {
         let left = t.failed > 90 && t.conflicts > 100 && t.explained > 120 && t.policy > 130 && t.changed > 200;
         let rare = t.unlucky > 4 && t.timed_out > 10 && t.worn_out > 10 && t.retested > 200 && t.overtaken > 100;
         assert!(landed && left && rare, "{t:?}");
+    }
+}
+
+/// NAV-3, NAV-11, G8 for notifications.
+#[test]
+fn everyone_is_told_what_concerns_them_once_through_failures() {
+    let (done, many) = histories(200, |seed| inbox::run(seed, 150));
+    let mut t = inbox::Tally::default();
+    done.into_iter().for_each(|d| t.add(d));
+    println!("{t:?}");
+    if many {
+        let quiet = t.muted > 300 && t.off > 300 && t.hidden > 100;
+        let moved = t.settled > 500 && t.unseen > 80 && t.cleared > 600 && t.put_off > 120 && t.came_back > 80;
+        assert!(t.told > 2000 && quiet && moved && t.brought_back > 50 && t.again > 5, "{t:?}");
     }
 }

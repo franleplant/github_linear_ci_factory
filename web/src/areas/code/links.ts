@@ -5,11 +5,13 @@ const query = (q: Record<string, string | undefined>): string => {
   return given.length ? `?${new URLSearchParams(given)}` : "";
 };
 export const home = (repo: string): string => `/code/${encodeURIComponent(repo)}`;
-export type View = "files" | "authors" | "commits";
-/** A file or folder, who wrote its lines, or the commits that changed it. */
+export type View = "files" | "authors" | "commits" | "edit" | "add";
+/** A file or folder, who wrote its lines, the commits that changed it, or a place to change it. */
 export const view = (v: View, repo: string, path = "", at?: string): string => `${home(repo)}/${v}${path ? `/${parts(path)}` : ""}${query({ at })}`;
 export const files = (repo: string, path = "", at?: string): string => view("files", repo, path, at);
 export const commit = (repo: string, id: string): string => `${home(repo)}/commit/${id}`;
+export const search = (q: string): string => `/code/~search${query({ q })}`;
+export const releases = (repo: string): string => `${home(repo)}/releases`;
 export const compare = (repo: string, from?: string, to?: string): string => `${home(repo)}/compare${query({ from, to })}`;
 
 /** `a/b/../c.md` as seen from the folder of `file`. Undefined for what is not inside the repository. */
