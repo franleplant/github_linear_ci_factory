@@ -9,6 +9,7 @@
 //! area cannot forget to.
 
 pub mod access;
+mod again;
 pub mod engine;
 pub mod event;
 pub mod follow;
@@ -20,6 +21,8 @@ pub mod reads;
 pub mod record;
 pub mod service;
 pub mod store;
+#[cfg(feature = "stored")]
+mod stored;
 pub mod trust;
 pub mod tx;
 pub mod watch;

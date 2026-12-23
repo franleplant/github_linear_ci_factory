@@ -89,6 +89,9 @@ test("tickets repeat on their days, and are flagged before they are late", { tag
   await expect(page.getByText("Paused")).toBeVisible();
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByText(/next on/)).toBeVisible();
+  await page.getByRole("link", { name: "Check that the backups can be restored" }).click();
+  await expect(page.getByRole("heading", { name: "Tickets it created" })).toBeVisible();
+  await expect(page.getByText("None yet.")).toBeVisible();
 
   await open(page, "tickets/help/workflow");
   await say(page, "The team also promises how soon it answers.");
