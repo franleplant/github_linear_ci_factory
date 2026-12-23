@@ -417,3 +417,21 @@ covers = "code"
 file = "crates/sim/tests/queue.rs"
 check = "an_accepted_definition_of_a_check_is_the_one_that_tests_what_lands"
 limits = "One history written by hand, with one workflow. It does not show a stack, or two changes to the same workflow in line together."
+
+[[claim]]
+supports = ["MQ-4", "MQ-5"]
+claim = "When a group fails in a test that one of its pull requests brings, only that one leaves, and it says what it does not go together with. The test is not asked of the others."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "a_new_test_that_fails_in_a_group_is_only_asked_of_whoever_brought_it"
+limits = "One history written by hand, with a group of three. Who brought a test is known only once the queue tested the version before it. Until then it is asked of everyone in the group. The executable spec has no tests that a pull request brings."
+
+[[claim]]
+supports = ["MQ-4", "MQ-5"]
+claim = "A test is only put down to versions of which one did bring it, and a test that was always there is put down to none, whatever is not known."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/queue.rs"
+check = "a_test_is_put_down_to_whoever_brought_it"
+limits = "Five versions that stand on each other. That a version had a test or not is taken from what its runs reported."
