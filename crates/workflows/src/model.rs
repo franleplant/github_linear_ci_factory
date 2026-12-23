@@ -46,6 +46,11 @@ states! { StepState = runs::Step {
     Unknown,
     Succeeded, Failed, Skipped, Cancelled
 } }
+impl StepState {
+    pub fn is_over(self) -> bool {
+        runs::Step::from(self).has_ended()
+    }
+}
 impl RunState {
     pub fn is_final(self) -> bool {
         runs::Run::from(self).is_final()
@@ -625,6 +630,7 @@ events! {
     RunMoved "run.changed" "A run was queued, started, or is waiting, paused or stopping." { run: String, workflow: String, state: RunState }
     RunEnded "run.finished" "A run succeeded, failed, or was cancelled." { run: String, workflow: String, state: RunState }
     StepMoved "step.changed" "A step of a run started, ended, or is waiting." { run: String, step: String, item: u64, state: StepState }
+    StepWorks "step.agent" "A run handed a step to an agent, or handed it back after a pause." { run: String, at: u64, item: u64, attempt: u64 }
     StepAsks "step.asks" "A run asked for a decision and waits for it." { run: String, at: u64, item: u64, attempt: u64 }
     CheckEnded "check.finished" "A check gave a result about an exact version." { repo: String, commit: String, name: String, passed: bool, run: Option<String> }
     TestUnreliable "test.unreliable" "A test passed and failed on the same contents for the first time." { workflow: String, step: String, run: String }
