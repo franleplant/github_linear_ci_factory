@@ -66,7 +66,11 @@ pub fn start(engine: &Arc<Engine>, post: Post) {
         keep(&e, "timers", &|realm| {
             let mut did = false;
             for kind in &kinds {
-                did |= e.ring(realm, kind, now())?;
+                // One kind that fails must not hold up those after it.
+                match e.ring(realm, kind, now()) {
+                    Ok(rang) => did |= rang,
+                    Err(e) => eprintln!("timer {kind} in {realm}: {e:?}"),
+                }
             }
             Ok(did)
         });
