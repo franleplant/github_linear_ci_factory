@@ -87,6 +87,7 @@
 .transcript { display: grid; gap: var(--s4); grid-template-columns: minmax(0, 1fr); }
 .record { list-style: none; padding: 0; display: grid; gap: var(--s4); grid-template-columns: minmax(0, 1fr); }
 .record > li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--s3); font-size: var(--small); }
+.record > li[data-here] { background: var(--sunk); border-radius: var(--radius); padding: var(--s2); }
 .record time { color: var(--muted); }
 .record > li > div { display: grid; gap: var(--s2); min-inline-size: 0; justify-items: start; }
 .record pre, .source { font-family: var(--mono); font-size: var(--tiny); white-space: pre-wrap; overflow-wrap: anywhere; }
