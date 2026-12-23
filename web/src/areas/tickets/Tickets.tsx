@@ -1,6 +1,6 @@
 import { ChevronDown, Plus } from "lucide-react";
 import { useState } from "react";
-import { Navigate, Route, Routes, useNavigate, useParams } from "react-router";
+import { Route, Routes, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Brief, Place } from "../../api/ops.gen";
 import { t } from "../../text";
@@ -35,8 +35,9 @@ const empty: Record<string, string> = {
   closed: t("Nothing has been closed yet. Tickets come here when they are done or cancelled."),
 };
 
-function List(p: { teams: Place[] }) {
-  const { team = "", view = "ready" } = useParams();
+function List(p: { teams: Place[]; team?: string; view?: string }) {
+  const at = useParams();
+  const { team = p.team ?? "", view = p.view ?? "ready" } = at;
   const go = useNavigate();
   const [limit, setLimit] = useState(100);
   const ready = useRead("tickets.ready", { team, limit: 100 }, view === "ready");
@@ -116,8 +117,12 @@ export function Tickets() {
           <Routes>
             <Route path="t/:id" element={<One />} />
             <Route path=":team/:view" element={<List teams={page.items} />} />
+            {/* An address without a team, such as /tickets/open, is that list of the first team. It is
+                shown here and not sent on, which could undo where someone went meanwhile. */}
+            {!page.items.some((x) => idOf(x) in empty) &&
+              Object.keys(empty).map((view) => <Route key={view} path={view} element={<List teams={page.items} team={idOf(first)} view={view} />} />)}
             <Route path=":team" element={<List teams={page.items} />} />
-            <Route path="*" element={<Navigate to={`/tickets/${idOf(first)}/ready`} replace />} />
+            <Route path="*" element={<List teams={page.items} team={idOf(first)} />} />
           </Routes>
         );
       }}

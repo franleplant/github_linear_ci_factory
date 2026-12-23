@@ -5,7 +5,7 @@ import { useParams } from "react-router";
 import { type Refused, useAct, useRead, useStart } from "../../api/client";
 import { type Category, type Happened, type LinkKind, events } from "../../api/ops.gen";
 import { list, plural, rich, t } from "../../text";
-import { Act, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, Side, StatusMark, Tag, TextField, Time, Who, toast, useMembers, useNames } from "../../ui";
+import { Act, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, Side, StatusMark, Tag, TextField, Time, Who, toast, useMembers } from "../../ui";
 import { TicketFields, cleared, fieldsOf } from "./fields";
 import { State, TicketRows, categories, dayName, isClosed, priorities, useFlow } from "./state";
 import type { Detail, Ticket } from "./types";
@@ -139,7 +139,7 @@ const PAGE = 50;
 
 type Data = Record<string, string | number | boolean | string[] | null | undefined>;
 /** What happened, for the page of the ticket it happened to. `undefined` where another line already says it. */
-function sentence(h: Happened, ticket: string, holder: (id: string) => string): ReactNode | undefined {
+function sentence(h: Happened, ticket: string): ReactNode | undefined {
   const d = h.event.data as Data;
   const by = h.actor.route === "system" ? null : <Who id={h.actor.member} />;
   const other = d.other && (d.ticket === ticket ? d.other : d.ticket);
@@ -163,7 +163,7 @@ function sentence(h: Happened, ticket: string, holder: (id: string) => string): 
     case "ticket.claimed":
       return rich("{who} claimed it", { who: <Who id={String(d.holder)} /> });
     case "ticket.taken_over":
-      return rich("{who} took it over from {holder}", { who: by, holder: holder(String(d.from)) });
+      return rich("{who} took it over from {holder}", { who: by, holder: <Who id={String(d.from)} /> });
     case "ticket.released":
       return rich("{who} gave it back", { who: by });
     case "ticket.hold_expired":
@@ -198,12 +198,11 @@ const fieldNames: Record<string, string> = {
 
 function Moments(p: { ticket: string; before: number | undefined; onMore?: (next: number) => void }) {
   const items = useRead("tickets.history", { ticket: p.ticket, ...(p.before ? { before: p.before } : {}) }).data ?? [];
-  const name = useNames();
   const last = items.at(-1);
   return (
     <>
       {items.map((h, i) => {
-        const said = sentence(h, p.ticket, name);
+        const said = sentence(h, p.ticket);
         return (
           said !== undefined && (
             <li key={`${h.seq}:${i}`}>
@@ -289,7 +288,7 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
               key="status"
               label={t("Change status")}
               className="inline-choice"
-              button={status ? t(status.name) : x.status}
+              button={status ? t(status.name) : categories[x.category].name}
               choices={(flow?.statuses ?? [])
                 .filter((s) => s.category !== "triage" && s.category !== "duplicate")
                 .map((s) => ({
@@ -326,8 +325,8 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
               />
             ),
           ],
-          [t("Type"), type ? t(type.name) : x.type],
-          ...(x.labels.length ? [[t("Labels"), <span key="labels" className="ticket-meta">{x.labels.map((l) => <Tag key={l}>{l}</Tag>)}</span>] as [string, ReactNode]] : []),
+          [t("Type"), type ? t(type.name) : flow ? <bdi key="type">{x.type}</bdi> : ""],
+          ...(x.labels.length ? [[t("Labels"), <span key="labels" className="ticket-meta">{x.labels.map((l) => <Tag key={l}><bdi>{l}</bdi></Tag>)}</span>] as [string, ReactNode]] : []),
           ...(x.due ? [[t("Due"), dayName(x.due)] as [string, ReactNode]] : []),
           ...(x.estimate != null ? [[t("Estimate"), String(x.estimate)] as [string, ReactNode]] : []),
           ...(x.hold?.until ? [[t("Held until"), <Time key="until" at={x.hold.until} style="clock" />] as [string, ReactNode]] : []),

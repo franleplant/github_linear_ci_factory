@@ -63,7 +63,9 @@ function Meta(p: { ticket: Brief }) {
     <span className="ticket-meta">
       {x.priority < 2 && <Tag {...(x.priority === 0 ? { tone: "bad" as const } : {})}>{priorities[x.priority]}</Tag>}
       {x.labels.map((l) => (
-        <Tag key={l}>{l}</Tag>
+        <Tag key={l}>
+          <bdi>{l}</bdi>
+        </Tag>
       ))}
       {x.criteria > 0 && (
         <span className="tabular">{t("{supported} of {n} supported", { supported: x.supported, n: x.criteria })}</span>
