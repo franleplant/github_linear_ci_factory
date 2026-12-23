@@ -78,7 +78,7 @@ AGAIN=$(plumbline runs rerun $RUN --from-failed --only id)
 
 ## When nobody knows whether a step happened
 
-If the connection breaks after a request was sent, the other service may or may not have done it. Plumbline does not guess, and does not send it twice. The run waits for a person to say.
+If the connection breaks after a request was sent, the other service may or may not have done it. Plumbline does not guess, and does not send it twice. The run waits for a person to say, signed in to Plumbline.
 
 ```toml
 # tell.toml
@@ -96,7 +96,7 @@ TELL=$(plumbline workflows save --place team:core - --only id < tell.toml)
 plumbline workflows turn-on $TELL
 DOUBT=$(plumbline workflows start $TELL --only id)
 plumbline runs get $DOUBT --only run.note
-plumbline runs record-step $DOUBT 0 true
+plumbline runs record-step $DOUBT 0 true   # refused, so do it on its page
 ```
 
 If doing it twice does no harm, write `repeatable = true` in the step, and Plumbline tries again by itself.

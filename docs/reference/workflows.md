@@ -7,6 +7,8 @@ Everything that can be done with workflows. [The guide](../guide/workflows.md) e
 
 Accepts a change to a workflow that waits: one in a repository that lets it do more than before, or any change where a second person is asked for. Until then the earlier version runs.
 
+A person has to confirm it with their own sign-in.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_accept` |
@@ -45,7 +47,7 @@ It answers:
 | `created_by` | {member, client, run} |  |
 
 ```sh
-plumbline workflows accept $PUBLISH $VERSION
+plumbline workflows accept $PUBLISH $VERSION   # refused, so do it on its page
 ```
 
 ## Allow publishing
@@ -958,7 +960,7 @@ It answers:
 | `created_by` | {member, client, run} |  |
 
 ```sh
-plumbline workflows turn-on $HOOK
+plumbline workflows turn-on $HOOK   # refused, so do it on its page
 plumbline workflows turn-on $FLOW
 plumbline workflows turn-on $GREET
 ```

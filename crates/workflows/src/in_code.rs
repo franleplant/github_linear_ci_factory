@@ -12,7 +12,6 @@ use crate::explain;
 use crate::model::*;
 use crate::ops::{listens, may_grant, operation, sound, workflow};
 use crate::triggers;
-use kernel::access::{Member, MemberKind};
 use kernel::op::RefusalCode;
 use kernel::record::index;
 use kernel::*;
@@ -150,7 +149,7 @@ impl Record for OnBranch {
 }
 
 /// Whether a step is given a secret, or the answer of a call that is.
-fn has_secret(s: &Step) -> bool {
+pub(crate) fn has_secret(s: &Step) -> bool {
     !s.secrets.is_empty() || s.call.as_ref().is_some_and(|c| json!(c).to_string().contains("secrets."))
 }
 
@@ -393,7 +392,7 @@ pub fn of_branch(v: &View, repo: &str, branch: &str) -> Result<Vec<OnBranch>, Fa
     Ok(v.list::<OnBranch>(&(repo, branch), None, usize::MAX)?.items)
 }
 
-operation!(Accept: AcceptIn => Workflow, "workflows.accept", "Accept workflow", "Accepts a change to a workflow that waits: one in a repository that lets it do more than before, or any change where a second person is asked for. Until then the earlier version runs.");
+operation!(Accept: AcceptIn => Workflow, "workflows.accept", "Accept workflow", "Accepts a change to a workflow that waits: one in a repository that lets it do more than before, or any change where a second person is asked for. Until then the earlier version runs.", NEEDS_PERSON);
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "WorkflowAcceptIn")]
 pub struct AcceptIn {
@@ -404,13 +403,8 @@ pub struct AcceptIn {
 impl Command for Accept {
     fn run(tx: &mut Tx, i: AcceptIn) -> Result<Workflow, Fault> {
         let mut w = workflow(tx, &i.workflow)?;
-        tx.require(&w.place, Level::Manage)?;
+        tx.allow(Action::AcceptRuleChange, &w.place)?;
         let me = tx.actor().clone();
-        let person = tx.get::<Member>(&me.member)?.is_some_and(|m| m.kind == MemberKind::Person);
-        if !person || me.run.is_some() {
-            let why = "A person who manages the place has to accept this.";
-            return Err(Fault::refuse(RefusalCode::NeedsPerson, why));
-        }
         if let Some(q) = w.waits.take() {
             if q.version != i.version {
                 return Err(Fault::conflict("Another version waits by now. Look at the workflow again."));

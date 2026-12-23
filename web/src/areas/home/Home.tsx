@@ -381,6 +381,11 @@ function Shown(p: { home: Now }) {
                 <Agent key={a.agent} now={a} />
               ))}
             </ul>
+            {home.more_agents > 0 && (
+              <p className="muted">
+                {plural(home.more_agents, { one: "{n} more agent is yours.", other: "{n} more agents are yours." })} <Link to="/agents">{t("See all agents")}</Link>
+              </p>
+            )}
           </Section>
         )}
       </div>

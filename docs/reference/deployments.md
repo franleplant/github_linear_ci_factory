@@ -7,6 +7,8 @@ Everything that can be done with deployments. [The guide](../guide/deployments.m
 
 Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.
 
+A person has to confirm it with their own sign-in.
+
 | Through | Call |
 |---|---|
 | MCP | `deployments_approve` |

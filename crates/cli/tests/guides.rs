@@ -8,6 +8,7 @@ mod common;
 use common::{OWNER, Said, Server, run};
 use hmac::{Hmac, Mac};
 use kernel::log::sha256_hex;
+use serde_json::json;
 use sha2::Sha256;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -168,6 +169,19 @@ impl Shell {
     }
 }
 
+/// The end of a line that is refused, because it is for a person on a page. Then they do it there,
+/// so that the guide can go on from it.
+const ON_ITS_PAGE: &str = "# refused, so do it on its page";
+fn on_its_page(server: &Server, op: &str, words: &[String]) {
+    let input = match (op, words) {
+        ("workflows.turn_on", [w]) => json!({ "workflow": w }),
+        ("workflows.accept", [w, version]) => json!({ "workflow": w, "version": version.parse::<u64>().unwrap() }),
+        ("runs.record_step", [run, at, _]) => json!({ "run": run, "at": at.parse::<u64>().unwrap(), "done": true }),
+        _ => panic!("say here how {op} is done on a page"),
+    };
+    server.in_person(op, input).unwrap();
+}
+
 /// Blocks of `kind` in a page.
 fn blocks<'a>(text: &'a str, kind: &str) -> impl Iterator<Item = &'a str> {
     text.split(&format!("```{kind}\n")).skip(1).filter_map(|b| b.split("\n```").next()).collect::<Vec<_>>().into_iter()
@@ -186,7 +200,6 @@ const NOT_YET: &[(&str, &str)] = &[
     ("chat.set_shared_members", "needs a channel of a second organization"),
     ("account.cancel_recovery", "needs someone recovering the account, and nobody is"),
     ("tickets.hand_back", "needs a pull request, and there are none yet"),
-    ("checks.report", "needs a repository with files in it, and guides push nothing"),
     ("pulls.approve", "needs a change by someone else, and only one person is here"),
     ("flags.get", "needs an agent that did something odd, and guides have no model"),
     ("exchanges.get", "needs something that an agent wrote, and only a person is here"),
@@ -251,19 +264,23 @@ fn every_example_in_the_guides_works() {
                 continue;
             }
             let (said, op) = shell.line(line);
+            let refused = line.contains("# refused");
+            if line.ends_with(ON_ITS_PAGE) && said.code == 1 {
+                on_its_page(&server, &op, &shell.words(line)[3..]);
+            }
             server.nothing_answers();
             if let Some(m) = &machine {
                 let next = || if reports.len() > 1 { reports.remove(0) } else { reports[0] }.to_owned();
                 server.carry_out(m, next);
             }
-            let refused = line.contains("# refused");
             if said.code != u8::from(refused) {
                 wrong.push(format!("{page}: {line}\n{}{}", said.out, said.err));
                 break;
             }
             ran += 1;
             // What only a person can confirm is shown as refused, because nobody is here in person.
-            let person = said.err.starts_with("A person has to confirm this");
+            let person = said.err.starts_with("A person has to confirm this")
+                || registry.ops.get(op.as_str()).is_some_and(|o| o.needs_person);
             if !refused || person || NOT_YET.iter().any(|(o, _)| *o == op) {
                 shown.insert(op);
             }

@@ -237,7 +237,7 @@ pub fn run(seed: u64, steps: usize) -> [usize; 9] {
     let store = Arc::new(FaultyStore::new(seed ^ 0x77, [0, 4, 12][rng.below(3)]));
     let e = server(&store);
     let World { owner, .. } = world::found(&e, REALM);
-    let boss = Actor::member(&owner, "api");
+    let boss = Actor { in_person: true, ..Actor::member(&owner, "api") };
     let people = [boss.clone(), boss.clone(), boss.clone(), boss];
     let (machine, doing, ready) = (Value::Null, Vec::new(), BTreeSet::new());
     let mut sim = Sim { e, store, rng, people, now: 1000, seed, calls: 0, machine, doing, ready, tally: [0; 9] };
