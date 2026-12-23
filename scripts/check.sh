@@ -85,6 +85,9 @@ key() {
   # shellcheck disable=SC2046
   echo "$1-$(git ls-tree -r HEAD -- $(reads "$1") | sha256sum | cut -d' ' -f1)"
 }
+# Without the cache for small edits. land.py stops checks in the middle, and one that was stopped while
+# compiling left a cache behind that made every later build fail to link.
+export CARGO_INCREMENTAL=0
 # Installs the pinned Rust if it is missing. Checks that start together would each try to, and collide.
 cargo --version >/dev/null
 checked="$(git rev-parse --path-format=absolute --git-common-dir)/checked"
