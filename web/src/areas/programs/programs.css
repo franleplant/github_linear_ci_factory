@@ -1,0 +1,6 @@
+.connect { display: grid; gap: var(--s4); justify-items: start; max-inline-size: 34rem; }
+.connect > form { inline-size: 100%; padding: 0; }
+.asker { display: flex; gap: var(--s4); align-items: start; }
+.asker > .lucide { flex: none; inline-size: 28px; block-size: 28px; }
+.asks { font-size: 1.125rem; }
+.facts-line { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }

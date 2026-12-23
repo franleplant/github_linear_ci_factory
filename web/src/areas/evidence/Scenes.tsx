@@ -68,6 +68,11 @@ function Film(p: { scene: BeforeAfter; subject: string }) {
 
   const now = useRef(at);
   now.current = at;
+  const sought = useRef<Partial<Record<SideName, number>>>({});
+  const seek = (s: SideName, v: HTMLVideoElement, to: number) => {
+    sought.current[s] = to;
+    v.currentTime = to / 1000;
+  };
   useEffect(() => {
     if (!playing) return;
     let last = performance.now();
@@ -91,7 +96,7 @@ function Film(p: { scene: BeforeAfter; subject: string }) {
       if (v.playbackRate !== speed) v.playbackRate = speed;
       if (runs && v.paused) void v.play().catch(() => undefined);
       if (!runs && !v.paused) v.pause();
-      if (Math.abs(v.currentTime * 1000 - to.at) > (runs ? 250 : 40) && !v.seeking) v.currentTime = to.at / 1000;
+      if (Math.abs(v.currentTime * 1000 - to.at) > (runs ? 250 : 40) && !v.seeking) seek(s, v, to.at);
     }
   }, [at, playing, speed, stretches, broken]);
 
@@ -126,7 +131,12 @@ function Film(p: { scene: BeforeAfter; subject: string }) {
                   onLoadedMetadata={(e) => {
                     const length = e.currentTarget.duration * 1000;
                     if (Number.isFinite(length)) setFound((f) => ({ ...f, [s]: length }));
-                    e.currentTarget.currentTime = place(stretches, s, now.current).at / 1000;
+                    seek(s, e.currentTarget, place(stretches, s, now.current).at);
+                  }}
+                  onSeeked={(e) => {
+                    // Someone may have gone elsewhere while it was still on its way here.
+                    const to = place(stretches, s, now.current).at;
+                    if (!playing && sought.current[s] !== to) seek(s, e.currentTarget, to);
                   }}
                   onClick={() => setPlaying(!playing)}
                 />
