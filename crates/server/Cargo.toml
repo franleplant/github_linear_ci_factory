@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 code.workspace = true
 kernel.workspace = true
+rules.workspace = true
 app.workspace = true
 workflows.workspace = true
 network.workspace = true

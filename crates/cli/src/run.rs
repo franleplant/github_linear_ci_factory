@@ -345,15 +345,18 @@ impl Client {
                     .map_err(|e| self.unreachable(format!("{status}, {e}")))?;
                 if ok { Ok(body) } else { Err(Failed::Refused(body)) }
             });
-            let again = match &answer {
-                Err(Failed::Unreachable(_)) => true,
-                Err(Failed::Refused(r)) => r["try_again"] == "with_the_same_key",
-                _ => false,
+            let soon = Duration::from_millis(200 << attempt);
+            let wait = match &answer {
+                Err(Failed::Unreachable(_)) => Some(soon),
+                Err(Failed::Refused(r)) if r["try_again"] == "with_the_same_key" => Some(soon),
+                // The server says how long.
+                Err(Failed::Refused(r)) if r["code"] == "too_many" => {
+                    Some(Duration::from_secs(r["detail"]["seconds"].as_u64().unwrap_or(1).min(60)))
+                }
+                _ => None,
             };
-            if !again || attempt == 3 {
-                return answer;
-            }
-            std::thread::sleep(Duration::from_millis(200 << attempt));
+            let Some(wait) = wait.filter(|_| attempt < 3) else { return answer };
+            std::thread::sleep(wait);
             attempt += 1;
         }
     }

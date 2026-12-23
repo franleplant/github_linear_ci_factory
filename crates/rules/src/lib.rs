@@ -11,6 +11,7 @@ pub mod budget;
 pub mod evidence;
 pub mod graph;
 pub mod lease;
+pub mod pace;
 pub mod plan;
 pub mod pulls;
 pub mod queue;

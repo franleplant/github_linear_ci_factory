@@ -235,3 +235,66 @@ file = "web/e2e/confirm.spec.ts"
 check = "an agent asks for what only a person may do, and the person sees it and confirms it"
 completes = true
 limits = "One operation, right after signing in. That a person who signed in long ago is asked again is shown in accounts.spec.ts."
+
+[[claim]]
+supports = ["MCP-15"]
+claim = "Whoever is over the limit and waits as long as they are told is let through, and not a moment earlier."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/pace.rs"
+check = "waiting_as_told_is_enough_and_needed"
+limits = "Costs and allowances of 16 bits and times of 32 bits."
+
+[[claim]]
+supports = ["MCP-15"]
+claim = "Nobody gets further ahead of the stated pace than allowed."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/pace.rs"
+check = "nobody_gets_further_ahead_than_allowed"
+limits = "All cases of one request within 16 and 32 bits. A count over random windows is a separate test."
+
+[[claim]]
+supports = ["MCP-15"]
+claim = "Each sign-in can make as many requests at once as is stated, is then told how long to wait, and does not hold up others."
+level = "tested"
+covers = "code"
+file = "crates/server/src/limits.rs"
+check = "the_stated_number_of_requests_passes_and_then_waiting_as_told_helps"
+limits = "One server. Several servers each count for themselves. Requests without a sign-in are not limited."
+
+[[claim]]
+supports = ["MCP-15"]
+claim = "A change to a promised operation that would break programs fails the checks."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/promise.rs"
+check = "nothing_that_was_promised_breaks"
+limits = "Only operations in docs/api/promised.json, which is not all of them yet. It compares the form of requests and answers, and not what they mean."
+
+[[claim]]
+supports = ["MCP-15"]
+claim = "Where the comparison of two forms of an operation finds nothing, every request that was fine still is, and answers still have what they had."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/promise.rs"
+check = "what_the_comparison_lets_through_breaks_no_program"
+limits = "About 5,000 random single changes to registered operations, with 12 random values each."
+
+[[claim]]
+supports = ["MCP-15"]
+claim = "An operation that ends was announced at least twelve months before."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/promise.rs"
+check = "whatever_ends_was_announced_a_year_before"
+limits = "Nothing has been announced yet. The day it was first said is written by hand."
+
+[[claim]]
+supports = ["MCP-15"]
+claim = "The OpenAPI description covers every operation, and everything it refers to is in it."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/promise.rs"
+check = "the_description_covers_every_operation_and_points_nowhere_wrong"
+limits = "That it is valid OpenAPI was checked by hand with three outside tools and is not repeated by the checks."

@@ -127,6 +127,7 @@ fn serve(listen: &str, web: Option<PathBuf>, files: &str, copies: &str) -> Resul
     let host = Host::new(Arc::clone(&engine), copies.as_ref());
     let host = host.map_err(|e| format!("Cannot use {copies} for working copies: {e}"))?;
     let app = http::router(Arc::clone(&engine), web.as_deref()).merge(git::routes(engine, host));
+    let app = server::limits::limited(app, Arc::new(now));
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     runtime.block_on(async {
         let listener =

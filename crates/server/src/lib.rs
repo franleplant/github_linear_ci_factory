@@ -6,16 +6,19 @@
 
 pub mod auth;
 pub mod catalog;
+pub mod describe;
 pub mod files;
 pub mod follow;
 pub mod front;
 pub mod git;
 pub mod http;
+pub mod limits;
 pub mod machines;
 pub mod mail;
 pub mod mcp;
 pub mod outgoing;
 pub mod outside;
+pub mod promise;
 pub mod scim;
 pub mod sso;
 pub mod upkeep;
