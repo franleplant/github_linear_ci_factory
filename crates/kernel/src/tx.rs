@@ -41,6 +41,8 @@ pub(crate) struct State<'a> {
     /// Scans already made. The snapshot does not change, so commands
     /// that share a commit share these too.
     scanned: RefCell<BTreeMap<Asked, Rc<Pairs>>>,
+    /// For each part of an index, how many records to read at once the next time one is missing.
+    ahead: RefCell<BTreeMap<Vec<u8>, usize>>,
 }
 /// A scan's prefix, start and limit.
 type Asked = (Vec<u8>, Option<Vec<u8>>, usize);
@@ -59,6 +61,7 @@ impl<'a> State<'a> {
             pending: RefCell::default(),
             read: RefCell::default(),
             scanned: RefCell::default(),
+            ahead: RefCell::default(),
         }
     }
     pub fn accept(&self) {
@@ -127,6 +130,37 @@ impl<'a> State<'a> {
         }
         Ok(found)
     }
+    /// Reads records that an index points to, all in one trip, unless they are known already.
+    fn read_ahead(&self, keys: &mut dyn Iterator<Item = &Vec<u8>>) -> Result<(), StoreError> {
+        let unknown = |k: &&Vec<u8>| {
+            let layers = [&self.pending, &self.accepted, &self.read];
+            !layers.iter().any(|layer| layer.borrow().contains_key(*k))
+        };
+        let keys: Vec<Vec<u8>> = keys.filter(unknown).cloned().collect();
+        if keys.len() < 2 {
+            return Ok(());
+        }
+        let found = self.snapshot.get_many(&keys)?;
+        let mut read = self.read.borrow_mut();
+        read.extend(keys.into_iter().map(|k| (k, None)));
+        read.extend(found.into_iter().map(|(k, v)| (k, Some(v))));
+        Ok(())
+    }
+    /// Before the first of these records is read: reads them all, and more of what follows them in
+    /// the index each time that happens. A single look costs no more than what it asked for, and a
+    /// thousand commands that share a commit do not make a thousand trips.
+    fn prepare(&self, prefix: &[u8], after: Option<&[u8]>, pairs: &[(Vec<u8>, Vec<u8>)]) -> Result<(), StoreError> {
+        let Some((_, first)) = pairs.first() else { return Ok(()) };
+        if [&self.pending, &self.accepted, &self.read].iter().any(|layer| layer.borrow().contains_key(first)) {
+            return self.read_ahead(&mut pairs.iter().map(|(_, k)| k));
+        }
+        let ahead = self.ahead.borrow().get(prefix).copied().unwrap_or(1);
+        self.ahead.borrow_mut().insert(prefix.to_vec(), (ahead * 4).min(BLOCK));
+        if ahead <= pairs.len() {
+            return self.read_ahead(&mut pairs.iter().map(|(_, k)| k));
+        }
+        self.read_ahead(&mut self.scan_raw(prefix, after, ahead)?.iter().map(|(_, k)| k))
+    }
     /// Stored pairs, shared by all the commands of one commit.
     fn block(&self, prefix: &[u8], after: Option<&[u8]>, size: usize) -> Result<Rc<Pairs>, StoreError> {
         let asked = (prefix.to_vec(), after.map(<[u8]>::to_vec), size);
@@ -172,6 +206,11 @@ impl<'a> State<'a> {
             let want = (limit - items.len()).saturating_add(1).min(PAGE);
             let pairs = self.scan_raw(&prefix, at.as_deref(), want)?;
             let last = pairs.len() < want;
+            if through_index {
+                // One more than asked for says whether there are more, and its record is not needed.
+                let needed = pairs.len().min(limit - items.len());
+                self.prepare(&prefix, at.as_deref(), &pairs[..needed])?;
+            }
             for (k, v) in pairs {
                 if items.len() == limit {
                     // `at` is the last key examined, so the next page starts just after it.
