@@ -26,19 +26,19 @@ pub struct Internet(Agent);
 impl Internet {
     /// `inside` are the host names that may be in this network.
     pub fn new(inside: BTreeSet<String>) -> Self {
-        let config = Config::builder()
-            .https_only(true)
-            .max_redirects(0)
-            .max_redirects_will_error(false)
-            .http_status_as_error(false)
-            .timeout_global(Some(Duration::from_millis(PATIENCE)))
-            .build();
-        Internet(Agent::with_parts(
-            config,
-            DefaultConnector::default(),
-            Guarded { inside, names: DefaultResolver::default() },
-        ))
+        Internet(guarded(inside, Duration::from_millis(PATIENCE), true))
     }
+}
+/// A client that reaches the internet, and in this network only the names in `inside`.
+pub fn guarded(inside: BTreeSet<String>, patience: Duration, only_sealed: bool) -> Agent {
+    let config = Config::builder()
+        .https_only(only_sealed)
+        .max_redirects(0)
+        .max_redirects_will_error(false)
+        .http_status_as_error(false)
+        .timeout_global(Some(patience))
+        .build();
+    Agent::with_parts(config, DefaultConnector::default(), Guarded { inside, names: DefaultResolver::default() })
 }
 
 #[derive(Debug)]
@@ -91,7 +91,7 @@ pub fn is_public(ip: IpAddr) -> bool {
 }
 
 /// Whether the request had certainly not left yet.
-fn before_sending(e: &Error) -> bool {
+pub fn before_sending(e: &Error) -> bool {
     match e {
         Error::HostNotFound
         | Error::ConnectionFailed

@@ -212,6 +212,10 @@ pub struct May {
     /// Network addresses its commands and calls can reach, such as `registry.npmjs.org`.
     #[serde(default, skip_serializing_if = "is_default")]
     pub reach: Vec<String>,
+    /// What it can still change after it has read something from outside that nobody accepted:
+    /// operations such as `tickets.comment`, or `tickets.*` for a whole area. Nothing if left out.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub when_untrusted: Vec<String>,
     /// Secrets that its steps can name.
     #[serde(default, skip_serializing_if = "is_default")]
     pub secrets: Vec<String>,
@@ -373,7 +377,7 @@ pub struct Step {
     #[serde(default, skip_serializing_if = "is_default")]
     pub cache: Vec<CacheOf>,
 
-    /// 15 if left out. A wait or a question has no limit of its own.
+    /// 15 if left out, or 60 for an agent. A wait or a question has no limit of its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub minutes: Option<u64>,
     /// How many more times to try after a failure.
@@ -651,9 +655,10 @@ impl Step {
     pub fn title(&self) -> &str {
         if self.name.is_empty() { &self.id } else { &self.name }
     }
-    /// Done by a runner, and not by Plumbline itself.
+    /// Done by a runner, and not by Plumbline itself. An agent thinks on the server, and is given a
+    /// machine only when it wants to work on one.
     pub fn needs_runner(&self) -> bool {
-        matches!(self.kind(), Kind::Command | Kind::Agent)
+        self.kind() == Kind::Command
     }
     /// Whether what it does happens on a machine, in this run or in one that it starts.
     fn has_machine(&self) -> bool {
@@ -666,7 +671,7 @@ impl Step {
     }
     /// The time limit of one attempt. Only waiting has none.
     pub fn millis(&self) -> u64 {
-        self.minutes.unwrap_or(15) * MINUTE
+        self.minutes.unwrap_or(if self.agent.is_some() { 60 } else { 15 }) * MINUTE
     }
     /// The delay before attempt number `attempt + 1`, in milliseconds. At most an hour.
     pub fn retry_delay(&self, attempt: u64) -> u64 {
@@ -674,15 +679,10 @@ impl Step {
         let doubled = first.saturating_mul(1 << attempt.saturating_sub(1).min(20));
         doubled.min(60 * MINUTE)
     }
-    /// The most one attempt can cost.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    pub fn most(&self, run_limit: u64) -> u64 {
-        let machine = if self.needs_runner() { budget::cost(self.millis(), self.size.per_minute()) } else { 0 };
-        match &self.agent {
-            // Models are paid for as they are used, out of what the agent sets aside for each request.
-            Some(a) => a.dollars.map_or(run_limit, |d| (d.clamp(0.0, 1e6) * 1e6).round() as u64).max(machine),
-            None => machine,
-        }
+    /// The most the machine for one attempt can cost. Models are paid for as they are used, out of
+    /// what is set aside for each request.
+    pub fn most(&self) -> u64 {
+        if self.needs_runner() { budget::cost(self.millis(), self.size.per_minute()) } else { 0 }
     }
 }
 
@@ -716,7 +716,7 @@ impl Definition {
     }
     /// What cleanup can cost at most, set aside when a run starts (G16).
     pub fn cleanup_cost(&self) -> u64 {
-        let of = |s: &Step| s.most(0).saturating_mul(s.retries + 1);
+        let of = |s: &Step| s.most().saturating_mul(s.retries + 1);
         self.steps.iter().filter(|s| s.cleanup).map(of).fold(0, u64::saturating_add)
     }
 }
@@ -974,6 +974,9 @@ pub fn problems(d: &Definition, known: &Known) -> Vec<Problem> {
         }
         if s.cleanup && s.is_many() {
             c.say("each", "The cost of cleanup is set aside before the run starts, so it cannot depend on a list.");
+        }
+        if s.cleanup && s.agent.is_some() {
+            c.say("cleanup", "An agent cannot clean up, because nobody knows beforehand what that would cost.");
         }
         if s.cleanup && s.needs.as_ref().is_some_and(|n| !n.is_empty()) {
             c.say("needs", "Cleanup always comes after everything else, so it needs nothing.");

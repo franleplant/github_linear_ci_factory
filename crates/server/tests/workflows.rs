@@ -506,3 +506,56 @@ fn a_problem_is_told_once_until_it_is_over() {
     assert_eq!(run(true, true), ["workflow.works_again b"]);
     assert_eq!(run(false, true), ["workflow.broke a"]);
 }
+
+/// WF-18: a shared step is copied in for one exact version, so whoever shares it cannot change what others do.
+#[test]
+fn a_component_changes_nowhere_until_its_user_says_so() {
+    let s = Site::new();
+    let save = |workflow: &serde_json::Value, text: &str| s.must("workflows.save", json!({ "workflow": workflow, "text": text }));
+    let shared = |say: &str| {
+        format!(
+            "name = 'Greet'\nabout = 'Greets'\nhelp = 'Say whom.'\non = [{{ called = true }}]\n\
+             inputs = [{{ name = 'whom' }}, {{ name = 'how', default = 'warmly' }}]\n\
+             [[steps]]\nid = 'x'\nenv = {{ WHOM = '{{{{ inputs.whom }}}}', HOW = '{{{{ inputs.how }}}}' }}\nrun = 'echo {say}'\n"
+        )
+    };
+    let greet = json!(s.workflow(&shared("hello")));
+    let g = greet.as_str().unwrap();
+    let uses = |n: u64, with: &str| {
+        format!(
+            "name = 'Two'\non = [{{ by_hand = true }}]\n[[steps]]\nid = 'who'\nrun = 'who'\n\
+             [[steps]]\nid = 'greet'\nuses = '{g}@{n}'\nwith = {{ {with} }}\n"
+        )
+    };
+    let two = json!(s.workflow(&uses(1, "whom = '{{ steps.who.output.name }}'")));
+    // What the machine is given for the second step.
+    let run = || {
+        s.must("workflows.start", json!({ "workflow": two }));
+        s.tick();
+        let who = s.machine("machines.take", json!({ "doing": [] })).unwrap()["work"].clone();
+        s.machine("machines.finish", json!({ "attempt": who["attempt"], "ok": true, "output": { "name": "Ada" } })).unwrap();
+        s.tick();
+        let work = s.machine("machines.take", json!({ "doing": [] })).unwrap()["work"].clone();
+        s.machine("machines.finish", json!({ "attempt": work["attempt"], "ok": true })).unwrap();
+        s.tick();
+        work.to_string()
+    };
+    let first = run();
+    assert!(first.contains("echo hello") && first.contains("Ada") && first.contains("warmly"), "{first}");
+
+    save(&greet, &shared("bye"));
+    assert!(run().contains("echo hello"), "a new version changed what someone else's workflow does");
+    save(&two, &uses(2, "whom = 'Bo', how = 'coldly'"));
+    let second = run();
+    assert!(second.contains("echo bye") && second.contains("Bo") && second.contains("coldly"), "{second}");
+
+    let page = s.must("components.get", json!({ "component": g, "version": 1 }));
+    assert_eq!((&page["help"], &page["newest"], &page["used_by"][0]["versions"]), (&json!("Say whom."), &json!(2), &json!([2])));
+    let listed = s.must("components.list", json!({ "search": "greet" }))["items"].clone();
+    assert_eq!((listed.as_array().unwrap().len(), &listed[0]["as_step"]), (1, &json!(true)));
+
+    let wrong = |text: &str| s.must("workflows.check", json!({ "place": "team:core", "text": text }))["problems"].to_string();
+    assert!(wrong(&uses(2, "")).contains("whom"));
+    assert!(wrong(&uses(3, "whom = 'x'")).contains("There is no component"));
+    assert!(wrong(&uses(2, "whom = '{{ steps.nobody.output }}'")).contains("nobody"));
+}

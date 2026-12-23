@@ -5,7 +5,8 @@ import { open, org, signIn } from "./product";
 
 /** At most this many pages of one shape, such as `tickets/t/…`, because the rest are alike. */
 const ALIKE = 4;
-let found: { path: string; reads: string[] }[] | undefined;
+type View = { path: string; reads: string[] };
+let found: View[] | undefined;
 
 export async function settle(page: Page): Promise<void> {
   // Every view has one, and an address that leads on to another shows nothing for a moment.
@@ -14,13 +15,21 @@ export async function settle(page: Page): Promise<void> {
   await page.waitForLoadState("domcontentloaded");
 }
 
-export async function views(page: Page): Promise<{ path: string; reads: string[] }[]> {
+/** Goes through every view and calls `look` on each, while it is there anyway. */
+export async function views(page: Page, look?: (path: string) => Promise<void>): Promise<View[]> {
   await signIn(page);
-  if (found) return found;
+  if (found) {
+    for (const { path } of look ? found : []) {
+      await open(page, path);
+      await settle(page);
+      await look?.(path);
+    }
+    return found;
+  }
   const waiting = [""];
   const known = new Set(waiting);
   const alike = new Map<string, number>();
-  const out: { path: string; reads: string[] }[] = [];
+  const out: View[] = [];
   for (let path = waiting.shift(); path !== undefined; path = waiting.shift()) {
     const reads = new Set<string>();
     const listen = (r: Request) => {
@@ -31,7 +40,10 @@ export async function views(page: Page): Promise<{ path: string; reads: string[]
     await open(page, path);
     await settle(page);
     page.off("request", listen);
-    if (path) out.push({ path, reads: [...reads] });
+    if (path) {
+      out.push({ path, reads: [...reads] });
+      await look?.(path);
+    }
     const links = await page.locator("a[href]").evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).pathname));
     for (const link of links) {
       const next = link.startsWith(`/${org}/`) ? link.slice(org.length + 2) : "";

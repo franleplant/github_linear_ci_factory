@@ -702,3 +702,40 @@ covers = "code"
 file = "web/e2e/workflows.spec.ts"
 check = "a step that keeps failing is one problem, until it succeeds"
 limits = "One browser."
+
+[[claim]]
+supports = ["WF-18"]
+claim = "A step can be shared with its inputs, help and versions. Workflows that use it keep the exact version they name when a new one is saved, and mistakes in how it is used are found before saving."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_component_changes_nowhere_until_its_user_says_so"
+limits = "One shared step with two versions and one workflow that uses it."
+
+[[claim]]
+supports = ["WF-18"]
+claim = "Each component that is built in can be used exactly as its page shows, and says what it needs."
+level = "tested"
+covers = "code"
+file = "crates/workflows/src/components.rs"
+check = "every_built_in_component_can_be_used_as_its_example_says"
+limits = "Checks the text of the workflow, not what the commands do."
+
+[[claim]]
+supports = ["WF-18"]
+claim = "Five built in components pass good files and fail bad ones in their real container images."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "built_in_components_do_what_they_say"
+limits = "One good and one bad case each. Those for Go and Rust, for tickets and for questions are not run here."
+
+[[claim]]
+supports = ["WF-18"]
+completes = true
+claim = "On screen, a person finds a shared step in the catalog, starts a workflow with it, and is told when there is a newer version."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a shared step is found in the catalog, used, and never changes by itself"
+limits = "One browser."

@@ -490,3 +490,45 @@ test("what another service reports about a version is shown next to our own chec
   await page.screenshot({ path: "../evidence-out/checks.png", fullPage: true });
   await say(page, "It appears at once, and always says that it was reported, and by whom.");
 });
+
+test("a shared step is found in the catalog, used, and never changes by itself", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  const shared = (say: string) => `name = "Notify the harbor"
+about = "Tells the harbor office about a ship"
+help = "Name the ship. The office answers within the hour."
+on = [{ called = true }]
+inputs = [{ name = "ship", about = "The name of the ship" }]
+
+[[steps]]
+id = "tell"
+env = { SHIP = "{{ inputs.ship }}" }
+run = "${say} $SHIP"
+`;
+  const harbor = await owner.use("workflows_save", { place: "org", text: shared("./tell"), on: true });
+  await signIn(page);
+  await open(page, "workflows/components");
+  await say(page, "Some steps are needed again and again. The catalog has those that come with Plumbline, and those that colleagues share.");
+  await expect(page.getByRole("link", { name: "Find secrets" })).toBeVisible();
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/components.png", fullPage: true });
+  await page.getByRole("searchbox", { name: "Find a component" }).fill("harbor");
+  await page.getByRole("link", { name: "Notify the harbor" }).click();
+  await say(page, "Its page says what it asks for, how to use it, and everything it does.");
+  await expect(page.getByText("Has to be given")).toBeVisible();
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/component.png", fullPage: true });
+  await page.getByRole("link", { name: "Use in a new workflow" }).click();
+  const text = page.getByRole("textbox", { name: "The workflow as text" });
+  await expect(text).toContainText(`uses = "${harbor.id}@1"`);
+  await expect(page.getByText("No mistakes found")).toBeVisible();
+  await say(page, "One click starts a workflow with it.");
+  await page.getByRole("button", { name: "Save workflow" }).click();
+  await expect(page.getByRole("link", { name: "Runs", exact: true })).toBeVisible();
+
+  await owner.use("workflows_save", { workflow: harbor.id, text: shared("./shout") });
+  await page.getByRole("link", { name: "Runs", exact: true }).click();
+  await expect(page.getByText("A component it uses has a newer version")).toBeVisible();
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/newer-component.png", fullPage: true });
+  await say(page, "When the step is changed, this workflow stays as it is, and says that there is something newer.");
+});

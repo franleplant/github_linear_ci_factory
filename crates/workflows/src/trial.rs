@@ -180,7 +180,11 @@ fn deed(s: &Step) -> Result<Value, Fault> {
 /// What an attempt cost on average in the latest runs that did it, or the most that it can.
 fn cost(v: &View, run: &Run, s: &Step) -> Result<(u64, bool), Fault> {
     const LATELY: usize = 10;
-    let most = s.most(run.limits.cost());
+    let most = match &s.agent {
+        // An agent stops at what its step or the run may cost.
+        Some(a) => crate::definition::Limits { dollars: a.dollars, ..run.limits.clone() }.cost().min(run.limits.cost()),
+        None => s.most(),
+    };
     if most == 0 {
         return Ok((0, false));
     }

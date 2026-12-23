@@ -1,13 +1,15 @@
+use agents::talk::Minds;
 use files::store::Files;
 use githost::Host;
 use kernel::log::sha256_hex;
 use kernel::op::ACCOUNTS;
 use kernel::{Engine, Fault};
+use models::Providers;
 use network::Internet;
 use server::front::Front;
 use server::mail::Post;
 use server::{doors, git, http, now, upkeep};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -43,8 +45,11 @@ PUBLIC_URL's, because previews run code that nobody has reviewed. http://{}.loca
 PEER_URL is where other servers of the same Plumbline reach this one, such as http://10.0.0.3:8080. It is
 needed as soon as there are several, so that a visitor of a preview can come to any of them.
 
-REACH_INSIDE lists host names in this server's own network that workflows may call if they say so,
-separated by commas. They can reach none otherwise.";
+REACH_INSIDE lists host names in this server's own network, separated by commas. Workflows may call
+them if they say so, and a model of your own can be served there. Nothing else inside is reached.
+
+Keys of model providers are not set here. Someone who manages the organization enters them under
+Agents, Models.";
 
 fn engine(files: &str, url: &str) -> Result<Arc<Engine>, String> {
     let database = std::env::var("DATABASE_URL").map_err(|_| format!("DATABASE_URL is not set.\n\n{HELP}"))?;
@@ -53,14 +58,15 @@ fn engine(files: &str, url: &str) -> Result<Arc<Engine>, String> {
     let front = Front::new(url, &keys)?;
     let vault = Vault::new(keys).ok_or("There is no key for secrets.")?;
     let inside = std::env::var("REACH_INSIDE").unwrap_or_default();
-    let inside = inside.split(',').map(|h| h.trim().to_owned()).filter(|h| !h.is_empty()).collect();
+    let inside: BTreeSet<String> = inside.split(',').map(|h| h.trim().to_owned()).filter(|h| !h.is_empty()).collect();
+    let minds = Minds(Arc::new(Providers::new(inside.clone())));
     let outside = Outside(Arc::new(Internet::new(inside)));
     let files = Files::directory(files.as_ref()).map_err(|e| format!("Cannot use {files} for files: {e}"))?;
     let set = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
     // Every name under localhost is this machine, so previews work there without being set up.
     let near = url.strip_prefix("http://localhost").map(|port| format!("http://{{}}.localhost{port}"));
     let doors = doors::Doors::new(set("PREVIEW_URL").or(near).as_deref(), set("PEER_URL"))?;
-    Ok(Arc::new(app::engine(Arc::new(store), files).with(front).with(vault).with(outside).with(doors)))
+    Ok(Arc::new(app::engine(Arc::new(store), files).with(front).with(vault).with(outside).with(minds).with(doors)))
 }
 
 fn secret_keys(files: &Path) -> Result<Vec<[u8; 32]>, String> {
