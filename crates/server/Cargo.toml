@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 kernel.workspace = true
 app.workspace = true
+files.workspace = true
 access.workspace = true
 store-pg.workspace = true
 serde.workspace = true
@@ -18,8 +19,11 @@ serde_json.workspace = true
 axum.workspace = true
 tokio.workspace = true
 tokio-stream.workspace = true
+tokio-util.workspace = true
 tower-http.workspace = true
 getrandom.workspace = true
 
 [dev-dependencies]
 sim.workspace = true
+tower.workspace = true
+sha2.workspace = true
