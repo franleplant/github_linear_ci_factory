@@ -180,11 +180,14 @@ const NOT_YET: &[(&str, &str)] = &[
     ("tickets.hand_back", "needs a pull request, and there are none yet"),
     ("checks.report", "needs a repository with files in it, and guides push nothing"),
     ("pulls.approve", "needs a change by someone else, and only one person is here"),
+    ("flags.get", "needs an agent that did something odd, and guides have no model"),
     ("queue.allow_try", "needs a change that failed too often, and nothing fails here"),
     ("queue.let_cases_go", "needs a test that failed and is gone, and nothing fails here"),
     ("programs.remove", "needs a connected program, and guides connect none"),
     ("search.ask", "needs a model, and guides connect none"),
     ("search.answer", "needs a question that was asked"),
+    ("search.suggest", "needs a model, and guides connect none"),
+    ("search.suggestion", "needs a suggestion that was asked for"),
     ("tickets.guidance", "needs a repository with files in it, and guides push nothing"),
 ];
 

@@ -175,13 +175,15 @@ export function Said(p: {
   text: string;
   /** Where addresses in it lead, for text that is a file next to other files. */
   resolve?: Resolve;
+  /** Each line stays a line, for messages and comments: people write them as they should look. */
+  lines?: boolean;
 }) {
   const kinds = useKinds();
   const pictures = [...useEmoji().keys()];
   const plugins = useMemo(() => [remarkGfm, headings, linkReferences(kinds, new Set(pictures))], [kinds.map((k) => k.kind).join(), pictures.join()]);
   return (
     <Around value={p.resolve ? { kinds, resolve: p.resolve } : { kinds }}>
-      <div className="said">
+      <div className="said" data-lines={p.lines}>
         <Markdown remarkPlugins={plugins} components={components}>
           {p.text}
         </Markdown>
