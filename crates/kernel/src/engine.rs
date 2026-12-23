@@ -8,7 +8,8 @@ use crate::op::{Fault, OpInfo, RefusalCode, Registry, Run};
 use crate::outbox::{self, Effect};
 use crate::service::Services;
 use crate::store::{Commit, Heard, Store, StoreError};
-use crate::tx::{State, Tx, View};
+use crate::tx::{HEAD, Happened, State, Tx, View};
+use crate::watch::Footprint;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -58,6 +59,40 @@ struct Done {
     events: Vec<Event>,
 }
 
+/// What [`Engine::answer`] found.
+#[derive(Clone, Debug)]
+pub struct Answered {
+    pub output: Value,
+    /// The log position it is about.
+    pub seq: u64,
+    /// The version of the state it is about, for [`Engine::written`].
+    pub version: u64,
+    pub from: Footprint,
+}
+
+/// What [`Engine::written`] found.
+#[derive(Clone, Debug, Default)]
+pub struct Written {
+    /// The version of the state now.
+    pub version: u64,
+    /// Nothing if it was too long ago to tell.
+    pub keys: Option<Vec<Vec<u8>>>,
+}
+
+/// What [`Engine::tell`] found.
+#[derive(Clone, Debug)]
+pub struct Told {
+    pub happened: Vec<Happened>,
+    /// For each of those who asked, the numbers of what they can see in `happened`.
+    pub shown: Vec<Vec<usize>>,
+    /// The position reached.
+    pub at: u64,
+    /// There may be more after it.
+    pub more: bool,
+    /// Someone's membership, token or access may have changed.
+    pub access_changed: bool,
+}
+
 /// How many commands may share one commit.
 const BATCH: usize = 256;
 /// How far reactions may set off further reactions.
@@ -93,7 +128,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 fn head(state: &State) -> Result<Head, Fault> {
-    Ok(state.get_raw(&encode("head"))?.map(|b| serde_json::from_slice(&b)).transpose()?.unwrap_or_default())
+    Ok(state.get_raw(&encode(HEAD))?.map(|b| serde_json::from_slice(&b)).transpose()?.unwrap_or_default())
 }
 
 /// What a run learned from one request that it had not before.
@@ -119,11 +154,11 @@ impl Learned {
     }
 }
 /// Told to whoever asked, also when nothing is committed.
-type Told = Arc<Mutex<Learned>>;
+type Noted = Arc<Mutex<Learned>>;
 
 /// Runs `f`, and notes what the run asking learned from it, in the same commit as what it did with
 /// it.
-fn noticing(tx: &mut Tx, told: &Told, f: impl FnOnce(&mut Tx) -> Result<Value, Fault>) -> Result<Value, Fault> {
+fn noticing(tx: &mut Tx, told: &Noted, f: impl FnOnce(&mut Tx) -> Result<Value, Fault>) -> Result<Value, Fault> {
     let before = tx.in_untrusted_run();
     let output = f(tx);
     if let Some(run) = tx.actor().run.clone() {
@@ -143,12 +178,12 @@ impl Engine {
         self.services.add(service);
         self
     }
+    /// What was given with [`Engine::with`], for workers.
+    pub fn service<S: Send + Sync + 'static>(&self) -> Result<&S, Fault> {
+        self.services.get()
+    }
     pub fn registry(&self) -> &Registry {
         &self.registry
-    }
-    /// The same service for what runs around the engine, without asking the store.
-    pub fn service<S: Send + Sync + 'static>(&self) -> Option<&S> {
-        self.services.get().ok()
     }
 
     /// Carries out one operation. `now` comes from the caller, in milliseconds since 1970.
@@ -169,7 +204,7 @@ impl Engine {
                 .map(|(output, seq)| Reply { seq, output, events: Vec::new(), repeated: false }),
             Run::Command(f) => {
                 let actor = request.actor.clone();
-                let learned = Told::default();
+                let learned = Noted::default();
                 let told = Arc::clone(&learned);
                 let answer = self.line_up(
                     realm,
@@ -230,7 +265,7 @@ impl Engine {
         if needs_person && !actor.in_person {
             return Err(Fault::needs_person());
         }
-        let (who, learned) = (actor.clone(), Told::default());
+        let (who, learned) = (actor.clone(), Noted::default());
         let told = Arc::clone(&learned);
         let all = move |tx: &mut Tx| {
             access::may_run(tx.state, tx.actor(), name)?;
@@ -260,12 +295,24 @@ impl Engine {
         realm: &str,
         actor: Actor,
         now: u64,
-        mut f: impl FnMut(&View) -> Result<T, Fault>,
+        f: impl FnMut(&View) -> Result<T, Fault>,
     ) -> Result<(T, u64), Fault> {
+        self.look_at(realm, actor, now, f, |_, _| ()).map(|(seen, seq, ())| (seen, seq))
+    }
+    /// The same, and `after` is given the version that was looked at and all that was read.
+    fn look_at<T, U: Default>(
+        &self,
+        realm: &str,
+        actor: Actor,
+        now: u64,
+        mut f: impl FnMut(&View) -> Result<T, Fault>,
+        after: impl Fn(u64, State) -> U,
+    ) -> Result<(T, u64, U), Fault> {
+        let mut kept = U::default();
         let mut result = Err(Fault::Broken("the store did not read".into()));
         let mut learned = Learned::default();
         self.store.read(realm, &mut |snapshot| {
-            let state = State::new(snapshot, &self.services);
+            let state = State::new(realm, snapshot, &self.services);
             result = head(&state).and_then(|h| {
                 let view = View::new(&state, &self.registry, actor.clone(), now.max(h.clock))?;
                 let before = view.in_untrusted_run();
@@ -273,10 +320,35 @@ impl Engine {
                 learned = Learned::from(&view, before);
                 Ok((seen?, h.seq))
             });
+            kept = after(snapshot.version(), state);
             Ok(())
         })?;
         self.remember(realm, &actor, learned, now)?;
-        result
+        result.map(|(seen, seq)| (seen, seq, kept))
+    }
+    /// The answer to something that changes nothing, and what it was made from, so that whoever
+    /// shows it knows when to ask again. See [`crate::watch`].
+    pub fn answer(&self, realm: &str, actor: Actor, op: &str, input: &Value, now: u64) -> Result<Answered, Fault> {
+        let not_a_question = || Fault::invalid(format!("{op} is not something to read."));
+        let op = self.registry.ops.get(op).ok_or_else(not_a_question)?;
+        let Run::Query(f) = op.run else { return Err(not_a_question()) };
+        op.belongs_in(realm)?;
+        let ask = |view: &View| {
+            access::may_run(view.state, view.actor(), op.name)?;
+            f(view, input.clone())
+        };
+        let from = |version, state: State| (version, state.into_footprint());
+        let (output, seq, (version, from)) = self.look_at(realm, actor, now, ask, from)?;
+        Ok(Answered { output, seq, version, from })
+    }
+    /// What was written to an organization's state after version `since`.
+    pub fn written(&self, realm: &str, since: u64) -> Result<Written, Fault> {
+        let mut found = Written::default();
+        self.store.read(realm, &mut |s| {
+            found = Written { version: s.version(), keys: s.written(since)? };
+            Ok(())
+        })?;
+        Ok(found)
     }
 
     /// The member and limits behind an access token, if it is good (ACC-6).
@@ -346,7 +418,7 @@ impl Engine {
             Box::new(move |engine, state, head, log| {
                 access::may_run(state, &actor, name)?;
                 access::may_change(state, &actor, name)?;
-                let f = |tx: &mut Tx| noticing(tx, &Told::default(), f);
+                let f = |tx: &mut Tx| noticing(tx, &Noted::default(), f);
                 engine.commit(name, actor, now, state, head, log, false, f)
             }),
         )
@@ -418,6 +490,59 @@ impl Engine {
         Ok(self.store.realms()?)
     }
 
+    /// What happened, for several people at once: each with the last position they know of, who see
+    /// what they can see now. One read of the log serves all of them.
+    pub fn tell(&self, realm: &str, who: &[(Actor, u64)], limit: usize, now: u64) -> Result<Told, Fault> {
+        let mut told = Err(Fault::Broken("the store did not read".into()));
+        let mut learned = Vec::new();
+        let from = who.iter().map(|(_, after)| *after).min().unwrap_or(0);
+        self.store.read(realm, &mut |snapshot| {
+            let state = State::new(realm, snapshot, &self.services);
+            told = (|| {
+                let now = now.max(head(&state)?.clock);
+                let records = snapshot.log(from, limit)?;
+                let (at, more) = (records.last().map_or(from, |r| r.seq), records.len() == limit);
+                let about_access = |op: &str| ["access.", "member.", "scim."].iter().any(|a| op.starts_with(a));
+                let access_changed = records.iter().any(|r| about_access(&r.op));
+                let happened: Vec<Happened> = records.into_iter().flat_map(Happened::all).collect();
+                let mut shown = Vec::new();
+                for (actor, after) in who {
+                    let view = View::new(&state, &self.registry, actor.clone(), now)?;
+                    let before = view.in_untrusted_run();
+                    let mut theirs = Vec::new();
+                    for (n, h) in happened.iter().enumerate() {
+                        if h.seq > *after && view.shows(&h.event.scope)? {
+                            theirs.push(n);
+                        }
+                    }
+                    shown.push(theirs);
+                    learned.push((actor, Learned::from(&view, before)));
+                }
+                Ok(Told { happened, shown, at, more, access_changed })
+            })();
+            Ok(())
+        })?;
+        for (actor, learned) in learned {
+            self.remember(realm, actor, learned, now)?;
+        }
+        told
+    }
+
+    /// Shows `see` every value that an organization has stored, as they were at one moment. Only for
+    /// looking after storage: what it reads must not be shown to anyone.
+    pub fn each_value(&self, realm: &str, see: &mut dyn FnMut(&[u8])) -> Result<(), Fault> {
+        self.store.read(realm, &mut |snapshot| {
+            let mut after: Option<Vec<u8>> = None;
+            loop {
+                let pairs = snapshot.pass(after.as_deref(), 1000)?;
+                pairs.iter().for_each(|(_, value)| see(value));
+                let Some((last, _)) = pairs.into_iter().last() else { return Ok(()) };
+                after = Some(last);
+            }
+        })?;
+        Ok(())
+    }
+
     /// Calls `heard` when it is worth looking at an organization again. See [`Store::listen`].
     pub fn listen(&self, heard: Heard) {
         self.store.listen(heard);
@@ -468,7 +593,7 @@ impl Engine {
         let mut batch = Some(batch);
         let mut answers = Vec::new();
         let done = self.store.transact(realm, &mut |snapshot| {
-            let state = State::new(snapshot, &self.services);
+            let state = State::new(realm, snapshot, &self.services);
             let mut head = match head(&state) {
                 Ok(h) => Head { realm: realm.to_owned(), ..h },
                 Err(Fault::Store(e)) => return Err(e),
@@ -503,7 +628,7 @@ impl Engine {
         state: &State,
         head: &mut Head,
         log: &mut Vec<LogRecord>,
-        told: &Told,
+        told: &Noted,
     ) -> Answer {
         let Request { actor, input, key, expect, preview, .. } = request;
         access::may_run(state, &actor, op.name)?;
@@ -566,7 +691,7 @@ impl Engine {
         let next =
             Head { seq: head.seq + 1, hash: String::new(), clock: now.max(head.clock), realm: head.realm.clone() };
         let view = View::new(state, &self.registry, actor.clone(), next.clock)?;
-        let mut tx = Tx::new(view, &next.realm, next.seq);
+        let mut tx = Tx::new(view, next.seq);
         let output = f(&mut tx)?;
         let mut from = 0;
         for depth in 0.. {
@@ -602,7 +727,7 @@ impl Engine {
         };
         record.hash = record.compute_hash()?;
         *head = Head { hash: record.hash.clone(), ..next };
-        state.put_raw(encode("head"), Some(serde_json::to_vec(&*head)?));
+        state.put_raw(encode(HEAD), Some(serde_json::to_vec(&*head)?));
         state.accept();
         log.push(record);
         Ok(Reply { seq, output, events, repeated: false })

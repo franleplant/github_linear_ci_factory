@@ -4,10 +4,8 @@ use app::Ssh;
 use code::mirror::Mirroring;
 use files::store::Files;
 use githost::Host;
-use kernel::log::sha256_hex;
-use kernel::op::ACCOUNTS;
+use kernel::Engine;
 use kernel::store::StoreError;
-use kernel::{Engine, Fault};
 use models::Providers;
 use network::{Internet, Reading, ToGit};
 use server::advisories::{Advisories, Place};
@@ -17,18 +15,17 @@ use server::mail::Post;
 use server::mirror::{Mirrors, Sealed};
 use server::ssh::{self, HostKey};
 use server::stop::{self, Stop};
-use server::{backup, git, http, lfs, now, s3, signing, upkeep};
+use server::{auth, backup, git, http, lfs, now, s3, signing, upkeep};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
-use store_pg::PgStore;
 use store_pg::release::{self, Present};
+use store_pg::{PgIndex, PgStore};
 use workflows::outside::Outside;
 use workflows::vault::Vault;
 
 const HELP: &str = "\
-server init --org NAME --owner NAME   Create an organization and print the owner's first access token.
 server serve [--listen ADDRESS] [--web DIR] [--files DIR] [--copies DIR]
              [--signing-key FILE] [--ssh ADDRESS] [--ssh-name NAME]
                                     Serve Plumbline. The address is 127.0.0.1:8080 if left out.
@@ -37,6 +34,9 @@ server backup --to DIR [--keep N] [--files DIR]
 server restore --from DIR [--files DIR]
                                     Bring one backup into an empty database. DIR is the folder of that one.
 server check [--files DIR]          Read everything back, and say whether anything was altered or is damaged.
+
+To set up a new Plumbline, open it in a browser. You create your account and then your organization,
+which you own.
 
 --files is where code, recordings and other files are kept: plumbline-files if left out. Several
 servers can share one directory. --copies is where this server keeps working copies of repositories,
@@ -60,7 +60,8 @@ PUBLIC_URL is where people reach Plumbline, such as https://plumbline.example. I
 except for localhost, because browsers only allow passkeys there. http://localhost:PORT if left out.
 
 SMTP_URL and MAIL_FROM say how mail is sent, such as smtps://user:password@smtp.example and
-plumbline@example.com. Without them mail is printed here, or written to the directory MAIL_DIR.
+plumbline@example.com. Without them mail is printed here, also the codes that people need to create an
+account, or written to the directory MAIL_DIR.
 
 SECRETS_KEY seals the secrets that Plumbline has to be able to read again, of workflows and of signing in:
 64 hexadecimal digits, the same on every server. To change it, put the new one first and the old one after
@@ -93,7 +94,7 @@ fn database() -> Result<(PgStore, String), String> {
     Ok((store, url))
 }
 /// The database, for as long as no other release needs it.
-fn enter() -> Result<(PgStore, Present), String> {
+fn enter() -> Result<((PgStore, String), Present), String> {
     let (store, url) = database()?;
     let waiting = |n| println!("Waiting for {n} of an older release to stop.");
     let replaced = |why| {
@@ -104,7 +105,7 @@ fn enter() -> Result<(PgStore, Present), String> {
     let present = present.map_err(|e| match e {
         StoreError::Unavailable(why) | StoreError::Unknown(why) => why,
     })?;
-    Ok((store, present))
+    Ok(((store, url), present))
 }
 fn open_files(files: &str) -> Result<Files, String> {
     match s3::from_settings(setting, &Path::new(files).join("s3"))? {
@@ -115,6 +116,7 @@ fn open_files(files: &str) -> Result<Files, String> {
 
 fn engine(
     store: PgStore,
+    database: &str,
     files: &str,
     url: &str,
     key: Option<&str>,
@@ -122,14 +124,19 @@ fn engine(
     post: Arc<Post>,
 ) -> Result<(Engine, Files), String> {
     let keys = secret_keys(files.as_ref())?;
-    let front = Front::new(url, &keys)?;
+    let mut front = Front::new(url, &keys)?;
+    front.prints_mail = matches!(*post, Post::Print);
     let vault = Vault::new(keys).ok_or("There is no key for secrets.")?;
     let minds = Minds(Arc::new(Providers::new(reach_inside())));
     let outside = Outside(Arc::new(Internet::new(reach_inside())));
     let mirroring = Mirroring { seals: Arc::new(Sealed(vault.clone())), local: url.starts_with("http://") };
     let signing = signing::open(&key.map_or_else(|| Path::new(files).join("signing-key"), PathBuf::from))?;
     let files = open_files(files)?;
+    let index = find::Indexed(Arc::new(PgIndex::new(
+        PgStore::open(database).map_err(|e| format!("Cannot open the database: {e:?}"))?,
+    )));
     let engine = app::engine(Arc::new(store), files.clone())
+        .with(index)
         .with(front)
         .with(vault)
         .with(outside)
@@ -184,29 +191,6 @@ fn kept_key(at: &Path) -> std::io::Result<String> {
     std::fs::read_to_string(at)
 }
 
-fn init(org: &str, owner: &str, files: &str) -> Result<(), String> {
-    let mut random = [0; 32];
-    getrandom::fill(&mut random).map_err(|e| e.to_string())?;
-    let secret: String = random.iter().map(|b| format!("{b:02x}")).collect();
-    let (name, owner, hash) = (org.to_owned(), owner.to_owned(), sha256_hex(secret.as_bytes()));
-    let found = move |tx: &mut kernel::Tx| {
-        Ok(access::found(tx, &name, &owner, access::members::Founder::Token(hash))?.id.into())
-    };
-    if !access::members::Handle::fits(org) || org == ACCOUNTS {
-        return Err(
-            "The name is used in addresses: lower-case letters, digits and dashes, starting with a letter.".into()
-        );
-    }
-    let (store, _present) = enter()?;
-    let (engine, _) = engine(store, files, "http://localhost", None, Ssh(None), Arc::new(Post::Print))?;
-    engine.system(org, "org.found", now(), found).map_err(|e| match e {
-        Fault::Refused(r) => r.message,
-        other => format!("{other:?}"),
-    })?;
-    println!("{secret}");
-    Ok(())
-}
-
 fn back_up(to: &str, keep: Option<&str>, files: &str) -> Result<(), String> {
     let keep = keep.map(|n| n.parse().ok().filter(|n| *n > 0).ok_or("--keep is a number, 1 or more.")).transpose()?;
     let (folder, about, copied) = backup::make(&database()?.0, &open_files(files)?, to.as_ref(), now())?;
@@ -224,7 +208,7 @@ fn back_up(to: &str, keep: Option<&str>, files: &str) -> Result<(), String> {
     Ok(())
 }
 fn restore(from: &str, files: &str) -> Result<(), String> {
-    let (store, _present) = enter()?;
+    let ((store, _), _present) = enter()?;
     let about = backup::restore(&store, &open_files(files)?, from.as_ref())?;
     for o in about.organizations {
         println!("{} is back up to position {}.", o.name, o.position);
@@ -280,10 +264,11 @@ fn serve(s: Serve) -> Result<(), String> {
     let post = Arc::new(post);
     let address: Arc<str> = url.trim_end_matches('/').into();
     let told = door.as_ref().map_or(Ssh(None), |(at, key)| key.told(s.ssh_name.unwrap_or(at)));
-    let (store, _present) = enter()?;
-    let (engine, kept) = engine(store, files, &url, s.signing_key, told, Arc::clone(&post))?;
+    let ((store, database), _present) = enter()?;
+    let (engine, kept) = engine(store, &database, files, &url, s.signing_key, told, Arc::clone(&post))?;
     let (health, stop) = (Health::default(), Stop::default());
     let engine = Arc::new(engine.with(health.clone()));
+    let is_new = auth::is_new(&engine).map_err(|e| format!("Cannot read the database: {e:?}"))?;
     let host = Host::new(Arc::clone(&engine), copies.as_ref());
     let host = Arc::new(host.map_err(|e| format!("Cannot use {copies} for working copies: {e}"))?);
     let local = url.starts_with("http://");
@@ -313,6 +298,9 @@ fn serve(s: Serve) -> Result<(), String> {
             ssh::serve(stop.clone().asked(), listener, engine, host, address, key).await.map_err(|e| e.to_string())
         };
         println!("Plumbline is at {url}");
+        if is_new {
+            println!("Nobody uses it yet. Open it to create your account and your organization.");
+        }
         let by_web = async {
             axum::serve(listener, app).with_graceful_shutdown(stop.clone().asked()).await.map_err(|e| e.to_string())
         };
@@ -341,9 +329,8 @@ fn main() -> ExitCode {
     let option = |name: &str| options.get(name).copied();
     let copies = option("--copies").unwrap_or("plumbline-copies");
     let files = option("--files").unwrap_or("plumbline-files");
-    let result = match (args.first().map(String::as_str), option("--org"), option("--owner")) {
-        (Some("init"), Some(org), Some(owner)) => init(org, owner, files),
-        (Some("serve"), ..) => serve(Serve {
+    let result = match args.first().map(String::as_str) {
+        Some("serve") => serve(Serve {
             listen: option("--listen").unwrap_or("127.0.0.1:8080"),
             web: option("--web").map(Into::into),
             files,
@@ -352,15 +339,15 @@ fn main() -> ExitCode {
             ssh: option("--ssh"),
             ssh_name: option("--ssh-name"),
         }),
-        (Some("backup"), ..) => match option("--to") {
+        Some("backup") => match option("--to") {
             Some(to) => back_up(to, option("--keep"), files),
             None => Err("Say where to with --to DIR.".into()),
         },
-        (Some("restore"), ..) => match option("--from") {
+        Some("restore") => match option("--from") {
             Some(from) => restore(from, files),
             None => Err("Say which backup with --from DIR.".into()),
         },
-        (Some("check"), ..) => check(files),
+        Some("check") => check(files),
         _ => Err(HELP.into()),
     };
     match result {

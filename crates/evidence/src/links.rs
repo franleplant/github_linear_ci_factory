@@ -43,6 +43,13 @@ pub struct Criterion {
     pub text: String,
 }
 
+/// Whose evidence counts for an unfinished ticket.
+pub struct Counting {
+    pub criteria: Vec<Criterion>,
+    /// The subjects of its pull requests that are open, or merged since it was last reopened.
+    pub changes: Vec<String>,
+}
+
 /// What a change does, for rules that ask for evidence of some changes only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -85,6 +92,19 @@ pub struct Affected {
     pub why: String,
 }
 
+/// Code that the repository marks as critical and that a change adds to, alters or takes away.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Marked {
+    pub path: String,
+    /// What is marked, if it is a name.
+    pub name: Option<String>,
+    /// From one to another, both included. The whole file, if absent.
+    pub lines: Option<(u32, u32)>,
+    /// None of it is left, and the lines are those it had before.
+    pub gone: bool,
+    pub why: String,
+}
+
 type Answer<T> = Result<T, Fault>;
 /// The name of a test, and who set it aside and why.
 type SetAside = (String, Said);
@@ -104,6 +124,8 @@ pub struct Links {
     /// The subjects of pull requests that address a ticket and are open or merged, as far as the
     /// reader may see them.
     pub addressing: fn(&View, &str) -> Answer<Vec<String>>,
+    /// Whose evidence counts for a ticket. Nothing once it is finished.
+    pub counting: fn(&View, &str) -> Answer<Option<Counting>>,
     /// The subjects of open pull requests in a repository.
     pub open: fn(&View, &str) -> Answer<Vec<String>>,
     /// The acceptance criteria a pull request addresses.
@@ -114,6 +136,8 @@ pub struct Links {
     pub set_aside: fn(&View, &str) -> Answer<Vec<SetAside>>,
     /// What the rules of the branch it goes into ask of its evidence (EV-21).
     pub demands: fn(&View, &Change) -> Answer<Vec<Demand>>,
+    /// Critical code that a change touches, by the marks on the branch it goes into (CODE-17).
+    pub marked: fn(&View, &Change) -> Answer<Vec<Marked>>,
     /// The owners of these paths, by name.
     pub owners: fn(&View, &Change, &[String]) -> Answer<Vec<Affected>>,
     /// What a pull request still needs may have changed.

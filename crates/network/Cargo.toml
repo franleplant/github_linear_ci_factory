@@ -10,4 +10,4 @@ workspace = true
 
 [dependencies]
 workflows.workspace = true
-ureq.workspace = true
+ureq = { workspace = true, features = ["platform-verifier"] }

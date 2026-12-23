@@ -470,7 +470,7 @@ It answers:
 ```sh
 plumbline code create web --description "The shop's website" --visibility private
 REPO=$(plumbline code create web --visibility private --only id)
-WEB=$(plumbline code create web --visibility private --only id)
+plumbline code create shop
 ```
 
 ## New release
@@ -1516,6 +1516,7 @@ It answers:
 
 ```sh
 plumbline code repository web
+SHOP=$(plumbline code repository shop --only id)
 ```
 
 ## Restore repository
@@ -1752,6 +1753,7 @@ It answers:
 ```sh
 plumbline code set-rule web '{"pattern": "main", "checks": ["test"], "approvals": 2, "report_only": true}' --id $RULE
 RULE=$(plumbline code set-rule web '{"pattern": "main", "checks": ["test"], "approvals": 1}' --only id)
+plumbline code set-rule web '{"pattern": "main", "queue": true, "checks": ["test"]}'
 ```
 
 ## Change visibility

@@ -4,13 +4,15 @@
 //! server needs to be the leader. A server that dies loses its connection, and with it the lock.
 
 mod bell;
+mod index;
 mod known;
 pub mod release;
 pub mod save;
 
 use bell::Bell;
+pub use index::PgIndex;
 use kernel::log::LogRecord;
-use kernel::store::{Decide, Heard, Look, Pairs, Snapshot, Store, StoreError};
+use kernel::store::{Decide, Heard, Look, Pairs, REMEMBERED, Snapshot, Store, StoreError};
 use known::Known;
 use postgres::types::ToSql;
 use postgres::{Client, Config, NoTls, SimpleQueryMessage, Statement};
@@ -30,9 +32,6 @@ pub struct PgStore {
 /// How much a server remembers of what it read, in all, and of how many organizations at once.
 const REMEMBER: usize = 256 << 20;
 const ORGANIZATIONS: usize = 64;
-/// For how many commits it is written down which keys they changed. A server that was away for
-/// longer forgets what it knew.
-const CHANGES: i64 = 1000;
 
 /// How many connections one server uses at most, apart from two for [`Bell`]. Postgres allows 100
 /// in all if nobody changed that.
@@ -242,24 +241,25 @@ impl<'a> Reader<'a> {
         if from >= self.version {
             return Ok(());
         }
-        let missed = self.version - from;
-        let rows = if missed <= CHANGES.unsigned_abs() {
-            let (from, to) = (from.cast_signed(), self.version.cast_signed());
-            self.rows(
-                "select keys from change where realm = $1 and version > $2 and version <= $3",
-                &[&self.realm, &from, &to],
-            )?
-        } else {
-            vec![]
-        };
+        let rows = self.changes(from)?;
         let mut known = self.known();
         // Someone else may have caught up meanwhile, and then knows at least as much.
         if known.at() == from {
-            let all = rows.len() as u64 == missed;
+            let all = rows.len() as u64 == self.version - from;
             let keys: Vec<Vec<&[u8]>> = rows.iter().map(|r| r.get(0)).collect();
             known.catch_up(all.then(|| keys.iter().flatten().copied()), self.version);
         }
         Ok(())
+    }
+    /// What each commit after version `from` wrote. Fewer rows than commits if it is too long ago.
+    fn changes(&self, from: u64) -> Result<Vec<postgres::Row>, StoreError> {
+        if from >= self.version || self.version - from > REMEMBERED {
+            return Ok(vec![]);
+        }
+        self.rows(
+            "select keys from change where realm = $1 and version > $2 and version <= $3",
+            &[&self.realm, &from.cast_signed(), &self.version.cast_signed()],
+        )
     }
     fn rows(&self, sql: &'static str, with: &[&(dyn ToSql + Sync)]) -> Result<Vec<postgres::Row>, StoreError> {
         let mut client = self.client.borrow_mut();
@@ -324,6 +324,13 @@ impl Snapshot for Reader<'_> {
         self.known().learn_scan(prefix, after, limit, &pairs, self.version);
         Ok(pairs)
     }
+    fn pass(&self, after: Option<&[u8]>, limit: usize) -> Result<Pairs, StoreError> {
+        let rows = self.rows(
+            "select key, value from pair where realm = $1 and key > $2 order by key limit $3",
+            &[&self.realm, &after.unwrap_or_default(), &count(limit)],
+        )?;
+        Ok(rows.iter().map(|r| (r.get(0), r.get(1))).collect())
+    }
     fn log(&self, after: u64, limit: usize) -> Result<Vec<LogRecord>, StoreError> {
         let after = i64::try_from(after).unwrap_or(i64::MAX);
         let rows = self.rows(
@@ -333,6 +340,14 @@ impl Snapshot for Reader<'_> {
         rows.iter()
             .map(|r| serde_json::from_str(r.get(0)).map_err(|e| StoreError::Unavailable(e.to_string())))
             .collect()
+    }
+    fn version(&self) -> u64 {
+        self.version
+    }
+    fn written(&self, since: u64) -> Result<Option<Vec<Vec<u8>>>, StoreError> {
+        let rows = self.changes(since)?;
+        let all = rows.len() as u64 == self.version.saturating_sub(since);
+        Ok(all.then(|| rows.iter().flat_map(|r| r.get::<_, Vec<Vec<u8>>>(0)).collect()))
     }
 }
 
@@ -381,7 +396,7 @@ impl Store for PgStore {
                  noted as (insert into change values ($1, $5, $2::bytea[] || $3::bytea[])),
                  old as (delete from change where realm = $1 and version <= $5 - $6)
                  insert into log select $1, seq, record::jsonb from unnest($7::bigint[], $8::text[]) as r (seq, record)",
-                &[&realm, &gone, &keys, &values, &to.cast_signed(), &CHANGES, &seqs, &texts],
+                &[&realm, &gone, &keys, &values, &to.cast_signed(), &REMEMBERED.cast_signed(), &seqs, &texts],
             )?;
             // If the connection drops here, it may or may not have been committed.
             client.batch_execute("commit").map_err(|e| match e.code() {

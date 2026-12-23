@@ -2,7 +2,7 @@
 
 Everything Plumbline does works on your own machines. It contacts nothing outside except what you connect: your mail server, model providers, other services your workflows call, and the public lists of known vulnerabilities, which `ADVISORIES=off` turns off. While it is installed, the packages it is built from are fetched.
 
-`plumbline --help` explains every setting. Here is how to install it, keep it safe, and what to do when something breaks. `scripts/check.sh install` does most of this page with a new installation, so that the page stays true. It runs on main after landing and stops no merge, so whoever changes the images, the settings or this page looks at its result afterwards.
+`plumbline --help` explains every setting. Here is how to install it, keep it safe, and what to do when something breaks. `scripts/check.sh install` does most of this page with a new installation, so that the page stays true. It needs Docker and only runs when named, so name it after changing the images, the settings or this page.
 
 ## On one machine
 
@@ -14,10 +14,9 @@ cd plumbline/deploy
 cp example.env .env        # then fill it in
 mkdir -p backups && sudo chown 10001 backups
 docker compose up --detach --build --wait
-docker compose exec server plumbline init --org acme --owner "Your name"
 ```
 
-The last command prints your access token. Open the address you set as `PUBLIC_URL` and sign in to `acme` with it. The certificate is made by itself if the machine can be reached from the internet. In a closed network, add `tls internal` to `deploy/Caddyfile`, or `tls` with the files of a certificate of your own.
+Then open the address you set as `PUBLIC_URL`. You create your account there, and your organization, which you own. Do it right away, because whoever comes first can. Without a mail server, the code to sign up with is printed: `docker compose logs server`. The certificate is made by itself if the machine can be reached from the internet. In a closed network, add `tls internal` to `deploy/Caddyfile`, or `tls` with the files of a certificate of your own.
 
 Repositories are cloned over HTTPS, or over SSH at port 2222. Set `SSH_PORT` to change that.
 

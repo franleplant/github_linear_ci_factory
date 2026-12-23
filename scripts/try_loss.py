@@ -17,7 +17,7 @@ import threading
 import time
 from pathlib import Path
 
-from try_install import SETTINGS, TOP, Working, ask, check, once
+from try_install import SETTINGS, TOP, Working, ask, check, once, set_up
 
 NAME = "plumbline-loss"
 SERVER = f"""
@@ -139,7 +139,6 @@ class Machines:
 
     def servers(self) -> str:
         """Starts both with the same keys, and returns the owner's access token."""
-        token = self.compose("run", "--rm", "-T", "server1", "init", "--org", "try", "--owner", "Owner").splitlines()[-1]
         self.compose("up", "-d", "--wait", "server1")
         self.compose("create", "server2")
         for key in ("signing-key", "ssh-host-key"):
@@ -147,7 +146,7 @@ class Machines:
             pipe = f"docker cp -a {NAME}-server1-1:{at} - | docker cp -a - {NAME}-server2-1:{Path(at).parent}"
             subprocess.run(["bash", "-o", "pipefail", "-c", pipe], check=True, stderr=subprocess.DEVNULL)
         self.compose("up", "-d", "--wait", "server2", "proxy")
-        return token
+        return set_up(lambda: self.compose("logs", "--no-log-prefix", "server1", "server2"))
 
 
 def keep(token: str, text: str) -> str:

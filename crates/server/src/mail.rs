@@ -150,7 +150,7 @@ fn update_words(u: &Update) -> (String, String) {
     let team = one_line(&u.team);
     (format!("{team} has news about: {title}"), format!("What you sent to {team} {news}.\n\n{title}\n\n--\n{end}"))
 }
-fn one_line(s: &str) -> String {
+pub(crate) fn one_line(s: &str) -> String {
     s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect()
 }
 
@@ -172,12 +172,13 @@ pub fn work(engine: &Engine, realm: &str, post: &Post) -> Result<bool, Fault> {
             (u.to, subject, body)
         }))
     })?;
-    Ok(account || ticket)
+    let notice = crate::notices::work(engine, realm, post)?;
+    Ok(account || ticket || notice)
 }
 
 /// Sends the next one of a kind. `write` gives whom it is to, the subject and the text, or
 /// nothing if there is no longer a reason to send it.
-fn send_next(
+pub(crate) fn send_next(
     engine: &Engine,
     realm: &str,
     kind: &str,
@@ -191,7 +192,7 @@ fn send_next(
     let sent = match write(&e)? {
         Some((to, subject, body)) => {
             let sent = post.send(&e.id, &to, &subject, &body);
-            if let Some(h) = engine.service::<Health>() {
+            if let Ok(h) = engine.service::<Health>() {
                 h.went(SENDING, sent.is_ok(), now());
             }
             sent

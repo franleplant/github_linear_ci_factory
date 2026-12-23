@@ -1,0 +1,174 @@
+//! What there is to find. An area that has something to find adds its kind here: when it changes,
+//! and what is written in it. See `find::Sources`.
+
+use ::chat::model::{Decision, Message, Outcome};
+use ::chat::{spot, text};
+use ::code::model::{Repo, RepoState};
+use ::find::{Sources, Thing};
+use ::pulls::Pull;
+use ::pulls::model::Review;
+use kernel::tx::Happened;
+use kernel::*;
+use tickets::documents::Doc;
+use tickets::model::{Note, Ticket};
+use tickets::projects::{Initiative, Project, ProjectState};
+use workflows::model::{Run, Status, Workflow};
+
+const KINDS: &[&str] = &[
+    "ticket",
+    "pull",
+    "message",
+    "decision",
+    "project",
+    "initiative",
+    "document",
+    "run",
+    "workflow",
+    "repo",
+    "member",
+];
+
+pub fn sources() -> Sources {
+    Sources { kinds: KINDS, touched, thing }
+}
+
+/// Every event about one of them changes it. Comments and reviews are events of what they are on.
+fn touched(h: &Happened) -> Vec<String> {
+    let kind = h.event.subject.split(':').next().unwrap_or_default();
+    if KINDS.contains(&kind) { vec![h.event.subject.clone()] } else { vec![] }
+}
+
+fn lines(all: impl IntoIterator<Item = String>) -> String {
+    all.into_iter().filter(|s| !s.trim().is_empty()).collect::<Vec<_>>().join("\n")
+}
+
+fn thing(v: &View, subject: &str) -> Result<Option<Thing>, Fault> {
+    let Some((kind, id)) = subject.split_once(':') else { return Ok(None) };
+    let id = id.to_owned();
+    Ok(match kind {
+        "ticket" => v.get::<Ticket>(&id)?.map(|t| ticket(v, t)).transpose()?,
+        "pull" => {
+            let p = id.parse().ok().map(|id| v.get::<Pull>(&id)).transpose()?.flatten();
+            p.map(|p| pull(v, p)).transpose()?
+        }
+        "message" => spot::message_by_id(v, &id)?.map(|m| message(v, m)).transpose()?.flatten(),
+        "decision" => v.get::<Decision>(&id)?.map(|d| decision(d.at(v.now()))),
+        "project" => v.get::<Project>(&id)?.map(|p| Thing {
+            place: p.scope(),
+            text: lines([p.goal.clone()].into_iter().chain(p.milestones.iter().map(|m| m.name.clone()))),
+            who: p.lead.iter().cloned().chain([p.created_by.member]).collect(),
+            open: Some(!matches!(p.state, ProjectState::Done | ProjectState::Cancelled)),
+            at: p.changed_at,
+            title: p.name,
+        }),
+        "initiative" => v.get::<Initiative>(&id)?.map(|i| Thing {
+            place: i.scope(),
+            text: i.goal,
+            who: vec![i.owner],
+            open: Some(!i.over),
+            at: i.created_at,
+            title: i.name,
+        }),
+        "document" => v.get::<Doc>(&id)?.map(|d| Thing {
+            place: d.place,
+            text: d.text,
+            who: vec![d.created_by.member, d.changed_by.member],
+            open: Some(d.archived_at.is_none()),
+            at: d.changed_at,
+            title: d.title,
+        }),
+        "run" => v.get::<Run>(&id)?.map(|r| Thing {
+            place: r.place.clone(),
+            text: r.note.clone(),
+            who: r.asked_by.iter().cloned().collect(),
+            open: Some(r.ended_at.is_none()),
+            at: r.created_at,
+            title: r.name,
+        }),
+        "workflow" => v.get::<Workflow>(&id)?.filter(|w| w.status != Status::Removed).map(|w| Thing {
+            place: w.place.clone(),
+            text: w.about,
+            who: vec![w.owner],
+            open: None,
+            at: 0,
+            title: w.name,
+        }),
+        "repo" => v.get::<Repo>(&id)?.filter(|r| r.state != RepoState::Deleted).map(|r| Thing {
+            place: r.scope(),
+            text: r.description.clone(),
+            who: vec![r.created_by.member.clone()],
+            open: None,
+            at: r.created_at,
+            title: r.name,
+        }),
+        "member" => v.get::<Member>(&id)?.filter(|m| m.active).map(|m| Thing {
+            place: Scope::org(),
+            text: String::new(),
+            who: vec![],
+            open: None,
+            at: 0,
+            title: m.name,
+        }),
+        _ => None,
+    })
+}
+
+fn ticket(v: &View, t: Ticket) -> Result<Thing, Fault> {
+    let notes = v.list::<Note>(&(&t.id,), None, 100)?.items;
+    let mut all = vec![t.description];
+    all.extend(t.criteria.into_iter().map(|c| c.text));
+    all.extend(t.reason);
+    all.extend(t.labels);
+    all.extend(notes.into_iter().flat_map(|n| [n.progress, n.findings, n.next]));
+    let mut who = vec![t.created_by.member];
+    who.extend(t.assignee);
+    who.extend(t.hold.map(|h| h.holder));
+    let (place, open) = (Scope::team(&t.team), Some(!t.category.is_closed()));
+    Ok(Thing { title: t.title, text: lines(all), place, who, open, at: t.updated_at })
+}
+
+/// How much of a message or a question stands for its title.
+const TITLE: usize = 120;
+
+/// Nothing for what only stands for something else, such as the question of a decision, and for
+/// what is past the time that messages are kept.
+fn message(v: &View, m: Message) -> Result<Option<Thing>, Fault> {
+    let is_itself = m.deleted_by.is_none() && m.decision.is_none() && m.repeats.is_none() && m.shows.is_none();
+    if !is_itself || m.text.trim().is_empty() || !spot::is_kept(v, &m)? {
+        return Ok(None);
+    }
+    Ok(Some(Thing {
+        title: text::excerpt(&m.text, TITLE),
+        place: m.place,
+        text: m.text,
+        who: vec![m.by],
+        open: None,
+        at: m.at,
+    }))
+}
+
+fn decision(d: Decision) -> Thing {
+    let options = d.options.into_iter().flat_map(|o| [o.label, o.consequence]);
+    Thing {
+        title: text::excerpt(&d.question, TITLE),
+        place: d.place,
+        text: lines([d.question, d.comment].into_iter().chain(options)),
+        who: [d.asked_by].into_iter().chain(d.ask).chain(d.closed_by).collect(),
+        open: Some(d.state == Outcome::Open),
+        at: d.closed_at.unwrap_or(d.asked_at),
+    }
+}
+
+fn pull(v: &View, p: Pull) -> Result<Thing, Fault> {
+    let reviews = v.list::<Review>(&(p.id,), None, 200)?.items;
+    let mut who = vec![p.author.member.clone()];
+    who.extend(p.asked_by.clone());
+    who.extend(p.reviewers.iter().filter_map(|a| match &a.who {
+        Subject::Member(m) => Some(m.clone()),
+        Subject::Team(_) => None,
+    }));
+    who.extend(reviews.iter().map(|r| r.by.member.clone()));
+    let text =
+        lines([p.description.clone(), p.from.branch.clone()].into_iter().chain(reviews.into_iter().map(|r| r.text)));
+    Ok(Thing { place: p.scope(), text, who, open: Some(!p.state.is_finished()), at: p.updated_at, title: p.title })
+}

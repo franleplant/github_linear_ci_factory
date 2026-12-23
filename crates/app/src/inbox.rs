@@ -4,17 +4,23 @@
 //! It is heard after the commit, in the order of the log, and what is read here is how things are
 //! now. So where something can be read, it is, and the event only says when to look.
 
+use ::chat::model::{Alert, Channel, Decision, Outcome, Why as Said};
+use ::chat::spot::message_by_id;
+use ::chat::text::excerpt;
 use ::code::packs::fault;
-use ::inbox::model::{Kind, Why};
-use ::inbox::tell::{managers, team};
+use ::inbox::model::{Item, Kind, Why};
+use ::inbox::tell::{managers, team, tell_quietly};
 use ::inbox::{Notice, Sources, news, over, settled, tell};
+use ::pulls::hand::{Handoff, Progress};
 use ::pulls::{Pull, State, change};
 use kernel::tx::Happened;
 use kernel::*;
 use objects::{Source, diff};
 use serde_json::Value;
+use tickets::documents::{Doc, DocEdit};
 use tickets::model::Ticket;
 use tickets::projects::Project;
+use tickets::remarks::DocComment;
 use workflows::model::{Run, RunState, Workflow};
 
 pub fn sources() -> Sources {
@@ -26,7 +32,11 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
     let id = id.to_owned();
     Ok(match kind {
         "ticket" => v.get::<Ticket>(&id)?.map(|t| t.title),
+        "decision" => v.get::<Decision>(&id)?.map(|d| excerpt(&d.question, 120)),
+        "message" => message_by_id(v, &id)?.filter(|m| m.deleted_by.is_none()).map(|m| excerpt(&m.text, 120)),
+        "channel" => v.get::<Channel>(&id)?.map(|c| ::chat::channels::name_for(v, &c)).transpose()?,
         "project" => v.get::<Project>(&id)?.map(|p| p.name),
+        "document" => v.get::<Doc>(&id)?.map(|d| d.title),
         "pull" => id.parse().ok().map(|id| v.get::<Pull>(&id)).transpose()?.flatten().map(|p| p.title),
         "workflow" => v.get::<Workflow>(&id)?.map(|w| w.name),
         "run" => v.get::<Run>(&id)?.map(|r| r.name),
@@ -45,6 +55,7 @@ fn around(v: &View, subject: &str) -> Result<Vec<String>, Fault> {
     let id = id.to_owned();
     Ok(match kind {
         "ticket" => v.get::<Ticket>(&id)?.and_then(|t| t.project).map(|p| format!("project:{p}")).into_iter().collect(),
+        "document" => v.get::<Doc>(&id)?.map(|d| d.place.0).filter(|p| p.starts_with("project:")).into_iter().collect(),
         "run" => v.get::<Run>(&id)?.map(|r| format!("workflow:{}", r.workflow)).into_iter().collect(),
         _ => vec![],
     })
@@ -68,7 +79,10 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     let area = h.event.kind.split('.').next().unwrap_or_default();
     match area {
         "ticket" | "project" => ticket(tx, h),
+        "document" => document(tx, h),
         "pull" => pull(tx, h),
+        "message" | "chat" => said(tx, h),
+        "decision" => decision(tx, h),
         "run" | "workflow" | "test" | "queue" | "agent" => automation(tx, h),
         _ => Ok(()),
     }
@@ -147,8 +161,149 @@ fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         },
         "ticket.blocker_cancelled" => "Something this ticket waited for was cancelled.",
         "ticket.created" => "This ticket was created.",
+        "ticket.submitter_wrote" => {
+            let what = "Whoever sent this ticket from outside added something.";
+            let t = tx.get::<Ticket>(&text(h, "ticket"))?;
+            if let Some(to) = t.and_then(|t| t.hold.map(|h| h.holder).or(t.assignee)) {
+                tell(tx, h, &to, Why::Yours, &notice(h, Kind::Mention, what))?;
+            }
+            what
+        }
         "project.update_posted" => "There is an update on how this project is going.",
         "project.ended" => "This project ended.",
+        _ => return Ok(()),
+    };
+    news(tx, h, &e.subject, &e.scope, what)
+}
+
+/// What an item about a conversation is called after. A thread is a page only through a message.
+fn conversation(id: &str) -> String {
+    match id.strip_prefix("thread:") {
+        Some(root) => format!("message:{root}"),
+        None => id.to_owned(),
+    }
+}
+
+/// What something that was said waits for.
+const READ: &str = "read";
+
+/// What was said to someone, until they read it. Chat has worked out who that is, and until when
+/// they want to be left in peace.
+fn said(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let e = &h.event;
+    match e.kind.as_str() {
+        "message.mentioned" => {
+            let Some(m) = message_by_id(tx, &text(h, "message"))?.filter(|m| m.deleted_by.is_none()) else {
+                return Ok(());
+            };
+            for to in e.data["members"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                let key = (to.to_owned(), m.conversation.clone(), m.n);
+                // The question of a decision is told as that.
+                let Some(a) = tx.get::<Alert>(&key)?.filter(|a| !a.read && a.why != Said::Decision) else {
+                    continue;
+                };
+                let what = match a.why {
+                    Said::Direct => "Someone wrote to you.",
+                    Said::Mention => "You were mentioned here.",
+                    Said::Group => "A team or group you are in was mentioned here.",
+                    _ => "Everyone here was mentioned.",
+                };
+                let n = Notice {
+                    about: conversation(&m.conversation),
+                    place: m.place.clone(),
+                    what: what.into(),
+                    kind: Kind::Mention,
+                    waits_for: Some(READ.into()),
+                };
+                tell_quietly(tx, h, to, Why::Mentioned, &n, a.deliver_at)?;
+            }
+            Ok(())
+        }
+        // Until nothing is left there that was said to them.
+        "message.deleted" => {
+            let Some(m) = message_by_id(tx, &text(h, "message"))? else { return Ok(()) };
+            let about = conversation(&m.conversation);
+            for i in tx.by::<Item>("about", &(&about,), None, usize::MAX)?.items {
+                read(tx, &i.member, &m.conversation)?;
+            }
+            Ok(())
+        }
+        "chat.read" => read(tx, &h.actor.member, &text(h, "conversation")),
+        _ => Ok(()),
+    }
+}
+
+fn read(tx: &mut Tx, who: &str, id: &str) -> Result<(), Fault> {
+    for a in tx.list::<Alert>(&(who, id), None, usize::MAX)?.items {
+        let is_there = message_by_id(tx, &a.message)?.is_some_and(|m| m.deleted_by.is_none());
+        if !a.read && a.why != Said::Decision && is_there {
+            return Ok(());
+        }
+    }
+    settled(tx, &conversation(id), Some(who), |w| w == READ)
+}
+
+/// A decision, for those it names, until it is over. Whoever asked hears how it ended.
+fn decision(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let Some(d) = tx.get::<Decision>(&text(h, "decision"))? else { return Ok(()) };
+    let at = tx.now();
+    if h.event.kind == "decision.asked" {
+        if d.clone().at(at).state != Outcome::Open {
+            return Ok(());
+        }
+        let n = asks(h, Kind::Decision, "You were asked to decide this.", "answer");
+        for to in &d.ask {
+            let quiet = message_by_id(tx, &d.message)?
+                .map(|m| tx.get::<Alert>(&(to.clone(), m.conversation, m.n)))
+                .transpose()?
+                .flatten();
+            tell_quietly(tx, h, to, Why::Asked, &n, quiet.map_or(0, |a| a.deliver_at))?;
+        }
+        return Ok(());
+    }
+    over(tx, &h.event.subject)?;
+    let what = match h.event.kind.as_str() {
+        "decision.answered" => "Your question was answered.",
+        "decision.expired" => "Nobody answered your question in time.",
+        _ => return Ok(()),
+    };
+    tell(tx, h, &d.asked_by, Why::Yours, &notice(h, Kind::Outcome, what))
+}
+
+/// Someone who goes on writing is news once in this time.
+const WRITING: u64 = 3_600_000;
+
+fn document(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let e = &h.event;
+    let Some(d) = tx.get::<Doc>(&text(h, "document"))? else { return Ok(()) };
+    let what = match e.kind.as_str() {
+        "document.created" => "This document was created.",
+        // This comes several times a minute while they write.
+        "document.changed" => {
+            let version = e.data["version"].as_u64().unwrap_or_default();
+            let last = tx.get::<DocEdit>(&(d.id.clone(), version.saturating_sub(1)))?;
+            if last.is_some_and(|l| l.by.member == h.actor.member && h.at.saturating_sub(l.at) < WRITING) {
+                return Ok(());
+            }
+            "Someone wrote in this document."
+        }
+        "document.commented" => {
+            // Whoever took part in the comment is answered, and nobody is told twice.
+            let mut to = std::collections::BTreeSet::new();
+            if let Some(c) = tx.get::<DocComment>(&text(h, "comment"))?.filter(|c| !c.replies.is_empty()) {
+                to.insert(c.by.member);
+                to.extend(c.replies.into_iter().map(|r| r.by.member));
+            }
+            for m in &to {
+                tell(tx, h, m, Why::Yours, &notice(h, Kind::Mention, "Someone answered a comment you took part in."))?;
+            }
+            if !to.contains(&d.created_by.member) {
+                let n = notice(h, Kind::Mention, "Someone commented on your document.");
+                tell(tx, h, &d.created_by.member, Why::Yours, &n)?;
+            }
+            "Someone commented on this document."
+        }
+        "document.archived" if e.data["archived"] == true => "This document was put away.",
         _ => return Ok(()),
     };
     news(tx, h, &e.subject, &e.scope, what)
@@ -196,6 +351,12 @@ fn pull(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
                 _ => "Someone commented on this pull request.",
             }
         }
+        // What programs write is folded away, and whoever reads the page finds it there (PR-8).
+        "pull.commented" if e.data["by_person"] == true => {
+            let what = "Someone commented on this pull request.";
+            tell(tx, h, &author, Why::Yours, &notice(h, Kind::Outcome, what))?;
+            what
+        }
         // It is somebody else's turn, and what failed on the old commits says nothing about the new.
         "pull.updated" => {
             settled(tx, &e.subject, None, |w| w == "changes" || w == "queue" || w.starts_with("run:"))?;
@@ -221,6 +382,7 @@ fn pull(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
                 _ => return Ok(()),
             }
         }
+        "pull.handed_over" | "pull.request_ended" => return handed_over(tx, h, p.id),
         "pull.merged" => {
             over(tx, &e.subject)?;
             let n = notice(h, Kind::Outcome, "This pull request was merged.");
@@ -236,6 +398,26 @@ fn pull(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     };
     news(tx, h, &e.subject, &e.scope, what)
 }
+/// An agent was asked to settle something, or that is over.
+fn handed_over(tx: &mut Tx, h: &Happened, pull: u64) -> Result<(), Fault> {
+    let id = h.event.data["request"].as_u64().unwrap_or_default();
+    let Some(asked) = tx.get::<Handoff>(&(pull, id))? else { return Ok(()) };
+    let waits = format!("settle:{id}");
+    if h.event.kind == "pull.handed_over" {
+        if asked.state != Progress::Asked {
+            return Ok(());
+        }
+        let n = asks(h, Kind::Request, "You were asked to settle something about this pull request.", &waits);
+        return tell(tx, h, &asked.to, Why::Asked, &n);
+    }
+    settled(tx, &h.event.subject, None, |w| w == waits)?;
+    if asked.state == Progress::Answered {
+        let n = notice(h, Kind::Outcome, "The agent you asked pushed new commits.");
+        tell(tx, h, &asked.by.member, Why::Yours, &n)?;
+    }
+    Ok(())
+}
+
 /// What a request for a review waits for.
 fn review(who: &Subject) -> String {
     let (kind, id) = who.parts();

@@ -7,9 +7,13 @@ folder and ports of its own, and removes them afterwards. Other arguments go to 
 build`.
 """
 
+import base64
 import hashlib
+import hmac
 import json
 import os
+import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -18,6 +22,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 
 TOP = Path(__file__).resolve().parent.parent
@@ -69,6 +74,39 @@ def ask(token: str, op: str, give: dict, key: str | None = None) -> dict:
     request = urllib.request.Request(f"{URL}/api/v1/try/{op}", json.dumps(give).encode(), headers)
     with urllib.request.urlopen(request, timeout=90) as answer:
         return json.load(answer)["output"]
+
+
+def set_up(mail: Callable[[], str]) -> str:
+    """Does what whoever opens a new installation does: an account, and an organization that it owns.
+
+    `mail` gives what the server printed, where the code to type is. Returns an access token."""
+    browser = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
+
+    def send(path: str, give: dict) -> dict:
+        request = urllib.request.Request(f"{URL}{path}", json.dumps(give).encode(), {"content-type": "application/json"})
+        with browser.open(request, timeout=30) as answer:
+            return json.load(answer)
+
+    assert send("/auth/start", {})["new"]
+    send("/auth/email", {"email": "owner@example.com"})
+    for _ in range(60):
+        codes = re.findall(r"\b\d{6}\b", mail().partition("Mail to owner@example.com")[2])
+        if codes:
+            break
+        time.sleep(0.5)
+    else:
+        sys.exit("The code to sign up with was not printed.")
+    send("/auth/email/check", {"code": codes[0]})
+    app = base64.b32decode(send("/auth/password/new", {})["secret"])
+    seal = hmac.new(app, int(time.time() // 30).to_bytes(8), "sha1").digest()
+    at = seal[-1] & 15
+    shown = f"{(int.from_bytes(seal[at : at + 4]) & 0x7FFFFFFF) % 1_000_000:06}"
+    send("/auth/password/set", {"name": "Owner", "password": secrets.token_hex(16), "code": shown})
+    send("/api/v1/-/account.create_organization", {"name": "Try", "handle": "try"})
+    token = secrets.token_hex(32)
+    hashed = hashlib.sha256(token.encode()).hexdigest()
+    send("/api/v1/try/access.add_token", {"name": "Trying it", "hash": hashed})
+    return token
 
 
 class Working:
@@ -183,7 +221,7 @@ def main() -> None:
         start = time.monotonic()
         i.compose("up", "--detach", "--wait", "--no-build")
         print(f"  running after {time.monotonic() - start:.0f} s")
-        token = i.compose("exec", "server", "plumbline", "init", "--org", "try", "--owner", "Owner").splitlines()[-1]
+        token = set_up(lambda: i.compose("logs", "--no-log-prefix", "server"))
         ask(token, "access.create_team", {"name": "Core", "handle": "core"})
         with urllib.request.urlopen(URL, timeout=10) as page:
             check("the web app is served", b"<script" in page.read())

@@ -175,7 +175,13 @@ fn examples(text: &str) -> impl Iterator<Item = &str> {
 const NOT_YET: &[(&str, &str)] = &[
     ("account.cancel_recovery", "needs someone recovering the account, and nobody is"),
     ("tickets.hand_back", "needs a pull request, and there are none yet"),
-    ("tickets.guidance", "nothing reads these files from a repository yet"),
+    ("pulls.approve", "needs a change by someone else, and only one person is here"),
+    ("queue.allow_try", "needs a change that failed too often, and nothing fails here"),
+    ("queue.let_cases_go", "needs a test that failed and is gone, and nothing fails here"),
+    ("programs.remove", "needs a connected program, and guides connect none"),
+    ("search.ask", "needs a model, and guides connect none"),
+    ("search.answer", "needs a question that was asked"),
+    ("tickets.guidance", "needs a repository with files in it, and guides push nothing"),
 ];
 
 /// What arrived before its guide was written: an operation, or a whole area when it ends with a
@@ -183,6 +189,7 @@ const NOT_YET: &[(&str, &str)] = &[
 /// example. New areas do not belong here.
 const OWED: &[&str] = &[
     // These need an agent at work, with a model that answers.
+    "agents.correct_memory",
     "agents.set_limit",
     "agents.tell",
     "agents.transcript",
@@ -191,14 +198,7 @@ const OWED: &[&str] = &[
     "connections.",
     "decisions.",
     "deployments.",
-    "documents.",
     "evidence.",
-    "inbox.",
-    "insights.",
-    "intake.",
-    "pulls.",
-    "queue.",
-    "recurring.",
     "targets.",
     "usage.",
     "budgets.list",
@@ -251,9 +251,6 @@ const OWED: &[&str] = &[
     "code.vulnerabilities",
     "machines.errand",
     "machines.errand_done",
-    "tickets.flagged",
-    "tickets.some",
-    "tickets.suggest",
     "workflows.language",
     "workflows.rewrite",
 ];

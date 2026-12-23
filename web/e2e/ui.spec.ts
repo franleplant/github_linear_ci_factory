@@ -13,6 +13,7 @@ test("a person works from the keyboard, text links itself to the work it names, 
   const { boss, ada } = await team(request);
   const retry = await boss.use("tickets_create", { team: "core", title: "Retry a payment that timed out", description: "" });
   await signIn(page);
+  await open(page, "tickets");
   await expect(page.getByRole("button", { name: "New ticket" })).toBeVisible();
 
   await say(page, "Everything here answers to the keyboard. C writes a new ticket.");
@@ -43,7 +44,7 @@ test("a person works from the keyboard, text links itself to the work it names, 
 
   await say(page, "Control and K finds any page, action, or piece of work.");
   await page.keyboard.press("Control+k");
-  await page.getByRole("combobox", { name: "Find a page, action or object" }).fill("timed out");
+  await page.getByRole("combobox", { name: "Find, do or ask" }).fill("timed out");
   await expect(page.getByRole("option", { name: /Retry a payment/ }).first()).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Retry a payment that timed out" })).toBeVisible();
@@ -58,10 +59,7 @@ test("a person works from the keyboard, text links itself to the work it names, 
 test("a permanent address leads to its object, also through signing in", async ({ page, request }) => {
   const { boss } = await team(request);
   const ticket = await boss.use("tickets_create", { team: "core", title: "Has an address", description: "" });
-  await open(page, `at/ticket:${ticket.id}`);
-  await page.getByRole("button", { name: "Use an access token" }).click();
-  await page.getByLabel("Access token").fill(process.env.E2E_TOKEN ?? "");
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await signIn(page, `at/ticket:${ticket.id}`);
   await expect(page.getByRole("heading", { name: "Has an address" })).toBeVisible();
   // What the page copies is that same address.
   await page.keyboard.press("y");
@@ -86,7 +84,7 @@ test("what a page offers to an agent works as copied", async ({ page, request })
   await expect(page.getByRole("heading", { name: "Read by an agent" })).toBeVisible();
   const copy = async (name: string) => {
     await page.keyboard.press("Control+k");
-    await page.getByRole("combobox", { name: "Find a page, action or object" }).fill("for an agent");
+    await page.getByRole("combobox", { name: "Find, do or ask" }).fill("for an agent");
     await page.keyboard.press("Enter");
     await page.getByRole("button", { name, exact: true }).click();
     const text = await page.evaluate(() => navigator.clipboard.readText());
@@ -195,7 +193,7 @@ test("a change the page had not heard of is not overwritten by saving", async ({
   const made = await boss.use("tickets_create", { team: "core", title: "Speed up the search", description: "It takes three seconds." });
   const ticket = made.ticket?.id ?? made.id;
   const now = async () => (await boss.use("tickets_get", { ticket })).ticket;
-  await page.route("**/follow", (r) => r.abort());
+  await page.route("**/follow?*", (r) => r.abort());
   await signIn(page);
   await open(page, `at/ticket:${ticket}`);
   const description = page.getByRole("textbox", { name: "Description" });

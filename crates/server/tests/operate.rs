@@ -6,6 +6,7 @@
 #[path = "../../store-pg/tests/common/relay.rs"]
 mod relay;
 
+use files::store::Files;
 use relay::{Fault, Relay};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -52,10 +53,17 @@ impl Place {
     fn run(&self, args: &[&str]) -> Output {
         self.command(args).output().unwrap()
     }
+    /// An organization, and the token of its owner. People make theirs in a browser.
     fn token(&self) -> String {
-        let o = self.run(&["init", "--org", "acme", "--owner", "Ada"]);
-        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
-        String::from_utf8(o.stdout).unwrap().trim().to_owned()
+        let token = "5e".repeat(32);
+        let hash = kernel::log::sha256_hex(token.as_bytes());
+        let files = Files::directory(&self.folder.join("plumbline-files")).unwrap();
+        let store = store_pg::PgStore::open(&self.database).unwrap();
+        let found = move |tx: &mut kernel::Tx| {
+            Ok(access::found(tx, "Acme", "Ada", access::members::Founder::Token(hash))?.id.into())
+        };
+        app::engine(Arc::new(store), files).system("acme", "org.found", server::now(), found).unwrap();
+        token
     }
     fn serve(&self) -> Server {
         let port = free();

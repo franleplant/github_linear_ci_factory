@@ -434,7 +434,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                     let within: Vec<bool> =
                         m.within.iter().filter(|((org, _), _)| *org == o).map(|(_, w)| *w).collect();
                     let owns = m.within.get(&(o, h)) == Some(&true);
-                    owns && within.len() > 1 && within.iter().filter(|w| **w).count() == 1
+                    owns && within.iter().filter(|w| **w).count() == 1
                 });
                 let id = m.accounts[&h].account.clone();
                 let left = r.look(ACCOUNTS, |v| v.get::<Account>(&id));

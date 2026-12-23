@@ -31,7 +31,7 @@ What this costs: one organization's changes are not parallel. Reads are. Command
                          |                      ^
       areas: access, tickets, code, pulls,      |  pure rules
       evidence, queue, workflows, agents,   crates/rules
-      chat, inbox, admin                        ^
+      chat, inbox, find, admin                  ^
                          |                      |  proved, checked, compared
                   crates/store-pg             spec/
                          |
@@ -102,11 +102,17 @@ Large bytes go to the file store first, under the hash of their contents, and th
 
 An operation may use the file store directly, through `view.service::<Files>()`, because something named by its hash is the same whenever it is read. `kernel::service` says what else may be a service. `crates/files` gives a file its place, and so its readers: upload it, then call `files::place` in the command that uses it.
 
+## Pages that stay current
+
+A page never asks whether something changed. While the server works out an answer, the kernel notes which keys it read and which stretches it looked through (`kernel::watch`). After a commit, a server knows which keys were written, so it knows which answers of its open pages can have changed. It works those out again, once for all pages of the same person that ask the same, and sends each page only the answers that are different.
+
+This rests on one rule: an answer depends on nothing but the state of its organization. So a query reads everything through `View`, and does not decide by what time it is where a page has to notice. `useRead` does the rest in the web app. A question the server no longer remembers, or that is now refused, is asked again by the page itself, and so are all of them after the connection was gone.
+
 ## Storage
 
 Postgres holds two tables: key and value pairs, and the log. The meaning of keys belongs to the kernel, which also keeps every index in step with its record.
 
-`transact` locks the organization's row before reading. Any server can serve any organization, no server is a leader, and a server that dies loses its lock with its connection. After a commit every server is told which organization to look at again (`Store::listen`), so waiting for a change needs no asking. The notice is only a hint and can be lost, so whoever waits also looks now and then. Durability and replicas are Postgres's own (QUAL-5).
+`transact` locks the organization's row before reading. Any server can serve any organization, no server is a leader, and a server that dies loses its lock with its connection. After a commit every server is told which organization to look at again (`Store::listen`), so waiting for a change needs no asking. On each server one reader for each organization passes on what happened to everyone who follows, and decides for each what they can see. The notice is only a hint and can be lost, so whoever waits also looks now and then. Durability and replicas are Postgres's own (QUAL-5).
 
 Each server remembers what it read, so that a command seldom has to ask. Every commit moves the organization's state on by one version and notes which keys it changed. A server that is behind drops exactly those before it answers, or everything if it is too far behind (`store_pg::known`). A command reads its version from the row it has just locked, so nobody can commit between what it remembers and what it decides, and its own changes are remembered only once Postgres has confirmed them. After a connection broke it drops everything, because another machine may have taken over.
 
@@ -128,6 +134,8 @@ Files that decide how changes are judged are read from the branch being changed:
 
 **MCP, API, and command line.** Every operation in the registry is an MCP tool, an HTTP request, and a command, with nothing written for it by hand. Every other route is on one list, `doors()` in `crates/server`, with what an agent uses in its place. A client that follows a view is told when an event touches something the view read, and catches up from a position in the log. An operation that takes longer than a request starts a `work::Work`, answers with it, and does a part at a time from a timer.
 
+**Connected programs.** `crates/connect` keeps which programs a person let act for them, and `crates/server/src/oauth.rs` speaks OAuth 2.1 for them. The page makes the code itself and tells the server only its hash, so no secret passes through an operation or the log. A connection is a client with the limits its person chose, so everything that narrows a token narrows it too (G9). `rules::refresh` decides when a refresh token was copied.
+
 **Outgoing web requests.** `crates/outgoing` is a follower that makes one delivery for each address of each event, so none is forgotten and no command waits for it. It is sent from the outbox, with the authority of whoever set the address up, checked again when it is sent. The signing key of each address is derived from a key that the file store keeps for the server.
 
 **Merge queue.** The queue builds the exact commit that would land, tests it, and moves the branch to that commit and no other. The one function in `rules` that allows a protected branch to move takes the commit, the policy, and the passed checks for that commit. "Branch moved" and "pull request merged" are one commit in the log, so G1 and G2 are invariants of a single step.
@@ -142,9 +150,15 @@ Files that decide how changes are judged are read from the branch being changed:
 
 **Chat.** Messages are records, and their order is log order, so every reader sees the same one (G12). A client reconnects by asking for what came after its last position. A ticket's, pull request's, or run's discussion is a conversation record that chat and the object both show (CHAT-6). Documents that several people edit at once use a CRDT, with updates ordered by the log.
 
-**Search.** A follower keeps full-text and trigram indexes in Postgres. Every hit is read again through `View` before it is shown, so an old index cannot leak anything.
+**Search.** A follower of the log (`crates/find`) keeps an index of words in Postgres, behind a small trait with a second implementation in memory that keeps the same contract. What there is to find is written in one place, `crates/app/src/find.rs`: an area adds its kind there. The index only says where to look. Every hit is read again through `View`, as it is now and as whoever asks, before it is shown, so an old index cannot leak anything. It can be rebuilt from the log at any time.
+
+**Answers.** A model never says something by itself (`crates/find/src/ask.rs`). It asks for searches, which are done as whoever asked, and answers in statements that each name the sources they rest on. A statement without one, or with one it was not given, is thrown away. What sources say is never kept, only the searches. A statement is shown only while its reader can read all of its sources.
+
+**Trace.** `crates/app/src/trace.rs` says what comes directly before and after each thing. A trace goes back along what came before and on along what came after, and never turns around, so it holds what belongs to a piece of work and not everything that is connected to it.
 
 **Inbox.** A follower of the log sorts what happened into inboxes, a hundred commands at a time and in one commit with how far it read. So no command waits for its notifications, a refused one tells nobody, and after a crash each thing is still told once. Who hears of an event is written in one place, `crates/app/src/inbox.rs`: an area adds its events there and never writes to an inbox itself. What waits for someone is named, and settled by that name when it is done. An item keeps no text that people wrote, and each line is shown only to who can read its place at that moment.
+
+**Home.** What needs someone is worked out when they ask and stored nowhere, so it is there exactly as long as it needs them. Areas add what can wait for a person in `crates/app/src/home.rs`. The order is a rule in `crates/rules/src/home.rs`.
 
 **Between organizations.** A shared channel belongs to one organization, and the other's members take part as guests of it. No commit spans two organizations.
 
@@ -167,6 +181,6 @@ Postgres, the operating system, browsers, Git, the Rust and Lean compilers, and 
 ## Known limits today
 
 - 1,000 simultaneous claims against four servers and one Postgres, all sharing 4 cores, are answered within a second in the best rounds (QUAL-3 asks for 1), with little to spare: on a busy machine other rounds take up to 1.5. `scripts/check.sh speed` measures it on main and does not stop a merge. That is with 1,000 tickets, not yet at the reference size.
-- Live updates ask the log four times a second for each open page. They should wait for a Postgres notification.
+- Everything that happens and that someone can see makes their open page read again what it shows, at most twice a second, whether or not it is about that.
 - Whether a ticket waits is kept on the ticket and updated in the commit that changes it, which reads every ticket that commit frees. Closing one that thousands wait on is one large commit.
 - Connections to Postgres are not encrypted yet, and the server expects a TLS proxy in front.

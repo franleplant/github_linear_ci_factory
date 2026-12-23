@@ -50,11 +50,15 @@ pub fn secret(name: &str) -> String {
 impl Side {
     /// `owner`, `guest` and `agent` each have a token, and there is a team called core.
     pub async fn new() -> Self {
+        Self::with(()).await
+    }
+    /// The same with a service of the caller's.
+    pub async fn with<S: Send + Sync + 'static>(service: S) -> Self {
         let store = Arc::new(MemStore::default());
         let vault = Vault::new(vec![[7; 32]]).unwrap();
         let mirroring = code::mirror::Mirroring { seals: Arc::new(server::mirror::Sealed(vault.clone())), local: true };
         let engine = app::engine(store.clone(), Files::memory());
-        let engine = Arc::new(engine.with(vault).with(mirroring));
+        let engine = Arc::new(engine.with(vault).with(mirroring).with(service));
         let clock = Arc::new(AtomicU64::new(1000));
         let time = clock.clone();
         let router = http::router_at(engine.clone(), Arc::new(move || time.load(Ordering::SeqCst)), None);
@@ -81,6 +85,7 @@ impl Side {
                         last_used: None,
                         made_by: None,
                         for_run: None,
+                        connection: None,
                     })?;
                     Ok(Value::Null)
                 })
@@ -105,6 +110,19 @@ impl Side {
         let flow = json!({ "workflow": made[1].1["id"] });
         for op in ["workflows.turn_on", "workflows.start"] {
             made.push((op, self.must(op, flow.clone()).await));
+        }
+        made.push(("code.create", self.must("code.create", json!({ "name": "site" })).await));
+        let mut from = Value::Null;
+        for (path, branch) in [("README.md", Value::Null), ("next.md", json!("next"))] {
+            let change = json!({ "do": "add", "path": path, "text": "# Site\n" });
+            let edit =
+                json!({ "repo": "site", "from": from, "new_branch": branch, "message": "Begin", "changes": [change] });
+            let done = self.must("code.edit", edit).await;
+            from = done["commit"].clone();
+            made.push(("code.edit", done));
+        }
+        for (field, text) in [("repo", "site"), ("branch", "main"), ("branch", "next")] {
+            seen.add(field, text);
         }
         for title in ["One", "Two"] {
             let ticket = json!({ "team": "core", "title": title });
@@ -220,7 +238,10 @@ impl Side {
                 } else if how.preview {
                     Ok(text["would_answer"].clone())
                 } else {
-                    Ok(result["structuredContent"].clone())
+                    // The older version can give a list only as text.
+                    let given = result.get("structuredContent").cloned();
+                    assert_eq!(given.is_none(), way == Way::OlderMcp && !text.is_object(), "{op}");
+                    Ok(given.unwrap_or(text))
                 }
             }
         }

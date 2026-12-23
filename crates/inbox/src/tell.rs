@@ -2,6 +2,7 @@
 
 use crate::follow;
 use crate::model::*;
+use crate::routes;
 use kernel::tx::Happened;
 use kernel::*;
 use rules::inbox as rule;
@@ -24,16 +25,21 @@ pub struct Notice {
     pub waits_for: Option<String>,
 }
 
-fn source(h: &Happened, by: Option<&Member>) -> rule::Source {
+fn source(h: &Happened, by: Option<&Member>) -> Source {
     match by {
-        None => rule::Source::Plumbline,
-        Some(m) if m.is_agent() || h.actor.client.is_some() || h.actor.run.is_some() => rule::Source::Agent,
-        Some(_) => rule::Source::Person,
+        None => Source::Plumbline,
+        Some(m) if m.is_agent() || h.actor.client.is_some() || h.actor.run.is_some() => Source::Agent,
+        Some(_) => Source::Person,
     }
 }
 
 /// Tells one member, unless they did it themselves, muted it, or cannot read it (G8).
 pub fn tell(tx: &mut Tx, h: &Happened, to: &str, why: Why, n: &Notice) -> Result<(), Fault> {
+    tell_quietly(tx, h, to, why, n, 0)
+}
+
+/// The same for someone who does not want to be disturbed until a time (CHAT-11).
+pub fn tell_quietly(tx: &mut Tx, h: &Happened, to: &str, why: Why, n: &Notice, quiet_until: u64) -> Result<(), Fault> {
     let own = h.actor.member == to;
     let kind = n.kind.into();
     let following = match &why {
@@ -45,23 +51,7 @@ pub fn tell(tx: &mut Tx, h: &Happened, to: &str, why: Why, n: &Notice) -> Result
         return Ok(());
     }
     let by = tx.get::<Member>(&h.actor.member)?;
-    // By which routes else is decided where they are served.
-    if !rule::default_routes(kind, source(h, by.as_ref())).app {
-        return Ok(());
-    }
-    let key = (to.to_owned(), n.about.clone());
-    let mut item = tx.get::<Item>(&key)?.unwrap_or(Item {
-        member: to.into(),
-        about: n.about.clone(),
-        lines: vec![],
-        at: h.at,
-        until: None,
-        done: None,
-        by_hand: false,
-    });
-    let same = |l: &Line| l.open && l.what == n.what && l.kind == n.kind && l.waits_for == n.waits_for;
-    let before = item.lines.iter().position(same).map(|i| item.lines.remove(i));
-    item.lines.push(Line {
+    let line = Line {
         what: n.what.clone(),
         kind: n.kind,
         why,
@@ -69,19 +59,43 @@ pub fn tell(tx: &mut Tx, h: &Happened, to: &str, why: Why, n: &Notice) -> Result
         place: n.place.clone(),
         seq: h.seq,
         at: h.at,
-        times: before.map_or(0, |l| l.times).saturating_add(1),
+        times: 1,
         waits_for: n.waits_for.clone(),
         open: true,
         cleared: None,
         settled: false,
-    });
-    shorten(&mut item.lines);
-    item.until = rule::put_off_after(item.until, kind);
-    (item.at, item.done) = (h.at, None);
-    tx.put(&item)?;
+    };
+    let routes = routes::send(tx, to, &n.about, &line, source(h, by.as_ref()), quiet_until)?;
     if kind.is_for_them() {
         follow::takes_part(tx, to, &n.about, h.at)?;
     }
+    match routes {
+        r if r.app => add(tx, h, to, &n.about, line),
+        r if r.browser => changed(tx, to),
+        _ => Ok(()),
+    }
+}
+
+/// Puts a line in someone's inbox.
+fn add(tx: &mut Tx, h: &Happened, to: &str, about: &str, new: Line) -> Result<(), Fault> {
+    let key = (to.to_owned(), about.to_owned());
+    let mut item = tx.get::<Item>(&key)?.unwrap_or(Item {
+        member: to.into(),
+        about: about.into(),
+        lines: vec![],
+        at: h.at,
+        until: None,
+        done: None,
+        by_hand: false,
+    });
+    let same = |l: &Line| l.open && l.what == new.what && l.kind == new.kind && l.waits_for == new.waits_for;
+    let before = item.lines.iter().position(same).map(|i| item.lines.remove(i));
+    let times = before.map_or(0, |l| l.times).saturating_add(1);
+    item.until = rule::put_off_after(item.until, new.kind.into());
+    item.lines.push(Line { times, ..new });
+    shorten(&mut item.lines);
+    (item.at, item.done) = (h.at, None);
+    tx.put(&item)?;
     changed(tx, to)
 }
 
@@ -103,9 +117,10 @@ pub(crate) fn changed(tx: &mut Tx, member: &str) -> Result<(), Fault> {
 pub fn news(tx: &mut Tx, h: &Happened, about: &str, place: &Scope, what: &str) -> Result<(), Fault> {
     let n = Notice { about: about.into(), place: place.clone(), what: what.into(), kind: Kind::News, waits_for: None };
     for (member, through) in follow::followers(tx, about, place)? {
-        let told = tx.get::<Item>(&(member.clone(), about.to_owned()))?;
         // They heard of the same event for a better reason.
-        if told.is_some_and(|i| i.lines.iter().any(|l| l.open && l.seq == h.seq)) {
+        let told = tx.get::<Item>(&(member.clone(), about.to_owned()))?;
+        let sent = routes::is_sent(tx, &member, about, h.seq)?;
+        if sent || told.is_some_and(|i| i.lines.iter().any(|l| l.open && l.seq == h.seq)) {
             continue;
         }
         tell(tx, h, &member, Why::Follows(through), &n)?;
@@ -120,6 +135,7 @@ fn close(tx: &mut Tx, about: &str, who: Option<&str>, matches: impl Fn(&Line) ->
         Some(m) => tx.get::<Item>(&(m.to_owned(), about.to_owned()))?.into_iter().collect(),
         None => tx.by::<Item>("about", &(about,), None, usize::MAX)?.items,
     };
+    routes::take_back(tx, about, who, |o| matches(&o.line))?;
     for mut item in items {
         let (mut any, was_open) = (false, item.is_open());
         for l in item.lines.iter_mut().filter(|l| !l.settled && matches(l)) {

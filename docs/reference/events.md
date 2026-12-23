@@ -187,6 +187,100 @@ Someone changed how much may be spent.
 | `budget` | text |  |
 
 
+## channel.archived
+
+A channel was archived, or opened again.
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+| `archived` | yes or no |  |
+
+
+## channel.changed
+
+A channel's name, topic, purpose or settings changed.
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+
+
+## channel.connected
+
+A channel of another organization was connected, or something about it changed.
+
+| Field | Value | |
+|---|---|---|
+| `share` | text |  |
+
+
+## channel.created
+
+A channel or direct conversation was created.
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+
+
+## channel.joined
+
+Someone joined a channel or was added to it.
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+| `member` | text |  |
+
+
+## channel.left
+
+Someone left a channel or was removed from it.
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+| `member` | text |  |
+
+
+## channel.shared
+
+A channel was offered to another organization, or how it is shared changed.
+
+| Field | Value | |
+|---|---|---|
+| `share` | text |  |
+| `channel` | text |  |
+
+
+## chat.draft
+
+A draft or scheduled message of yours changed. Only you see this.
+
+| Field | Value | |
+|---|---|---|
+| `conversation` | text |  |
+
+
+## chat.read
+
+You read a conversation, or changed whether you follow it. Only you see this.
+
+| Field | Value | |
+|---|---|---|
+| `conversation` | text |  |
+
+
+## chat.retention
+
+How long messages are kept changed.
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text | Optional. |
+
+
 ## check.finished
 
 A check gave a result about an exact version.
@@ -412,6 +506,57 @@ A cycle of a team began.
 | `cycle` | text |  |
 
 
+## decision.answered
+
+A decision was made by choosing an option.
+
+| Field | Value | |
+|---|---|---|
+| `decision` | text |  |
+| `about` | list of text |  |
+| `option` | number |  |
+| `run` | text | Optional. |
+| `step` | text | Optional. |
+
+
+## decision.asked
+
+A decision was asked for.
+
+| Field | Value | |
+|---|---|---|
+| `decision` | text |  |
+| `about` | list of text |  |
+| `ask` | list of text |  |
+| `run` | text | Optional. |
+
+
+## decision.expired
+
+Nobody answered a decision in time, and what was announced for that case applies.
+
+| Field | Value | |
+|---|---|---|
+| `decision` | text |  |
+| `about` | list of text |  |
+| `option` | number | Optional. |
+| `stop` | yes or no |  |
+| `run` | text | Optional. |
+| `step` | text | Optional. |
+
+
+## decision.withdrawn
+
+A decision is no longer needed.
+
+| Field | Value | |
+|---|---|---|
+| `decision` | text |  |
+| `about` | list of text |  |
+| `run` | text | Optional. |
+| `step` | text | Optional. |
+
+
 ## document.archived
 
 A document was put away, or brought back.
@@ -489,6 +634,15 @@ All agent activity in a place was stopped at once.
 | `place` | text |  |
 
 
+## emoji.changed
+
+One of the organization's own emoji was added or removed.
+
+| Field | Value | |
+|---|---|---|
+| `emoji` | text |  |
+
+
 ## evidence.arrived
 
 A tool's results came in for a version of the code.
@@ -545,6 +699,15 @@ Someone accepted that a change weakens a check.
 | `warning` | text |  |
 
 
+## group.changed
+
+A group that can be mentioned was changed or deleted.
+
+| Field | Value | |
+|---|---|---|
+| `group` | text |  |
+
+
 ## inbox.changed
 
 Something arrived in an inbox, came back, or was cleared.
@@ -557,6 +720,15 @@ Something arrived in an inbox, came back, or was cleared.
 ## inbox.follow_changed
 
 Someone chose what they follow.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+
+
+## inbox.settings_changed
+
+Someone chose what reaches them, and how.
 
 | Field | Value | |
 |---|---|---|
@@ -646,6 +818,15 @@ A member's name, description or picture changed.
 | `member` | text |  |
 
 
+## member.presence
+
+Someone changed their status, working hours, or do not disturb.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+
+
 ## member.removed
 
 Someone left the organization or was removed from it.
@@ -721,6 +902,107 @@ A lasting fact was saved.
 | `fact` | text |  |
 
 
+## message.became
+
+Something was made from a message, such as a ticket.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+| `object` | text |  |
+
+
+## message.deleted
+
+A message was deleted.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+| `moderated` | yes or no |  |
+
+
+## message.discussion_shown
+
+The discussion of an object is now followed in a channel.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+| `object` | text |  |
+
+
+## message.edited
+
+A message was edited, or a task it reports on moved on.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+
+
+## message.expired
+
+Messages reached the end of the time they are kept, and were removed.
+
+| Field | Value | |
+|---|---|---|
+| `conversation` | text |  |
+| `upto` | number |  |
+
+
+## message.mentioned
+
+A message mentioned members, by name or as part of a team, group or channel.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+| `members` | list of text |  |
+| `by_name` | list of text |  |
+
+
+## message.pinned
+
+A message was pinned or unpinned.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+| `pinned` | yes or no |  |
+
+
+## message.posted
+
+A message, reply or comment was posted.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+| `n` | number |  |
+| `by` | text |  |
+| `automatic` | yes or no |  |
+
+
+## message.reacted
+
+Someone reacted to a message, or took a reaction back.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+| `emoji` | text |  |
+| `added` | yes or no |  |
+
+
 ## organization.changed
 
 A setting of the whole organization changed.
@@ -766,6 +1048,30 @@ Plumbline stopped sending to an address, because nothing had reached it for days
 | Field | Value | |
 |---|---|---|
 | `address` | text |  |
+
+
+## program.connected
+
+Someone let a program act for them.
+
+| Field | Value | |
+|---|---|---|
+| `connection` | text |  |
+
+
+## program.disconnected
+
+A program can no longer act for someone.
+
+| Field | Value | |
+|---|---|---|
+| `connection` | text |  |
+| `why` | removed\|copied\|not_allowed |  |
+
+
+## program_rules.changed
+
+Which programs people may connect was changed.
 
 
 ## project.changed
@@ -884,6 +1190,41 @@ Someone asked for a pull request to merge once it is ready, or took that back.
 | `pull` | number |  |
 | `repo` | text |  |
 | `on` | yes or no |  |
+
+
+## pull.comment_changed
+
+A program brought its comment on a pull request up to date.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `thread` | text |  |
+
+
+## pull.comment_promoted
+
+A person showed a program's comment to everyone, or folded it away again.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `thread` | text |  |
+| `promoted` | yes or no |  |
+
+
+## pull.commented
+
+Someone commented on a pull request.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `thread` | text |  |
+| `by_person` | yes or no |  |
 
 
 ## pull.created
@@ -1027,6 +1368,18 @@ Someone approved a pull request, asked for changes, or commented on it.
 | `repo` | text |  |
 | `review` | number |  |
 | `verdict` | approve\|request_changes\|comment |  |
+
+
+## pull.thread_settled
+
+A comment on a pull request was resolved, or reopened.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `thread` | text |  |
+| `resolved` | yes or no |  |
 
 
 ## pull.tried
@@ -1496,6 +1849,24 @@ A run succeeded, failed, or was cancelled.
 | `run` | text |  |
 | `workflow` | text |  |
 | `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
+
+
+## search.answered
+
+Looking for the answer to a question came further, or ended.
+
+| Field | Value | |
+|---|---|---|
+| `question` | text |  |
+
+
+## search.asked
+
+Someone asked a question about what they can read.
+
+| Field | Value | |
+|---|---|---|
+| `question` | text |  |
 
 
 ## secret.removed

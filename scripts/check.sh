@@ -17,7 +17,8 @@ cargo --version >/dev/null
 rust() {
   cargo fmt --all --check
   cargo clippy -q --workspace --all-targets -- -D warnings
-  cargo test -q --workspace --exclude store-pg
+  # Everything that fails, and not only the first, because main is looked at once an hour or so.
+  cargo test -q --no-fail-fast --workspace --exclude store-pg
 }
 postgres() {
   scripts/with-postgres.sh cargo test -q --release -p store-pg -- --nocapture

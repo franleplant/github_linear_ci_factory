@@ -1,0 +1,72 @@
+# Inbox
+
+What needs someone, or happened to what they follow, arrives in their inbox, and leaves by itself once it is dealt with. People and agents each have one.
+
+## Read it
+
+Here an agent gives a ticket to you.
+
+```sh
+ME=$(plumbline access me --only id)
+SECRET=$(plumbline new-secret)
+HASH=$(plumbline hash $SECRET)
+SCOUT=$(plumbline access add-member "Scout" agent --only id)
+plumbline access give team:core "{\"member\": \"$SCOUT\"}" write
+plumbline access add-token "Scout's token" $HASH --member $SCOUT
+TICKET=$(PLUMBLINE_TOKEN=$SECRET plumbline tickets create core "The side door does not lock" --assignee $ME --only id)
+plumbline inbox count
+plumbline inbox list
+```
+
+There is one item for each object, however much happens to it. Each line says what happened, who did it, and why you were told.
+
+What is said to you in Talk is one item for each conversation, and leaves once you have read it. A decision that names you is there until someone answers it. In your quiet times both still arrive here, but no email or browser notification calls you to them until those are over.
+
+## Put off, clear, bring back
+
+Put something off until a time, in milliseconds since 1970. It comes back sooner if you are asked for something new about it.
+
+```sh
+plumbline inbox put-off ticket:$TICKET 4102444800000
+plumbline inbox list --part later
+plumbline inbox bring-back ticket:$TICKET
+```
+
+To clear, say how far you have read, which is `seen` in the list. What arrived after that stays.
+
+```sh
+SEEN=$(plumbline inbox list --only seen)
+plumbline inbox clear $SEEN --about ticket:$TICKET
+plumbline inbox clear $SEEN
+```
+
+Clearing something does not do it. A ticket that is assigned to you is still yours, and [Home](home.md) goes on showing it.
+
+## Choose what you follow
+
+You follow what you take part in. You can also follow a ticket, project, document, pull request, workflow, repository, or a path in a repository, or mute it. If it is muted, you still hear what is meant for you, such as a request.
+
+```sh
+plumbline inbox follow ticket:$TICKET mute
+plumbline inbox follows ticket:$TICKET
+plumbline inbox following
+plumbline inbox follow ticket:$TICKET automatic
+```
+
+## Choose how it reaches you
+
+For each kind of thing, and for whether a person, an agent or Plumbline caused it, choose between the app, the browser, email, and one summary a day.
+
+```sh
+plumbline inbox settings
+plumbline inbox choose --routes '[{"kind": "request", "source": "agent", "routes": {"app": true, "browser": false, "email": true, "summary": false}}]'
+plumbline inbox choose --summary '{"hour": 7, "zone": "Europe/Lisbon"}'
+plumbline inbox choose --reset
+```
+
+A program that shows notifications at once asks for what arrived since it last asked.
+
+```sh
+LAST=$(plumbline inbox arrived --only seen)
+plumbline inbox arrived --after $LAST
+```

@@ -32,6 +32,12 @@ async fn every_operation_is_a_tool() {
             // What common clients accept.
             assert!(name.len() <= 64 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'), "{name}");
             assert_eq!(t["inputSchema"]["type"], "object", "{name}");
+            // One tool that promises something else makes a strict client refuse them all.
+            let out = &t["outputSchema"];
+            for (field, f) in [&t["inputSchema"], out].iter().filter_map(|s| s["properties"].as_object()).flatten() {
+                assert!(f.is_object(), "{name}: {field}");
+            }
+            assert!(if version == OLD { out.is_null() || out["type"] == "object" } else { out.is_object() }, "{name}");
         }
     }
 }
@@ -224,7 +230,7 @@ async fn a_preview_changes_nothing_and_a_repeat_changes_nothing_more() {
     let mut done = BTreeMap::new();
     let mut why: BTreeMap<&str, BTreeMap<String, u32>> = BTreeMap::new();
     // As many tries for each, however many operations there are.
-    for step in 0..50 * ops.len() {
+    for step in 0..150 * ops.len() {
         let op = &ops[step % ops.len()];
         let schema = Value::from(op.input.clone());
         let input = inputs::make(&mut rng, &seen, &schema, &schema, "");
@@ -306,5 +312,17 @@ async fn both_supported_versions_work_and_others_are_refused() {
     let hello = s.mcp("owner", OLD, "initialize", json!({ "protocolVersion": OLD })).await;
     assert_eq!(hello["result"]["protocolVersion"], OLD);
     assert!(hello["result"]["resultType"].is_null());
+    // Every request of the newer version says how it is to be answered.
+    let headers = |name: &str| match name {
+        "mcp-protocol-version" => Some(NEW),
+        "mcp-method" => Some("tools/list"),
+        _ => None,
+    };
+    let version = json!({ "io.modelcontextprotocol/protocolVersion": NEW });
+    let abilities = json!({ "io.modelcontextprotocol/clientCapabilities": {} });
+    for (meta, code) in [(json!({}), -32602), (version, -32602), (abilities, -32602)] {
+        let message = json!({ "id": 1, "method": "tools/list", "params": { "_meta": meta } });
+        assert_eq!(mcp::headers_agree(&message, headers).unwrap_err()["error"]["code"], code);
+    }
     assert_eq!(s.mcp("owner", "1999-01-01", "tools/list", json!({})).await["error"]["code"], -32022);
 }

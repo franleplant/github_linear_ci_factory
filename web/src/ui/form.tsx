@@ -165,6 +165,8 @@ type FormProps<O extends OpName> = {
   onCancel?: () => void;
   /** For what cannot simply be undone: what remains possible, if anything does. */
   lasting?: string;
+  /** What the button for `onCancel` says, where leaving is an answer of its own. */
+  cancel?: string;
   children: ReactNode;
 };
 
@@ -217,7 +219,7 @@ export function Form<O extends OpName>(p: FormProps<O>) {
   const saving = useRef(false);
   // Counts the times it was asked to save. One that led to a question ends there.
   const turn = useRef(0);
-  const current = useCurrent();
+  const current = useCurrent(p.op);
   // What cannot take in changes by itself is saved only over what it showed when it opened.
   const opened = useRef<number | undefined>(undefined);
   const expect = useRef<Asking["expect"]>(undefined);
@@ -329,7 +331,7 @@ export function Form<O extends OpName>(p: FormProps<O>) {
       <div className="end">
         {p.onCancel && (
           <button type="button" className="button" onClick={p.onCancel}>
-            {t("Close")}
+            {p.cancel ?? t("Close")}
           </button>
         )}
         <button type="submit" className="button primary" disabled={clashes.length > 0} aria-busy={act.isPending}>

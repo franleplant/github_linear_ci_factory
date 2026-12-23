@@ -44,7 +44,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/browsers.spec.ts"
 check = "a person writes a ticket, sees an agent take it, and finds it again"
-limits = "Up to four pages of one kind. Playwright's builds of Firefox and WebKit on Linux, not the released browsers. No Android device."
+limits = "Up to four pages of one kind. Playwright's builds of Firefox and WebKit on Linux, not the released browsers. No Android device. The notice \"ResizeObserver loop completed with undelivered notifications\" is not counted as an error, on any view, so a part that keeps resizing itself would not be found here."
 
 [[claim]]
 supports = ["QUAL-8"]
@@ -170,4 +170,4 @@ level = "tested"
 covers = "code"
 file = "web/e2e/your-screens.spec.ts"
 check = "the main screens are on every page, also on a narrow phone"
-limits = "The first page of each area. The home screen and chat are not in the menu until they have landed."
+limits = "The first page of each area, in one browser. Whether these are the right main screens needs a person."

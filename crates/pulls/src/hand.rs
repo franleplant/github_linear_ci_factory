@@ -18,6 +18,8 @@ pub fn register(r: Registry) -> Registry {
 #[serde(rename_all = "snake_case")]
 #[schemars(rename = "HandedOver")]
 pub enum About {
+    /// A comment and the replies to it, by the identifier of the message.
+    Comment(String),
     /// What a reviewer asked for.
     Review(u64),
     /// A check that did not pass.
@@ -88,7 +90,7 @@ pub struct HandOverIn {
     #[serde(default)]
     pub note: String,
 }
-operation!(HandOver: HandOverIn => Handoff, "pulls.hand_over", "Ask an agent", "Asks an agent to settle what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits.");
+operation!(HandOver: HandOverIn => Handoff, "pulls.hand_over", "Ask an agent", "Asks an agent to settle a comment, what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits.");
 impl Command for HandOver {
     fn run(tx: &mut Tx, i: HandOverIn) -> Result<Handoff, Fault> {
         let p = get(tx, i.pull)?;

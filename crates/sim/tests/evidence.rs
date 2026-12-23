@@ -114,6 +114,51 @@ fn a_claim_is_supported_step_by_step() {
     assert_ne!(main, head);
 }
 
+/// EV-12, EV-18, CODE-10, CODE-17: what the branch marks as critical is shown wherever it went, and
+/// the change cannot unmark it for itself. Owners are named as affected.
+#[test]
+fn marked_code_is_always_shown_and_owners_are_named() {
+    const SHOP: &str = "fn total(a: i64) -> i64 {\n    a\n}\n\nfn charge(a: i64) {\n    take(a);\n}\n\nfn label() {\n    print();\n}\n\nfn other() {\n    rest();\n}\n";
+    let mut l = Lab::new(Arc::new(MemStore::default()));
+    let (boss, ada) = (l.boss.clone(), l.ada.clone());
+    let marks =
+        "src/shop.rs:5-7 -- Takes the money\nsrc/shop.rs#label -- On every box\nsrc/audit.txt -- Kept for audits\n";
+    let audit = "one\ntwo\nthree\nfour\n";
+    let owners = "src/ @ben\n";
+    let main = l.push(
+        &boss,
+        "main",
+        &[],
+        &[("src/shop.rs", SHOP), ("src/audit.txt", audit), (".forge/critical", marks), (".forge/owners", owners)],
+    );
+    // Lines come in above, the marked lines change, a marked function goes, a marked file moves.
+    let after = SHOP.replace("take(a)", "take(a + 1)").replace("fn label() {\n    print();\n}\n\n", "");
+    let after = format!("//! A shop.\n\n{after}");
+    l.push(&ada, "pr-1", &[main], &[("src/shop.rs", &after), ("src/kept.txt", audit), (".forge/owners", owners)]);
+    let page = l.view(&ada, "pull:1");
+    let why = |c: &Value| -> Vec<String> {
+        let all = c["reasons"].as_array().unwrap();
+        all.iter().filter_map(|r| r["marked"].as_str().map(str::to_owned)).collect()
+    };
+    let shown = page["critical"]["shown"].as_array().unwrap();
+    let marked: Vec<_> = shown.iter().filter(|c| !why(c).is_empty()).collect();
+    let find = |reason: &str| {
+        let all: Vec<_> = marked.iter().filter(|c| why(c).contains(&reason.to_owned())).collect();
+        assert_eq!(all.len(), 1, "{reason}: {shown:#?}");
+        (*all[0]).clone()
+    };
+    let charge = find("Takes the money");
+    assert_eq!((&charge["name"], &charge["from"], &charge["to"]), (&json!("charge"), &json!(7), &json!(9)));
+    let gone = find("On every box");
+    assert!(gone["lines"].as_array().unwrap().iter().any(|l| l["text"] == "fn label() {" && l["after"].is_null()));
+    let moved = find("Kept for audits");
+    assert_eq!((&moved["path"], moved["lines"].as_array().unwrap().len()), (&json!("src/kept.txt"), 4));
+    let affected = page["impact"]["affected"].as_array().unwrap();
+    assert_eq!(affected.len(), 1, "{affected:?}");
+    assert!(affected[0]["place"].as_str().unwrap().starts_with("member:"));
+    assert_eq!(affected[0]["why"], "Owns src/audit.txt and 2 more paths that this changes");
+}
+
 /// EV-5, EV-8: what people send in is shown, and does nothing by itself.
 #[test]
 fn reports_do_not_count_until_someone_entitled_says_so() {
@@ -129,6 +174,9 @@ fn reports_do_not_count_until_someone_entitled_says_so() {
     let settings =
         |member: &str| json!({ "repo": repo, "settings": { "trusted": [{ "member": member, "tool": "Kani" }] } });
     assert!(refused(l.ask(&ada, "evidence.set_policy", settings(&ada.member))).contains("manage"));
+    // These settings are a rule, so a program does not change them for whoever manages the repository.
+    let program = Actor { in_person: false, ..boss.clone() };
+    assert!(refused(l.ask(&program, "evidence.set_policy", settings(&ada.member))).contains("person"));
     l.ask(&boss, "evidence.set_policy", settings(&ada.member)).unwrap();
     assert_eq!(says(&mut l, &c), (true, "checked_within_limits".into(), false, false));
     // It stays labelled as reported.
@@ -391,6 +439,79 @@ fn a_ticket_hears_what_supports_its_criteria() {
     // New commits, and it has to be shown again.
     l.push(&ada, "pr-1", &[head], &[("README.md", "Shop\n"), ("src/cap.rs", "// new\n"), ("src/proofs.rs", PROOF)]);
     assert_eq!(state(&mut l), (false, false));
+}
+
+/// TKT-3, PLAN-10, LIFE-3: a merge does not finish work that nobody has shown to work.
+#[test]
+fn a_ticket_is_done_only_once_its_evidence_is_accepted() {
+    let (mut l, _, head) = lab();
+    let (boss, ada, ben) = (l.boss.clone(), l.ada.clone(), l.ben.clone());
+    let set = json!({ "team": "core", "title": "Cap it", "criteria": ["Never more than 100"], "proof": "accepted" });
+    let t = l.ask(&boss, "tickets.create", set).unwrap();
+    let id = t["id"].as_str().unwrap().to_owned();
+    l.ask(&ada, "pulls.edit", json!({ "pull": 1, "closes": [id] })).unwrap();
+    let c = l.view(&ada, "pull:1")["claims"][0]["claim"]["id"].as_str().unwrap().to_owned();
+    link(&mut l, &ada, &c, CHECK);
+    l.ask(&boss, "pulls.merge", json!({ "pull": 1, "head": head })).unwrap();
+    let now = |l: &mut Lab| {
+        let t = l.ask(&boss, "tickets.get", json!({ "ticket": id })).unwrap();
+        (t["ticket"]["category"].as_str().unwrap().to_owned(), t["ticket"]["criteria"][0].clone())
+    };
+    // Everything merged, and it still is not done.
+    assert_ne!(now(&mut l).0, "done");
+    l.ran(&Ran::new(head, Format::Kani, PASS));
+    let (at, criterion) = now(&mut l);
+    assert_ne!(at, "done");
+    assert_eq!((&criterion["supported"], &criterion["accepted"]), (&json!(true), &json!(false)));
+    accept(&mut l, &ben, &c, CHECK).unwrap();
+    assert_eq!(now(&mut l).0, "done");
+    // Taken back, the work is wanted again, and what showed it no longer counts.
+    let back =
+        l.ask(&boss, "pulls.revert", json!({ "pull": 1, "reason": "It broke the till." })).unwrap()["pull"].clone();
+    assert_eq!(now(&mut l).0, "done");
+    l.ask(&boss, "pulls.merge", json!({ "pull": back["id"], "head": back["head"] })).unwrap();
+    let (at, criterion) = now(&mut l);
+    assert_eq!((at.as_str(), &criterion["supported"]), ("not_started", &json!(false)));
+}
+
+/// TKT-3, PLAN-10: one pull request that shows it is enough, and only while it is for the ticket.
+#[test]
+fn a_criterion_counts_while_one_of_its_pull_requests_shows_it() {
+    let (mut l, main, head) = lab();
+    let (boss, ada) = (l.boss.clone(), l.ada.clone());
+    let set = json!({ "team": "core", "title": "Cap it", "criteria": ["Never more than 100"], "proof": "supported" });
+    let id = l.ask(&boss, "tickets.create", set).unwrap()["id"].as_str().unwrap().to_owned();
+    let other = l.push(&ada, "pr-2", &[main], &[("README.md", "A shop\n")]);
+    let now = |l: &mut Lab| {
+        let t = l.ask(&boss, "tickets.get", json!({ "ticket": id })).unwrap()["ticket"].clone();
+        (t["category"] == "done", t["criteria"][0]["supported"] == true)
+    };
+    l.ask(&ada, "pulls.edit", json!({ "pull": 1, "closes": [id] })).unwrap();
+    let c = l.view(&ada, "pull:1")["claims"][0]["claim"]["id"].as_str().unwrap().to_owned();
+    link(&mut l, &ada, &c, CHECK);
+    l.ran(&Ran::new(head, Format::Kani, PASS));
+    assert_eq!(now(&mut l), (false, true));
+    // The second one shows nothing, and takes nothing away.
+    l.ask(&ada, "pulls.edit", json!({ "pull": 2, "closes": [id] })).unwrap();
+    assert_eq!(now(&mut l), (false, true));
+    // Taken off the first, nothing shows it any more. So it is when the first is closed.
+    l.ask(&ada, "pulls.edit", json!({ "pull": 1, "closes": [] })).unwrap();
+    assert_eq!(now(&mut l), (false, false));
+    l.ask(&ada, "pulls.edit", json!({ "pull": 1, "closes": [id] })).unwrap();
+    assert_eq!(now(&mut l), (false, true));
+    l.ask(&ada, "pulls.close", json!({ "pull": 1 })).unwrap();
+    assert_eq!(now(&mut l), (false, false));
+    l.ask(&ada, "pulls.reopen", json!({ "pull": 1 })).unwrap();
+    // Both have to merge, whichever of them shows it.
+    l.ask(&boss, "pulls.merge", json!({ "pull": 1, "head": head })).unwrap();
+    assert_eq!(now(&mut l), (false, true));
+    l.ask(&boss, "pulls.merge", json!({ "pull": 2, "head": other })).unwrap();
+    assert_eq!(now(&mut l), (true, true));
+    // Opened again, it has to be shown again.
+    l.ask(&boss, "tickets.reopen", json!({ "ticket": id })).unwrap();
+    assert_eq!(now(&mut l), (false, false));
+    l.ran(&Ran::new(head, Format::Kani, PASS));
+    assert_eq!(now(&mut l), (false, false));
 }
 
 /// EV-9, MQ-1: checks run on what a merge would give, and what they say counts for the change.
