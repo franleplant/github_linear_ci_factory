@@ -21,6 +21,8 @@ test("a ticket shows who asked for it and what came of it", { tag: "@film" }, as
   const trace = page.getByRole("list", { name: "From who asked for it to where it is now" });
   await expect(trace).toContainText("Ships must see the coast at night");
   await expect(trace).toContainText("Asked for");
+  // It is at the end of the side, and the film has to show it.
+  await trace.getByRole("listitem").last().scrollIntoViewIfNeeded();
   await say(page, "At the side of every ticket is its trace. This one is part of something larger, which Sam asked for.");
 
   await say(page, "Keeper, an agent, proposes a change that closes it.");
@@ -28,17 +30,19 @@ test("a ticket shows who asked for it and what came of it", { tag: "@film" }, as
   const { pull } = await agent.use("pulls_create", { repo: code.id, branch: "light", title: "Turn the lamp on", description: "It was dark.", closes: [lamp] });
   await expect(trace).toContainText("Turn the lamp on");
   await expect(trace).toContainText("Keeper");
+  await trace.getByRole("listitem").last().scrollIntoViewIfNeeded();
   await say(page, "The pull request appears below the ticket by itself.");
 
   await boss.use("pulls_merge", { pull: pull.id, head });
   await expect(trace.getByRole("listitem").filter({ hasText: /^Merge/ })).toContainText("main");
+  await trace.getByRole("listitem").last().scrollIntoViewIfNeeded();
   await say(page, "Once it merged, the ticket is done, and the trace says who merged it, where, and when.");
-  await trace.scrollIntoViewIfNeeded();
   await page.screenshot({ path: "../evidence-out/trace.png" });
 
   await trace.getByRole("link", { name: "Ships must see the coast at night" }).first().click();
   await expect(page.getByRole("heading", { name: "Ships must see the coast at night" })).toBeVisible();
   await expect(trace).toContainText("Turn the lamp on");
+  await trace.getByRole("listitem").last().scrollIntoViewIfNeeded();
   await say(page, "From the larger ticket, the trace leads on to everything that came of it.");
   await look(page);
 });

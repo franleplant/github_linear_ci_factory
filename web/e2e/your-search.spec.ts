@@ -51,7 +51,9 @@ test("one search finds everything someone can read, and nothing else", { tag: "@
   await box.fill("zeppelin");
   await expect(page.getByText("Nothing found")).toBeVisible();
 
-  await say(page, "An agent searches in the same way, and only finds what it may read.");
+  await box.fill("harbour");
+  await expect(found).toHaveCount(2);
+  await say(page, "An agent searches in the same way, and only finds what it may read. The plan of the hidden cove is not among it.");
   const its = await agent.use("search_find", { text: "harbour", kinds: ["ticket"] });
   expect(its.items.map((x: { title: string }) => x.title).sort()).toEqual(["Order new sailcloth", "The harbour crane sticks"]);
 });
