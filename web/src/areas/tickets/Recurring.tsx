@@ -101,6 +101,11 @@ function One(p: { schedule: Schedule }) {
         <span>{rich("set up by {who}", { who: <Who key="who" id={s.owner} /> })}</span>
         {last && <span>{rich("last one: {ticket}", { ticket: <Reference key="last" subject={`ticket:${last}`} /> })}</span>}
       </p>
+      {s.problem && (
+        <Notice title={t("No ticket came the last time")}>
+          <p dir="auto">{s.problem}</p>
+        </Notice>
+      )}
       <div className="fact-actions">
         <Repeat team={s.team} now={s} />
         <Act op="recurring.save" input={{ schedule, team, title, set: set as object, rhythm, from, wait, paused: !s.paused }} label={s.paused ? t("Continue") : t("Pause")} />

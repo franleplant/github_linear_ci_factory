@@ -13,6 +13,7 @@ pub mod names;
 pub mod object;
 pub mod oid;
 pub mod pack;
+pub mod paths;
 pub mod walk;
 
 pub use object::{Commit, Entry, Kind, Mode, Object, Person, Tag};

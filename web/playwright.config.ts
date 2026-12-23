@@ -2,8 +2,6 @@ import { defineConfig, devices } from "@playwright/test";
 
 // Started by scripts/e2e.sh, which gives each run its own Plumbline and its own database.
 const filming = process.env.RECORD === "1";
-// Two of the slowest. Projects are in an order in which both halves of e2e, see check.sh, take about as long.
-const large = /WCAG|fits a phone/;
 export default defineConfig({
   testDir: "e2e",
   outputDir: "../evidence-out/web",
@@ -13,10 +11,9 @@ export default defineConfig({
   // The check of every view comes last, when the others have left content in every area.
   projects: [
     { name: "scripts", testIgnore: ["every-view.spec.ts", "browsers.spec.ts"], workers: 1 },
+    { name: "every view", testMatch: "every-view.spec.ts", dependencies: ["scripts"] },
     // The engines behind the main browsers (QUAL-7). Chrome and Edge share the one used above.
     { name: "Firefox", testMatch: "browsers.spec.ts", dependencies: ["scripts"], use: { browserName: "firefox", channel: "", permissions: [] } },
-    { name: "every view", testMatch: "every-view.spec.ts", grepInvert: large, dependencies: ["scripts"] },
-    { name: "every view, large", testMatch: "every-view.spec.ts", grep: large, dependencies: ["scripts"] },
     { name: "Safari", testMatch: "browsers.spec.ts", dependencies: ["scripts"], use: { browserName: "webkit", channel: "", permissions: [] } },
     { name: "iPhone", testMatch: "browsers.spec.ts", dependencies: ["scripts"], use: { ...devices["iPhone 15"], channel: "", permissions: [], video: "off" } },
   ],

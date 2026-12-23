@@ -26,7 +26,7 @@ use tokio_stream::wrappers::ReceiverStream;
 use tokio_util::io::{StreamReader, SyncIoBridge};
 
 struct Shared {
-    host: Host,
+    host: Arc<Host>,
     engine: Arc<Engine>,
     /// Each fetch and push runs programs, so only so many go on at once. The rest wait.
     room: Arc<Semaphore>,
@@ -34,7 +34,7 @@ struct Shared {
 type Site = Arc<Shared>;
 const AT_ONCE: usize = 64;
 
-pub fn routes(engine: Arc<Engine>, host: Host) -> Router {
+pub fn routes(engine: Arc<Engine>, host: Arc<Host>) -> Router {
     Router::new()
         .route("/git/{org}/{repo}/info/refs", get(offer))
         .route("/git/{org}/{repo}/git-upload-pack", post(fetch))
@@ -44,7 +44,7 @@ pub fn routes(engine: Arc<Engine>, host: Host) -> Router {
         .with_state(Arc::new(Shared { host, engine, room: Arc::new(Semaphore::new(AT_ONCE)) }))
 }
 
-fn who(e: &Engine, org: &str, h: &HeaderMap) -> Result<Actor, Fault> {
+pub(crate) fn who(e: &Engine, org: &str, h: &HeaderMap) -> Result<Actor, Fault> {
     let Some(given) = text(h, "authorization") else { return Ok(Actor::nobody("git")) };
     let secret = match given.split_once(' ') {
         Some((k, token)) if k.eq_ignore_ascii_case("bearer") => token.trim().to_owned(),
@@ -64,6 +64,9 @@ fn who(e: &Engine, org: &str, h: &HeaderMap) -> Result<Actor, Fault> {
 fn refuse(e: Trouble, signed_in: bool) -> Response {
     let f = match e {
         Trouble::Fault(f) => f,
+        Trouble::Moved(org, name) => {
+            Fault::conflict(format!("This repository is now {name} in the organization {org}: /git/{org}/{name}.git"))
+        }
         Trouble::Broken(e) => Fault::Broken(e),
     };
     if let Fault::Refused(r) = &f {
@@ -110,6 +113,11 @@ async fn offer(
     });
     match answer.await {
         Ok(Ok(out)) => reply(Body::from(out), &format!("application/x-{}-advertisement", q.service)),
+        // Git goes on with the new address for the rest of what it does.
+        Ok(Err(Trouble::Moved(org, name))) => {
+            let to = format!("/git/{org}/{name}.git/info/refs?service={}", q.service);
+            (StatusCode::TEMPORARY_REDIRECT, [(header::LOCATION, to)]).into_response()
+        }
         Ok(Err(e)) => refuse(e, signed_in),
         Err(e) => fault(Fault::Broken(e.to_string())),
     }
@@ -162,9 +170,9 @@ async fn talk(s: Site, (org, repo): (String, String), h: HeaderMap, r: Request, 
             }
         };
         let _ = opened.send(Ok(()));
-        let mut body: Box<dyn Read + Send> = if packed { Box::new(GzDecoder::new(body)) } else { Box::new(body) };
+        let body: Box<dyn Read + Send> = if packed { Box::new(GzDecoder::new(body)) } else { Box::new(body) };
         let mut to = io::BufWriter::with_capacity(1 << 16, Outward(send.clone()));
-        let done = if push { r.push(&mut body, &mut to) } else { r.fetch(protocol.as_deref(), true, body, &mut to) };
+        let done = if push { r.push(true, body, &mut to) } else { r.fetch(protocol.as_deref(), true, body, &mut to) };
         if let Err(e) = done.and_then(|()| Ok(to.flush()?)) {
             // Ends the response in a way that the client can tell from a complete one.
             let _ = send.blocking_send(Err(io::Error::other(format!("{e:?}"))));

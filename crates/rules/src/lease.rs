@@ -76,6 +76,29 @@ pub fn take_over<H>(last_epoch: u64, holder: H, now: u64, duration: u64) -> Leas
     Lease { holder, epoch: last_epoch.saturating_add(1), until: now.saturating_add(duration) }
 }
 
+/// Whether someone may push to the branch that the work is done on (TKT-23). A push cannot quote an
+/// epoch, so it goes by the member. `last` is who held it until the hold ended: they have to claim
+/// it again, because someone else may be about to.
+pub fn may_push<H: PartialEq>(
+    current: &Option<Lease<H>>,
+    last: Option<&H>,
+    who: &H,
+    now: u64,
+) -> Result<(), LeaseError> {
+    match current {
+        Some(l) if now < l.until => {
+            if l.holder == *who {
+                Ok(())
+            } else {
+                Err(LeaseError::Held)
+            }
+        }
+        Some(l) if l.holder == *who => Err(LeaseError::Expired),
+        _ if last == Some(who) => Err(LeaseError::Expired),
+        _ => Ok(()),
+    }
+}
+
 /// Stops the clock while the work waits only on others (TKT-24). A hold that ran out stays over.
 pub fn stop<H>(lease: Lease<H>, now: u64) -> Result<Lease<H>, LeaseError> {
     if now < lease.until { Ok(Lease { until: u64::MAX, ..lease }) } else { Err(LeaseError::Expired) }
@@ -133,6 +156,20 @@ mod proofs {
         kani::assume(old.epoch <= last && last < u64::MAX);
         let new = take_over(last, kani::any(), kani::any(), kani::any());
         assert!(check(&Some(new), &old.holder, old.epoch, kani::any()).is_err());
+    }
+
+    /// G3 and TKT-23. All cases: while someone holds the work only they can push, and once a hold
+    /// has ended whoever had it cannot, unless they hold it again.
+    #[kani::proof]
+    fn only_the_holder_pushes_and_never_after_their_hold_ended() {
+        let (current, who, now) = (any_lease(), kani::any(), kani::any());
+        let last: Option<u8> = if kani::any() { Some(kani::any()) } else { None };
+        let may = may_push(&current, last.as_ref(), &who, now).is_ok();
+        let had = last == Some(who) || matches!(current, Some(l) if l.holder == who);
+        match current {
+            Some(l) if is_valid(&current, now) => assert!(may == (l.holder == who)),
+            _ => assert!(may == !had),
+        }
     }
 
     /// TKT-24. All cases: stopping and starting the clock never moves the hold to anyone, never

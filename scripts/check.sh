@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Every check, or only the ones named: rust postgres kani web e2e spec runner evidence.
 # e2e-1 and e2e-2 are the halves of e2e.
-# There is also speed, which only main runs, after landing, because a busy machine can fail it.
-# CI and scripts/land.sh run this same file, so passing here is passing there.
+# There is also speed, only when named, because a busy machine can fail it.
+# scripts/land.sh runs some of them before a merge. All of them run on main again and again.
 #
 # Checks run side by side, except postgres and e2e, which measure time and so run alone afterwards.
 # A check that passed on committed files is remembered in .git/checked under a hash of everything it
-# reads. Only land.sh, with REUSE=1, skips a check because of that.
+# reads. Only with REUSE=1 is a check skipped because of that.
 set -euo pipefail
 . "$(dirname "$0")/env.sh"
 cd "$(dirname "$0")/.."
@@ -68,9 +68,7 @@ spec() {
 }
 evidence() {
   cargo xtask evidence
-  python3 scripts/line_test.py
   python3 scripts/land_test.py
-  python3 scripts/workflows_test.py
 }
 # Real steps in real container images. Only root can give them all the users that images expect.
 runner() {
@@ -95,8 +93,8 @@ key() {
   # shellcheck disable=SC2046
   echo "$1-$(git ls-tree -r HEAD -- $(reads "$1") | sha256sum | cut -d' ' -f1)"
 }
-# Without the cache for small edits. land.py stops checks in the middle, and one that was stopped while
-# compiling left a cache behind that made every later build fail to link.
+# Without the cache for small edits. A check that was stopped while compiling left a cache behind that
+# made every later build fail to link.
 export CARGO_INCREMENTAL=0
 # Installs the pinned Rust if it is missing. Checks that start together would each try to, and collide.
 cargo --version >/dev/null

@@ -11,8 +11,7 @@ Plumbline is one product for code, tickets, CI, chat, and agents. Read these bef
 
 Rules that are easy to miss:
 
-- Merge only with `scripts/land.sh PULL_REQUEST_NUMBER`. GitHub then tests exactly what lands and merges it. You do not have to wait: it is merged, or a failed check called `landing` says why not.
-- A GitHub run never ends as failed or cancelled, so that nobody gets emails. Look at its jobs or at the check `checked`. Do not cancel runs, run old ones again, or comment on pull requests.
+- Merge with `scripts/land.sh PULL_REQUEST_NUMBER`, on your own machine. There is no CI at GitHub and nothing to wait for. Do not add workflows.
 - Rules behind a guarantee go in `crates/rules`, once, with a Kani proof.
 - Areas read and change state only through `View` and `Tx`. Use `as_system` only for consequences the actor did not choose, and filter what is shown.
 - No text people wrote, and no secrets, in events: references only.
