@@ -91,7 +91,7 @@ test("a limited token does only what it was made for, and the log shows who and 
   const row = page.getByRole("list", { name: "Access tokens" }).locator(".row").filter({ hasText: "Weekly report" });
   await expect(row).toContainText("Never used");
 
-  const ask = (op: string, data: object) => request.post(`/api/${org}/${op}`, { headers: { authorization: `Bearer ${secret}` }, data });
+  const ask = (op: string, data: object) => request.post(`/api/v1/${org}/${op}`, { headers: { authorization: `Bearer ${secret}` }, data });
   expect((await ask("tickets.ready", { team: "payments" })).status()).toBe(200);
   expect((await ask("tickets.claim_next", { team: "payments" })).status()).toBe(403);
   expect((await ask("access.members", {})).status()).toBe(403);
@@ -166,9 +166,9 @@ test("what a program did for a person says so, and what the person did does not"
   // Her token, held by a script.
   const secret = randomBytes(32).toString("hex");
   const hash = createHash("sha256").update(secret).digest("hex");
-  expect((await page.request.post("/api/quiet-works/access.add_token", { data: { name: "Stock script", hash } })).ok()).toBe(true);
+  expect((await page.request.post("/api/v1/quiet-works/access.add_token", { data: { name: "Stock script", hash } })).ok()).toBe(true);
   const data = { ticket, title: "Order paper, A4" };
-  expect((await request.post("/api/quiet-works/tickets.update", { headers: { authorization: `Bearer ${secret}` }, data })).ok()).toBe(true);
+  expect((await request.post("/api/v1/quiet-works/tickets.update", { headers: { authorization: `Bearer ${secret}` }, data })).ok()).toBe(true);
 
   const line = (what: string) => page.getByRole("listitem").filter({ hasText: what });
   await expect(line("edited the")).toContainText("Ida Holm");

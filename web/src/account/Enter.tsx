@@ -99,7 +99,7 @@ function Ways(p: Parameters<typeof Enter>[0] & { at: At; go: (at: At) => void; s
                 <button type="button" className="link" onClick={() => go({ step: "token" })}>
                   {t("Use an access token")}
                 </button>
-                <a href="/help/">{t("Read the documentation")}</a>
+                <a className="link" href="/help/">{t("Read the documentation")}</a>
               </p>
             </>
           }

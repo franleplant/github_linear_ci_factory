@@ -193,11 +193,22 @@ fn pass_on(fields: &BTreeMap<String, String>) -> Response {
         .filter(|(k, _)| wanted.contains(&k.as_str()))
         .map(|(k, v)| format!("<input type=hidden name=\"{k}\" value=\"{}\">", escaped(v)))
         .collect();
+    const GO: &str = "document.forms[0].submit()";
+    // This one script and no other, whatever the fields say.
+    let may = format!(
+        "default-src 'none'; script-src 'sha256-{}'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+        identity::base64(&sha256(GO.as_bytes()))
+    );
     let html = format!(
         "<!doctype html><html lang=en><meta charset=utf-8><title>Signing in</title><form method=post action=/auth/sso/finish>\
-         {inputs}<noscript><button>Go on</button></noscript></form><script>document.forms[0].submit()</script>"
+         {inputs}<noscript><button>Go on</button></noscript></form><script>{GO}</script>"
     );
-    ([(header::CACHE_CONTROL, "no-store"), (header::REFERRER_POLICY, "same-origin")], Html(html)).into_response()
+    let headers = [
+        (header::CACHE_CONTROL, "no-store"),
+        (header::REFERRER_POLICY, "same-origin"),
+        (header::CONTENT_SECURITY_POLICY, may.as_str()),
+    ];
+    (headers, Html(html)).into_response()
 }
 async fn back_get(Query(q): Query<BTreeMap<String, String>>) -> Response {
     pass_on(&q)
