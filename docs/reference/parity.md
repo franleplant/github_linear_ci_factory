@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-535 views and actions. 498 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+537 views and actions. 500 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -625,6 +625,8 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Ask a question | search | `search_ask` | `plumbline search ask` |
 | Search everything | search | `search_find` | `plumbline search find` |
 | Your questions | everywhere, search | `search_questions` | `plumbline search questions` |
+| Suggest an action | search | `search_suggest` | `plumbline search suggest` |
+| Suggested action | search | `search_suggestion` | `plumbline search suggestion` |
 
 ## secrets
 
