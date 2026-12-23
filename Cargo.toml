@@ -21,6 +21,7 @@ code = { path = "crates/code" }
 githost = { path = "crates/githost" }
 store-pg = { path = "crates/store-pg" }
 app = { path = "crates/app" }
+server = { path = "crates/server" }
 sim = { path = "crates/sim" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

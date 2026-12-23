@@ -32,11 +32,14 @@ fn broken(what: &str) -> Fault {
 }
 
 /// Who a run acts as: the workflow's owner, limited to what the workflow may do and to what
-/// whoever asked for it could do (G9, FAC-26).
+/// whoever asked for it could do (G9, FAC-26). It can read the code it is about, if its owner can,
+/// without the workflow having to say so.
 pub fn actor_of(w: &Workflow, d: &Definition, run: &Run) -> Actor {
+    let mut caps = d.caps(&w.place);
+    caps.places.extend(run.contents.iter().map(|c| (Scope::repo(&c.repo), Level::Read)));
     Actor {
         asked_by: run.asked_by.clone(),
-        caps: vec![d.caps(&w.place)],
+        caps: vec![caps],
         run: Some(run.id.clone()),
         untrusted: run.untrusted,
         ..Actor::member(&w.owner, "run")
@@ -236,6 +239,7 @@ fn fresh(run: &Run, at: u64, item: u64, step: &Step, each: Option<Value>) -> Ste
         offered: None,
         machines: step.machines.clone().unwrap_or_default(),
         hold: None,
+        runner: None,
         started_at: None,
         ended_at: None,
         until: None,
@@ -1096,6 +1100,7 @@ impl Doing {
     pub fn take(&mut self, tx: &mut Tx, i: usize, runner: &str, until: u64) -> Result<(), Fault> {
         self.launch(tx, i)?;
         self.steps[i].offered = None;
+        self.steps[i].runner = Some(runner.into());
         self.steps[i].hold = Some(Hold { runner: runner.into(), until, client: None });
         Ok(())
     }

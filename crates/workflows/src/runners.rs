@@ -1,7 +1,7 @@
 //! The machines that carry out commands and agents (CI-15). They connect outwards, ask for work,
 //! and bring back results. A machine signs in with a key of its own that is good for nothing else.
 
-use crate::definition::{AgentStep, Kind, Size};
+use crate::definition::{AgentStep, CacheOf, Keep, Kind, Service, Size};
 use crate::engine::{Attempt, Doing, finish_step};
 use crate::expr;
 use crate::model::*;
@@ -199,14 +199,14 @@ pub struct SignedIn {
     pub key: String,
 }
 /// Says the same whether the machine does not exist or the key is wrong. Runs as the system.
-fn who(v: &View, s: &SignedIn) -> Result<Machine, Fault> {
+pub(crate) fn who(v: &View, s: &SignedIn) -> Result<Machine, Fault> {
     let good = v.get::<MachineKey>(&s.machine)?.is_some_and(|k| k.hash == sha256_hex(s.key.as_bytes()));
     match v.get::<Machine>(&s.machine)? {
         Some(m) if good => Ok(m),
         _ => Err(Fault::refuse(op::RefusalCode::SignIn, "This machine is not attached, or its key is wrong.")),
     }
 }
-const WHY: &str = "a machine is let in by its key, and has no access of its own";
+pub(crate) const WHY: &str = "a machine is let in by its key, and has no access of its own";
 
 /// The step this machine should do next: what asks for its group first, then what asks for none.
 fn next(v: &View, m: &Machine) -> Result<Option<StepRun>, Fault> {
@@ -255,6 +255,11 @@ pub struct Work {
     pub env: BTreeMap<String, String>,
     pub image: Option<String>,
     pub size: Size,
+    pub services: Vec<Service>,
+    pub keep: Vec<Keep>,
+    /// Files that earlier steps kept and this one takes: where each goes, and what to fetch.
+    pub take: BTreeMap<String, String>,
+    pub cache: Vec<CacheOf>,
     /// The names of secrets to ask for with `machines.secrets`, and to set in the environment.
     pub secrets: Vec<String>,
     /// The only network addresses it may reach.
@@ -307,7 +312,7 @@ impl Command for Take {
                 if !i.doing.contains(&a) && s.hold.as_ref().is_some_and(|h| h.until > tx.now()) {
                     let mut doing = Doing::load(tx, &s.run)?;
                     if let Some(at) = doing.live(&a)
-                        && let Ok(work) = work(&doing, at)?
+                        && let Ok(work) = work(tx, &doing, at)?
                     {
                         if let Some(h) = i.token_hash {
                             doing.let_in(tx, at, h)?;
@@ -324,7 +329,7 @@ impl Command for Take {
                 let until = tx.now() + HOLD;
                 doing.take(tx, at, &m.id, until)?;
                 let found = match crate::secrets::give(tx, &doing, at)? {
-                    Ok(()) => work(&doing, at)?,
+                    Ok(()) => work(tx, &doing, at)?,
                     Err(why) => Err(why),
                 };
                 match (&found, &i.token_hash) {
@@ -342,10 +347,10 @@ impl Command for Take {
         })
     }
 }
-fn work(doing: &Doing, i: usize) -> Result<Result<Work, String>, Fault> {
+fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, String>, Fault> {
     let (s, d) = (&doing.steps[i], doing.step(i)?);
     let about = doing.about(Some(i));
-    let filled = expr::fill(&json!({ "env": d.env, "agent": d.agent }), &about);
+    let filled = expr::fill(&json!({ "env": d.env, "agent": d.agent, "services": d.services }), &about);
     let mut filled = match filled {
         Ok(v) => v,
         Err(why) => return Ok(Err(why)),
@@ -365,6 +370,12 @@ fn work(doing: &Doing, i: usize) -> Result<Result<Work, String>, Fault> {
         Ok(a) => a,
         Err(e) => return Ok(Err(format!("The agent's task is not a text: {e}."))),
     };
+    let mut take = BTreeMap::new();
+    for a in v.list::<crate::kept::Artifact>(&(&s.run,), None, usize::MAX)?.items {
+        if d.take.contains(&a.step) {
+            take.insert(a.name, a.file);
+        }
+    }
     Ok(Ok(Work {
         attempt: Attempt { run: s.run.clone(), at: s.at, item: s.item, attempt: s.attempt },
         workflow: doing.run.name.clone(),
@@ -375,6 +386,10 @@ fn work(doing: &Doing, i: usize) -> Result<Result<Work, String>, Fault> {
         env,
         image: d.image.clone(),
         size: d.size,
+        services: serde_json::from_value(filled["services"].take())?,
+        keep: d.keep.clone(),
+        take,
+        cache: d.cache.clone(),
         secrets: d.secrets.clone(),
         reach: doing.d.may.reach.clone(),
         contents: doing.run.contents.clone(),

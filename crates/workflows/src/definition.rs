@@ -240,6 +240,14 @@ pub enum Size {
     Large,
 }
 impl Size {
+    /// Its processors, and its memory in GB.
+    pub fn holds(self) -> (u64, u64) {
+        match self {
+            Size::Small => (2, 4),
+            Size::Medium => (4, 8),
+            Size::Large => (8, 16),
+        }
+    }
     /// What a minute costs, in millionths of a dollar.
     pub fn per_minute(self) -> u64 {
         match self {
@@ -314,6 +322,19 @@ pub struct Step {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machines: Option<String>,
 
+    /// Started before the step, ready when it starts, and reached at `localhost`.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub services: Vec<Service>,
+    /// Files to keep when the step has ended, whether it succeeded or not.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub keep: Vec<Keep>,
+    /// Earlier steps whose kept files are put in this step's folder.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub take: Vec<String>,
+    /// Folders to start from as an earlier run left them.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub cache: Vec<CacheOf>,
+
     /// 15 if left out. A wait or a question has no limit of its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub minutes: Option<u64>,
@@ -349,6 +370,53 @@ pub enum IfUnknown {
     Ask,
     Retry,
     Fail,
+}
+
+/// Another program that a step uses, such as a database (CI-5).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "StepService")]
+pub struct Service {
+    /// Such as `postgres:16`.
+    pub image: String,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub env: BTreeMap<String, String>,
+    /// It is ready once this port answers.
+    pub port: u16,
+    /// Instead of what the image runs by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
+    /// How long it may take to be ready. 60 if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<u64>,
+}
+/// Files to keep, with what they are if they can be read as results.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "StepKeep")]
+pub struct Keep {
+    /// A path in the step's folder, where `*` is any part of a name and `**` any folders.
+    pub path: String,
+    /// 30 if left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub days: Option<u64>,
+    /// The kind of result, such as `junit`, `lcov`, `kani` or `lean`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
+    /// `code`, or `model` for a proof about a model of the code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<String>,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "StepCache")]
+pub struct CacheOf {
+    pub name: String,
+    /// The folders, in the step's folder or as whole paths such as `/root/.cargo`.
+    pub paths: Vec<String>,
+    /// Files whose contents decide whether the cache is still exactly right, such as `Cargo.lock`.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub key: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -682,6 +750,10 @@ fn is_address(s: &str) -> bool {
     host.contains('.') && host.len() <= 253 && host.split('.').all(part)
 }
 
+fn is_inside(path: &str) -> bool {
+    !path.is_empty() && !path.starts_with('/') && !path.split('/').any(|p| p == ".." || p.is_empty())
+}
+
 /// Everything wrong with it. A workflow with problems cannot be turned on.
 pub fn problems(d: &Definition, known: &Known) -> Vec<Problem> {
     let mut c = Checker { d, step: None, found: Vec::new() };
@@ -832,6 +904,35 @@ fn step_problems(c: &mut Checker, s: &Step, before: &BTreeSet<String>, known: &K
     }
     if !s.needs_runner() && !(s.env.is_empty() && s.image.is_none() && s.machines.is_none()) {
         c.say("env", "Only commands and agents have an environment.");
+    }
+    let kept = s.services.is_empty() && s.keep.is_empty() && s.take.is_empty() && s.cache.is_empty();
+    if !s.needs_runner() && !kept {
+        c.say("keep", "Only commands and agents have services, a cache, and files to keep or take.");
+    }
+    for v in s.services.iter().flat_map(|v| v.env.values()) {
+        c.values("services", &v.as_str().into(), before);
+    }
+    if s.services.iter().any(|v| v.image.trim().is_empty() || v.port == 0) {
+        c.say("services", "A service has an image, and the port at which it answers.");
+    }
+    if s.keep.iter().any(|k| !is_inside(&k.path)) {
+        c.say("keep", "Give a path inside the step's folder, without .. and not starting with /.");
+    }
+    if s.keep.iter().any(|k| k.days.is_some_and(|d| d == 0 || d > 400)) {
+        c.say("keep", "Files are kept for 1 to 400 days.");
+    }
+    if s.keep.iter().any(|k| k.about.as_deref().is_some_and(|a| a != "code" && a != "model")) {
+        c.say("keep", "A result is about code or about a model.");
+    }
+    for t in s.take.iter().filter(|t| !before.contains(*t)) {
+        c.say("take", format!("Step {t} may not have ended by then. Add it to needs."));
+    }
+    let names: BTreeSet<&String> = s.cache.iter().map(|k| &k.name).collect();
+    if names.len() != s.cache.len() || s.cache.iter().any(|k| !is_name(&k.name) || k.paths.is_empty()) {
+        c.say("cache", "Each cache has a name of its own and at least one folder.");
+    }
+    if s.cache.iter().any(|k| k.key.iter().any(|f| !is_inside(f)) || k.paths.iter().any(|p| p.contains(".."))) {
+        c.say("cache", "Give files and folders without .. in them.");
     }
     if !s.needs_runner() && s.call.is_none() && !s.secrets.is_empty() {
         c.say("secrets", "Only commands, agents and calls can use secrets.");

@@ -78,6 +78,11 @@ impl Hider {
         Ok(Hider { find, longest, held: Vec::new(), hiding: false })
     }
 
+    /// Hides nothing.
+    pub fn none() -> Self {
+        Hider { find: None, longest: 0, held: Vec::new(), hiding: false }
+    }
+
     /// Takes more of the stream, and gives back what can be shown by now.
     pub fn feed(&mut self, bytes: &[u8]) -> Vec<u8> {
         let Some(find) = &self.find else { return bytes.to_vec() };

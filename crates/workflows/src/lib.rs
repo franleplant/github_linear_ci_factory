@@ -8,6 +8,8 @@ pub mod definition;
 pub mod engine;
 pub mod expr;
 pub mod hide;
+pub mod kept;
+pub mod logs;
 pub mod model;
 pub mod ops;
 pub mod outside;
@@ -26,6 +28,8 @@ pub fn register(r: Registry) -> Registry {
     let r = model::register_events(r);
     let r = ops::register(r);
     let r = secrets::register(r);
+    let r = logs::register(r);
+    let r = kept::register(r);
     runners::register(r)
         .command::<triggers::Receive>()
         .reaction(triggers::on_event)

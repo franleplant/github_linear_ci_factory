@@ -8,6 +8,7 @@
 //!   `X-Hub-Signature-256` signs the body, and `X-Request-Id` or `X-GitHub-Delivery` lets a repeat count once.
 //! - `GET /api/catalog`: every operation and event.
 //! - `POST /files/{org}?name=…` with a file as the body, and `GET /files/{org}/{file}`. See [`crate::files`].
+//! - `/machines/{org}/files`: files of the steps that machines run. See [`crate::machines`].
 //! - `POST /sign-in/{org}` with `{"token": …}` and `POST /sign-out`: the browser's cookie.
 
 use crate::{catalog, mcp, now};
@@ -43,6 +44,7 @@ pub fn router(engine: Shared, web: Option<&FilePath>) -> Router {
         .route("/sign-out", post(|| async { with_cookie(json!({}), "", 0) }))
         .layer(DefaultBodyLimit::max(4 << 20))
         .merge(crate::files::routes())
+        .merge(crate::machines::routes())
         .with_state(engine);
     match web {
         // Addresses inside the web app are its own to understand.
