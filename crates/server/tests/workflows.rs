@@ -285,3 +285,130 @@ fn repeating_from_a_failure_does_only_the_items_that_failed() {
         assert_eq!((&sum["runs"], &sum["succeeded"], &sum["failed"]), (&json!(2), &json!(1), &json!(1)), "{used:#}");
     }
 }
+
+const GREET: &str = "name = 'Greet'\nmay = { write = ['team:core'] }\n\
+     on = [{ event = 'ticket.created', when = \"event.subject matches 'ticket:*'\" }, { event = 'run.finished' }]\n\
+     [[steps]]\nid = 'look'\nrun = 'look'\nenv = { AT = '{{ event.subject }}' }\n\
+     [[steps]]\nid = 'reply'\nact = { op = 'tickets.create', input = { team = 'core', title = 'About {{ event.kind }}' } }\n\
+     [[steps]]\nid = 'say'\nact = { op = 'tickets.create', input = { team = 'core', title = '{{ steps.look.output.text }}' } }\n\
+     [[steps]]\nid = 'sure'\nask = { question = 'Is {{ steps.reply.output.title }} good?', options = ['Yes', 'No'] }\n\
+     [[steps]]\nid = 'never'\nrun = 'true'\nwhen = \"steps.reply.output.title == 'x'\"\n\
+     [[steps]]\nid = 'many'\nneeds = ['sure']\nrun = 'part'\nenv = { N = '{{ each.n }}' }\nmatrix = { n = [1, 2] }\n";
+
+impl Site {
+    /// Makes a test and lets it go as far as it goes by itself.
+    fn test(&self, who: &Actor, input: Value) -> Result<Value, Fault> {
+        let run = self.ask(who, "workflows.try", input)?["id"].clone();
+        self.settle();
+        self.ask(who, "runs.get", json!({ "run": run }))
+    }
+    fn settle(&self) {
+        self.tick();
+        while workflows::worker::act(&self.engine, "r", 5).unwrap() {
+            self.tick();
+        }
+    }
+    fn give(&self, who: &Actor, place: &str, level: &str) {
+        self.must("access.give", json!({ "place": place, "to": { "member": who.member }, "level": level }));
+    }
+    fn tickets(&self) -> usize {
+        self.must("tickets.list", json!({ "team": "core" }))["items"].as_array().unwrap().len()
+    }
+}
+fn step(run: &Value, id: &str, item: u64) -> Value {
+    let all = run["steps"].as_array().unwrap();
+    all.iter().find(|s| s["id"] == id && s["item"] == item).unwrap_or(&Value::Null).clone()
+}
+
+/// WF-7: a test shows what matched, what each step would do and what it would cost, and nothing else
+/// happens. The workflow is a draft that never was on.
+#[test]
+fn a_test_says_what_every_step_would_do_and_does_none_of_it() {
+    let s = Site::new();
+    let id = s.must("workflows.save", json!({ "place": "team:core", "text": GREET }))["id"].clone();
+    // It listens for the end of runs, also of its own, which a test must not set off.
+    let other = s.workflow("name = 'O'\non = [{ event = 'run.finished' }, { event = 'step.changed' }]\n[[steps]]\nid = 'a'\nrun = 'a'\n");
+    s.must("tickets.create", json!({ "team": "core", "title": "It breaks", "kind": "bug" }));
+    let past = s.must("workflows.past", json!({ "workflow": id }))["items"].clone();
+    assert_eq!(past.as_array().unwrap().len(), 1, "{past:#}");
+    let run = s.test(&s.boss, json!({ "workflow": id, "event": { "past": past[0]["position"] } })).unwrap();
+    assert_eq!(run["run"]["state"], "succeeded", "{run:#}");
+    let subject = past[0]["event"]["subject"].as_str().unwrap();
+    assert_eq!(step(&run, "look", 0)["would"]["what"]["env"]["AT"], subject);
+    assert!(step(&run, "look", 0)["would"]["cost"].as_u64().unwrap() > 0);
+    let reply = step(&run, "reply", 0);
+    assert_eq!(reply["would"]["what"]["act"]["input"]["title"], "About ticket.created");
+    assert_eq!(reply["output"]["title"], "About ticket.created", "{reply:#}");
+    let say = step(&run, "say", 0);
+    assert_eq!(say["would"]["what"]["act"]["input"]["title"], "{{ steps.look.output.text }}", "{say:#}");
+    assert_eq!(step(&run, "sure", 0)["would"]["what"]["ask"]["question"], "Is About ticket.created good?");
+    assert_eq!(step(&run, "never", 0)["state"], "skipped");
+    assert_eq!(step(&run, "many", 2)["would"]["what"]["env"]["N"], 2);
+    let held = &run["run"]["trial"]["conditions"];
+    assert_eq!((&held[0]["why_not"], held[1]["why_not"].is_string()), (&Value::Null, true), "{held:#}");
+    assert_eq!(run["run"]["trial"]["would_not"], Value::Null);
+
+    assert_eq!(s.tickets(), 1);
+    assert_eq!(s.machine("machines.take", json!({})).unwrap()["work"], Value::Null);
+    assert_eq!(s.runs(), Vec::<Value>::new());
+    assert_eq!(s.must("workflows.history", json!({ "workflow": other }))["items"], json!([]));
+    assert_eq!(s.must("usage.get", json!({}))["all"]["runs"], 0);
+    assert_eq!(s.must("workflows.tests", json!({ "workflow": id }))["items"].as_array().unwrap().len(), 1);
+
+    // An event that the condition is against is tried all the same, and it says so.
+    let event = json!({ "sample": { "kind": "ticket.created", "subject": "none" } });
+    let run = s.test(&s.boss, json!({ "workflow": id, "event": event })).unwrap();
+    let why = run["run"]["trial"]["would_not"].as_str().unwrap();
+    assert!(why.contains("event.subject is 'none'"), "{why}");
+    assert_eq!(run["run"]["state"], "succeeded");
+}
+
+/// WF-7: a step acts in a test only if the tester lets it, and only with what the tester may do.
+#[test]
+fn in_a_test_a_step_acts_only_when_allowed_and_as_the_tester() {
+    let s = Site::new();
+    let id = s.must("workflows.save", json!({ "place": "team:core", "text": GREET }))["id"].clone();
+    let run = s.test(&s.boss, json!({ "workflow": id, "steps": { "reply": "act", "sure": { "output": { "answer": "yes" } } } }));
+    let run = run.unwrap();
+    assert_eq!(s.tickets(), 1, "{run:#}");
+    assert_eq!(step(&run, "reply", 0)["would"], Value::Null);
+    assert_eq!(step(&run, "sure", 0)["output"]["answer"], "yes");
+
+    let text = GREET.replace("team = 'core'", "team = 'other'").replace("team:core", "team:other");
+    s.must("access.create_team", json!({ "name": "Other", "handle": "other", "visibility": "private" }));
+    let ann = s.must("access.add_member", json!({ "name": "Ann", "kind": "person" }))["id"].clone();
+    let ann = Actor::member(ann.as_str().unwrap(), "api");
+    s.give(&ann, "team:core", "write");
+    let try_it = |steps: Value| s.test(&ann, json!({ "workflow": id, "text": text, "steps": steps }));
+    // Ann cannot see the other team, whatever the text and its owner may do.
+    let run = try_it(json!({})).unwrap();
+    assert_eq!(step(&run, "reply", 0)["state"], "failed", "{run:#}");
+    assert!(step(&run, "reply", 0)["note"].as_str().unwrap().starts_with("It would be refused"), "{run:#}");
+    assert!(try_it(json!({ "reply": "act" })).is_err());
+    assert_eq!(s.tickets(), 1);
+    // What was saved is still in force.
+    assert_eq!(s.must("workflows.get", json!({ "workflow": id }))["workflow"]["version"], 1);
+}
+
+/// WF-8: any step can take the result it had before.
+#[test]
+fn a_test_can_use_the_result_of_an_earlier_run() {
+    let s = Site::new();
+    let text = "name = 'W'\non = [{ by_hand = true }]\n[[steps]]\nid = 'slow'\nrun = 'slow'\n\
+         [[steps]]\nid = 'then'\nrun = 'echo'\nenv = { N = '{{ steps.slow.output.n }}' }\n";
+    let id = s.workflow(text);
+    let first = s.must("workflows.start", json!({ "workflow": id }))["id"].clone();
+    s.tick();
+    let work = s.machine("machines.take", json!({})).unwrap()["work"].clone();
+    s.machine("machines.finish", json!({ "attempt": work["attempt"], "ok": true, "output": { "n": 7 } })).unwrap();
+    // In a text that is not saved, where the step has another position.
+    let text = text.replacen("[[steps]]", "[[steps]]\nid = 'new'\nrun = 'new'\n[[steps]]", 1);
+    let given = json!({ "slow": { "result_of": first } });
+    let run = s.test(&s.boss, json!({ "workflow": id, "text": text, "steps": given })).unwrap();
+    assert_eq!(step(&run, "slow", 0)["reused_from"], first);
+    assert_eq!(step(&run, "then", 0)["would"]["what"]["env"]["N"], 7, "{run:#}");
+    // It has not ended there, so there is nothing to use.
+    let then = json!({ "workflow": id, "steps": { "then": { "result_of": first } } });
+    let refused = format!("{:?}", s.test(&s.boss, then).unwrap_err());
+    assert!(refused.contains("no result for then"), "{refused}");
+}

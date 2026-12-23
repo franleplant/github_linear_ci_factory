@@ -80,9 +80,10 @@ pub(crate) fn count(tx: &mut Tx, run: &Run, steps: &[StepRun]) -> Result<(), Fau
         steps: BTreeMap::new(),
     };
     let mut t = tx.get::<Tally>(&(run.workflow.clone(), day))?.unwrap_or_else(none);
-    let is = |s: RunState| u64::from(run.state == s);
+    let is = |s: RunState| u64::from(run.trial.is_none() && run.state == s);
     t.sum.add(&Sum {
-        runs: 1,
+        // A test is no sign of how well the workflow does, but it costs what it costs.
+        runs: u64::from(run.trial.is_none()),
         succeeded: is(RunState::Succeeded),
         failed: is(RunState::Failed),
         cancelled: is(RunState::Cancelled),

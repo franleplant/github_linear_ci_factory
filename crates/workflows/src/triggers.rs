@@ -6,8 +6,10 @@ use crate::engine::{self, Doing, Start, start, version};
 use crate::expr;
 use crate::model::*;
 use crate::ops::operation;
+use crate::trial::is_of_test;
 use crate::{in_code, schedule, secrets, vault};
 use kernel::op::RefusalCode;
+use kernel::tx::Happened;
 use kernel::{Command, Event, Fault, Level, Operation, Tx};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -24,6 +26,15 @@ pub fn seen(tx: &Tx, e: &Event) -> Value {
     })
 }
 
+/// An event of the past, as conditions read it.
+pub(crate) fn past(h: &Happened) -> Value {
+    let e = &h.event;
+    json!({
+        "kind": e.kind, "subject": e.subject, "place": e.scope, "data": e.data, "at": h.at,
+        "actor": h.actor.member, "untrusted": e.untrusted,
+    })
+}
+
 /// Every event of the product comes through here once. Faults only when storage or Plumbline itself is
 /// broken: whatever is wrong with a workflow becomes a recorded reason.
 pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
@@ -36,6 +47,9 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         _ => Vec::new(),
     };
     if listening.is_empty() && waiting.is_empty() && own.is_empty() {
+        return Ok(());
+    }
+    if is_of_test(tx, e)? {
         return Ok(());
     }
     let event = seen(tx, e);

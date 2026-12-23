@@ -278,7 +278,8 @@ pub(crate) fn kept(tx: &mut Tx, doing: &Doing, a: &Attempt, step: &str, name: &s
         when: tx.now(),
     };
     tx.put(&suite)?;
-    if let Some(c) = &run.contents {
+    // A test may try a text that nobody uses, so it says nothing about how reliable they are.
+    if let Some(c) = run.contents.as_ref().filter(|_| run.trial.is_none()) {
         compare(tx, doing, &suite, &cases, c)?;
     }
     Ok(())

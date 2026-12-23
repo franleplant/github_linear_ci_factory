@@ -72,7 +72,7 @@ fn in_run(a: Artifact) -> (String, String) {
 /// The run and the output of the same step, if it did exactly this before.
 pub(crate) fn find(v: &View, doing: &Doing, i: usize) -> Result<Option<(String, Value)>, Fault> {
     // Whoever repeats a run wants it done again.
-    if doing.run.cause.repeats.is_some() || doing.steps[i].failures > 0 {
+    if doing.run.cause.repeats.is_some() || doing.run.trial.is_some() || doing.steps[i].failures > 0 {
         return Ok(None);
     }
     let Some(key) = key(v, doing, i)? else { return Ok(None) };
@@ -92,6 +92,9 @@ pub(crate) fn find(v: &View, doing: &Doing, i: usize) -> Result<Option<(String, 
 
 /// A step succeeded. Remembers that for others.
 pub(crate) fn remember(tx: &mut Tx, doing: &Doing, i: usize) -> Result<(), Fault> {
+    if doing.run.trial.is_some() {
+        return Ok(());
+    }
     let Some(key) = key(tx, doing, i)? else { return Ok(()) };
     let s = &doing.steps[i];
     let kept = tx.list::<Artifact>(&(&s.run, s.at, s.item), None, usize::MAX)?.items;
@@ -122,10 +125,14 @@ pub(crate) fn for_steps(v: &View, run: &Run) -> Result<Vec<Artifact>, Fault> {
 /// The files of a run, with those of steps whose results it took from other runs.
 pub(crate) fn of_run(v: &View, run: &str) -> Result<Vec<Artifact>, Fault> {
     let mut all = v.list::<Artifact>(&(run,), None, usize::MAX)?.items;
-    for s in v.list::<StepRun>(&(run,), None, usize::MAX)?.items {
-        if let Some(from) = &s.reused_from {
-            all.extend(v.list::<Artifact>(&(from, s.at, s.item), None, usize::MAX)?.items);
-        }
+    let steps = v.list::<StepRun>(&(run,), None, usize::MAX)?.items;
+    for s in &steps {
+        let Some(from) = &s.reused_from else { continue };
+        // By name, because in a test of another text the step can be in another position. One that
+        // stands for its items here has their files.
+        let alone = !steps.iter().any(|x| x.at == s.at && x.item > 0);
+        let theirs = v.list::<Artifact>(&(from,), None, usize::MAX)?.items;
+        all.extend(theirs.into_iter().filter(|a| a.step == s.id && (a.item == s.item || (s.item == 0 && alone))));
     }
     Ok(all)
 }

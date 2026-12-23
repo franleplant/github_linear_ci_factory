@@ -8,6 +8,7 @@ use crate::doors::{self, Behind, Door};
 use crate::expr;
 use crate::in_code::Repositories;
 use crate::model::*;
+use crate::trial::{self, Instead, Trial};
 use kernel::access::{ForRun, Token};
 use kernel::{Actor, Event, Fault, Level, Member, Scope, Tx, View};
 use rules::budget;
@@ -45,7 +46,7 @@ pub fn actor_of(w: &Workflow, d: &Definition, run: &Run) -> Actor {
         caps: vec![caps],
         run: Some(run.id.clone()),
         untrusted: run.untrusted,
-        ..Actor::member(&w.owner, "run")
+        ..Actor::member(run.trial.as_ref().map_or(&w.owner, |t| &t.by), "run")
     }
 }
 pub fn version(v: &View, workflow: &str, number: u64) -> Result<Version, Fault> {
@@ -126,6 +127,8 @@ pub struct Start {
     pub deploys: Option<PartOf>,
     /// The run does only one step, for as long as people use it.
     pub behind: Option<Behind>,
+    /// Only a test, of this text.
+    pub trial: Option<(Trial, Definition)>,
 }
 impl Start {
     pub fn new(cause: Cause) -> Self {
@@ -141,6 +144,7 @@ impl Start {
             cases: Vec::new(),
             deploys: None,
             behind: None,
+            trial: None,
         }
     }
 }
@@ -165,7 +169,10 @@ pub const EDITED: &str = "#edited";
 /// Makes a run and puts it in line, or gives the reason it was not (G10).
 pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<Run, (Reason, String)>, Fault> {
     const HOUR: u64 = 3_600_000;
-    let d = version(tx, &w.id, number)?.definition;
+    let d = match &s.trial {
+        Some((_, d)) => d.clone(),
+        None => version(tx, &w.id, number)?.definition,
+    };
     let Some(depth) = runs::next_depth(s.parent.as_ref().map(|r| r.depth)) else {
         let why =
             format!("Workflows started each other {} times in a row, so this looks like a loop.", runs::DEPTH + 1);
@@ -178,7 +185,8 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     }
     let per_hour = usize::try_from(d.limits.per_hour()).unwrap_or(usize::MAX);
     let latest = tx.by::<Run>("workflow", &(&w.id,), None, per_hour)?.items;
-    if !alone && latest.len() == per_hour && latest.last().is_some_and(|r| tx.now().saturating_sub(r.created_at) < HOUR)
+    let counts = !alone && s.trial.is_none();
+    if counts && latest.len() == per_hour && latest.last().is_some_and(|r| tx.now().saturating_sub(r.created_at) < HOUR)
     {
         return Ok(Err((Reason::TooMany, format!("It already started {per_hour} times in the last hour."))));
     }
@@ -194,6 +202,9 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     let about = s.behind.as_ref().map_or(about, |b| format!("preview:{}", b.door));
     // The branch's version and the one in force run side by side, and do not wait for each other.
     let about = if s.edited { format!("{about}{EDITED}") } else { about };
+    let id = tx.new_id();
+    // A test waits for nothing, and nothing waits for it.
+    let about = if s.trial.is_some() { format!("test:{id}") } else { about };
     let untrusted = s.untrusted || !s.contents.as_ref().map_or(Ok(true), |c| is_trusted(tx, c))?;
     let overlap = if alone { runs::Overlap::Wait } else { d.limits.overlap.into() };
     let older = tx.by::<Run>("unfinished", &(&w.id, &about), None, usize::MAX)?.items;
@@ -209,7 +220,6 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
             }
         }
     }
-    let id = tx.new_id();
     let mut draws = vec![format!("run:{id}"), format!("workflow:{}", w.id), w.place.0.clone()];
     if w.place != Scope::org() {
         draws.push(Scope::org().0);
@@ -235,6 +245,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         cases: s.cases,
         deploys: s.deploys,
         behind: s.behind,
+        trial: s.trial.as_ref().map(|(t, _)| t.clone()),
         started: false,
         pause: None,
         created_at: tx.now(),
@@ -261,6 +272,9 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     };
     tx.put(&money)?;
     tx.put(&run)?;
+    if run.trial.as_ref().is_some_and(|t| t.changed) {
+        trial::keep(tx, &run, d.clone())?;
+    }
     if run.untrusted {
         tx.mark_untrusted(&run.id);
     }
@@ -326,6 +340,7 @@ fn fresh(run: &Run, at: u64, item: u64, step: &Step, each: Option<Value>) -> Ste
         aside: 0,
         cost: 0,
         reused_from: None,
+        would: None,
     }
 }
 fn moved(tx: &mut Tx, run: &Run) -> Result<(), Fault> {
@@ -346,12 +361,12 @@ pub fn start_queued(tx: &mut Tx, workflow: &str) -> Result<(), Fault> {
             let at_once = run.limits.at_once();
             let most = usize::try_from(at_once).unwrap_or(usize::MAX);
             // Those for deployments come first in line, and need no place of their own.
-            if run.only().is_none() && tx.by::<Run>("active", &(workflow,), None, most)?.items.len() >= most {
+            if run.only().is_none() && run.trial.is_none() && tx.by::<Run>("active", &(workflow,), None, most)?.items.len() >= most {
                 return Ok(());
             }
             let first = tx.by::<Run>("unfinished", &(workflow, &run.about), None, 1)?.items.into_iter().next();
             let ahead = first.filter(|f| f.id != run.id);
-            let d = version(tx, workflow, run.version)?.definition;
+            let d = trial::definition(tx, &run)?;
             // What a deployment stopped has to end before it does the next thing.
             let overlap = if run.only().is_some() { runs::Overlap::Wait } else { d.limits.overlap.into() };
             if !runs::may_start(overlap, ahead.is_some()) {
@@ -605,7 +620,7 @@ impl Doing {
     pub fn load(tx: &View, run: &str) -> Result<Self, Fault> {
         let run = tx.get::<Run>(&run.to_owned())?.ok_or_else(|| broken("a run is missing"))?;
         let workflow = tx.get::<Workflow>(&run.workflow)?.ok_or_else(|| broken("a workflow is missing"))?;
-        let mut d = version(tx, &run.workflow, run.version)?.definition;
+        let mut d = trial::definition(tx, &run)?;
         let steps = tx.list::<StepRun>(&(&run.id,), None, usize::MAX)?.items;
         let mut before = Value::Null;
         if let Some(p) = &run.deploys {
@@ -629,6 +644,12 @@ impl Doing {
         for s in d.steps.iter_mut().filter(|s| s.deploy.is_some()) {
             // Trying again is for the runs that it starts.
             s.retries = 0;
+        }
+        if let Some(t) = &run.trial {
+            // What was not done fails the same way again.
+            for s in d.steps.iter_mut().filter(|s| t.steps.get(&s.id) != Some(&trial::How::Act)) {
+                s.retries = 0;
+            }
         }
         Ok(Doing { stored: steps.clone(), stored_run: run.clone(), run, workflow, d, steps, before })
     }
@@ -816,6 +837,9 @@ impl Doing {
 
     /// Records the result of a step that is a check.
     fn report(&self, tx: &mut Tx, i: usize) -> Result<(), Fault> {
+        if self.run.trial.is_some() {
+            return Ok(());
+        }
         let s = &self.steps[i];
         let (Some(name), Some(contents), 0) = (&self.step(i)?.check, &self.run.contents, s.item) else {
             return Ok(());
@@ -1177,6 +1201,28 @@ impl Doing {
             let why = expr::parse(when).map_or_else(Some, |e| expr::why_not(&e, &about));
             if let Some(why) = why {
                 self.skip(tx, i, &why)?;
+                return Ok(true);
+            }
+        }
+        match trial::instead(tx, self, i, &step, &about)? {
+            Instead::Nothing => {}
+            Instead::Refuse(why) => {
+                self.launch(tx, i)?;
+                self.end(tx, i, false, Value::Null, &why)?;
+                return Ok(true);
+            }
+            Instead::End { ok, output, note, would, from } => {
+                self.launch(tx, i)?;
+                self.end(tx, i, ok, output, note)?;
+                (self.steps[i].would, self.steps[i].reused_from) = (would, from);
+                return Ok(true);
+            }
+            Instead::Rehearse(would) => {
+                self.launch(tx, i)?;
+                self.steps[i].would = Some(would);
+                if let Err(why) = self.perform(tx, i, &step, &about)? {
+                    self.end(tx, i, false, Value::Null, &why)?;
+                }
                 return Ok(true);
             }
         }

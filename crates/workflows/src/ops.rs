@@ -440,7 +440,7 @@ impl Query for Versions {
     }
 }
 
-fn started(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Run, Fault> {
+pub(crate) fn started(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Run, Fault> {
     let run =
         tx.as_system("checked by the caller: starting a run is allowed here", |tx| engine::start(tx, w, number, s))?;
     run.map_err(|(reason, why)| Fault::conflict(why).with(json!({ "reason": reason })))
@@ -472,11 +472,7 @@ impl Command for StartByHand {
             return Err(Fault::conflict("This workflow is not on."));
         }
         let contents = match (i.contents, w.place.0.strip_prefix("repo:")) {
-            (None, Some(repo)) => {
-                let code = tx.service::<Repositories>().ok();
-                let newest = code.map(|c| c.0.newest(tx, repo)).transpose()?.flatten();
-                newest.map(|commit| Contents { repo: repo.to_owned(), commit })
-            }
+            (None, Some(repo)) => Repositories::newest(tx, repo)?,
             (given, _) => given,
         };
         if let Some(c) = &contents {
@@ -635,7 +631,7 @@ impl Query for GetRun {
         let r = run(v, &i.run)?;
         Ok(RunDetail {
             steps: v.list(&(&r.id,), None, usize::MAX)?.items,
-            definition: version(v, &r.workflow, r.version)?.definition,
+            definition: crate::trial::definition(v, &r)?,
             money: v.get(&format!("run:{}", r.id))?,
             led_to: v.by("cause", &(&r.id,), None, 100)?.items,
             at: v.version(&run_subject(&r.id))?,
@@ -695,6 +691,9 @@ impl Command for Repeat {
         may_control(tx, &old)?;
         if !old.state.is_final() {
             return Err(Fault::conflict("This run has not ended yet."));
+        }
+        if old.trial.is_some() {
+            return Err(Fault::conflict("This was a test. Test the workflow again instead."));
         }
         let w = workflow(tx, &old.workflow)?;
         // A version that only a branch has was never turned on.

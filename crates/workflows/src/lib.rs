@@ -22,6 +22,7 @@ mod reuse;
 pub mod runners;
 pub mod schedule;
 pub mod secrets;
+pub mod trial;
 pub mod triggers;
 pub mod usage;
 pub mod vault;
@@ -43,6 +44,7 @@ pub fn register(r: Registry) -> Registry {
     let r = doors::register(r);
     let r = explain::register(r);
     let r = usage::register(r);
+    let r = trial::register(r);
     runners::register(r)
         .command::<triggers::Receive>()
         .reaction(triggers::on_event)

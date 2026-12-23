@@ -54,6 +54,13 @@ pub trait Code: Send + Sync {
 }
 #[derive(Clone)]
 pub struct Repositories(pub Arc<dyn Code>);
+impl Repositories {
+    /// The newest version on the default branch, if there is one.
+    pub fn newest(v: &View, repo: &str) -> Result<Option<Contents>, Fault> {
+        let Ok(code) = v.service::<Repositories>() else { return Ok(None) };
+        Ok(code.0.newest(v, repo)?.map(|commit| Contents { repo: repo.to_owned(), commit }))
+    }
+}
 
 /// A file of the default branch, or one that only other branches have so far.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]

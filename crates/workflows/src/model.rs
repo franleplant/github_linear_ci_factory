@@ -231,6 +231,9 @@ pub struct Run {
     /// For a run that keeps a preview or a terminal open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub behind: Option<crate::doors::Behind>,
+    /// For a test, which shows what the workflow would do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trial: Option<crate::trial::Trial>,
     pub workflow: String,
     pub version: u64,
     pub place: Scope,
@@ -292,6 +295,10 @@ impl Run {
     pub fn only(&self) -> Option<u64> {
         self.deploys.as_ref().map(|p| p.at).or(self.behind.as_ref().map(|b| b.at))
     }
+    /// Whether it takes a place among the runs that a workflow may have at once.
+    fn takes_place(&self) -> bool {
+        self.only().is_none() && self.trial.is_none()
+    }
 }
 impl Record for Run {
     const TABLE: &'static str = "run";
@@ -305,12 +312,16 @@ impl Record for Run {
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         // Newest first.
         let latest = u64::MAX - self.created_seq;
-        let mut all = vec![
-            index("workflow", (&self.workflow, latest, &self.id)),
-            index("place", (&self.place.0, latest, &self.id)),
-            index("newest", (latest, &self.id)),
-        ];
-        if let Some(c) = &self.contents {
+        let mut all = if self.trial.is_some() {
+            vec![index("tests", (&self.workflow, latest, &self.id))]
+        } else {
+            vec![
+                index("workflow", (&self.workflow, latest, &self.id)),
+                index("place", (&self.place.0, latest, &self.id)),
+                index("newest", (latest, &self.id)),
+            ]
+        };
+        if let Some(c) = self.contents.as_ref().filter(|_| self.trial.is_none()) {
             all.push(index("contents", (&c.repo, &c.commit)));
         }
         if let Some(r) = &self.cause.run {
@@ -318,13 +329,15 @@ impl Record for Run {
         }
         if !self.state.is_final() {
             all.push(index("unfinished", (&self.workflow, &self.about, self.created_seq)));
-            all.push(index("open", (&self.place.0, self.created_seq)));
-            all.push(index("going", (self.created_seq,)));
+            if self.trial.is_none() {
+                all.push(index("open", (&self.place.0, self.created_seq)));
+                all.push(index("going", (self.created_seq,)));
+            }
         }
         match self.state {
-            RunState::Queued => all.push(index("queued", (&self.workflow, self.only().is_none(), self.created_seq))),
+            RunState::Queued => all.push(index("queued", (&self.workflow, self.takes_place(), self.created_seq))),
             // One for a deployment is part of the run that waits for it, which has a place already.
-            RunState::Running | RunState::Waiting | RunState::Cancelling if self.only().is_none() => {
+            RunState::Running | RunState::Waiting | RunState::Cancelling if self.takes_place() => {
                 all.push(index("active", (&self.workflow,)));
             }
             _ => {}
@@ -417,6 +430,9 @@ pub struct StepRun {
     /// The run whose result this is, when a repeat kept what had succeeded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reused_from: Option<String>,
+    /// What it would have done, if it only said so in a test.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub would: Option<crate::trial::Would>,
 }
 impl StepRun {
     pub fn lease(&self) -> Option<Lease<String>> {

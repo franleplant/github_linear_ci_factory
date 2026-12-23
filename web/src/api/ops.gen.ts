@@ -522,6 +522,11 @@ export type EventOutcome = {
   why: string;
 };
 };
+export type EventPosition = {
+  /** Which one of those that happened at once, from 0. */
+  nth?: number;
+  seq: number;
+};
 /** Evidence a change has to come with (EV-21). */
 export type EvidenceDemand = {
   /** At least one claim supported at this level or a stronger one. */
@@ -884,6 +889,10 @@ export type PasskeyInfo = {
   last_used: number;
   name: string;
 };
+export type PastEvent = {
+  event: unknown;
+  position: EventPosition;
+};
 export type Pending = {
   org: string;
   /** Why it did not work. Being worked on, if left out. */
@@ -1087,6 +1096,8 @@ export type Run = {
   started: boolean;
   started_at?: number | null;
   state: RunState;
+  /** For a test, which shows what the workflow would do. */
+  trial?: RunTrial | null;
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
@@ -1139,6 +1150,26 @@ export type RunPause = {
 export type RunPauseCause = "person" | "budget" | "emergency" | "owner" | "parent";
 export type RunStartedBy = "event" | "schedule" | "request" | "hand" | "workflow" | "plumbline";
 export type RunState = "running" | "paused" | "succeeded" | "failed" | "cancelled" | "queued" | "waiting" | "cancelling";
+/** What makes a run a test. */
+export type RunTrial = {
+  by: string;
+  /** The text is not that of a saved version. */
+  changed: boolean;
+  /** Each condition for starting, and whether it held. */
+  conditions: (TrialCondition)[];
+  /** What to do instead of only saying what a step would do, by its `id`. */
+  steps?: Record<string, TrialStep>;
+  /** Why this event would not have started the workflow. The test went on all the same. */
+  would_not?: string | null;
+};
+export type SampleEvent = {
+  data?: unknown;
+  /** Such as `branch.moved`, or `schedule` or `request`. */
+  kind: string;
+  /** The workflow's own place if left out. */
+  place?: Scope | null;
+  subject?: string;
+};
 /** A place with its own access: `org`, `team:…`, `repo:…`, `channel:…`, `member:…`. Everything stored is in exactly one, and access is never set on anything smaller. */
 export type Scope = string;
 /** What can be seen of a secret. Its value cannot be read back by anyone. */
@@ -1306,6 +1337,8 @@ export type StepRun = {
   state: StepState;
   /** When its attempt, its wait, or the delay before trying again is over. */
   until?: number | null;
+  /** What it would have done, if it only said so in a test. */
+  would?: WouldDo | null;
 };
 /** Another program that a step uses, such as a database (CI-5). */
 export type StepService = {
@@ -1491,6 +1524,27 @@ export type TokenInfo = {
   /** Whom it signs in as. */
   member: string;
   name: string;
+};
+export type TrialCondition = {
+  /** The trigger's position in `on`. Left out for the condition of the whole workflow. */
+  trigger?: number | null;
+  /** As it is written, if there is one. */
+  when?: string | null;
+  /** Left out if it held. */
+  why_not?: string | null;
+};
+/** What a step does in a test. */
+export type TrialStep = "act" | {
+  result_of: string;
+} | {
+  output: unknown;
+};
+export type TryEvent = {
+  considered: string;
+} | {
+  past: EventPosition;
+} | {
+  sample: SampleEvent;
 };
 export type TypeDef = {
   id: string;
@@ -1823,6 +1877,15 @@ export type WorkflowWaits = {
   version: number;
   /** What it could do that the version in force cannot, in words. */
   widens: (string)[];
+};
+/** What a step of a test would have done. */
+export type WouldDo = {
+  /** What it would cost, in millionths of a dollar. */
+  cost: number;
+  /** `cost` is what it cost on average lately, and not the most that it could. */
+  usual: boolean;
+  /** As in the workflow, with its values filled in. Values that only a step that was not done could give stay as they are written. */
+  what: unknown;
 };
 
 export interface Ops {
@@ -3549,6 +3612,8 @@ export interface Ops {
   started: boolean;
   started_at?: number | null;
   state: RunState;
+  /** For a test, which shows what the workflow would do. */
+  trial?: RunTrial | null;
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
@@ -3721,6 +3786,8 @@ export interface Ops {
   started: boolean;
   started_at?: number | null;
   state: RunState;
+  /** For a test, which shows what the workflow would do. */
+  trial?: RunTrial | null;
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
@@ -3781,6 +3848,8 @@ export interface Ops {
   started: boolean;
   started_at?: number | null;
   state: RunState;
+  /** For a test, which shows what the workflow would do. */
+  trial?: RunTrial | null;
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
@@ -3839,6 +3908,8 @@ export interface Ops {
   started: boolean;
   started_at?: number | null;
   state: RunState;
+  /** For a test, which shows what the workflow would do. */
+  trial?: RunTrial | null;
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
@@ -3895,6 +3966,8 @@ export interface Ops {
   started: boolean;
   started_at?: number | null;
   state: RunState;
+  /** For a test, which shows what the workflow would do. */
+  trial?: RunTrial | null;
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
@@ -5755,6 +5828,14 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
+  /** What happened lately that a workflow listens for, newest first, to test it with. */
+  "workflows.past": { input: {
+  /** A text that is not saved. The version in force if left out. */
+  text?: string | null;
+  workflow: string;
+}; output: {
+  items: (PastEvent)[];
+} };
   /** Stops a workflow from starting runs. Runs already started go on. Events it misses are kept, and can be replayed. */
   "workflows.pause": { input: {
   workflow: string;
@@ -5845,6 +5926,8 @@ export interface Ops {
   started: boolean;
   started_at?: number | null;
   state: RunState;
+  /** For a test, which shows what the workflow would do. */
+  trial?: RunTrial | null;
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
@@ -5934,6 +6017,8 @@ export interface Ops {
   started: boolean;
   started_at?: number | null;
   state: RunState;
+  /** For a test, which shows what the workflow would do. */
+  trial?: RunTrial | null;
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
@@ -5967,6 +6052,82 @@ export interface Ops {
   status: WorkflowStatus;
   /** The version that runs. Versions count from 1. */
   version: number;
+} };
+  /** The tests of a workflow, newest first. They are not among its runs. */
+  "workflows.tests": { input: {
+  after?: string | null;
+  workflow: string;
+}; output: {
+  items: (Run)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Shows what a workflow would do for a past or a made-up event, without doing it. Each step only says what it would do and cost, unless you let it act or give it a result. */
+  "workflows.try": { input: {
+  /** The exact version of a repository it is about, if the event does not say. */
+  contents?: RepoContents | null;
+  /** Something that happened. Started by hand if left out. */
+  event?: TryEvent | null;
+  inputs?: Record<string, never>;
+  /** Steps that do more than say what they would do, by their `id`. Letting one act needs manage access, and it acts as you. */
+  steps?: Record<string, TrialStep>;
+  /** A text that is not saved. The version in force if left out. */
+  text?: string | null;
+  workflow: string;
+}; output: {
+  /** Runs about the same subject take turns (WF-11). */
+  about: string;
+  /** When it next looks at its own time limits. */
+  alarm?: number | null;
+  /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
+  asked_by?: string | null;
+  /** For a run that keeps a preview or a terminal open. */
+  behind?: RunForDoor | null;
+  /** Failures of earlier runs that this one has to try again (MQ-5). */
+  cases?: (FailedCase)[];
+  cause: RunCause;
+  /** Set aside for cleanup and not used yet, in millionths of a dollar. */
+  cleanup_aside: number;
+  /** The contents its checks speak about. */
+  contents?: RepoContents | null;
+  created_at: number;
+  created_seq: number;
+  /** The part of a deployment that it carries out, if it was started for one. */
+  deploys?: RunForDeployment | null;
+  /** How many runs led to this one (WF-13). */
+  depth: number;
+  /** The budgets it draws on, its own first. */
+  draws: (string)[];
+  /** Its version is one that only a branch has, and not the one in force. */
+  edited?: boolean;
+  ended_at?: number | null;
+  /** Has a step run by an agent, so an emergency stop covers it. */
+  has_agent: boolean;
+  id: string;
+  inputs: Record<string, never>;
+  limits: WorkflowLimits;
+  name: string;
+  /** In words, why it is where it is: what it waits for, or how it ended. */
+  note: string;
+  /** What it gives back to a run that started it. */
+  output?: unknown;
+  pause?: RunPause | null;
+  place: Scope;
+  since?: number | null;
+  /** Any step was started, so stopping it cleans up. */
+  started: boolean;
+  started_at?: number | null;
+  state: RunState;
+  /** For a test, which shows what the workflow would do. */
+  trial?: RunTrial | null;
+  /** It has executed or read untrusted content (ACC-14). */
+  untrusted: boolean;
+  version: number;
+  /** Milliseconds that its steps were ready and waited for a machine. */
+  waited?: number;
+  /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
+  worked: number;
+  workflow: string;
 } };
   /** Lets a workflow start runs. Whoever first turns it on becomes accountable for it. */
   "workflows.turn_on": { input: {
@@ -6187,6 +6348,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "workflows.in_code": { title: "Workflows in code", about: "The workflows that a repository keeps in its code: which wait to be accepted, which cannot be used and why, and what a branch says differently.", query: true, destructive: false },
   "workflows.language": { title: "How workflows are written", about: "Everything that the text of a workflow can have, with what each part is for, as a JSON schema. The text is TOML.", query: true, destructive: false },
   "workflows.list": { title: "Workflows", about: "The workflows of a team, a repository or the organization, by name. All that you can see, if you name no place.", query: true, destructive: false },
+  "workflows.past": { title: "Past events for a test", about: "What happened lately that a workflow listens for, newest first, to test it with.", query: true, destructive: false },
   "workflows.pause": { title: "Pause workflow", about: "Stops a workflow from starting runs. Runs already started go on. Events it misses are kept, and can be replayed.", query: false, destructive: false },
   "workflows.receive": { title: "Receive a web request", about: "For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account.", query: false, destructive: false },
   "workflows.remove": { title: "Remove workflow", about: "Removes a workflow and stops its runs. The record of its runs is kept.", query: false, destructive: true },
@@ -6194,6 +6356,8 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "workflows.save": { title: "Save workflow", about: "Creates a workflow, or saves a new version of one. A new one does nothing until it is turned on.", query: false, destructive: false },
   "workflows.start": { title: "Start", about: "Starts a workflow by hand with values for its inputs, if the workflow allows that.", query: false, destructive: false },
   "workflows.take_over": { title: "Take over", about: "Makes you accountable for a workflow. From then on it can do no more than you can.", query: false, destructive: false },
+  "workflows.tests": { title: "Tests of a workflow", about: "The tests of a workflow, newest first. They are not among its runs.", query: true, destructive: false },
+  "workflows.try": { title: "Test workflow", about: "Shows what a workflow would do for a past or a made-up event, without doing it. Each step only says what it would do and cost, unless you let it act or give it a result.", query: false, destructive: false },
   "workflows.turn_on": { title: "Turn on", about: "Lets a workflow start runs. Whoever first turns it on becomes accountable for it.", query: false, destructive: false },
   "workflows.versions": { title: "Versions", about: "Every saved version of a workflow, oldest first. To restore one, save its text again.", query: true, destructive: false },
   "workflows.why": { title: "Why it did or did not start", about: "For one event, given by its log position: which workflows considered it, and what stopped each that did not run.", query: true, destructive: false },
