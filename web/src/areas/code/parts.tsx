@@ -5,13 +5,13 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { CommitView, RepoView, VisibilityName } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Dialog, Page, Row, Rows, Tabs, Tag, Time, useCommand } from "../../ui";
+import { Dialog, Page, Row, Rows, Tabs, Tag, Time, short, useCommand } from "../../ui";
 import * as links from "./links";
 
 /** The branch, tag or commit this page is about, if its address names one. */
 export const useAt = (): string | undefined => useSearchParams()[0].get("at") ?? undefined;
 export const isCommit = (at: string | undefined): at is string => /^[0-9a-f]{40}$/.test(at ?? "");
-export const short = (id: string): string => id.slice(0, 9);
+export { short };
 
 export function Visibility(p: { repo: RepoView }) {
   const words: Record<VisibilityName, string> = { public: t("Public"), organization: t("Organization"), private: t("Private"), sealed: t("Sealed") };
