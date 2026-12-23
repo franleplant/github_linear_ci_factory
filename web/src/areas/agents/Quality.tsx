@@ -2,14 +2,14 @@
 import { useRead } from "../../api/client";
 import type { Became, Quality as Counted } from "../../api/ops.gen";
 import { duration, number, plural, shortDate, t } from "../../text";
-import { Loaded, Reference, Section, StatusMark } from "../../ui";
+import { Loaded, type Mark, Reference, Section, StatusMark, type Tone } from "../../ui";
 import { dollars } from "./parts";
 
-const became: Record<Became, [string, "done" | "warn" | "failed" | "open", Tone | undefined]> = {
+const became: Record<Became, [string, Mark, Tone | undefined]> = {
   merged: [t("Merged"), "done", "good"],
   reverted: [t("Taken back"), "warn", "bad"],
-  abandoned: [t("Closed without merging"), "failed", undefined],
-  open: [t("Not decided yet"), "open", undefined],
+  abandoned: [t("Closed without merging"), "crossed", undefined],
+  open: [t("Not decided yet"), "empty", undefined],
 };
 const parts = ["merged", "open", "abandoned", "reverted"] as const;
 const all = (q: Counted) => q.merged + q.open + q.abandoned + q.reverted;
@@ -67,9 +67,8 @@ export function Quality(p: { workflow: string } | { agent: string }) {
               </dl>
               <Weeks weeks={x.weeks} />
               {x.versions.length > 1 && (
-                <div className="scroll">
-                  <table>
-                    <caption className="unseen">{t("By version")}</caption>
+                <div className="table-room" tabIndex={0} role="region" aria-label={t("By version")}>
+                  <table className="models">
                     <thead>
                       <tr>
                         {[t("Version"), t("Changes"), t("Merged"), t("Taken back"), t("Time people spent, about"), t("Cost")].map((h) => (

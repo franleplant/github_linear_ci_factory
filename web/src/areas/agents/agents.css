@@ -19,6 +19,20 @@
 .per-day figcaption [data-of]::before { content: ""; display: inline-block; inline-size: 9px; block-size: 9px; margin-inline-end: 5px; background: var(--muted); }
 .per-day figcaption [data-of="failed"]::before { background: repeating-linear-gradient(135deg, var(--bad) 0 2px, transparent 2px 4px); outline: 1px solid var(--bad); outline-offset: -1px; }
 
+/* What became of its work, a column for each week. */
+.outcomes { margin: 0; display: grid; gap: var(--s2); max-inline-size: 420px; }
+.outcomes ol { list-style: none; padding: 0; margin: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s1); block-size: 88px; border-block-end: 1px solid var(--edge); }
+.outcomes li { display: flex; flex-direction: column-reverse; gap: 2px; block-size: 100%; }
+.outcomes li:hover { background: var(--sunk); }
+.outcomes li > [data-of] { min-block-size: 3px; }
+.outcomes figcaption { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); }
+.outcomes figcaption [data-of]::before { content: ""; display: inline-block; inline-size: 9px; block-size: 9px; margin-inline-end: 5px; }
+.outcomes li > [data-of="merged"], .outcomes figcaption [data-of="merged"]::before { background: var(--muted); }
+.outcomes li > [data-of="open"], .outcomes figcaption [data-of="open"]::before { outline: 1px dashed var(--muted); outline-offset: -1px; }
+.outcomes li > [data-of="abandoned"], .outcomes figcaption [data-of="abandoned"]::before { background: repeating-linear-gradient(45deg, var(--muted) 0 1px, transparent 1px 4px); outline: 1px solid var(--muted); outline-offset: -1px; }
+.outcomes li > [data-of="reverted"], .outcomes figcaption [data-of="reverted"]::before { background: repeating-linear-gradient(135deg, var(--bad) 0 2px, transparent 2px 4px); outline: 1px solid var(--bad); outline-offset: -1px; }
+.table-room { overflow-x: auto; }
+
 .lane { display: grid; gap: var(--s3); grid-template-columns: minmax(0, 1fr); }
 .lane > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s4); }
 /* The line runs through all four stages, and work hangs on it. */
