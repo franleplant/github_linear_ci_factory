@@ -13467,6 +13467,29 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
+  /** One ticket that a team creates on a schedule: what it says, its days, the tickets it made, and why none came the last time if something has to be changed. */
+  "recurring.get": { input: {
+  schedule: string;
+}; output: {
+  id: string;
+  team: string;
+  title: string;
+  set: unknown;
+  rhythm: Rhythm;
+  /** The first day, from which the rhythm is counted. */
+  from: string;
+  /** The next day on which a ticket is created. Days begin at midnight UTC. */
+  next: string;
+  /** Skip a time while the ticket before is still open. */
+  wait: boolean;
+  paused: boolean;
+  owner: string;
+  /** The tickets it made, latest first, 20 at most. */
+  made: (string)[];
+  /** Why no ticket came the last time, if something has to be changed first. */
+  problem?: string | null;
+  origin: Origin;
+} };
   /** The tickets a team creates on a schedule, by when the next one comes. */
   "recurring.list": { input: {
   team: string;
@@ -17275,6 +17298,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "queue.resume": { title: "Resume merge queue", about: "Lets a paused queue go on where it was.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
   "queue.set": { title: "Change queue settings", about: "Sets how many entries are tested together, how long they wait for company, how often a failed check is tried again, and the other limits. Leave out what stays.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text","most":"json","least":"json","wait_minutes":"json","at_once":"json","retries":"json","overtakes":"json","failures":"json","test_minutes":"json"} },
   "queue.thaw": { title: "End freeze", about: "Lets the queue merge again before the freeze would have ended.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
+  "recurring.get": { title: "Repeating ticket", about: "One ticket that a team creates on a schedule: what it says, its days, the tickets it made, and why none came the last time if something has to be changed.", query: true, destructive: false, needs: ["schedule"], fields: {"schedule":"text"} },
   "recurring.list": { title: "Repeating tickets", about: "The tickets a team creates on a schedule, by when the next one comes.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "recurring.remove": { title: "Stop repeating", about: "Removes a schedule. The tickets it created stay.", query: false, destructive: true, needs: ["schedule"], fields: {"schedule":"text"} },
   "recurring.save": { title: "Repeat a ticket", about: "Creates a ticket like this one again and again, on the days you say. Give the identifier of a schedule to change it.", query: false, destructive: false, needs: ["team","title","rhythm"], fields: {"schedule":"text","team":"text","title":"text","set":"json","rhythm":"json","from":"text","wait":"flag","paused":"flag"} },

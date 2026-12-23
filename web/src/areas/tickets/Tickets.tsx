@@ -11,7 +11,7 @@ import { GroupName, Looking, SavedLook } from "./Look";
 import { Memory, Remember } from "./Memory";
 import { AskForTickets, OneProposal, Proposals } from "./Proposals";
 import { Flagged } from "./Flagged";
-import { Repeat, Repeating } from "./Recurring";
+import { OneRepeating, Repeat, Repeating } from "./Recurring";
 import { Selecting } from "./Select";
 import { TeamSettings } from "./Settings";
 import { Triage, useTriage } from "./Triage";
@@ -32,7 +32,7 @@ function NewTicket(p: { team: string }) {
       primary
       icon={<Plus aria-hidden="true" />}
       submit={t("Create ticket")}
-      input={(form) => ({ team: p.team, ...fieldsOf(form) })}
+      input={(form) => ({ team: p.team, ...fieldsOf(form, flow) })}
       onDone={(x) => void go(`/tickets/t/${x.id}`)}
     >
       <TicketFields flow={flow} />
@@ -231,6 +231,7 @@ export function Tickets() {
             <Route path="proposal/:id" element={<OneProposal />} />
             <Route path="view/:id" element={<SavedLook />} />
             <Route path="template/:id" element={<OneTemplate />} />
+            <Route path="repeating/:id" element={<OneRepeating />} />
             <Route path=":team/new-template" element={<NewTemplate />} />
             <Route path=":team/:view" element={<Team teams={page.items} />} />
             {/* An address without a team, such as /tickets/open, is that list of the first team. It is
