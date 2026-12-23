@@ -152,20 +152,22 @@ pub fn enter(tx: &mut Tx, t: &mut Ticket, to: Category, cause: Cause, status: Op
     tx.emit(&t.scope(), &t.subject(), &e)?;
     if to.is_closed() {
         tx.emit(&t.scope(), &t.subject(), &said::Closed { ticket: t.id.clone(), category: to })?;
+        crate::compact::closed(tx, t)?;
     }
     Ok(())
 }
 
 /// How long a hold lasts. People's do not run out unless they or their team want that (TKT-12).
-pub fn duration(tx: &Tx, t: &Ticket, minutes: Option<u64>) -> Result<Option<u64>, Fault> {
+pub fn duration(tx: &Tx, t: &Ticket, member: &str, minutes: Option<u64>) -> Result<Option<u64>, Fault> {
     const MINUTE: u64 = 60_000;
     if let Some(m) = minutes {
         crate::flow::check_minutes(m)?;
         return Ok(Some(m * MINUTE));
     }
     let flow = Flow::of(tx, &t.team)?;
-    let me: Option<Member> = tx.get(&tx.actor().member.clone())?;
-    Ok(match me {
+    let holder: Option<Member> =
+        View::as_system(tx, "how long a hold lasts depends on who has it", |v| v.get(&member.to_owned()))?;
+    Ok(match holder {
         Some(m) if m.kind == MemberKind::Person => flow.person_minutes.map(|m| m * MINUTE),
         _ => Some(flow.agent_minutes * MINUTE),
     })
@@ -186,8 +188,8 @@ fn give(tx: &mut Tx, t: &mut Ticket, member: String, length: Option<u64>, over: 
 }
 
 pub fn take(tx: &mut Tx, mut t: Ticket, minutes: Option<u64>) -> Result<Ticket, Fault> {
-    let length = duration(tx, &t, minutes)?;
     let me = tx.actor().member.clone();
+    let length = duration(tx, &t, &me, minutes)?;
     give(tx, &mut t, me.clone(), length, false)?;
     enter(tx, &mut t, Category::InProgress, Cause::Claimed, None)?;
     tx.emit(&t.scope(), &t.subject(), &said::Claimed { ticket: t.id.clone(), holder: me, epoch: t.claims })?;
@@ -196,7 +198,7 @@ pub fn take(tx: &mut Tx, mut t: Ticket, minutes: Option<u64>) -> Result<Ticket, 
 
 /// For someone with manage access: ends the hold there is and starts another (LIFE-3).
 pub fn take_over(tx: &mut Tx, mut t: Ticket, to: String, minutes: Option<u64>) -> Result<Ticket, Fault> {
-    let length = duration(tx, &t, minutes)?;
+    let length = duration(tx, &t, &to, minutes)?;
     let from = t.hold.as_ref().map(|h| h.holder.clone()).unwrap_or_default();
     give(tx, &mut t, to.clone(), length, true)?;
     enter(tx, &mut t, Category::InProgress, Cause::TakenOver, None)?;
@@ -211,7 +213,7 @@ pub fn by_hand(tx: &mut Tx, mut t: Ticket, status: &str, reason: Option<String>)
     let was_closed = t.category.is_closed();
     if to.is_held() && t.hold.is_none() {
         let who = t.assignee.clone().unwrap_or_else(|| tx.actor().member.clone());
-        let length = duration(tx, &t, None)?;
+        let length = duration(tx, &t, &who, None)?;
         give(tx, &mut t, who, length, true)?;
     }
     if t.category == Category::Duplicate && to != Category::Duplicate {
@@ -346,7 +348,7 @@ pub fn opened_for_review(tx: &mut Tx, id: &String, member: &str) -> Result<(), F
         Some(h) if h.holder != member => return Ok(()),
         Some(_) => {}
         None => {
-            let length = duration(tx, &t, None)?;
+            let length = duration(tx, &t, member, None)?;
             give(tx, &mut t, member.into(), length, false)?;
             let e = said::Claimed { ticket: t.id.clone(), holder: member.into(), epoch: t.claims };
             tx.emit(&t.scope(), &t.subject(), &e)?;
