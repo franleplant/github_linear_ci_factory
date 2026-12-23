@@ -329,8 +329,10 @@ fn merge_with_git(work: &[(bool, bool, Step)], picks: &Picks, tally: &mut Merges
     // Half of them any history, and half two lines of work.
     let commits = if work[0].0 { build(&repo, &steps) } else { build_on(&repo, &steps, crossing(work)) };
     let s = Packed(repo.packed());
+    // Two lines have crossed by their ends, so those are the ones to ask about.
+    let recent = if work[0].0 { &commits[..] } else { &commits[commits.len().saturating_sub(5)..] };
     for w in picks.windows(2) {
-        let (a, b) = (commits[w[0].index(commits.len())], commits[w[1].index(commits.len())]);
+        let (a, b) = (recent[w[0].index(recent.len())], recent[w[1].index(recent.len())]);
         let ours = merge::commits(&s, a, b).unwrap();
         let args = ["-c", "merge.directoryRenames=false", "merge-tree", "--write-tree", "--name-only"];
         let (x, y) = (a.to_string(), b.to_string());
