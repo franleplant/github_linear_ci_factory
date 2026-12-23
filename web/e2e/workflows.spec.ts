@@ -825,12 +825,12 @@ test("a test that cannot be relied on is found, looked into, and set aside for a
 test("a run says what each step cost, what it kept, and what there is now because of it", { tag: "@film" }, async ({ page, request }) => {
   const owner = Agent.owner(request);
   // A team of its own, so that the machine gets no work of other scripts.
-  await owner.use("access_create_team", { name: "Bakery", handle: "bakery" });
-  const machine = await Machine.attach(request, owner, "oven", "team:bakery");
-  const old = await owner.use("tickets_create", { team: "bakery", title: "Measure the oven" });
+  await owner.use("access_create_team", { name: "Ovens", handle: "ovens" });
+  const machine = await Machine.attach(request, owner, "oven", "team:ovens");
+  const old = await owner.use("tickets_create", { team: "ovens", title: "Measure the oven" });
   const text = `name = "Measure the oven"
 on = [{ by_hand = true }]
-may = { write = ["team:bakery"] }
+may = { write = ["team:ovens"] }
 
 [[steps]]
 id = "measure"
@@ -842,7 +842,7 @@ keep = [{ path = "heat.txt" }]
 id = "report"
 name = "Open a ticket"
 needs = ["measure"]
-act = { op = "tickets.create", input = { team = "bakery", title = "The oven is too hot" } }
+act = { op = "tickets.create", input = { team = "ovens", title = "The oven is too hot" } }
 
 [[steps]]
 id = "tell"
@@ -850,7 +850,7 @@ name = "Rename the old one"
 needs = ["report"]
 act = { op = "tickets.update", input = { ticket = "${old.id}", title = "Measure the oven again" } }
 `;
-  const w = await owner.use("workflows_save", { place: "team:bakery", text, on: true });
+  const w = await owner.use("workflows_save", { place: "team:ovens", text, on: true });
   const run = await owner.use("workflows_start", { workflow: w.id });
   await signIn(page);
   await open(page, `workflows/run/${run.id}`);
