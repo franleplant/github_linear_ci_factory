@@ -10,7 +10,8 @@ use ::pulls::{Pull, State};
 use kernel::*;
 use std::collections::BTreeMap;
 use tickets::model::{Category, Pull as Closing, Ticket};
-use workflows::model::{Run, RunState};
+use workflows::deploy::{self, Deployment};
+use workflows::model::{DeploymentState, Run, RunState};
 
 /// How many of each kind are followed from one thing.
 const MOST: usize = 100;
@@ -34,6 +35,7 @@ fn around(v: &View, subject: &str) -> Result<Option<Around>, Fault> {
             let key = id.split_once('/').map(|(repo, id)| (repo.to_owned(), id.to_owned()));
             Ok(key.map(|k| v.get::<Release>(&k)).transpose()?.flatten().map(|r| release(v, r)).transpose()?.flatten())
         }
+        "deployment" => v.get::<Deployment>(&id)?.map(|d| deployment(v, d)).transpose(),
         _ => Ok(None),
     }
 }
@@ -145,6 +147,10 @@ fn pull(v: &View, subject: &str, p: Pull) -> Result<Around, Fault> {
         a.items.push(evidence(v, b)?);
     }
     a.after.extend(v.by::<Release>("brings", &(subject,), None, MOST)?.items.iter().map(::code::releases::subject));
+    if let Some(l) = &p.landed {
+        let there = deploy::bringing(v, &p.repo, &l.commit.to_string(), l.at)?;
+        a.after.extend(there.iter().map(|d| deploy::subject(&d.id)));
+    }
     Ok(a)
 }
 
@@ -207,6 +213,34 @@ fn release(v: &View, r: Release) -> Result<Option<Around>, Fault> {
     };
     let before = r.pulls.into_iter().map(|p| p.subject).collect();
     Ok(Some(Around { items: vec![item], before, ..Around::default() }))
+}
+
+fn deployment(v: &View, d: Deployment) -> Result<Around, Fault> {
+    use DeploymentState as S;
+    let (what, state) = match d.state {
+        S::Waiting => ("Waiting for its turn", TraceState::Waiting),
+        S::Approval => ("Waiting for approval", TraceState::Waiting),
+        S::InProgress => ("On its way", TraceState::Going),
+        S::Paused => ("Paused", TraceState::Waiting),
+        S::Live => ("Live", TraceState::Good),
+        S::RollingBack => ("Going back", TraceState::Bad),
+        S::RolledBack => ("Rolled back", TraceState::Bad),
+        S::Failed => ("Failed", TraceState::Bad),
+        S::Replaced => ("Was live", TraceState::Good),
+        S::Rejected => ("Refused", TraceState::Off),
+        S::Withdrawn => ("Withdrawn", TraceState::Off),
+    };
+    let item = Traced {
+        stage: Stage::Deployment,
+        about: deploy::subject(&d.id),
+        title: format!("{} to {}", d.name, d.target),
+        what: what.into(),
+        state,
+        by: Some(d.asked_by.clone()).filter(|a| !a.member.is_empty()),
+        at: d.live_at.unwrap_or(d.created_at),
+    };
+    let before = deploy::detail(v, d)?.brings.into_iter().map(|b| b.pull).collect();
+    Ok(Around { items: vec![item], before, ..Around::default() })
 }
 
 fn shown(r: &Run) -> Traced {

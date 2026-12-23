@@ -18,6 +18,7 @@ pub fn open(at: &Path) -> Result<Signing, String> {
 /// The text of a private key, which is made if there is none.
 pub(crate) fn kept(at: &Path) -> Result<String, String> {
     let wrong = |what: &str| format!("Cannot use the key at {}: {what}", at.display());
+    fs::create_dir_all(at.parent().unwrap_or(at)).map_err(|e| wrong(&e.to_string()))?;
     let text = match fs::read_to_string(at) {
         Err(e) if e.kind() == ErrorKind::NotFound => {
             make(at).map_err(|e| wrong(&e))?;

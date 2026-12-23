@@ -15,6 +15,7 @@ pub mod files;
 pub mod follow;
 pub mod front;
 pub mod git;
+pub mod health;
 pub mod http;
 pub mod lfs;
 pub mod limits;
@@ -34,6 +35,7 @@ pub mod scim;
 pub mod signing;
 pub mod ssh;
 pub mod sso;
+pub mod stop;
 pub mod upkeep;
 pub mod who;
 

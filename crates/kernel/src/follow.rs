@@ -99,6 +99,10 @@ pub(crate) fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault
     Ok(did)
 }
 
+/// How far a follower has come. What it does because of something later is still to come.
+pub fn heard(v: &View, name: &str) -> Result<u64, Fault> {
+    v.as_system("a position in the log says nothing about anyone", |v| reached(v, name))
+}
 fn reached(v: &View, name: &str) -> Result<u64, Fault> {
     Ok(v.get::<Reached>(&name.to_owned())?.map_or(0, |r| r.seq))
 }
