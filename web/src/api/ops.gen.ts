@@ -161,6 +161,21 @@ export type AgentWork = {
   started_at: number;
   used: ModelTokens;
 };
+/** One thing an answer says, and what it rests on. */
+export type AnswerPart = {
+  /** Which of the sources, counted from 0. */
+  sources: (number)[];
+  text: string;
+};
+/** Something that an answer rests on. */
+export type AnswerSource = {
+  /** The object, such as `ticket:k3f9`. */
+  about: string;
+  title: string;
+};
+export type AnswerState = "answered" | "looking" | "not_in_sources" | {
+  failed: string;
+};
 export type ApprovalGiven = {
   /** They asked for the work or sponsor it, which is allowed but worth knowing. */
   asked_for_it?: boolean;
@@ -212,6 +227,13 @@ export type AskStep = {
   question: string;
   /** Which option is recommended. */
   recommend?: string | null;
+};
+/** What a question was, without its answer. */
+export type AskedBefore = {
+  /** Milliseconds since 1970. */
+  at: number;
+  id: string;
+  question: string;
 };
 /** One command, with what it did. */
 export type AuditEntry = {
@@ -5816,6 +5838,40 @@ export interface Ops {
   worked: number;
   workflow: string;
 } };
+  /** The answer to a question you asked, as far as it is known, with the sources of everything it says. */
+  "search.answer": { input: {
+  /** The identifier that asking gave. */
+  question: string;
+}; output: {
+  answer: (AnswerPart)[];
+  /** Milliseconds since 1970. */
+  at: number;
+  id: string;
+  question: string;
+  /** What was searched for. */
+  searches: (string)[];
+  sources: (AnswerSource)[];
+  state: AnswerState;
+  /** Parts are left out, because you cannot read what they rest on any more. */
+  withheld: boolean;
+} };
+  /** Asks a question in plain language about anything you can read, such as why something was changed. A model answers from what it finds, with its sources, or says that they do not answer it. Read the answer with search.answer. */
+  "search.ask": { input: {
+  /** The question, as you would ask a colleague. */
+  question: string;
+}; output: {
+  answer: (AnswerPart)[];
+  /** Milliseconds since 1970. */
+  at: number;
+  id: string;
+  question: string;
+  /** What was searched for. */
+  searches: (string)[];
+  sources: (AnswerSource)[];
+  state: AnswerState;
+  /** Parts are left out, because you cannot read what they rest on any more. */
+  withheld: boolean;
+} };
   /** Finds tickets, pull requests, documents, runs, people and everything else that you can read, by their words. What is written now is found within a minute. */
   "search.find": { input: {
   /** From the previous page. */
@@ -5839,6 +5895,13 @@ export interface Ops {
   items: (FoundThing)[];
   /** Pass as `after` to go on. Absent when nothing else fits. */
   next?: string | null;
+} };
+  /** What you asked in the last 90 days. Nobody else sees it. */
+  "search.questions": { input: Record<string, never>; output: {
+  /** The latest first, at most 20. */
+  items: (AskedBefore)[];
+  /** Someone connected a model, so questions can be answered. */
+  ready: boolean;
 } };
   /** The secrets of a place, with their limits and when each was last used. Never their values. */
   "secrets.list": { input: {
@@ -8126,7 +8189,10 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "runs.record_step": { title: "Say what happened", about: "For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.", query: false, destructive: false },
   "runs.rerun": { title: "Run again", about: "Makes a new run like a finished one, from the start or only from what did not succeed. The first run's record does not change.", query: false, destructive: false },
   "runs.resume": { title: "Resume run", about: "Lets a paused run go on from where it was.", query: false, destructive: false },
+  "search.answer": { title: "Answer", about: "The answer to a question you asked, as far as it is known, with the sources of everything it says.", query: true, destructive: false },
+  "search.ask": { title: "Ask a question", about: "Asks a question in plain language about anything you can read, such as why something was changed. A model answers from what it finds, with its sources, or says that they do not answer it. Read the answer with search.answer.", query: false, destructive: false },
   "search.find": { title: "Search everything", about: "Finds tickets, pull requests, documents, runs, people and everything else that you can read, by their words. What is written now is found within a minute.", query: true, destructive: false },
+  "search.questions": { title: "Your questions", about: "What you asked in the last 90 days. Nobody else sees it.", query: true, destructive: false },
   "secrets.list": { title: "Secrets", about: "The secrets of a place, with their limits and when each was last used. Never their values.", query: true, destructive: false },
   "secrets.remove": { title: "Remove secret", about: "Removes a secret and its value. Steps that name it fail from then on.", query: false, destructive: true },
   "secrets.set": { title: "Save secret", about: "Adds a secret for workflows to use, or replaces its value. Nobody can read the value back. Everyone who can change the code that runs with it, including scripts that a step calls, is trusted with it.", query: false, destructive: false },
@@ -8295,6 +8361,8 @@ export const events: Record<string, string> = {
   "repository.created": "A repository was created.",
   "run.changed": "A run was queued, started, or is waiting, paused or stopping.",
   "run.finished": "A run succeeded, failed, or was cancelled.",
+  "search.answered": "Looking for the answer to a question came further, or ended.",
+  "search.asked": "Someone asked a question about what they can read.",
   "secret.removed": "A secret was removed.",
   "secret.set": "A secret was added, or its value or limits were changed.",
   "secret.used": "A step of a run was given a secret.",

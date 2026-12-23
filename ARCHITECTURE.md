@@ -127,6 +127,10 @@ Files that decide how changes are judged are read from the branch being changed:
 
 **Search.** A follower of the log (`crates/find`) keeps an index of words in Postgres, behind a small trait with a second implementation in memory that keeps the same contract. What there is to find is written in one place, `crates/app/src/find.rs`: an area adds its kind there. The index only says where to look. Every hit is read again through `View`, as it is now and as whoever asks, before it is shown, so an old index cannot leak anything. It can be rebuilt from the log at any time.
 
+**Answers.** A model never says something by itself (`crates/find/src/ask.rs`). It asks for searches, which are done as whoever asked, and answers in statements that each name the sources they rest on. A statement without one, or with one it was not given, is thrown away. What sources say is never kept, only the searches. A statement is shown only while its reader can read all of its sources.
+
+**Trace.** `crates/app/src/trace.rs` says what comes directly before and after each thing. A trace goes back along what came before and on along what came after, and never turns around, so it holds what belongs to a piece of work and not everything that is connected to it.
+
 **Inbox.** A follower of the log sorts what happened into inboxes, a hundred commands at a time and in one commit with how far it read. So no command waits for its notifications, a refused one tells nobody, and after a crash each thing is still told once. Who hears of an event is written in one place, `crates/app/src/inbox.rs`: an area adds its events there and never writes to an inbox itself. What waits for someone is named, and settled by that name when it is done. An item keeps no text that people wrote, and each line is shown only to who can read its place at that moment.
 
 **Home.** What needs someone is worked out when they ask and stored nowhere, so it is there exactly as long as it needs them. Areas add what can wait for a person in `crates/app/src/home.rs`. The order is a rule in `crates/rules/src/home.rs`.

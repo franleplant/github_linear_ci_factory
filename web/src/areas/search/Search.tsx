@@ -1,12 +1,13 @@
 // One search over everything (NAV-5). What is looked for is in the address, so it can be sent to
 // someone, who then sees what they can read of it.
-import { CircleHelp, Search as SearchIcon, X } from "lucide-react";
+import { CircleHelp, MessageCircleQuestion, Search as SearchIcon, X } from "lucide-react";
 import { useDeferredValue, useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, Route, Routes, useSearchParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FoundThing } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Keys, Loaded, More, Notice, Page, Reference, Rows, Tag, Time, useCommand, useKind, useMembers, useTeams } from "../../ui";
+import { Keys, Loaded, More, Notice, Page, Reference, RefusalText, Rows, Tag, Time, useCommand, useKind, useMembers, useTeams } from "../../ui";
+import { Answer, Before, useAsking } from "./Answer";
 import "./search.css";
 
 /** What people call each kind there is to look for, in the order they are offered. */
@@ -124,7 +125,37 @@ function Choose(p: { label: string; all: string; value: string; options: [string
   );
 }
 
+/** Offered when there is a model. Without one, search is all there is, and nothing is missing. */
+function AskThis(p: { question: string }) {
+  const { data } = useRead("search.questions", {});
+  const asking = useAsking();
+  const words = p.question.trim();
+  // One word is something to look for, and not a question.
+  const canAsk = data?.ready === true && words.includes(" ");
+  useCommand(canAsk ? { id: "search:ask", name: t("Ask this as a question"), icon: <MessageCircleQuestion aria-hidden="true" />, run: () => asking.ask(words) } : null);
+  if (!canAsk) return null;
+  return (
+    <div className="search-ask">
+      <button type="button" className="button" aria-busy={asking.busy} onClick={() => asking.ask(words)}>
+        <MessageCircleQuestion aria-hidden="true" />
+        {t("Ask this as a question")}
+      </button>
+      <span className="muted small">{t("A model answers from what you can read, with its sources.")}</span>
+      <RefusalText error={asking.error} />
+    </div>
+  );
+}
+
 export function Search() {
+  return (
+    <Routes>
+      <Route index element={<Finding />} />
+      <Route path="ask/:id" element={<Answer />} />
+    </Routes>
+  );
+}
+
+function Finding() {
   const [query, setQuery] = useSearchParams();
   const get = (name: string) => query.get(name) ?? "";
   const [text, setText] = useState(get("q"));
@@ -209,13 +240,17 @@ export function Search() {
           <Choose label={t("Who")} all={t("By anyone")} value={asked.who} options={[...members.values()].map((m) => [m.id, m.name])} onChange={(v) => set("who", v)} />
           <Choose label={t("When it changed")} all={t("Any time")} value={asked.days} options={times()} onChange={(v) => set("days", v)} />
         </div>
+        <AskThis question={text} />
       </search>
       {asks ? (
         <Results key={JSON.stringify(asked)} asked={asked} />
       ) : (
+        <>
         <Notice title={t("Look through everything you can read")} icon={SearchIcon}>
           <p>{t("Tickets, pull requests, projects, runs, workflows, repositories and people, by any words in them.")}</p>
         </Notice>
+        <Before />
+        </>
       )}
     </Page>
   );
