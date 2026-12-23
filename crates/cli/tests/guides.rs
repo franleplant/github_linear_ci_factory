@@ -5,6 +5,7 @@
 
 mod common;
 
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use common::{OWNER, Said, Server, run};
 use hmac::{Hmac, Mac};
 use kernel::log::sha256_hex;
@@ -140,6 +141,10 @@ impl Shell {
                 std::fs::create_dir_all(self.folder.join(&self.inside).join(at)).unwrap();
                 String::new()
             }
+            ("base64", ["-w0", name]) => {
+                let text = self.files.get(*name).unwrap_or_else(|| panic!("the guide does not show {name}"));
+                STANDARD.encode(text)
+            }
             ("cp", [from, to]) => {
                 let text = self.files.get(from.trim_start_matches("../"));
                 let text = text.unwrap_or_else(|| panic!("the guide does not show {from}"));
@@ -166,6 +171,14 @@ impl Shell {
 /// Blocks of `kind` in a page.
 fn blocks<'a>(text: &'a str, kind: &str) -> impl Iterator<Item = &'a str> {
     text.split(&format!("```{kind}\n")).skip(1).filter_map(|b| b.split("\n```").next()).collect::<Vec<_>>().into_iter()
+}
+/// Files whose name is beside their kind, because they have no room for a comment.
+fn beside(text: &str) -> impl Iterator<Item = (String, String)> {
+    let block = |b: &str| {
+        let (name, rest) = b.split_once('\n')?;
+        Some((name.to_owned(), rest.split("\n```").next()?.to_owned()))
+    };
+    text.split("```jsonl ").skip(1).filter_map(block).collect::<Vec<_>>().into_iter()
 }
 fn examples(text: &str) -> impl Iterator<Item = &str> {
     blocks(text, "sh").flat_map(str::lines)
@@ -279,7 +292,7 @@ fn every_example_in_the_guides_works() {
         let mut env = server.env();
         env.insert("PLUMBLINE_FOLDER".into(), folder.display().to_string());
         let named = |b: &str| Some((b.lines().next()?.strip_prefix("# ")?.to_owned(), b.to_owned()));
-        let files = blocks(text, "toml").filter_map(named).collect();
+        let files = blocks(text, "toml").filter_map(named).chain(beside(text)).collect();
         let names = [("TOKEN".to_owned(), OWNER.to_owned()), ("SERVER".to_owned(), server.url.clone())].into();
         let mut shell = Shell { env, names, files, made: 0, folder: folder.clone(), inside: PathBuf::new(), now };
         // What the tests say, one run after another, for guides that show it.

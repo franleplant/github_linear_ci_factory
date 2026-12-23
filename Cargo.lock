@@ -175,6 +175,7 @@ dependencies = [
  "evidence",
  "files",
  "find",
+ "import",
  "inbox",
  "kernel",
  "objects",
@@ -713,6 +714,7 @@ dependencies = [
  "access",
  "app",
  "axum",
+ "base64 0.22.1",
  "docs",
  "files",
  "getrandom 0.3.4",
@@ -2007,6 +2009,19 @@ checksum = "2f01d462f766df78ab820dd06f5eb700233c51f0f4c2e846520eaf4ba6aa5c5c"
 dependencies = [
  "hashbrown 0.15.5",
  "memchr",
+]
+
+[[package]]
+name = "import"
+version = "0.1.0"
+dependencies = [
+ "files",
+ "jiff",
+ "kernel",
+ "rules",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

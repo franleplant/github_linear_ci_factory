@@ -20,6 +20,7 @@ getrandom.workspace = true
 ureq = { workspace = true, features = ["json", "platform-verifier"] }
 
 [dev-dependencies]
+base64.workspace = true
 outgoing.workspace = true
 workflows.workspace = true
 githost.workspace = true

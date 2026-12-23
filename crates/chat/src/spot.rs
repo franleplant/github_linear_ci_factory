@@ -56,7 +56,7 @@ pub fn spot<O: Objects>(v: &View, who: &Actor, id: &str) -> Result<Spot, Fault> 
     Ok(s)
 }
 
-fn find<O: Objects>(v: &View, id: &str) -> Result<Option<Spot>, Fault> {
+pub(crate) fn find<O: Objects>(v: &View, id: &str) -> Result<Option<Spot>, Fault> {
     let (kind, key) = id.split_once(':').unwrap_or_default();
     match kind {
         "channel" => Ok(v.get::<Channel>(&key.to_owned())?.map(|c| Spot {

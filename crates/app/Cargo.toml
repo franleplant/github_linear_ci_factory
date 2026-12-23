@@ -27,5 +27,6 @@ evidence.workspace = true
 objects.workspace = true
 serde_json.workspace = true
 queue.workspace = true
+import.workspace = true
 inbox.workspace = true
 find.workspace = true
