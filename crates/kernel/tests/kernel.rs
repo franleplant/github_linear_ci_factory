@@ -147,7 +147,7 @@ fn world() -> World {
         .reaction(refuse_cursed)
         .effect("send", sent)
         .timer("later", later)
-        .follower("writer", |e| e.kind == "note.written", write_down);
+        .follower("writer", |_, e| Ok(e.kind == "note.written"), write_down);
     let (open, rx) = mpsc::channel();
     let gate = Arc::new(Gate { inner: MemStore::default(), closed: AtomicBool::new(false), open: rx.into() });
     let engine = Engine::new(registry, gate.clone());

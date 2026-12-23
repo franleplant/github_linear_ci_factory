@@ -25,10 +25,13 @@ use serde_json::{Value, json};
 /// what is too old to matter.
 pub type Hear = fn(&mut Tx, &Happened) -> Result<(), Fault>;
 
+pub type Wants = fn(&View, &Event) -> Result<bool, Fault>;
+
 #[derive(Clone, Copy)]
 pub struct Follower {
-    /// Which events concern it. Only those cost anything, so leave out what it makes happen itself.
-    pub wants: fn(&Event) -> bool,
+    /// Which events concern it. Only those cost a commit, so leave out what it makes happen itself,
+    /// and everything while there is nobody to do it for.
+    pub wants: Wants,
     pub hear: Hear,
 }
 
@@ -104,7 +107,7 @@ fn one(engine: &Engine, realm: &str, name: &'static str, now: u64) -> Result<boo
             let from = reached(v, name)?;
             let (found, to) = v.events(from, AT_ONCE)?;
             let f = v.registry().followers.get(name);
-            Ok((from, f.is_some_and(|f| found.iter().any(|h| (f.wants)(&h.event))), to))
+            Ok((from, f.is_some_and(|&f| found.iter().any(|h| concerns(v, f, &h.event))), to))
         })
     })?;
     if !concerns && to - from < IDLE {
@@ -156,7 +159,7 @@ fn hear(tx: &mut Tx, name: &str, from: u64, limit: usize, keep: bool) -> Result<
     let mut last = (0, 0);
     for happened in all {
         last = if last.0 == happened.seq { (last.0, last.1 + 1) } else { (happened.seq, 0) };
-        if !(f.wants)(&happened.event) {
+        if !concerns(tx, f, &happened.event) {
             continue;
         }
         if !keep && !any_behind {
@@ -205,9 +208,14 @@ pub(crate) fn again(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     Ok(())
 }
 
+/// Not knowing counts as yes, so that nothing is passed over because of a defect.
+fn concerns(v: &View, f: Follower, e: &Event) -> bool {
+    (f.wants)(v, e).unwrap_or(true)
+}
+
 impl Registry {
     /// Something an area does because of what happened, after it. See [`crate::follow`].
-    pub fn follower(mut self, name: &'static str, wants: fn(&Event) -> bool, hear: Hear) -> Self {
+    pub fn follower(mut self, name: &'static str, wants: Wants, hear: Hear) -> Self {
         if self.followers.insert(name, Follower { wants, hear }).is_some() {
             self.duplicates.push(name);
         }
